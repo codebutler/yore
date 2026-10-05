@@ -106,6 +106,8 @@ export class TextEditingSession {
   #label: string | null = null;
   #preferredColumn: number | null = null;
   #revealOffset: number | null = null;
+  #executionReveal: { revision: number; offset: number } | null = null;
+  #executionRevealRevision = 0;
   #preferredVisualX: readonly number[] | null = null;
   #dragAnchor: number | null = null;
   #dragRectangle = false;
@@ -146,6 +148,11 @@ export class TextEditingSession {
         }));
       }
       this.#lineMarkers.map(map);
+      if (this.#executionReveal)
+        this.#executionReveal = {
+          ...this.#executionReveal,
+          offset: map(this.#executionReveal.offset),
+        };
       this.#folds.map(map);
       this.#annotations.map(map);
       const document = this.#document;
@@ -386,10 +393,19 @@ export class TextEditingSession {
           }
         : null;
     }
+    const executionChanged =
+      this.#constraints.codeState?.executionLine !== constraints.codeState?.executionLine;
     this.#constraints = constraints;
     this.#annotations.update(this.#document, constraints.codeState);
     this.#folds.update(this.#document, constraints.codeState?.foldRanges);
     this.#lineMarkers.update(this.#document, constraints.codeState);
+    if (executionChanged) {
+      const marker = this.#lineMarkers.markers.find((marker) => marker.kind === "execution");
+      this.#executionReveal = marker
+        ? { revision: ++this.#executionRevealRevision, offset: marker.from }
+        : null;
+      if (marker) this.#folds.reveal([marker.from]);
+    }
     const previousBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
     const collaborationId = constraints.codeState?.collaboration ?? null;
     if (collaborationId !== (this.#collaboration?.id ?? null)) {
@@ -1379,6 +1395,7 @@ export class TextEditingSession {
       inlayHints: this.#decorations.hints,
       preferredVisualX: this.#preferredVisualX,
       revealOffset: this.#revealOffset,
+      executionReveal: this.#executionReveal,
       selections: this.#buffer.selections,
       primarySelection: this.#buffer.primarySelection,
       bookmarks: [...this.#bookmarks]

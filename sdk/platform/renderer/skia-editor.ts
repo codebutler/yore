@@ -65,6 +65,7 @@ export class SkiaEditorSurface {
   #width = 0;
   #height = 0;
   #reveal = true;
+  #executionRevealRevision = 0;
   #dragging = false;
   readonly #dragScroll = new EditorDragScroll(
     () => this.box,
@@ -529,7 +530,20 @@ export class SkiaEditorSurface {
     this.#width = geometry.width;
     this.#height = geometry.height;
     const caret = geometry.caret;
-    if (this.#reveal) {
+    const execution = geometry.view.executionReveal;
+    if (execution && execution.revision !== this.#executionRevealRevision) {
+      this.#executionRevealRevision = execution.revision;
+      const marker = this.#shaped!.caret(this.#offsets[execution.offset]);
+      this.#top = Math.max(0, marker.top + marker.height / 2 - (box.height - 8) / 2);
+      this.#left = Math.max(
+        0,
+        Math.max(
+          marker.left + 2 - (box.width - 12 - this.#gutter),
+          Math.min(this.#left, marker.left),
+        ),
+      );
+      this.#reveal = false;
+    } else if (this.#reveal) {
       const caret =
         geometry.view.revealOffset == null
           ? geometry.caret

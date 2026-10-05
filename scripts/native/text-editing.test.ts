@@ -643,6 +643,25 @@ gpuTest(
       } finally {
         clipboard.mockRestore();
       }
+      editor
+        .lineWrap(false)
+        .doc(
+          Array.from({ length: 100 }, (_, i) => `debugger line ${i + 1} ${"x".repeat(200)}`).join(
+            "\n",
+          ),
+        );
+      editor.setSelection({ line: 1, col: 180 });
+      await tick();
+      expect(editor.caretBounds()!.right).toBeLessThan(editor.measure().right);
+      editor.executionLine(60);
+      await tick();
+      expect(editor.getSelection()).toEqual({ line: 1, col: 180 });
+      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      expect(editor.caretBounds()!.left).toBeGreaterThan(editor.measure().right);
+      await tick();
+      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.execution.png`, await capture());
       // Window activation is presentation; shared focus owns text and preedit.
       // Keep the original window active while a non-activating peer takes focus.
       const backgroundBytes = editor.getValue();

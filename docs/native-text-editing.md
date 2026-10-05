@@ -858,3 +858,27 @@ Isolated semantic verification passes (cold 43.2 ms, warm 16.4 ms). A full run
 without the concurrent native fixture passes all 6563 tests, with 24 conditional
 skips and 88793 assertions. Thus all four gates pass after lifecycle integration;
 the earlier timing failure remains recorded rather than treated as eliminated.
+
+### Execution-line navigation
+
+The shared editing presentation now retains a revisioned execution-line reveal
+request. Both hosts consume it once, center the debugger line, and preserve
+selection and history. Mapped document edits update its offset without issuing
+another reveal; clearing and reassigning the execution line issues a fresh
+request. An execution target also opens a containing fold. Shared tests pass
+(28 tests, 148 assertions), and the native fixture passes 103 assertions with
+line 60 visible while the selection remains at line 1 through subsequent reads.
+Browser before/after captures against the known-good editor and the native
+capture were inspected. They exposed the DOM execution background covering only
+glyph height; the implementation now covers the complete line height. Horizontal
+reveal was also added for sideways-scrolled viewports. Those final visual changes
+still need reinspection, and the four gates are being rerun before checkpointing.
+
+Final wide-document verification passes in both hosts: a caret at line 1, column
+180 first scrolls sideways into view; setting execution line 60 centers that line
+and restores its start/gutter while preserving the original selection. Complete
+browser and Metal captures were inspected. The native fixture now passes 105
+assertions. Lint, format and typecheck pass, and the full suite passes 6564 tests
+with 24 conditional skips and 88801 assertions. The final DOM gutter adjustment
+was verified in the browser after that full run; the final native horizontal
+case was verified by its real Metal test. Neither changes document bytes.

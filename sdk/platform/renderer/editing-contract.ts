@@ -146,6 +146,8 @@ export interface EditingPresentation {
   readonly preferredVisualX: readonly number[] | null;
   /** A command may reveal a secondary selection without changing the primary. */
   readonly revealOffset?: number | null;
+  /** Authored debugger navigation; retained until superseded, consumed once by each host. */
+  readonly executionReveal?: { readonly revision: number; readonly offset: number } | null;
   readonly remoteSelections: readonly RemoteEditingSelection[];
   /** Preedit is presentation-only; persistence sees committed text only. */
   readonly document: string;

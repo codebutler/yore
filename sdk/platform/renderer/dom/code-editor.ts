@@ -110,6 +110,7 @@ export class CodeEditorSurface {
   });
   #rendering = false;
   #revealCaret = false;
+  #executionRevealRevision = 0;
 
   constructor(
     private readonly host: HTMLElement,
@@ -1013,7 +1014,15 @@ export class CodeEditorSurface {
       };
       const caretAt = (offset: number) => local(this.#caret(offset));
       const box = new DOMRect(0, 0, this.#viewport.clientWidth, this.#viewport.clientHeight);
-      if (this.#revealCaret) {
+      const execution = view.executionReveal;
+      if (execution && execution.revision !== this.#executionRevealRevision) {
+        this.#executionRevealRevision = execution.revision;
+        this.#revealCaret = false;
+        const caret = caretAt(execution.offset);
+        this.#viewport.scrollTop += caret.top + caret.height / 2 - box.height / 2;
+        // Execution targets are logical line starts; include the gutter too.
+        this.#viewport.scrollLeft = 0;
+      } else if (this.#revealCaret) {
         this.#revealCaret = false;
         const caret = caretAt(view.revealOffset ?? view.state.selection.focus);
         const top = 8,
@@ -1113,13 +1122,16 @@ export class CodeEditorSurface {
         );
         const execution = markers.some((marker) => marker.kind === "execution");
         if (execution || markers.some((marker) => marker.kind === "separator")) {
+          const last = execution ? caretAt(offset + lineText.length) : row;
           const decoration = document.createElement("div");
           Object.assign(decoration.style, {
             position: "absolute",
             left: `${gutter + 14}px`,
             right: "0",
-            top: `${row.top - box.top + this.#viewport.scrollTop}px`,
-            height: execution ? `${row.height}px` : "1px",
+            top: `${row.top - (execution ? (lineHeight - row.height) / 2 : 0) - box.top + this.#viewport.scrollTop}px`,
+            height: execution
+              ? `${last.bottom - row.top + lineHeight - (row.height + last.height) / 2}px`
+              : "1px",
             background: execution ? "rgb(var(--c-accent) / .15)" : "rgb(var(--c-accent) / .4)",
           });
           this.#marks.append(decoration);

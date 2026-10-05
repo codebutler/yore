@@ -7,6 +7,28 @@ import { CodeEditor } from "./widgets/code-editor.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("execution navigation is retained once per authored change without moving selection or history", () => {
+  const session = new TextEditingSession("one\r\ntwo\r\nthree");
+  let codeState = new CodeEditor().state.content.codeEditor!;
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "select", anchor: 1, focus: 2 });
+  codeState = { ...codeState, executionLine: 3 };
+  const marked = apply({ type: "read" });
+  expect(marked.executionReveal).toEqual({ revision: 1, offset: 10 });
+  expect(marked.state.selection).toEqual({ anchor: 1, focus: 2 });
+  expect(marked.changed).toBe(false);
+  expect(apply({ type: "read" }).executionReveal).toEqual(marked.executionReveal);
+  apply({ type: "select", anchor: 0, focus: 0 });
+  const edited = apply({ type: "text", text: "x" });
+  expect(edited.executionReveal).toEqual({ revision: 1, offset: 11 });
+  codeState = { ...codeState, executionLine: null };
+  expect(apply({ type: "read" }).executionReveal).toBeNull();
+  codeState = { ...codeState, executionLine: 2 };
+  expect(apply({ type: "read" }).executionReveal).toEqual({ revision: 2, offset: 6 });
+  expect(apply({ type: "command", action: { type: "undo" } }).document).toBe("one\r\ntwo\r\nthree");
+  session.dispose();
+});
+
 test("command line emits one submit or boundary-history intent without changing document history", () => {
   const codeState = new CodeEditor().commandLine().state.content.codeEditor!;
   const session = new TextEditingSession("first\nlast");

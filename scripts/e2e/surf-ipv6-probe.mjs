@@ -60,6 +60,13 @@ async function until(fn, timeout = 45000) {
   }
   throw Error("Timed out waiting for page or peer");
 }
+// The renderer's shadow tree is not addressable by agent-browser screenshot
+// selectors. Read the actual 2D canvas pixels through that same driver for
+// publishable content-only evidence; retain full desktop screenshots locally.
+function captureContent(name) {
+  const png = ev(reader, "geckoProbeEngine.canvas.toDataURL('image/png').split(',')[1]");
+  writeFileSync(join(output, name), Buffer.from(png, "base64"));
+}
 function click(selector) {
   const rect = doc(
     `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
@@ -98,7 +105,8 @@ try {
   report.publisher = peer;
   const fixture = `# IPv6 socket bridge verified
 
-<p id="publisher">${peer.pubkey}</p>
+<p id="publisher" hidden>${peer.pubkey}</p>
+<p>Published through YoreNet HTTP.</p>
 <p id="request">Request: <?= Req.query("case") || "none" ?></p>
 
 | Layer | Result |
@@ -191,6 +199,7 @@ try {
       );
       check(`${kind}: font subresource loads`, true);
       cmd(reader, ["screenshot", join(output, `${kind}.png`)]);
+      captureContent(`${kind}-content.png`);
       click("#relative");
       await until(() =>
         doc("document.querySelector('#request')?.textContent==='Request: relative'"),
@@ -208,6 +217,7 @@ try {
     } catch (error) {
       check(`${kind}: renders within deadline`, false, String(error));
       cmd(reader, ["screenshot", join(output, `${kind}-failure.png`)]);
+      captureContent(`${kind}-failure-content.png`);
     }
   }
 } catch (error) {

@@ -6,7 +6,7 @@ import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
-import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
+import type { SkiaApi as CanvasKit, SkiaSurface as Surface, SkiaCanvas } from "./skia-api.ts";
 import type {
   EventModifiers,
   HostFocusRequest,
@@ -251,6 +251,8 @@ export class SkiaTree {
   readonly layout = new SceneLayout();
   readonly painter: SkiaPainter;
   readonly images: SkiaImages;
+  /** Exact retained source owners; no captured bitmap or extra native handle. */
+  readonly windowMirrors = new Map<WidgetId, SkiaTree>();
   /** Host-owned real CanvasKit surfaces loaned to admitted Skia Canvas nodes. */
   readonly canvasSurfaces = new Map<WidgetId, SkiaCanvasSurface>();
   readonly contextMenuListeners = new Set<{
@@ -457,6 +459,10 @@ export class SkiaTree {
     this.painter.reconcileCanvasScenes(this.scene);
     const attached = new Set<WidgetId>();
     this.scene.walk((node) => attached.add(node.id));
+    for (const id of this.windowMirrors.keys()) {
+      if (!attached.has(id) || this.scene.get(id).state.content.canvasSurface?.profile !== "mirror")
+        this.windowMirrors.delete(id);
+    }
     for (const [id, canvas] of this.canvasSurfaces) {
       const node = attached.has(id) ? this.scene.get(id) : undefined;
       if (node?.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") continue;
@@ -1050,6 +1056,7 @@ export class SkiaWidgetRenderer
     if (this.#trees.has(root.id)) throw new Error("Root is already mounted");
     const progressStart = admitProgress(target, [admittedRoot]);
     const tree = new SkiaTree(admittedRoot, target, events, inputs, progressStart);
+    tree.painter.paintMirror = (canvas, id, rect) => this.#paintMirror(tree, canvas, id, rect);
     this.#trees.set(admittedRoot.id, tree);
     try {
       tree.syncImages();
@@ -1331,6 +1338,48 @@ export class SkiaWidgetRenderer
         for (const id of fresh) if (attached.has(id)) tree.pendingSliderProjections.add(id);
       },
     };
+  }
+
+  #paintMirror(owner: SkiaTree, canvas: SkiaCanvas, id: WidgetId, rect: Rect): void {
+    const source = owner.windowMirrors.get(id);
+    if (!source || source.stopped || this.#trees.get(source.scene.rootId) !== source) return;
+    source.flush();
+    if (!this.#current(source) || !this.#current(owner) || owner.windowMirrors.get(id) !== source)
+      return;
+    const bounds = source.layout.get(source.scene.rootId).rect;
+    if (!(bounds.width > 0 && bounds.height > 0 && rect.width > 0 && rect.height > 0)) return;
+    canvas.save();
+    try {
+      canvas.clipRect(
+        source.target.kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
+        source.target.kit.ClipOp.Intersect,
+        false,
+      );
+      canvas.translate(rect.left, rect.top);
+      canvas.scale(rect.width / bounds.width, rect.height / bounds.height);
+      canvas.translate(-bounds.left, -bounds.top);
+      source.painter.paint(
+        canvas,
+        source.scene,
+        source.layout,
+        source.pendingSliderProjections,
+        source.progressStarts,
+      );
+    } finally {
+      canvas.restore();
+    }
+  }
+
+  /** Animated minimized content remains live only while a visible mirror owns it. */
+  get mirrorsAnimating(): boolean {
+    return [...this.#trees.values()].some(
+      (tree) =>
+        !tree.stopped &&
+        tree.visible &&
+        [...tree.windowMirrors.values()].some(
+          (source) => !source.stopped && source.painter.animating,
+        ),
+    );
   }
 
   draw(tree: SkiaTree): void {
@@ -1675,6 +1724,42 @@ export class SkiaWidgetRenderer
         if (node.kind !== "canvas" || !profile)
           throw new Error("Skia canvas-surface command requires an attached Canvas profile");
         validateCanvasSurfaceAction(profile, command.action);
+        if (command.action.type === "stop-mirror") {
+          tree.windowMirrors.delete(command.id);
+          tree.target.invalidate?.();
+          return { type: "none" };
+        }
+        if (command.action.type === "mirror-window") {
+          const { frameId, maxWidth, maxHeight } = command.action;
+          if (![maxWidth, maxHeight].every((value) => Number.isFinite(value) && value > 0))
+            throw new Error("Window mirror bounds must be finite and positive");
+          tree.windowMirrors.delete(command.id);
+          const source = this.#trees.get(frameId);
+          const none = { type: "canvas-mirror", width: 0, height: 0 } as const;
+          if (!source || source.stopped || source.scene.get(frameId).kind !== "application-window")
+            return none;
+          if (source.target !== tree.target)
+            throw new Error("Window mirrors require the same presentation host");
+          const reaches = (candidate: SkiaTree, seen = new Set<SkiaTree>()): boolean => {
+            if (candidate === tree) return true;
+            if (seen.has(candidate)) return false;
+            seen.add(candidate);
+            return [...candidate.windowMirrors.values()].some((next) => reaches(next, seen));
+          };
+          if (reaches(source)) throw new Error("Window mirrors cannot form a cycle");
+          source.flush();
+          if (!this.#current(source) || !this.#current(tree)) return none;
+          const rect = source.layout.get(frameId).rect;
+          if (!(rect.width > 0 && rect.height > 0)) return none;
+          const scale = Math.min(maxWidth / rect.width, maxHeight / rect.height, 1);
+          tree.windowMirrors.set(command.id, source);
+          tree.target.invalidate?.();
+          return {
+            type: "canvas-mirror",
+            width: Math.max(1, Math.round(rect.width * scale)),
+            height: Math.max(1, Math.round(rect.height * scale)),
+          };
+        }
         if (command.action.type === "client-box" || command.action.type === "fit-backing") {
           tree.flush();
           const box = tree.layout.get(command.id).contentRect;
@@ -4618,6 +4703,14 @@ export class SkiaWidgetRenderer
     if (this.#externalDrop?.tree === tree) {
       this.#externalDrop = null;
       ++this.#externalDropRevision;
+    }
+    tree.windowMirrors.clear();
+    for (const other of this.#trees.values()) {
+      for (const [id, source] of other.windowMirrors)
+        if (source === tree) {
+          other.windowMirrors.delete(id);
+          other.target.invalidate?.();
+        }
     }
     tree.contextMenuListeners.clear();
     if (this.#trees.get(tree.scene.rootId) === tree) this.#trees.delete(tree.scene.rootId);

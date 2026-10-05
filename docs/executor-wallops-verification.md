@@ -7,7 +7,8 @@ injected to simulate successful messages.
 
 ## Revisions and fixes
 
-- PC base: `1116f1fa8`.
+- Original PC base: `1116f1fa8`; the two Wallops commits were subsequently
+  replayed onto current main `feda15b05` to exclude the old renderer branch.
 - Executor: `25fd1b7a21229d4814a3427df725ec864c012ac4`, built with Emscripten 3.1.74.
 - Fork [PR #8](https://github.com/codebutler/executor/pull/8): discoverable MacTCP
   resolver resource file for applications using `Get1IndResource`.
@@ -47,6 +48,7 @@ assets on the normal server.
 | Buzz → Wallops private reply | Rendered in Wallops's query tab |
 | Desktop shrink/grow and continued input | Repeated size changes across repaired-engine sessions; continued sends, no worker exception |
 | Menu bar and scrollbar rendering | No stray menu-bar arrows; control-port traces preserve destinations; zero dark artifact pixels in the affected region before and after resize |
+| File menu | Opens and dismisses correctly; surrounding menu bar remains clean |
 | `/reconnect` | QUIT and new registration/JOIN; same room and nickname restored |
 | Guest `/quit` | IRC connection closed; zero remaining host mirrors for that instance |
 | Relaunch with saved settings | Reconnected; one menu bar and one content mirror |
@@ -79,6 +81,11 @@ Artifacts captured and visually inspected (the initial chat proofs preceded the 
 - `/private/tmp/wallops-menubar-before.png`
 - `/private/tmp/wallops-menubar-after.png`
 - `/private/tmp/wallops-menubar-resize.png`
+- `/private/tmp/wallops-final-clean-menu-chat.png` (both private-message
+  directions on the final vendored build, with the menu bar clean)
+- `/private/tmp/wallops-integrated-final.png` (current-main integration, continued
+  channel input after shrink/grow, clean menu bar)
+- `/private/tmp/wallops-menu-open.png` (File menu open on the integrated revision)
 
 The requested `gh image --repo codebutler/pc` attachment attempt failed because
 no accessible GitHub browser session token was available. Regular GitHub CLI
@@ -90,19 +97,26 @@ published through another destination.
 - `bun run lint`: pass.
 - `bun run format:check`: pass.
 - `bun run typecheck`: pass.
-- `bun test apps/executor sdk/system/chat-proxy`: 59 pass, 0 fail.
-- Inventory and window internals: 105 pass, 0 fail.
-- Full `bun test`: 6,636 pass, 10 skip, 16 fail across 6,662 tests.
+- Focused Executor, chat-proxy, inventory, and window-internals tests:
+  173 pass, 0 fail (28 files, 627 assertions).
+- Full `bun test` after integration with current main: 6,664 pass, 29 skip,
+  30 fail across 6,723 tests in 764 files.
 
-The failing files all pass when run separately (44 tests total):
-`native-desktop-catalog-child.test.ts`, `open-write.test.ts`,
+All ten non-timeout failing files pass when run separately (57 tests total):
+`native-desktop-catalog-child.test.ts`, `open-dialog.test.ts`,
+`open-write.test.ts`, `detach-settlement.test.ts`,
+`transient-window-presentation.test.ts`, `desktop-window-binding.test.ts`,
 `semantic-window-mounts.test.ts`, `desktop-runtime-skia-reversi.test.ts`,
 `desktop-runtime-composition.test.ts`, and `desktop-runtime-skia.test.ts`.
-The combined run shows cross-file mock contamination, including the tic80
-`toolkitApp` mock reaching real Calculator composition and lacking
-`beginContentGeneration`. These failures also occurred before the substantive
-Wallops fixes. The stale Executor inventory hash discovered during this work
-was corrected and is not among the remaining failures.
+The combined run shows cross-file state/mock contamination: already-bound
+application/window runtimes, and the tic80 `toolkitApp` mock reaching real
+Calculator composition and lacking `beginContentGeneration`.
+
+The remaining failure, `native-desktop-brush-cpu.test.ts`, exceeded Bun's
+five-second default timeout both in the combined run and its first isolated
+run. A subsequent isolated run with `--timeout 30000` passed. No production
+or test code was changed to suppress these failures. The stale Executor
+inventory hash discovered during this work was corrected and its gate passes.
 
 ## Limits
 

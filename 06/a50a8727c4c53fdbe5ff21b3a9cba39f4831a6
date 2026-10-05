@@ -1,0 +1,28 @@
+sdk/system/vnet/internal/host-connect.test.ts
+  s_6e03fa3fb4523e::t_5052bb9277d4ea 111-158
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_350822a455ca6f 151-161,281
+sdk/system/vnet/internal/host-socket.ts
+  s_6e03fa3fb4523e::t_7583695f3cb0e4 15-16,33-43
+sdk/platform/vendors/gecko-transport.ts
+  s_6e03fa3fb4523e::t_96d69bbfaedb78 57
+  s_6e03fa3fb4523e::t_904a3ce348846b 15-18,48-49,55-56,62,65,77,80-82,88,95,98,107-108,116,130
+sdk/system/vnet/internal/host-socket.test.ts
+  s_6e03fa3fb4523e::t_5052bb9277d4ea 64-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

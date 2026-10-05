@@ -1718,3 +1718,24 @@ passing. Isolated bindings tests pass (130 tests); all-module worker boot measur
 `/private/tmp/yore-editor-a11y-full.log`.
 The full rerun passes: 6,637 tests, 24 conditional skips, zero failures
 (`/private/tmp/yore-editor-a11y-full-rerun.log`). All four gates are green.
+
+### Native collaboration transport audit
+
+Re-read the current master epic #1264 after file transfer #1396 merged; it remains
+open. Text's share entry still joins through the shared YoreLink/YoreNet path.
+YoreNet uses the existing vendored Trystero WebRTC transport and the platform
+`probeWebRtcConnectivity` implementation constructs `RTCPeerConnection`.
+
+An actual Bun 1.4.2 probe in this native environment reports
+`typeof RTCPeerConnection === "undefined"` and returns
+`{ok:false,reason:"rtcpc-construct-failed",candidates:[]}`. No room or relay was
+joined for this check. The native host currently installs no WebRTC adapter.
+Consequently, real browser/native network collaboration is unavailable through
+the current transport, rather than merely missing a visual test. Native support
+requires a real host WebRTC service compatible with the shared transport; a
+second editor, mock room or unrelated socket protocol would not satisfy it.
+The existing Yjs convergence/awareness/history tests remain model evidence only.
+YoreNet currently collapses this unavailable-service case into its generic
+WebRTC/UDP-blocked connection failure; that diagnostic is not proof of a network
+firewall. This transport dependency remains open alongside native accessibility
+and physical IME acceptance. No vendor or transport code was changed by this audit.

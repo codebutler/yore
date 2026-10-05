@@ -1,0 +1,24 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_788787e6c73066 3557-3569
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_788787e6c73066 522-530
+sdk/gui/internal/editor-command-parity.test.ts
+  s_a6fa0e0a38c9d4::t_d25524cedf3ab1 1-61
+  s_a6fa0e0a38c9d4::t_56b68c73f219bf 62-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d429eb0094e3e97fe9599eb930bc236c5c90f0c3",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

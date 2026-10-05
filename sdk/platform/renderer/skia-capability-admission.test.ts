@@ -58,12 +58,15 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
   }
 });
 
-test("Skia admits scene values and fixed Skia surfaces, while rejecting other profiles", () => {
+test("Skia admits scene, mirror and fixed Skia surfaces, while rejecting other profiles", () => {
   const pixels = new Canvas("skia").backing(8, 6);
   expect(admitSkiaSnapshots([pixels.snapshot()], "initial-snapshot")).toEqual({
     type: "admitted-for-current-checks",
   });
 
+  expect(admitSkiaSnapshots([new Canvas("mirror").snapshot()], "initial-snapshot").type).toBe(
+    "admitted-for-current-checks",
+  );
   const scene = new Canvas("scene").scene([]);
   const blit = new Canvas("blit");
   const unfixedPixels = new Canvas("skia");

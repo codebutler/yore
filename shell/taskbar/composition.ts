@@ -184,6 +184,8 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         effect(() => {
           const upright = vertical.get();
           pager
+            .h(upright ? "auto" : "100%")
+            .flexNone()
             .padY(upright ? 9 : 0)
             .padX(upright ? 0 : 9)
             .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)

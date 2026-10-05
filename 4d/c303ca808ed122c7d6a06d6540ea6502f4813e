@@ -1,0 +1,43 @@
+scripts/native/text-accessibility-native.test.ts
+  s_a6fa0e0a38c9d4::t_79597613e9c509 35-36,86-104
+sdk/platform/renderer/editing-accessibility.test.ts
+  s_a6fa0e0a38c9d4::t_f3e8bcc7d36860 112-163
+scripts/native/text-accessibility-probe.mm
+  s_a6fa0e0a38c9d4::t_79597613e9c509 27-54
+sdk/platform/native/skia/metal.mm
+  s_a6fa0e0a38c9d4::t_79597613e9c509 564
+  s_a6fa0e0a38c9d4::t_2720a02b364ff4 266,556-563,572
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_a3b107de25f8dc 2236-2254
+  s_a6fa0e0a38c9d4::t_9bd4dcf7c8f245 2255-2258
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_a3b107de25f8dc 232-236
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_3fb071a3ea15ac 840
+scripts/native/text-accessibility.ts
+  s_a6fa0e0a38c9d4::t_fdb23ab4f2b8d1 33-45,47,88-112
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_5a850b4cdca3b4 308
+sdk/platform/native/skia/text-accessibility.h
+  s_a6fa0e0a38c9d4::t_442911ad41ad90 14
+sdk/platform/native/skia/text-accessibility.mm
+  s_a6fa0e0a38c9d4::t_91d65a205f1cc9 9,28,38-50,56,61,87,100,104,129
+sdk/platform/renderer/editing-accessibility.ts
+  s_a6fa0e0a38c9d4::t_003bd04cbae483 37,48-52,71-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dc303ca808ed122c7d6a06d6540ea6502f4813e",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

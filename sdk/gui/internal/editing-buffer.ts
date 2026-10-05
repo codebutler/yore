@@ -16,10 +16,11 @@ interface HistoryStep {
   readonly label: string;
   readonly forward: ChangeSet;
   readonly inverse: ChangeSet;
-  readonly before: EditorSelection;
-  readonly after: EditorSelection;
-  readonly bytes: number;
+  before: EditorSelection;
+  after: EditorSelection;
+  bytes: number;
   selections: EditorSelection[];
+  selectionOverride: boolean;
 }
 
 // These bound retained history, not document size. An edit larger than the
@@ -43,6 +44,7 @@ export class EditingBuffer {
   #selections: SelectionHistory = { undo: [], redo: [] };
   #nextId = 0;
   #groupTime: number | null = null;
+  #selectionGroup: { time: number; event: string } | null = null;
   readonly #now: () => number;
 
   constructor(document: string, now: () => number = () => performance.now()) {
@@ -101,6 +103,7 @@ export class EditingBuffer {
 
   breakGroup(): void {
     this.#groupTime = null;
+    this.#selectionGroup = null;
   }
 
   clearHistory(): void {
@@ -130,7 +133,11 @@ export class EditingBuffer {
     this.onChange(edits);
   }
 
-  select(ranges: readonly EditingSelection[], primary = 0): void {
+  select(
+    ranges: readonly EditingSelection[],
+    primary = 0,
+    event: "keyboard" | "pointer" | null = null,
+  ): void {
     if (!ranges.length || !Number.isInteger(primary) || primary < 0 || primary >= ranges.length)
       throw new Error("Invalid editing selection set");
     const clamp = (value: number) => {
@@ -144,8 +151,8 @@ export class EditingBuffer {
         primary,
       ),
     }).state;
-    if (!previous.eq(this.#state.selection)) this.#recordSelection(previous);
-    this.breakGroup();
+    if (!previous.eq(this.#state.selection)) this.#recordSelection(previous, event);
+    this.#groupTime = null;
   }
 
   #selectionBranch(direction: "undo" | "redo"): EditorSelection[] {
@@ -162,7 +169,22 @@ export class EditingBuffer {
     if (branch.length > 32) branch.shift();
   }
 
-  #recordSelection(selection: EditorSelection): void {
+  #recordSelection(selection: EditorSelection, event: string | null = null): void {
+    const last = this.#selectionBranch("undo").at(-1);
+    const now = this.#now();
+    const group = this.#selectionGroup;
+    // A burst is measured from its first movement, not extended indefinitely
+    // by key repeat. Switching between carets and ranges starts another step.
+    if (
+      event &&
+      group?.event === event &&
+      now - group.time < TYPING_GROUP_MS &&
+      last &&
+      last.ranges.length === selection.ranges.length &&
+      last.ranges.every((range, index) => range.empty === selection.ranges[index].empty)
+    )
+      return;
+    this.#selectionGroup = event ? { time: now, event } : null;
     this.#pushSelection("undo", selection);
     this.#trimHistory();
   }
@@ -300,6 +322,7 @@ export class EditingBuffer {
       return;
     }
     this.#document = null;
+    this.#selectionGroup = null;
     this.onMap?.((offset, association = 1) => transaction.changes.mapPos(offset, association));
     if (this.collaborative) {
       this.#mapSelections(transaction.changes);
@@ -341,6 +364,7 @@ export class EditingBuffer {
       after: this.#state.selection,
       bytes,
       selections: [],
+      selectionOverride: false,
     });
     this.#bytes += bytes;
     this.#trimHistory();
@@ -353,6 +377,23 @@ export class EditingBuffer {
     const target = direction === "undo" ? this.#redo : this.#undo;
     const step = source.pop();
     if (step) {
+      const oldRanges = step.before.ranges.length + step.after.ranges.length;
+      const retained = step.selections[0];
+      const opposite = direction === "undo" ? step.after : step.before;
+      // Explicit post-edit selections (including browser reconciliation) are
+      // part of the transaction. Only a skipped selection-history step changes
+      // that pair; subsequent replay maps the replacement pair through edits.
+      if (retained && !retained.eq(opposite)) step.selectionOverride = true;
+      if (direction === "undo")
+        step.after =
+          retained ?? (step.selectionOverride ? step.before.map(step.forward, 1) : step.after);
+      else
+        step.before =
+          retained ?? (step.selectionOverride ? step.after.map(step.inverse, 1) : step.before);
+      const selectionBytes =
+        (step.before.ranges.length + step.after.ranges.length - oldRanges) * 16;
+      step.bytes += selectionBytes;
+      this.#bytes += selectionBytes;
       step.selections = [];
       this.#state = this.#state.update({
         changes: direction === "undo" ? step.inverse : step.forward,
@@ -362,7 +403,9 @@ export class EditingBuffer {
       const changes = direction === "undo" ? step.inverse : step.forward;
       this.onMap?.((offset, association = 1) => changes.mapPos(offset, association));
       target.push(step);
+      this.#trimHistory();
     }
-    this.breakGroup();
+    if (step) this.breakGroup();
+    else this.#groupTime = null;
   }
 }

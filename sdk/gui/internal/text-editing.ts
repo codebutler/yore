@@ -447,7 +447,7 @@ export class TextEditingSession {
       const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);
       return { anchor: focus, focus };
     });
-    this.#buffer.select(ranges, this.#buffer.primarySelection);
+    this.#buffer.select(ranges, this.#buffer.primarySelection, "keyboard");
     this.#preferredColumn = null;
     this.#preferredVisualX = null;
     return "done";
@@ -991,7 +991,7 @@ export class TextEditingSession {
           const ranges = input.add
             ? [...this.#buffer.selections, { anchor, focus }]
             : [{ anchor, focus }];
-          this.#buffer.select(ranges, ranges.length - 1);
+          this.#buffer.select(ranges, ranges.length - 1, "pointer");
           this.#dragAnchor = anchor;
           this.#dragExtent = input.extend ? { from: anchor, to: anchor } : extent;
         } else if (this.#dragRectangle) {
@@ -1004,7 +1004,7 @@ export class TextEditingSession {
           );
           const primary =
             this.#dragBase.length + (input.offset < this.#dragAnchor! ? 0 : rectangle.length - 1);
-          this.#buffer.select([...this.#dragBase, ...rectangle], primary);
+          this.#buffer.select([...this.#dragBase, ...rectangle], primary, "pointer");
         } else {
           const extent = this.#pointerExtent(input.offset, this.#dragUnit);
           const before = input.offset < this.#dragExtent.from;
@@ -1016,7 +1016,7 @@ export class TextEditingSession {
                   anchor: before ? this.#dragExtent.to : this.#dragExtent.from,
                   focus: before ? extent.from : Math.max(this.#dragExtent.to, extent.to),
                 };
-          this.#buffer.select(ranges, this.#buffer.primarySelection);
+          this.#buffer.select(ranges, this.#buffer.primarySelection, "pointer");
         }
         break;
       }
@@ -1474,7 +1474,7 @@ export class TextEditingSession {
             if (index === primaryIndex) savedPreferred = preferred;
             return { anchor: m.shift ? selection.anchor : next, focus: next };
           });
-          this.#buffer.select(ranges, primaryIndex);
+          this.#buffer.select(ranges, primaryIndex, "keyboard");
           this.#preferredColumn = savedPreferred;
           this.#preferredVisualX = ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(key)
             ? (input.visual?.map((v) => v.x) ?? null)

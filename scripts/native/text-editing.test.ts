@@ -629,6 +629,17 @@ gpuTest(
         host.keyboard.dispatch({ ...sample, kind: "up" });
         return result;
       };
+      editor.doc("abcdef").setSelection({ line: 1, col: 1 });
+      await tick();
+      lineKey("ArrowRight", modifiers);
+      lineKey("ArrowRight", modifiers);
+      lineKey("ArrowRight", modifiers);
+      expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
+      lineKey("u");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
+      lineKey("u", { ...modifiers, meta: true, shift: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
+      expect(editor.getValue()).toBe("abcdef");
       editor.doc("abc").setSelection({ line: 1, col: 1 });
       await tick();
       host.host.renderer.textInput({ type: "text", text: "X" });

@@ -901,3 +901,27 @@ test("selection history shortcuts leave unrelated modifiers and ordinary input u
   ).toBe(false);
   session.dispose();
 });
+
+test("selection undo treats repeated keyboard movement as a burst", () => {
+  const session = new TextEditingSession("abcdef");
+  const key = (key: string, meta = false, shift = false) =>
+    session.apply(
+      {
+        input: {
+          type: "key",
+          key,
+          platform: "mac",
+          modifiers: { ...modifiers, meta, shift },
+        },
+      },
+      false,
+      { code: true },
+    );
+  key("ArrowRight");
+  key("ArrowRight");
+  expect(key("ArrowRight").state.selection.focus).toBe(3);
+  expect(key("u", true).state.selection.focus).toBe(0);
+  expect(key("u", true, true).state.selection.focus).toBe(3);
+  expect(session.apply({ input: { type: "read" } }).document).toBe("abcdef");
+  session.dispose();
+});

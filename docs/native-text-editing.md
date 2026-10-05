@@ -1832,3 +1832,39 @@ full suite 6,671 passes, 30 optional skips, zero failures. Logs are
 The earlier pushed PR head's CI and host-driver E2E are green; this new change
 requires its own pushed CI run. PR #1399 was checked and remains open, so the
 paragraph patch has not yet been reconciled.
+
+### Movement grouping and selection replay corrections
+
+Keyboard and pointer movements now group same-shape selections within 500 ms
+of the burst's first movement. Changing the input source, number of ranges or
+caret/range shape starts another step. History replay and document changes break
+the group; an unavailable undo does not. Logical/visual arrows and syntax
+navigation share the keyboard classification; pointer drag uses its own group.
+A timed differential probe with distinct keyboard/pointer movements and mixed
+history commands passes 5,000 operations against the reference.
+
+That probe exposed a skipped selection-redo case where later document undo had
+to restore the retained caret rather than the original edit caret. Replay now
+maps that replacement pair across the document change. The full suite then
+caught an overbroad mapping regression in browser textarea reconciliation:
+explicit post-edit directional selections must still be restored by redo.
+The correction preserves authored transaction selections until a skipped
+selection-history step actually replaces the pair. The original reconciliation
+assertion is unchanged and passes, alongside new regression cases. Updated
+multicursor replay snapshots remain charged to the existing history budget.
+
+Pinned agent-browser compared two ArrowRight presses, Mod-U and Mod-Shift-U with
+known-good `e4fe5a3bb`: both restore column 1 on undo and column 3 on redo. A second
+comparison types into the middle of abc, interleaves selection undo with document
+undo/redo, and ends with abXc and column 2 on both revisions. Complete
+`/private/tmp/yore-selection-{group,replay}-browser-{before,after}.png` captures
+were inspected. An initial changed-browser check still had the prior module
+loaded; the comparison was rerun after reload. The final native Metal test
+passes 192 assertions through synthetic shared keyboard-broker input; physical
+HID/IME acceptance remains separate.
+
+All four final gates pass: 6,675 tests, 30 optional skips, zero failures. Focused
+shared/reconciliation tests pass 54 cases and 300 assertions. Final logs are
+`/private/tmp/yore-selection-group-{focused,native,lint,format,typecheck,full}.log`.
+Go to Line and indent-selection remain the next identified keymap gaps; the
+broader capability/acceptance inventory and rich-text follow-up remain open.

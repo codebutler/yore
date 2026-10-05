@@ -216,3 +216,64 @@ test("new document edits invalidate selection redo and skipped selection steps s
   expect(buffer.document).toBe("Xabc");
   expect(buffer.selection).toEqual({ anchor: 1, focus: 1 });
 });
+
+test("movement history groups bounded bursts and separates selection shape and input source", () => {
+  let now = 0;
+  const buffer = new EditingBuffer("abcdefghij", () => now);
+  const move = (anchor: number, focus = anchor, event: "keyboard" | "pointer" = "keyboard") =>
+    buffer.select([{ anchor, focus }], 0, event);
+  move(1);
+  now = 200;
+  move(2);
+  now = 499;
+  move(3);
+  now = 500;
+  move(4);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection.focus).toBe(3);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection.focus).toBe(0);
+  buffer.clearHistory();
+  move(1, 2);
+  move(1, 3);
+  move(1, 4);
+  buffer.replaySelection("undo");
+  expect(buffer.selection).toEqual({ anchor: 1, focus: 2 });
+  buffer.replaySelection("undo");
+  expect(buffer.selection).toEqual({ anchor: 0, focus: 0 });
+  buffer.clearHistory();
+  move(1);
+  move(4, 4, "pointer");
+  move(5);
+  buffer.replaySelection("undo");
+  expect(buffer.selection.focus).toBe(4);
+  buffer.replaySelection("undo");
+  expect(buffer.selection.focus).toBe(1);
+});
+
+test("document replay maps the selection retained by a skipped selection-redo step", () => {
+  const buffer = new EditingBuffer("abc");
+  buffer.select([{ anchor: 2, focus: 2 }]);
+  buffer.replace("X", "Insert");
+  buffer.replay("undo");
+  buffer.select([{ anchor: 1, focus: 1 }]);
+  buffer.replaySelection("undo");
+  expect(buffer.selection.focus).toBe(2);
+  buffer.replay("redo");
+  expect(buffer.document).toBe("abXc");
+  expect(buffer.selection.focus).toBe(3);
+  buffer.replay("undo");
+  expect(buffer.selection.focus).toBe(1);
+  buffer.replay("redo");
+  expect(buffer.document).toBe("abXc");
+  expect(buffer.selection.focus).toBe(1);
+});
+
+test("an unavailable document undo does not split a movement burst", () => {
+  const buffer = new EditingBuffer("abc", () => 1000);
+  buffer.select([{ anchor: 1, focus: 1 }], 0, "keyboard");
+  buffer.replay("undo");
+  buffer.select([{ anchor: 2, focus: 2 }], 0, "keyboard");
+  buffer.replaySelection("undo");
+  expect(buffer.selection.focus).toBe(0);
+});

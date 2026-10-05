@@ -1,0 +1,24 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_35fffcac5c29d3 1689-1709
+  s_a6fa0e0a38c9d4::t_9e480fde0cc20a 1714-1718
+  s_a6fa0e0a38c9d4::t_4a79670de3c5b5 1719-1720
+  s_a6fa0e0a38c9d4::t_48553e0909ae45 1710-1713
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_e78ca9628e551d 183,196,1382-1383,1464-1474,1478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fece93262a851d9e9d9f5c5671b829ca82e649c",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

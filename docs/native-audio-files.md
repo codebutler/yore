@@ -58,7 +58,8 @@ bun test sdk/platform/media.test.ts apps/amp/amp-model.test.ts
 
 The macOS tests skip without their explicit native environment. This does not
 establish AAC/FLAC/Ogg compatibility, every channel layout, output hot-plug,
-streaming, visualization for recorded audio, or full Amp parity.
+streaming or full Amp parity. [Shared audio analysis](native-audio-analysis.md)
+now covers recorded-file Viz and the tray equalizer.
 
 The original audio-file milestone did not support the preloaded MIDI library.
 That follow-up now reuses the existing synths through a Bun worker graph; see

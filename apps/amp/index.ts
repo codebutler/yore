@@ -163,6 +163,10 @@ export function create() {
       const cur = store.currentItem.get();
       if (cur) driver.highlightPlaylist(cur.file);
     },
+    onVizFrame: () => {
+      refreshTrayPlayingState();
+      updateTrayEqBars();
+    },
     onBackendMenu: (x, y) => openBackendMenu(x, y),
     onMuteToggle: (_trackIdx, channel, muted) => {
       if (backend?.setChannelMuted && channel >= 0) {
@@ -427,6 +431,7 @@ export function create() {
       if (item) driver.setNowPlaying(item.title);
       store.playing.set(true);
       setDisplayState("playing");
+      driver.startViz();
       refreshTrayPlayingState();
       publishActivity();
       return;
@@ -473,10 +478,8 @@ export function create() {
     else if (backend) backend.pause();
     store.playing.set(false);
     setDisplayState("paused");
-    if (!audioEl) {
-      stopProgressLoop();
-      driver.pauseViz();
-    }
+    if (!audioEl) stopProgressLoop();
+    driver.pauseViz();
     refreshTrayPlayingState();
     publishActivity();
   }
@@ -491,10 +494,8 @@ export function create() {
     driver.seekSetValue(0);
     store.timeCur.set("0:00");
     setDisplayState("stopped");
-    if (!audioEl) {
-      stopProgressLoop();
-      driver.stopViz();
-    }
+    if (!audioEl) stopProgressLoop();
+    driver.stopViz();
     refreshTrayPlayingState();
     publishActivity();
   }
@@ -559,8 +560,6 @@ export function create() {
         }
         const lat = activeBackend.getLatencySec ? activeBackend.getLatencySec() : 0;
         driver.seqTick(Math.max(0, cur - lat));
-        refreshTrayPlayingState();
-        updateTrayEqBars();
       },
       onEnd: () => {
         progressLoop = null;
@@ -1062,6 +1061,7 @@ export function create() {
     }
     store.playing.set(false);
     setDisplayState("stopped");
+    driver.stopViz();
     driver.setNowPlaying(
       "Audio failed: " + (error instanceof Error ? error.message : String(error)),
     );

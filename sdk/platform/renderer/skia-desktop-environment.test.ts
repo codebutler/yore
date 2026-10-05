@@ -497,8 +497,6 @@ test("Skia window metadata and z geometry are closed and transactional", async (
     for (const identity of [
       { app: "calc", classNames: "native-looking" },
       { app: "calc", trayId: "tray-calc" },
-      { app: "calc", startClosed: true },
-      { app: "calc", userClosed: true },
       { app: "calc", startClosed: "yes" as unknown as boolean },
       { app: "calc", userClosed: 1 as unknown as boolean },
       { app: "calc", nativeRole: "dialog" },
@@ -519,7 +517,8 @@ test("Skia window metadata and z geometry are closed and transactional", async (
         identity: {
           app: "calc",
           instanceKey: 2,
-          startClosed: false,
+          startClosed: true,
+          userClosed: true,
         },
       },
     });

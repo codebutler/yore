@@ -1913,10 +1913,8 @@ export class SkiaWidgetRenderer
       throw new Error("Invalid Skia window start-closed state");
     if (identity.userClosed !== undefined && typeof identity.userClosed !== "boolean")
       throw new Error("Invalid Skia window user-closed state");
-    if (identity.startClosed === true)
-      throw new Error("Skia window start-closed state belongs to semantic window policy");
-    if (identity.userClosed === true)
-      throw new Error("Skia window user-closed state belongs to semantic window policy");
+    // The shared Window/mount policy applies these states before configuration.
+    // They are validated metadata here, not a second renderer-owned visibility policy.
     if (
       identity.instanceKey !== undefined &&
       identity.instanceKey !== null &&

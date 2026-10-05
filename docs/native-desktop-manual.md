@@ -98,3 +98,8 @@ Modal, sheet, document and grouped-window presentation use shared policy.
 Text still explicitly rejects its unsupported code-editor surface; native
 document version sessions report `ENOTSUP`. This launcher is a development path, not a distributable app
 bundle or a claim of complete native host parity.
+
+Recorded WAV/MP3 files can now play in Amp through the shared transport and native
+AudioToolbox/SDL adapters. The bundled MIDI library still requires native
+synthesizer integration. See [audio-file playback](native-audio-files.md) for
+verified behavior, commands and limitations.

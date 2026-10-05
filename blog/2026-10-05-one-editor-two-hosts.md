@@ -170,6 +170,16 @@ YoreNet/Trystero transport, so a real browser/native session requires an actual
 native WebRTC adapter. A mock room, a second editor, or another protocol would
 not establish that support.
 
+Language-aware indentation provided a useful boundary test. Replacing the
+browser view did not require throwing away its language services: a worker can
+analyze an immutable snapshot and return prefix edits while the shared session
+retains document and history ownership. That worker must still belong to an
+awaited lifetime. Its result becomes obsolete when the user types, selects
+elsewhere, changes language, or loses editing permission. Reading the document
+must not cancel it—a regression test now protects that distinction. The native
+keyboard broker and browser shortcut both produce the reference indentation,
+while the shared buffer preserves CRLF bytes through indentation and undo.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

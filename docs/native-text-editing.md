@@ -1962,3 +1962,15 @@ Native input here is synthetic; it does not establish physical HID/IME acceptanc
 All four gates pass for this increment: lint, format:check, typecheck and full
 test runner (6,690 pass, 30 conditional skips, zero failures; 129,281 assertions).
 The explicitly enabled native Metal editor test above is additional evidence.
+
+### Main integration after #1399
+
+Integrated main through bcd4aeb14, including #1399 (4815b786d). The duplicate
+break-word patch is reconciled: one implementation and one copy of its unit test
+remain, together with the peer's native/CanvasKit Unicode geometry comparison.
+Editor-specific wrapping/alignment stays in the editing path. Main's intentional
+Ghostty update and dependency removal are retained without incidental changes.
+All four gates pass after integration (6,698 tests pass, 31 conditional skips,
+zero failures; 129,324 assertions). Explicit native Metal editing plus Unicode
+paragraph comparison passes two tests and 236 assertions; paragraph regression
+coverage passes nine tests and 13,389 assertions.

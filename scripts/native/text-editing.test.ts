@@ -647,6 +647,25 @@ gpuTest(
       host.host.renderer.textInput({ type: "text", text: "1" });
       lineKey("Enter", modifiers);
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
+      const indentationSource = '{\r\n"nested": {\r\n"value": 1\r\n}\r\n}';
+      editor.doc(indentationSource).language("json");
+      await tick();
+      host.host.renderer.textInput({ type: "select", anchor: 0, focus: indentationSource.length });
+      lineKey("\\", { ...modifiers, meta: true, alt: true });
+      const indentationDeadline = performance.now() + 3000;
+      while (editor.getValue() === indentationSource) {
+        if (performance.now() > indentationDeadline)
+          throw new Error("Native indentation did not settle");
+        await Bun.sleep(5);
+        await tick();
+      }
+      expect(editor.getValue()).toBe('{\r\n  "nested": {\r\n    "value": 1\r\n  }\r\n}');
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.indentation.png`, await capture());
+      editor.undo();
+      expect(editor.getValue()).toBe(indentationSource);
+      editor.language(null);
       editor.doc("abcdef").setSelection({ line: 1, col: 1 });
       await tick();
       lineKey("ArrowRight", modifiers);

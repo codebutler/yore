@@ -1,3 +1,5 @@
+import { EditorIndentationTask } from "./editor-indentation-task.ts";
+import type { EditorIndentation } from "./editor-indentation-contract.ts";
 import { editorLineDestination } from "./editor-navigation.ts";
 import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
@@ -112,6 +114,16 @@ export class TextEditingSession {
   readonly #syntax: EditorSyntaxSession;
   readonly #completionEdits = new EditorCompletionEdits();
   readonly #search: EditorSearch;
+  readonly #retire: ((promise: Promise<void>) => void) | undefined;
+  #indentTask: EditorIndentationTask | null = null;
+  #pendingIndent: {
+    document: string;
+    language: CodeEditorLanguage;
+    revision: number;
+    primary: number;
+    result?: EditorIndentation;
+    failure?: { error: unknown };
+  } | null = null;
   #pendingFind: {
     document: string;
     revision: number;
@@ -194,6 +206,7 @@ export class TextEditingSession {
         this.apply({ input }, false, this.#constraints);
       });
     this.#presence = presence;
+    this.#retire = retire;
     this.#syntax = new EditorSyntaxSession(
       retire
         ? {
@@ -269,6 +282,8 @@ export class TextEditingSession {
     this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
+    this.#pendingIndent = null;
+    if (this.#indentTask) this.#retire!(this.#indentTask.dispose());
     this.#closeLine();
     for (const field of this.#searchFields.values()) field.dispose();
     this.#searchFields.clear();
@@ -297,6 +312,33 @@ export class TextEditingSession {
     this.#preedit = null;
     this.#preferredColumn = null;
   }
+  #indentSelection(language: CodeEditorLanguage, revision: number): void {
+    if (language === null || language === "wren") return;
+    if (!this.#retire) throw new Error("Indentation requires an awaited editing owner");
+    this.#indentTask ??= new EditorIndentationTask();
+    const pending = (this.#pendingIndent = {
+      document: this.#document,
+      language,
+      revision,
+      primary: this.#buffer.primarySelection,
+      result: undefined as EditorIndentation | undefined,
+      failure: undefined as { error: unknown } | undefined,
+    });
+    const settled = this.#indentTask.run(this.#document, language, this.#buffer.selections).then(
+      (result) => {
+        if (this.#pendingIndent !== pending || this.#protocol.ended) return;
+        pending.result = result;
+        this.#remote({ type: "indent-ready" });
+      },
+      (error) => {
+        if (this.#pendingIndent !== pending || this.#protocol.ended) return;
+        pending.failure = { error };
+        this.#remote({ type: "indent-ready" });
+      },
+    );
+    this.#retire(settled);
+  }
+
   #indent(outdent: boolean): void {
     const document = this.#document;
     const starts = new Set<number>();
@@ -666,6 +708,22 @@ export class TextEditingSession {
       (input.action.type.startsWith("read-") ||
         ["can-undo", "can-redo", "count-bookmarks"].includes(input.action.type));
     if (
+      this.#pendingIndent &&
+      (readOnly ||
+        !constraints.code ||
+        this.#pendingIndent.document !== this.#document ||
+        this.#pendingIndent.revision !== previous.revision ||
+        this.#pendingIndent.language !==
+          (constraints.language ?? constraints.codeState?.language ?? null) ||
+        (!readingCommand &&
+          !["indent-ready", "read", "copy", "hover", "search-ready", "syntax-ready"].includes(
+            input.type,
+          )))
+    ) {
+      this.#pendingIndent = null;
+      this.#indentTask?.cancel(new DOMException("Indentation superseded", "AbortError"));
+    }
+    if (
       this.#pendingSyntaxCommands &&
       ((readOnly && this.#pendingSyntaxCommands.commands.some(isSyntaxEdit)) ||
         !constraints.code ||
@@ -794,6 +852,23 @@ export class TextEditingSession {
           pending.focus === this.#selection.focus
         ) {
           this.#find(pending.forward, pending.retainCurrent);
+          this.#revealRevision++;
+        }
+        break;
+      }
+      case "indent-ready": {
+        userEdit = false;
+        const pending = this.#pendingIndent;
+        this.#pendingIndent = null;
+        if (pending?.failure) throw pending.failure.error;
+        if (pending?.result) {
+          this.#buffer.edit(pending.result.edits, "Indent", {
+            ranges: pending.result.selections,
+            primary: pending.primary,
+          });
+          userEdit = pending.result.edits.length > 0;
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
           this.#revealRevision++;
         }
         break;
@@ -1273,6 +1348,13 @@ export class TextEditingSession {
           } else handled = lower === "d";
           this.#preferredColumn = null;
           this.#preferredVisualX = null;
+        } else if (constraints.code && primary && m.alt && !m.shift && key === "\\") {
+          if (readOnly) handled = false;
+          else
+            this.#indentSelection(
+              constraints.language ?? constraints.codeState?.language ?? null,
+              previous.revision,
+            );
         } else if (constraints.code && primary && (key === "[" || key === "]")) {
           if (!readOnly) this.#indent(key === "[");
         } else if (

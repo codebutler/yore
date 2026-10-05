@@ -40,6 +40,7 @@ export type EditingInput =
     }
   | { readonly type: "search-ready" }
   | { readonly type: "syntax-ready" }
+  | { readonly type: "indent-ready" }
   | { readonly type: "hover"; readonly offset: number | null }
   | { readonly type: "data-tip-link" }
   | {

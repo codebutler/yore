@@ -1919,3 +1919,46 @@ navigation and browser-reconciliation set passes seven tests and 50 assertions.
 Final gates pass on the lifetime-guarded implementation: full suite 6,679 passes,
 30 optional skips, zero failures. Final logs are
 `/private/tmp/yore-go-line-{focused,native,lint,format,typecheck,full}.log`.
+
+### Language-aware indent-selection
+
+Mod-Alt-Backslash now asks an owned worker for indentation edits, then commits
+one shared history transaction only while document revision, language, editing
+permission and selection intent are current. Read-only queries do not cancel
+pending intent. Typing, selection changes, composition, focus changes and
+replacement cancel it; disposal awaits worker termination. Parser work stays in
+its existing bounded slices, without increasing a budget.
+
+The intentional new `vendor/editor-indent/` bundle reuses the pinned language
+services for JSON, HTML, Markdown and embedded JS/CSS. Its build manifest records
+all 21 MIT-licensed packages; existing vendor artifacts are unchanged. It exports
+analysis services, never constructs an EditorView, and does not own application
+editing/history. The language package includes unused view helpers in the bundle;
+this is not a claim that the entire bundled source is DOM-free. Worker-only
+imports and a separate result contract keep it out of ordinary toolkit imports.
+Wren/plain text have no indentation rule in the reference and remain no-ops.
+HTML/Markdown processing-instruction bodies preserve that Wren policy.
+
+The actual old indentSelection command matched 55 scratch comparisons over
+selected line boundaries in JSON, HTML, Markdown, JS/CSS and Wren regions. The
+committed analysis tests additionally cover mixed CRLF/LF preservation and lines
+beyond the parser's initial viewport. Worker tests exercise actual module-worker
+analysis, supersession, stale replies, recovery and exact retirement failure
+identity. Session tests cover one-step undo and invalidation by selection,
+content, language, permission and disposal.
+
+Pinned agent-browser verification compared the known-good e4fe5a3bb server with
+this branch: Cmd-Alt-Backslash produced identical JSON bytes and selection, and
+browser undo restored the original source. The driver's `Backslash` alias did
+not activate either revision; inspecting events identified the literal `\\`
+argument as the working key. Complete before/after captures were inspected at
+`/private/tmp/yore-indent-browser-{before,after}.png`: title/frame, five source
+lines, gutter, nested indentation, selection and caret are visible. The native
+Metal fixture passed 199 assertions, including the same command through the
+keyboard broker with CRLF bytes and undo. Its complete
+`/private/tmp/yore-indent-native.png.indentation.png` capture was inspected.
+Native input here is synthetic; it does not establish physical HID/IME acceptance.
+
+All four gates pass for this increment: lint, format:check, typecheck and full
+test runner (6,690 pass, 30 conditional skips, zero failures; 129,281 assertions).
+The explicitly enabled native Metal editor test above is additional evidence.

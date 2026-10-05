@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-04T19:33:25Z</updated>
+  <updated>2026-10-04T23:42:31Z</updated>
+  <entry>
+    <title>Windows in motion, outside the browser</title>
+    <id>2026-10-04-windows-in-motion</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-04-windows-in-motion.md"/>
+    <published>2026-10-04T23:42:31Z</published>
+    <updated>2026-10-04T23:42:31Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="skia"/>
+    <category term="metal"/>
+    <category term="windows"/>
+    <category term="testing"/>
+    <summary>Native windows gain resizing, wobble, genie, fire, dust and the desktop cube through shared effect models. Sustained animation also exposes a Metal timing receipt that never left its queue.</summary>
+    <content type="text/markdown" src="2026-10-04-windows-in-motion.md"/>
+  </entry>
   <entry>
     <title>A window is more than its frame</title>
     <id>2026-10-04-windows-without-browser-handles</id>

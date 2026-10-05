@@ -1620,6 +1620,7 @@
             "notifyWindowDeactivated",
             "clampToViewport",
             "bindWindowFrame",
+            "bindWindowGestures",
             "snap",
             "setWindowGeom",
             "getWindowsInGroup",

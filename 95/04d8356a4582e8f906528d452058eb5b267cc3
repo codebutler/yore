@@ -1,0 +1,69 @@
+apps/amp/index.ts
+  s_a6fa0e0a38c9d4::t_4afa93d781d9cb 166-169,434,481-482,497-498,1064
+blog/2026-10-05-hearing-the-shared-desktop.md
+  s_556a238fcd6197::t_2f0fd1db9f1f2f 1-83
+docs/native-audio-analysis.md
+  s_556a238fcd6197::t_b2849119e2b6e4 1-74
+docs/native-audio-files.md
+  s_556a238fcd6197::t_37d97b8b9e2265 61-62
+docs/native-midi.md
+  s_556a238fcd6197::t_9bdffbd6d41321 29-31
+scripts/native/audio-analysis.test.ts
+  s_a6fa0e0a38c9d4::t_3b9c7ce33da990 1-187
+sdk/platform/audio-analysis.test.ts
+  s_0e7776ef26edf7::t_862ab93486c619 1-19
+sdk/platform/audio-analysis.ts
+  s_a6fa0e0a38c9d4::t_4c05f93e69b378 1-61
+sdk/platform/audio-host.ts
+  s_556a238fcd6197::t_44fb022a00ddce 1,10
+sdk/platform/audio.ts
+  s_556a238fcd6197::t_dcf0aa4a127b74 1,183-184,190-191,200-201,248-251,255
+sdk/platform/native/audio/analysis.test.ts
+  s_556a238fcd6197::t_5d740dd68dd10e 1-166
+sdk/platform/native/audio/analysis.ts
+  s_556a238fcd6197::t_32c45641a617f2 1-98
+sdk/platform/native/audio/output.ts
+  s_0e7776ef26edf7::t_17c72f2c876ee9 1,19,24-45,70,76-77,132,229,251
+apps/amp/amp-window.ts
+  s_c21252c6108f1e::t_bb0b7365ecfa84 40,281,283-285,458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9504d8356a4582e8f906528d452058eb5b267cc3",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c21252c6108f1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10e4d-34d1-7b71-b996-e1deb7ce9f61",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

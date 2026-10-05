@@ -1257,3 +1257,21 @@ capture `/private/tmp/yore-paragraph-alignment-browser-reference.png` were
 inspected. Default left-aligned editing keeps block reuse. This does not claim
 complete typography inheritance or full initial-layout virtualization.
 All four gates pass: 6615 tests, 24 conditional skips, 128669 assertions.
+
+### File acquisition failure safety
+
+Text now acquires file content before mounting a new editor window. Storage
+stat/read errors propagate with their original identity; they no longer become
+an empty, saveable document. Missing read-only files report ENOENT, and parent
+folder creation only tolerates the helper's existing EEXIST/EISDIR cases.
+Reopening an existing inode retains its current buffer without another content
+read. Revert also propagates read failure before replacing the current buffer.
+
+The fresh-process native journey injects stat and read failures, verifies no Text
+window was published and original bytes survive, then retries successfully.
+It also reopens the edited inode while content reads fail, verifies the unsaved
+buffer survives, and retains the save-failure/close/reopen checks. The journey
+passes using SDL-queued composition and synthetic input; this is not physical
+HID or IME acceptance. All four repository gates pass (6615 tests, 24 conditional
+skips, 128669 assertions). Native-only journeys are run separately with the
+verified FFI library and isolated profile.

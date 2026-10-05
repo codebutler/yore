@@ -33,6 +33,37 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       await Bun.write(join(profile, "text-identity.json"), JSON.stringify({ id: initial.id }));
     }
     const expected = await Bun.file(join(profile, "text-identity.json")).json();
+    const actualFiles = { ...files };
+    const readFailure = new Error("native Text test: storage read failed");
+    const statFailure = new Error("native Text test: storage stat failed");
+    const saveFailure = new Error("native Text test: storage write failed");
+    let failRead = false;
+    let failStat = false;
+    let failSave = false;
+    mock.module("../../sdk/system/files.ts", () => ({
+      ...actualFiles,
+      stat: (...args: Parameters<typeof files.stat>) =>
+        failStat && args[0] === path ? Promise.reject(statFailure) : actualFiles.stat(...args),
+      readById: (...args: Parameters<typeof files.readById>) =>
+        failRead && args[0] === expected.id
+          ? Promise.reject(readFailure)
+          : actualFiles.readById(...args),
+      writeById: (...args: Parameters<typeof files.writeById>) =>
+        failSave ? Promise.reject(saveFailure) : actualFiles.writeById(...args),
+    }));
+    if (process.argv[3] === "edit") {
+      for (const failure of [statFailure, readFailure]) {
+        failStat = failure === statFailure;
+        failRead = failure === readFailure;
+        await assert.rejects(
+          desktop.owner.runtime.openApp("text", path),
+          (error) => error === failure,
+        );
+        assert.equal(desktop.owner.windows.windows().filter((w) => w.app() === "text").length, 0);
+        assert.equal((await actualFiles.read(path)).body, original);
+      }
+      failStat = failRead = false;
+    }
     await desktop.owner.runtime.openApp("text", path);
     const win = desktop.owner.windows.windows().find((w) => w.app() === "text");
     assert.ok(win);
@@ -143,16 +174,17 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         input.textInput({ type: "command", action: { type: "undo" } });
         input.textInput({ type: "command", action: { type: "redo" } });
       }
-      const saveFailure = new Error("native Text test: storage write failed");
-      const actualWrite = files.writeById;
-      let failSave = true;
-      mock.module("../../sdk/system/files.ts", () => ({
-        ...files,
-        writeById: (...args: Parameters<typeof actualWrite>) => {
-          if (failSave) return Promise.reject(saveFailure);
-          return actualWrite(...args);
-        },
-      }));
+      // Reopening the same inode must retain its unsaved buffer, even when a
+      // fresh content read would fail.
+      failRead = true;
+      await desktop.owner.runtime.openApp("text", path);
+      assert.equal(desktop.owner.windows.windows().filter((w) => w.app() === "text").length, 1);
+      assert.equal(
+        tree.scene.get(editor.id).state.content.codeEditor?.document,
+        original.replace("Native", "Edited"),
+      );
+      failRead = false;
+      failSave = true;
       await assert.rejects(desktop.owner.windows.close(win), (error) => error === saveFailure);
       assert.ok(desktop.owner.windows.windows().includes(win));
       assert.equal((await files.read(path)).body, original);

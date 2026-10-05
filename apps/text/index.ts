@@ -22,7 +22,7 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { getAllInstanceWindows, getInstanceWindow } from "../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
@@ -295,17 +295,25 @@ export function create() {
       }
       target = await createDraft(textDocumentCfg);
     }
-    let entryStat = await vfsStat(target).catch(() => null);
+    let entryStat = await vfsStat(target);
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn("[text] cannot open missing read-only file:", target);
-        return;
+        throw new YoreError(`File not found: ${target}`, "ENOENT");
       }
-      await ensureParentFolders(target).catch(() => null);
+      await ensureParentFolders(target);
       entryStat = await vfsWrite(target, { type: "txt", creator: "text", body: "" });
     }
     const id = entryStat.id!;
     const startPath = entryStat.path!;
+    const existing = getInstanceWindow("text", id);
+    if (existing && getWindowInstance(existing, textWindowInstanceKey)) {
+      showWindowGroup(existing);
+      setTimeout(() => entryOf(existing)?.view.editor.focus(), 80);
+      return;
+    }
+    // Acquire bytes before publishing a window: a failed read must never leave
+    // an empty buffer that close/autosave could write over the original file.
+    const initial = await readFileBody(id, startPath);
     // Preview files default to a wider window so the split has room (first mount
     // only; the window is cached by inode after).
     const wide = previewKindForPath(startPath) != null;
@@ -335,7 +343,6 @@ export function create() {
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
-      const initial = await readFileBody(id, startPath);
       view.editor.setValue(initial);
       const entry: TextEntry = {
         win: mountedWin,
@@ -555,15 +562,11 @@ export function create() {
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
   async function readFileBody(id: string | null, path: string | null): Promise<string> {
-    try {
-      const rec = await readById(id!);
-      if (rec && typeof rec.body === "string") return rec.body;
-      const blob = path ? await vfsReadBlob(path) : null;
-      return blob ? await blob.text() : "";
-    } catch (e) {
-      console.error("[text] load failed:", e);
-      return "";
-    }
+    const rec = await readById(id!);
+    if (rec && typeof rec.body === "string") return rec.body;
+    const blob = path ? await vfsReadBlob(path) : null;
+    if (!blob) throw new YoreError(`File content unavailable: ${path ?? id}`, "ENOENT");
+    return blob.text();
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────

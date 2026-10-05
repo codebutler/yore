@@ -120,3 +120,27 @@ test("syntax movement treats HTML tag delimiters as pairs", () => {
     }
   }
 });
+
+test("Wren syntax navigation uses classified tokens and preserves them through snapshots", () => {
+  const document = "var board = [1, 2]\ntrue false";
+  const syntax = new EditorSyntax();
+  const received = new EditorSyntax();
+  received.accept(document, "wren", structuredClone(syntax.snapshot(document, "wren")));
+  // Recorded from the existing Wren StreamLanguage navigation commands.
+  const left = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 13, 13, 16, 16, 16, 19, 19, 19, 19, 19, 24, 24,
+    24, 24, 24,
+  ];
+  const right = [
+    3, 3, 3, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 17, 17, 17, 23, 23, 23, 23, 23, 23, 29, 29,
+    29, 29, 29, 29, 29,
+  ];
+  for (const engine of [syntax, received]) {
+    for (let offset = 0; offset <= document.length; offset++) {
+      expect(engine.move(document, "wren", offset, -1)).toBe(left[offset]);
+      expect(engine.move(document, "wren", offset, 1)).toBe(right[offset]);
+    }
+    expect(engine.parentSelection(document, "wren", 1, 1)).toEqual({ anchor: 3, focus: 0 });
+    expect(engine.parentSelection(document, "wren", 4, 4)).toBeNull();
+  }
+});

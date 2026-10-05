@@ -1598,3 +1598,23 @@ fixtures were given the same visible geometry before comparison. Complete native
 `/private/tmp/yore-syntax-arrow-browser-{before,after}.png` captures were inspected.
 Native input is synthetic, not physical keyboard acceptance. All four gates pass;
 full suite: 6633 passed, 24 conditional skips, zero failures.
+
+### Wren syntax token navigation
+
+The Wren syntax snapshot now includes a flat hierarchy derived from the existing
+shared lexical ranges. The previous browser StreamLanguage exposes classified
+tokens this way; unclassified identifiers and punctuation are gaps. Without these
+nodes the new shared syntax commands incorrectly jumped to document edges. No
+second tokenizer or vendor changes were introduced, and the lexer continues to
+own its existing multiline string/comment semantics.
+
+A committed every-offset comparison fixture matches the previous Wren navigation
+commands in both directions, including gaps, and verifies snapshot transport and
+parent-token selection. Pinned agent-browser confirms columns 1→4→15 and backward
+selection of the numeric token on both revisions. Complete captures
+`/private/tmp/yore-wren-arrow-browser-{before,after}.png` and native
+`/private/tmp/yore-wren-arrow.png.wren-syntax-move.png` were inspected. The native
+fixture passes 173 assertions, with synthetic input and exact resource retirement.
+All four gates pass; full suite: 6634 passes, 24 conditional skips, zero failures.
+Bidi navigation and broader lexical corner-case parity remain separate acceptance
+work; this supersedes the previous blanket lack of Wren navigation evidence.

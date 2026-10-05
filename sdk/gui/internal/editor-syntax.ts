@@ -403,6 +403,15 @@ export class EditorSyntax {
     this.#comments = comments;
     this.#nodes = nodes;
     const ranges: TextRangeState[] = language === "wren" ? wren(text) : [];
+    if (language === "wren") {
+      // The existing stream language exposes classified tokens as flat syntax
+      // nodes. Unclassified identifiers and punctuation remain gaps between them.
+      nodes.push({ from: 0, to: text.length, parent: -1, children: [] });
+      for (const range of ranges) {
+        nodes[0].children.push(nodes.length);
+        nodes.push({ from: range.start, to: range.end, parent: 0, children: [] });
+      }
+    }
     this.#literals = ranges.filter(
       (range) => range.format === formats.comment || range.format === formats.string,
     );

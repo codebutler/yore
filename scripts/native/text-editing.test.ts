@@ -837,6 +837,25 @@ gpuTest(
       await tick();
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.syntax-move.png`, await capture());
+      editor
+        .doc("var board = [1, 2]\ntrue false")
+        .language("wren")
+        .setSelection({ line: 1, col: 1 });
+      lineKey("ArrowRight", { ...modifiers, meta: false, ctrl: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
+      lineKey("ArrowRight", { ...modifiers, meta: false, ctrl: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 15 });
+      lineKey("ArrowLeft", { ...modifiers, meta: false, ctrl: true, shift: true });
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 14 },
+        to: { line: 1, col: 15 },
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_TEXT_SCREENSHOT}.wren-syntax-move.png`,
+          await capture(),
+        );
       editor.doc("short").setSelection({ line: 1, col: 6 });
       await tick();
       const shortCaret = editor.caretBounds()!;

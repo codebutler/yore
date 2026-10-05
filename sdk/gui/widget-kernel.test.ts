@@ -2197,10 +2197,16 @@ describe("widget kernel", () => {
   };
 
   test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
-    const { renderer, mounted, press } = tabKeyFixture();
+    const { renderer, editor, mounted, press } = tabKeyFixture();
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
-    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(
+      renderer.keyDefaults.map(({ id, sample }) => ({ id, key: sample.key, shift: sample.shift })),
+    ).toEqual([
+      { id: editor.id, key: "Tab", shift: false },
+      { id: editor.id, key: "Tab", shift: true },
+    ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
@@ -2226,7 +2232,7 @@ describe("widget kernel", () => {
     const spent = renderer.commands.length;
     // Focus never actually left, so the control still owns the key — and the
     // window closed with the Tab that used it.
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2236,7 +2242,7 @@ describe("widget kernel", () => {
     press("Escape");
     press("a");
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2262,7 +2268,7 @@ describe("widget kernel", () => {
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });

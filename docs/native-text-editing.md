@@ -1136,3 +1136,23 @@ Wren warm-versus-cold timing assertion (33.5 ms warm versus 30.3 ms cold).
 Its isolated recheck passed (9.8 ms versus 20.5 ms), and the full-suite recheck
 passed 6600 tests with 24 conditional skips and 115270 assertions. No budget,
 test condition or semantic-token implementation was changed for these reruns.
+
+Focus-escape integration found and fixed three gaps. A Tab reserved for editing
+now reaches the renderer's key default instead of stopping in the shared focus
+broker; native has no later DOM listener to execute that input. Ordinary Input
+and TextArea widgets now declare shared focus stops, so native traversal can
+reach them. Finally the DOM editor honors a canceled key event: previously
+Escape–Shift-Tab traversed to the Input but also dedented the document through
+the old event target. Focus ownership remains in the existing widget kernel.
+
+The Metal fixture exercises Tab indentation/undo, Escape–Shift-Tab, typing into
+the preceding Input without changing editor bytes, and Tab back to the editor.
+It passes 136 assertions; this is synthetic broker input on actual Metal, not
+physical HID acceptance. Kernel tests also require exactly one renderer-default
+delivery per reserved Tab/Shift-Tab. Actual agent-browser keyboard input matches
+the known-good revision: the document remains `  one\ntwo` and the Input becomes
+`beforetab destination`. Complete captures `/private/tmp/yore-focus-{before,after}.png`
+and `/private/tmp/yore-focus-escape.png.focus.png` were inspected. Lint, format,
+typecheck and the full suite pass (6600 tests, 24 conditional skips, 115271
+assertions). Persistent Tab-focus toggling and other remaining keymap commands
+are still open; Escape-then-Tab now has host integration evidence.

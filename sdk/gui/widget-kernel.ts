@@ -3549,9 +3549,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#tabEscapeArmed = null;
       if (!escaping && this.#controlConsumesTab(id, input)) {
         tabDbg("control-input", { focused: id, shift: input.shift });
-        return this.#keyResult(false, "allow", response);
-      }
-      return this.#tabDefault(id, input, response);
+        // Continue to the control's renderer default. Native editors have no
+        // later DOM key listener to execute a Tab reserved for editing.
+      } else return this.#tabDefault(id, input, response);
     }
     const target = this.#find(id);
     if (target?.kind === "slider") {

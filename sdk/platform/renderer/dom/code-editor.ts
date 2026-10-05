@@ -703,8 +703,9 @@ export class CodeEditorSurface {
       key: event.key,
       repeat: event.repeat,
       trusted: event.isTrusted,
+      defaultPrevented: event.defaultPrevented,
     });
-    if (event.isComposing || this.#composing) return;
+    if (event.defaultPrevented || event.isComposing || this.#composing) return;
     const modifiers = {
       shift: event.shiftKey,
       ctrl: event.ctrlKey,

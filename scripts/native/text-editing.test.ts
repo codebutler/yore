@@ -608,6 +608,24 @@ gpuTest(
         host.keyboard.dispatch({ ...sample, kind: "up" });
         return result;
       };
+      // Exercise the shared keyboard broker, not direct editing commands:
+      // ordinary Tab indents, while Escape then Tab leaves the editor.
+      const beforeTab = editor.getValue();
+      lineKey("Tab", modifiers);
+      expect(editor.getValue()).not.toBe(beforeTab);
+      editor.undo();
+      expect(editor.getValue()).toBe(beforeTab);
+      lineKey("Escape", modifiers);
+      expect(lineKey("Tab", { ...modifiers, shift: true }).nativeDefault).toBe("suppress");
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "tab destination" });
+      expect(input.getValue()).toContain("tab destination");
+      expect(editor.getValue()).toBe(beforeTab);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.focus.png`, await capture());
+      lineKey("Tab", modifiers);
+      await tick();
+      expect(host.host.renderer.tree(win.frameId()).focus).toBe(editor.id);
       expect(lineKey("Backspace").nativeDefault).toBe("suppress");
       expect(editor.getValue()).toBe("first\r\nond\r\nthird");
       editor.undo();

@@ -1,0 +1,41 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_37f24235454175 1226-1227
+  s_a6fa0e0a38c9d4::t_8ccba52bf0f192 138-141,1214-1225,1228-1239
+  s_a6fa0e0a38c9d4::t_10742660635a88 1240
+sdk/platform/renderer/skia-editor-paragraphs.ts
+  s_a6fa0e0a38c9d4::t_aeeaa638ec3a6b 1-13,15-23,25-27,32-36,41-49,55-58,63-72,77-98,101-115,117-122,126-131,134-142,151-158,160-164
+  s_a6fa0e0a38c9d4::t_d42263b34e1d1f 14,24,116,150,159
+  s_a6fa0e0a38c9d4::t_dd2212bcb637d2 28-31,37-40,50-54,59-62,73-76,99-100,123-125,132-133,143-149
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_ce7cadc9aeab78 2,18,365-366,368-369,424-425
+  s_a6fa0e0a38c9d4::t_9857f18c2addb0 370-381
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_a6fa0e0a38c9d4::t_0428df0278a810 12,27-28,39-41,45-46,52-53,63-65,68-75,80,85-86
+  s_a6fa0e0a38c9d4::t_dd2212bcb637d2 29-31,66-67,76-79,81-84
+  s_a6fa0e0a38c9d4::t_c462871c992deb 32-38,42-44,47-51,54-55
+  s_a6fa0e0a38c9d4::t_be8e60c3e334ea 56-62
+  s_a6fa0e0a38c9d4::t_0583fedd3a9824 87
+sdk/platform/renderer/skia-editor-paragraphs.test.ts
+  s_a6fa0e0a38c9d4::t_e36c2934e50e65 1-6,10-12,24-37,41-49,59-60,63-67,71-77
+  s_a6fa0e0a38c9d4::t_d42263b34e1d1f 38-40
+  s_a6fa0e0a38c9d4::t_64439e64bdcc2d 7-9,13-23,50-58,61-62,68-70
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_e48709adcf0fdd 816-818,826-837,846,854-857
+  s_a6fa0e0a38c9d4::t_6292fc85be5601 838-845,847-853
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b84a8e8ffbf6a9424a9ced7c2b7d64aad1b929a6",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

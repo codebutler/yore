@@ -1,3 +1,4 @@
+import { audioHost } from "./audio-host.ts";
 import type { LegacyAudioWindow } from "./types/browser.ts";
 
 // sdk/platform/audio.ts — the Web Audio MECHANISM: the desktop's single
@@ -58,6 +59,12 @@ export interface SystemToneOptions {
 
 /** Realize a short tone on the shared desktop audio graph. */
 export function playSystemTone(options: SystemToneOptions): void {
+  const host = audioHost();
+  if (host) {
+    host.setGain(masterGainValue);
+    host.tone(options);
+    return;
+  }
   try {
     ensureAudio();
     const ctx = audioCtx;
@@ -96,6 +103,8 @@ export function playSystemTone(options: SystemToneOptions): void {
  *  applies immediately if the graph exists, and is remembered for whenever
  *  `ensureAudio()` next builds it. */
 export function setMasterGainValue(v: number) {
+  if (!Number.isFinite(v) || v < 0 || v > 1) throw new RangeError("Invalid master gain");
+  audioHost()?.setGain(v);
   masterGainValue = v;
   if (masterGain) masterGain.gain.value = v;
 }
@@ -109,7 +118,8 @@ export function getMasterGain() {
 
 /** The shared context's lifecycle state without exposing the native context. */
 export function audioState(): "suspended" | "running" | "closed" | "interrupted" | null {
-  return audioCtx?.state ?? null;
+  const host = audioHost();
+  return host ? host.state : (audioCtx?.state ?? null);
 }
 
 /**
@@ -120,6 +130,10 @@ export function audioState(): "suspended" | "running" | "closed" | "interrupted"
  * click and release them all at once, so callers drop the sound instead.
  */
 export function primeAudioForGesture(): boolean {
+  if (audioHost()) {
+    ensureAudio();
+    return true;
+  }
   if (audioCtx?.state === "running") return true;
   if (!navigator.userActivation?.isActive) return false;
   try {
@@ -133,7 +147,8 @@ export function primeAudioForGesture(): boolean {
 
 /** Resume the shared context through the platform audio capability. */
 export async function resumeAudio(): Promise<void> {
-  await audioCtx?.resume();
+  if (audioHost()) ensureAudio();
+  else await audioCtx?.resume();
 }
 export function getAnalyserFFT() {
   return analyserFFT;
@@ -172,11 +187,11 @@ export function readWaveData(): Uint8Array | null {
 /** `audioCtx.currentTime`, or 0 before ensureAudio() — the DOM-free clock a
  *  MIDI backend schedules playback against. */
 export function audioNow(): number {
-  return audioCtx ? audioCtx.currentTime : 0;
+  return audioHost()?.time ?? (audioCtx ? audioCtx.currentTime : 0);
 }
 /** `audioCtx.sampleRate`, or 0 before ensureAudio(). */
 export function audioSampleRate(): number {
-  return audioCtx ? audioCtx.sampleRate : 0;
+  return audioHost()?.sampleRate ?? (audioCtx ? audioCtx.sampleRate : 0);
 }
 /** `outputLatency || baseLatency`, or 0 before ensureAudio() — the render
  *  delay a plain (non-worklet) backend adds to its scheduling clock. */
@@ -196,6 +211,12 @@ export function workletLatencySec(): number {
  *  call from anywhere, as often as you like — every consumer primes the graph
  *  through it rather than constructing an AudioContext of its own. */
 export function ensureAudio() {
+  const host = audioHost();
+  if (host) {
+    host.setGain(masterGainValue);
+    host.ensure();
+    return;
+  }
   if (audioCtx) return;
   const AudioContextCtor = window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
   if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
@@ -224,9 +245,14 @@ export function ensureAudio() {
 // ensureAudio()/audioCtx/masterGain like every other consumer here — no
 // AudioContext/GainNode type ever needs to be named OUTSIDE this module.
 export function createPcmPlayer() {
+  const host = audioHost();
+  if (host) return host.createPlayer();
   let nextTime = 0;
+  let closed = false;
+  const sources = new Set<AudioBufferSourceNode>();
   return {
     play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void {
+      if (closed) throw new Error("PCM player closed");
       ensureAudio();
       const ctx = audioCtx;
       if (!ctx) return;
@@ -241,8 +267,22 @@ export function createPcmPlayer() {
       const now = ctx.currentTime;
       if (nextTime < now + 0.02) nextTime = now + 0.06; // prime lookahead
       if (nextTime > now + 0.5) return; // dropped if we ran far ahead
+      sources.add(src);
+      src.onended = () => {
+        sources.delete(src);
+        src.disconnect();
+      };
       src.start(nextTime);
       nextTime += frames / sampleRate;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      for (const src of sources) {
+        src.stop();
+        src.disconnect();
+      }
+      sources.clear();
     },
   };
 }
@@ -502,6 +542,8 @@ export interface PcmStream {
 }
 
 export function createPcmStream(): PcmStream {
+  const host = audioHost();
+  if (host) return host.createPlayer();
   let ctx: AudioContext | null = null;
   let nextTime = 0;
   return {

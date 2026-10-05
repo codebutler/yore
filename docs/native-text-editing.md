@@ -3227,3 +3227,31 @@ transport.
 All four gates pass for this correction: 6,777 tests / 41 conditional skips /
 148,930 assertions. The refreshed master epic remains open; its later native
 service milestones must be reconciled before final editor acceptance.
+
+### Main integration through `acd6ffbe3`
+
+Merged 24 newer main commits, including native speech/audio, Gecko, BusyBox and
+terminal search, into the editing branch. The one conflict was native desktop
+input routing: retained editing focus/IME delivery and main's screensaver input
+shield. Imported vendor files remain exactly main's content; whitespace in its
+vendor patch artifacts was not reformatted.
+
+Rebuilt the FFI using the verified Skia and SDL caches with the repository recipe.
+The native Text suites pass against that library: three tests / 248 assertions,
+covering editing/selection/composition/undo, file open/edit/save/close/reopen with
+rename/move and inode identity, and fresh-process draft restoration/promotion.
+They use the named isolated test profile and natural shutdown. This remains
+synthetic/OS-queued evidence rather than physical HID/IME acceptance.
+
+The first full integration suite hit the unchanged Wren diagnostic edit budget
+(148.7 ms against 120 ms) while native compilation was running. Its isolated
+20-test rerun passed, with the measured edit at 11.4 ms. No budget or test condition
+changed. Later merged services, including native speech, now need their Text
+application journeys checked rather than being assumed unavailable from the
+older inventory entries.
+
+All four gates pass on the integrated tree. The full rerun passes 6,902 tests /
+45 conditional skips / 150,369 assertions in 49.96 seconds. Code inspection
+identified a required follow-up: merged `createVoice().dispose()` is asynchronous,
+while Text's `onQuit()` still invokes it without awaiting. Desktop speech-session
+retirement does not by itself prove that an individual Text quit waits correctly.

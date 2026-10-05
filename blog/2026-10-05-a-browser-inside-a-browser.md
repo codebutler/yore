@@ -285,6 +285,47 @@ controls; date, file, and color picker UI bridges remain separate work.
 
 ![Native form controls and an open dropdown following the dark green desktop accent; the pink option retains its page-authored style.](./assets/a-browser-inside-a-browser/forms-dark-green.png)
 
+## One site, two document pipelines
+
+The next comparison started with the same published YoreNet site in both Surf
+engines. The iframe showed a formatted heading, a table, and Yore fonts. Gecko
+showed Markdown punctuation. The gateway had successfully fetched the page;
+it was serving Markdown as HTML. The iframe browser had quietly owned a piece
+of the publishing pipeline all along.
+
+Moving that conversion to the publisher gave the protocol a clearer contract.
+Wren executes there, Markdown becomes a complete HTML document there, and both
+readers receive that document. Complete authored HTML keeps its own structure.
+Protocol v2 makes the change explicit, with no compatibility negotiation.
+
+There were two other differences hiding behind the heading. Explicit
+`yore://` links failed in Gecko, while relative links worked. And page JavaScript
+ran in Gecko even though the iframe's sandbox prohibited it. The gateway now
+adapts explicit links and actions to HTTP redirects, and both readers apply
+the same script-free policy. Wren forms still execute on the publisher.
+
+GET forms exposed a small but consequential URL rule. A browser replaces the
+action's query with the submitted fields. Encoding the destination in a query
+parameter would therefore lose it. The bridge keeps its destination in the
+path and uses a 307 redirect so POST bodies survive too. HEAD needed its own
+protocol operation: rendering a page to discard its body could still increment
+the page's Wren counter.
+
+The shared document also needs shared reader defaults. The form stylesheet now
+has one source, installed at Gecko's user-agent origin and in an early CSS layer
+for the iframe. Both follow the current accent without replacing focused
+controls. Bundled fonts travel through a reserved gateway route; authored pink
+fields and complete HTML documents retain their styles.
+
+![The same published YoreNet document rendered by Gecko, using the reader's dark green theme.](./assets/a-browser-inside-a-browser/yorenet-dark-green.png)
+
+The browser probe publishes real VFS pages and opens them through the normal
+SELF request path in each engine. It compares fonts, colors, padding, forms,
+links, sandbox behavior, and live theme changes. The engines still have slightly
+different intrinsic control sizes and font rasterization. And this is local
+publishing evidence: the relay session did not discover a second machine, so
+cross-machine connectivity remains a separate verification step.
+
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify
 that input reached the intended surface before blaming the guest. Then test

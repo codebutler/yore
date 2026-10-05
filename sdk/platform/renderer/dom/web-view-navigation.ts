@@ -1,3 +1,5 @@
+import { connectWebDocumentTheme } from "./web-document.ts";
+
 // Renderer-private form-submit + link-click interception for a page-rendering iframe. Both
 // consumers — Surf (serving live peers) and Spin's preview pane (running the
 // renderer locally against the editor buffer) — host their rendered page in
@@ -30,6 +32,7 @@ export function wireIframeNav(
     onLink?: (href: string) => void;
   } = {},
 ): () => void {
+  const stopTheme = connectWebDocumentTheme(iframe);
   function attach() {
     let doc;
     try {
@@ -56,16 +59,27 @@ export function wireIframeNav(
         e.preventDefault();
         /** @type {Record<string, string>} */
         const fields: Record<string, string> = {};
-        for (const [k, v] of new FormData(form)) {
+        const submitter = (e as SubmitEvent).submitter as
+          | HTMLButtonElement
+          | HTMLInputElement
+          | null;
+        for (const [k, v] of new FormData(form, submitter)) {
           fields[k] = typeof v === "string" ? v : "";
         }
-        const method = (form.getAttribute("method") || "GET").toUpperCase();
-        const action = form.getAttribute("action") || "";
+        const method = (
+          submitter?.getAttribute("formmethod") ||
+          form.getAttribute("method") ||
+          "GET"
+        ).toUpperCase();
+        const action = submitter?.getAttribute("formaction") || form.getAttribute("action") || "";
         if (method === "POST") onPost?.(fields, action);
         else onGet?.(fields, action);
       });
     }
   }
   iframe.addEventListener("load", attach);
-  return () => iframe.removeEventListener("load", attach);
+  return () => {
+    iframe.removeEventListener("load", attach);
+    stopTheme();
+  };
 }

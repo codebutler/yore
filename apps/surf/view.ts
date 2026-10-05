@@ -54,6 +54,11 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import {
+  prepareWebDocument,
+  resolveWebUrl,
+  WEB_DOCUMENT_SANDBOX,
+} from "../../sdk/lib/web-document.ts";
 import { escapeHtml, wrapPageDoc } from "../../sdk/lib/markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
@@ -86,7 +91,7 @@ import {
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
 // clicks and route them through our own navigation.
-const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
+const SRCDOC_SANDBOX = WEB_DOCUMENT_SANDBOX;
 const ASSET_SANDBOX = "";
 
 // Sidebar visibility and drag width both persist on the splitter's own
@@ -413,7 +418,10 @@ function surfView(
     // above already returned via the iframe path.
     if (gecko) {
       pendingReload = null;
-      await loadInEngine(resolved.canonicalUrl, resolved.pubkey);
+      await loadInEngine(
+        `yore://${resolved.hostname || resolved.pubkey}${resolved.pathWithQuery}`,
+        resolved.pubkey,
+      );
       return;
     }
 
@@ -426,7 +434,7 @@ function surfView(
         paintUrlBar();
       }
       setLabel(history.current()?.hostname || resolved.authority);
-      renderMarkdown(outcome.html, outcome.isHtml);
+      setSrcdoc(prepareWebDocument(outcome.html));
     } else {
       const label = history.current()?.hostname || resolved.authority;
       if (outcome.code === "EOFFLINE" || outcome.code === "ESEND") {
@@ -599,17 +607,17 @@ function surfView(
     .noBorder()
     .bg(bgWindow());
   // Route in-page navigation through Surf: links go through the navigator,
-  // POST forms POST to the same peer, GET forms reload with a query string.
+  // Resolve both methods against the current page, honoring the form's action.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
   // wire before their definitions below.
-  frame.onLink(onLinkClick).onForm((method, fields) => {
+  frame.onLink(onLinkClick).onForm((method, fields, action) => {
     if (method === "POST") {
-      void submitPost({ ...fields });
+      void submitPost({ ...fields }, action);
       return;
     }
     const current = history.current();
     if (!current || !current.url) return;
-    const href = buildGetFormUrl(current.url, { ...fields });
+    const href = buildGetFormUrl(resolveWebUrl(action, current.url), { ...fields });
     if (href) void navigate(href);
   });
 
@@ -654,27 +662,30 @@ function surfView(
     }),
   );
 
-  // POST sends the fields in the request body and re-renders the same page in
-  // place — the URL never changes and carries no data, so a reload is a plain
-  // GET (no body) that can't repeat the mutation. The script reads the body
-  // via Req.post("…").
-  async function submitPost(fields: Record<string, string>): Promise<void> {
+  // POST navigates to the action with fields in the body. History retains
+  // only the URL, so iframe reloads are GET requests and cannot repeat a POST.
+  async function submitPost(fields: Record<string, string>, action: string): Promise<void> {
     const current = history.current();
-    if (!current || !current.pubkey) return;
-    let path = "/";
-    try {
-      path = new URL(current.url).pathname || "/";
-    } catch {
-      /* keep "/" */
-    }
+    if (!current?.url) return;
+    const resolved = resolveSurfUrl(resolveWebUrl(action, current.url));
+    if (resolved.kind !== "resolved") return;
+    const path = resolved.path;
+    history.navigate(resolved.canonicalUrl);
+    history.patchCurrent({
+      pubkey: resolved.pubkey,
+      hostname: resolved.hostname,
+      path: resolved.pathWithQuery,
+    });
+    updateNavButtons();
+    paintUrlBar();
     setLoading(true);
-    const outcome = await submitSurfPost(current.pubkey, path, fields);
+    const outcome = await submitSurfPost(resolved.pubkey, path, fields, resolved.query);
     if (outcome.kind === "success") {
       if (outcome.hostname != null) {
         history.patchCurrent({ hostname: outcome.hostname });
         paintUrlBar();
       }
-      renderMarkdown(outcome.html, outcome.isHtml);
+      setSrcdoc(prepareWebDocument(outcome.html));
     } else {
       const label = history.current()?.hostname || path;
       if (outcome.code === "EDISABLED") {
@@ -691,13 +702,7 @@ function surfView(
       showUnsupported(href);
       return;
     }
-    let resolved = href;
-    try {
-      resolved = new URL(href, history.current()?.url || "").href;
-    } catch {
-      /* keep raw */
-    }
-    void navigate(resolved);
+    void navigate(resolveWebUrl(href, history.current()?.url || ""));
   }
 
   // ── Toolbar ─────────────────────────────────────────────────────────

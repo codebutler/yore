@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+// Same published YoreNet documents in both Surf browsers. agent-browser only.
+// node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+const [
+  base = "http://127.0.0.1:8845",
+  pointerPath = "docs/gecko/candidate-19cd322.json",
+  output = "/tmp/yorenet-probe",
+] = process.argv.slice(2);
+const cli = resolve("node_modules/.bin/agent-browser");
+const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "yorenet"], {
+  encoding: "utf8",
+});
+if (scope.status !== 0) throw Error(scope.stderr);
+const session = `${scope.stdout.trim()}-${process.pid}`;
+mkdirSync(output, { recursive: true });
+const report = { session, checks: [], errors: [], samples: {} };
+function cmd(args, input) {
+  const r = spawnSync(cli, ["--session", session, ...args], {
+    input,
+    encoding: "utf8",
+    timeout: 180000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (r.status !== 0) throw Error(r.stderr || r.stdout || String(r.error));
+  return r.stdout.trim();
+}
+function ev(source) {
+  const r = JSON.parse(cmd(["--json", "eval", "--stdin"], source));
+  if (!r.success) throw Error(JSON.stringify(r));
+  return r.data.result;
+}
+let engine = "iframe";
+function doc(source) {
+  if (engine === "gecko")
+    return JSON.parse(
+      ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)})`),
+    );
+  return ev(
+    `(()=>{const document=probeFind('iframe')[0].contentDocument;const window=document.defaultView;const getComputedStyle=window.getComputedStyle.bind(window);return (${source});})()`,
+  );
+}
+async function until(fn, timeout = 45000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const result = fn();
+    if (result) return result;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw Error("Timed out waiting for document state");
+}
+function check(name, ok, detail) {
+  report.checks.push({ name, ok: !!ok, detail });
+  if (!ok) report.errors.push(name);
+}
+async function nav(path) {
+  ev(
+    `(async()=>{(await import('/apps/surf/gecko-flag.ts')).setGeckoEnabled(${engine === "gecko"});await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).open({url:'yore://'+probeIdentity.hostname+${JSON.stringify(path)}});return true;})()`,
+  );
+  await until(() =>
+    doc(
+      `document.querySelector('meta[name="yore-document"]') && ${path === "/" ? "document.querySelector('h1')?.textContent.startsWith('Welcome')" : "!!document.querySelector('#request')"}`,
+    ),
+  );
+  if (path !== "/")
+    await until(() =>
+      doc(`document.querySelector('#request')?.textContent === 'Query: none; POST: none'`),
+    );
+}
+function click(selector) {
+  const r = doc(
+    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  );
+  const h = ev(
+    engine === "gecko"
+      ? "geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"
+      : "probeFind('iframe')[0].getBoundingClientRect().toJSON()",
+  );
+  cmd([
+    "mouse",
+    "move",
+    String(Math.round(h.x + r.x + r.width / 2)),
+    String(Math.round(h.y + r.y + r.height / 2)),
+  ]);
+  cmd(["mouse", "down", "left"]);
+  cmd(["mouse", "up", "left"]);
+}
+const inspect = `(()=>{const styles=selector=>{const e=document.querySelector(selector),s=getComputedStyle(e),r=e.getBoundingClientRect();return {font:s.fontFamily.replaceAll('"',''),fontSize:s.fontSize,color:s.color,background:s.backgroundColor,padding:s.padding,x:r.x,y:r.y,width:r.width,height:r.height};};return {h1:styles('h1'),body:styles('body'),input:styles('input'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family.replaceAll('"','')),script:document.documentElement.dataset.clientScript||null};})()`;
+try {
+  cmd(["open", `${base}/?user=YoreNetProbe&saver=0&welcome=0&mocknet=1`]);
+  cmd(["set", "viewport", "1280", "900"]);
+  await until(() =>
+    ev(
+      "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+    ),
+  );
+  const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+  ev(
+    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", glTrace: false, chromeTrace: false })}))`,
+  );
+  await until(() => ev("!!globalThis.geckoProbeEngine?.cmd"));
+  ev(
+    `(async()=>{globalThis.probeIdentity=await (await import('/sdk/system/web/config.ts')).getWebIdentity();globalThis.probeFind=(s,r=document)=>{const found=Array.from(r.querySelectorAll(s));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)found.push(...probeFind(s,e.shadowRoot));return found;};const w=document.querySelector('.yore-window[app="surf"]');w.style.width='880px';w.style.height='740px';return true;})()`,
+  );
+  let fixture = readFileSync(new URL("./fixtures/yorenet-document.md", import.meta.url), "utf8");
+  const id = ev("probeIdentity");
+  fixture = fixture.replaceAll("{{HOST}}", id.hostname).replaceAll("{{KEY}}", id.pubkey);
+  ev(
+    `(async()=>{const f=await import('/sdk/system/files.ts');if(!await f.stat('/Home/Library/Web/Public/compare'))await f.mkdir('/Home/Library/Web/Public/compare');for(const name of ['index.md','result.md'])await f.write('/Home/Library/Web/Public/compare/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});return true;})()`,
+  );
+  const wire = ev(
+    `(async()=>{const w=await import('/sdk/system/web.ts');return await w.fetchPage(probeIdentity.pubkey,'/compare/',{});})()`,
+  );
+  check(
+    "publisher returns compiled HTML for directory index",
+    wire.body.includes("<h1>YoreNet document check</h1>") && !wire.body.includes("<?wren"),
+  );
+  const counter =
+    '<?wren\nvar count = (Store.get("head-probe") || 0) + 1\nStore.set("head-probe", count)\n?>\n<p id="count"><?= count ?></p>';
+  const fullHtml =
+    '<!doctype html><html><head><title>Authored HTML</title><style>body {margin:0;padding:12px;background:#ffe6f0;color:#a00050;font-family:Cairo,sans-serif} h1 {font-size:21px}</style></head><body data-authored="yes"><h1>Authored document</h1><p id="request">Query: none; POST: none</p><input value="Native control"><script>document.documentElement.dataset.clientScript="ran"</script></body></html>';
+  ev(
+    `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Library/Web/Public/compare/counter.md',{type:'webpage',name:'counter.md',body:${JSON.stringify(counter)}});await f.write('/Home/Library/Web/Public/compare/authored.html',{type:'webpage',name:'authored.html',body:${JSON.stringify(fullHtml)}});return true;})()`,
+  );
+  const head = ev(
+    `(async()=>{const w=await import('/sdk/system/web.ts');const before=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});const head=await w.fetchHead(probeIdentity.pubkey,'/compare/counter.md');const after=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});let missing;try{await w.fetchHead(probeIdentity.pubkey,'/missing.md')}catch(e){missing=e.code}return {before:before.body,after:after.body,head:head.body,missing};})()`,
+  );
+  check(
+    "HEAD preserves counter state and missing-file errors",
+    head.before.includes('id="count">1</p>') &&
+      head.after.includes('id="count">2</p>') &&
+      head.head === "" &&
+      head.missing === "ENOENT",
+    head,
+  );
+  for (engine of ["iframe", "gecko"]) {
+    cmd(["set", "media", "light"]);
+    ev("document.documentElement.setAttribute('data-accent','blue');true");
+    await nav("/");
+    await until(() =>
+      doc(
+        `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Workbench')&&f.status==='loaded')`,
+      ),
+    );
+    report.samples[`${engine}-starter`] = doc(inspect);
+    cmd(["screenshot", `${output}/${engine}-starter.png`]);
+    await nav("/compare/");
+    await until(() => doc(`document.fonts.status==='loaded'`));
+    check(
+      `${engine}: Markdown heading and table`,
+      doc(
+        `document.querySelector('h1')?.textContent==='YoreNet document check' && !!document.querySelector('table')`,
+      ),
+    );
+    check(`${engine}: scripts blocked`, doc(`!document.documentElement.dataset.clientScript`));
+    for (const [selector, expected] of [
+      ["#relative", "relative"],
+      ["#explicit", "explicit"],
+      ["#key-link", "key"],
+    ]) {
+      click(selector);
+      await until(() =>
+        doc(
+          `document.querySelector('#request')?.textContent.includes(${JSON.stringify("Query: " + expected)})`,
+        ),
+      );
+      check(`${engine}: ${selector} navigation`, true);
+      await nav("/compare/");
+    }
+    for (const [selector, expected] of [
+      ["#get-form button", "Query: Hello world + café"],
+      ["#post-form button", "POST: Hello world + café"],
+      ["#override-form button", "Query: Override"],
+    ]) {
+      click(selector);
+      await until(() =>
+        doc(
+          `document.querySelector('#request')?.textContent.includes(${JSON.stringify(expected)})`,
+        ),
+      );
+      check(`${engine}: ${selector} action and encoded fields`, true);
+      if (selector.includes("post-form"))
+        check(
+          `${engine}: POST retains action query`,
+          doc(`document.querySelector('#request').textContent.includes('Query: action')`),
+        );
+      await nav("/compare/");
+    }
+    if (engine === "gecko") {
+      click("#choice");
+      await until(() =>
+        ev(
+          `Array.from(document.querySelectorAll('body > div > canvas[tabindex="-1"]')).some(c=>c.clientWidth>0&&c.clientHeight>0)`,
+        ),
+      );
+      check("gecko: sandboxed page opens native dropdown", true);
+      cmd(["press", "ArrowDown"]);
+      cmd(["press", "Enter"]);
+    } else {
+      // The iframe is inside a shadow root. Its accessibility reference
+      // reaches the control even though `frame iframe` cannot resolve it.
+      const snapshot = cmd(["snapshot", "-i"]);
+      const ref = /combobox[^\n]*\[.*?ref=(e\d+)/.exec(snapshot)?.[1];
+      if (!ref) throw Error("Missing iframe combobox reference");
+      cmd(["select", `@${ref}`, "Second"]);
+    }
+    await until(() => doc(`document.querySelector('#choice').value==='Second'`));
+    check(`${engine}: native dropdown selection`, true);
+    click("#inline-script");
+    check(
+      `${engine}: inline handler blocked`,
+      doc(`!document.documentElement.dataset.clientScript`),
+    );
+    report.samples[`${engine}-blue`] = doc(inspect);
+    cmd(["screenshot", `${output}/${engine}-blue.png`]);
+    click("#keep");
+    cmd(["press", "Home"]);
+    cmd(["press", "Shift+ArrowRight"]);
+    const before = doc(
+      `({value:document.querySelector('#keep').value,start:document.querySelector('#keep').selectionStart,end:document.querySelector('#keep').selectionEnd})`,
+    );
+    ev("document.documentElement.setAttribute('data-accent','green');true");
+    await until(() =>
+      doc(`getComputedStyle(document.querySelector('h1')).color==='rgb(25, 105, 55)'`),
+    );
+    check(
+      `${engine}: live accent keeps value and selection`,
+      JSON.stringify(before) ===
+        JSON.stringify(
+          doc(
+            `({value:document.querySelector('#keep').value,start:document.querySelector('#keep').selectionStart,end:document.querySelector('#keep').selectionEnd})`,
+          ),
+        ),
+    );
+    cmd(["set", "media", "dark"]);
+    await until(() =>
+      doc(`getComputedStyle(document.querySelector('h1')).color==='rgb(115, 215, 155)'`),
+    );
+    check(
+      `${engine}: authored input color survives`,
+      doc(`getComputedStyle(document.querySelector('#authored')).color==='rgb(160, 0, 80)'`),
+    );
+    report.samples[`${engine}-dark-green`] = doc(inspect);
+    cmd(["screenshot", `${output}/${engine}-dark-green.png`]);
+    await nav("/compare/authored.html");
+    await until(() =>
+      doc(`document.body.dataset.authored==='yes' && document.fonts.status==='loaded'`),
+    );
+    check(
+      `${engine}: full HTML retains authored document`,
+      doc(
+        `!document.body.classList.contains('md-doc') && getComputedStyle(document.body).backgroundColor==='rgb(255, 230, 240)' && getComputedStyle(document.querySelector('h1')).fontSize==='21px'`,
+      ),
+    );
+    check(
+      `${engine}: full HTML scripts blocked`,
+      doc(`!document.documentElement.dataset.clientScript`),
+    );
+    report.samples[`${engine}-authored`] = doc(inspect);
+    cmd(["screenshot", `${output}/${engine}-authored.png`]);
+  }
+  for (const mode of ["starter", "blue", "dark-green", "authored"]) {
+    const a = report.samples[`iframe-${mode}`],
+      b = report.samples[`gecko-${mode}`];
+    for (const node of ["h1", "body", "input"])
+      for (const property of ["font", "fontSize", "color", "background", "padding"])
+        check(`${mode}: matching ${node} ${property}`, a[node][property] === b[node][property], {
+          iframe: a[node][property],
+          gecko: b[node][property],
+        });
+  }
+} catch (error) {
+  report.errors.push(String(error));
+  throw error;
+} finally {
+  writeFileSync(`${output}/report.json`, JSON.stringify(report, null, 2) + "\n");
+  if (process.env.YORE_PROBE_KEEP_OPEN !== "1") cmd(["close"]);
+}
+if (report.errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ checks: report.checks.length, errors: report.errors }));

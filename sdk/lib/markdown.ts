@@ -153,13 +153,21 @@ export const ARTICLE_CSS = `
   }
 `;
 
-export function wrapMarkdownHtml(bodyHtml: string | Promise<string>, extraCss = "") {
+export function wrapMarkdownHtml(
+  bodyHtml: string | Promise<string>,
+  extraCss = "",
+  assets?: { fonts: string },
+) {
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
-<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/fonts.css">
-<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">
+${
+  assets
+    ? `<link data-yore-fonts rel="stylesheet" href="${escapeHtml(assets.fonts)}">`
+    : `<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/fonts.css">
+<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">`
+}
 <style>${SCROLLBAR_CSS}</style>
 <style>
   html, body { margin: 0; padding: 0; }

@@ -1034,3 +1034,20 @@ and `/private/tmp/yore-large-editor-after.png` also exposed missing DOM syntax
 opacity; comments now honor it. A headless shared-session sample took 60 ms to
 initially project 20,000 Wren lines, so off-thread parsing and viewport-limited
 rendering remain necessary, along with measurement of native large files.
+
+The syntax worker transport is implemented as a preparatory step, not yet wired
+into mounted editing sessions. A retained EditorSyntax worker owns incremental
+parser state. The client permits one running parse and only the latest queued
+request; superseded consumers reject immediately, stale replies cannot complete
+new requests, and worker death allows the next request to start a fresh worker.
+Disposal awaits termination and preserves exact local failure identity. Real Bun
+worker tests compare JSON edits, HTML/Wren islands, Markdown and Wren results
+with direct parsing. Controlled worker tests cover coalescing, stale replies,
+failure recovery, cancellation and delayed/rejected termination. A real browser
+worker loaded through the service-worker module shim parsed 20,000 Wren lines
+into 60,000 syntax ranges and 40,000 literal ranges in a 51 ms observation while
+a 5 ms main-thread timer ticked six times. Session integration must still reject
+stale document/language results and connect retirement to the existing owner;
+syntax-dependent typing must not consume an obsolete snapshot.
+All four gates pass for the transport: 6588 tests, 24 conditional skips and
+88898 assertions.

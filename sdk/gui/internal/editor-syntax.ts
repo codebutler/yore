@@ -14,6 +14,11 @@ import {
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 
+export interface EditorSyntaxSnapshot {
+  readonly ranges: readonly TextRangeState[];
+  readonly literals: readonly { readonly start: number; readonly end: number }[];
+}
+
 const html = htmlParser.configure({
   wrap: configureNesting([
     { tag: "script", parser: javascriptParser },
@@ -82,6 +87,11 @@ export class EditorSyntax {
   #tree: ReturnType<typeof jsonParser.parse> | null = null;
   #ranges: readonly TextRangeState[] = [];
   #literals: { start: number; end: number }[] = [];
+
+  snapshot(text: string, language: CodeEditorLanguage): EditorSyntaxSnapshot {
+    const ranges = this.ranges(text, language);
+    return { ranges, literals: this.#literals };
+  }
 
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
     this.ranges(text, language);

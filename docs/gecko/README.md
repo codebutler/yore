@@ -4,6 +4,9 @@ This work updates the community Firefox-in-Wasm port used by Surf. The
 `codebutler/firefox-wasm` repository is a downstream embedding fork; it did
 not originate the Wasm port.
 
+For the shared YoreNet HTML document pipeline, reader themes, navigation,
+and browser comparison procedure, see [YoreNet documents in Surf](./yorenet.md).
+
 ## Source identities
 
 | Component                                   | Revision                                                           |

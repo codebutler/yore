@@ -3,7 +3,12 @@
 // with zero peers online (the fetch seam is mocked; resolvePeer's SELF
 // loopback is covered by client.ts / the network layer).
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { handleConnection, setNetWebForTests, setSelfKeyForTests } from "./proxy.ts";
+import {
+  handleConnection,
+  setNetWebForTests,
+  setSelfKeyForTests,
+  setDocumentRendererForTests,
+} from "./proxy.ts";
 import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
@@ -68,6 +73,7 @@ function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => s
 let fetched: { pubkey: string; path: string }[] = [];
 
 beforeEach(() => {
+  setDocumentRendererForTests((html) => html);
   fetched = [];
   setSelfKeyForTests(MY_KEY);
   setNetWebForTests({
@@ -80,6 +86,9 @@ beforeEach(() => {
       fetched.push({ pubkey, path });
       return { body: "<html>posted</html>" };
     },
+    async fetchHead() {
+      return { body: "" };
+    },
     getServers() {
       return [];
     },
@@ -89,6 +98,7 @@ beforeEach(() => {
 afterEach(() => {
   setSelfKeyForTests(null);
   setNetWebForTests(null);
+  setDocumentRendererForTests(null);
 });
 
 describe("self-divert (own key served locally)", () => {
@@ -169,4 +179,61 @@ describe("split-label hosts (the shape formatProxyNodeUrl emits)", () => {
     expect(conn.peerKey).toBe("");
     expect(out()).toContain("Surf directory");
   });
+});
+
+test("explicit Yore GET form redirect resolves the full key and decodes fields", async () => {
+  const target = encodeURIComponent(`yore://${MY_KEY}/next.md?old=1`);
+  const { conn, out } = connFor(
+    `GET /.yore/submit/${target}?note=hello+world%2B HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+    MY_V6,
+  );
+  await handleConnection(conn);
+  expect(fetched).toHaveLength(0);
+  expect(out()).toContain("307 Temporary Redirect");
+  const location = /^location: (.+)\r$/m.exec(out())![1]!;
+  const url = new URL(location);
+  expect(url.pathname).toBe("/next.md");
+  expect(url.searchParams.get("note")).toBe("hello world+");
+  expect(url.searchParams.has("old")).toBe(false);
+});
+
+test("explicit Yore POST action uses a method-preserving redirect", async () => {
+  const target = encodeURIComponent(`yore://${MY_KEY}/next.md`);
+  const { conn, out } = connFor(
+    `POST /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+    MY_V6,
+  );
+  await handleConnection(conn);
+  expect(out()).toContain("307 Temporary Redirect");
+  expect(fetched).toHaveLength(0);
+});
+
+test("gateway page responses enforce the same script policy as the iframe", async () => {
+  const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+  await handleConnection(conn);
+  expect(out()).toContain(
+    "content-security-policy: script-src 'none'; object-src 'none'; base-uri 'none'",
+  );
+});
+
+test("Yore paths beginning with two slashes cannot change the redirect authority", async () => {
+  const target = encodeURIComponent(`yore://${MY_KEY}//outside.example/path`);
+  const { conn, out } = connFor(
+    `GET /.yore/open/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+    MY_V6,
+  );
+  await handleConnection(conn);
+  const url = new URL(/^location: (.+)\r$/m.exec(out())![1]!);
+  expect(url.hostname).toContain(MY_LABELS.a);
+  expect(url.pathname).toBe("//outside.example/path");
+});
+
+test("empty GET forms replace the action query with an empty query", async () => {
+  const target = encodeURIComponent(`yore://${MY_KEY}/next.md?old=1`);
+  const { conn, out } = connFor(
+    `GET /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+    MY_V6,
+  );
+  await handleConnection(conn);
+  expect(new URL(/^location: (.+)\r$/m.exec(out())![1]!).search).toBe("");
 });

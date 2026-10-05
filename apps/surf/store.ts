@@ -328,7 +328,6 @@ export interface SurfPageSuccess {
   kind: "success";
   hostname: string | null; // server-reported hostname, if any
   html: string;
-  isHtml: boolean;
 }
 export interface SurfPageError {
   kind: "error";
@@ -348,7 +347,6 @@ export async function fetchSurfPage(
       kind: "success",
       hostname: typeof page?.hostname === "string" ? page.hostname : null,
       html: typeof page?.body === "string" ? page.body : "",
-      isHtml: isHtmlPath(page?.path || path),
     };
   } catch (e) {
     const code = (e as NetError)?.code || "";
@@ -364,14 +362,14 @@ export async function submitSurfPost(
   pubkey: string,
   path: string,
   fields: Record<string, string>,
+  query: Record<string, string> = {},
 ): Promise<SurfFetchResult> {
   try {
-    const page = (await fetchPost(pubkey, path, fields)) as PageResult | null;
+    const page = (await fetchPost(pubkey, path, fields, query)) as PageResult | null;
     return {
       kind: "success",
       hostname: typeof page?.hostname === "string" ? page.hostname : null,
       html: typeof page?.body === "string" ? page.body : "",
-      isHtml: isHtmlPath(page?.path || path),
     };
   } catch (e) {
     const code = (e as NetError)?.code || "";

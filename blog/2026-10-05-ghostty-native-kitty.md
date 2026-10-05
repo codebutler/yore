@@ -87,8 +87,9 @@ misdiagnosed as an engine regression.
 
 This supports still images sent directly as Kitty RGB, RGBA, or PNG data.
 Animation playback, file and shared-memory transports, Sixel, and iTerm2 images
-remain outside the supported path. The source commits and generated artifacts
-are prepared locally; publication of the browser fork is pending.
+remain outside the supported path. The source commits are published in the
+`codebutler/ghostty` and `codebutler/ghostty-web` forks, with generated artifacts
+and exact source pins kept in the application repository.
 
 The reusable lessons are concrete: inspect the native engine behind a wrapper,
 pin the source on both sides of an ABI, and test rendered pixels as well as

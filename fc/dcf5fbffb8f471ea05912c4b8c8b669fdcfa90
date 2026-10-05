@@ -1,0 +1,207 @@
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 5,785-806,834-837,861
+docs/gecko/candidate-3c5a1ac-network.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-66
+docs/gecko/candidate-3c5a1ac-webgl-first.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-496
+docs/gecko/candidate-3c5a1ac-webgl2-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-475
+apps/executor/executor-worker.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 44,235-239
+scripts/native/file-drag-input.test.mm
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-34
+apps/executor/executor-window.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 132,512,639-640
+  s_a6fa0e0a38c9d4::t_3ce28f4624dfc8 641
+scripts/build-gecko-iso-package.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 48-49,53-56
+  s_a6fa0e0a38c9d4::t_58b8e4b5c30944 57
+sdk/lib/gecko/poller.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 4,47-76
+apps/surf/view.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 26,161-162,209-215,537-541,559-563
+scripts/native/build-skia-ffi.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 36-37,63
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 221-225,315-316,1100-1108
+sdk/gui/widget-kernel.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 467,1211,1778-1784,1873
+docs/gecko/candidate-3c5a1ac.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-56
+docs/gecko/candidate-453416e-webgl2-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-567
+sdk/system/files/internal/file-transfer.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 45
+docs/native-file-drag.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-144
+blog/assets/a-browser-inside-a-browser/disc-8.svg
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-18
+sdk/platform/renderer/types.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1938-1939,2381
+docs/gecko/candidate-3c5a1ac-webgl-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-475
+sdk/system/windows/toolkit-app.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 217-222
+docs/gecko/candidate-fa616f3-webgl2-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-465
+apps/executor/rootless-window.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 28,416-422,488,592-598,745,790,792-802,1022-1035
+sdk/lib/gecko/chrome.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 496
+shell/file-manager/external-drop.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 70-81,223-263
+docs/gecko/firefox-157-merge.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-939
+docs/gecko/candidate-453416e-merged.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-588
+scripts/native/file-drag-receiver.test.mm
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-36
+sdk/system/vnet/internal/host-connect.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 111-158
+apps/executor/wallops-package.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 3-5,16-36
+  s_a6fa0e0a38c9d4::t_eadc05614256ba 37
+blog/assets/wallops-without-patches/framebuffer.svg
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-15
+docs/gecko/candidate-fa616f3-webgl-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-465
+docs/gecko/disc-8-interpreter.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-208
+apps/executor/index.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 380-381,406-411,446-447,451
+docs/executor-wallops-verification.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-127
+sdk/lib/gecko/poller.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-13
+docs/gecko/candidate-3c5a1ac-webgl2-first.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-475
+sdk/platform/vendors/gecko-poller.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 3-4,21,25,31,50,59-65
+  s_a6fa0e0a38c9d4::t_e086b6db624ca8 66-67
+sdk/platform/vendors/gecko-popup-host.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 118-130,144-145,148,163,165,180,194,208,219
+scripts/native/external-file-drop.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-124
+docs/gecko/candidate-fa616f3.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-467
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 4810,4925
+docs/gecko/disc-8-webgl2-first.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-160
+scripts/native/file-promise.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-37
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-242
+scripts/gecko-release.test.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-168
+sdk/system/files/internal/magic-session.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-35
+sdk/system/vnet/internal/host-socket.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 64-79
+scripts/gecko-release.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-106
+docs/gecko/README.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-410
+scripts/native/external-file-drop-gpu.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-178
+sdk/platform/native/skia/file-drag.mm
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-145
+scripts/native/external-file-export-gpu.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-243
+scripts/e2e/gecko-probe-setup.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-258
+blog/2026-10-05-files-crossing-the-window.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-108
+scripts/e2e/surf-gecko-probe.mjs
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-618
+.github/workflows/gecko-disc.yml
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1,3-5,9-15,18,21,23,25,35-36,38,40-55,57,59-64,69-89
+scripts/native/external-file-drop.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-125
+sdk/platform/native/skia/file-drag.h
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-11
+sdk/platform/native/skia/metal.mm
+  s_a6fa0e0a38c9d4::t_66035ceee32239 3,39,150-160,193-194,255-258,355,496-516
+scripts/native/file-promise.test.mm
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-57
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 13-14,50,582-698
+sdk/platform/vendors/gecko-transport.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 15-18,48-49,55-57,62,65,77,80-82,88,95,98,107-108,116,130
+.github/workflows/gecko-promote.yml
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-88
+sdk/platform/renderer/skia-renderer.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 5,176,963-1058,1976-1978,1980,2938-2952,3020,3044-3060,4879-4882
+sdk/system/files/internal/magic.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 27-42,44-49,51-81,84-129,131,133-140,142,144-152
+sdk/system/vnet/internal/host-socket.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 15-16,33-43
+shell/desktop/index.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 69,496
+blog/feed.xml
+  s_a6fa0e0a38c9d4::t_66035ceee32239 8-54
+sdk/system/packages/internal/registry.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 130-133
+shell/desktop-runtime.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 53-58
+sdk/platform/vendors/gecko-boot.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 10,38,59,111
+sdk/platform/vendors/gecko.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 10,103,109-111,147-148,150-152,157,159-160,168-171,175-176,181-182,184,190-191,354,356,362,364,369-372
+docs/native-desktop-inventory-review.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 47,57-61,72-78,94-95,163,168,173,178
+shell/desktop/surface.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 258
+docs/gecko/candidate-453416e-webgl-first-nojit.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-567
+scripts/e2e/fixtures/gecko-probe.html
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-146
+docs/gecko/disc-8-webgl2-interpreter.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-213
+docs/gecko/candidate-453416e-network.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-107
+blog/2026-10-05-wallops-without-patches.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-125
+sdk/platform/renderer/desktop-icon-contract.ts
+  s_a6fa0e0a38c9d4::t_66035ceee32239 2,28
+docs/gecko/candidate-fa616f3-network.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-25
+apps/help/sdk-index.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1168,3206-3207,6464-6469
+docs/gecko/candidate-453416e.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-56
+docs/gecko/candidate-453416e-webgl2-first.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-567
+docs/gecko/disc-8-baseline.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-227
+package.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 23
+docs/gecko/candidate-453416e-webgl-first.json
+  s_a6fa0e0a38c9d4::t_66035ceee32239 1-588
+.claude/rules/ci-workflows.md
+  s_a6fa0e0a38c9d4::t_66035ceee32239 127
+vendor/executor/SOURCE.md
+  s_a6fa0e0a38c9d4::t_850041bfcd32fc 17-23,39,149-169
+vendor/executor/apps/customize-wallops.mjs
+  s_a6fa0e0a38c9d4::t_134477fdb95eb5 15,19-46
+vendor/executor/build.sh
+  s_a6fa0e0a38c9d4::t_145abe8ae96aac 45
+vendor/executor/executor.mjs
+  s_a6fa0e0a38c9d4::t_dac4b2bf2bd62a 5,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcdcf5fbffb8f471ea05912c4b8c8b669fdcfa90",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

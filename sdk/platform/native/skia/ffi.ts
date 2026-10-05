@@ -18,6 +18,10 @@ const {
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
 const symbols = {
+  ys_builder_async_prepare: { args: ["u32"], returns: "i32" },
+  ys_builder_layout_job: { args: ["u32", "f32", "i32"], returns: "u32" },
+  ys_paragraph_job_ready: { args: ["u32"], returns: "i32" },
+  ys_paragraph_job_take: { args: ["u32"], returns: "u32" },
   ys_effect_program: { args: ["cstring", "cstring"], returns: "u32" },
   ys_effect_buffer: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
   ys_effect_draw: {
@@ -814,12 +818,15 @@ export function createNativeSkia(
   }
   class Paragraph extends Resource implements API.SkiaParagraph {
     #metrics = new Float64Array(7);
+    refreshMetrics() {
+      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
+    }
     layout(width: number) {
       const scratch = new Float64Array(5);
       timed("paragraph.layout", () =>
         status(s.ys_paragraph_layout(this.handle, width, scratch, scratch)),
       );
-      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
+      this.refreshMetrics();
     }
     getHeight() {
       this.assertLive();
@@ -915,6 +922,40 @@ export function createNativeSkia(
     }
   }
   class Builder extends Resource implements API.SkiaParagraphBuilder {
+    prepareAsync() {
+      status(s.ys_builder_async_prepare(this.handle));
+    }
+    async buildAsync(layout: { width: number; mode: "fixed" | "intrinsic" | "at-least" }) {
+      const modes = { fixed: 0, intrinsic: 1, "at-least": 2 } as const;
+      const job = new Resource(
+        s.ys_builder_layout_job(this.handle, layout.width, modes[layout.mode]),
+      );
+      let paragraph: Paragraph | undefined;
+      const errors: unknown[] = [];
+      try {
+        while (!status(s.ys_paragraph_job_ready(job.handle)))
+          await new Promise<void>((resolve) => setTimeout(resolve, 1));
+        paragraph = new Paragraph(s.ys_paragraph_job_take(job.handle));
+        paragraph.refreshMetrics();
+      } catch (error) {
+        errors.push(error);
+      }
+      try {
+        job.delete();
+      } catch (error) {
+        errors.push(error);
+      }
+      if (errors.length) {
+        try {
+          paragraph?.delete();
+        } catch (error) {
+          errors.push(error);
+        }
+        if (errors.length === 1) throw errors[0];
+        throw new AggregateError(errors, "Native paragraph job failed");
+      }
+      return paragraph!;
+    }
     addText(text: string) {
       const bytes = encoder.encode(text);
       status(s.ys_builder_text(this.handle, bytes, bytes));

@@ -1,0 +1,180 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { createNativeSkia } from "./ffi.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const nativeTest = library ? test : test.skip;
+const face = new Uint8Array(
+  readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+).buffer;
+
+nativeTest(
+  "async paragraph jobs preserve shaping and isolate mutable font registries",
+  async () => {
+    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const kit = owner.kit;
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    const style = new kit.ParagraphStyle({
+      textStyle: { fontFamilies: ["late", "job"], fontSize: 14, color: kit.BLACK },
+    });
+    const make = (async: boolean) => {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
+      if (async) builder.prepareAsync!();
+      builder.addText("alpha café e\u0301 😀 אבג\n");
+      builder.pushStyle(
+        new kit.TextStyle({ fontFamilies: ["job"], fontSize: 20, color: kit.BLACK }),
+      );
+      builder.addText("styled tail");
+      builder.pop();
+      return builder;
+    };
+    try {
+      const baselineBuilder = make(false);
+      const baseline = baselineBuilder.build();
+      baselineBuilder.delete();
+      baseline.layout(1000);
+      const builder = make(true);
+      fonts.registerFont(
+        new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)))
+          .buffer,
+        "late",
+      );
+      const pending = builder.buildAsync!({ width: 1000, mode: "fixed" });
+      expect(() => builder.addText("late mutation")).toThrow("transferred");
+      builder.delete();
+      // A fresh collection must see the newly registered family; the original
+      // synchronous collection may retain its prior family-resolution cache.
+      const changedBuilder = make(true);
+      const changedPending = changedBuilder.buildAsync!({ width: 1000, mode: "fixed" });
+      changedBuilder.delete();
+      const [result, changed] = await Promise.all([pending, changedPending]);
+      try {
+        expect(result.getLineMetrics()).toEqual(baseline.getLineMetrics());
+        expect(result.getLineMetrics()).not.toEqual(changed.getLineMetrics());
+        expect(result.getHeight()).toBe(baseline.getHeight());
+        expect(result.getLongestLine()).toBe(baseline.getLongestLine());
+        expect(result.unresolvedCodepoints()).toEqual([]);
+        expect(
+          result.getRectsForRange(0, 8, kit.RectHeightStyle.Max, kit.RectWidthStyle.Tight),
+        ).toEqual(
+          baseline.getRectsForRange(0, 8, kit.RectHeightStyle.Max, kit.RectWidthStyle.Tight),
+        );
+        const pixels = (paragraph: typeof result) => {
+          const surface = kit.MakeSurface(400, 80)!;
+          try {
+            surface.getCanvas().clear(kit.WHITE);
+            surface.getCanvas().drawParagraph(paragraph, 0, 0);
+            return surface.getCanvas().readPixels(0, 0, {
+              width: 400,
+              height: 80,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            });
+          } finally {
+            surface.dispose();
+          }
+        };
+        const expectedPixels = pixels(baseline);
+        expect(expectedPixels).not.toBeNull();
+        expect(pixels(result)).toEqual(expectedPixels);
+      } finally {
+        result.delete();
+        baseline.delete();
+        changed.delete();
+      }
+      fonts.delete();
+      expect(owner.resources).toBe(0);
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+nativeTest("long paragraph jobs yield the main thread and require awaited retirement", async () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const fonts = kit.TypefaceFontProvider.Make();
+  fonts.registerFont(face, "job");
+  const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+    new kit.ParagraphStyle({ textStyle: { fontFamilies: ["job"], fontSize: 14 } }),
+    fonts,
+  );
+  builder.prepareAsync!();
+  builder.addText("long paragraph ".repeat(70000));
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 1);
+  try {
+    const start = performance.now();
+    const pending = builder.buildAsync!({ width: 640, mode: "fixed" });
+    const dispatchMs = performance.now() - start;
+    let early: unknown;
+    try {
+      owner.dispose();
+    } catch (error) {
+      early = error;
+    }
+    const result = await pending;
+    try {
+      expect(dispatchMs).toBeLessThan(50);
+      expect(ticks).toBeGreaterThan(0);
+      expect(early).toBeInstanceOf(AggregateError);
+      expect(
+        (early as AggregateError).errors.some((error: Error) =>
+          error.message.includes("awaited before release"),
+        ),
+      ).toBe(true);
+      expect(result.getNumberOfLines()).toBeGreaterThan(1000);
+      expect(result.getHeight()).toBeGreaterThan(10000);
+    } finally {
+      result.delete();
+    }
+  } finally {
+    clearInterval(timer);
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "async paragraph width policies preserve intrinsic layout and reject invalid dispatch before transfer",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const kit = owner.kit;
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    const style = new kit.ParagraphStyle({
+      applyRoundingHack: false,
+      textStyle: { fontFamilies: ["job"], fontSize: 14 },
+    });
+    try {
+      for (const mode of ["intrinsic", "at-least"] as const) {
+        const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
+        await expect(builder.buildAsync!({ width: 10, mode })).rejects.toThrow(
+          "isolated font state",
+        );
+        builder.prepareAsync!();
+        builder.addText("words that exceed the narrow constraint");
+        await expect(builder.buildAsync!({ width: 0, mode })).rejects.toThrow(
+          "invalid paragraph job layout",
+        );
+        expect(() => builder.prepareAsync!()).toThrow("precede builder commands");
+        const pending = builder.buildAsync!({ width: 10, mode });
+        builder.delete();
+        const paragraph = await pending;
+        try {
+          expect(paragraph.getNumberOfLines()).toBe(1);
+          expect(paragraph.getLongestLine()).toBeGreaterThan(10);
+          expect(paragraph.getLongestLine()).toBeCloseTo(paragraph.getMaxIntrinsicWidth(), 5);
+        } finally {
+          paragraph.delete();
+        }
+      }
+      fonts.delete();
+      expect(owner.resources).toBe(0);
+    } finally {
+      owner.dispose();
+    }
+  },
+);

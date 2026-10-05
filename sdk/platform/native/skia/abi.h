@@ -49,6 +49,7 @@ template <class R, class F> R boundary(R failed, F fn) noexcept {
   return failed;
 }
 struct Object {
+  virtual void validateRelease() {}
   virtual ~Object() = default;
 };
 extern std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
@@ -118,6 +119,7 @@ struct Image : Object {
   sk_sp<SkImage> image;
 };
 struct Fonts : Object {
+  bool systemFallback = false;
   sk_sp<TypefaceFontProvider> provider = sk_make_sp<TypefaceFontProvider>();
   sk_sp<FontCollection> collection = sk_make_sp<FontCollection>();
   Fonts() {
@@ -125,8 +127,15 @@ struct Fonts : Object {
     collection->disableFontFallback();
   }
 };
+sk_sp<FontCollection> isolatedFonts(const Fonts &fonts);
 struct Builder : Object {
   std::unique_ptr<ParagraphBuilder> builder;
+  std::shared_ptr<Fonts> fonts;
+  bool pristine = true, isolated = false;
+  ParagraphBuilder &active() {
+    require(bool(builder), "paragraph builder was transferred to a layout job");
+    return *builder;
+  }
 };
 struct Text : Object {
   std::unique_ptr<Paragraph> paragraph;
@@ -181,6 +190,10 @@ YORE_EXPORT int ys_canvas_image(uint32_t h, uint32_t image, float x,
 YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
                                 size_t length) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_builder_build(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_async_prepare(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_builder_layout_job(uint32_t h, float width, int mode) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_job_ready(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_paragraph_job_take(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
                                     size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,

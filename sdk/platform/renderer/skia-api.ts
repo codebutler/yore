@@ -333,6 +333,13 @@ export interface SkiaParagraph {
 }
 
 export interface SkiaParagraphBuilder {
+  /** Optional host capability. Isolate before commands; buildAsync consumes
+   * this builder and resolves only after the native job has retired. */
+  prepareAsync?(): void;
+  buildAsync?(layout: {
+    width: number;
+    mode: "fixed" | "intrinsic" | "at-least";
+  }): Promise<SkiaParagraph>;
   addPlaceholder(
     width?: number,
     height?: number,

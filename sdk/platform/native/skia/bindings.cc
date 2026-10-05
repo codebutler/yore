@@ -24,6 +24,7 @@ YORE_EXPORT int ys_release(uint32_t h) noexcept {
       return 0;
     require(!std::dynamic_pointer_cast<Host>(it->second),
             "use host_close for host");
+    it->second->validateRelease();
     if (auto s = std::dynamic_pointer_cast<Surface>(it->second); s && s->frame)
       s->end();
     handles.erase(it);
@@ -136,7 +137,9 @@ YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
                                 size_t length) noexcept {
   return boundary<int>(-1, [&] {
     require(text || !length, "invalid text span");
-    get<Builder>(h)->builder->addText(reinterpret_cast<const char *>(text),
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    b->active().addText(reinterpret_cast<const char *>(text),
                                       length);
     return 1;
   });
@@ -144,7 +147,9 @@ YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
 YORE_EXPORT uint32_t ys_builder_build(uint32_t h) noexcept {
   return boundary<uint32_t>(0, [&] {
     auto p = std::make_shared<Text>();
-    p->paragraph = get<Builder>(h)->builder->Build();
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    p->paragraph = b->active().Build();
     require(bool(p->paragraph), "paragraph build failed");
     return put(p);
   });
@@ -825,7 +830,8 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
       strut.setCSSLineHeight(v[11]);
     style.setStrutStyle(strut);
     auto b = std::make_shared<Builder>();
-    b->builder = ParagraphBuilder::make(style, get<Fonts>(fonts)->collection,
+    b->fonts = get<Fonts>(fonts);
+    b->builder = ParagraphBuilder::make(style, b->fonts->collection,
                                         SkUnicodes::ICU::Make());
     require(bool(b->builder), "paragraph builder failed");
     return put(b);
@@ -833,13 +839,17 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
 }
 YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) noexcept {
   return boundary<int>(-1, [&] {
-    get<Builder>(h)->builder->pushStyle(get<Style>(style)->style);
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    b->active().pushStyle(get<Style>(style)->style);
     return 1;
   });
 }
 YORE_EXPORT int ys_builder_pop(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
-    get<Builder>(h)->builder->pop();
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    b->active().pop();
     return 1;
   });
 }
@@ -847,7 +857,9 @@ YORE_EXPORT int ys_builder_placeholder(uint32_t h, float width, float height,
                                        int alignment, int baseline,
                                        float offset) noexcept {
   return boundary<int>(-1, [&] {
-    get<Builder>(h)->builder->addPlaceholder(
+    auto b = get<Builder>(h);
+    b->pristine = false;
+    b->active().addPlaceholder(
         PlaceholderStyle(width, height, PlaceholderAlignment(alignment),
                          TextBaseline(baseline), offset));
     return 1;

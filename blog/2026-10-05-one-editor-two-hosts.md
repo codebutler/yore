@@ -262,6 +262,17 @@ answer, including combining marks, emoji and right-to-left glyphs. Mapping it
 back through the display projection keeps expanded tabs tied to one source
 character and keeps inlay hints out of document text.
 
+The paragraph cache did not solve one enormous line. A million UTF-16 units still
+held the native frame for over 200 ms, almost all of it inside the first layout
+call. The document setter and paragraph constructor were cheap. That measurement
+ruled out another cache tweak: the layout itself has to leave the input thread.
+The native job layer now transfers an isolated paragraph builder to background
+work and adopts its result back on the main thread. Each job owns its mutable
+font caches; only immutable typefaces are shared. A disposal attempt before the
+job finishes fails explicitly, and the async operation awaits retirement before
+resolving. Pixel equality and a live main-thread timer cover the foundation.
+Connecting it to pending editor presentation and input is still work in progress.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

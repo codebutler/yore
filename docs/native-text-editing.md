@@ -2436,3 +2436,94 @@ CanvasKit line/glyph metadata comparison passes 119 assertions. Logs use
 `/private/tmp/yore-editor-hit-range-` with suffixes `lint.log`, `format.log`,
 `final-typecheck.log`, `full.log`, `native-all.log`, `bidi-native.log` and
 `parity.log`. Ordinary-suite native skips are conditional, not acceptance passes.
+
+### Single-long-line stall: measured baseline and next implementation
+
+Added `scripts/native/text-editing-profile.ts`, a diagnostic surface profile using
+the real native host's existing trace hook. It measures 10k, 100k and 1m UTF-16
+units in one logical line, both wrap modes, and separates document replacement
+from native paragraph build/layout calls. Frame-capacity waiting is excluded
+from each sample. It performs ordinary disposal, awaits retirement and rejects
+retained resources. This is a diagnostic, not a performance acceptance test or a
+physical input journey; it adds no relaxed budget.
+
+Run with the verified library and isolated profile:
+
+```sh
+YORE_SKIA_FFI_LIBRARY=/private/tmp/yore-native-text-ffi/libyore-skia.dylib \
+TMPDIR="$HOME/Library/Application Support/Yore Native Test/text-editing-journeys" \
+bun scripts/native/text-editing-profile.ts
+```
+
+The durable profile's sequential warm-host baseline measured the million-unit
+line at 243.07ms unwrapped / 203.30ms wrapped. Document replacement was about
+0.02ms, native paragraph build about 0.003ms, and the first layout call
+181.07ms / 167.83ms. The second layout call took 9.44ms / 11.50ms. Earlier scratch
+runs showed the same dominant phase (first layout 176–190ms). Resource count
+returned to zero. Logs: `/private/tmp/yore-editor-long-line-durable.log` and
+`/private/tmp/yore-editor-long-line-phases.log`. These are individual samples,
+not statistical latency claims. The stall remains unfixed.
+
+The evidence points to asynchronous whole-paragraph layout, not arbitrary text
+cuts: cuts can change contextual shaping and bidi resolution. The native ABI
+currently requires the OS main thread and owns a global handle registry; moving
+existing handles into a Bun Worker would violate that ownership. FontCollection
+also holds mutable caches shared by ordinary builders. The next implementation
+must isolate paragraph/font layout state for a background job, keep SDL/GPU and
+handle registration on the main thread, and adopt a completed result only for
+its exact session/source/style/width request. Cancellation must await job
+retirement rather than force-exiting or dropping a live native owner. Shared
+editor publication and geometry-dependent input need an explicit pending-layout
+state; stale glyph geometry must not be reported as the new document's result.
+No thread-affinity guard has been relaxed and no parallel document authority is
+proposed. Remaining non-shaping frame cost will be remeasured after that change.
+
+### Native paragraph layout-job ownership layer
+
+Added optional native `prepareAsync` / `buildAsync` paragraph-builder operations.
+Preparation must precede builder commands. It snapshots asset-family registrations
+into a separate provider/FontCollection and gives the job a separate CoreText
+fallback manager when fallback is enabled. Only immutable SkTypeface objects are
+shared (the pinned SkTypeface public contract explicitly allows thread sharing).
+The existing synchronous path keeps its existing font-cache behavior.
+
+Dispatch transfers the builder to a bounded native background job. The worker
+builds the whole paragraph, computes discovery/final layout and UTF-16 line
+metadata, then publishes readiness with release/acquire ordering. It never reads
+or writes the main-thread handle registry and does not own SDL/GPU objects. Result
+adoption occurs on the main thread. A pending job rejects release; the async FFI
+operation waits for readiness, adopts its paragraph and retires the native thread
+before resolving. A transferred builder rejects later mutation. Invalid dispatch
+is rejected before transfer. Existing thread-affinity guards remain intact.
+The four-outstanding-job bound is explicit; surface integration still needs
+coalescing/admission and exact pending-request retirement rather than overflowing
+that bound during edits or across windows.
+
+Native tests compare synchronous/asynchronous styled Unicode metrics, range boxes
+and raster pixels exactly; prove that a font registered after preparation changes
+a fresh collection but not the prepared job; verify intrinsic width policies with
+the editor's existing `applyRoundingHack: false`; and run a 1.05m-unit paragraph
+while a main-thread timer advances. Dispatch is asserted below 50ms, and early
+owner disposal must report the pending job rather than blocking or silently
+releasing it. After awaiting the job, disposal leaves zero native resources.
+The font negative control initially reused a collection's prior family-resolution
+cache; a fresh prepared collection makes that control deterministic. The width
+fixture initially used Skia's default rounding rather than the editor's actual
+policy; aligning that fixture with the existing editor policy did not relax its
+single-line or precision assertions.
+
+Explicit native editing/layout/accessibility plus layout-job tests pass seven
+cases and 2,972 assertions. This is a tested host capability, not an integrated
+long-line fix: the current editor still calls synchronous layout. The next step
+is shared pending-layout publication, source/style/width identity checks and
+geometry-dependent input coordination, followed by the same profile and real
+editing journeys. No giant-paragraph responsiveness acceptance is claimed yet.
+
+Verification for the job layer: lint, format and typecheck pass. The first full
+suite run failed the unchanged Wren semantic-token timing comparison (cold
+20.60ms, edited median 28.49ms). Its isolated rerun passed (cold 20.5ms, edited
+11.6ms), then a full rerun without overlapping gates passed: 6,720 tests,
+36 conditional skips, zero failures, 148,585 assertions. No Wren source,
+assertion, timeout or CI flag changed. New native job tests are among the
+conditional skips and were explicitly enabled in the seven-case native run.
+Logs: `/private/tmp/yore-editor-layout-jobs-{lint,format,final-typecheck,full,full2,wren-isolated,native-all}.log`.

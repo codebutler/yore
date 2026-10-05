@@ -407,6 +407,13 @@ caret at the wrap boundary fixed both hosts without doubling every geometry
 lookup. The browser matrix now checks 308 points across mixed scripts, numbers,
 emoji and wrapped rows, and the native journey checks a real shaped wrap edge.
 
+The keyboard comparison uses the preserved editor engine as an executable
+reference: 4,176 consecutive arrow and Shift-arrow steps agree on offsets and
+anchors across wrapped Latin, Hebrew, Arabic and grapheme-heavy text. One apparent
+failure was in the probe itself: removing its temporary editor left the real app
+unfocused. Restoring focus fixed the experiment; no keyboard workaround belonged
+in the product.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

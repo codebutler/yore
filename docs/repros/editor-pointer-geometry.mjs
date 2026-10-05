@@ -17,6 +17,9 @@ export async function probeEditorPointerGeometry() {
   return results;
 }
 async function probe(source) {
+  let previousFocus = document.activeElement;
+  while (previousFocus?.shadowRoot?.activeElement)
+    previousFocus = previousFocus.shadowRoot.activeElement;
   const state = new CodeEditor().doc(source).lineWrap().state.content.codeEditor;
   const retired = [];
   const session = new TextEditingSession(source, undefined, undefined, (work) =>
@@ -136,5 +139,6 @@ async function probe(source) {
     session.dispose();
     host.remove();
     await Promise.all(retired);
+    if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
   }
 }

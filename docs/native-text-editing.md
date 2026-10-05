@@ -3181,3 +3181,27 @@ column 50, and the caret after `ten` on the first row. Captures are
 `/private/tmp/yore-pointer-wrap-reference.png`; caret blink was frozen for capture.
 
 The full suite passes 6,775 tests, with 41 conditional skips and 148,921 assertions.
+
+### Wrapped keyboard comparison
+
+`docs/repros/editor-wrapped-navigation.mjs` compares the shared DOM editor's
+actual queued key input with `EditorView.moveByChar` from the unchanged preserved
+CodeMirror bundle. Both views receive matching widths, fonts and wrapping.
+For each grapheme boundary in Latin, Hebrew, Arabic and emoji/combining-mark
+wrapped fixtures, it moves left and right four times, both with and without
+Shift, retaining the returned affinity between moves. All 4,176 resulting
+offsets and selection anchors match. This establishes parity for those fixtures;
+it does not claim exhaustive Unicode or physical keyboard acceptance. The probe
+throws on mismatch and awaits session retirement.
+
+The actual Text app also matched known-good ArrowRight from the preceding-row
+wrap caret: column 50 became column 51. An initial apparent mismatch was a probe
+focus artifact: its temporary textarea had been removed without returning focus
+to Text. Both geometry and navigation probes now restore the previous connected
+focus target after cleanup. No production keyboard workaround was needed.
+
+All four gates pass. The first full run hit unchanged Wren timing assertions
+(all-module worker boot 104 ms against 100 ms; edited highlights 75 ms against
+60 ms). The isolated 148-test rerun passed, measuring 26 ms and 4.2 ms respectively;
+the full rerun passed 6,775 tests / 41 conditional skips / 148,921 assertions in
+31.76 seconds. Budgets and skip conditions were not changed.

@@ -1,0 +1,41 @@
+CLAUDE.md
+  s_0e7776ef26edf7::t_472c695aa0c766 217-225,230-231
+.claude/rules/vendoring.md
+  s_0e7776ef26edf7::t_472c695aa0c766 12-19,72-80
+.claude/rules/terminal.md
+  s_0e7776ef26edf7::t_472c695aa0c766 10-12,17-22
+  s_0e7776ef26edf7::t_728a229e175f85 23
+docs/terminal.md
+  s_0e7776ef26edf7::t_472c695aa0c766 401-405,412-413,1656-1661
+  s_0e7776ef26edf7::t_f191f649477e21 1662
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_f69426d302c648 4-5
+vendor/ghostty/README.md
+  s_a6fa0e0a38c9d4::t_e8df611004f594 1-104
+vendor/ghostty/build.sh
+  s_a6fa0e0a38c9d4::t_2165b8e729b4f1 48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65e9840d70297c7d5e8f789198f7cbc6d38098e6",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

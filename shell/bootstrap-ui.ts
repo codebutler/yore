@@ -8,6 +8,7 @@ import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
+import { closeUserFileSystem } from "../sdk/system/files/internal/user-fs.ts";
 import { releaseBrowserStorage } from "./bootstrap-storage.ts";
 
 async function bootstrapBrowserUi() {
@@ -35,6 +36,7 @@ async function bootstrapBrowserUi() {
           for (const stop of [
             owner.dispose,
             disposeIdentityPersistence,
+            closeUserFileSystem,
             releaseBrowserStorage,
             releaseBrowserFiles,
             () => ownedHost.dispose(),

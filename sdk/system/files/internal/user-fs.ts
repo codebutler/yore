@@ -313,6 +313,11 @@ function newId() {
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
+/** Terminal browser shutdown: apps have finished their last writes. */
+export async function closeUserFileSystem(): Promise<void> {
+  if (dbPromise) (await dbPromise).close();
+}
+
 function openDB() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {

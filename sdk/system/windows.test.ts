@@ -186,6 +186,7 @@ function semanticFrame(
     isAlwaysOnTop: () => frame.alwaysOnTop(),
     usesIndependentStack: () => frame.independentStack(),
     app: () => frame.app(),
+    _presentationAlive: () => lifecycle !== "disposed",
     get lifecycle() {
       return lifecycle;
     },

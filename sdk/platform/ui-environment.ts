@@ -17,6 +17,8 @@ export interface UiMount {
 }
 
 export interface UiEnvironmentServices {
+  /** Host can edit and select text in ordinary toolkit input controls. */
+  readonly textInput?: boolean;
   readonly geometry: {
     read(): { readonly width: number; readonly height: number; readonly scale: number };
     subscribe(listener: () => void): Dispose;

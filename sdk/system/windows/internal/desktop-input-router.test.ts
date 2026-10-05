@@ -203,6 +203,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
     geometry?: () => void;
   } = {};
   const window = {
+    _presentationAlive: () => true,
     frameId: () => frameId,
     app: () => app,
     group: () => null,

@@ -208,7 +208,7 @@ export class DesktopWindowSystem {
       }
       this.#activationOperation++;
       if (registration.current()) this.#clearInputLead(win);
-      if (previous && previousRegistration?.current())
+      if (previous && previousRegistration?.current() && previous._presentationAlive())
         this.#syncInputLead(previous, previousRegistration.current);
       else this.focusPrevious();
     };
@@ -356,6 +356,7 @@ export class DesktopWindowSystem {
       const candidate = this.#activeStack[index];
       if (
         this.#isRegistered(candidate) &&
+        candidate._presentationAlive() &&
         !candidate.frameState().pinned &&
         !candidate.frameState().offDesktop &&
         !candidate.frameState().minimized
@@ -368,6 +369,7 @@ export class DesktopWindowSystem {
     const visible: Array<{ window: Window; zIndex: number }> = [];
     for (const candidate of this.windows()) {
       if (!ownsOperation()) return;
+      if (!candidate._presentationAlive()) continue;
       const state = candidate.frameState();
       if (state.pinned || state.offDesktop || state.minimized) continue;
       const zIndex = candidate.authoredGeometry().zIndex ?? 0;

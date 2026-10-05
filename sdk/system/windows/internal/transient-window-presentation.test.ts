@@ -38,6 +38,31 @@ function fixture(peer?: DesktopRootHost["presentWindow"]) {
   };
 }
 
+test("modal disposal retires focus admission before its body cleanup restores focus", async () => {
+  const host = fixture();
+  try {
+    const modal = await host.mounts.mountWindow(
+      { app: "dialog", title: "Login", modal: true, width: 200, height: 100, body: new Box() },
+      null,
+    );
+    const registration = host.system.registration(modal)!;
+    let checked = false;
+    modal.own(() => {
+      checked = true;
+      expect(registration.current()).toBe(true);
+      expect(modal._presentationAlive()).toBe(false);
+      // With no previous window, fallback focus must not project the frame
+      // whose body has already been detached by WidgetNode.dispose().
+      host.system.focusPrevious();
+    });
+    expect(() => modal.dispose()).not.toThrow();
+    expect(checked).toBe(true);
+    expect(host.system.windows()).toEqual([]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("sheets restrict their parent, nested modals restrict the desktop, and dismissal restores admission", async () => {
   const host = fixture();
   try {

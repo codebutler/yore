@@ -1,0 +1,24 @@
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_af998a0d9bf52d 21
+  s_6e03fa3fb4523e::t_52e95d07a8c35c 144-146
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_52e95d07a8c35c 13-14,174-180
+blog/assets/a-browser-inside-a-browser/disc-8.svg
+  s_6e03fa3fb4523e::t_af998a0d9bf52d 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "016f9ada4d6d72797879c3855ec84a481977aa98",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

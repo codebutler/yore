@@ -17,6 +17,7 @@ import type {
 } from "./code-editor-contract.ts";
 import type { EventModifiers, TextRangeState } from "./types.ts";
 import type { EditorInlineHint } from "../../gui/internal/editor-decorations.ts";
+import type { EditorDiagnostic } from "../../gui/internal/editor-annotations.ts";
 import type { EditorSearchInput, EditorSearchState } from "../../gui/internal/editor-search.ts";
 import type { EditorCompletion } from "../../gui/internal/editor-completion.ts";
 import type { EditorFold } from "../../gui/internal/editor-folds.ts";
@@ -141,6 +142,7 @@ export interface EditingPresentation {
     readonly ranges: readonly TextRangeState[];
   } | null;
   readonly syntax: readonly TextRangeState[];
+  readonly diagnostics: readonly EditorDiagnostic[];
   readonly activeLines: readonly { readonly from: number; readonly to: number }[];
   readonly brackets: readonly { readonly offset: number; readonly matched: boolean }[];
   readonly inlayHints: readonly EditorInlineHint[];

@@ -7,6 +7,31 @@ import { CodeEditor } from "./widgets/code-editor.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("diagnostics and debugger details coexist without redirecting the debugger link", () => {
+  const session = new TextEditingSession("value");
+  const codeState = new CodeEditor()
+    .dataTips(true)
+    .dataTip({ line: 1, col: 1, text: "42", detail: "A number", link: "Inspect" })
+    .diagnostics([{ line: 1, col: 1, endCol: 6, severity: "warning", message: "Deprecated name" }])
+    .state.content.codeEditor!;
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  const view = apply({ type: "hover", offset: 2 });
+  expect(view.diagnostics).toEqual([
+    { from: 0, to: 5, severity: "warning", message: "Deprecated name" },
+  ]);
+  expect(view.dataTip).toMatchObject({
+    text: "warning: Deprecated name",
+    detail: "42\n\nA number",
+    link: "Inspect",
+  });
+  expect(apply({ type: "data-tip-link" }).intent).toEqual({
+    type: "data-tip-link",
+    line: 1,
+    col: 1,
+  });
+  session.dispose();
+});
+
 test("diagnostic hover reports overlapping messages without debugger tips and tracks committed edits", () => {
   const session = new TextEditingSession("head\r\nvalue\r\n");
   const codeState = new CodeEditor().diagnostics([

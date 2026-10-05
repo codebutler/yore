@@ -945,3 +945,17 @@ assertions. The known-good comparison still shows a missing diagnostic gutter
 indicator, and simultaneous debugger-tip/diagnostic presentation needs a policy
 that keeps both available. Those remain open parity work; this checkpoint adds
 message access without claiming complete diagnostic parity.
+
+The next diagnostic increment adds severity gutter indicators to DOM and Skia,
+with line-number space accounted for separately. Hovering the gutter uses the
+same retained diagnostic offsets as hovering text. A browser screenshot initially
+showed no popup; hit-target instrumentation established that the text layer owns
+pointer events over the visual gutter. Diagnostic hit detection now runs in that
+existing pointer path, and the corrected full image shows both messages. Native
+root pointer tests pass 109 assertions, including gutter hover and leave.
+Diagnostic and debugger information now coexist in one popup projection; the
+debugger's link retains its original expression target (model regression tested).
+The full suite passed 6573 tests, 24 conditional skips and 88830 assertions before
+the last DOM hit-route correction. That correction was verified through actual
+browser pointer input and complete screenshot inspection; final lint, format and
+typecheck pass.

@@ -34,6 +34,7 @@ export class SkiaEditorSurface {
   #completionTargets: { box: Rect; index: number }[] = [];
   #foldTargets: { box: Rect; from: number }[] = [];
   #gutterTargets: { box: Rect; input: EditingInput }[] = [];
+  #diagnosticTargets: { box: Rect; offset: number }[] = [];
   #searchFields = new Map<
     "text" | "replacement",
     {
@@ -97,6 +98,7 @@ export class SkiaEditorSurface {
   readOnly = false;
   get #gutter(): number {
     return (
+      (this.#presentation?.diagnostics.length ? 16 : 0) +
       (this.folding ? 14 : 0) +
       (this.breakpoints ? 16 : 0) +
       (this.codeActions ? 16 : 0) +
@@ -176,8 +178,9 @@ export class SkiaEditorSurface {
       point.y >= box.top &&
       point.y <= box.bottom;
     if (contains(this.#tipBox)) return;
-    let offset: number | null = null;
-    if (point && point.x >= this.box.left + this.#gutter && contains(this.box)) {
+    let offset: number | null =
+      this.#diagnosticTargets.find((item) => contains(item.box))?.offset ?? null;
+    if (offset === null && point && point.x >= this.box.left + this.#gutter && contains(this.box)) {
       const layout = this.#layout(point);
       const caret = this.#shaped!.caret(this.#offsets[layout.hit]);
       const x = point.x - this.box.left - 6 - this.#gutter + this.#left;
@@ -608,9 +611,10 @@ export class SkiaEditorSurface {
               canvas,
               String(index + 1),
               this.style,
-              box.left + 4,
+              box.left + 4 + (geometry.view.diagnostics.length ? 16 : 0),
               position.top + y,
               this.#gutter -
+                (geometry.view.diagnostics.length ? 16 : 0) -
                 6 -
                 (this.folding ? 14 : 0) -
                 (this.breakpoints ? 16 : 0) -
@@ -622,6 +626,7 @@ export class SkiaEditorSurface {
       }
       this.#foldTargets = [];
       this.#gutterTargets = [];
+      this.#diagnosticTargets = [];
       let markerOffset = 0;
       for (const line of this.#source.split("\n")) {
         const offset = markerOffset;
@@ -635,6 +640,29 @@ export class SkiaEditorSurface {
           (marker) => marker.from >= offset && marker.from < markerOffset,
         );
         const execution = markers.some((marker) => marker.kind === "execution");
+        const diagnostics = geometry.view.diagnostics.filter(
+          (item) => item.from >= offset && item.from < markerOffset,
+        );
+        if (diagnostics.length) {
+          const token = diagnostics.some((item) => item.severity === "error")
+            ? "danger"
+            : diagnostics.some((item) => item.severity === "warning")
+              ? "warning"
+              : "accent";
+          paint.setColor(this.colorFor?.({ token, opacity: 1 }) ?? color);
+          canvas.drawCircle(box.left + 8, top + position.height / 2, 3, paint);
+          this.#diagnosticTargets.push({
+            offset: diagnostics[0].from,
+            box: {
+              left: box.left,
+              right: box.left + 16,
+              top,
+              bottom: top + position.height,
+              width: 16,
+              height: position.height,
+            },
+          });
+        }
         if (execution || markers.some((marker) => marker.kind === "separator")) {
           paint.setColor(
             this.kit.Color4f(

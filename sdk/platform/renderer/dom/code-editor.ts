@@ -475,7 +475,20 @@ export class CodeEditorSurface {
       (event) => {
         if (this.#drag !== event.pointerId) {
           if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
-          const offset = this.#hit(event.clientX, event.clientY);
+          const diagnostic = [
+            ...this.#marks.querySelectorAll<HTMLElement>("[data-editor-diagnostic]"),
+          ].find((marker) => {
+            const box = marker.getBoundingClientRect();
+            return (
+              event.clientX >= box.left &&
+              event.clientX < box.right &&
+              event.clientY >= box.top &&
+              event.clientY < box.bottom
+            );
+          });
+          const offset = diagnostic
+            ? Number(diagnostic.dataset.editorDiagnostic)
+            : this.#hit(event.clientX, event.clientY);
           this.#hoverTimer = setTimeout(() => {
             this.#hoverTimer = null;
             if (!this.#disposed) this.#apply({ type: "hover", offset });
@@ -900,6 +913,7 @@ export class CodeEditorSurface {
           }
         });
       const gutter =
+        (view.diagnostics.length ? 16 : 0) +
         (this.#state.breakpoints !== null ? 16 : 0) +
         (this.#state.codeActions !== null ? 16 : 0) +
         (this.#state.foldRanges !== null ? 14 : 0) +
@@ -1103,8 +1117,8 @@ export class CodeEditorSurface {
           number.textContent = String(line++);
           Object.assign(number.style, {
             position: "absolute",
-            left: "0",
-            width: `${gutter - (this.#state.foldRanges !== null ? 14 : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
+            left: view.diagnostics.length ? "16px" : "0",
+            width: `${gutter - (view.diagnostics.length ? 16 : 0) - (this.#state.foldRanges !== null ? 14 : 0) - (this.#state.breakpoints !== null ? 16 : 0) - (this.#state.codeActions !== null ? 16 : 0)}px`,
             textAlign: "right",
             opacity: "0.5",
             top: `${row.top - box.top + this.#viewport.scrollTop}px`,
@@ -1124,6 +1138,32 @@ export class CodeEditorSurface {
         const markers = view.lineMarkers.filter(
           (marker) => marker.from >= offset && marker.from < markerOffset,
         );
+        const diagnostics = view.diagnostics.filter(
+          (item) => item.from >= offset && item.from < markerOffset,
+        );
+        if (diagnostics.length) {
+          const severity = diagnostics.some((item) => item.severity === "error")
+            ? "danger"
+            : diagnostics.some((item) => item.severity === "warning")
+              ? "warning"
+              : "accent";
+          const marker = document.createElement("span");
+          marker.dataset.editorDiagnostic = String(diagnostics[0].from);
+          marker.textContent = "●";
+          marker.setAttribute(
+            "aria-label",
+            diagnostics.map((item) => `${item.severity}: ${item.message}`).join("\n"),
+          );
+          Object.assign(marker.style, {
+            position: "absolute",
+            left: "0",
+            width: "16px",
+            textAlign: "center",
+            top: `${row.top + this.#viewport.scrollTop}px`,
+            color: `rgb(var(--c-${severity}))`,
+          });
+          this.#marks.append(marker);
+        }
         const execution = markers.some((marker) => marker.kind === "execution");
         if (execution || markers.some((marker) => marker.kind === "separator")) {
           const last = execution ? caretAt(offset + lineText.length) : row;

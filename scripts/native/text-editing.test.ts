@@ -687,6 +687,18 @@ gpuTest(
       expect(
         host.host.renderer.tree(win.frameId()).editor(editor.id).apply({ type: "read" }).dataTip,
       ).toBeNull();
+      root.pointer({
+        type: "move",
+        x: editor.measure().left + 8,
+        y: (diagnosticCaret.top + diagnosticCaret.bottom) / 2,
+        pointerId: 77,
+      });
+      await Bun.sleep(220);
+      await tick();
+      expect(
+        host.host.renderer.tree(win.frameId()).editor(editor.id).apply({ type: "read" }).dataTip
+          ?.text,
+      ).toContain("Unknown variable");
       editor
         .diagnostics([])
         .lineWrap(false)

@@ -8,6 +8,12 @@ import {
 } from "./editor-decorations.ts";
 
 const fields = ["semanticTokens", "highlights", "diagnostics"] as const;
+export interface EditorDiagnostic {
+  readonly from: number;
+  readonly to: number;
+  readonly message: string;
+  readonly severity: "error" | "warning" | "info";
+}
 type Field = (typeof fields)[number];
 export interface PreeditProjection {
   start: number;
@@ -24,7 +30,10 @@ export function projectEditingOffset(offset: number, preedit: PreeditProjection 
 /** Retained language-service results follow transactions until the app supplies
  * a new result. A document projection with the same arrays is not a new result. */
 export class EditorAnnotations {
-  #diagnostics: { from: number; to: number; message: string; severity: string }[] = [];
+  #diagnostics: EditorDiagnostic[] = [];
+  get diagnostics(): readonly EditorDiagnostic[] {
+    return this.#diagnostics;
+  }
   diagnosticAt(offset: number): { offset: number; text: string } | null {
     const found = this.#diagnostics.filter((item) =>
       item.from === item.to ? offset === item.from : offset >= item.from && offset < item.to,

@@ -1362,6 +1362,10 @@ export class TextEditingSession {
         ? null
         : this.#annotations.diagnosticAt(this.#diagnosticHoverOffset);
     const nextBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
+    const debuggerTip =
+      dataTip && this.#hover && dataTip.line === this.#hover.line && dataTip.col === this.#hover.col
+        ? { ...dataTip, offset: this.#hover.offset }
+        : null;
     return {
       hover: this.#hover
         ? {
@@ -1371,15 +1375,17 @@ export class TextEditingSession {
           }
         : null,
       hoverChanged: previousHover !== JSON.stringify(this.#hover),
-      dataTip:
-        dataTip &&
-        this.#hover &&
-        dataTip.line === this.#hover.line &&
-        dataTip.col === this.#hover.col
-          ? { ...dataTip, offset: this.#hover.offset }
-          : diagnostic
-            ? { ...diagnostic, ...editingPosition(this.#document, diagnostic.offset) }
-            : null,
+      dataTip: diagnostic
+        ? {
+            ...debuggerTip,
+            ...diagnostic,
+            ...editingPosition(this.#document, diagnostic.offset),
+            ...(debuggerTip
+              ? { detail: [debuggerTip.text, debuggerTip.detail].filter(Boolean).join("\n\n") }
+              : {}),
+          }
+        : debuggerTip,
+      diagnostics: preedit ? [] : this.#annotations.diagnostics,
       lineMarkers: this.#lineMarkers.markers.map((marker) => ({
         ...marker,
         from: projectEditingOffset(marker.from, projection),

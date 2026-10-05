@@ -35,9 +35,14 @@ toggle or iframe fallback. The package still installs on first navigation.
 
 ## Native input picker refresh
 
-The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are
-awaiting their [native candidate build](https://github.com/codebutler/firefox-wasm/actions/runs/37366862598)
-and runtime verification.
+The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.
+Their first native candidate compiled, but runtime verification rejected it:
+the date actor moved to a `moz-src:///` URL, the response used an `nsIVariant`
+getter unavailable to JavaScript, and bitmap Noto Color Emoji crashed WebRender.
+[Runtime corrections](https://github.com/codebutler/firefox-wasm/pull/4) use the
+correct actor URL, a scriptable response string, and Noto COLRv1 vector emoji.
+The [replacement build](https://github.com/codebutler/firefox-wasm/actions/runs/37371330086)
+still requires packaging and unmodified-artifact runtime verification.
 The live channel still uses the Puter/theme image above.
 
 The follow-up adds an `onPicker(request, { signal })` embedding callback.
@@ -62,7 +67,7 @@ worker. Uploads are currently buffered in full rather than streamed.
 The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
 by source revision and SHA-256. Full CJK complements the Japanese
 subsets; other faces add Arabic, Hebrew, Indic and Southeast Asian scripts,
-Armenian, Georgian, Ethiopic, math, symbols, and emoji. Missing or corrupted font
+Armenian, Georgian, Ethiopic, math, symbols, and vector color emoji. Missing or corrupted font
 downloads fail the build. No font is downloaded by a guest webpage at runtime.
 
 `scripts/e2e/surf-gecko-inputs-probe.mjs` captures the shipped baseline and checks

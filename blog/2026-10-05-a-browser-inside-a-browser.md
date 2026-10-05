@@ -423,7 +423,24 @@ image, not something each page has to retrieve from another site.
 
 
 The host dialogs and their theme changes passed browser checks, along with the
-local test suite. Native verification is still pending: GitHub reported an
-Actions runner-assignment incident while the engine build was queued. The
-changes remain drafts until the rebuilt image passes the Surf probes; the
-currently published engine has not changed.
+local test suite. The first native build told a different story. The date actor
+had moved from a `resource://` URL to `moz-src:///`; a successful C++ compile
+could not catch an import inside a JavaScript module packed into the image.
+Staging now checks those embedding resource references before packaging them.
+
+Getting past that import exposed a second boundary mistake. `nsIVariant` has a
+UTF-8 getter in C++, but that getter is marked `noscript`. Our small JavaScript
+test double had supplied a method that real Gecko did not expose. The response
+now uses `nsISupportsString`, whose data property is available on both sides.
+
+The fonts also needed a real rendering test. The multilingual page crashed
+WebRender while sanitizing its bitmap emoji font. Removing only the emoji
+sample made the same page render. Noto's vector COLRv1 face, pinned to the same
+source revision, rendered the full sample, including joined emoji, without
+that crash. Arabic, Hebrew, Indic scripts, Korean and the other samples were
+already rendering correctly. File integrity proves which font we shipped;
+it does not prove that this renderer can use it.
+
+The corrected native build still needs its release checks. GitHub's runner
+incident has delayed that build; the rejected candidate remains available as
+failure evidence, and the currently published engine has not changed.

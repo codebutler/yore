@@ -161,7 +161,9 @@ not reached configure or compilation.
 
 Compile Gecko in `codebutler/firefox-wasm` using its Linux build workflow.
 The small pc runners only package artifacts; they are not sized to compile
-Gecko. The current candidate build is
+Gecko. The source changes are in
+[downstream draft PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The current candidate build is
 [run 37260587296](https://github.com/codebutler/firefox-wasm/actions/runs/37260587296).
 The first attempt failed compiling the swizzle patch (a Rust value was read
 after being moved); the current revision captures the flag before the move.
@@ -186,6 +188,10 @@ expected-current hash stops the promotion. Rollback uses the same workflow
 with `action=rollback` and the previous image hash; historical numeric disc
 versions remain supported. All Gecko channel writers must share this workflow
 and concurrency group.
+
+Nine local release tests pass, including stale-channel rejection, rollback
+identity, and a real ISO build that retains the verified files and provenance.
+These tests do not substitute for candidate runtime validation.
 
 The candidate pipeline and runtime fixes are under development. No candidate
 has been promoted by this work yet.

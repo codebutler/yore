@@ -6,16 +6,16 @@ not originate the Wasm port.
 
 ## Source identities
 
-| Component | Revision |
-| --- | --- |
-| Shipped wrapper (disc 8) | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
-| Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989` |
-| Historical first engine build wrapper | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
-| First compiled candidate wrapper | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
-| Verified candidate wrapper | `codebutler/firefox-wasm@3c5a1acad2bc6111aed40a86235621506351d716` |
-| Pinned Gecko port | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d` |
-| Port's Mozilla merge base | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4` |
-| Mozilla Firefox 157.0 release | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
+| Component                                   | Revision                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| Shipped wrapper (disc 8)                    | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
+| Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989`  |
+| Historical first engine build wrapper       | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
+| First compiled candidate wrapper            | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
+| Verified dropdown candidate wrapper                  | `codebutler/firefox-wasm@453416e089de1448d00d159917689d0f4c47084f` |
+| Pinned Gecko port                           | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Port's Mozilla merge base                   | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4`                         |
+| Mozilla Firefox 157.0 release               | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
 
 The former MercuryWorkshop repositories redirect to HeyPuter. The community
 continuation adds JIT, recursion, stability and build improvements, but still
@@ -146,9 +146,84 @@ first candidate was rejected for promotion:
   The pinned `HTMLSelectElement` emits `mozshowdropdown`; Firefox's
   `SelectChild.sys.mjs` and `SelectParent.sys.mjs` provide the browser UI bridge.
   The minimal windowless embedding does not install that bridge. This is a
-  pre-existing limitation, tracked separately from the WebGL refresh.
+  pre-existing limitation. The native-select work below resolves it in this refresh.
 
-## Final candidate verification
+## Native HTML select support
+
+The windowless embedder now registers a small parent actor around Mozilla's
+existing `SelectParent.sys.mjs` and uses the unchanged `SelectChild.sys.mjs`.
+A packaged privileged chrome document hosts the native XUL menu. This retains
+Gecko's option styling, disabled options/groups, keyboard behavior, mutation
+updates, and ordered `input`/`change` events.
+
+Three windowless assumptions needed explicit integration. Content browsing
+contexts start inactive, which makes `canOpenModalPicker` reject the menu.
+They also lack the in-process browser message manager to which Gecko normally
+forwards select events. The bridge activates the content context and forwards
+trusted select events only for unembedded content contexts. Finally, the popup
+host waits for its chrome document's full load, when the native frame exists.
+Actor destruction closes only its own menu, and queued messages cannot reopen
+a menu after navigation destroys the actor.
+
+Painting flushes the popup's own document and re-queries native frames after
+layout. Pointer and wheel input target that popup's widget. A standalone
+`PuppetWidget` reports a zero screen offset, so input translation uses the
+positioned popup frame bounds instead. Surf captures the popup pointer so the
+desktop cannot steal its release, and constrains the displayed surface to the
+host viewport while mapping input back to the engine's coordinates. The scale
+uses the requested content viewport, not the shared canvas backing dimensions:
+native popup painting briefly changes those to the menu size, which otherwise
+moves the menu between pointer-down and pointer-up.
+
+The probe covers visible menu pixels, pointer selection and event order,
+keyboard commit, Escape/outside cancellation, disabled options and groups,
+live option mutation, long-list scrolling without page scrolling, viewport
+bounds, the final option, and removal while open. Four source-level actor tests
+also cover ordered messages, trusted windowless event delivery, destruction
+while loading, and ownership when a newer actor opens a menu.
+
+## Final dropdown candidate verification
+
+[Optimized build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142)
+succeeded at wrapper `453416e089de1448d00d159917689d0f4c47084f`.
+[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+verified and published the immutable candidate. The
+[candidate pointer](candidate-453416e.json) records its provenance. The ISO is
+48,300,032 bytes, SHA256 `3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d`.
+
+All four cases installed the exact published image with pc
+`caeb7661dcadb9043608f282ea85b696f34bbc3c`, with GL and chrome tracing disabled.
+The image was also downloaded and hash-verified separately. All **138/138**
+assertions pass; the former missing-dropdown failures are resolved.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| webgl-first | 36/36 | [Report](candidate-453416e-webgl-first.json) |
+| webgl2-first | 34/34 | [Report](candidate-453416e-webgl2-first.json) |
+| webgl-first-nojit | 34/34 | [Report](candidate-453416e-webgl-first-nojit.json) |
+| webgl2-first-nojit | 34/34 | [Report](candidate-453416e-webgl2-first-nojit.json) |
+
+The first case boots disc 8, replaces it through the real installer, and starts
+the new engine in the same page. Both WebGL versions draw, read back and display
+correct colors in both creation orders and JIT modes, including textures and
+WebGL 2 instancing without guest GL errors. Native select checks cover pointer
+selection and event order, keyboard commit, Escape/outside cancellation,
+disabled options/groups, live mutations, long-list scrolling without page
+scrolling, viewport bounds, the final option, and removal while open.
+HTTP, resize, forms, navigation, repeated history traversal, idle alerts,
+prompt whitespace, context menus and child windows also pass.
+
+[HTTPS and animation checks](candidate-453416e-network.json) use the same
+published image through Surf's normal relay. The example.com page and official
+WebGL 1/2 demonstrations render; successive screenshots show both demo canvases
+animating. Screenshots were visually inspected and attached to the PR with the
+built-in `gh pr edit --attach` feature.
+
+An additional clean diagnostic build of the same source also verified pointer
+selection inside an iframe. Source actor tests cover destruction while the
+chrome document is loading and preserving a newer actor's popup.
+
+## WebGL candidate verification before the select bridge
 
 [Build 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246)
 succeeded at wrapper `3c5a1acad2bc6111aed40a86235621506351d716`, including
@@ -156,10 +231,10 @@ compiled patch 0013. The [candidate pointer](candidate-3c5a1ac.json) records
 all source, patch, toolchain, and binary identities. Its ISO is 48,365,568
 bytes, SHA256 `b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1`.
 
-All final checks ran with pc commit
+Those checks ran with pc commit
 `06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6`, with GL and chrome tracing disabled.
 The installer fetched the exact hash-verified ISO from the published candidate
-endpoint. These are checks of the promotable artifact itself.
+endpoint. These checks used the published artifact itself.
 
 The earlier local ISO had SHA256
 `061faf58698be676a14f1ca634509f430672fe67a423ac33ce5f563eeda23228`. Its engine
@@ -169,17 +244,16 @@ matrix and network checks were repeated against the published image. Always
 validate the published ISO and promote its existing bytes, rather than
 assuming a local repack will have the same hash.
 
-| Case | Assertions passed | Report |
-| --- | ---: | --- |
-| WebGL 1 first, JIT enabled, including disc-8 upgrade | 26/27 | [Report](candidate-3c5a1ac-webgl-first.json) |
-| WebGL 2 first, JIT enabled | 24/25 | [Report](candidate-3c5a1ac-webgl2-first.json) |
-| WebGL 1 first, interpreter | 24/25 | [Report](candidate-3c5a1ac-webgl-first-nojit.json) |
-| WebGL 2 first, interpreter | 24/25 | [Report](candidate-3c5a1ac-webgl2-first-nojit.json) |
+| Case                                                 | Assertions passed | Report                                              |
+| ---------------------------------------------------- | ----------------: | --------------------------------------------------- |
+| WebGL 1 first, JIT enabled, including disc-8 upgrade |             26/27 | [Report](candidate-3c5a1ac-webgl-first.json)        |
+| WebGL 2 first, JIT enabled                           |             24/25 | [Report](candidate-3c5a1ac-webgl2-first.json)       |
+| WebGL 1 first, interpreter                           |             24/25 | [Report](candidate-3c5a1ac-webgl-first-nojit.json)  |
+| WebGL 2 first, interpreter                           |             24/25 | [Report](candidate-3c5a1ac-webgl2-first-nojit.json) |
 
-The four failures are the same pre-existing native HTML select popup gap,
-once per case. It remains a failing assertion and makes each probe exit
-nonzero. Keyboard selection works. This is 98/102 passing assertions, not an
-all-green suite.
+These historical runs recorded the same native HTML select popup gap once
+per case. Each probe exited nonzero: 98/102 assertions passed. The subsequent
+select bridge is verified in the final dropdown candidate section above.
 
 Both WebGL versions pass context creation, shader/draw/readback, texture
 framebuffers, and displayed orange pixel checks, in both orders and both JIT
@@ -256,12 +330,12 @@ The trial retrieved the merge-base, port and release contents and ran
 `git merge-file` for each modified file. New files were checked for add/add
 collisions. This is a source merge assessment, not a successful Gecko build.
 
-| Result | Files |
-| --- | ---: |
-| Modified files merged cleanly | 162 |
-| Port-added files without collisions | 35 |
-| Modified files with conflicts | 30 |
-| Patched paths missing in release | 6 |
+| Result                              | Files |
+| ----------------------------------- | ----: |
+| Modified files merged cleanly       |   162 |
+| Port-added files without collisions |    35 |
+| Modified files with conflicts       |    30 |
+| Patched paths missing in release    |     6 |
 
 Conflicts include SpiderMonkey's portable baseline interpreter and JIT
 interfaces, WebRender bridge and renderer code, font handling, NSPR networking,
@@ -283,17 +357,16 @@ The small pc runners only package artifacts; they are not sized to compile
 Gecko. The source changes are in
 [downstream PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
 The verified artifact is available in the
-[candidate prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-3c5a1ac).
+[candidate prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-453416e).
 It is the exact archive from successful
-[build 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246),
-SHA256 `cd0300e2d3cc3cda739eeca3547b0662ba65e57e38f37dd49f5f84a70712c817`.
-The candidate tag does not trigger a rolling release or change Surf's live
-channel. [Packaging run 37284921076](https://github.com/codebutler/pc/actions/runs/37284921076)
-successfully verified and published the immutable disc separately. The
-[published candidate pointer](https://pc-previews.eric-c6b.workers.dev/packages/gecko/candidates/b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1.json)
-can be passed directly to the promotion workflow after review. The public ISO
-was downloaded and verified again locally; the live pointer was checked and
-still names disc 8.
+[build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142),
+SHA256 `ad50c55426f2793abf7963cc24d45c39539bc5f86fe730180b81581d293bf670`.
+The non-versioned candidate tag does not trigger a rolling release.
+[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+verified and published the immutable disc. Its
+[published pointer](https://pc-previews.eric-c6b.workers.dev/packages/gecko/candidates/3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d.json)
+can be passed to the promotion workflow after review. The public ISO was
+downloaded and verified locally, then installed for the final runtime matrix.
 
 The wrapper emits `gecko-provenance.json` containing exact wrapper/engine
 commits, patch hashes, toolchain versions, build identity and binary hashes.

@@ -146,6 +146,51 @@ full-close operation let twelve successive cancellations complete, and the
 previously failing Surf case loaded its child page. The regression now tests
 that cancellation pattern against the actual network stack.
 
+## A dropdown needs a browser around it
+
+Keyboard selection alone had passed while native select menus were invisible.
+Eric asked to include the missing dropdowns in the refresh. That meant adding
+the browser UI bridge the minimal embedder had omitted, while retaining
+Mozilla's own select actors and menu behavior.
+
+The first compiled bridge still showed nothing. Instrumenting the event path
+revealed that a windowless content document lacked the browser message manager
+that normally receives select events. Its browsing context was also inactive,
+so the modal-picker permission check refused to open the menu. Forwarding the
+trusted events and explicitly activating the content context got us further.
+Waiting for `DOMContentLoaded` was still too early: the chrome menu document
+needed to finish loading before its native popup frame existed.
+
+Once the menu painted, a mouse click still failed. There were two independent
+coordinate and delivery problems. The desktop captured the pointer after the
+popup's down event, so the up event never reached the menu. Giving the popup
+its own pointer capture fixed delivery. Inside Gecko, the standalone puppet
+widget reported a screen offset of zero, although its popup frame was visibly
+positioned elsewhere. Using the frame's actual bounds made the pointer hit an
+option instead of the menu container.
+
+Repeated fresh sessions caught one more timing problem. Native popup painting
+briefly changed the shared canvas's backing dimensions from the content size
+to the menu size. Surf used those dimensions for scaling, so the menu could
+move between mouse-down and mouse-up. A mutation observer recorded both sizes
+alternating. The host now keeps the requested content viewport separately and
+uses that stable size for the popup mapping.
+
+A long list then revealed another boundary: Gecko's screen starts at the guest
+canvas, while Surf places that canvas inside the desktop. Adding the host
+offset could put the menu below the real viewport. The host now positions the
+whole surface within the viewport and translates clicks from its displayed
+bounds back to Gecko. A real wheel check confirms that options scroll while
+the underlying page stays still.
+
+The regression goes beyond opening a menu. It checks one `input` followed by
+one `change` on pointer selection, keyboard commit, Escape and outside-click
+cancellation, disabled groups, live option changes, long-list scrolling, and
+removing a select while its menu is open. None of these need a replacement
+HTML menu: the bridge lets Mozilla's implementation do its normal work.
+
+![Native grouped select menu in Surf, with disabled groups and options, alongside correct WebGL 1 and 2 rendering.](./assets/a-browser-inside-a-browser/native-select.png)
+
 ## Build a candidate before changing a channel
 
 The release path now gives an artifact an identity before giving it an
@@ -176,12 +221,12 @@ HTTP, input, resizing, history, dialogs, context menus and child windows.
 Ordinary HTTPS works, and three screenshots of each official WebGL demo show
 the cubes moving; the comparison measures only pixels inside the demo canvas.
 
-The four runtime cases pass 98 of 102 assertions. The remaining four all
-record the same pre-existing limitation: native HTML select dropdowns have
-no visible popup because the minimal embedder lacks Firefox's browser UI
-bridge. Keyboard selection works, but we keep the missing popup assertion
-failed. The [verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md) preserve that gap
-alongside the successful checks.
+The first WebGL candidate passed 98 of 102 assertions; its four failures
+recorded the missing native select bridge. The optimized dropdown candidate
+passes all 138 assertions across the four runtime cases, including the actual
+menu interactions described above. The
+[verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md)
+retain the baseline, rejected candidates, and the final artifact checks.
 
 The tested archive is a candidate prerelease in the downstream fork. The
 packaging workflow publishes an immutable disc for review; promotion remains

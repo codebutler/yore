@@ -11,6 +11,7 @@ export type EditorInputDispatch<T> =
 export class EditorInputQueue {
   readonly #waiting: Array<() => unknown> = [];
   readonly #failures: unknown[] = [];
+  readonly #results = new Set<(error: unknown) => void>();
   #active: Promise<void> | null = null;
   #executing = false;
   #disposed = false;
@@ -31,7 +32,7 @@ export class EditorInputQueue {
       return { pending: false, value: attempt() };
     } catch (error) {
       if (!(error instanceof EditorInputPending)) {
-        this.#waiting.length = 0;
+        this.#discard(error);
         throw error;
       }
       this.#waiting.unshift(attempt);
@@ -41,6 +42,32 @@ export class EditorInputQueue {
       this.#executing = false;
       if (!this.#active && this.#waiting.length) this.#start(Promise.resolve());
     }
+  }
+
+  /** A result follows the same input order as mutations and host effects.
+   * In particular, a clipboard promise must not read the pre-navigation caret. */
+  result<T>(attempt: () => T): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const fail = (error: unknown) => {
+        this.#results.delete(fail);
+        reject(error);
+      };
+      this.#results.add(fail);
+      try {
+        this.dispatch(() => {
+          const value = attempt();
+          this.#results.delete(fail);
+          resolve(value);
+        });
+      } catch (error) {
+        fail(error);
+      }
+    });
+  }
+
+  #discard(error: unknown): void {
+    this.#waiting.length = 0;
+    for (const fail of this.#results) fail(error);
   }
 
   #start(ready: Promise<void>): void {
@@ -61,7 +88,7 @@ export class EditorInputQueue {
         }
       } catch (error) {
         this.#failures.push(error);
-        this.#waiting.length = 0;
+        this.#discard(error);
       } finally {
         this.#active = null;
       }
@@ -78,7 +105,7 @@ export class EditorInputQueue {
   /** Closing the owner cancels undelivered input, but still awaits active work. */
   dispose(): void {
     this.#disposed = true;
-    this.#waiting.length = 0;
+    this.#discard(new DOMException("Editor input queue disposed", "AbortError"));
   }
 
   async settled(): Promise<void> {

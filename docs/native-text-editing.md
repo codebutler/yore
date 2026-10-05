@@ -2972,3 +2972,28 @@ preparation, then moves to offset 6 with level 1 / following-run affinity on the
 matching arrow, with unchanged bytes and awaited disposal. All four gates pass:
 6,765 tests / 41 conditional skips / 148,893 assertions. This is a synthetic
 session probe, not OS-queued or physical keyboard/IME acceptance.
+
+### Ordered input result promises
+
+The existing host input queue now supports `result(attempt)` as well as ordinary
+side-effect dispatch. A queued read runs after preceding navigation and before
+later input, and resolves with that exact result. Pending geometry retries the
+same attempt before effects. Earlier failures reject undelivered result promises
+with the original reason, including `undefined`; close rejects them explicitly
+while `settled()` still awaits active work. No second input queue or document
+owner was introduced.
+
+This is required for browser deferred clipboard data: its read must occur at the
+copy event's position in input order, while the OS write must be initiated with
+user activation. It does not yet enable deferred browser copy/cut or call shared
+navigation preparation from either host. Eight queue tests pass, 31 assertions.
+
+The pinned browser driver also tested the required clipboard capability with a
+temporary button: its click initiated `navigator.clipboard.write` with a
+`ClipboardItem` whose text Blob resolved 100 ms later. The write promise resolved
+successfully, and the temporary probe was removed. This establishes deferred-data
+write support in this browser, not copy/cut integration or physical HID evidence.
+
+Validation: actual Metal/SDL editor test passes, 220 assertions with resource
+cleanup; all four gates pass, 6,769 tests / 41 conditional skips / 148,908
+assertions. No budgets or skip conditions changed.

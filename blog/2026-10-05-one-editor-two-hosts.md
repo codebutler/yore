@@ -365,6 +365,11 @@ still applies selection through the existing document owner. A newer selection,
 edit or close invalidates the old work. Host input ordering remains necessary
 before that preparation can be enabled for ordinary keyboard events.
 
+Clipboard reads need a place in that order too. The existing input queue can now
+return a result promise, so a read observes the caret after preceding navigation
+and before later typing. Closing rejects undelivered reads while still awaiting
+active work; a cancelled read is not an empty successful copy.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

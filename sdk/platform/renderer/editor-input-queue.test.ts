@@ -97,3 +97,99 @@ test("deferred failures retain identity and stop later edits", async () => {
     expect(changed).toBe(false);
   }
 });
+
+test("queued results read after navigation and before subsequent input", async () => {
+  const queue = new EditorInputQueue();
+  const ordering = gate();
+  let ready = false;
+  let selection = 4;
+  queue.dispatch(() => {
+    if (!ready) throw new EditorInputPending(ordering.promise);
+    selection = 6;
+  });
+  const copied = queue.result(() => selection);
+  queue.dispatch(() => {
+    selection = 7;
+  });
+  ready = true;
+  ordering.resolve();
+  expect(await copied).toBe(6);
+  await queue.settled();
+  expect(selection).toBe(7);
+});
+
+test("queued results retry only before effects and fail with the original reason", async () => {
+  for (const reason of [undefined, { worker: "failed" }]) {
+    const queue = new EditorInputQueue();
+    const ordering = gate();
+    let reads = 0;
+    queue.dispatch(() => {
+      throw new EditorInputPending(ordering.promise);
+    });
+    const result = queue
+      .result(() => ++reads)
+      .then(
+        (value) => ({ ok: true, value }),
+        (error) => ({ ok: false, error }),
+      );
+    ordering.reject(reason);
+    expect(await result).toEqual({ ok: false, error: reason });
+    expect(reads).toBe(0);
+    await queue.settled().catch((error) => {
+      expect(error).toBe(reason);
+    });
+  }
+});
+
+test("close rejects undelivered results while retirement still awaits active work", async () => {
+  const queue = new EditorInputQueue();
+  const ordering = gate();
+  queue.dispatch(() => {
+    throw new EditorInputPending(ordering.promise);
+  });
+  const result = queue
+    .result(() => "must not read")
+    .then(
+      (value) => ({ ok: true, value }),
+      (error) => ({ ok: false, error }),
+    );
+  queue.dispose();
+  expect(await result).toMatchObject({ ok: false, error: { name: "AbortError" } });
+  let settled = false;
+  const retirement = queue.settled().then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  ordering.resolve();
+  await retirement;
+  expect(settled).toBe(true);
+});
+
+test("a result attempt can suspend and a later result failure stops queued edits", async () => {
+  const queue = new EditorInputQueue();
+  const ordering = gate();
+  let ready = false;
+  let edits = 0;
+  const first = queue.result(() => {
+    if (!ready) throw new EditorInputPending(ordering.promise);
+    return 42;
+  });
+  const failure = { read: "failed" };
+  const second = queue
+    .result(() => {
+      throw failure;
+    })
+    .catch((error) => error);
+  queue.dispatch(() => {
+    edits++;
+  });
+  ready = true;
+  ordering.resolve();
+  expect(await first).toBe(42);
+  expect(await second).toBe(failure);
+  expect(edits).toBe(0);
+  await queue.settled().catch((error) => {
+    expect(error).toBe(failure);
+  });
+});

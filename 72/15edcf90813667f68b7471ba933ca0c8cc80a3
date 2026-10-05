@@ -1,0 +1,51 @@
+sdk/platform/renderer/skia-api.ts
+  s_a6fa0e0a38c9d4::t_34006a45f714fc 339-342
+  s_a6fa0e0a38c9d4::t_94a0958e3a9254 336-338
+sdk/platform/native/skia/paragraph-jobs.cc
+  s_a6fa0e0a38c9d4::t_72535fa1bc9123 1-89
+sdk/platform/native/skia/abi.h
+  s_a6fa0e0a38c9d4::t_94a0958e3a9254 193-196
+  s_a6fa0e0a38c9d4::t_49251c6b04afb9 52,122,130,133-138
+sdk/platform/native/skia/bindings.cc
+  s_a6fa0e0a38c9d4::t_49251c6b04afb9 27,140-142,150-152,833-834,842-844,850-852,860-862
+sdk/platform/native/skia/fonts.mm
+  s_a6fa0e0a38c9d4::t_49251c6b04afb9 4-27,38
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_34006a45f714fc 930-932,940-947,949-953
+  s_a6fa0e0a38c9d4::t_94a0958e3a9254 21-24,821-823,829,925-929,933-939,948,954-958
+scripts/native/text-editing-profile.ts
+  s_a6fa0e0a38c9d4::t_a617422a9257a0 20-25,41-42,61-70
+  s_a6fa0e0a38c9d4::t_88939c1e57ca40 1-19,26-40,43-60,71-81
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_d84c67af14e59e 147-150,154-156
+  s_a6fa0e0a38c9d4::t_06b59ee0bf0112 7-9,11-31,33-42,50,52-62,82-93,100-103,113-117,123-127,130-136
+  s_a6fa0e0a38c9d4::t_92750a732f8a97 1-6,10,32,94-99,104-112,118-122,128-129,137
+  s_a6fa0e0a38c9d4::t_0859089efadbbc 46-49,51
+  s_a6fa0e0a38c9d4::t_79d1276763c51f 43-45
+  s_a6fa0e0a38c9d4::t_ee6f313d77236a 63-68,74,78-81,138-139,178
+  s_a6fa0e0a38c9d4::t_e89a5077dafba8 69-73,75-77,140-146,151-153,157-177,179-180
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_f72d9c86b313fd 2480-2520
+  s_a6fa0e0a38c9d4::t_d64f26aafe9b8f 2439-2479
+  s_a6fa0e0a38c9d4::t_e7947c2cdb9a39 2521-2529
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_7f11ae32a83f78 265-275
+scripts/native/build-skia-ffi.mjs
+  s_a6fa0e0a38c9d4::t_72535fa1bc9123 35,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7215edcf90813667f68b7471ba933ca0c8cc80a3",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

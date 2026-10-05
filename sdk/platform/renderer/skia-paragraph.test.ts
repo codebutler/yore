@@ -479,3 +479,54 @@ test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractio
   }
   expect(text.resourceCount).toBe(0);
 });
+
+test("deferred wrapped blocks converge to eager Skia geometry after out-of-order visits", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 400 }, (_, i) => `${i}: alpha beta gamma delta epsilon`).join(
+    "\n",
+  );
+  const lazy = new SkiaEditorParagraphs(),
+    eager = new SkiaEditorParagraphs();
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  let shapes = 0;
+  const create = (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, 90, kit.BLACK);
+  };
+  try {
+    eager.update(source, [], "wrapped", create);
+    shapes = 0;
+    lazy.update(source, [], "wrapped", create, true, "wrapped");
+    expect(shapes).toBe(1);
+    expect(lazy.heightEstimated).toBe(true);
+    const start = lazy.prepare(0, 300);
+    expect(start).toBe(0);
+    expect(shapes).toBe(2);
+    for (const line of [399, 256, 128]) {
+      const offset = source.indexOf(`${line}:`);
+      const caret = lazy.caret(offset);
+      expect(lazy.hit(caret.left, caret.top + caret.height / 2)).toBe(offset);
+    }
+    expect(lazy.heightEstimated).toBe(false);
+    expect(lazy.height).toBe(eager.height);
+    expect(lazy.width).toBe(eager.width);
+    for (const line of [0, 127, 128, 255, 256, 383, 384, 399]) {
+      const offset = source.indexOf(`${line}:`);
+      for (const at of [offset, offset + 12, offset + 24]) {
+        const actual = lazy.caret(at),
+          expected = eager.caret(at);
+        expect(actual).toEqual(expected);
+        expect(lazy.hit(actual.left, actual.top + actual.height / 2)).toBe(
+          eager.hit(actual.left, actual.top + actual.height / 2),
+        );
+      }
+      expect(lazy.ranges(offset, offset + 25)).toEqual(eager.ranges(offset, offset + 25));
+    }
+  } finally {
+    lazy.dispose();
+    eager.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});

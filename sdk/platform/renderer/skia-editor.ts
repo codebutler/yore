@@ -236,29 +236,39 @@ export class SkiaEditorSurface {
     const { view } = this.#layout();
     const shaped = this.#shaped!;
     const hit = (x: number, y: number) => this.#toSource(shaped.hit(x, y)) ?? view.document.length;
-    const visual = view.selections.map((selection, index) => {
-      const caret = shaped.caret(this.#toRendered(selection.focus));
-      const x = view.preferredVisualX?.[index] ?? caret.left;
-      const center = caret.top + caret.height / 2;
-      const adjacent = (down: boolean) => {
-        const line = editorAdjacentLine(view.document, selection.focus, down);
-        if (!line) return null;
-        const row = shaped.caret(this.#toRendered(line.probe));
-        return Math.max(line.start, Math.min(line.end, hit(x, row.top + row.height / 2)));
-      };
-      return {
-        ...(lineDelete || (modifiers.alt && (modifiers.meta || modifiers.ctrl))
-          ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
-          : {}),
-        x,
-        up: hit(x, center - caret.height),
-        down: hit(x, center + caret.height),
-        start: hit(0, center),
-        end: hit(shaped.width + 1, center),
-        pageUp: hit(x, center - Math.max(caret.height, this.box.height - caret.height)),
-        pageDown: hit(x, center + Math.max(caret.height, this.box.height - caret.height)),
-      };
-    });
+    const geometry = () =>
+      view.selections.map((selection, index) => {
+        const caret = shaped.caret(this.#toRendered(selection.focus));
+        const x = view.preferredVisualX?.[index] ?? caret.left;
+        const center = caret.top + caret.height / 2;
+        const adjacent = (down: boolean) => {
+          const line = editorAdjacentLine(view.document, selection.focus, down);
+          if (!line) return null;
+          const row = shaped.caret(this.#toRendered(line.probe));
+          return Math.max(line.start, Math.min(line.end, hit(x, row.top + row.height / 2)));
+        };
+        return {
+          ...(lineDelete || (modifiers.alt && (modifiers.meta || modifiers.ctrl))
+            ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
+            : {}),
+          x,
+          up: hit(x, center - caret.height),
+          down: hit(x, center + caret.height),
+          start: hit(0, center),
+          end: hit(shaped.width + 1, center),
+          pageUp: hit(x, center - Math.max(caret.height, this.box.height - caret.height)),
+          pageDown: hit(x, center + Math.max(caret.height, this.box.height - caret.height)),
+        };
+      });
+    // Navigation can reach unmeasured wrapped blocks. Resolve all of its
+    // candidate geometry before applying a command, then repeat if measuring
+    // those blocks shifted an earlier caret.
+    let visual;
+    while (true) {
+      const revision = shaped.revision;
+      visual = geometry();
+      if (revision === shaped.revision) break;
+    }
     return this.apply({ type: "key", key, modifiers, visual, platform });
   }
 
@@ -424,16 +434,18 @@ export class SkiaEditorSurface {
         // independently measured block geometry.
         (!this.style.align || this.style.align === "left") &&
           !ranges.some((range) => (range.format.scale ?? 1) > 1),
-        !this.wrap &&
-          !this.style.vertical &&
+        !this.style.vertical &&
           (typeof this.style.lineHeight === "number" ||
-            (typeof this.style.lineHeight === "object" && this.style.lineHeight.unit === "px")),
+            (typeof this.style.lineHeight === "object" && this.style.lineHeight.unit === "px"))
+          ? this.wrap
+            ? "wrapped"
+            : true
+          : false,
       );
       this.#shaped = next;
       this.#shapeKey = key;
     }
     const shaped = this.#shaped;
-    shaped.prepare(this.#top - 4, this.#top + this.box.height);
     const projection = this.#offsets;
     const offsets = (offset: number) => (projection ? projection[offset] : offset);
     // Resolve lazily: draw may reveal the caret and move the viewport after
@@ -447,6 +459,18 @@ export class SkiaEditorSurface {
       );
     };
     const selections = view.state.composing ? [view.state.selection] : view.selections;
+    this.#top =
+      shaped.prepare(this.#top - 4, this.#top + this.box.height, [
+        ...selections.map((selection) => offsets(selection.focus)),
+        offsets(view.state.selection.focus),
+        ...view.remoteSelections.map((selection) =>
+          offsets(Math.min(source.length, selection.focus)),
+        ),
+        ...(view.revealOffset == null ? [] : [offsets(view.revealOffset)]),
+        ...(view.executionReveal ? [offsets(view.executionReveal.offset)] : []),
+        ...(view.signatureHelp ? [offsets(view.signatureHelp.offset)] : []),
+        ...(view.dataTip ? [offsets(view.dataTip.offset)] : []),
+      ]) + 4;
     const selectionRects = (anchor: number, focus: number) => {
       const viewport = visible();
       const from = Math.max(Math.min(anchor, focus), this.#toSource(viewport.from));
@@ -495,9 +519,17 @@ export class SkiaEditorSurface {
       caret,
       carets,
       remote,
-      bookmarks: view.bookmarks.map((offset) =>
-        shaped.row(offsets(Math.min(offset, source.length))),
-      ),
+      get bookmarks() {
+        const viewport = visible();
+        return view.bookmarks
+          .map((offset) => offsets(Math.min(offset, source.length)))
+          .filter(
+            (offset) =>
+              offset >= viewport.from &&
+              (offset < viewport.to || offset === offsets(source.length)),
+          )
+          .map((offset) => shaped.row(offset));
+      },
       get ranges() {
         return selections.flatMap((s) => selectionRects(s.anchor, s.focus));
       },
@@ -647,41 +679,48 @@ export class SkiaEditorSurface {
     }
     this.box = box;
     if (box.width <= 0 || box.height <= 0) return;
-    const geometry = this.#layout(undefined, undefined, color);
+    let geometry = this.#layout(undefined, undefined, color);
+    const execution = geometry.view.executionReveal;
+    const executionReveal = execution && execution.revision !== this.#executionRevealRevision;
+    const reveal = this.#reveal;
+    while (true) {
+      const revision = this.#shaped!.revision;
+      if (executionReveal) {
+        this.#executionRevealRevision = execution.revision;
+        const marker = this.#shaped!.caret(this.#toRendered(execution.offset));
+        this.#top = Math.max(0, marker.top + marker.height / 2 - (box.height - 8) / 2);
+        this.#left = Math.max(
+          0,
+          Math.max(
+            marker.left + 2 - (box.width - 12 - this.#gutter),
+            Math.min(this.#left, marker.left),
+          ),
+        );
+      } else if (reveal) {
+        const caret =
+          geometry.view.revealOffset == null
+            ? geometry.caret
+            : this.#shaped!.caret(this.#toRendered(geometry.view.revealOffset));
+        this.#left = Math.max(
+          0,
+          Math.max(
+            caret.left + 2 - (box.width - 12 - this.#gutter),
+            Math.min(this.#left, caret.left),
+          ),
+        );
+        this.#top = Math.max(
+          0,
+          Math.max(caret.top + caret.height - (box.height - 8), Math.min(this.#top, caret.top)),
+        );
+      }
+      if (!executionReveal && !reveal) break;
+      geometry = this.#layout(undefined, undefined, color);
+      if (this.#shaped!.revision === revision) break;
+    }
+    this.#reveal = false;
     this.#width = geometry.width;
     this.#height = geometry.height;
     const caret = geometry.caret;
-    const execution = geometry.view.executionReveal;
-    if (execution && execution.revision !== this.#executionRevealRevision) {
-      this.#executionRevealRevision = execution.revision;
-      const marker = this.#shaped!.caret(this.#toRendered(execution.offset));
-      this.#top = Math.max(0, marker.top + marker.height / 2 - (box.height - 8) / 2);
-      this.#left = Math.max(
-        0,
-        Math.max(
-          marker.left + 2 - (box.width - 12 - this.#gutter),
-          Math.min(this.#left, marker.left),
-        ),
-      );
-      this.#reveal = false;
-    } else if (this.#reveal) {
-      const caret =
-        geometry.view.revealOffset == null
-          ? geometry.caret
-          : this.#shaped!.caret(this.#toRendered(geometry.view.revealOffset));
-      this.#left = Math.max(
-        0,
-        Math.max(
-          caret.left + 2 - (box.width - 12 - this.#gutter),
-          Math.min(this.#left, caret.left),
-        ),
-      );
-      this.#top = Math.max(
-        0,
-        Math.max(caret.top + caret.height - (box.height - 8), Math.min(this.#top, caret.top)),
-      );
-      this.#reveal = false;
-    }
     // Edits, replacement, folding and resize can shrink either scroll extent.
     // Reveal only ensures the caret is visible; it cannot keep stale offsets
     // from hiding content when the whole document now fits in the viewport.
@@ -713,10 +752,22 @@ export class SkiaEditorSurface {
           paint,
         );
       }
-      // Fixed-strut row positions are exact without shaping glyphs. Wrapped
-      // paragraphs still use their retained measured geometry here.
-      let low = 0,
-        high = this.#lines.length;
+      // Search only prepared viewport blocks. Wrapped offscreen heights are
+      // estimates, not permission to shape the whole document for a gutter.
+      const viewport = this.#shaped!.viewportRange(this.#top - 4, this.#top + box.height);
+      const lowerBound = (offset: number) => {
+        let low = 0,
+          high = this.#lines.length;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (this.#lines[middle].from < offset) low = middle + 1;
+          else high = middle;
+        }
+        return low;
+      };
+      const firstLine = lowerBound(this.#toSource(viewport.from));
+      let low = firstLine,
+        high = lowerBound(this.#toSource(viewport.to));
       while (low < high) {
         const middle = (low + high) >>> 1;
         const position = this.#shaped!.row(this.#toRendered(this.#lines[middle].from));
@@ -724,9 +775,11 @@ export class SkiaEditorSurface {
         else high = middle;
       }
       const visible = [];
-      for (let index = Math.max(0, low - 1); index < this.#lines.length; index++) {
+      for (let index = Math.max(firstLine, low - 1); index < this.#lines.length; index++) {
         const line = this.#lines[index];
-        const position = this.#shaped!.row(this.#toRendered(line.from));
+        const rendered = this.#toRendered(line.from);
+        if (rendered >= viewport.to && rendered !== this.#toRendered(this.#source.length)) break;
+        const position = this.#shaped!.row(rendered);
         if (position.top + y >= box.bottom) break;
         if (position.top + y + position.height >= box.top) visible.push({ ...line, position });
       }
@@ -835,7 +888,9 @@ export class SkiaEditorSurface {
             )
           )
             continue;
-          const position = this.#shaped!.row(this.#toRendered(fold.from));
+          const rendered = this.#toRendered(fold.from);
+          if (rendered < viewport.from || rendered >= viewport.to) continue;
+          const position = this.#shaped!.row(rendered);
           const top = y + position.top;
           if (top + position.height < box.top || top >= box.bottom) continue;
           const left = box.left + this.#gutter - 14;

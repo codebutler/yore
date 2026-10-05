@@ -225,3 +225,51 @@ test("lazy paragraph disposal retires every owner and preserves even undefined f
   expect(disposed).toHaveLength(2);
   expect(() => layout.prepare(0, 20)).toThrow("disposed");
 });
+
+test("wrapped estimates preserve the viewport and hit position when repeated blocks above resolve", () => {
+  const layout = new SkiaEditorParagraphs();
+  const block = Array.from({ length: 128 }, () => "abcdefgh").join("\n");
+  const source = `${block}\n${block}\n${block}`;
+  const created: string[] = [],
+    disposed: string[] = [];
+  const create = (value: string): ReturnType<SkiaText["editingLayout"]> => {
+    created.push(value);
+    return {
+      width: 40,
+      height: value ? value.split("\n").length * 40 : 20,
+      caret: (offset) => ({
+        left: (offset % 9) * 5,
+        top: Math.floor(offset / 9) * 40,
+        width: 1,
+        height: 20,
+      }),
+      hit: (_x, y) => Math.floor(y / 40) * 9,
+      ranges: () => [],
+      draw: () => {},
+      dispose: () => {
+        disposed.push(value);
+      },
+    };
+  };
+  layout.update(source, [], "wrapped", create, true, "wrapped");
+  expect(layout.height).toBe(384 * 20);
+  expect(layout.heightEstimated).toBe(true);
+  expect(created).toEqual([""]);
+  // Hit the second visual row of the third estimated block. Measuring its
+  // shared shape also expands both preceding blocks, without moving the hit
+  // to the beginning of this block.
+  expect(layout.hit(0, 256 * 20 + 45)).toBe(2 * (block.length + 1) + 9);
+  expect(layout.height).toBe(384 * 40);
+  expect(layout.heightEstimated).toBe(false);
+  expect(created).toHaveLength(2);
+  layout.dispose();
+  expect(disposed).toEqual(created);
+
+  const anchored = new SkiaEditorParagraphs();
+  anchored.update(source, [], "wrapped", create, true, "wrapped");
+  const top = anchored.prepare(256 * 20 + 45, 256 * 20 + 245);
+  expect(top).toBe(256 * 40 + 45);
+  expect(anchored.hit(0, top)).toBe(2 * (block.length + 1) + 9);
+  expect(anchored.prepare(top, top + 200)).toBe(top);
+  anchored.dispose();
+});

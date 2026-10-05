@@ -2070,3 +2070,43 @@ GPU rendering/readback is not physical-display acceptance. Logs are
 `/private/tmp/yore-editor-frame-isolated.log`. No assertion, timeout or skip was
 changed to conceal that result. Physical HID/IME and VoiceOver acceptance remain
 open independently of the now-working glyph fallback.
+
+### Deferred wrapped layout and scroll anchoring
+
+Fixed-strut, left-aligned wrapped code now defers offscreen block shaping too.
+Unlike the unwrapped path, its unmeasured vertical extent is explicitly an
+estimate: logical line count times the measured strut. Preparing a viewport
+measures its intersecting blocks and requested caret/popup anchors, then keeps
+the first visible block and local y stationary as preceding estimates change.
+Gutters and bookmarks query prepared blocks. Keyboard navigation recomputes
+candidate geometry if measuring a neighboring block changes its coordinates.
+Repeated block shapes update every matching extent; hit testing preserves the
+local y before those updates so measuring earlier duplicates cannot move a hit.
+
+The same sequential native profile measured the 10,000-line, 2,027,779-unit
+wrapped case at 7.30 ms total / 1.20 ms shaping / two shape calls, compared with
+542.35 ms / 530.29 ms / 79 calls before this change. The preceding 5,000-line
+wrapped case measured 12.05 ms / 7.05 ms / two calls. These are individual warm
+process observations, with cache reuse, not statistical cold-start guarantees.
+The recorded profile ends with zero native resources. CRLF/tab projection still
+costs about 30 ms for its 10,000-line fixture and remains separate work.
+
+Regression coverage includes a repeated-block estimate/hit/scroll-anchor case
+and actual CanvasKit comparison with eager Skia layout after out-of-order visits.
+The explicitly enabled native fixture tests both wrap modes with 10,000 lines,
+initial bounded shaping, navigation across an unmeasured predecessor, distant
+caret reveal, edit/undo, pointer placement and complete retirement: two tests,
+28 assertions, zero failures. Combined with the main native editor fixture,
+the run passes three tests / 228 assertions in 3.33 seconds under unchanged
+budgets. Complete native first-row and line-9,999 wrapped
+screenshots were inspected for wrapping, gutters, clipping, active row and caret.
+This is synthetic toolkit input plus actual GPU readback, not physical HID or
+IME acceptance. The prior on-screen receipt failure remains unresolved.
+
+Four gates pass for the implementation: lint, format:check, typecheck, full tests
+(6,704 pass, 32 conditional skips, zero failures; 134,310 assertions). Targeted
+paragraph tests pass 18 tests / 18,397 assertions. Initial sandboxed SDL launch
+had no displays; the same native tests with authorized host display access pass.
+Giant individual paragraphs, transformed offset storage, visited-block memory
+bounds, accessibility, native network collaboration and physical acceptance
+remain open; rich-text/Page still follows in the authorized stacked PR.

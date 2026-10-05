@@ -7,6 +7,7 @@ type Block = {
   to: number;
   top: number;
   height: number;
+  estimated: boolean;
   key: string;
   text: string;
   ranges: readonly TextRangeState[];
@@ -28,12 +29,19 @@ function retireShapes(shapes: Iterable<Shape>, failures: unknown[] = []): void {
 /** Retains exact shaped metrics, splitting only at logical paragraph boundaries.
  * An ordinary edit rebuilds its block; unchanged blocks retain their Skia owner.
  * Fixed-strut unwrapped text has exact heights without glyph shaping. That
- * mode materializes blocks only for visible paint or requested geometry. */
+ * mode materializes blocks only for visible paint or requested geometry.
+ * Wrapped mode estimates unmeasured heights and anchors the viewport when
+ * real measurements replace those estimates. Glyph geometry is never guessed. */
 export class SkiaEditorParagraphs {
   #blocks: Block[] = [];
   #cache = new Map<string, Shape>();
   #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
   #uniform = false;
+  #wrapped = false;
+  revision = 0;
+  get heightEstimated(): boolean {
+    return this.#blocks.some((block) => block.estimated);
+  }
   #strut = 0;
   #length = 0;
   #disposed = false;
@@ -48,9 +56,10 @@ export class SkiaEditorParagraphs {
     context: string,
     create: (value: string, ranges: readonly TextRangeState[]) => Shape,
     split = true,
-    // Caller guarantees nowrap, a forced line strut, no enlarged runs and
-    // left alignment. The strut is measured by create, not inferred from CSS.
-    uniformLines = false,
+    // Caller guarantees a forced line strut, no enlarged runs and left
+    // alignment; true additionally guarantees nowrap. The strut is measured
+    // by create, not inferred from CSS.
+    uniformLines: boolean | "wrapped" = false,
   ): void {
     if (this.#disposed) throw new Error("Editing layout is disposed");
     const cache = new Map<string, Shape>();
@@ -60,7 +69,9 @@ export class SkiaEditorParagraphs {
       height = 0,
       from = 0,
       rangeIndex = 0;
-    const uniform = split && uniformLines;
+    const uniform = split && uniformLines === true;
+    const wrapped = split && uniformLines === "wrapped";
+    const lazy = uniform || wrapped;
     let strut = 0;
     const shapeFor = (text: string, local: readonly TextRangeState[]) => {
       const key = JSON.stringify([context, text, local]);
@@ -73,8 +84,8 @@ export class SkiaEditorParagraphs {
       return shape;
     };
     try {
-      strut = uniform ? shapeFor("", []).height : 0;
-      if (uniform && (!Number.isFinite(strut) || strut <= 0))
+      strut = lazy ? shapeFor("", []).height : 0;
+      if (lazy && (!Number.isFinite(strut) || strut <= 0))
         throw new Error("Fixed editor strut must have a positive measured height");
       while (from <= value.length) {
         let to = split ? from : value.length;
@@ -101,18 +112,19 @@ export class SkiaEditorParagraphs {
         }
         const text = value.slice(from, Math.max(from, end));
         const key = JSON.stringify([context, text, local]);
-        const shape = uniform ? (cache.get(key) ?? this.#cache.get(key)) : shapeFor(text, local);
+        const shape = lazy ? (cache.get(key) ?? this.#cache.get(key)) : shapeFor(text, local);
         if (shape) cache.set(key, shape);
         const lines = [0];
-        if (uniform)
+        if (lazy)
           for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
             lines.push(at + 1);
-        const blockHeight = uniform ? lines.length * strut : shape!.height;
+        const blockHeight = shape?.height ?? lines.length * strut;
         blocks.push({
           from,
           to: Math.max(from, end),
           top: height,
           height: blockHeight,
+          estimated: wrapped && !shape,
           key,
           text,
           ranges: local,
@@ -131,6 +143,7 @@ export class SkiaEditorParagraphs {
             to: from,
             top: height,
             height: last.height,
+            estimated: false,
             key,
             text: "",
             ranges: [],
@@ -149,6 +162,8 @@ export class SkiaEditorParagraphs {
     const obsolete = [...this.#cache.values()].filter((shape) => !retained.has(shape));
     this.#create = create;
     this.#uniform = uniform;
+    this.#wrapped = wrapped;
+    this.revision++;
     this.#strut = strut;
     this.#cache = cache;
     this.#blocks = blocks;
@@ -170,18 +185,45 @@ export class SkiaEditorParagraphs {
       }
       this.#cache.set(block.key, shape);
       this.width = Math.max(this.width, shape.width);
+      if (this.#wrapped) {
+        let delta = 0;
+        for (const candidate of this.#blocks) {
+          candidate.top += delta;
+          if (candidate.key === block.key) {
+            delta += shape.height - candidate.height;
+            candidate.height = shape.height;
+            candidate.estimated = false;
+          }
+        }
+        this.height += delta;
+        if (delta !== 0) this.revision++;
+      }
     }
     return shape;
   }
 
-  /** Materialize visible glyphs before consuming the horizontal extent. */
-  prepare(top: number, bottom: number): void {
-    if (this.#disposed) throw new Error("Editing layout is disposed");
-    for (const block of this.#blocks) {
-      if (block.top >= bottom) break;
-      if (block.top + block.height <= top) continue;
+  /** Materialize requested carets and the visible viewport, preserving the
+   * first visible block and its local y while offscreen estimates change. */
+  prepare(top: number, bottom: number, offsets: readonly number[] = []): number {
+    if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
+    let low = 0,
+      high = this.#blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#blocks[middle].top <= top) low = middle + 1;
+      else high = middle;
+    }
+    const first = Math.max(0, low - 1);
+    const anchor = this.#blocks[first];
+    const localY = top - anchor.top,
+      height = bottom - top;
+    for (const offset of offsets) this.#shape(this.#at(offset));
+    for (let i = first; i < this.#blocks.length; i++) {
+      const block = this.#blocks[i];
+      if (block.top >= anchor.top + localY + height) break;
       this.#shape(block);
     }
+    return anchor.top + localY;
   }
 
   #at(offset: number): Block {
@@ -269,7 +311,10 @@ export class SkiaEditorParagraphs {
       else high = middle;
     }
     const block = this.#blocks[Math.max(0, low - 1)];
-    return Math.min(this.#length, block.from + this.#shape(block).hit(x, y - block.top));
+    // Shaping a repeated block can also measure matching blocks above it.
+    // Keep the hit's local position when that moves this block's global top.
+    const localY = y - block.top;
+    return Math.min(this.#length, block.from + this.#shape(block).hit(x, localY));
   }
 
   draw(

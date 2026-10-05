@@ -200,6 +200,16 @@ draw with real OS fonts. This also sharpened the acceptance distinction: GPU
 readback tests can pass while a locked macOS console supplies no on-screen
 presentation timestamp. That separate assertion remains failing and documented.
 
+Wrapped text required a different promise. Unmeasured blocks have estimated
+heights; visible glyphs still come from Skia. As a block is measured, the viewport
+keeps its first visible block and local position. That reduced the same warm
+10,000-line wrapped probe from about 542 ms to 7.3 ms. A repeated paragraph
+exposed the subtle part: measuring it also expands identical blocks above it.
+Keeping a hit's local position before that change, and recomputing navigation
+when coordinates change, prevents the caret from landing in the wrong row.
+Real native tests now cross an unmeasured block boundary in both wrap modes.
+Giant paragraphs and bounded retention remain unfinished work.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

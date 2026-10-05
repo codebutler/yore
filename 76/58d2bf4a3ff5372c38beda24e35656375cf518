@@ -1,0 +1,39 @@
+sdk/lib/gecko/poller.test.ts
+  s_6e03fa3fb4523e::t_8dd59dca141e62 4,47-76
+scripts/e2e/gecko-probe-setup.mjs
+  s_6e03fa3fb4523e::t_60cc3457f230b5 2-3
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_d72bfec3bc5c57 147,152,178,180,350,352,358,360
+  s_6e03fa3fb4523e::t_903b133d9c4e95 10,148,150-151,157,159-160,177
+scripts/e2e/surf-gecko-probe.mjs
+  s_6e03fa3fb4523e::t_60cc3457f230b5 163
+  s_6e03fa3fb4523e::t_8544f2adeb6452 360-368
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_900e191464a383 153-167,271-272
+apps/surf/view.ts
+  s_6e03fa3fb4523e::t_d72bfec3bc5c57 26
+  s_6e03fa3fb4523e::t_75c78021781aef 209-215,537-541,559-563
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_900e191464a383 114-121,164-168
+sdk/platform/vendors/gecko-poller.ts
+  s_6e03fa3fb4523e::t_903b133d9c4e95 3-4,21,25,31,50,59-65
+  s_6e03fa3fb4523e::t_fba34e2e3f6cea 66-67
+sdk/lib/gecko/poller.ts
+  s_6e03fa3fb4523e::t_a7be1767436ac2 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7658d2bf4a3ff5372c38beda24e35656375cf518",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

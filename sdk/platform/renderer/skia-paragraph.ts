@@ -175,7 +175,8 @@ export class SkiaParagraphText {
     // and the box is swapped (a sideways strip label).
     const vertical = style.vertical === true;
     const inlineWidth = vertical ? undefined : width;
-    if (style.wrapAnywhere || (style.wordBreak && style.wordBreak !== "normal"))
+    const emergencyWrap = style.wordBreak === "break-word";
+    if (style.wrapAnywhere || style.wordBreak === "break-all")
       throw new Error("Paragraph emergency word breaking is not implemented yet");
     if (style.pre || style.preLine || (style.preWrap && styled))
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
@@ -283,12 +284,21 @@ export class SkiaParagraphText {
       if (paragraph.unresolvedCodepoints().length)
         throw new Error(`Missing glyph in paragraph font ${family}`);
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
-      const minContentWidth = singleLine ? maxContentWidth : paragraph.getMinIntrinsicWidth();
+      // break-word permits emergency breaks and includes them in min-content.
+      // A zero-width layout asks the shaper for its smallest indivisible runs,
+      // preserving clusters and styled placeholders without inserting characters.
+      if (emergencyWrap && !singleLine) paragraph.layout(0);
+      const minContentWidth = singleLine
+        ? maxContentWidth
+        : emergencyWrap
+          ? paragraph.getLongestLine()
+          : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
       // SkParagraph emergency-breaks long words. CSS normal wrapping must
       // overflow them instead; reject this case until its line-break lowering
       // is implemented rather than silently changing authored word boundaries.
       if (
+        !emergencyWrap &&
         !singleLine &&
         !unbreakable &&
         inlineWidth !== undefined &&
@@ -317,7 +327,7 @@ export class SkiaParagraphText {
           ? (inlineWidth ?? maxContentWidth)
           : singleLine ||
               inlineWidth === undefined ||
-              (unbreakable && inlineWidth < minContentWidth)
+              (!emergencyWrap && unbreakable && inlineWidth < minContentWidth)
             ? maxContentWidth
             : inlineWidth,
       );

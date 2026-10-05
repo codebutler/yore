@@ -1,0 +1,34 @@
+sdk/gui/internal/editor-bidi-task.ts
+  s_a6fa0e0a38c9d4::t_0b39c176b7b63f 1,8,26-45,50-75,77,83-87,90-97,100-102,106-119,125,130-143,145-146,148-149
+  s_a6fa0e0a38c9d4::t_e0a6500e8f079d 12
+  s_a6fa0e0a38c9d4::t_4c3605b8ef4eea 2-6,46-49,76,89,98-99,103-105,120-124,126-129,144,147
+  s_a6fa0e0a38c9d4::t_f708799aede131 10-11,15-23,79-80,88
+  s_a6fa0e0a38c9d4::t_5483f5ca128c02 7,9,13-14,24-25,78,81-82
+sdk/gui/internal/editor-bidi-task.test.ts
+  s_a6fa0e0a38c9d4::t_ed3909850956a6 127-131,135-168
+  s_a6fa0e0a38c9d4::t_4c93f4086abbb6 169-186
+  s_a6fa0e0a38c9d4::t_e3cc632efbca43 1-5,9-12,15,20,23-24,30-33,40-49,51,53-70,75-79,86-87,89-90,95-126
+  s_a6fa0e0a38c9d4::t_f708799aede131 6-8,13-14,16-19,21-22,25-29,34-39,50,52,71-74,80-85,88,91-94
+  s_a6fa0e0a38c9d4::t_7242ca035baebd 132-134
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_ef24b2a882bc20 2901-2918
+  s_a6fa0e0a38c9d4::t_88019743894b92 2919-2925
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_0b6a0ab895c99e 350-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d363c110b7b8ca3d38ba001719cb1206052b6d6",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

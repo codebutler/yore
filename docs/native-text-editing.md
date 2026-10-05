@@ -2861,3 +2861,40 @@ Final gates all pass: 6,743 tests / 41 conditional skips / 148,792 assertions.
 The additional skip is the explicit native run-edge test when its FFI library is
 absent. The initial full-suite failure was Console's old renderer-command
 expectation; it now verifies the shared focus command. No budgets changed.
+
+### Pinned headless bidi algorithm and worker preparation
+
+The reference's `@codemirror/view 6.43.0` npm metadata identifies source commit
+`24f7c9c165318f59291e5534b72a82a42641d193`. Its MIT-licensed `src/bidi.ts` is a
+DOM-free ordering/movement module. The intentional new `vendor/editor-bidi`
+source recipe fetches that exact file and license with enforced SHA-256 checksums,
+compiles the source unchanged, and resolves its selection dependency to the
+existing `editor-state` bundle. The already-pinned `@marijn/find-cluster-break
+1.0.2` helper is included with its license. Existing vendor bundles and platform
+vendor adapters are unchanged. No EditorView or second document store is used.
+Two builds produced identical bundle, declarations, licenses and provenance.
+
+`EditorBidiLine` exposes line-relative movement with explicit visual-edge results.
+Every-offset rightward traversal matches measured reference output. A complete
+reverse walk visits offset 7 twice with opposite affinities, as the reference
+does; an initial assumption that reverse traversal simply reverses source offsets
+was corrected from that observation. Combining marks and emoji sequences remain
+whole. The algorithm has the reference's bounded classification/bracket tables,
+not complete Unicode bidi conformance; explicit styled isolates are not inferred.
+
+Ordering belongs off the input thread for large lines. A local direct-ordering
+probe measured about 43 ms at 100,000 units before warmup; the new module worker
+prepares each requested logical line once for all of its carets. A million-unit
+mixed-direction request completes while a main-thread timer advances. Bun worker
+tests cover results, visual edges, explicit failure replies and awaited retirement.
+Pinned agent-browser verifies the same worker through the real service-worker
+path: offset 4 moves to 6 with level 1 / following-run affinity. The worker client,
+revision admission, line crossing and ordered session replay remain to be wired;
+this is not yet enabled keyboard behavior.
+
+Final validation: all four gates pass, 6,747 tests / 41 conditional skips /
+148,819 assertions. The earlier run hit the unchanged Wren semantic timing
+comparison (21.2 ms cold versus 36.3 ms edited); isolated rerun passed at
+20.5 ms cold versus 11.7 ms edited, then the full suite passed. No timing budgets,
+CI flags or skip conditions changed. The new worker is exercised in both Bun and
+the browser, but is not yet an owned production editing-session service.

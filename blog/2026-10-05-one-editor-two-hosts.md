@@ -339,6 +339,14 @@ could remember local focus after another window had taken shared focus. Routing
 `CodeEditor.focus()` through ordinary widget coordination restores the actual
 owner, including when the renderer already remembers the same widget id.
 
+For visual movement, the old editor offers a useful seam: its bidi algorithm is
+a separate MIT-licensed TypeScript module. A checksum-pinned source build now
+provides that algorithm without the browser view, sharing our existing selection
+engine. The reference's reverse walk surprised me by visiting the same offset
+twice with different affinity. Tests retain that behavior. Large-line ordering
+also has a worker entry point; admitting its results into ordered session input
+is the next integration step.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

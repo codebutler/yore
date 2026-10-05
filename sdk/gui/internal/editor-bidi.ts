@@ -1,0 +1,49 @@
+import { EditorSelection } from "../../../vendor/editor-state/editor-state.mjs";
+import { computeOrder, Direction, moveVisually } from "../../../vendor/editor-bidi/editor-bidi.mjs";
+import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
+
+/** Immutable logical-line ordering. Construction belongs off-thread for large
+ * lines. Offsets are relative to this line; null means its visual edge, so the
+ * shared document owner can cross the actual line separator without rewriting it. */
+export class EditorBidiLine {
+  readonly #direction: Direction;
+  readonly #order: ReturnType<typeof computeOrder>;
+  readonly #line;
+
+  constructor(
+    readonly text: string,
+    direction: "ltr" | "rtl" = "ltr",
+  ) {
+    this.#direction = direction === "ltr" ? Direction.LTR : Direction.RTL;
+    this.#order = computeOrder(text, this.#direction, []);
+    this.#line = { from: 0, to: text.length, number: 1, text, length: text.length };
+  }
+
+  move(selection: EditingSelection, right: boolean): EditingSelection | null {
+    if (
+      !Number.isInteger(selection.focus) ||
+      selection.focus < 0 ||
+      selection.focus > this.text.length ||
+      !validEditingBidi(selection.bidi)
+    )
+      throw new Error("Invalid bidi navigation selection");
+    const cursor = EditorSelection.cursor(
+      selection.focus,
+      selection.bidi?.association ?? 0,
+      selection.bidi?.level,
+    );
+    const next = moveVisually(
+      this.#line,
+      this.#order,
+      this.#direction,
+      cursor,
+      right === (this.#direction === Direction.LTR),
+    );
+    if (!next) return null;
+    return {
+      anchor: next.head,
+      focus: next.head,
+      bidi: { level: next.bidiLevel!, association: next.assoc },
+    };
+  }
+}

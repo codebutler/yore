@@ -1,0 +1,43 @@
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_a6fa0e0a38c9d4::t_872a9450a1a137 2,425
+  s_a6fa0e0a38c9d4::t_f1ef20e74c94d9 424
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_a6fa0e0a38c9d4::t_872a9450a1a137 2,288
+  s_a6fa0e0a38c9d4::t_e733b962071cb5 287
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_ce8f4360cd54fb 3544-3556
+  s_a6fa0e0a38c9d4::t_c1f45aeea22b4c 3525-3543
+sdk/system/documents/internal/doc-export.ts
+  s_a6fa0e0a38c9d4::t_d697be98c5c398 119
+sdk/system/dialog/internal/open-dialog.ts
+  s_a6fa0e0a38c9d4::t_872a9450a1a137 2,478,482-484
+  s_a6fa0e0a38c9d4::t_2b51efd36257f4 480,485-488
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_a6fa0e0a38c9d4::t_1f1cda0a09e933 460,475-488,493-494
+  s_a6fa0e0a38c9d4::t_ee9b65a33c1686 441-459,461-474,489-492,495-512
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_ce8f4360cd54fb 514-521
+  s_a6fa0e0a38c9d4::t_c1f45aeea22b4c 505-513
+sdk/system/windows/internal/window-presentation-contract.ts
+  s_a6fa0e0a38c9d4::t_872a9450a1a137 3-9
+scripts/native/text-journey.test.ts
+  s_a6fa0e0a38c9d4::t_3d585887e5ec5b 306-322,328-332,334-335
+  s_a6fa0e0a38c9d4::t_609f0b4853a070 323-326
+  s_a6fa0e0a38c9d4::t_7d6bfcc2f1b666 333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a7da10cb8d03b5ec075580189b1fbbc4fcd28a00",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+sdk/platform/renderer/dom/markdown-source.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 1-196
+sdk/platform/renderer/dom/web-document.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 1
+sdk/lib/markdown.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 1-2
+sdk/platform/renderer/dom/web-document-source.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 1
+sdk/platform/renderer/dom/web-assets.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 3,5-8
+docs/native-desktop-inventory-review.json
+  s_6e03fa3fb4523e::t_8d9f84cf2d15a1 56,61,79-85,102
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_661455f4e3ee32 329-335
+sdk/system/web/document.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 5
+sdk/platform/renderer/dom/web-document-policy.ts
+  s_6e03fa3fb4523e::t_4710a134deedf5 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e7e0f88dac392179d3ae3b22b58631cdfb304cc",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

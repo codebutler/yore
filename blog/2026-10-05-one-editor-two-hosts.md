@@ -385,6 +385,13 @@ Replacing a document rejects the old clipboard data without disabling input in
 the replacement. The complete browser screenshot matches the reference after
 the same visual traversal, typing and Undo.
 
+Queued editing exposed a pointer race too. A click computed before a pending
+newline kept an offset from the old line layout. Deferring the hit-test fixed the
+position, but older queued typing could still release the newer drag. Recording
+which pointer gesture had been accepted with each input fixes that ownership
+boundary. A committed browser probe reproduces the queued click and held-drag
+cases through the actual surface and shared session.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

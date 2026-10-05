@@ -3083,3 +3083,45 @@ successful OS clipboard journey. The probe listeners and debug flag were removed
 no application fallback was added to manufacture success. Controlled copy/cut
 ordering and the successful user-gesture deferred-write probe remain the evidence
 for this change, separate from physical/OS acceptance.
+
+### Queued browser pointer geometry and drag ownership
+
+A controlled browser repro exposed a stale hit-test after asynchronous input:
+from `abc אבג xyz`, an arrow and queued newline changed the document to
+`abc אב\nג xyz`, but a click accepted while navigation was pending retained old
+offset 11. A fresh click at the same point returned offset 6. DOM pointer-down
+and drag hit-testing now execute inside the existing input queue against current
+geometry. The corrected queued and fresh clicks both resolve to offset 6.
+
+Earlier queued typing/navigation also used to release a newer physical pointer
+gesture. The DOM adapter now records pointer gesture generations on accepted
+input, so only input belonging to the current gesture can cancel that drag.
+After the preceding arrow/newline settle, the held gesture extends from offset 6
+to 0. Pointer-cancel click-count reset also executes in input order.
+
+The browser-only regression probe is committed at
+`docs/repros/editor-queued-pointer.mjs`. Run both paths through pinned agent-browser:
+
+```sh
+bunx agent-browser --session text-25n-after eval '(async()=>{const {probeEditorQueuedPointer}=await import("/docs/repros/editor-queued-pointer.mjs");return {click:await probeEditorQueuedPointer(),drag:await probeEditorQueuedPointer(true)}})()'
+```
+
+The probe mounts the actual DOM surface and shared session, delays actual worker
+preparation, dispatches synthetic pointer/input events, asserts resulting bytes
+and selections, removes its temporary component and awaits retirement. Pointer
+capture is controlled, so this is not physical HID evidence. Both paths pass.
+
+The full real-Text screenshot comparison also exposes a **separate unresolved
+bidi pointer-edge gap**. For a click at x=560/y=123 beyond the Hebrew first-line
+text, known-good reports line 1 / column 5 (offset 4) with the caret at the visual
+right edge. Current reports column 7 (offset 6) and paints it at the opposite
+edge. This is not visual parity. The queued-hit fix establishes consistency with
+fresh current geometry, not correct run-edge affinity. The committed probe
+therefore asserts same-row placement and queued/fresh consistency rather than
+enshrining offset 6 as the final expected behavior. Shared pointer affinity and
+visual-edge selection remain required next work.
+
+All four gates pass: 6,769 tests / 41 conditional skips / 148,908 assertions.
+No timing budgets or skip conditions changed. Screenshots:
+`/private/tmp/yore-pointer-order-reference.png` and
+`/private/tmp/yore-pointer-order-current.png`, both inspected in full.

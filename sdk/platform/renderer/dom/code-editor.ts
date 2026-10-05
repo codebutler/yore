@@ -53,6 +53,8 @@ function editingDebug(phase: string, data: Record<string, unknown>): void {
 export class CodeEditorSurface {
   readonly #inputQueue = new EditorInputQueue();
   #replayingInput = false;
+  #pointerEpoch = 0;
+  #replayingPointerEpoch = 0;
   #watchingInput = false;
   readonly #inputEffects = new Set<Promise<void>>();
   readonly #inputFailures = new Set<unknown>();
@@ -617,21 +619,25 @@ export class CodeEditorSurface {
       "pointerdown",
       (event) => {
         if (event.button !== 0) return;
-        const offset = this.#hit(event.clientX, event.clientY);
+        this.#pointerEpoch++;
         event.preventDefault();
         this.#input.focus({ preventScroll: true });
         this.#stopDrag();
         this.#drag = event.pointerId;
         this.#text.setPointerCapture(event.pointerId);
-        this.#apply({
-          type: "pointer",
-          phase: "down",
-          clicks: event.detail || this.#clicks.press(event.clientX, event.clientY, event.timeStamp),
-          offset,
-          extend: event.shiftKey,
-          add: event.metaKey || event.ctrlKey,
-          rectangular: event.altKey,
-          extraColumns: this.#extraColumns(offset, event.clientX, event.clientY),
+        this.#dispatchInput(() => {
+          const offset = this.#hit(event.clientX, event.clientY);
+          this.#applyNow({
+            type: "pointer",
+            phase: "down",
+            clicks:
+              event.detail || this.#clicks.press(event.clientX, event.clientY, event.timeStamp),
+            offset,
+            extend: event.shiftKey,
+            add: event.metaKey || event.ctrlKey,
+            rectangular: event.altKey,
+            extraColumns: this.#extraColumns(offset, event.clientX, event.clientY),
+          });
         });
       },
       options,
@@ -682,7 +688,6 @@ export class CodeEditorSurface {
         (event) => {
           if (this.#drag !== event.pointerId) return;
           this.#stopDrag();
-          if (type === "pointercancel") this.#clicks.reset();
           this.#apply({
             type: "pointer",
             phase: type === "pointerup" ? "up" : "cancel",
@@ -757,18 +762,22 @@ export class CodeEditorSurface {
   }
   #extendDrag(x: number, y: number): boolean {
     if (this.#drag === null) return false;
-    const box = this.#viewport.getBoundingClientRect();
-    const hitX = Math.max(box.left + 1, Math.min(box.right - 1, x));
-    const hitY = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
-    const offset = this.#hit(hitX, hitY);
-    return this.#apply({
-      type: "pointer",
-      phase: "move",
-      offset,
-      extraColumns: this.#extraColumns(offset, hitX, hitY),
-      extend: false,
-      add: false,
-    }).handled;
+    let handled = false;
+    const pending = this.#dispatchInput(() => {
+      const box = this.#viewport.getBoundingClientRect();
+      const hitX = Math.max(box.left + 1, Math.min(box.right - 1, x));
+      const hitY = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
+      const offset = this.#hit(hitX, hitY);
+      handled = this.#applyNow({
+        type: "pointer",
+        phase: "move",
+        offset,
+        extraColumns: this.#extraColumns(offset, hitX, hitY),
+        extend: false,
+        add: false,
+      }).handled;
+    });
+    return pending || handled;
   }
 
   #apply(input: EditingInput): EditingPresentation {
@@ -849,6 +858,7 @@ export class CodeEditorSurface {
 
   #dispatchInput(action: () => void): boolean {
     const accepted = this.#applyNow({ type: "read" });
+    const pointerEpoch = this.#pointerEpoch;
     const result = this.#inputQueue.dispatch(() => {
       const current = this.#applyNow({ type: "read" });
       if (
@@ -857,6 +867,7 @@ export class CodeEditorSurface {
       )
         return;
       this.#replayingInput = true;
+      this.#replayingPointerEpoch = pointerEpoch;
       try {
         action();
       } finally {
@@ -895,7 +906,8 @@ export class CodeEditorSurface {
   }
 
   #applyNow(input: EditingInput): EditingPresentation {
-    if (input.type === "preedit") this.#stopDrag();
+    if (input.type === "pointer" && input.phase === "cancel") this.#clicks.reset();
+    if (input.type === "preedit") this.#stopInputDrag();
     if (!["read", "copy", "hover", "data-tip-link"].includes(input.type)) {
       if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
       this.#hoverTimer = null;
@@ -925,7 +937,7 @@ export class CodeEditorSurface {
       (view.changed || view.selectionChanged) &&
       !["remote", "pointer", "read"].includes(input.type)
     )
-      this.#stopDrag();
+      this.#stopInputDrag();
     if (this.#view && view.document !== this.#view.document) {
       if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
       this.#hoverTimer = null;
@@ -939,6 +951,13 @@ export class CodeEditorSurface {
     this.#view = view;
     if (input.type !== "read") this.#render();
     return view;
+  }
+
+  #stopInputDrag(): void {
+    // Earlier queued typing/navigation must not release a pointer gesture that
+    // was accepted later and is still waiting for its own turn in input order.
+    if (!this.#replayingInput || this.#replayingPointerEpoch === this.#pointerEpoch)
+      this.#stopDrag();
   }
 
   #beforeinput(event: InputEvent, line = false): void {

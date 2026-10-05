@@ -1349,3 +1349,23 @@ selects consistently for both keyboard routes. The same persistent-mode journey
 matches the reference exactly: selection 0..9 for `suggested`, then typing
 replaces the entire value. Complete captures
 `/private/tmp/yore-tab-select-{before,after}.png` were inspected.
+
+### Completion snapshot source admission
+
+Completion scopes can now carry `sourceDocument`, the exact text used to
+calculate positional auxiliary edits. Wren supplies it from the queried unit.
+When a new scope arrives against different text, options with `additionalEdits`
+are excluded; ordinary vocabulary remains available. Once admitted, edits still
+map through later typing, so the source stamp does not disable a valid scope
+after every keystroke. Static caller scopes retain their existing behavior when
+no source stamp is supplied.
+
+Model tests cover stale arrival, ordinary vocabulary, fresh replacement and
+typing after admission. The native fixture checks mapped admission and rejection
+of a later stale scope (164 assertions). In the actual browser the reference
+offers and accepts the stale import edit; the replacement offers no such option,
+then accepts the name and import after a fresh scope arrives. Complete captures
+`/private/tmp/yore-completion-source-{before,after}.png` were inspected. All four
+gates pass: 6622 tests, 24 conditional skips, 128739 assertions. This is source
+admission for the current snapshot API, not a claim that cancellation/request
+identity for a future asynchronous completion provider is implemented.

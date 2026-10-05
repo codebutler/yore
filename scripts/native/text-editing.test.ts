@@ -223,6 +223,7 @@ gpuTest(
       editor
         .doc("old\r\n")
         .completions({
+          sourceDocument: "old\r\n",
           symbols: [
             {
               name: "Color",
@@ -240,6 +241,25 @@ gpuTest(
       host.host.renderer.textInput({ type: "key", key: "Enter", modifiers });
       expect(editor.getValue()).toBe("prefix\r\nimported\r\nColor");
       editor.undo();
+      expect(editor.getValue()).toBe("prefix\r\nold\r\nCol");
+      editor.completions({
+        sourceDocument: "old\r\n",
+        symbols: [
+          {
+            name: "Color",
+            kind: "class",
+            members: [],
+            additionalEdits: [{ line: 1, col: 1, endLine: 1, endCol: 4, text: "stale import" }],
+          },
+        ],
+      });
+      await tick();
+      host.host.renderer.textInput({
+        type: "key",
+        key: " ",
+        modifiers: { ...modifiers, ctrl: true },
+      });
+      expect(editor.closeCompletion()).toBe(false);
       expect(editor.getValue()).toBe("prefix\r\nold\r\nCol");
       editor.commandLine(false).completions(null).doc("  first\r\n  second");
       editor.setSelection({ line: 1, col: 4 });

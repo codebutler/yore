@@ -201,3 +201,27 @@ test("completion follows fresh service scope and closes when the caret leaves it
   expect(apply({ type: "key", key: "ArrowLeft", modifiers }).completion).toBeNull();
   session.dispose();
 });
+
+test("stale completion snapshots cannot apply positional edits against a newer document", () => {
+  const document = "// new heading\r\nCol";
+  let codeState = new CodeEditor().completions({ ...scope, sourceDocument: "Col" }).state.content
+    .codeEditor!;
+  const session = new TextEditingSession(document);
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "select", anchor: document.length, focus: document.length });
+  const open = () => apply({ type: "key", key: " ", modifiers: { ...modifiers, ctrl: true } });
+  expect(open().completion?.options.map((option) => option.name)).toEqual(["Console"]);
+  expect(apply({ type: "key", key: "Enter", modifiers }).document).toBe(
+    "// new heading\r\nConsole",
+  );
+  apply({ type: "command", action: { type: "undo" } });
+  codeState = { ...codeState, completions: { ...scope, sourceDocument: document } };
+  expect(open().completion?.options[0].name).toBe("Color");
+  // Admission happens once: ordinary later typing still maps the accepted
+  // snapshot's auxiliary edits instead of making the scope instantly stale.
+  apply({ type: "text", text: "o" });
+  expect(apply({ type: "key", key: "Enter", modifiers }).document).toBe(
+    'import "color"\n// new heading\r\nColor',
+  );
+  session.dispose();
+});

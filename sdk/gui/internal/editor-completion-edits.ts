@@ -18,6 +18,7 @@ export class EditorCompletionEdits {
     if (this.#source === scope) return;
     this.#source = scope;
     this.#edits.clear();
+    const staleSource = scope?.sourceDocument !== undefined && scope.sourceDocument !== document;
     let lines: readonly string[] | undefined;
     const starts: number[] = [];
     const offset = (line: number, col: number): number | null => {
@@ -35,6 +36,10 @@ export class EditorCompletionEdits {
       return col - 1 <= length ? starts[line - 1] + col - 1 : null;
     };
     for (const option of scope?.symbols ?? []) {
+      if (staleSource && option.additionalEdits?.length) {
+        this.#edits.set(option, null);
+        continue;
+      }
       const edits: RetainedEdit[] = [];
       let valid = true;
       for (const edit of option.additionalEdits ?? []) {

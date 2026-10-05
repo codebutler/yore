@@ -1465,7 +1465,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       need(rows.element);
       for (const m of rows.members) need(m.type);
     }
-    return { symbols, types: [...types.values()] };
+    return {
+      symbols,
+      types: [...types.values()],
+      ...(unit ? { sourceDocument: unit.source } : {}),
+    };
   }
 
   // ── Signature help ───────────────────────────────────────────────────────

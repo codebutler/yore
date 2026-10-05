@@ -75,6 +75,10 @@ export interface CodeEditorCompletionType {
 }
 
 export interface CodeEditorCompletionScope {
+  /** Exact source used to compute positional additionalEdits. When supplied,
+   * edit-bearing options are admitted only if this matches the document when
+   * the scope arrives. Static vocabularies without positional edits may omit it. */
+  readonly sourceDocument?: string;
   readonly symbols: readonly CodeEditorCompletionSymbol[];
   readonly types?: readonly CodeEditorCompletionType[];
 }

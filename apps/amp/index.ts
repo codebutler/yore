@@ -137,6 +137,19 @@ export function create() {
   let midiBuffer: ArrayBuffer | null = null;
   let skipToSec = 0;
   let audioEl: AudioMedia | null = null;
+  let closed = false;
+  let sourceRevision = 0;
+  let transportRevision = 0;
+  const retiringMedia = new Set<Promise<void>>();
+  const mediaCleanupErrors: unknown[] = [];
+  function retireMedia(media: AudioMedia | null): void {
+    if (!media) return;
+    const pending = media.dispose().catch((error) => {
+      mediaCleanupErrors.push(error);
+    });
+    retiringMedia.add(pending);
+    void pending.then(() => retiringMedia.delete(pending));
+  }
   let loadPromise: Promise<void> | null = null;
   let progressLoop: { stop(): void } | null = null;
 
@@ -294,9 +307,10 @@ export function create() {
   // ── transport ────────────────────────────────────────────────────────────
   async function openPlayer(item: Track): Promise<void> {
     if (store.currentItem.get()?.file === item.file) return;
+    const generation = ++sourceRevision;
     playerStop();
     if (audioEl) {
-      audioEl.dispose();
+      retireMedia(audioEl);
       audioEl = null;
       store.audioMode.set(false);
     }
@@ -310,6 +324,7 @@ export function create() {
 
     try {
       const loaded = await loadMidiFile(item.file);
+      if (closed || generation !== sourceRevision) return;
       const loadedMidi = loaded.midi;
       midi = loadedMidi;
       midiBuffer = loaded.buffer;
@@ -326,6 +341,7 @@ export function create() {
         .then(syncSequencerCatChannels)
         .catch((e) => console.warn("backend loadMidi failed:", e));
     } catch (e) {
+      if (closed || generation !== sourceRevision) return;
       driver.setPlaylistLoading(item.file, false);
       driver.setNowPlaying("Failed to load: " + item.file);
       console.error(e);
@@ -333,21 +349,37 @@ export function create() {
   }
 
   async function openAndPlay(item: Track): Promise<void> {
+    if (closed) return;
+    if (item.kind === "audio")
+      return openAudioEntry({ kind: "audio", path: item.file, title: item.title });
     const isSame = store.currentItem.get()?.file === item.file;
     await openPlayer(item);
-    if (isSame && store.playing.get()) return;
+    if (closed || store.currentItem.get()?.file !== item.file || (isSame && store.playing.get()))
+      return;
     await playerPlay();
   }
 
   async function playerPlay(): Promise<void> {
+    if (closed) return;
+    const generation = ++transportRevision;
     if (audioEl) {
       if (store.playing.get()) return;
+      const current = audioEl;
       try {
-        await audioEl.play();
+        await current.play();
       } catch (e) {
-        console.warn("[amp] audio play failed:", e);
+        if (
+          !closed &&
+          current === audioEl &&
+          generation === transportRevision &&
+          !(e instanceof Error && e.name === "AbortError")
+        )
+          audioFailed(e);
         return;
       }
+      if (closed || current !== audioEl || generation !== transportRevision) return;
+      const item = store.currentItem.get();
+      if (item) driver.setNowPlaying(item.title);
       store.playing.set(true);
       setDisplayState("playing");
       refreshTrayPlayingState();
@@ -368,7 +400,7 @@ export function create() {
       console.error(e);
       return;
     }
-    if (!backend) return;
+    if (closed || generation !== transportRevision || !backend) return;
     const item = store.currentItem.get();
     if (item) driver.setNowPlaying(item.title);
 
@@ -384,7 +416,7 @@ export function create() {
   }
 
   function playerPause(): void {
-    if (!store.playing.get()) return;
+    transportRevision++;
     if (audioEl) audioEl.pause();
     else if (backend) backend.pause();
     store.playing.set(false);
@@ -398,6 +430,7 @@ export function create() {
   }
 
   function playerStop(): void {
+    transportRevision++;
     if (audioEl) {
       audioEl.pause();
       audioEl.seek(0);
@@ -424,12 +457,10 @@ export function create() {
     });
   }
   function playerNext(): void {
-    if (isAudioMode()) return;
     const i = pickAdjacent(1, true);
     if (i >= 0) void openAndPlay(store.library[i]);
   }
   function playerPrev(): void {
-    if (isAudioMode()) return;
     const i = pickAdjacent(-1, true);
     if (i >= 0) void openAndPlay(store.library[i]);
   }
@@ -530,14 +561,14 @@ export function create() {
         label: "Play",
         icon: new Icon("play-solid"),
         action: () => void playerPlay(),
-        disabled: !midi,
+        disabled: !midi && !audioEl,
       });
     }
     items.push({
       label: "Stop",
       icon: new Icon("stop"),
       action: () => playerStop(),
-      disabled: !midi,
+      disabled: !midi && !audioEl,
     });
     items.push({ separator: true });
     items.push({ label: "Previous", icon: new Icon("prev"), action: () => playerPrev() });
@@ -819,9 +850,11 @@ export function create() {
   let relayoutMobile: (() => void) | null = null;
   let removePanelCloseListener: (() => void) | null = null;
   async function ensureMounted(): Promise<void> {
+    if (closed) throw new Error("Amp is closed");
     if (mounted) return;
     mounted = true;
     await loadLibraryFromVFS();
+    if (closed) return;
     await mountPlayerWindows();
     syncVolumeUI();
     setDisplayState("stopped");
@@ -837,11 +870,13 @@ export function create() {
 
   async function mount(): Promise<void> {
     await ensureMounted();
+    if (closed) return;
     ensureTrayIcon();
   }
 
   async function show(): Promise<void> {
     await ensureMounted();
+    if (closed) return;
     ensureTrayIcon();
     if (!leadWin) return;
     showWindowGroup(leadWin);
@@ -858,27 +893,34 @@ export function create() {
     return !!(leadWin && !leadWin.isMinimized());
   }
 
-  function onQuit(): void {
-    removePanelCloseListener?.();
-    removePanelCloseListener = null;
-    try {
-      if (store.playing.get()) playerPause();
-    } catch {
-      /* ignore */
-    }
-    audioEl?.dispose();
-    audioEl = null;
-    driver.teardown();
-    for (const w of [leadWin, vizWin, playlistWin, seqWin]) {
+  async function onQuit(): Promise<void> {
+    closed = true;
+    sourceRevision++;
+    transportRevision++;
+    const cleanup = (action: () => void) => {
       try {
-        w?.detach();
-      } catch {
-        /* ignore */
+        action();
+      } catch (error) {
+        mediaCleanupErrors.push(error);
       }
-    }
-    removeTray("amp");
+    };
+    cleanup(() => removePanelCloseListener?.());
+    removePanelCloseListener = null;
+    cleanup(playerPause);
+    retireMedia(audioEl);
+    audioEl = null;
+    cleanup(stopProgressLoop);
+    cleanup(() => driver.teardown());
+    for (const w of [leadWin, vizWin, playlistWin, seqWin]) cleanup(() => w?.dispose());
+    cleanup(() => removeTray("amp"));
     leadWin = vizWin = playlistWin = seqWin = null;
     mounted = false;
+    await Promise.all([backendInitPromise, loadPromise].map((pending) => pending?.catch(() => {})));
+    cleanup(() => backend?.dispose?.());
+    backend = null;
+    await Promise.all(retiringMedia);
+    if (mediaCleanupErrors.length)
+      throw new AggregateError(mediaCleanupErrors, "Amp audio cleanup failed");
   }
 
   // ── file opening ──────────────────────────────────────────────────────────
@@ -915,37 +957,57 @@ export function create() {
 
   async function openAudioEntry(entry: AmpOpenEntry): Promise<void> {
     const path = entry.path;
-    if (!path) return;
+    if (!path || closed) return;
+    const generation = ++sourceRevision;
     await show();
+    if (closed || generation !== sourceRevision) return;
     playerStop();
-    if (backend) {
-      try {
-        backend.stop();
-      } catch {
-        /* best-effort */
-      }
-    }
     midi = null;
     midiBuffer = null;
     skipToSec = 0;
     driver.seqReset();
-    if (!audioEl) {
-      audioEl = createAudioElement();
-      store.audioMode.set(true);
+    retireMedia(audioEl);
+    const media = createAudioElement();
+    audioEl = media;
+    store.audioMode.set(true);
+    const item: Track = { kind: "audio", file: path, title: nowPlayingTitle(entry) };
+    if (!store.library.some((track) => track.file === path)) {
+      store.setLibrary([...store.library, item]);
+      driver.renderPlaylist();
     }
-    const { readURL } = await import("../../sdk/system/files.ts");
-    let url: string;
-    try {
-      url = await readURL(path);
-    } catch (e) {
-      console.error("[amp] readURL failed:", e);
-      return;
-    }
-    audioEl.source(url);
-    store.currentItem.set({ file: path, title: nowPlayingTitle(entry) });
-    driver.setNowPlaying(nowPlayingTitle(entry));
+    store.currentItem.set(item);
+    driver.highlightPlaylist(path);
+    driver.setNowPlaying(item.title);
     refreshTrayLabel();
-    await playerPlay();
+    store.timeCur.set("0:00");
+    store.timeTot.set("…");
+    driver.seekSetMax(0);
+    try {
+      const { readURL } = await import("../../sdk/system/files.ts");
+      const url = await readURL(path);
+      if (closed || generation !== sourceRevision || audioEl !== media) return;
+      media.source(url);
+      await playerPlay();
+    } catch (error) {
+      if (!closed && generation === sourceRevision) audioFailed(error);
+    }
+  }
+
+  function audioFailed(error: unknown): void {
+    transportRevision++;
+    try {
+      audioEl?.pause();
+    } catch (cleanup) {
+      error = new AggregateError([error, cleanup], "Audio failure and pause failed");
+    }
+    store.playing.set(false);
+    setDisplayState("stopped");
+    driver.setNowPlaying(
+      "Audio failed: " + (error instanceof Error ? error.message : String(error)),
+    );
+    refreshTrayPlayingState();
+    publishActivity();
+    console.error("[amp] audio playback failed:", error);
   }
 
   function createAudioElement(): AudioMedia {
@@ -962,10 +1024,10 @@ export function create() {
       updateTimeReadout(media.currentTime);
     });
     media.onEnded(() => {
-      store.playing.set(false);
-      setDisplayState("stopped");
-      refreshTrayPlayingState();
-      publishActivity();
+      if (!closed && audioEl === media) handleTrackEnd();
+    });
+    media.onError((error) => {
+      if (!closed && audioEl === media) audioFailed(error);
     });
     return media;
   }

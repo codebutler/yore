@@ -524,7 +524,7 @@
         {
           "path": "sdk/system/speech.ts",
           "title": "speech",
-          "blurb": "System text-to-speech service — any app can speak.",
+          "blurb": "",
           "exports": [
             "preferredEngine",
             "setPreferredEngine",
@@ -4609,6 +4609,24 @@
           "title": "chunk",
           "blurb": "Split long text into speakable chunks.",
           "exports": ["splitSpeechChunks"]
+        },
+        {
+          "path": "sdk/system/speech/internal/lifetime.ts",
+          "title": "lifetime",
+          "blurb": "A desktop session awaits only its voices and their pending disposal.",
+          "exports": ["ownVoice", "beginSpeechSession"]
+        },
+        {
+          "path": "sdk/system/speech/internal/playback.ts",
+          "title": "playback",
+          "blurb": "",
+          "exports": ["createSpeechPlayback"]
+        },
+        {
+          "path": "sdk/system/speech/internal/synthesis.ts",
+          "title": "synthesis",
+          "blurb": "One lazy synthesis worker per voice.",
+          "exports": ["createSynthesis"]
         }
       ]
     },
@@ -4645,6 +4663,12 @@
           "title": "macintalk",
           "blurb": "MacinTalk 3 voice engine — the REAL classic-Mac novelty voices (Zarvox, Trinoids, Cellos, Pipe Organ, …, PlainTalk 1.…",
           "exports": []
+        },
+        {
+          "path": "sdk/system/speech/internal/voices/macintalk-render.ts",
+          "title": "macintalk-render",
+          "blurb": "MacinTalk processor, called only inside the shared synthesis worker.",
+          "exports": ["renderMacinTalk"]
         },
         {
           "path": "sdk/system/speech/internal/voices/pico.ts",

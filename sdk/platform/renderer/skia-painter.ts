@@ -85,6 +85,7 @@ export class SkiaPainter {
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
+  paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
@@ -809,6 +810,8 @@ export class SkiaPainter {
               }
             }
           }
+          if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
+            this.paintMirror?.(canvas, id, content);
           const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"

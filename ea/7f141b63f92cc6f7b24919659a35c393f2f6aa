@@ -1,0 +1,64 @@
+sdk/gui/widget-kernel.ts
+  s_a6fa0e0a38c9d4::t_30b17498915ecc 2067-2070
+sdk/platform/renderer/types.ts
+  s_a6fa0e0a38c9d4::t_30b17498915ecc 1,2510-2512
+  s_a6fa0e0a38c9d4::t_69cec77c0232f0 2513-2514
+sdk/platform/renderer/skia-renderer.ts
+  s_a6fa0e0a38c9d4::t_52567852458c31 381-383
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_dd09406e1fe09a 1356-1379
+  s_a6fa0e0a38c9d4::t_bfc6bdb13dc535 492,498
+sdk/gui/internal/editor-bidi.ts
+  s_a6fa0e0a38c9d4::t_52567852458c31 50
+  s_a6fa0e0a38c9d4::t_1685eaaf143ce2 51-53,60-63
+  s_a6fa0e0a38c9d4::t_59cd352397120c 54-59
+sdk/platform/renderer/editor-pointer-hit.ts
+  s_a6fa0e0a38c9d4::t_10a5e19afa586f 1-59
+sdk/gui/internal/editor-bidi-worker.ts
+  s_a6fa0e0a38c9d4::t_59cd352397120c 21-25
+  s_a6fa0e0a38c9d4::t_1685eaaf143ce2 12
+sdk/platform/renderer/editing-contract.ts
+  s_a6fa0e0a38c9d4::t_1685eaaf143ce2 7-12,103
+docs/repros/editor-queued-pointer.mjs
+  s_a6fa0e0a38c9d4::t_8ceba7971d1e29 47
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_361b05365d04b1 33-34,202-205,1122-1126,1128-1138,1141-1146,1153,1157-1158
+  s_a6fa0e0a38c9d4::t_122eb4c24ab2f7 1005-1007,1111-1112,1114-1119
+  s_a6fa0e0a38c9d4::t_52567852458c31 3-4,35-36,122-123,1113,1120-1121,1127,1139-1140,1147-1152,1154-1156,1159-1161,1178
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_1685eaaf143ce2 32,357-371,381,387-389,398,400-403
+  s_a6fa0e0a38c9d4::t_59cd352397120c 372-380,382-386,390-397,399,1239-1246,1267-1271
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_a6fa0e0a38c9d4::t_30b17498915ecc 3434-3436
+sdk/gui/internal/editor-bidi-contract.ts
+  s_a6fa0e0a38c9d4::t_1685eaaf143ce2 11
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_30b17498915ecc 4-5,65-66,640,647,782,787,1238-1241,1243-1244,1261-1262,1271,1273-1275,1278,2010-2011
+  s_a6fa0e0a38c9d4::t_7ba7d33d4db70f 63-64,67,152-155,1181,1188-1191,1197-1200,1242,1245-1260,1263-1270,1272,1276-1277
+  s_a6fa0e0a38c9d4::t_8ceba7971d1e29 159
+sdk/gui/internal/text-editing-bidi.test.ts
+  s_a6fa0e0a38c9d4::t_8ceba7971d1e29 20-52
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_f315495c4a438c 3128-3149
+  s_a6fa0e0a38c9d4::t_15ce4cd3bac299 3150-3156
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_f315495c4a438c 395-402
+sdk/platform/renderer/editor-pointer-hit.test.ts
+  s_a6fa0e0a38c9d4::t_10a5e19afa586f 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea7f141b63f92cc6f7b24919659a35c393f2f6aa",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

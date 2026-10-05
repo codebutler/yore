@@ -1,0 +1,25 @@
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_d692778d8b055e 4,978-981,984-992
+  s_a6fa0e0a38c9d4::t_ea24f510a58c7e 982-983
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_8b09e5944bf785 32-33,113,275-287,665-681,684-698,704
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_dc52c9a77e186e 1663-1665
+  s_a6fa0e0a38c9d4::t_e75c7802414fa7 1642-1662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79d27b9b1b9eaf471c4e86d1a23b2542ec7568c3",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -44,7 +44,7 @@ interface Piece {
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
 const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
 
-function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
+function collapsePieces(state: StyledTextState, uppercase: boolean, preserve = false): Piece[] {
   const raw: { text: string; range: TextRangeState | null }[] = [];
   let at = 0;
   for (const range of state.ranges) {
@@ -53,6 +53,13 @@ function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
     at = range.end;
   }
   if (at < state.text.length) raw.push({ text: state.text.slice(at), range: null });
+  if (preserve)
+    return raw.map(({ text, range }) => ({
+      text,
+      range,
+      format: range?.format ?? {},
+      kind: "text",
+    }));
   const out: Piece[] = [];
   let pendingSpace = false;
   let started = false;
@@ -161,6 +168,7 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null = null,
     canvasText = false,
     retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
+    editing = false,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
@@ -175,24 +183,27 @@ export class SkiaParagraphText {
     // and the box is swapped (a sideways strip label).
     const vertical = style.vertical === true;
     const inlineWidth = vertical ? undefined : width;
-    if (style.wrapAnywhere || (style.wordBreak && style.wordBreak !== "normal"))
+    const emergencyWrap = style.wordBreak === "break-word";
+    if (style.wrapAnywhere || style.wordBreak === "break-all")
       throw new Error("Paragraph emergency word breaking is not implemented yet");
     if (style.pre || style.preLine || (style.preWrap && styled))
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
     if (style.preWrap && value.includes("\t"))
       throw new Error("Paragraph tab-stop layout is not implemented yet");
-    const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
-    const content = pieces
-      ? pieces.map((piece) => piece.text).join("")
-      : style.preWrap
-        ? (style.uppercase ? value.toUpperCase() : value)
-            .replace(/\r\n?/g, "\n")
-            .replace(/\f/g, " ")
-        : canvasText
-          ? value.replace(/[\t\n\f\r]/g, " ")
-          : (style.uppercase ? value.toUpperCase() : value)
-              .replace(/[\t\n\f\r ]+/g, " ")
-              .replace(/^ +| +$/g, "");
+    const pieces = styled ? collapsePieces(styled.state, style.uppercase === true, editing) : null;
+    const content = editing
+      ? value
+      : pieces
+        ? pieces.map((piece) => piece.text).join("")
+        : style.preWrap
+          ? (style.uppercase ? value.toUpperCase() : value)
+              .replace(/\r\n?/g, "\n")
+              .replace(/\f/g, " ")
+          : canvasText
+            ? value.replace(/[\t\n\f\r]/g, " ")
+            : (style.uppercase ? value.toUpperCase() : value)
+                .replace(/[\t\n\f\r ]+/g, " ")
+                .replace(/^ +| +$/g, "");
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
     const singleLine = style.nowrap || style.ellipsis;
@@ -283,12 +294,22 @@ export class SkiaParagraphText {
       if (paragraph.unresolvedCodepoints().length)
         throw new Error(`Missing glyph in paragraph font ${family}`);
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
-      const minContentWidth = singleLine ? maxContentWidth : paragraph.getMinIntrinsicWidth();
+      // break-word permits emergency breaks and includes them in min-content.
+      // A zero-width layout asks the shaper for its smallest indivisible runs,
+      // preserving clusters and styled placeholders without inserting characters.
+      if (emergencyWrap && !singleLine) paragraph.layout(0);
+      const minContentWidth = singleLine
+        ? maxContentWidth
+        : emergencyWrap
+          ? paragraph.getLongestLine()
+          : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
       // SkParagraph emergency-breaks long words. CSS normal wrapping must
       // overflow them instead; reject this case until its line-break lowering
       // is implemented rather than silently changing authored word boundaries.
       if (
+        !editing &&
+        !emergencyWrap &&
         !singleLine &&
         !unbreakable &&
         inlineWidth !== undefined &&
@@ -317,7 +338,7 @@ export class SkiaParagraphText {
           ? (inlineWidth ?? maxContentWidth)
           : singleLine ||
               inlineWidth === undefined ||
-              (unbreakable && inlineWidth < minContentWidth)
+              (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
             ? maxContentWidth
             : inlineWidth,
       );
@@ -542,6 +563,76 @@ export class SkiaParagraphText {
               cost,
             }),
     );
+  }
+
+  /** A surface-owned shaped paragraph. Caret moves and hit tests reuse it;
+   * the owner must dispose it before replacing the text or unmounting. */
+  editingLayout(
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+  ) {
+    let retained: Paragraph | null = null;
+    const metrics = this.#layout(
+      value + "\u200b",
+      style,
+      width,
+      color,
+      () => {},
+      false,
+      styled,
+      paint,
+      false,
+      (paragraph) => {
+        retained = paragraph;
+        return true;
+      },
+      true,
+    );
+    const current = () => {
+      if (!retained) throw new Error("Editing layout is disposed");
+      return retained;
+    };
+    const ranges = (start: number, end: number) =>
+      current()
+        .getRectsForRange(start, end, this.kit.RectHeightStyle.Max, this.kit.RectWidthStyle.Tight)
+        .map(({ rect, dir }) => ({
+          left: rect[0],
+          top: rect[1],
+          width: rect[2] - rect[0],
+          height: rect[3] - rect[1],
+          dir,
+        }));
+    return {
+      width: metrics.width,
+      height: metrics.height,
+      ranges,
+      caret: (offset: number) => {
+        const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];
+        const previous = offset > 0 ? ranges(offset - 1, offset)[0] : undefined;
+        const box = next ?? previous;
+        if (!box) return { left: 0, top: 0, width: 1, height: Number(style.size) * 1.4 };
+        // SkParagraph's TextDirection enum is kRtl=0, kLtr=1 in both hosts.
+        const rtl = box.dir.value === 0;
+        return {
+          left: box.left + ((next ? rtl : !rtl) ? box.width : 0),
+          top: box.top,
+          width: 1,
+          height: box.height,
+        };
+      },
+      hit: (x: number, y: number) =>
+        Math.min(value.length, current().getGlyphPositionAtCoordinate(x, y).pos),
+      draw: (canvas: Canvas, x: number, y: number) => canvas.drawParagraph(current(), x, y),
+      dispose: () => {
+        const paragraph = retained;
+        retained = null;
+        if (paragraph) this.#deleteParagraph(paragraph);
+      },
+    };
   }
 
   /** The link under a point, relative to the paragraph's top-left, laid out

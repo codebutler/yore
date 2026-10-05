@@ -1,0 +1,1642 @@
+import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
+import { selectEditorOccurrences } from "./editor-occurrences.ts";
+import { editorLineOperation } from "./editor-line-operations.ts";
+import { editorColumn, editorRectangle } from "./editor-rectangle.ts";
+import {
+  beginEditingProtocol,
+  acceptEditingObservation,
+  createEditingSessionId,
+  createMountedLifetime,
+  endEditingProtocol,
+  createReplacementRequestId,
+  queueEditingReplacement,
+  acceptEditingReplacementAck,
+  type EditingReplacementAck,
+  type EditingReplacementRequest,
+  type EditingProtocolState,
+  type EditingSelection,
+} from "./editing-session-contract.ts";
+import type {
+  EditingRequest,
+  EditingPresentation,
+  EditingInput,
+} from "../../platform/renderer/editing-contract.ts";
+import type {
+  CodeEditorResult,
+  CodeEditorAction,
+} from "../../platform/renderer/code-editor-contract.ts";
+import { EditingBuffer } from "./editing-buffer.ts";
+import { EditorFolds } from "./editor-folds.ts";
+import { EditorLineMarkers } from "./editor-line-markers.ts";
+import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
+import { EditorSyntax } from "./editor-syntax.ts";
+import type {
+  CodeEditorLanguage,
+  CodeEditorState,
+} from "../../platform/renderer/code-editor-contract.ts";
+import { EditorAnnotations, projectEditingOffset } from "./editor-annotations.ts";
+import { TextCollaboration } from "./text-collaboration.ts";
+import { EditorSearch } from "./editor-search.ts";
+import { expressionAt } from "../../platform/renderer/code-editor-expression.ts";
+
+type EditingConstraints = {
+  singleLine?: boolean;
+  maxLength?: number;
+  code?: boolean;
+  language?: CodeEditorLanguage;
+  codeState?: CodeEditorState;
+};
+
+export function editingPosition(text: string, offset: number): { line: number; col: number } {
+  const before = text.slice(0, offset);
+  return {
+    line: before.split("\n").length,
+    col: offset - before.lastIndexOf("\n"),
+  };
+}
+
+function offsetAt(text: string, line: number, col: number): number {
+  const lines = text.split("\n");
+  const row = Math.max(0, Math.min(lines.length - 1, line - 1));
+  let offset = 0;
+  for (let i = 0; i < row; i++) offset += lines[i].length + 1;
+  const length = lines[row].length - (row < lines.length - 1 && lines[row].endsWith("\r") ? 1 : 0);
+  return offset + Math.max(0, Math.min(length, col - 1));
+}
+
+/** A mounted executor for the toolkit's plain-text contract. Native preedit
+ * never enters document history or autosave. All offsets are UTF-16, while
+ * movement/deletion use grapheme boundaries (including CRLF and ZWJ emoji). */
+export class TextEditingSession {
+  #protocol: EditingProtocolState;
+  readonly #buffer: EditingBuffer;
+  readonly #syntax = new EditorSyntax();
+  readonly #search = new EditorSearch();
+  readonly #folds = new EditorFolds();
+  readonly #lineMarkers = new EditorLineMarkers();
+  #completion: EditorCompletion | null = null;
+  #hover: (NonNullable<EditingPresentation["hover"]> & { offset: number }) | null = null;
+  #searchFocus: "text" | "replacement" | null = null;
+  readonly #searchFields = new Map<"text" | "replacement", TextEditingSession>();
+  readonly #annotations = new EditorAnnotations();
+  #decorationSource: {
+    text: string;
+    annotations: number;
+    composition: string;
+    language: CodeEditorLanguage;
+  } | null = null;
+  #decorations: ReturnType<EditorAnnotations["present"]> = {
+    ranges: [],
+    hints: [],
+    signature: null,
+  };
+  #collaboration: TextCollaboration | null = null;
+  #collaborationCommand = false;
+  #focused = false;
+  #constraints: EditingConstraints = {};
+  readonly #remote: (input: EditingInput) => void;
+  readonly #presence: () => void;
+  get #document(): string {
+    return this.#buffer.document;
+  }
+  get #selection(): EditingSelection {
+    return this.#buffer.selection;
+  }
+  #preedit: { text: string; start: number; length: number } | null = null;
+  #label: string | null = null;
+  #preferredColumn: number | null = null;
+  #revealOffset: number | null = null;
+  #preferredVisualX: readonly number[] | null = null;
+  #dragAnchor: number | null = null;
+  #dragRectangle = false;
+  #dragColumn = 0;
+  #dragBase: readonly EditingSelection[] = [];
+  #dragUnit: "character" | "word" | "line" = "character";
+  #dragExtent = { from: 0, to: 0 };
+  #bookmarks = new Set<number>();
+  #autoClosers = new Map<number, string>();
+  #dismissedSignature: CodeEditorState["signatureHelp"] | undefined;
+  readonly #graphemes = new Intl.Segmenter(undefined, {
+    granularity: "grapheme",
+  });
+  readonly #words = new Intl.Segmenter(undefined, { granularity: "word" });
+
+  constructor(
+    text: string,
+    remote?: (input: EditingInput) => void,
+    presence: () => void = () => {},
+  ) {
+    this.#remote =
+      remote ??
+      ((input) => {
+        this.apply({ input }, false, this.#constraints);
+      });
+    this.#presence = presence;
+    this.#buffer = new EditingBuffer(text);
+    this.#buffer.onMap = (map) => {
+      if (this.#dragAnchor !== null) {
+        this.#dragAnchor = map(this.#dragAnchor);
+        this.#dragExtent = {
+          from: map(this.#dragExtent.from),
+          to: map(this.#dragExtent.to),
+        };
+        this.#dragBase = this.#dragBase.map((range) => ({
+          anchor: map(range.anchor),
+          focus: map(range.focus),
+        }));
+      }
+      this.#lineMarkers.map(map);
+      this.#folds.map(map);
+      this.#annotations.map(map);
+      const document = this.#document;
+      this.#autoClosers = new Map(
+        [...this.#autoClosers].flatMap(([offset, character]) => {
+          const at = map(offset);
+          return map(offset + 1) > at && document[at] === character
+            ? [[at, character] as const]
+            : [];
+        }),
+      );
+      this.#bookmarks = new Set(
+        [...this.#bookmarks].map((offset) => {
+          const at = map(offset);
+          return at === 0 ? 0 : document.lastIndexOf("\n", at - 1) + 1;
+        }),
+      );
+    };
+    this.#protocol = beginEditingProtocol(createEditingSessionId(createMountedLifetime()), {
+      text,
+      selection: this.#selection,
+      composing: null,
+      revision: 0,
+    });
+  }
+
+  dispose(): void {
+    for (const field of this.#searchFields.values()) field.dispose();
+    this.#searchFields.clear();
+    this.#buffer.onMap = null;
+    this.#bookmarks.clear();
+    this.#protocol = endEditingProtocol(this.#protocol);
+    this.#collaboration?.dispose();
+    this.#collaboration = null;
+    this.#buffer.onChange = null;
+  }
+
+  #range(): [number, number] {
+    return [
+      Math.min(this.#selection.anchor, this.#selection.focus),
+      Math.max(this.#selection.anchor, this.#selection.focus),
+    ];
+  }
+  #select(anchor: number, focus = anchor): void {
+    this.#folds.reveal([anchor, focus]);
+    this.#buffer.select([{ anchor, focus }]);
+    this.#preferredColumn = null;
+  }
+  #replace(text: string, label: string, typing = false): void {
+    this.#buffer.replace(text, this.#label ?? label, typing && !this.#label && !this.#preedit);
+    this.#label = null;
+    this.#preedit = null;
+    this.#preferredColumn = null;
+  }
+  #indent(outdent: boolean): void {
+    const document = this.#document;
+    const starts = new Set<number>();
+    for (const range of this.#buffer.selections) {
+      const from = Math.min(range.anchor, range.focus);
+      const to = Math.max(range.anchor, range.focus);
+      let start = from === 0 ? 0 : document.lastIndexOf("\n", from - 1) + 1;
+      do {
+        starts.add(start);
+        const end = document.indexOf("\n", start);
+        if (end < 0) break;
+        start = end + 1;
+      } while (start < to);
+    }
+    const edits = [...starts]
+      .map((from) => {
+        const remove = outdent ? (/^(?:\t| {1,2})/.exec(document.slice(from))?.[0].length ?? 0) : 0;
+        return { from, to: from + remove, text: outdent ? "" : "  " };
+      })
+      .filter((edit) => edit.from !== edit.to || edit.text);
+    this.#buffer.edit(edits, outdent ? "Outdent" : "Indent");
+    this.#preferredColumn = null;
+  }
+  #boundary(at: number, direction: -1 | 1, word = false): number {
+    const segments = (word ? this.#words : this.#graphemes).segment(this.#document);
+    let cursor = direction < 0 ? at - 1 : at;
+    while (cursor >= 0 && cursor < this.#document.length) {
+      const segment = segments.containing(cursor);
+      if (!segment) break;
+      const boundary = direction < 0 ? segment.index : segment.index + segment.segment.length;
+      if (!word || segment.isWordLike) return boundary;
+      cursor = direction < 0 ? boundary - 1 : boundary;
+    }
+    return direction < 0 ? 0 : this.#document.length;
+  }
+
+  #typeDelimiter(character: string, language: CodeEditorLanguage): boolean {
+    if (character.length !== 1 || !"()[]{}\"'`".includes(character)) return false;
+    const pairs: Record<string, string> = {
+      "(": ")",
+      "[": "]",
+      "{": "}",
+      '"': '"',
+      "'": "'",
+      "`": "`",
+    };
+    const document = this.#document;
+    const created: boolean[] = [];
+    this.#buffer.transformSelections((range) => {
+      const from = Math.min(range.anchor, range.focus),
+        to = Math.max(range.anchor, range.focus);
+      if (from === to && this.#autoClosers.get(from) === character) {
+        this.#autoClosers.delete(from);
+        created.push(false);
+        return { selection: { anchor: from + 1, focus: from + 1 } };
+      }
+      const close = pairs[character];
+      const quote = "\"'`".includes(character);
+      const pair =
+        !!close &&
+        (from !== to ||
+          (!this.#syntax.literalAt(document, language, from) &&
+            (!document[to] || /[\s)\]}:;,]/.test(document[to])) &&
+            (!quote || !/[\p{L}\p{N}_$\\]/u.test(document[from - 1] ?? ""))));
+      created.push(pair);
+      if (!pair)
+        return {
+          edit: { from, to, text: character },
+          selection: { anchor: from + 1, focus: from + 1 },
+        };
+      return {
+        edit: { from, to, text: character + document.slice(from, to) + close },
+        selection: { anchor: range.anchor + 1, focus: range.focus + 1 },
+      };
+    }, "Typing");
+    this.#buffer.selections.forEach((range, index) => {
+      if (created[index])
+        this.#autoClosers.set(Math.max(range.anchor, range.focus), pairs[character]);
+    });
+    this.#preferredColumn = null;
+    return true;
+  }
+
+  #constrainText(
+    value: string,
+    constraints: EditingConstraints,
+    removed: number,
+    count = 1,
+  ): string {
+    let text = constraints.singleLine ? value.replace(/[\r\n]/g, "") : value;
+    if (constraints.maxLength !== undefined) {
+      const limit = Math.max(
+        0,
+        Math.floor((constraints.maxLength - this.#document.length + removed) / count),
+      );
+      if (text.length > limit) {
+        const segment = this.#graphemes.segment(text).containing(limit);
+        text = text.slice(0, segment?.index ?? limit);
+      }
+    }
+    return text;
+  }
+
+  #pointerExtent(offset: number, unit: "character" | "word" | "line") {
+    const at = Math.max(0, Math.min(this.#document.length, offset));
+    if (unit === "line") {
+      const from = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
+      const end = this.#document.indexOf("\n", at);
+      return { from, to: end < 0 ? this.#document.length : end + 1 };
+    }
+    if (unit === "word") {
+      const segment = this.#words
+        .segment(this.#document)
+        .containing(Math.min(at, this.#document.length - 1));
+      if (segment)
+        return {
+          from: segment.index,
+          to: segment.index + segment.segment.length,
+        };
+    }
+    return { from: at, to: at };
+  }
+
+  /** Programmatic document projection preserves history and cancels preedit;
+   * equality is an echo, not another user edit. */
+  synchronize(text: string): void {
+    if (this.#protocol.ended) throw new Error("Editing session ended");
+    if (text === this.#document) return;
+    this.apply(
+      {
+        input: {
+          type: "replacement",
+          request: {
+            type: "editing-replacement-request",
+            session: this.#protocol.session,
+            request: createReplacementRequestId(),
+            baseRevision: this.#protocol.semantic.revision,
+            text,
+            selection: {
+              anchor: Math.min(this.#selection.anchor, text.length),
+              focus: Math.min(this.#selection.focus, text.length),
+            },
+            composition: "cancel",
+            undo: "preserve",
+          },
+        },
+      },
+      false,
+      this.#constraints,
+    );
+  }
+
+  apply(
+    request: EditingRequest,
+    readOnly = false,
+    constraints: EditingConstraints = {},
+  ): EditingPresentation {
+    if (this.#protocol.ended || (request.session && request.session !== this.#protocol.session))
+      throw new Error("Editing input targets an inactive mounted session");
+    const previous = this.#protocol.semantic;
+    const previousSelections = this.#buffer.selections;
+    const previousPrimary = this.#buffer.primarySelection;
+    const before = this.#document;
+    const previousHover = JSON.stringify(this.#hover);
+    const completionWasOpen = this.#completion !== null;
+    if (
+      this.#completion &&
+      this.#constraints.codeState?.completions !== constraints.codeState?.completions
+    ) {
+      const selectedName = this.#completion.options[this.#completion.selected].name;
+      const refreshed = editorCompletion(
+        this.#document,
+        this.#selection.focus,
+        constraints.codeState?.completions,
+        true,
+      );
+      this.#completion = refreshed
+        ? {
+            ...refreshed,
+            selected: Math.max(
+              0,
+              refreshed.options.findIndex((option) => option.name === selectedName),
+            ),
+          }
+        : null;
+    }
+    this.#constraints = constraints;
+    this.#annotations.update(this.#document, constraints.codeState);
+    this.#folds.update(this.#document, constraints.codeState?.foldRanges);
+    this.#lineMarkers.update(this.#document, constraints.codeState);
+    const previousBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
+    const collaborationId = constraints.codeState?.collaboration ?? null;
+    if (collaborationId !== (this.#collaboration?.id ?? null)) {
+      this.#collaboration?.dispose();
+      this.#collaboration = null;
+      this.#buffer.onChange = null;
+      this.#buffer.collaborative = false;
+      this.#buffer.clearHistory();
+      if (collaborationId) {
+        const binding = new TextCollaboration(
+          collaborationId,
+          (edits) => {
+            if (this.#collaborationCommand) this.#buffer.remote(edits);
+            else this.#remote({ type: "remote", edits });
+          },
+          this.#presence,
+        );
+        this.#collaboration = binding;
+        this.#buffer.remote([{ from: 0, to: this.#document.length, text: binding.document }]);
+        this.#buffer.collaborative = true;
+        this.#buffer.onChange = (edits) => binding.edit(edits);
+      }
+    }
+    let input = request.input;
+    if (
+      this.#search.open &&
+      this.#searchFocus &&
+      ["key", "text", "preedit", "cancel-composition", "copy", "cut"].includes(input.type)
+    ) {
+      if (input.type === "key" && input.key === "Escape")
+        input = { type: "search", input: { action: "close" } };
+      else if (input.type === "key" && input.key === "Enter")
+        input = {
+          type: "search",
+          input: { action: input.modifiers.shift ? "previous" : "next" },
+        };
+      else if (input.type === "key" && input.key === "Tab")
+        input = {
+          type: "search-field",
+          field: this.#searchFocus === "text" ? "replacement" : "text",
+          input: { type: "focus", focused: true },
+        };
+      else input = { type: "search-field", field: this.#searchFocus, input };
+    }
+    let revealOffset: number | null = null;
+    if (!["read", "copy", "key"].includes(input.type)) this.#preferredVisualX = null;
+    let result: CodeEditorResult | null = null;
+    let intent: EditingPresentation["intent"] = null;
+    let handled = true;
+    let userEdit = true;
+    let replacementApplied: EditingReplacementRequest | null = null;
+    let replacementAcknowledgment: EditingReplacementAck | null = null;
+    switch (input.type) {
+      case "hover": {
+        this.#hover = null;
+        if (constraints.codeState?.dataTips && input.offset !== null && !this.#preedit) {
+          const at = Math.max(0, Math.min(this.#document.length, input.offset));
+          const start = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
+          const end = this.#document.indexOf("\n", start);
+          const line = this.#document.slice(start, end < 0 ? undefined : end);
+          const span = expressionAt(line, at - start);
+          if (span)
+            this.#hover = {
+              expression: line.slice(span.start, span.end),
+              line: editingPosition(this.#document, at).line,
+              col: span.start + 1,
+              offset: start + span.start,
+            };
+        }
+        break;
+      }
+      case "data-tip-link": {
+        const tip = constraints.codeState?.dataTip;
+        if (tip?.link && this.#hover?.line === tip.line && this.#hover.col === tip.col)
+          intent = { type: "data-tip-link", line: tip.line, col: tip.col };
+        else handled = false;
+        break;
+      }
+      case "gutter": {
+        if (this.#preedit) {
+          handled = false;
+          break;
+        }
+        const line = editingPosition(
+          this.#document,
+          Math.max(0, Math.min(this.#document.length, input.offset)),
+        ).line;
+        if (input.kind === "breakpoint" && constraints.codeState?.breakpoints != null)
+          intent = { type: "breakpoint", line };
+        else if (
+          input.kind === "action" &&
+          this.#lineMarkers.markers.some(
+            (marker) =>
+              marker.kind === "action" &&
+              editingPosition(this.#document, marker.from).line === line,
+          )
+        )
+          intent = { type: "action", line, bounds: input.bounds };
+        else handled = false;
+        break;
+      }
+      case "fold":
+        if (this.#preedit) handled = false;
+        else this.#folds.toggle(input.from);
+        break;
+      case "completion":
+        if (input.action === "close") this.#completion = null;
+        else if (this.#completion) {
+          if (
+            input.index !== undefined &&
+            Number.isInteger(input.index) &&
+            input.index >= 0 &&
+            input.index < this.#completion.options.length
+          )
+            this.#completion = { ...this.#completion, selected: input.index };
+          if (input.action === "accept" && !readOnly) this.#acceptCompletion();
+        }
+        break;
+      case "search-field": {
+        userEdit = false;
+        this.#searchFocus = input.field;
+        const field = this.#searchField(input.field);
+        const edited = field.apply({ input: input.input }, false, {
+          singleLine: true,
+          code: false,
+        });
+        result = edited.result;
+        handled = edited.handled;
+        if (edited.changed) {
+          this.#search.update({ [input.field]: edited.document });
+          if (input.field === "text") this.#find(true, true);
+        }
+        break;
+      }
+      case "search": {
+        userEdit = false;
+        const operation = input.input;
+        if (operation.action === "close") {
+          this.#search.open = false;
+          this.#searchFocus = null;
+        } else if (operation.action === "update") {
+          this.#search.update(operation.query);
+          if (
+            operation.query.text !== undefined ||
+            operation.query.caseSensitive !== undefined ||
+            operation.query.regexp !== undefined ||
+            operation.query.wholeWord !== undefined
+          )
+            this.#find(true, true);
+        } else if (operation.action === "next" || operation.action === "previous")
+          this.#find(operation.action === "next");
+        else if (!readOnly) {
+          const matches = this.#search.state(this.#document).matches;
+          const [from, to] = this.#range();
+          const targets =
+            operation.action === "replace-all"
+              ? matches
+              : matches.filter((match) => match.from === from && match.to === to);
+          if (targets.length) {
+            this.#preedit = null;
+            this.#buffer.edit(
+              targets.map((match) => ({
+                from: match.from,
+                to: match.to,
+                text: match.replacement,
+              })),
+              operation.action === "replace-all" ? "Replace all" : "Replace",
+            );
+            userEdit = true;
+          }
+          if (operation.action === "replace") this.#find(true);
+        }
+        break;
+      }
+      case "read":
+        userEdit = false;
+        break;
+      case "replacement": {
+        userEdit = false;
+        const replacement = input.request;
+        if (replacement.session !== this.#protocol.session)
+          throw new Error("Editing replacement targets an inactive mounted session");
+        if (replacement.baseRevision !== previous.revision) {
+          replacementAcknowledgment = {
+            type: "editing-replacement-rejected",
+            session: replacement.session,
+            request: replacement.request,
+            reason: "stale-base-revision",
+            currentRevision: previous.revision,
+          };
+          break;
+        }
+        this.#protocol = queueEditingReplacement(this.#protocol, replacement);
+        if (this.#preedit && replacement.composition === "defer") {
+          replacementAcknowledgment = {
+            type: "editing-replacement-deferred",
+            session: replacement.session,
+            request: replacement.request,
+            composingRevision: previous.revision,
+          };
+          this.#protocol = acceptEditingReplacementAck(this.#protocol, replacementAcknowledgment);
+          break;
+        }
+        this.#preedit = null;
+        this.#bookmarks.clear();
+        this.#autoClosers.clear();
+        this.#dragAnchor = null;
+        this.#dragBase = [];
+        this.#buffer.edit([{ from: 0, to: this.#document.length, text: replacement.text }], "Edit");
+        if (replacement.undo === "reset") {
+          this.#buffer.clearHistory();
+          this.#collaboration?.clearHistory();
+        }
+        this.#buffer.select([replacement.selection]);
+        replacementApplied = replacement;
+        break;
+      }
+      case "remote":
+        this.#buffer.remote(input.edits);
+        userEdit = false;
+        break;
+      case "focus":
+        this.#focused = input.focused;
+        if (!input.focused) {
+          this.#dragAnchor = null;
+          this.#dragBase = [];
+          this.#preedit = null;
+          for (const field of this.#searchFields.values())
+            field.apply({ input: { type: "focus", focused: false } });
+          this.#collaboration?.publish(null);
+        }
+        userEdit = false;
+        break;
+      case "copy":
+        result = {
+          type: "string",
+          value: this.#buffer.selections
+            .map((r) =>
+              this.#document.slice(Math.min(r.anchor, r.focus), Math.max(r.anchor, r.focus)),
+            )
+            .join("\n"),
+        };
+        break;
+      case "cut":
+        if (!readOnly && !this.#preedit) this.#replace("", "Cut");
+        break;
+      case "text":
+        if (!readOnly) {
+          const ranges = this.#buffer.selections;
+          const removed = ranges.reduce((sum, r) => sum + Math.abs(r.focus - r.anchor), 0);
+          const text = this.#constrainText(input.text, constraints, removed, ranges.length);
+          if (text || !input.text) {
+            const paired =
+              constraints.code &&
+              !input.label &&
+              !this.#preedit &&
+              constraints.maxLength === undefined &&
+              this.#typeDelimiter(
+                text,
+                constraints.language ?? constraints.codeState?.language ?? null,
+              );
+            if (!paired) this.#replace(text, input.label ?? "Typing", !input.label);
+          }
+        }
+        break;
+      case "reconcile":
+        if (!readOnly && !this.#preedit && input.base === this.#document) {
+          const edit = input.edit;
+          const text = this.#constrainText(edit.text, constraints, edit.to - edit.from);
+          if (text || !edit.text) {
+            const map = (offset: number) => {
+              if (offset <= edit.from) return offset;
+              if (offset >= edit.from + edit.text.length)
+                return offset + text.length - edit.text.length;
+              const prefix = edit.text.slice(0, offset - edit.from);
+              const length = constraints.singleLine
+                ? prefix.replace(/[\r\n]/g, "").length
+                : prefix.length;
+              return edit.from + Math.min(text.length, length);
+            };
+            this.#buffer.edit([{ ...edit, text }], "Typing", {
+              anchor: map(input.selection.anchor),
+              focus: map(input.selection.focus),
+            });
+          }
+        } else handled = false;
+        break;
+      case "preedit":
+        this.#dragAnchor = null;
+        this.#dragBase = [];
+        if (!readOnly) {
+          this.#folds.reveal([this.#selection.anchor, this.#selection.focus]);
+          this.#preedit = input.text
+            ? { text: input.text, start: input.start, length: input.length }
+            : null;
+        }
+        break;
+      case "cancel-composition":
+        this.#preedit = null;
+        break;
+      case "select":
+        this.#preedit = null;
+        this.#select(input.anchor, input.focus);
+        break;
+      case "select-ranges":
+        this.#preedit = null;
+        this.#buffer.select(input.ranges, input.primary);
+        break;
+      case "pointer": {
+        this.#searchFocus = null;
+        if (input.phase === "up" || input.phase === "cancel") {
+          this.#dragAnchor = null;
+          this.#dragBase = [];
+          this.#dragRectangle = false;
+          break;
+        }
+        if (input.phase === "move" && this.#dragAnchor === null) {
+          handled = false;
+          break;
+        }
+        this.#preedit = null;
+        if (input.phase === "down") {
+          this.#dragRectangle = constraints.code === true && input.rectangular === true;
+          this.#dragColumn = editorColumn(this.#document, input.offset) + (input.extraColumns ?? 0);
+          this.#dragBase = input.add ? this.#buffer.selections : [];
+          const count = this.#dragRectangle ? 1 : Math.max(1, input.clicks ?? 1);
+          this.#dragUnit = count >= 3 ? "line" : count === 2 ? "word" : "character";
+          const extent = this.#pointerExtent(input.offset, this.#dragUnit);
+          const anchor =
+            input.extend && !this.#dragRectangle ? this.#selection.anchor : extent.from;
+          const focus = input.extend && input.offset < anchor ? extent.from : extent.to;
+          const ranges = input.add
+            ? [...this.#buffer.selections, { anchor, focus }]
+            : [{ anchor, focus }];
+          this.#buffer.select(ranges, ranges.length - 1);
+          this.#dragAnchor = anchor;
+          this.#dragExtent = input.extend ? { from: anchor, to: anchor } : extent;
+        } else if (this.#dragRectangle) {
+          const rectangle = editorRectangle(
+            this.#document,
+            this.#dragAnchor!,
+            input.offset,
+            this.#dragColumn,
+            input.extraColumns,
+          );
+          const primary =
+            this.#dragBase.length + (input.offset < this.#dragAnchor! ? 0 : rectangle.length - 1);
+          this.#buffer.select([...this.#dragBase, ...rectangle], primary);
+        } else {
+          const extent = this.#pointerExtent(input.offset, this.#dragUnit);
+          const before = input.offset < this.#dragExtent.from;
+          const ranges = [...this.#buffer.selections];
+          ranges[this.#buffer.primarySelection] =
+            this.#dragUnit === "character"
+              ? { anchor: this.#dragAnchor!, focus: extent.to }
+              : {
+                  anchor: before ? this.#dragExtent.to : this.#dragExtent.from,
+                  focus: before ? extent.from : Math.max(this.#dragExtent.to, extent.to),
+                };
+          this.#buffer.select(ranges, this.#buffer.primarySelection);
+        }
+        break;
+      }
+      case "command": {
+        const command = this.#command(input.action, readOnly);
+        result = command.result;
+        userEdit = command.userEdit;
+        break;
+      }
+      case "key": {
+        if (this.#preedit) {
+          handled = false;
+          break;
+        }
+        const shortcut = editorKey(input.key, input.modifiers, input.platform);
+        const { key, modifiers: m } = shortcut;
+        const primary = editorPrimaryModifier(m, input.platform);
+        const lower = key.toLowerCase();
+        if (this.#completion && !input.modifiers.ctrl && !input.modifiers.meta && !m.alt) {
+          if (key === "Escape") {
+            this.#completion = null;
+            break;
+          }
+          if (key === "Enter" || key === "Tab") {
+            if (!readOnly) this.#acceptCompletion();
+            break;
+          }
+          if (key === "ArrowUp" || key === "ArrowDown") {
+            const list = this.#completion;
+            this.#completion = {
+              ...list,
+              selected:
+                (list.selected + (key === "ArrowUp" ? -1 : 1) + list.options.length) %
+                list.options.length,
+            };
+            break;
+          }
+        }
+        if (m.ctrl && key === " " && !readOnly) {
+          this.#completion = editorCompletion(
+            this.#document,
+            this.#selection.focus,
+            constraints.codeState?.completions,
+            true,
+          );
+          break;
+        }
+        if (
+          constraints.codeState?.commandLine &&
+          input.key === key &&
+          !primary &&
+          !m.alt &&
+          !m.shift
+        ) {
+          if (key === "Enter") {
+            intent = { type: "submit", document: this.#document };
+            break;
+          }
+          const selection = this.#selection;
+          if (this.#buffer.selections.length === 1 && selection.anchor === selection.focus) {
+            const line = editingPosition(this.#document, selection.focus).line;
+            const last = editingPosition(this.#document, this.#document.length).line;
+            if ((key === "ArrowUp" && line === 1) || (key === "ArrowDown" && line === last)) {
+              intent = {
+                type: "history",
+                direction: key === "ArrowUp" ? "previous" : "next",
+              };
+              break;
+            }
+          }
+        }
+        if (
+          input.platform === "mac" &&
+          m.ctrl &&
+          !m.meta &&
+          !m.alt &&
+          (lower === "o" || lower === "t")
+        ) {
+          if (readOnly) break;
+          if (lower === "o" && constraints.singleLine) {
+            handled = false;
+            break;
+          }
+          const document = this.#document;
+          this.#buffer.transformSelections(
+            (range) => {
+              const from = Math.min(range.anchor, range.focus),
+                to = Math.max(range.anchor, range.focus);
+              if (lower === "o") {
+                let newline = document.indexOf("\n", from);
+                if (newline < 0) newline = document.lastIndexOf("\n", from - 1);
+                const text = newline > 0 && document[newline - 1] === "\r" ? "\r\n" : "\n";
+                return { edit: { from, to, text }, selection: { anchor: from, focus: from } };
+              }
+              if (from !== to || from === 0 || to === document.length) return { selection: range };
+              const start = this.#boundary(from, -1, false),
+                end = this.#boundary(to, 1, false);
+              return {
+                edit: {
+                  from: start,
+                  to: end,
+                  text: document.slice(from, end) + document.slice(start, from),
+                },
+                selection: { anchor: end, focus: end },
+              };
+            },
+            lower === "o" ? "Split line" : "Transpose",
+          );
+          handled = this.#document !== document;
+          this.#preferredColumn = null;
+        } else if (primary && lower === "a") this.#select(0, this.#document.length);
+        else if (primary && lower === "f") this.#command({ type: "open-search" }, readOnly);
+        else if ((primary && lower === "g") || (constraints.code && key === "F3"))
+          this.#find(!m.shift);
+        else if (constraints.code && primary && (lower === "d" || (m.shift && lower === "l"))) {
+          const result = selectEditorOccurrences(
+            this.#document,
+            this.#buffer.selections,
+            this.#buffer.primarySelection,
+            (at) => this.#buffer.wordAt(at),
+            lower === "l",
+          );
+          if (result) {
+            this.#buffer.select(result.ranges, result.primary);
+            revealOffset = result.reveal ?? null;
+          } else handled = lower === "d";
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+        } else if (constraints.code && primary && (key === "[" || key === "]")) {
+          if (!readOnly) this.#indent(key === "[");
+        } else if (
+          key === "Escape" &&
+          constraints.codeState?.signatureHelp &&
+          constraints.codeState.signatureHelp !== this.#dismissedSignature
+        )
+          this.#dismissedSignature = constraints.codeState.signatureHelp;
+        else if (primary && lower === "z")
+          this.#command({ type: m.shift ? "redo" : "undo" }, readOnly);
+        else if (primary && lower === "y") this.#command({ type: "redo" }, readOnly);
+        else if (constraints.code && primary && m.shift && lower === "k") {
+          if (readOnly) break;
+          const result = editorLineOperation(
+            this.#document,
+            this.#buffer.selections,
+            "delete",
+            input.visual?.map((v) => v.cursorBelow),
+          );
+          this.#buffer.edit(result.edits, "Delete lines", {
+            ranges: result.ranges,
+            primary: this.#buffer.primarySelection,
+          });
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+        } else if (
+          constraints.code &&
+          m.alt &&
+          !primary &&
+          (key === "ArrowUp" || key === "ArrowDown")
+        ) {
+          if (readOnly) break;
+          const operation =
+            `${m.shift ? "copy" : "move"}-${key === "ArrowUp" ? "up" : "down"}` as const;
+          const result = editorLineOperation(this.#document, this.#buffer.selections, operation);
+          if (!result.edits.length) handled = false;
+          else
+            this.#buffer.edit(result.edits, m.shift ? "Copy lines" : "Move lines", {
+              ranges: result.ranges,
+              primary: this.#buffer.primarySelection,
+            });
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+        } else if (key === "Escape" && constraints.code) {
+          const selection = this.#selection;
+          if (this.#buffer.selections.length > 1) this.#buffer.select([selection]);
+          else if (selection.anchor !== selection.focus) this.#select(selection.focus);
+          else handled = false;
+          this.#preferredVisualX = null;
+          this.#preferredColumn = null;
+        } else if (
+          constraints.code &&
+          primary &&
+          m.alt &&
+          !m.shift &&
+          (key === "ArrowUp" || key === "ArrowDown")
+        ) {
+          const down = key === "ArrowDown";
+          const original = this.#buffer.selections;
+          const ranges = [...original];
+          const columns = new Map<number, number>();
+          for (let index = 0; index < original.length; index++) {
+            const range = original[index];
+            const visual = input.visual?.[index];
+            if (visual) columns.set(range.focus, visual.x);
+            const position = editingPosition(this.#document, range.focus);
+            const targetLine = position.line + (down ? 1 : -1);
+            const lastLine = editingPosition(this.#document, this.#document.length).line;
+            const target = visual ? (down ? visual.cursorBelow : visual.cursorAbove) : undefined;
+            const offset =
+              target === undefined
+                ? targetLine < 1 || targetLine > lastLine
+                  ? null
+                  : offsetAt(this.#document, targetLine, this.#preferredColumn ?? position.col)
+                : target;
+            if (offset !== null && !ranges.some((r) => r.focus === offset)) {
+              ranges.push({ anchor: offset, focus: offset });
+              if (visual) columns.set(offset, visual.x);
+            }
+          }
+          if (ranges.length === original.length) handled = false;
+          else {
+            this.#preferredColumn ??= editingPosition(this.#document, this.#selection.focus).col;
+            this.#buffer.select(ranges, ranges.length - 1);
+            this.#preferredVisualX = input.visual
+              ? this.#buffer.selections.map((r) => columns.get(r.focus) ?? 0)
+              : null;
+          }
+        } else if (key === "Backspace" || key === "Delete") {
+          if (readOnly) break;
+          const pairs: Record<string, string> = {
+            "(": ")",
+            "[": "]",
+            "{": "}",
+            '"': '"',
+            "'": "'",
+            "`": "`",
+          };
+          let index = 0;
+          this.#buffer.transformSelections((r) => {
+            const visual = input.visual?.[index++];
+            let from = Math.min(r.anchor, r.focus);
+            let to = Math.max(r.anchor, r.focus);
+            if (from === to) {
+              const direction = key === "Backspace" ? -1 : 1;
+              if (
+                constraints.code &&
+                input.key === key &&
+                direction < 0 &&
+                !m.alt &&
+                !m.ctrl &&
+                !m.meta &&
+                pairs[this.#document[from - 1]] === this.#document[from] &&
+                this.#document[from] !== undefined
+              ) {
+                from--;
+                to++;
+              } else {
+                let boundary: number;
+                if (m.meta || shortcut.deleteLineEnd) {
+                  const position = editingPosition(this.#document, from);
+                  boundary =
+                    visual && !shortcut.deleteLineEnd
+                      ? direction < 0
+                        ? visual.start
+                        : visual.end
+                      : offsetAt(
+                          this.#document,
+                          position.line,
+                          direction < 0 ? 1 : Number.MAX_SAFE_INTEGER,
+                        );
+                  // Some shapers report the LF position as a CRLF line end.
+                  // The line terminator belongs to neither visual text row.
+                  if (this.#document[boundary] === "\n" && this.#document[boundary - 1] === "\r")
+                    boundary--;
+                  // At a visual line boundary, delete the adjacent grapheme.
+                  // This also keeps CRLF and composed characters indivisible.
+                  if (boundary === from) boundary = this.#boundary(from, direction, false);
+                } else boundary = this.#boundary(from, direction, m.alt || m.ctrl);
+                from = Math.min(r.focus, boundary);
+                to = Math.max(r.focus, boundary);
+              }
+            }
+            return {
+              edit: { from, to, text: "" },
+              selection: { anchor: from, focus: from },
+            };
+          }, "Delete");
+          this.#preferredColumn = null;
+        } else if (key === "Enter" || key === "Tab") {
+          if (constraints.singleLine || (key === "Tab" && constraints.code === false))
+            handled = false;
+          else if (!readOnly) {
+            if (key === "Tab" && constraints.code) this.#indent(m.shift);
+            else if (key === "Enter" && constraints.code) {
+              const document = this.#document;
+              this.#buffer.transformSelections((range) => {
+                const at = Math.min(range.anchor, range.focus);
+                const to = Math.max(range.anchor, range.focus);
+                const start = at === 0 ? 0 : document.lastIndexOf("\n", at - 1) + 1;
+                const prefix = document.slice(start, at);
+                const indent = /^[\t ]*/.exec(prefix)?.[0] ?? "";
+                const lineEnd = document.indexOf("\n", at);
+                const newline = lineEnd > 0 && document[lineEnd - 1] === "\r" ? "\r\n" : "\n";
+                const opening = /([{[(])\s*$/.exec(prefix)?.[1];
+                const leading = newline + indent + (opening ? "  " : "");
+                const closing: Record<string, string> = {
+                  "{": "}",
+                  "[": "]",
+                  "(": ")",
+                };
+                const trailing =
+                  opening && document[to] === closing[opening] ? newline + indent : "";
+                return {
+                  edit: { from: at, to, text: leading + trailing },
+                  selection: {
+                    anchor: at + leading.length,
+                    focus: at + leading.length,
+                  },
+                };
+              }, "Typing");
+              this.#preferredColumn = null;
+            } else this.#replace(key === "Enter" ? "\n" : "\t", "Typing");
+          }
+        } else if (
+          [
+            "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown",
+            "Home",
+            "End",
+            "PageUp",
+            "PageDown",
+          ].includes(key)
+        ) {
+          const primaryIndex = this.#buffer.primarySelection;
+          let savedPreferred: number | null = null;
+          const ranges = this.#buffer.selections.map((selection, index) => {
+            const at = selection.focus;
+            const visual = input.visual?.[index];
+            const position = editingPosition(this.#document, at);
+            const start = Math.min(selection.anchor, selection.focus),
+              end = Math.max(selection.anchor, selection.focus);
+            let next = at;
+            let preferred: number | null = null;
+            if (
+              key === "Home" ||
+              key === "End" ||
+              (m.meta && (key === "ArrowLeft" || key === "ArrowRight"))
+            ) {
+              const endward = key === "End" || key === "ArrowRight";
+              next =
+                primary && (key === "Home" || key === "End")
+                  ? endward
+                    ? this.#document.length
+                    : 0
+                  : visual && !shortcut.logicalLine
+                    ? endward
+                      ? visual.end
+                      : visual.start
+                    : offsetAt(
+                        this.#document,
+                        position.line,
+                        endward ? Number.MAX_SAFE_INTEGER : 1,
+                      );
+            } else if (key === "ArrowLeft" || key === "ArrowRight") {
+              const direction = key === "ArrowLeft" ? -1 : 1;
+              next =
+                !m.shift && start !== end
+                  ? direction < 0
+                    ? start
+                    : end
+                  : this.#boundary(at, direction, m.alt || m.ctrl);
+            } else if (key === "PageUp" || key === "PageDown") {
+              next = visual ? (key === "PageUp" ? visual.pageUp : visual.pageDown) : at;
+            } else {
+              preferred = this.#preferredColumn ?? position.col;
+              next = m.meta
+                ? key === "ArrowUp"
+                  ? 0
+                  : this.#document.length
+                : visual
+                  ? key === "ArrowUp"
+                    ? visual.up
+                    : visual.down
+                  : offsetAt(
+                      this.#document,
+                      position.line + (key === "ArrowUp" ? -1 : 1),
+                      preferred,
+                    );
+            }
+            if (index === primaryIndex) savedPreferred = preferred;
+            return { anchor: m.shift ? selection.anchor : next, focus: next };
+          });
+          this.#buffer.select(ranges, primaryIndex);
+          this.#preferredColumn = savedPreferred;
+          this.#preferredVisualX = ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(key)
+            ? (input.visual?.map((v) => v.x) ?? null)
+            : null;
+        } else handled = false;
+        break;
+      }
+    }
+    const changed = before !== this.#document;
+    if (
+      changed ||
+      !constraints.codeState?.dataTips ||
+      this.#preedit ||
+      input.type === "key" ||
+      input.type === "select" ||
+      input.type === "select-ranges" ||
+      (input.type === "pointer" && input.phase === "down") ||
+      (input.type === "focus" && !input.focused)
+    )
+      this.#hover = null;
+    if (
+      changed ||
+      input.type === "key" ||
+      input.type === "select" ||
+      input.type === "select-ranges"
+    )
+      this.#folds.reveal(this.#buffer.selections.flatMap((range) => [range.anchor, range.focus]));
+    const completionTyping =
+      input.type === "text" ||
+      input.type === "reconcile" ||
+      (input.type === "key" && (input.key === "Backspace" || input.key === "Delete"));
+    if (changed && completionTyping && !readOnly && this.#buffer.selections.length === 1) {
+      this.#completion = editorCompletion(
+        this.#document,
+        this.#selection.focus,
+        constraints.codeState?.completions,
+        false,
+      );
+    } else if (
+      changed ||
+      ["select", "select-ranges", "pointer", "preedit", "search", "replacement", "remote"].includes(
+        input.type,
+      ) ||
+      (input.type === "focus" && !input.focused)
+    )
+      this.#completion = null;
+    if (
+      this.#completion &&
+      (readOnly ||
+        !constraints.codeState?.completions ||
+        this.#buffer.selections.length !== 1 ||
+        this.#selection.anchor !== this.#selection.focus ||
+        this.#selection.focus !== this.#completion.to)
+    )
+      this.#completion = null;
+    const [start, end] = this.#range();
+    const preedit = this.#preedit;
+    const text = preedit
+      ? this.#document.slice(0, start) + preedit.text + this.#document.slice(end)
+      : this.#document;
+    const state = {
+      text,
+      selection: preedit
+        ? {
+            anchor: start + Math.max(0, Math.min(preedit.text.length, preedit.start)),
+            focus:
+              start + Math.max(0, Math.min(preedit.text.length, preedit.start + preedit.length)),
+          }
+        : this.#selection,
+      composing: preedit ? { start, end: start + preedit.text.length } : null,
+      revision: previous.revision,
+    };
+    const selections = this.#buffer.selections;
+    const rangesChanged =
+      previousPrimary !== this.#buffer.primarySelection ||
+      previousSelections.length !== selections.length ||
+      selections.some(
+        (range, index) =>
+          range.anchor !== previousSelections[index]?.anchor ||
+          range.focus !== previousSelections[index]?.focus,
+      );
+    const stateChanged =
+      rangesChanged ||
+      state.text !== previous.text ||
+      state.selection.anchor !== previous.selection.anchor ||
+      state.selection.focus !== previous.selection.focus ||
+      state.composing?.start !== previous.composing?.start ||
+      state.composing?.end !== previous.composing?.end;
+    if (stateChanged || replacementApplied) state.revision++;
+    const observed = acceptEditingObservation(this.#protocol, {
+      type: "editing-state-observed",
+      session: this.#protocol.session,
+      sequence: this.#protocol.lastSequence + 1,
+      state,
+      ...(replacementApplied ? { replacement: replacementApplied.request } : {}),
+    });
+    if (!observed.accepted) throw new Error("Shared editing produced an invalid observation");
+    this.#protocol = observed.state;
+    if (replacementApplied) {
+      replacementAcknowledgment = {
+        type: "editing-replacement-applied",
+        session: this.#protocol.session,
+        request: replacementApplied.request,
+        revision: state.revision,
+        sequence: this.#protocol.lastSequence,
+        state,
+        undo: replacementApplied.undo === "reset" ? "reset" : "preserved",
+      };
+      this.#protocol = acceptEditingReplacementAck(this.#protocol, replacementAcknowledgment);
+    } else if (this.#protocol.pending && !this.#preedit && input.type !== "replacement") {
+      replacementAcknowledgment = {
+        type: "editing-replacement-rejected",
+        session: this.#protocol.session,
+        request: this.#protocol.pending.request,
+        reason: "stale-base-revision",
+        currentRevision: state.revision,
+      };
+      this.#protocol = acceptEditingReplacementAck(this.#protocol, replacementAcknowledgment);
+    }
+    const selectionChanged =
+      rangesChanged ||
+      previous.selection.anchor !== state.selection.anchor ||
+      previous.selection.focus !== state.selection.focus;
+    if (
+      changed ||
+      selectionChanged ||
+      input.type === "focus" ||
+      input.type === "preedit" ||
+      input.type === "pointer"
+    )
+      this.#revealOffset = revealOffset;
+    const language = constraints.language ?? null;
+    const projection = preedit ? { start, end, length: preedit.text.length } : null;
+    const composition = JSON.stringify(projection);
+    if (
+      this.#decorationSource?.text !== text ||
+      this.#decorationSource.annotations !== this.#annotations.revision ||
+      this.#decorationSource.composition !== composition ||
+      this.#decorationSource.language !== language
+    ) {
+      this.#decorations = this.#annotations.present(
+        this.#syntax.ranges(text, language),
+        projection,
+      );
+      this.#decorationSource = {
+        text,
+        annotations: this.#annotations.revision,
+        composition,
+        language,
+      };
+    }
+    if (this.#focused && input.type !== "read")
+      this.#collaboration?.publish(this.#buffer.selections, this.#buffer.primarySelection);
+    const signature = constraints.codeState?.signatureHelp;
+    const dataTip = constraints.codeState?.dataTip;
+    const nextBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
+    return {
+      hover: this.#hover
+        ? {
+            expression: this.#hover.expression,
+            line: this.#hover.line,
+            col: this.#hover.col,
+          }
+        : null,
+      hoverChanged: previousHover !== JSON.stringify(this.#hover),
+      dataTip:
+        dataTip &&
+        this.#hover &&
+        dataTip.line === this.#hover.line &&
+        dataTip.col === this.#hover.col
+          ? { ...dataTip, offset: this.#hover.offset }
+          : null,
+      lineMarkers: this.#lineMarkers.markers.map((marker) => ({
+        ...marker,
+        from: projectEditingOffset(marker.from, projection),
+        to: projectEditingOffset(marker.to, projection),
+      })),
+      movedBreakpoints:
+        JSON.stringify(previousBreakpoints) === JSON.stringify(nextBreakpoints)
+          ? null
+          : nextBreakpoints,
+      folds: this.#folds.ranges.map((fold) => ({
+        ...fold,
+        from: projectEditingOffset(fold.from, projection),
+        to: projectEditingOffset(fold.to, projection),
+      })),
+      hiddenFolds: this.#folds.hidden.map((fold) => ({
+        ...fold,
+        from: projectEditingOffset(fold.from, projection),
+        to: projectEditingOffset(fold.to, projection),
+      })),
+      completion: this.#completion,
+      completionChanged: completionWasOpen !== (this.#completion !== null),
+      intent,
+      search: {
+        ...this.#search.state(this.#document),
+        field:
+          this.#search.open && this.#searchFocus
+            ? {
+                name: this.#searchFocus,
+                state: this.#searchField(this.#searchFocus).apply(
+                  { input: { type: "read" } },
+                  false,
+                  { singleLine: true, code: false },
+                ).state,
+              }
+            : null,
+      },
+      session: this.#protocol.session,
+      state,
+      remoteSelections: (this.#collaboration?.selections() ?? []).map((range) => ({
+        ...range,
+        anchor: projectEditingOffset(range.anchor, projection),
+        focus: projectEditingOffset(range.focus, projection),
+      })),
+      syntax: this.#decorations.ranges,
+      activeLines:
+        constraints.code && !preedit
+          ? [
+              ...new Set(
+                this.#buffer.selections
+                  .filter((range) => range.anchor === range.focus)
+                  .map((range) =>
+                    range.focus === 0 ? 0 : text.lastIndexOf("\n", range.focus - 1) + 1,
+                  ),
+              ),
+            ].map((from) => {
+              const end = text.indexOf("\n", from);
+              return {
+                from,
+                to: end < 0 ? text.length : end > from && text[end - 1] === "\r" ? end - 1 : end,
+              };
+            })
+          : [],
+      brackets:
+        constraints.code && !preedit
+          ? this.#buffer.selections.flatMap((range) =>
+              range.anchor === range.focus
+                ? this.#syntax.brackets(text, language, range.focus)
+                : [],
+            )
+          : [],
+      inlayHints: this.#decorations.hints,
+      preferredVisualX: this.#preferredVisualX,
+      revealOffset: this.#revealOffset,
+      selections: this.#buffer.selections,
+      primarySelection: this.#buffer.primarySelection,
+      bookmarks: [...this.#bookmarks]
+        .sort((a, b) => a - b)
+        .map((offset) => projectEditingOffset(offset, projection)),
+      signatureHelp:
+        signature !== this.#dismissedSignature && signature?.signatures.length
+          ? this.#decorations.signature
+          : null,
+      selectionChanged,
+      document: this.#document,
+      changed,
+      userEdit: changed && userEdit,
+      handled,
+      result,
+      replacementAcknowledgment,
+    };
+  }
+
+  #acceptCompletion(): void {
+    const completion = this.#completion;
+    if (!completion) return;
+    const option = completion.options[completion.selected];
+    const extra = "additionalEdits" in option ? (option.additionalEdits ?? []) : [];
+    const edits = extra.map((edit) => ({
+      from: offsetAt(this.#document, edit.line, edit.col),
+      to: offsetAt(this.#document, edit.endLine, edit.endCol),
+      text: edit.text,
+    }));
+    const caret =
+      completion.from +
+      option.name.length +
+      edits.reduce(
+        (delta, edit) =>
+          delta + (edit.to <= completion.from ? edit.text.length - (edit.to - edit.from) : 0),
+        0,
+      );
+    this.#buffer.edit(
+      [...edits, { from: completion.from, to: completion.to, text: option.name }],
+      "Completion",
+      { anchor: caret, focus: caret },
+    );
+    this.#completion = null;
+  }
+
+  #command(
+    action: CodeEditorAction,
+    readOnly: boolean,
+  ): { result: CodeEditorResult | null; userEdit: boolean } {
+    let result: CodeEditorResult | null = null;
+    let userEdit = false;
+    switch (action.type) {
+      case "fold-all":
+        if (!this.#preedit) this.#folds.all(true);
+        break;
+      case "unfold-all":
+        if (!this.#preedit) this.#folds.all(false);
+        break;
+      case "close-completion":
+        result = { type: "boolean", value: this.#completion !== null };
+        this.#completion = null;
+        break;
+      case "open-search": {
+        this.#search.open = true;
+        this.#searchFocus = "text";
+        const [start, end] = this.#range();
+        if (end > start) this.#search.update({ text: this.#document.slice(start, end) });
+        this.#searchField("text").apply({
+          input: {
+            type: "select",
+            anchor: 0,
+            focus: this.#search.state(this.#document).query.text.length,
+          },
+        });
+        break;
+      }
+      case "find-next":
+      case "find-previous":
+        if (!this.#search.state(this.#document).query.text) this.#search.open = true;
+        else this.#find(action.type === "find-next");
+        break;
+      case "read-document":
+        result = { type: "string", value: this.#document };
+        break;
+      case "read-expression": {
+        const [from, to] = this.#range();
+        const selected = this.#document.slice(from, to);
+        let value = selected && !selected.includes("\n") ? selected : "";
+        if (!value) {
+          const at = this.#selection.focus;
+          const start = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
+          const end = this.#document.indexOf("\n", at);
+          const line = this.#document.slice(start, end < 0 ? undefined : end);
+          const span = expressionAt(line, at - start);
+          if (span) value = line.slice(span.start, span.end);
+        }
+        result = { type: "string", value };
+        break;
+      }
+      case "read-selection":
+        result = {
+          type: "selection",
+          value: editingPosition(this.#document, this.#selection.focus),
+        };
+        break;
+      case "read-selection-range": {
+        const [a, b] = this.#range();
+        result = {
+          type: "range",
+          value: {
+            from: editingPosition(this.#document, a),
+            to: editingPosition(this.#document, b),
+          },
+        };
+        break;
+      }
+      case "can-undo":
+        result = {
+          type: "boolean",
+          value: this.#collaboration?.canUndo ?? this.#buffer.canUndo,
+        };
+        break;
+      case "can-redo":
+        result = {
+          type: "boolean",
+          value: this.#collaboration?.canRedo ?? this.#buffer.canRedo,
+        };
+        break;
+      case "read-history":
+        result = { type: "history", value: this.#buffer.history };
+        break;
+      case "label-next-edit":
+        this.#label = action.label;
+        break;
+      case "toggle-bookmark": {
+        const at = this.#selection.focus;
+        const start = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
+        if (this.#bookmarks.has(start)) this.#bookmarks.delete(start);
+        else this.#bookmarks.add(start);
+        break;
+      }
+      case "clear-bookmarks":
+        this.#bookmarks.clear();
+        break;
+      case "count-bookmarks":
+        result = { type: "number", value: this.#bookmarks.size };
+        break;
+      case "next-bookmark":
+      case "previous-bookmark": {
+        const marks = [...this.#bookmarks].sort((a, b) => a - b);
+        if (!marks.length) break;
+        const at = this.#selection.focus;
+        const here = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
+        const next =
+          action.type === "next-bookmark"
+            ? (marks.find((mark) => mark > here) ?? marks[0])
+            : (marks.reverse().find((mark) => mark < here) ?? marks[0]);
+        this.#preedit = null;
+        this.#select(next);
+        break;
+      }
+      case "undo":
+      case "redo": {
+        if (readOnly) break;
+        if (this.#collaboration) {
+          this.#collaborationCommand = true;
+          try {
+            this.#collaboration.undo(action.type);
+          } finally {
+            this.#collaborationCommand = false;
+          }
+        } else this.#buffer.replay(action.type);
+        this.#preedit = null;
+        userEdit = true;
+        break;
+      }
+      case "set-selection":
+        this.#preedit = null;
+        this.#select(offsetAt(this.#document, action.line, action.col));
+        break;
+      case "set-document":
+        this.#preedit = null;
+        this.#bookmarks.clear();
+        this.#autoClosers.clear();
+        this.#dragAnchor = null;
+        this.#dragBase = [];
+        this.#buffer.edit(
+          [{ from: 0, to: this.#document.length, text: action.document }],
+          this.#label ?? "Edit",
+        );
+        this.#label = null;
+        break;
+      case "replace-all":
+        if (!readOnly) {
+          this.#select(0, this.#document.length);
+          this.#replace(action.text, "Replace");
+        }
+        break;
+      case "insert-at-cursor":
+        if (!readOnly) this.#replace(action.text, "Insert");
+        break;
+      case "insert-at-end":
+        if (!readOnly) {
+          const end = this.#document.length;
+          const prefix = end && !this.#document.endsWith("\n") ? "\n" : "";
+          this.#select(end);
+          this.#replace(prefix + action.text + "\n", "Insert");
+          this.#select(end + prefix.length + (action.cursorOffset ?? action.text.length));
+        }
+        break;
+      case "append-line":
+        if (!readOnly) {
+          const prefix = this.#document ? "\n" : "";
+          this.#select(this.#document.length);
+          this.#replace(prefix + action.text, "Insert");
+        }
+        break;
+      case "apply-edits":
+        if (!readOnly) {
+          this.#buffer.edit(
+            action.edits.map((e) => ({
+              from: offsetAt(this.#document, e.line, e.col),
+              to: offsetAt(this.#document, e.endLine, e.endCol),
+              text: e.text,
+            })),
+            action.label ?? "Edit",
+          );
+          this.#preedit = null;
+          userEdit = true;
+        }
+        break;
+      default:
+        throw new Error(`Shared text editing does not support ${action.type}`);
+    }
+    return { result, userEdit };
+  }
+
+  #find(forward: boolean, retainCurrent = false): void {
+    const [from, to] = this.#range();
+    const current = retainCurrent
+      ? this.#search
+          .state(this.#document)
+          .matches.find((match) => match.from === from && match.to === to)
+      : null;
+    const match = current ?? this.#search.find(this.#document, this.#selection, forward);
+    if (match) {
+      this.#preedit = null;
+      this.#select(match.from, match.to);
+    }
+  }
+
+  #searchField(name: "text" | "replacement"): TextEditingSession {
+    const value = this.#search.state(this.#document).query[name];
+    let field = this.#searchFields.get(name);
+    if (!field) {
+      field = new TextEditingSession(value);
+      this.#searchFields.set(name, field);
+    } else field.synchronize(value);
+    return field;
+  }
+}

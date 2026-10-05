@@ -1,0 +1,653 @@
+import { expect, test, spyOn } from "bun:test";
+import { fileURLToPath } from "node:url";
+import { createNativeRenderer } from "./desktop.ts";
+import { themePalette } from "../../sdk/platform/theme-palette.ts";
+import { Window, CodeEditor, Input } from "../../sdk/gui/toolkit.ts";
+
+const gpuTest =
+  process.env.YORE_SKIA_FFI_LIBRARY && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+gpuTest(
+  "Metal editor realizes shared selection, composition and undo without leaked resources",
+  async () => {
+    const host = await createNativeRenderer({
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+      preferences: {
+        read: () => ({
+          palette: themePalette("light"),
+          colorScheme: "light",
+          reducedMotion: true,
+        }),
+        subscribe: () => () => {},
+      },
+      links: { open: () => {} },
+    });
+    // Manual logical ticks must respect actual Metal frame ownership. This
+    // waits for reported capacity; it neither retries a failed draw nor raises
+    // the production two-frame queue limit.
+    const frameAvailable = async () => {
+      const deadline = performance.now() + 2000;
+      while (host.window.poll().inFlight >= 2) {
+        if (performance.now() >= deadline) throw new Error("Metal frame capacity did not retire");
+        await Bun.sleep(5);
+      }
+    };
+    const tick = async () => {
+      await frameAvailable();
+      host.scheduler.advance(16);
+    };
+    const capture = async () => {
+      await frameAvailable();
+      return host.screenshot();
+    };
+    const changes: string[] = [];
+    try {
+      const editor = new CodeEditor()
+        .doc("Native Text\r\n\tHello world")
+        .grow()
+        .onChange((text) => changes.push(text));
+      const input = new Input().flexNone().value("Suggested name");
+      const win = new Window({
+        frame: { name: "Text editing", width: 480, height: 300 },
+      })
+        .flexCol()
+        .children([input, editor]);
+      const mount = host.host.environment.mount(win);
+      win.reveal(false);
+      win.setGeometry({ left: 100, top: 80 });
+      win.applyFrameState({ active: true });
+      input.selectAll();
+      await tick();
+      expect(input.textSelection()).toMatchObject({ start: 0, end: 14 });
+      host.host.renderer.textInput({ type: "text", text: "New name" });
+      expect(input.getValue()).toBe("New name");
+      input.setTextSelection({ start: 1, end: 4, direction: "backward" });
+      expect(input.textSelection()).toEqual({
+        start: 1,
+        end: 4,
+        direction: "backward",
+      });
+      editor.focus();
+      await tick();
+      expect(host.host.renderer.editingTarget()).not.toBeNull();
+      editor.setSelection({ line: 2, col: 2 });
+      host.host.renderer.textInput({
+        type: "preedit",
+        text: "compose",
+        start: 7,
+        length: 0,
+      });
+      expect(editor.getValue()).toBe("Native Text\r\n\tHello world");
+      expect(changes).toEqual([]);
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "edited " });
+      expect(editor.getValue()).toBe("Native Text\r\n\tedited Hello world");
+      expect(changes).toHaveLength(1);
+      editor.undo();
+      expect(editor.getValue()).toBe("Native Text\r\n\tHello world");
+      editor.redo();
+      expect(editor.getValue()).toContain("edited");
+      host.host.renderer.textInput({ type: "select", anchor: 0, focus: 11 });
+      const png = await capture();
+      expect(png.length).toBeGreaterThan(1000);
+      if (process.env.YORE_TEXT_SCREENSHOT) await Bun.write(process.env.YORE_TEXT_SCREENSHOT, png);
+      const source = 'var board = List.filled(9, "")\n// Native hints are not document text\n';
+      editor
+        .doc(source)
+        .language("wren")
+        .lineNumbers()
+        .inlayHints([
+          { line: 1, col: 25, kind: "parameter", label: "size:" },
+          { line: 1, col: 28, kind: "parameter", label: "element:" },
+        ]);
+      await tick();
+      expect(editor.getValue()).toBe(source);
+      editor.setSelection({ line: 2, col: 1 });
+      editor.toggleBookmark();
+      expect(editor.bookmarkCount()).toBe(1);
+      host.host.renderer.textInput({
+        type: "select-ranges",
+        ranges: [
+          { anchor: 4, focus: 9 },
+          { anchor: 14, focus: 20 },
+        ],
+        primary: 1,
+      });
+      await Bun.sleep(50);
+      const features = await capture();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".features.png", features);
+      expect(editor.getValue()).toBe(source);
+      editor.signatureHelp({
+        line: 1,
+        col: 24,
+        active: 0,
+        activeParameter: 1,
+        signatures: [
+          {
+            label: "List.filled(size, element)",
+            parameters: [
+              { start: 12, end: 16 },
+              { start: 18, end: 25 },
+            ],
+            documentation: "Creates a list containing size copies of element.",
+          },
+        ],
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".signature.png", await capture());
+      host.host.renderer.textInput({
+        type: "key",
+        key: "Escape",
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      editor.signatureHelp(null);
+      editor.openSearch();
+      host.host.renderer.textInput({ type: "text", text: "board" });
+      expect(editor.getValue()).toBe(source);
+      host.host.renderer.textInput({
+        type: "key",
+        key: "Tab",
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      host.host.renderer.textInput({ type: "text", text: "grid" });
+      host.host.renderer.textInput({
+        type: "search",
+        input: { action: "replace-all" },
+      });
+      expect(editor.getValue()).toBe(source.replace("board", "grid"));
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".search.png", await capture());
+      host.host.renderer.textInput({
+        type: "search",
+        input: { action: "close" },
+      });
+      editor.undo();
+      expect(editor.getValue()).toBe(source);
+      const submitted: string[] = [];
+      const history: string[] = [];
+      editor
+        .commandLine()
+        .onSubmit((value) => submitted.push(value))
+        .onHistoryStep((direction) => history.push(direction));
+      editor.setSelection({ line: 1, col: 1 });
+      await tick();
+      const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+      host.host.renderer.textInput({ type: "key", key: "Enter", modifiers });
+      expect(submitted).toEqual([source]);
+      expect(editor.getValue()).toBe(source);
+      host.host.renderer.textInput({ type: "key", key: "ArrowUp", modifiers });
+      expect(history).toEqual(["previous"]);
+      const completionChanges: boolean[] = [];
+      editor
+        .doc("")
+        .inlayHints([])
+        .completions({
+          symbols: [
+            {
+              name: "Console",
+              kind: "object",
+              members: [],
+              info: "Writes values to the console.",
+            },
+          ],
+        })
+        .onCompletionChange((open) => completionChanges.push(open));
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "Con" });
+      await tick();
+      expect(completionChanges).toEqual([true]);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".completion.png", await capture());
+      host.host.renderer.textInput({ type: "key", key: "Enter", modifiers });
+      expect(editor.getValue()).toBe("Console");
+      expect(submitted).toEqual([source]);
+      expect(completionChanges).toEqual([true, false]);
+      editor.undo();
+      expect(editor.getValue()).toBe("Con");
+      const foldSource = "class C {\n  method() {\n    value\n  }\n}";
+      editor
+        .commandLine(false)
+        .completions(null)
+        .doc(foldSource)
+        .foldRanges([
+          { from: 1, to: 5 },
+          { from: 2, to: 4 },
+        ]);
+      await tick();
+      editor.foldAll();
+      await tick();
+      expect(editor.getValue()).toBe(foldSource);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".folds.png", await capture());
+      editor.unfoldAll();
+      expect(editor.getValue()).toBe(foldSource);
+      const breakpointClicks: number[] = [],
+        actionClicks: number[] = [];
+      editor
+        .breakpoints([2])
+        .executionLine(3)
+        .separators([2])
+        .codeActions([2])
+        .onToggleBreakpoint((line) => breakpointClicks.push(line))
+        .onCodeActionClick((line) => actionClicks.push(line));
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".gutter.png", await capture());
+      const bounds = { left: 100, top: 100, right: 116, bottom: 120 };
+      host.host.renderer.textInput({
+        type: "gutter",
+        kind: "breakpoint",
+        offset: 10,
+        bounds,
+      });
+      host.host.renderer.textInput({
+        type: "gutter",
+        kind: "action",
+        offset: 10,
+        bounds,
+      });
+      expect(breakpointClicks).toEqual([2]);
+      expect(actionClicks).toEqual([2]);
+      // Synthetic native pointer samples traverse the mounted root hit-test
+      // and editor coordinate transform; they are not physical HID evidence.
+      win.setGeometry({ left: 180, top: 120 });
+      editor.setSelection({ line: 2, col: 1 });
+      await tick();
+      await capture();
+      const editorBox = editor.measure();
+      const caret = editor.caretBounds()!;
+      const root = host.host.inputRoots.snapshot().roots[0];
+      const click = (x: number) => {
+        const y = (caret.top + caret.bottom) / 2;
+        expect(root.pointer({ type: "down", x, y, pointerId: 31, button: 0 })).toBe(true);
+        expect(root.pointer({ type: "up", x, y, pointerId: 31, button: 0 })).toBe(true);
+      };
+      click(editorBox.left + 29);
+      click(editorBox.left + 45);
+      expect(breakpointClicks).toEqual([2, 2]);
+      expect(actionClicks).toEqual([2, 2]);
+      expect(editor.getValue()).toBe(foldSource);
+      const hovered: (string | null)[] = [],
+        tipLinks: number[] = [];
+      editor
+        .dataTips(true)
+        .onHoverExpression((hover) => {
+          hovered.push(hover?.expression ?? null);
+          editor.dataTip(
+            hover
+              ? {
+                  ...hover,
+                  text: "A local value",
+                  detail: "Expression information from the application.",
+                  link: "Open in Help",
+                }
+              : null,
+          );
+        })
+        .onDataTipLink((at) => tipLinks.push(at.line));
+      editor.setSelection({ line: 3, col: 5 });
+      await tick();
+      const hoverCaret = editor.caretBounds()!;
+      root.pointer({
+        type: "move",
+        x: hoverCaret.left + 2,
+        y: (hoverCaret.top + hoverCaret.bottom) / 2,
+        pointerId: 31,
+      });
+      await Bun.sleep(220);
+      await tick();
+      expect(hovered).toEqual(["value"]);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_SCREENSHOT + ".hover.png", await capture());
+      host.host.renderer.textInput({ type: "data-tip-link" });
+      expect(tipLinks).toEqual([3]);
+      const linkX = hoverCaret.left + 12;
+      const linkY = hoverCaret.bottom + 12 * 1.3 * 3 + 24;
+      root.pointer({ type: "move", x: linkX, y: linkY, pointerId: 31 });
+      expect(hovered).toEqual(["value"]);
+      root.pointer({
+        type: "down",
+        x: linkX,
+        y: linkY,
+        pointerId: 31,
+        button: 0,
+      });
+      root.pointer({
+        type: "up",
+        x: linkX,
+        y: linkY,
+        pointerId: 31,
+        button: 0,
+      });
+      expect(tipLinks).toEqual([3, 3]);
+      root.pointerLeave(31);
+      expect(hovered).toEqual(["value", null]);
+      root.pointer({
+        type: "move",
+        x: hoverCaret.left + 2,
+        y: (hoverCaret.top + hoverCaret.bottom) / 2,
+        pointerId: 31,
+      });
+      editor.doc("replacement");
+      await tick();
+      await Bun.sleep(220);
+      expect(hovered).toEqual(["value", null]);
+      editor.doc("one two three\nnext line\nlast").setSelection({ line: 1, col: 6 });
+      await tick();
+      const wordCaret = editor.caretBounds()!;
+      const wordX = wordCaret.left + 1,
+        wordY = (wordCaret.top + wordCaret.bottom) / 2;
+      const clickWord = () => {
+        root.pointer({
+          type: "down",
+          x: wordX,
+          y: wordY,
+          pointerId: 32,
+          button: 0,
+        });
+        root.pointer({
+          type: "up",
+          x: wordX,
+          y: wordY,
+          pointerId: 32,
+          button: 0,
+        });
+      };
+      clickWord();
+      clickWord();
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 5 },
+        to: { line: 1, col: 8 },
+      });
+      clickWord();
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 1 },
+        to: { line: 2, col: 1 },
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.line-selection.png`, await capture());
+      editor.doc("").setSelection({ line: 1, col: 1 });
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "(" });
+      expect(editor.getValue()).toBe("()");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 2 });
+      host.host.renderer.textInput({ type: "text", text: "name" });
+      host.host.renderer.textInput({ type: "text", text: ")" });
+      expect(editor.getValue()).toBe("(name)");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 7 });
+      host.host.renderer.textInput({ type: "text", text: "[" });
+      host.host.renderer.textInput({
+        type: "key",
+        key: "Backspace",
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(editor.getValue()).toBe("(name)");
+      editor
+        .doc("Console.print([1, 2])\n([)]")
+        .breakpoints(null)
+        .codeActions(null)
+        .executionLine(null)
+        .separators([])
+        .foldRanges(null)
+        .setSelection({ line: 1, col: 14 });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.brackets.png`, await capture());
+      expect(editor.getValue()).toBe("Console.print([1, 2])\n([)]");
+      editor.doc("abcdef\nx\nuvwxyz").setSelection({ line: 1, col: 3 });
+      await tick();
+      const rectangleStart = editor.caretBounds()!;
+      editor.setSelection({ line: 3, col: 5 });
+      await tick();
+      const rectangleEnd = editor.caretBounds()!;
+      const rectangleModifiers = {
+        shift: false,
+        ctrl: false,
+        alt: true,
+        meta: false,
+      };
+      root.pointer({
+        type: "down",
+        x: rectangleStart.left + 0.1,
+        y: (rectangleStart.top + rectangleStart.bottom) / 2,
+        button: 0,
+        pointerId: 33,
+        modifiers: rectangleModifiers,
+      });
+      root.pointer({
+        type: "move",
+        x: rectangleEnd.left + 0.1,
+        y: (rectangleEnd.top + rectangleEnd.bottom) / 2,
+        buttons: 1,
+        pointerId: 33,
+        modifiers: rectangleModifiers,
+      });
+      root.pointer({
+        type: "up",
+        x: rectangleEnd.left,
+        y: rectangleEnd.top,
+        button: 0,
+        pointerId: 33,
+        modifiers: rectangleModifiers,
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.rectangle.png`, await capture());
+      host.host.renderer.textInput({ type: "text", text: "X" });
+      expect(editor.getValue()).toBe("abXef\nxX\nuvXyz");
+      host.host.renderer.textInput({
+        type: "command",
+        action: { type: "undo" },
+      });
+      expect(editor.getValue()).toBe("abcdef\nx\nuvwxyz");
+      editor
+        .doc(Array.from({ length: 100 }, (_, i) => `Line ${i + 1}`).join("\n"))
+        .setSelection({ line: 1, col: 1 });
+      await tick();
+      const dragStart = editor.caretBounds()!;
+      const dragBox = editor.measure();
+      const dragX = dragStart.left + 1,
+        dragY = dragBox.bottom + 60;
+      root.pointer({
+        type: "down",
+        x: dragX,
+        y: (dragStart.top + dragStart.bottom) / 2,
+        button: 0,
+        pointerId: 34,
+      });
+      root.pointer({
+        type: "move",
+        x: dragX,
+        y: dragY,
+        buttons: 1,
+        pointerId: 34,
+      });
+      const firstDragLine = editor.getSelection().line;
+      for (let frame = 0; frame < 8; frame++) {
+        await Bun.sleep(20);
+        await tick();
+      }
+      expect(editor.getSelection().line).toBeGreaterThan(firstDragLine);
+      root.pointer({
+        type: "up",
+        x: dragX,
+        y: dragY,
+        button: 0,
+        pointerId: 34,
+      });
+      const stoppedSelection = editor.selectionRange();
+      for (let frame = 0; frame < 4; frame++) {
+        await Bun.sleep(20);
+        await tick();
+      }
+      expect(editor.selectionRange()).toEqual(stoppedSelection);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.autoscroll.png`, await capture());
+      editor.setSelection({ line: 1, col: 1 });
+      await tick();
+      const composeStart = editor.caretBounds()!;
+      root.pointer({
+        type: "down",
+        x: composeStart.left + 10,
+        y: (composeStart.top + composeStart.bottom) / 2,
+        button: 0,
+        pointerId: 35,
+      });
+      root.pointer({
+        type: "move",
+        x: dragX,
+        y: dragY,
+        buttons: 1,
+        pointerId: 35,
+      });
+      host.host.renderer.textInput({
+        type: "preedit",
+        text: "pending",
+        start: 7,
+        length: 0,
+      });
+      for (let frame = 0; frame < 4; frame++) {
+        await Bun.sleep(20);
+        await tick();
+      }
+      expect(host.host.renderer.editingTarget()?.composing).toBe(true);
+      host.host.renderer.textInput({ type: "cancel-composition" });
+      root.pointer({ type: "cancel", x: dragX, y: dragY, pointerId: 35 });
+      editor.doc("first\r\nsecond\r\nthird").setSelection({ line: 2, col: 4 });
+      await tick();
+      const lineKey = (key: string, keys = { ...modifiers, meta: true }) => {
+        const sample = {
+          key,
+          code: key,
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          ...keys,
+          inText: true,
+          composing: false,
+          preventDefault() {},
+          consume() {},
+        };
+        const result = host.keyboard.dispatch({ ...sample, kind: "down" });
+        host.keyboard.dispatch({ ...sample, kind: "up" });
+        return result;
+      };
+      expect(lineKey("Backspace").nativeDefault).toBe("suppress");
+      expect(editor.getValue()).toBe("first\r\nond\r\nthird");
+      editor.undo();
+      expect(editor.getSelection()).toEqual({ line: 2, col: 4 });
+      expect(lineKey("Delete").nativeDefault).toBe("suppress");
+      expect(editor.getValue()).toBe("first\r\nsec\r\nthird");
+      editor.undo();
+      expect(editor.getValue()).toBe("first\r\nsecond\r\nthird");
+      expect(editor.getSelection()).toEqual({ line: 2, col: 4 });
+      editor.doc("abcdef\r\nx\r\nuvwxyz").setSelection({ line: 1, col: 5 });
+      await tick();
+      const addCursor = { ...modifiers, meta: true, alt: true };
+      lineKey("ArrowDown", addCursor);
+      lineKey("ArrowDown", addCursor);
+      expect(editor.getSelection()).toEqual({ line: 3, col: 5 });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_TEXT_SCREENSHOT}.cursor-shortcuts.png`,
+          await capture(),
+        );
+      host.host.renderer.textInput({ type: "text", text: "X" });
+      expect(editor.getValue()).toBe("abcdXef\r\nxX\r\nuvwxXyz");
+      editor.undo();
+      lineKey("Escape", modifiers);
+      host.host.renderer.textInput({ type: "text", text: "Y" });
+      expect(editor.getValue()).toBe("abcdef\r\nx\r\nuvwxYyz");
+      const wrappedCursorSource = "abcdef ".repeat(24) + "\nuvwxyz";
+      editor.doc(wrappedCursorSource).lineWrap().setSelection({ line: 1, col: 5 });
+      await tick();
+      lineKey("ArrowDown", addCursor);
+      expect(editor.getSelection()).toEqual({ line: 2, col: 5 });
+      host.host.renderer.textInput({ type: "text", text: "Z" });
+      expect(editor.getValue()).toBe("abcdZef " + "abcdef ".repeat(23) + "\nuvwxZyz");
+      editor.doc("aa\r\nbb\r\ncc").setSelection({ line: 2, col: 2 });
+      await tick();
+      lineKey("ArrowUp", { ...modifiers, alt: true });
+      expect(editor.getValue()).toBe("bb\r\naa\r\ncc");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 2 });
+      lineKey("ArrowDown", { ...modifiers, alt: true, shift: true });
+      expect(editor.getValue()).toBe("bb\r\nbb\r\naa\r\ncc");
+      expect(editor.getSelection()).toEqual({ line: 2, col: 2 });
+      editor.undo();
+      editor.undo();
+      expect(editor.getValue()).toBe("aa\r\nbb\r\ncc");
+      expect(editor.getSelection()).toEqual({ line: 2, col: 2 });
+      const deleteLines = { ...modifiers, meta: true, shift: true };
+      lineKey("K", deleteLines);
+      expect(editor.getValue()).toBe("aa\r\ncc");
+      expect(editor.getSelection()).toEqual({ line: 2, col: 2 });
+      editor.undo();
+      expect(editor.getValue()).toBe("aa\r\nbb\r\ncc");
+      editor.doc("abcdef ".repeat(24) + "\r\nuvwxyz").setSelection({ line: 1, col: 5 });
+      await tick();
+      lineKey("K", deleteLines);
+      expect(editor.getValue()).toBe("uvwxyz");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 5 });
+      editor.doc("foo food foo FOO foo").lineWrap(false).setSelection({ line: 1, col: 11 });
+      await tick();
+      lineKey("d");
+      lineKey("d");
+      lineKey("d");
+      host.host.renderer.textInput({ type: "text", text: "bar" });
+      expect(editor.getValue()).toBe("bar food bar FOO bar");
+      editor.undo();
+      expect(editor.getSelection()).toEqual({ line: 1, col: 13 });
+      editor.doc("foo\n" + "other\n".repeat(50) + "foo").setSelection({ line: 1, col: 2 });
+      await tick();
+      lineKey("d");
+      lineKey("d");
+      await tick();
+      await capture();
+      expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
+      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.occurrences.png`, await capture());
+      expect(editor.caretBounds()!.bottom).toBeLessThan(editor.measure().top);
+      editor.doc("abc\r\ndef").setSelection({ line: 2, col: 2 });
+      await tick();
+      const control = { ...modifiers, ctrl: true };
+      lineKey("a", control);
+      expect(editor.getSelection()).toEqual({ line: 2, col: 1 });
+      lineKey("f", control);
+      expect(editor.getSelection()).toEqual({ line: 2, col: 2 });
+      lineKey("e", control);
+      expect(editor.getSelection()).toEqual({ line: 2, col: 4 });
+      lineKey("h", control);
+      expect(editor.getValue()).toBe("abc\r\nde");
+      editor.undo();
+      let clipboardReads = 0;
+      // Route verification uses a controlled service result, not the user's
+      // clipboard and not evidence of OS clipboard acceptance.
+      const clipboard = spyOn(host.window, "readClipboardText").mockImplementation(() => {
+        clipboardReads++;
+        return "clipboard sentinel";
+      });
+      try {
+        lineKey("v", control);
+        expect(clipboardReads).toBe(0);
+        expect(editor.getValue()).toBe("abc\r\ndef");
+        lineKey("v");
+        expect(clipboardReads).toBe(1);
+        expect(editor.getValue()).toContain("clipboard sentinel");
+      } finally {
+        clipboard.mockRestore();
+      }
+      mount.dispose();
+      expect(host.host.renderer.textInput({ type: "text", text: "late" })).toBe(false);
+    } finally {
+      host.dispose();
+    }
+    expect(host.native.resources).toBe(0);
+  },
+);

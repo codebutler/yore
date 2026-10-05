@@ -100,7 +100,7 @@ function expressionEnd(tokens: readonly Token[], from: number): number {
 
 export function analyzeUnit(source: string): UnitScopes {
   const tokens = tokenize(source);
-  const tree = outline(source);
+  const tree = outline(source, tokens);
   const lineStarts = [0];
   for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
 

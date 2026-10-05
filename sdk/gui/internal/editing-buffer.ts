@@ -1,0 +1,274 @@
+import {
+  EditorState,
+  EditorSelection,
+  ChangeSet,
+} from "../../../vendor/editor-state/editor-state.mjs";
+import type { TransactionSpec } from "@codemirror/state";
+import type { EditingSelection } from "./editing-session-contract.ts";
+
+interface HistoryStep {
+  readonly id: number;
+  readonly label: string;
+  readonly forward: ChangeSet;
+  readonly inverse: ChangeSet;
+  readonly before: EditorSelection;
+  readonly after: EditorSelection;
+  readonly bytes: number;
+}
+
+// These bound retained history, not document size. An edit larger than the
+// payload budget is still applied but forms an undo barrier.
+const HISTORY_BYTES = 8 * 1024 * 1024;
+const HISTORY_STEPS = 256;
+const TYPING_GROUP_MS = 500;
+
+/** Shared text/selection transaction store. The vendor supplies persistent text
+ * trees and change mapping only: no EditorView, DOM, CSS or host input policy.
+ * History retains changed text, never a pair of whole-document snapshots. */
+export class EditingBuffer {
+  collaborative = false;
+  onChange: ((edits: readonly { from: number; to: number; text: string }[]) => void) | null = null;
+  onMap: ((map: (offset: number) => number) => void) | null = null;
+  #state: EditorState;
+  #document: string | null = null;
+  #undo: HistoryStep[] = [];
+  #redo: HistoryStep[] = [];
+  #bytes = 0;
+  #nextId = 0;
+  #groupTime: number | null = null;
+  readonly #now: () => number;
+
+  constructor(document: string, now: () => number = () => performance.now()) {
+    this.#now = now;
+    this.#state = EditorState.create({
+      doc: document,
+      extensions: [
+        EditorState.allowMultipleSelections.of(true),
+        EditorState.lineSeparator.of("\n"),
+      ],
+    });
+  }
+
+  get document(): string {
+    return (this.#document ??= this.#state.doc.toString());
+  }
+  get selection(): EditingSelection {
+    const { anchor, head } = this.#state.selection.main;
+    return { anchor, focus: head };
+  }
+  get selections(): readonly EditingSelection[] {
+    return this.#state.selection.ranges.map((r) => ({ anchor: r.anchor, focus: r.head }));
+  }
+  wordAt(offset: number): { from: number; to: number } | null {
+    const word = this.#state.wordAt(offset);
+    return word ? { from: word.from, to: word.to } : null;
+  }
+  get primarySelection(): number {
+    return this.#state.selection.mainIndex;
+  }
+  get history() {
+    const label = ({ id, label }: HistoryStep) => ({ id, label });
+    return { undo: this.#undo.map(label), redo: [...this.#redo].reverse().map(label) };
+  }
+  get canUndo(): boolean {
+    return this.#undo.length > 0;
+  }
+  get canRedo(): boolean {
+    return this.#redo.length > 0;
+  }
+
+  breakGroup(): void {
+    this.#groupTime = null;
+  }
+
+  clearHistory(): void {
+    this.#undo = [];
+    this.#redo = [];
+    this.#bytes = 0;
+    this.breakGroup();
+  }
+
+  remote(edits: readonly { from: number; to: number; text: string }[]): void {
+    const transaction = this.#state.update({
+      changes: edits.map((e) => ({ from: e.from, to: e.to, insert: e.text })),
+    });
+    this.#state = transaction.state;
+    this.#document = null;
+    this.onMap?.((offset) => transaction.changes.mapPos(offset, 1));
+  }
+
+  #notify(changes: ChangeSet): void {
+    if (!this.onChange) return;
+    const edits: { from: number; to: number; text: string }[] = [];
+    changes.iterChanges((from, to, _a, _b, text) =>
+      edits.push({ from, to, text: text.toString() }),
+    );
+    this.onChange(edits);
+  }
+
+  select(ranges: readonly EditingSelection[], primary = 0): void {
+    if (!ranges.length || !Number.isInteger(primary) || primary < 0 || primary >= ranges.length)
+      throw new Error("Invalid editing selection set");
+    const clamp = (value: number) => {
+      if (!Number.isInteger(value)) throw new Error("Invalid editing selection");
+      return Math.max(0, Math.min(this.#state.doc.length, value));
+    };
+    this.#state = this.#state.update({
+      selection: EditorSelection.create(
+        ranges.map((r) => EditorSelection.range(clamp(r.anchor), clamp(r.focus))),
+        primary,
+      ),
+    }).state;
+    this.breakGroup();
+  }
+
+  replace(text: string, label: string, typing = false): void {
+    this.#commit(this.#state.replaceSelection(text), label, typing);
+  }
+
+  replaceEach(text: (range: EditingSelection) => string, label: string): void {
+    this.#commit(
+      this.#state.changeByRange((range) => {
+        const insert = text({ anchor: range.anchor, focus: range.head });
+        return {
+          changes: { from: range.from, to: range.to, insert },
+          range: EditorSelection.cursor(range.from + insert.length),
+        };
+      }),
+      label,
+      false,
+    );
+  }
+
+  /** Each result uses document coordinates after its own edit. The persistent
+   * buffer maps those selections across the other ranges in one transaction. */
+  transformSelections(
+    transform: (range: EditingSelection) => {
+      edit?: { from: number; to: number; text: string };
+      selection: EditingSelection;
+    },
+    label: string,
+  ): void {
+    this.#commit(
+      this.#state.changeByRange((range) => {
+        const result = transform({ anchor: range.anchor, focus: range.head });
+        return {
+          changes: result.edit
+            ? { from: result.edit.from, to: result.edit.to, insert: result.edit.text }
+            : [],
+          range: EditorSelection.range(result.selection.anchor, result.selection.focus),
+        };
+      }),
+      label,
+      false,
+    );
+  }
+
+  edit(
+    edits: readonly { from: number; to: number; text: string }[],
+    label: string,
+    selection?: EditingSelection | { ranges: readonly EditingSelection[]; primary: number },
+  ): void {
+    const sorted = [...edits].sort((a, b) => a.from - b.from || a.to - b.to);
+    let end = -1;
+    for (const e of sorted) {
+      if (
+        !Number.isInteger(e.from) ||
+        !Number.isInteger(e.to) ||
+        e.from < 0 ||
+        e.to < e.from ||
+        e.to > this.#state.doc.length ||
+        e.from < end
+      )
+        throw new Error("Invalid or overlapping editing changes");
+      end = e.to;
+    }
+    this.#commit(
+      {
+        changes: sorted.map((e) => ({ from: e.from, to: e.to, insert: e.text })),
+        ...(selection
+          ? {
+              selection:
+                "ranges" in selection
+                  ? EditorSelection.create(
+                      selection.ranges.map((r) => EditorSelection.range(r.anchor, r.focus)),
+                      selection.primary,
+                    )
+                  : EditorSelection.single(selection.anchor, selection.focus),
+            }
+          : {}),
+      },
+      label,
+      false,
+    );
+  }
+
+  #commit(spec: TransactionSpec, label: string, typing: boolean): void {
+    const previous = this.#state;
+    const transaction = previous.update(spec);
+    this.#state = transaction.state;
+    if (!transaction.docChanged) return;
+    this.#document = null;
+    this.onMap?.((offset) => transaction.changes.mapPos(offset, 1));
+    if (this.collaborative) {
+      this.#notify(transaction.changes);
+      return;
+    }
+    const now = this.#now();
+    const last = this.#undo.at(-1);
+    const join =
+      typing &&
+      this.#groupTime !== null &&
+      now - this.#groupTime <= TYPING_GROUP_MS &&
+      last?.label === label &&
+      last.after.eq(previous.selection);
+    let forward = transaction.changes;
+    let inverse = forward.invert(previous.doc);
+    if (join) {
+      forward = last.forward.compose(forward);
+      inverse = inverse.compose(last.inverse);
+      this.#undo.pop();
+      this.#bytes -= last.bytes;
+    }
+    for (const step of this.#redo) this.#bytes -= step.bytes;
+    this.#redo = [];
+    let bytes = 0;
+    for (const changes of [forward, inverse])
+      changes.iterChanges((_a, _b, _c, _d, inserted) => {
+        bytes += inserted.length * 2 + 64;
+      });
+    const before = join ? last.before : previous.selection;
+    bytes += (before.ranges.length + this.#state.selection.ranges.length) * 16;
+    this.#undo.push({
+      id: join ? last.id : ++this.#nextId,
+      label,
+      forward,
+      inverse,
+      before,
+      after: this.#state.selection,
+      bytes,
+    });
+    this.#bytes += bytes;
+    while (this.#undo.length && (this.#bytes > HISTORY_BYTES || this.#undo.length > HISTORY_STEPS))
+      this.#bytes -= this.#undo.shift()!.bytes;
+    this.#groupTime = typing ? now : null;
+    this.#notify(transaction.changes);
+  }
+
+  replay(direction: "undo" | "redo"): void {
+    const source = direction === "undo" ? this.#undo : this.#redo;
+    const target = direction === "undo" ? this.#redo : this.#undo;
+    const step = source.pop();
+    if (step) {
+      this.#state = this.#state.update({
+        changes: direction === "undo" ? step.inverse : step.forward,
+        selection: direction === "undo" ? step.before : step.after,
+      }).state;
+      this.#document = null;
+      const changes = direction === "undo" ? step.inverse : step.forward;
+      this.onMap?.((offset) => changes.mapPos(offset, 1));
+      target.push(step);
+    }
+    this.breakGroup();
+  }
+}

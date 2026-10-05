@@ -355,3 +355,5 @@ YORE_EXPORT uint32_t ys_effect_buffer(uint32_t canvas, const float *vertices, si
 YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffer,
                                 const float *parameters, size_t n, uint32_t image,
                                 uint32_t noise, int additive) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;

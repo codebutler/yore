@@ -123,6 +123,13 @@ export class SkiaText {
     );
   }
 
+  editingLayout(
+    ...args: Parameters<SkiaParagraphText["editingLayout"]>
+  ): ReturnType<SkiaParagraphText["editingLayout"]> {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#paragraph.editingLayout(...args);
+  }
+
   /** The index of the styled-text link under (x, y), relative to the text
    *  box's top-left, or null. */
   linkAt(

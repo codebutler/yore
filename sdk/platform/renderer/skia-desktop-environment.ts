@@ -67,6 +67,7 @@ export type SkiaDesktopFrameInstallation =
     };
 
 interface SkiaDesktopEnvironmentCommonOptions {
+  readonly editingHost?: SkiaTarget["editingHost"];
   readonly kit: CanvasKit;
   readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
@@ -518,6 +519,7 @@ export async function createSkiaDesktopEnvironment(
   })("broker", () => currentTrees().reverse());
 
   const target: SkiaTarget = {
+    editingHost: options.editingHost,
     kit: options.kit,
     get surface() {
       if (disposed) throw new Error("Skia desktop environment is disposed");

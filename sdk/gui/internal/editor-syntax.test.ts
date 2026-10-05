@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import { EditorSyntax } from "./editor-syntax.ts";
+
+test("JSON syntax ranges preserve UTF-16 source positions through incremental changes", () => {
+  const syntax = new EditorSyntax();
+  const source = '{\r\n\t"emoji": "😀", "n": 123\r\n}';
+  const ranges = syntax.ranges(source, "json");
+  expect(
+    ranges.some(
+      (r) => source.slice(r.start, r.end) === "123" && r.format.foreground?.token === "warning",
+    ),
+  ).toBe(true);
+  expect(syntax.ranges(source, "json")).toBe(ranges);
+  const edited = source.replace("123", "98765");
+  expect(syntax.ranges(edited, "json")).toEqual(new EditorSyntax().ranges(edited, "json"));
+  expect(syntax.ranges(edited, null)).toEqual([]);
+});
+
+test("HTML and Markdown include embedded syntax while Wren comments span lines", () => {
+  const syntax = new EditorSyntax();
+  const html = '<script>const n = 123;</script><?wren var x = "yes" ?>';
+  const ranges = syntax.ranges(html, "html");
+  expect(ranges.some((r) => html.slice(r.start, r.end) === "123")).toBe(true);
+  expect(ranges.some((r) => html.slice(r.start, r.end) === "var")).toBe(true);
+  const md = "# Heading\n\n<div>hello</div>\n";
+  expect(syntax.ranges(md, "markdown").some((r) => r.format.weight === "bold")).toBe(true);
+  const source = '/* first\nsecond */\nvar x = "hello"';
+  expect(syntax.ranges(source, "wren")[0]).toMatchObject({
+    start: 0,
+    end: 18,
+    format: { italic: true },
+  });
+});
+
+test("bracket matching handles nesting in both directions and excludes string/comment contents", () => {
+  const syntax = new EditorSyntax();
+  const text = '("ignore )" /* ] */ [1, 2])';
+  expect(syntax.brackets(text, "wren", 0)).toEqual([
+    { offset: 0, matched: true },
+    { offset: text.length - 1, matched: true },
+  ]);
+  expect(syntax.brackets(text, "wren", text.length)).toEqual([
+    { offset: text.length - 1, matched: true },
+    { offset: 0, matched: true },
+  ]);
+  expect(syntax.brackets(text, "wren", text.indexOf(")"))).toEqual([]);
+  expect(syntax.brackets("([)]", null, 0)).toEqual([
+    { offset: 0, matched: false },
+    { offset: 2, matched: false },
+  ]);
+  expect(syntax.brackets("{", null, 1)).toEqual([{ offset: 0, matched: false }]);
+});
+
+test("bracket scan limit reports unknown rather than a false syntax error", () => {
+  const syntax = new EditorSyntax();
+  expect(syntax.brackets("(" + " ".repeat(10_001) + ")", null, 0)).toEqual([]);
+});

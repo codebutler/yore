@@ -20,12 +20,20 @@ const vendorRoots = [
   // Markdown → styled runs (sdk/gui/styled-text.ts): a pure string parser
   // with no DOM or browser API, headless under bun test.
   "vendor/marked/",
+  // Headless text trees and transaction mapping only. This focused bundle
+  // excludes the existing CodeMirror DOM/view bundle; exercised by editing-buffer.test.ts.
+  "vendor/editor-state/",
+  // Pure Lezer grammars and highlighting; no CodeMirror view/language services.
+  "vendor/editor-language/",
+  // Existing Yjs authority for the shared editor. No y-codemirror DOM plugin.
+  "vendor/yjs/",
 ];
 const trusted = (name, dependency = {}) =>
   vendorRoots.some((prefix) => name.startsWith(prefix)) ||
   (dependency.typeOnly &&
     (name.startsWith("node_modules/@tanstack/table-core/") ||
-      name.startsWith("node_modules/marked/")) &&
+      name.startsWith("node_modules/marked/") ||
+      name.startsWith("node_modules/@codemirror/state/")) &&
     /\.d\.(m|c)?ts$/.test(name));
 const result = inspectImportGraph({
   root: process.cwd(),

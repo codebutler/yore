@@ -213,6 +213,7 @@ const symbols = {
     returns: "i32",
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
+  ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
@@ -303,6 +304,7 @@ export interface NativeSkiaWindow {
   resize(width: number, height: number): void;
   capture(value: boolean): void;
   windowInfo(): { id: number; left: number; top: number };
+  textInput(rect: { left: number; top: number; width: number; height: number } | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   dispose(): void;
@@ -1165,6 +1167,13 @@ export function createNativeSkia(
         const result = new Float64Array(3);
         status(s.ys_host_window_info(h, result, result));
         return { id: result[0], left: result[1], top: result[2] };
+      },
+      textInput(rect) {
+        assertWindow();
+        const values = new Float64Array(
+          rect ? [rect.left, rect.top, rect.width, rect.height] : [0, 0, 0, 0],
+        );
+        status(s.ys_host_text_input(h, rect ? 1 : 0, values, values));
       },
       readClipboardText() {
         assertWindow();

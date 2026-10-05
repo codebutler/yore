@@ -1,0 +1,5 @@
+{
+  "packages": ["@codemirror/state", "@marijn/find-cluster-break"],
+  "expects": ["EditorState", "EditorSelection", "ChangeSet"],
+  "tsNoCheck": true
+}

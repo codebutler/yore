@@ -166,6 +166,12 @@ struct MetalHost : Host {
       }
       require(events.size() < 8192, "native input queue overflow");
       out.values[12] = out.text.size();
+      if (out.values[0] >= 2 && out.values[0] <= 5) {
+        uint32_t modifiers = 0;
+        require(yore::native::input::NormalizeSdlModifiers(SDL_GetModState(), &modifiers),
+                "unsupported SDL pointer modifiers");
+        out.values[8] = modifiers;
+      }
       events.push_back(std::move(out));
     }
   }
@@ -450,5 +456,20 @@ YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
       out[2] = CGDisplayBounds(CGMainDisplayID()).size.height - NSMaxY(rect);
       return 1;
     }
+  });
+}
+
+YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if (!enabled) {
+      if (SDL_TextInputActive(host->window)) require(SDL_StopTextInput(host->window), SDL_GetError());
+      return 1;
+    }
+    require(values && n >= 4 * sizeof(double), "short text input rectangle");
+    SDL_Rect rect{int(values[0]), int(values[1]), std::max(1, int(values[2])), std::max(1, int(values[3]))};
+    require(SDL_SetTextInputArea(host->window, &rect, 0), SDL_GetError());
+    if (!SDL_TextInputActive(host->window)) require(SDL_StartTextInput(host->window), SDL_GetError());
+    return 1;
   });
 }

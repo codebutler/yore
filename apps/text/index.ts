@@ -92,6 +92,7 @@ interface TextEntry {
   previewOn: boolean;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
+  savePending?: Promise<void>;
   previewTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
@@ -155,6 +156,11 @@ export function create() {
     folderIcon: "px-file-text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
+    beforeClose: async (win) => {
+      const entry = entryOf(win);
+      await flushSave(entry);
+      if (entry) await share.stopSharing(entry);
+    },
     exporter: {
       formats: ["pdf", "md"],
       async build(win: WinHandle, format: string) {
@@ -247,13 +253,10 @@ export function create() {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "text") return;
       if (entry === speakingEntry) stopSpeaking();
-      flushSave(entry);
       entry.unfollow?.();
       clearTimers(entry);
-      // Stop any active share so peers are notified when the owner closes the
-      // window. leaveSession clears the editor's collab before destroying the
-      // Y.Doc, so the editor stays usable for the brief post-close moment.
-      if (share.isSharing(entry)) share.stopSharing(entry);
+      // Sharing retires in the awaited document/peer close policy before this
+      // synchronous notification clears local bookkeeping.
       // The mounted semantic Window owns the retained view and disposes it when
       // its native frame disconnects. Disposing the view here would unmount the
       // Window before closeWindow's document action can commit its closing
@@ -263,7 +266,8 @@ export function create() {
     });
     windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
     unbindPageHide = onPageHide(() => {
-      for (const win of liveTexts()) flushSave(entryOf(win));
+      for (const win of liveTexts())
+        void Promise.resolve(flushSave(entryOf(win))).catch(reportSaveFailure);
     });
   }
 
@@ -517,7 +521,13 @@ export function create() {
   function scheduleSave(entry: TextEntry): void {
     if (!isWritablePath(entry.path!)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      void Promise.resolve(flushSave(entry)).catch(reportSaveFailure);
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  function reportSaveFailure(error: unknown): void {
+    console.error("[text] save failed:", error);
   }
 
   function flushSave(entry: TextEntry | undefined): Promise<void> | void {
@@ -529,13 +539,16 @@ export function create() {
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path!)) return;
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    return writeById(
-      entry.id!,
-      { type: "txt", creator: "text", body },
-      { window: entry.win },
-    ).catch((e: unknown) => {
-      console.error("[text] save failed:", e);
-    }) as Promise<void>;
+    // Serialize autosave and close-time writes. A failed autosave may be retried
+    // by close, but the close's own failure must reach its awaiting caller.
+    const previous = entry.savePending ?? Promise.resolve();
+    const pending = previous
+      .catch(() => {})
+      .then(async () => {
+        await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+      });
+    entry.savePending = pending;
+    return pending;
   }
 
   // Read the file body off VFS so the editor's initial doc is the file's
@@ -646,6 +659,10 @@ export function create() {
       {
         app: "text",
         title: "text-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        onClose: async (closing) => {
+          if (entryRef) await share.stopSharing(entryRef);
+          if (!closing.isClosed()) destroyWindowGroup(closing);
+        },
         label: "Connecting…",
         minimized: true,
         width: 480,
@@ -701,18 +718,8 @@ export function create() {
       onStop: () => {
         entry.shareInfo?.close();
         entry.shareInfo = null;
-        try {
-          entry.view.dispose();
-        } catch {
-          /* ignore */
-        }
-        // The transient peer window has no file behind it: once the session
-        // stops, remove the frame too (a view's dispose only clears content).
-        try {
-          destroyWindowGroup(entry.win);
-        } catch {
-          /* ignore */
-        }
+        // The semantic window owns its content and retires it exactly once.
+        destroyWindowGroup(entry.win);
       },
     });
   }
@@ -731,7 +738,7 @@ export function create() {
   function hide(): void {
     for (const win of liveTexts()) {
       if (isWinVisible(win)) {
-        flushSave(entryOf(win));
+        void Promise.resolve(flushSave(entryOf(win))).catch(reportSaveFailure);
         hideWindowGroup(win);
       }
     }
@@ -748,7 +755,8 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
+  async function onQuit(): Promise<void> {
+    await Promise.all(liveTexts().map((win) => flushSave(entryOf(win))));
     stopSpeaking();
     voice?.dispose();
     voice = null;
@@ -757,11 +765,7 @@ export function create() {
       awarenessTimer = null;
     }
     clearDocumentContext("text");
-    try {
-      share.stopActiveSession();
-    } catch {
-      /* ignore */
-    }
+    await share.stopActiveSession();
     try {
       beforeCloseUnsub?.();
     } catch {

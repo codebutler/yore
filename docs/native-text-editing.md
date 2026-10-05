@@ -1,0 +1,826 @@
+# Native Text editing: investigation and feature inventory
+
+This is a working acceptance inventory, not a completion report. Both DOM and
+native Skia now use the shared TypeScript editing session; the old browser view
+engine is no longer mounted. Feature parity and acceptance work remain, so the
+branch is not yet ready for review. The master native epic remains open.
+
+## Source of requirements
+
+- `apps/text/{help.md,manifest.ts,index.ts,view.ts,text-model.ts,share.ts}`:
+  user journeys, app configuration, persistence and collaboration.
+- `sdk/gui/internal/widgets/code-editor.ts`, `sdk/gui/code-editor-commands.ts` and
+  `sdk/platform/renderer/code-editor-contract.ts`: public operations and state.
+- `sdk/platform/renderer/dom/code-editor-vendor.ts`: existing browser behavior,
+  including behavior enabled by CodeMirror extensions and keymaps.
+- `sdk/gui/internal/editing-session-contract.ts`: editing lifetime, observations,
+  replacement requests, composition and acknowledgement ownership.
+- `sdk/system/documents.ts`: shared document chrome and awaited close protocol.
+- [Master epic #1264](https://github.com/codebutler/pc/issues/1264).
+
+The browser is the comparison baseline. A file extension accepted by Text is
+not a promise of a syntax grammar. Today `languageForPath` selects Markdown,
+HTML, JSON or Wren; other extensions use plain text.
+
+## Required editing behavior
+
+“Partial” below means draft implementation with incomplete acceptance evidence.
+“Open” means implementation or verification remains. Neither means supported.
+
+| Feature | Native draft status | Acceptance needed |
+| --- | --- | --- |
+| Document reads, insertion, replacement, deletion and selection replacement | Partial | Same commands, change provenance and resulting bytes as browser |
+| Caret and directional selections | Partial | Focus, blink, clipping, scaling, window movement and transforms |
+| Unicode navigation and deletion | Partial | Combining marks, surrogate pairs, emoji sequences, CRLF and mixed scripts |
+| Keyboard movement and selection extension | Partial | Character, word, visual line, document, Home/End and Page Up/Down; platform modifiers |
+| Wrapped vertical movement and remembered horizontal position | Partial | Visual rows, short/long lines and proportional fallback glyphs |
+| Pointer selection | Partial | Click, Shift-click, word/line clicks, drag, outside autoscroll and context-menu targeting |
+| Local multiple carets and rectangular selections | Partial | Existing browser enables both; normalize overlaps, edit all ranges atomically, restore selections on undo |
+| Indentation and structural typing | Partial | Tab/Shift-Tab, Escape then Tab focus escape, indentation on input, bracket matching and closing |
+| Undo/redo and named history | Partial | Group typing, bound memory, preserve selections, one transaction for apply-edits, redo invalidation and history menu parity |
+| OS clipboard | Partial | Copy/cut/paste Unicode and multiline text, selected ranges, read-only behavior and unchanged state on service failure |
+| IME/composition and dead keys | Partial | Provisional text stays out of document/save/history; commit once; cancel, focus loss, replacement and candidate position |
+| Keyboard/text-event arbitration | Partial | No duplicated text; shortcuts do not suppress committed IME input |
+| Read-only and focus ownership | Partial | Keyboard, pointer, commands, paste and remote trust transitions; no input to stale/inactive/modal-blocked targets |
+| Horizontal/vertical scrolling and wrap preference | Partial | Reveal caret, wheel/trackpad, resizing, long lines, selection and IME geometry |
+| Syntax highlighting | Partial | Shared classified ranges for current four languages, theme parity, incremental updates and stale-result rejection |
+| Find/replace | Partial | Existing search keymap/panel, next/previous matches, selection and undo semantics |
+| Line numbers, active line, placeholder and gutters | Partial | Honor configured state and clipping; never silently accept an unpainted feature |
+| Folding and bookmarks | Partial | Existing shared commands, navigation and position mapping through edits |
+| Large documents | Open | Bounded history, avoid full-document work per caret read/frame, measure layout and parsing against existing budgets |
+| Accessibility and text services | Open | Audit browser semantics and native service exposure; document unsupported services explicitly |
+
+Syntax highlighting is derived presentation; it must not rewrite the document.
+The draft vendors focused, pinned headless state and Lezer bundles through the
+repository build recipe, with licenses and provenance. The browser now uses a
+DOM projection of the same editing session as native; the legacy view source
+remains available for the parity audit and must be retired before completion.
+Existing vendor artifacts remain untouched.
+
+## Collaboration is also existing Text behavior
+
+`apps/text/share.ts` already uses Y.Text, Yjs Awareness, Y.UndoManager and
+YoreLink. Browser bindings render collaborator selections/carets. These are
+distinct from one person's multiple local carets; the shared architecture must
+represent both.
+
+| Feature | Native draft status | Acceptance needed |
+| --- | --- | --- |
+| Host/join/invite and share status | Open | Existing single-share policy, participants, identity names/colors and status changes |
+| Concurrent document edits | Partial | Browser/native peers converge through existing Y.Text authority; no second collaboration engine |
+| Remote carets and selections | Partial | Awareness with stable Yjs-relative positions; names/colors, range mapping, departure cleanup |
+| Local selection sets while collaborating | Partial | Local edits remain one transaction; presence does not become document content |
+| Collaborative undo | Partial | Undo local authored changes without undoing another participant's work |
+| Trust/read-only changes | Open | Peers cannot edit before verified host; existing host-loss behavior preserved |
+| Save ownership and teardown | Open | Persist authoritative shared text; detach bindings before destroying document; await teardown and preserve failures |
+
+The shared session now binds the existing Y.Text and per-user undo manager.
+Model tests cover offline concurrent convergence, remote relative selections,
+multiple local carets, undo and disposal. Actual browser/native network journeys
+remain unverified; these tests are not evidence that multiuser editing is complete. Existing v1 does not automatically rejoin a
+dropped session; this work must not imply that it does.
+
+## Text and document journeys
+
+| Feature | Native draft status | Acceptance needed |
+| --- | --- | --- |
+| Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
+| Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
+| New drafts, restoration and promotion | Open | Shared New/Save flow, reload restoration, dirty tracking and close prompts |
+| Rename, move, duplicate, recents and open dialog | Open | Shared document menu; follow inode changes and re-evaluate language/preview |
+| Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
+| History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
+| Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
+| Markdown/HTML preview and split preference | Open | Existing native WebView limitation is a separate explicit capability gap; no generic webview fallback |
+| Speak/stop and voice selection | Open | Audit native speech services; preserve browser menu behavior |
+| PDF/Markdown export | Open | Existing exporter and save services; no false success for unavailable native service |
+| Scripting verbs | Partial | new, insertText, appendLine, setContent, content without raising window, awaited save |
+| Close, app quit and failed teardown | Partial | Exact awaited disposal, no late callbacks/stale editing sessions, no forced exit or swallowed failure |
+
+Preview, speech, export and version storage must be accounted for even when their
+host capability is outside the editor engine. Their presence in this inventory
+does not claim they have been implemented or remove them from the master epic.
+
+## Wider CodeEditor contract
+
+Other apps configure completions (including additional edits), diagnostics,
+separators, breakpoints and movement, execution markers, hover expressions and
+data-tip links, signature help, symbol highlights, semantic tokens, inlay hints,
+code actions, folding ranges and command-line submit/history behavior.
+
+Every configured field and command needs explicit admission and runtime behavior.
+Enabling a basic native CodeEditor must not silently enable those consumers.
+These features are inventoried shared-contract dependencies, not a claim that
+Text alone requests every IDE feature. Capability checks must also cover state
+updates after mounting, not only initial admission.
+
+## Proposed shared architecture
+
+1. Keep the existing editing-session lifetime and replacement protocol. Shared
+   GUI policy owns document transactions, selection sets (with a primary range),
+   navigation intentions, undo grouping and command semantics. Browser and
+   native adapters must conform to this protocol rather than drift into separate
+   editors. The current native draft is not yet that complete conformance.
+2. Keep committed document, provisional composition, syntax ranges and remote
+   presence distinct. Every asynchronous result identifies its session and
+   document revision. Local changes map selections and decorations; stale
+   results cannot replace newer state.
+3. Use existing Yjs/YoreLink authority for shared documents and relative
+   positions for presence. Attach a host-neutral collaboration binding to the
+   same editing transactions; preserve per-user undo origins.
+4. Host adapters supply shaping, hit tests and visual-row geometry, painting,
+   platform input, clipboard and IME candidate placement. Native uses actual
+   Skia/Metal and SDL3; storage remains the existing system service.
+5. Reuse shared application/document lifecycle. Await save and disposal through
+   existing hooks. Keep unsupported services explicit and errors identifiable.
+
+The transaction store now uses persistent text and bounded inverse-change history,
+selection sets and replacement acknowledgements. Native shaping retains one
+paragraph per surface and maps document/presentation offsets (including inlay
+labels). Whole-document layout and mapping costs still need large-file work.
+Pointer/caret geometry uses the existing window transforms. Browser replacement
+is active, with comparison/acceptance work still open. Completion, search,
+folding, gutters, hover/data tips, signature help, inlay hints, semantic ranges,
+paired typing and bracket matching have implementations and targeted evidence.
+Remaining work includes complete keymap/command parity, large-file performance,
+network collaboration journeys, physical IME acceptance and accessibility.
+Rich text for Page is the authorized stacked follow-on, not completed work.
+
+## Upstream wasm-editor investigation
+
+Inspected read-only at commit
+`5f036d812bb5844478a9541c9ab270c6bb94d413` in
+[tantaman's wasm-editor](https://github.com/tantaman/tantaman.github.io/tree/5f036d812bb5844478a9541c9ab270c6bb94d413/packages/wasm-editor).
+
+- Handwritten WAT engine with a flat gap buffer of 32-bit cells (UTF-16 text
+  plus rich-text metadata), paragraph terminators and a bounded transaction undo
+  log. Its rich-text/Markdown serialization is not Yore's exact plain-document
+  storage model.
+- DOM frontend uses contenteditable/beforeinput and reconciles composition;
+  canvas frontend uses a hidden textarea and forwards composition into WASM.
+  Layout/hit testing and display lists support graphical rendering.
+- Browser rendering includes WebGPU and a CPU framebuffer fallback. Rust desktop
+  uses wasmtime, winit, softbuffer and arboard; this is not Yore's SDL3/Metal host.
+- Tooling includes wabt, fontkit, TypeScript, Vite, ws and font packages. The
+  desktop also uses png. Surrogate-aware movement is not proof of full grapheme,
+  bidirectional text or physical IME acceptance.
+- No license file was found in the inspected tree; the package is private and
+  lacks a license declaration. No upstream implementation has been copied or
+  adopted. Shared-engine/host separation and explicit composition/display-list
+  boundaries are useful architectural evidence, not suitability proof.
+
+## Verification ledger
+
+Focused model tests cover directional and multiple selections, grapheme deletion,
+preedit isolation, replacement acknowledgements, bounded undo, indentation,
+syntax, collaboration convergence and relative cursor awareness. Conditional
+Metal tests cover ordinary Input selection and Text rendering with syntax,
+line numbers and inlay labels.
+
+The actual shared native desktop/VFS journey edits a CRLF/tab document, preserves
+its inode, awaits save on close, injects a write failure with exact error identity,
+then saves and reopens in a fresh process. Disposal leaves zero native resources.
+It passes both direct synthetic renderer input and the optional test-only SDL
+queue probe (`YORE_TEXT_EVENT_PROBE`), including preedit, commit, Cmd-Z/redo,
+focus-loss cancellation and a queued late commit. Neither is physical HID or an
+operating-system IME candidate-session acceptance test.
+
+Browser checks use pinned `bunx agent-browser`, isolated before/after sessions,
+and reference revision `e4fe5a3bb3b83102db1e3e2f0863e845f3310daa`.
+Complete screenshots were inspected for plain Text, Unicode/tabs, save/reopen and
+Markdown preview. Plain Text renders matched; the preview content matched but
+window placement differed, so that pair is not a pixel-equivalence assertion.
+
+Still required: systematic rows above; named isolated native profile; large-file
+budgets; completed shared DOM replacement and feature parity; physical IME and
+accessibility evidence; all four final repository gates without relaxing budgets.
+Final review also requires the same-PR development blog and screenshots attached
+using `gh pr edit --attach`. The previous full test run had 6473 passes, 20 skips,
+and one outdated eager-preview test failure, since corrected; a new full run is
+required after implementation completes.
+
+Lifecycle integration is owned by #1393 (including follow-up `95422b28e`). This
+branch does not merge or duplicate that work. After integration, native should
+advertise `textInput: true` only when ordinary toolkit editing is verified, and
+journey callers must await `startNativeDesktop(...).ready`. External OS file
+drag/drop is owned by the separate peer; editing changes remain localized.
+
+## Current DOM migration checkpoint
+
+The active DOM CodeEditor now projects `TextEditingSession` through the mounted
+root's `editing` sink. It no longer creates CodeMirror EditorView or a second
+Yjs binding. The previous adapter is available only in the temporary research
+file `/private/tmp/yore-legacy-code-editor-adapter.ts`; the old vendor adapter
+source remains for extracting remaining pure helpers and comparison tests.
+This is an unfinished migration, not browser feature parity.
+
+The new DOM adapter has actual browser evidence for opening a saved document,
+typing, shared undo/redo, and pointer placement through the window shadow root.
+It projects syntax/inlay spans, selection sets, remote presence, bookmarks,
+line numbers, placeholder, composition underline and signature help. Overlays
+still require systematic browser verification. Its current controlled textarea
+input bridge and DOM range geometry need IME, accessibility and large-file work.
+
+A pointer-then-uppercase-key test produced runaway repeated characters and an
+unresponsive isolated browser. That browser was closed. The subsequently
+instrumented fresh reproduction on a short file produced exactly one trusted
+beforeinput and one transaction for each lowercase/uppercase keypress. Root
+cause is not yet established; do not describe that regression as fixed.
+Diagnostics are gated by `localStorage["yore.editor.inputDebug"] = "1"` and log
+`[editor/input]` keydown, beforeinput, shared apply/applied phases and lengths.
+Current verification session is `text-25n-after`, server port 8031; reference
+session `text-25n-before`, server port 8032. Screenshots remain under private tmp.
+
+Priority remaining implementation: resolve that input regression; finish shared
+search/replace, completion and command-line policy; folding and gutter actions;
+structural typing and full pointer/scroll behavior; remove obsolete view-engine
+paths after parity; exact sharing teardown and performance/accessibility checks.
+The full goal remains active. #1393 merged at
+`04ff516ada5468b3eeef6974f5cede63a4d59147`; #1394 drag/drop remains separately owned
+and must not be integrated while unfinished.
+
+### Shared search implementation
+
+`editor-search.ts` now owns literal/regex and case/whole-word matching, match
+navigation, and capture-aware replacement strings. TextEditingSession applies
+Replace All as one original-offset transaction and routes native search field
+input through child TextEditingSessions, isolating query composition/history
+from the document. DOM and Skia panels consume the same search state/actions.
+
+Verified this increment with model tests (including zero-width Unicode regex
+matches, invalid regex, captures, wraparound, read-only and undo), actual browser
+Find/Replace/Close/Undo, and a conditional Metal search/edit/undo fixture with
+zero native resources after disposal. Complete screenshots were inspected at
+`/private/tmp/text-shared-search.png` and
+`/private/tmp/yore-native-text-editor.png.search.png`. The native fixture uses
+synthetic renderer input, not physical keyboard/IME evidence. Native search
+pointer controls, small-window layout and keyboard traversal still need broader
+acceptance coverage. Regex execution currently runs synchronously and needs a
+large/adversarial-query performance review before completion.
+
+The repeated-key regression did not reproduce on a fresh short document or on
+a fresh copy of the original Unicode/tab document shape. Both uppercase and
+lowercase pointer-then-key sequences generated one input event/transaction.
+The earlier failure remains unexplained; diagnostics remain available.
+
+### Follow-on scope and paragraph coordination
+
+The user authorized rich-text editing after CodeEditor, in a stacked PR, to
+unblock native Page. Preserve structured documents and existing browser behavior;
+this is now required follow-on work, not an unsupported capability to leave
+indefinitely. Neither PR is authorized to merge.
+
+The file drag/drop peer exposed DesktopIconLabel's `wordBreak('break-word')`.
+This branch now permits SkParagraph emergency wrapping for that explicit mode,
+including min-content measurement from indivisible shaped runs. Normal wrapping,
+nowrap, break-all and wrapAnywhere retain their separate behavior/admission.
+CanvasKit paragraph tests pass; an actual native FFI test passes 23 assertions
+for long labels, word wrapping, nowrap, caret/hit offsets and zero resources.
+This is paragraph evidence, not full Filer or SDL drop acceptance. The peer's
+file-transfer targetRevision guards remain separately owned.
+
+Browser textarea reconciliation now preserves unchanged CRLF/bare-CR bytes and
+commits the changed span plus final directional selection in one undo step.
+Uncancelable beforeinput waits for the input event to avoid applying twice.
+Focused reconciliation/session tests pass (18 tests, 76 assertions). Browser
+acceptance of this increment remains pending; it does not establish a fix for
+the earlier unexplained repeated-key incident.
+
+### Completion and command-line increment
+
+Shared editing now emits one-shot submit/history intents through widget-kernel's
+existing application events. Completion resolves the existing symbol/member/type
+scope, filters prefixes, handles Ctrl-Space, arrows, Escape and acceptance before
+command-line Enter, and applies additional import edits in one undo transaction.
+DOM and Skia now project the list, selected option and documentation; native
+admission permits these implemented fields. Model tests pass (19 tests, 93
+assertions across completion and session tests). The actual Metal fixture passes
+27 assertions including application callbacks, acceptance/undo and disposal;
+its full completion screenshot was inspected. Browser interaction, large scopes,
+additional-edit staleness and full completion parity still require verification.
+
+Browser completion acceptance is now verified in the isolated pinned
+agent-browser session: actual typing opens Console, first Enter accepts without
+submit, second Enter submits Console. The full screenshot at
+`/private/tmp/yore-browser-completion.png` was inspected. Fresh scope identity
+refreshes an open list before acceptance; moving the caret away closes it, with
+model regression coverage. Mixed-line-ending reconciliation was also verified in
+the browser with a synthetic replacement-input event, followed by a real undo
+shortcut: unchanged CRLF and bare CR survived, then exact original bytes returned.
+This is not physical HID/OS IME acceptance evidence.
+
+### Folding increment
+
+Shared fold ranges now track edits/undo, fold-all chooses innermost regions, and
+selection reveals hidden text. DOM and native projections replace hidden spans
+with an ellipsis while retaining original document bytes and offset maps. Both
+renderers expose fold gutter controls. Model fold tests pass; the Metal fixture
+passes 29 assertions, and its complete fold screenshot was inspected. Browser
+inspection confirmed the folded content, then caught overlapping line numbers
+and controls; the DOM gutter width was corrected and buttons moved out of the
+aria-hidden decoration layer. That final browser correction still needs reload
+verification. Fold pointer/keyboard navigation and composition interactions need
+broader coverage before parity is claimed.
+
+The last full gate run before folding passed: lint, format check, typecheck,
+6495 tests with 20 conditional skips and zero failures. These results do not
+cover the subsequent folding changes; typecheck is running again.
+
+Fold gutter reload verification now passes: controls no longer overlap line
+numbers, are present in the accessibility tree, and expanding a fold preserves
+exact source text. The complete corrected browser screenshot was inspected.
+A further change makes gutter buttons respond to click/keyboard activation and
+preserve editor focus; composition tests verify folded selections reveal before
+preedit and fold toggles cannot hide active composition. These changes are model
+and browser-control evidence, not OS IME acceptance.
+
+Shared line-marker retention is underway for breakpoints, separators, execution
+and code actions. It maps offsets through edits and emits existing breakpoint-
+moved events through widget-kernel. Tests cover typing/undo, authored document
+echoes, and removal of a deleted line's breakpoint. Renderer gutter realization
+is not yet implemented for these fields, so native admission remains explicit.
+
+### Gutter realization increment
+
+DOM and native now draw mapped breakpoints, execution-line highlighting,
+procedure separators and code-action buttons. Gutter actions use shared intents
+and existing toolkit application events; native admission permits these fields.
+Model tests cover mapped line identity and reject code actions on unmarked lines.
+The Metal fixture passes 31 assertions including direct renderer gutter inputs,
+callbacks and disposal; `/private/tmp/yore-native-text-editor.png.gutter.png` was
+inspected in full. This does not yet cover native pointer hit testing of gutters.
+Pinned browser clicks on breakpoint and code-action buttons reported line 2 and
+left the exact document unchanged; `/private/tmp/yore-browser-gutter.png` was
+inspected in full. Typecheck passed before the last fixture/drawing refinement;
+final gates remain required after all changes.
+
+Native gutter pointer coverage now passes through the mounted root receipt after
+moving the window: breakpoint and code-action hits still report line 2 and leave
+the exact source untouched. The fixture passes 38 assertions. Samples remain
+synthetic native pointers, not physical HID. A run exposed fixture-generated
+presentation backpressure before those checks; the fixture now observes
+`window.poll().inFlight` and waits for capacity before manual ticks/captures.
+It does not retry failed draws, relax budgets, or raise the two-frame queue limit.
+
+### Hover increment in progress
+
+Shared hover input resolves the existing expression scanner and emits the
+existing code-editor-hover event only when identity changes. Data tips are shown
+only for matching line/column anchors; link intents validate the live tip.
+Typing, selection, focus loss and composition retire hover. Two model tests
+pass (12 assertions). DOM now schedules expression hover, renders bounded tips
+and routes Help-link actions. Browser acceptance and native hover routing/tip
+rendering remain unfinished; native data-tip admission is still explicit.
+
+Native hover now routes mounted-root pointer motion into the shared expression
+model after a dwell, preserves the popup when entering it, and retires timers
+on editor disposal. Metal tips show application text/detail/link within the
+editor box. Native admission now accepts the complete existing CodeEditor state
+shape; that admission is not a claim of complete behavioral parity. The native
+fixture passes 41 assertions including pointer hover, application answer, direct
+link intent and pointer-leave cleanup. The final sized/bordered tip screenshot
+was inspected in full. Native link hit testing still needs pointer coverage.
+Browser pointer hover and actual Help-button click passed; the application got
+the correct anchor followed by null hover. Its complete screenshot at
+`/private/tmp/yore-browser-hover.png` was inspected. Multiline expression scanner
+limitations, diagnostic hover, timer races and lifecycle/performance audits remain.
+
+Native tip-link pointer coverage now passes through the mounted root: entering
+the popup preserves hover, clicking its link reports the source anchor and
+clears hover. Delayed hover is cancelled on document changes and input changes
+in both adapters. The Metal fixture passes 44 assertions including a pending-
+hover/document-replacement regression. This remains synthetic pointer evidence.
+
+Native tip-link hit testing and delayed-hover replacement tests now pass (44
+fixture assertions). Both adapters cancel delayed hover on edits and document
+projection changes. Text sharing teardown remains a concrete open issue:
+`onAppWindowClose` is a synchronous notification and cannot await stopSharing;
+normal document close has an awaited DocumentCfg.beforeClose seam, while peer
+windows need the corresponding semantic pre-close hook. App onQuit also starts
+stopActiveSession without awaiting it. Fix these together with share-session
+startup/retirement ownership, not by making the notification callback async.
+
+### Sharing retirement increment
+
+Text now awaits sharing retirement in the document beforeClose policy, peer
+window close override, and app onQuit, rather than the synchronous close bus.
+Peer stop delegates content destruction to its semantic Window. Retirement uses
+one retained receipt, attempts all cleanup, waits for the pending transport join
+and leave before destroying Yjs objects, and retains exact single-error identity.
+Late transport callbacks close over their own session and cannot mutate a newer
+session. Setup after a closed window cleans allocated resources and rejects.
+Three focused tests pass (16 assertions: retirement concurrency/reentrancy,
+error identity, existing view). Remaining: serialize competing starts and
+pre-session cancellation, inject real share transport failures in integration,
+and verify close/quit journeys. This increment is not full sharing acceptance.
+
+Sharing startup now has a serial owner with explicit cancellation. New starts
+cancel pending predecessors; close/quit await unpublished starts as well as
+published sessions. Cancellation checks after identity, room derivation,
+registration and transport join prevent late attachment. Five focused tests
+pass. An isolated-process integration probe imports the actual share module,
+uses real Y.Doc/Awareness objects and controlled transport promises, verifies
+join/departure ordering and exact injected join-error identity, then exits
+naturally. This does not establish real relay/network collaboration acceptance.
+
+### Caret reveal verification checkpoint
+
+The long-document DOM fixture (100 lines, 200-character lines, caret at line
+100/column 150) exposed a presentation-coordinate defect: reveal succeeds after
+window presentation settles, but not during opening. DOM ranges include the
+window's perspective rotation while CSS scroll and overlay positions use layout
+pixels. An initial scale-only normalization remains insufficient for perspective;
+the animated case is explicitly not verified. The next correction must account
+for projective coordinates, including selection overlays and popup anchors,
+rather than delay input until the animation finishes.
+
+Paragraph emergency-wrap coordination was rechecked: seven CanvasKit paragraph
+tests pass (81 assertions), and the native FFI paragraph test passes (23
+assertions). The isolated implementation/test patch is in
+`/private/tmp/yore-paragraph-break-word.patch`; actual Filer drop verification
+belongs with the file-transfer integration. The latest full suite completed with
+6507 passes, 20 conditional skips, and zero failures, before the ongoing caret
+coordinate changes.
+
+### Caret projection and pointer selection verified
+
+The perspective-coordinate correction now samples four points on the scrollport
+plane and inverts that projection for caret reveal, selection marks, gutters,
+IME textarea positioning, and popup anchors. It does not delay input or disable
+window effects. Browser verification placed the caret at line 100/column 150
+while the window was opening; both its animated and settled bounds remained
+inside the editor. The complete screenshot
+`/private/tmp/yore-browser-caret-reveal-fixed.png` was inspected. Projective
+coordinate tests include extrapolation to offscreen document text and singular
+plane rejection; hidden surfaces defer projection until they acquire geometry.
+
+Keyboard checks also exposed browser point hit-testing's inability to resolve
+positions outside the viewport. The DOM adapter now resolves those points using
+shaped ranges and grapheme boundaries. Real browser Home/End reached columns 1
+and 211 of line 100; Page Up reached line 80, with the caret visible.
+
+Word/line pointer selection and unit-preserving drag extension now belong to the
+shared editing session. Double-click selects a word; triple-click selects a line
+including its newline. Tests cover reverse dragging, CRLF, ended drags, and
+multicursor replacement. DOM and Skia adapters supply click sequences; their
+fallback currently uses the existing native convention of 500ms/4px, not an OS
+preference query. Browser pointer clicks verified word and line selection and the
+complete word-selection screenshot was inspected. The Metal fixture passed 46
+assertions, including root-routed double/triple clicks; the complete native line
+selection screenshot was inspected. These are synthetic native pointer samples,
+not physical HID or OS IME acceptance. Lint and format gates passed after these
+changes; the complete final four-gate run is still required before publishing.
+
+### Host input constraints checkpoint
+
+Host reconciliation now shares the typing path's single-line and maximum-length
+filtering, preserves whole grapheme clusters, and maps the host's resulting
+selection into the accepted text in the same history transaction. Tests cover a
+CRLF-containing replacement with a family emoji, rejection of newline-only
+input without deleting the existing selection, deletion, and exact undo.
+Focused buffer/editing/reconciliation/collaboration tests: 27 pass, 130 assertions.
+The click-sequence helper was moved into the renderer layer after the platform
+import gate identified an upward runtime import; that gate now passes without
+changing its rules. DOM key handling now requests shaped visual navigation only
+for navigation keys, avoiding offscreen line hit-testing on every typed key.
+
+### Paired delimiter and native journey checkpoint
+
+Code typing now pairs brackets/quotes, wraps directional selections at multiple
+cursors, tracks generated closers through edits, skips them when typed, and
+removes empty pairs together. Literal syntax context suppresses automatic pairing
+inside strings and comments, including unfinished tokens at the insertion point.
+Paste and composition commits retain their supplied text without auto-pairing.
+Enter between paired delimiters creates an indented interior line and a separate
+closing line, retaining each edited line's newline convention and one atomic undo
+transaction. Shared tests cover multicursors, reversed selections, marker mapping,
+undo, comments/strings, CRLF, paste and preedit. Bracket *matching decorations*
+remain a separate outstanding feature.
+
+Actual browser input verified pairing, closer skipping, deletion, and the block
+`{\n  Console.print("hello")\n}`. Complete screenshots
+`/private/tmp/yore-browser-delimiter.png` and
+`/private/tmp/yore-browser-paired-newline.png` were inspected. The native Metal
+fixture passed 51 assertions including paired typing through renderer input.
+The actual native Text journey passed again with SDL-queued composition events,
+save-failure identity, unchanged document identity/bytes, awaited close and
+fresh-process reopen. Profiles were isolated under
+`~/Library/Application Support/Yore Native Test/text-editing-journeys`.
+Both current edit/reopen screenshots were inspected. SDL queue ingress remains
+synthetic evidence, not physical HID or OS IME candidate acceptance.
+
+Current four gates pass: lint, format check, typecheck, and full test suite
+(6515 pass, 20 conditional skips, zero failures; 88512 assertions). These results
+do not establish complete editor parity or completion of the rich-text follow-on.
+
+### Bracket matching checkpoint
+
+The shared syntax model now produces delimiter matching/mismatch marks, excluding
+strings and comments and handling nested pairs in either direction. The existing
+CodeMirror default scan limit of 10,000 characters is retained (confirmed in the
+pinned language package); an exhausted scan is unknown, never a false mismatch.
+Both DOM and Skia draw matching accent or mismatch danger underlines without
+changing document bytes, selection, history, or shaped paragraph contents.
+Browser matching/mismatch screenshots and the dedicated native matching screenshot
+were inspected in full. Model tests cover nested/mismatched/unterminated pairs,
+literal exclusions, reverse lookup and scan exhaustion. Native Metal fixture:
+52 assertions, passing.
+
+### Active-line and caret presentation checkpoint
+
+Shared active-line ranges cover collapsed carets, deduplicate rows, preserve CRLF
+endpoints, and exclude ordinary toolkit inputs. Both renderers paint full visual
+line-height backgrounds without changing text or history. Browser comparison used
+`/private/tmp/pc-text-reference` at `e4fe5a3bb3b83102db1e3e2f0863e845f3310daa`
+on port 8032 and the same three-line fixture on port 8031. Complete before/after
+screenshots were inspected; this caught and corrected a glyph-height versus
+line-height difference. The native active-line screenshot was also inspected.
+
+A renderer-owned caret blink controller resets on editing, cancels on focus loss
+and disposal, and rejects stale timer callbacks. Composition/reduced-motion mode
+keep the caret steady. Remote collaborator carets do not blink with the local
+caret. Browser verification recorded visible/hidden/visible phases, the same
+connected caret element, zero editor child-list mutations, and unchanged text.
+Blinking therefore avoids full DOM editor layout/rebuild work. Native Metal
+fixture remains passing (52 assertions); its reduced-motion fixture uses steady
+carets. Physical native blink/IME acceptance remains distinct from this evidence.
+
+Latest full suite: 6519 pass, 20 conditional skips, zero failures, 88532 assertions.
+Lint, formatting and the earlier typecheck passed; final gates remain required
+before publication after the remaining editing work.
+
+### Rectangular selection checkpoint
+
+Alt-drag now selects a logical rectangle in the shared session, matching the
+existing browser gesture. Primary-modifier clicks add separate carets. Rectangle
+columns respect tab stops and grapheme clusters; short lines clamp at their ends
+and host-measured columns beyond a line end retain the intended rectangle width.
+Edits replace all ranges in one transaction, and undo restores text and ranges.
+Active drag anchors and retained additive ranges map through remote edits; tests
+cover an insertion above an active rectangle. Complete DOM and native rectangle
+screenshots were inspected. The native Metal fixture passes 54 assertions,
+including rectangle replacement and undo through root-routed pointer samples.
+
+The pinned agent-browser CLI exposes `press`, `keyboard type`/`inserttext` and
+mouse down/move/up, but no modifier hold/release operation (verified from its
+help). Browser rectangle verification therefore used real driver pointer events
+with a one-shot, explicitly synthetic Alt flag on pointerdown through
+agent-browser eval. It did not use another browser driver. This verified the
+renderer gesture path, short rows, beyond-end starting columns, typing and undo;
+it is not evidence of physical modifier-key acceptance. Native pointer samples
+were also explicitly synthetic.
+
+The full suite after rectangle changes had one timing failure in the unchanged
+Wren semantic-token test: cold 42.1ms versus warm 74.2ms. A focused comparison
+passed on this branch (27.8ms cold / 14.5ms warm) and on the known-good reference
+(25.6ms / 14.9ms). Neither the semantic implementation nor its test changed.
+The original full-run failure is retained here; the focused pass alone does not
+replace the full gate. The full suite is being rerun without changing budgets,
+assertions or CI flags.
+The unchanged full-gate rerun passed: 6522 tests, 20 conditional skips, zero
+failures, 88543 assertions. Typecheck also completed successfully. This is a
+successful rerun with the earlier performance failure documented, not a budget
+change or proof that shared-runner timing variation has been eliminated.
+
+### Drag autoscroll checkpoint
+
+DOM and native selection drags now scroll while a pointer remains outside the
+viewport, with bounded distance-dependent increments and no content mutation.
+The selection endpoint is hit-tested at the viewport edge after each scroll.
+The controller stops at document boundaries and on release, cancellation, focus
+loss, composition start, disposal or an intervening local edit/navigation.
+Generation checks reject stale timer callbacks. Native uses the ordinary host
+invalidation path and retains the existing Metal frame ownership limits.
+
+Actual browser pointer input verified vertical extension from line 22 to 26
+without further pointer motion, stable selection after release, horizontal
+extension from column 80 to 98, and stability after focus loss. The first
+screenshot exposed a partially clipped release caret; final release now reveals
+it, with bounds bottom 491.5 inside a viewport ending at 500. Complete original
+and corrected screenshots were inspected. Native Metal tests verified continued
+stationary-pointer extension, stopped selection after release, and that a late
+scroll tick cannot cancel newly started composition. Native fixture passes 57
+assertions; its pointer and composition samples are synthetic, not physical HID
+or OS candidate-window acceptance. The native autoscroll screenshot was also
+inspected in full.
+All four gates pass at this checkpoint: 6523 tests pass, 20 conditional skips,
+zero failures, 88551 assertions. The final typecheck completed successfully.
+
+### Keyboard parity: deletion checkpoint
+
+Audited the pinned prior editor's `standardKeymap` and `defaultKeymap`. Shared
+Command-Backspace/Delete now deletes to the shaped visual line boundary, falling
+back to logical rows when no host geometry is present. At a boundary it deletes
+the adjacent grapheme, including an entire CRLF. Native verification caught that
+SkParagraph can return the LF offset for a CRLF visual line end; the shared
+operation normalizes that endpoint before deleting so it cannot strand CR.
+
+Character, word, paired-delimiter, selected-range and line-boundary deletion now
+use a single buffer transaction with their original selections. Undo restores
+those original directional ranges and carets rather than the temporary expanded
+deletion range. Shared tests cover multiple carets, shaped boundaries, CRLF,
+read-only behavior and undo. Actual browser Command-Backspace/Delete and undo
+verified document bytes and caret positions, and the complete screenshot at
+`/private/tmp/yore-editor-line-delete.png` was inspected. Native Metal verification
+uses the required UiKeyboard broker and passes 64 assertions with zero leaked
+resources; these are synthetic key samples, not physical HID acceptance.
+
+The keymap audit remains open: line movement/copying, comments, additional cursor
+shortcuts, selection history, syntax navigation and focus escape still need
+parity work. This checkpoint does not claim complete keyboard compatibility.
+All four gates pass after this change: 6525 tests pass, 20 conditional skips,
+zero failures, 88566 assertions; lint, format and typecheck completed successfully.
+
+### Keyboard parity: vertical cursors and Escape
+
+The shared session now implements Mod-Alt-Up/Down cursor addition and Escape
+selection simplification. Cursor addition skips soft wraps to an adjacent logical
+line, preserves the desired shaped x across short rows, deduplicates existing
+carets, and makes the last added caret primary. Hosts report geometry only; the
+shared buffer owns selection and atomic edits/undo. Escape first keeps the primary
+range, then collapses a remaining nonempty range on the next press; existing
+completion/signature dismissal retains priority. Read-only documents still permit
+these selection operations. Logical column clamping now excludes CR in CRLF rows.
+
+Actual browser keyboard input produced identical three-caret text edits and
+Escape results on the reference revision and this branch, including wrapped
+logical lines. Complete before/after screenshots were inspected. That comparison
+also exposed the replacement's incorrect `pre-wrap` policy; it now uses the prior
+editor's `break-spaces`, `overflow-wrap: anywhere` and `word-break: break-word`
+styles, preserving spaces while allowing long words to wrap. The corrected full
+screenshot is `/private/tmp/yore-cursors-wrap-aligned.png`.
+
+Native Metal tests through UiKeyboard verified repeated additions across a short
+CRLF row, atomic insertion, Escape and addition past soft wraps: 69 assertions
+pass with resource count zero. Native key samples remain synthetic rather than
+physical HID acceptance. Shared tests cover primary selection, undo, read-only
+selection, boundary deduplication, desired x, empty lines and CRLF offsets.
+All four gates pass at this checkpoint: 6528 tests pass, 20 conditional skips,
+zero failures, 88585 assertions. Lint, format and typecheck completed successfully.
+
+### Keyboard parity: line movement and copying
+
+Alt-Up/Down moves selected logical line blocks; Shift-Alt-Up/Down copies them.
+Adjacent selected rows are grouped once, even with several carets, and independent
+blocks preserve directional selections and the primary caret. The shared buffer
+now accepts a complete selection set atomically with edits so undo restores the
+original ranges. Moves use insertion/deletion around retained selected text;
+existing marker/change mapping continues through the ordinary transaction path.
+Mixed LF/CRLF separators are preserved rather than normalized. A caret in a block
+that cannot move at the document boundary remains selected.
+
+Actual browser keyboard comparisons against the prior revision matched document
+bytes and caret positions for moving and copying a middle line. Complete before
+and after screenshots were inspected. A second comparison exposed copy-up's
+selection endpoint behavior when a range ends at the following line start; the
+shared implementation now matches that original insertion mapping, with a focused
+regression test. Native UiKeyboard/Metal tests verify movement, copy direction and
+two-step undo while retaining CRLF bytes: 75 assertions passed, resources zero.
+These native samples are synthetic, not physical keyboard acceptance.
+
+Delete-line, comment shortcuts, syntax navigation, selection history and focus
+escape remain part of the open keymap audit; this checkpoint does not claim full
+keyboard parity.
+The first full-suite run at this checkpoint failed the unchanged Wren semantic
+warm-vs-cold timing assertion (cold 35.2 ms, edited median 60.4 ms) while the other
+gates were also running. The complete failure log is preserved at
+`/private/tmp/yore-editing-tests-line-ops-timing-failure.log`. Lint, formatting and
+typecheck passed. An unchanged full-suite rerun after typecheck completion checks
+whether the failure persists; no timing budget, CI flag or assertion is relaxed.
+The sequential full-suite rerun also failed the same Wren timing assertion
+(cold 34.8 ms, edited median 51.6 ms; 6531 passing tests, 20 conditional skips,
+one failure). Isolated identical semantic tests pass on both current and reference
+checkouts (current 61.9/18.7 ms cold/edited, reference 72.8/26.1 ms). No Wren
+language sources are changed on this branch. A complete reference-suite run is
+being used to distinguish full-process effects from a branch regression; the full
+gate is not reported green based on isolated tests.
+The first full reference run was not a clean control: it lacked the pinned
+`typescript-api` dependency (eight import errors) and exceeded the independent
+worker boot budget (124.2 ms vs 100 ms). Its semantic test passed at 100.8/43.0 ms,
+but that does not resolve the current full-suite failure. Restoring the reference
+checkout's frozen-lockfile dependencies is required before relying on that
+comparison. No reference source files or performance thresholds are changed.
+After installing its exact frozen-lockfile dependencies, the reference full suite
+passed: 6458 tests, 20 conditional skips, zero failures, 88227 assertions. Its
+semantic timing was 84.2 ms cold / 42.3 ms edited. The current branch's failed
+full-suite timing remains unresolved despite its isolated pass; the next step is
+profiling the full-process semantic path, not relaxing or repeatedly retrying the
+gate. This branch is not ready for a PR at this checkpoint.
+
+### Semantic-token profiling checkpoint
+
+The next unchanged full run passed (6532 tests, 20 skips), confirming the observed
+warm/cold timing failure is intermittent, not proving it resolved. Bun's test
+runner accepted profiling flags but produced no profile artifact. A standalone
+harness of the same 2011-line workload and 100 edits produced a CPU profile and
+identified duplicate tokenization (`analyzeUnit` tokenized, then `outline`
+tokenized again) plus punctuation scanning through every operator for each token.
+
+Scope analysis now passes its immutable tokens to the outline parser. Punctuation
+lookup considers only multicharacter operators with the current prefix, retaining
+single-character fallback and longest-match precedence. The standalone workload's
+sampled time changed from 1316.2 to 1264.9 ms; punctuation-related samples fell
+substantially, but the modest total reduction is not a claim of timing stability.
+Both profiles and the reproduction harness are under `/private/tmp/yore-editor-cpu-profile*`
+and `/private/tmp/yore-semantic-profile.ts`.
+
+Regression checks cover an immutable token stream and operator offsets. A direct
+before/after comparison across all six checked-in `.wren` files (4811 tokens)
+matched ordinary tokens, trivia tokens and outlines exactly. The focused semantic
+and outline suite passes 16 tests; cold/edited semantic timings were 23.4/13.4 ms.
+No budgets, test assertions or CI flags changed. The full gate is run unchanged
+after lint, formatting and typecheck have completed.
+After the measured optimizations all four gates pass: 6533 tests, 20 conditional
+skips, zero failures, 88630 assertions; semantic timings 53.5 ms cold / 24.8 ms
+edited. This verifies the current gates, not elimination of timing variability.
+The refreshed master epic remains open and still names #1393 as the latest merged
+session milestone and #1394 as active external drag/drop work. Editing, native
+physical/IME acceptance and the rich-text follow-on remain incomplete.
+
+### Keyboard parity: deleting logical lines
+
+Mod-Shift-K now deletes selected logical line blocks through the same shared
+transaction path as move/copy. Hosts supply the hit on the next logical row so
+caret placement skips soft wraps while retaining the desired x. Deletion mappings
+exclude complete CRLF terminators, preserve independent selection sets and primary
+caret, and collapse overlapping results through the existing buffer. Read-only
+protection, final/empty/full-document deletion and atomic undo are covered.
+
+Browser keyboard comparison against the prior revision matches middle-line text
+and caret results; complete before/after screenshots were inspected. Native
+UiKeyboard/Metal tests verify CRLF deletion, undo, and deletion of a wrapped
+logical line: 80 assertions pass with resources zero. These native samples are
+synthetic, not physical keyboard or IME acceptance. The shared line-operation suite
+passes seven tests with 39 assertions.
+Wrapped-line browser comparison also matches the reference: deleting the first
+wrapped logical row leaves `uvwxyz` with the caret at column 5. All four gates
+pass: 6536 tests, 20 conditional skips, zero failures, 88649 assertions. Wren
+semantic timing was 52.4 ms cold / 19.9 ms edited; thresholds remain unchanged.
+
+### Keyboard parity: occurrence selections and indentation bindings
+
+Mod-D selects words at empty carets, then adds the next matching occurrence with
+wraparound and whole-word filtering when the selected range is a complete word.
+The original primary range remains primary. Mod-Shift-L selects literal substring
+matches with the prior keymap's selection-count guard. Read-only documents permit
+selection changes. Mod-D remains consumed when exhausted so it cannot fall through
+to the browser's bookmark shortcut. Mod-[ / Mod-] use shared indentation; F3 and
+Shift-F3 navigate search in code surfaces.
+
+Literal matching uses NFKD compatibility normalization and original UTF-16 offsets.
+The matcher uses a prefix table and query-sized offset ring, avoiding repeated
+prefix rescans or a second normalized copy of the entire document. Tests compare
+against the pinned prior SearchCursor for combining accents, ligatures, full-width
+letters, emoji, repeated prefixes and CRLF. Word selection uses the existing
+headless editor state's word policy rather than a separate identifier regex.
+
+A semantic reveal offset lets the hosts scroll to a newly added secondary range
+without changing the primary caret. Initial native geometry assertions passed,
+but inspection of the complete PNG caught that a subsequent read-selection
+command caused another paint to scroll back to the primary. Native reveal now
+requires a relevant editing/focus change, and query commands preserve the reveal
+target. The corrected complete PNG shows the selected occurrence at line 52;
+repeated query/paint checks keep the primary caret offscreen without scrolling back.
+
+Browser real-key comparisons match prior-editor multicursor replacement and
+primary position; distant-match screenshots were inspected in full. Native
+UiKeyboard/Metal checks pass 85 assertions, with zero resources retained. These
+are synthetic native keys rather than physical HID evidence. Shared tests cover
+Unicode offsets, wraparound, word filtering, primary/undo preservation, read-only
+selection, all-matches selection and deduplicated indentation.
+Final trusted browser-key inspection confirmed exhausted Mod-D has
+`defaultPrevented=true` after dispatch. (A capture-phase microtask ran too early
+to observe the target handler; the final check observes after dispatch.) All four
+gates pass: 6540 tests, 20 conditional skips, zero failures, 88671 assertions.
+
+### Keyboard parity: explicit host platform
+
+Editing key samples can now carry `mac` or `other`; browser reports its platform
+and the macOS native host advertises `mac`. The shared key interpreter handles
+Control navigation/deletion aliases rather than treating Control as Command on
+macOS. Control-A/E target logical line edges, B/F characters, P/N rows,
+Control-Up/Down and Control-V pages; D/H delete characters, Control-Alt-H deletes
+backward by word, and Control-K deletes through the logical line end. Control-O
+splits a line with the caret before the new terminator; Control-T transposes
+adjacent graphemes. Command remains the primary shortcut modifier on macOS;
+Control remains primary on other hosts. Platform-neutral test surfaces that omit
+the observation retain the existing generic modifier behavior.
+
+The host uses the shared normalized key only to supply required shaping geometry;
+editing stays in the mounted shared owner. Native and browser clipboard routing
+uses the reported primary modifier, so macOS Control-V is not mistaken for paste.
+The native route test uses a controlled clipboard service value and verifies zero
+reads for Control-V and one for Command-V; it never reads or writes the user's
+clipboard and is not OS clipboard acceptance evidence.
+
+Real browser Control-A/F/O input matches the reference document and caret, with
+complete screenshots inspected. Shared tests cover platform differences, logical
+versus wrapped boundaries, CRLF deletion/split, grapheme transpose and undo.
+Native UiKeyboard/Metal tests pass 93 assertions and release all resources. The
+fresh-process native Text open/edit/save/failure/close/reopen journey passes after
+the input changes (same inode and bytes, exact save error, awaited teardown and
+natural exit). Native key samples remain synthetic/OS-queued as documented, not
+physical HID or IME candidate-window acceptance.
+All four gates pass at this checkpoint: 6544 tests, 20 conditional skips, zero
+failures, 88688 assertions. Inspection confirms the worktree still starts before
+#1393, so lifecycle integration and advertising `textInput` remain required work.

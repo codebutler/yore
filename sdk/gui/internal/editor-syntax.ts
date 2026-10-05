@@ -1,0 +1,224 @@
+import {
+  jsonParser,
+  htmlParser,
+  markdownParser,
+  javascriptParser,
+  cssParser,
+  configureNesting,
+  parseMixed,
+  highlightTree,
+  tagHighlighter,
+  tags,
+  TreeFragment,
+} from "../../../vendor/editor-language/editor-language.mjs";
+import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
+import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
+
+const html = htmlParser.configure({
+  wrap: configureNesting([
+    { tag: "script", parser: javascriptParser },
+    { tag: "style", parser: cssParser },
+  ]),
+});
+const markdown = markdownParser.configure({
+  wrap: parseMixed((node) =>
+    ["HTMLBlock", "HTMLTag", "CommentBlock"].includes(node.name) ? { parser: html } : null,
+  ),
+});
+const highlighter = tagHighlighter([
+  { tag: tags.keyword, class: "keyword" },
+  { tag: tags.string, class: "string" },
+  { tag: tags.number, class: "number" },
+  { tag: tags.comment, class: "comment" },
+  { tag: tags.heading, class: "heading" },
+  { tag: tags.strong, class: "strong" },
+  { tag: tags.emphasis, class: "emphasis" },
+  { tag: tags.monospace, class: "monospace" },
+  { tag: [tags.link, tags.url], class: "link" },
+  { tag: [tags.processingInstruction, tags.angleBracket], class: "punctuation" },
+  { tag: [tags.tagName, tags.standard(tags.tagName)], class: "keyword" },
+  { tag: [tags.attributeName, tags.propertyName, tags.className], class: "name" },
+  { tag: tags.attributeValue, class: "string" },
+]);
+const formats: Record<string, TextRangeFormat> = {
+  keyword: { foreground: { token: "accent", opacity: 1 } },
+  string: { foreground: { token: "share", opacity: 1 } },
+  number: { foreground: { token: "warning", opacity: 1 } },
+  comment: { opacity: 0.5, italic: true },
+  heading: { foreground: { token: "accent", opacity: 1 }, weight: "bold" },
+  strong: { weight: "bold" },
+  emphasis: { italic: true },
+  monospace: { opacity: 0.75 },
+  link: { foreground: { token: "accent", opacity: 1 }, underline: true },
+  punctuation: { opacity: 0.45 },
+  name: { opacity: 0.7 },
+};
+
+function wren(text: string, base = 0): TextRangeState[] {
+  // Same lexical categories as the browser's existing Wren stream language;
+  // scan the document so multiline comments/strings keep their state.
+  const tokens =
+    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|$))|(\b\d+(?:\.\d+)?\b)|(\b(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b)/g;
+  return [...text.matchAll(tokens)].map((match) => ({
+    start: base + match.index,
+    end: base + match.index + match[0].length,
+    format: match[1]
+      ? formats.heading
+      : match[2]
+        ? formats.comment
+        : match[3]
+          ? formats.string
+          : match[4]
+            ? formats.number
+            : formats.keyword,
+  }));
+}
+
+/** Incremental syntax projection. The committed source is never modified;
+ * these ranges are equally consumable by DOM and Skia presentation. */
+export class EditorSyntax {
+  #language: CodeEditorLanguage = null;
+  #text = "";
+  #tree: ReturnType<typeof jsonParser.parse> | null = null;
+  #ranges: readonly TextRangeState[] = [];
+  #literals: { start: number; end: number }[] = [];
+
+  literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
+    this.ranges(text, language);
+    return this.#literals.some((range) => {
+      if (range.start >= offset || range.end < offset) return false;
+      if (offset < range.end) return true;
+      const token = text.slice(range.start, range.end);
+      if (token.startsWith("//")) return !/[\r\n]$/.test(token);
+      if (token.startsWith("/*")) return !token.endsWith("*/");
+      if (token.startsWith("<!--")) return !token.endsWith("-->");
+      const quote = token[0];
+      if (!"\"'`".includes(quote)) return false;
+      if (token.length === 1 || token.at(-1) !== quote) return true;
+      let escapes = 0;
+      for (let i = token.length - 2; i >= 0 && token[i] === "\\"; i--) escapes++;
+      return escapes % 2 === 1;
+    });
+  }
+
+  /** Matching is bounded like the previous editor's 10,000-character scan.
+   * Exhausting the scan is unknown, not a mismatched-bracket diagnostic. */
+  brackets(
+    text: string,
+    language: CodeEditorLanguage,
+    offset: number,
+  ): readonly { offset: number; matched: boolean }[] {
+    this.ranges(text, language);
+    const literal = (at: number) => {
+      let low = 0,
+        high = this.#literals.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (this.#literals[middle].start <= at) low = middle + 1;
+        else high = middle;
+      }
+      const range = this.#literals[low - 1];
+      return range && at < range.end;
+    };
+    const from = [offset, offset - 1].find(
+      (at) => at >= 0 && at < text.length && "()[]{}".includes(text[at]) && !literal(at),
+    );
+    if (from === undefined) return [];
+    const opening = "([{",
+      closing = ")]}",
+      first = text[from];
+    const direction = opening.includes(first) ? 1 : -1;
+    const starts = direction === 1 ? opening : closing;
+    const ends = direction === 1 ? closing : opening;
+    const stack = [first];
+    let at = from + direction,
+      scanned = 0;
+    for (; at >= 0 && at < text.length && scanned < 10_000; at += direction, scanned++) {
+      const character = text[at];
+      if (!"()[]{}".includes(character) || literal(at)) continue;
+      if (starts.includes(character)) stack.push(character);
+      else {
+        const matched = starts.indexOf(stack.pop()!) === ends.indexOf(character);
+        if (!matched || !stack.length)
+          return [
+            { offset: from, matched },
+            { offset: at, matched },
+          ];
+      }
+    }
+    return at < 0 || at >= text.length ? [{ offset: from, matched: false }] : [];
+  }
+
+  ranges(text: string, language: CodeEditorLanguage): readonly TextRangeState[] {
+    if (text === this.#text && language === this.#language) return this.#ranges;
+    const parser =
+      language === "json"
+        ? jsonParser
+        : language === "html"
+          ? html
+          : language === "markdown"
+            ? markdown
+            : null;
+    let fragments: readonly TreeFragment[] = [];
+    if (this.#tree && this.#language === language) {
+      let start = 0,
+        oldEnd = this.#text.length,
+        newEnd = text.length;
+      while (start < oldEnd && start < newEnd && this.#text[start] === text[start]) start++;
+      while (oldEnd > start && newEnd > start && this.#text[oldEnd - 1] === text[newEnd - 1]) {
+        oldEnd--;
+        newEnd--;
+      }
+      fragments = TreeFragment.applyChanges(TreeFragment.addTree(this.#tree), [
+        { fromA: start, toA: oldEnd, fromB: start, toB: newEnd },
+      ]);
+    }
+    this.#tree = parser?.parse(text, fragments) ?? null;
+    const ranges: TextRangeState[] = language === "wren" ? wren(text) : [];
+    this.#literals = ranges.filter(
+      (range) => range.format === formats.comment || range.format === formats.string,
+    );
+    if (this.#tree)
+      highlightTree(this.#tree, highlighter, (start, end, kinds) => {
+        if (kinds.split(" ").some((kind) => kind === "comment" || kind === "string"))
+          this.#literals.push({ start, end });
+        ranges.push({
+          start,
+          end,
+          format: Object.assign({}, ...kinds.split(" ").map((kind) => formats[kind] ?? {})),
+        });
+      });
+    if (language === "html" || language === "markdown") {
+      const islands: { start: number; end: number }[] = [];
+      this.#tree?.iterate({
+        enter(node) {
+          if (
+            ["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"].includes(
+              node.name,
+            )
+          )
+            islands.push({ start: node.from, end: node.to });
+        },
+      });
+      for (const island of islands) {
+        for (let i = ranges.length - 1; i >= 0; i--)
+          if (ranges[i].start < island.end && ranges[i].end > island.start) ranges.splice(i, 1);
+        const embedded = wren(text.slice(island.start, island.end), island.start);
+        this.#literals = this.#literals.filter(
+          (range) => range.end <= island.start || range.start >= island.end,
+        );
+        this.#literals.push(
+          ...embedded.filter(
+            (range) => range.format === formats.comment || range.format === formats.string,
+          ),
+        );
+        ranges.push(...embedded);
+      }
+      ranges.sort((a, b) => a.start - b.start || a.end - b.end);
+    }
+    this.#literals.sort((a, b) => a.start - b.start || a.end - b.end);
+    this.#text = text;
+    this.#language = language;
+    return (this.#ranges = ranges);
+  }
+}

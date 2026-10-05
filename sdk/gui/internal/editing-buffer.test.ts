@@ -1,0 +1,95 @@
+import { expect, test } from "bun:test";
+import { EditingBuffer } from "./editing-buffer.ts";
+
+test("mixed newline bytes survive insertion, undo and redo without a DOM", () => {
+  const original = "a\r\nb\nc\rd\t";
+  const buffer = new EditingBuffer(original);
+  buffer.select([{ anchor: 1, focus: 1 }]);
+  buffer.replace("x\r\ny", "Paste");
+  expect(buffer.document).toBe("ax\r\ny\r\nb\nc\rd\t");
+  buffer.replay("undo");
+  expect(buffer.document).toBe(original);
+  buffer.replay("redo");
+  expect(buffer.document).toBe("ax\r\ny\r\nb\nc\rd\t");
+});
+
+test("multicursor replacement is atomic and restores directional selections", () => {
+  const buffer = new EditingBuffer("one two three");
+  const ranges = [
+    { anchor: 3, focus: 0 },
+    { anchor: 8, focus: 13 },
+  ];
+  buffer.select(ranges, 1);
+  buffer.replace("X", "Typing", true);
+  expect(buffer.document).toBe("X two X");
+  expect(buffer.selections).toEqual([
+    { anchor: 1, focus: 1 },
+    { anchor: 7, focus: 7 },
+  ]);
+  expect(buffer.history.undo).toHaveLength(1);
+  buffer.replay("undo");
+  expect(buffer.document).toBe("one two three");
+  expect(buffer.selections).toEqual(ranges);
+  expect(buffer.primarySelection).toBe(1);
+});
+
+test("typing groups stop at selection movement and a new edit invalidates redo", () => {
+  let time = 0;
+  const buffer = new EditingBuffer("", () => time);
+  buffer.replace("a", "Typing", true);
+  time = 100;
+  buffer.replace("b", "Typing", true);
+  expect(buffer.history.undo).toHaveLength(1);
+  buffer.select([{ anchor: 0, focus: 0 }]);
+  buffer.replace("c", "Typing", true);
+  buffer.replay("undo");
+  expect(buffer.document).toBe("ab");
+  buffer.replace("d", "Typing", true);
+  expect(buffer.canRedo).toBe(false);
+  buffer.replay("undo");
+  buffer.replay("undo");
+  expect(buffer.document).toBe("");
+});
+
+test("noncontiguous edits map every selection and reject overlap atomically", () => {
+  const buffer = new EditingBuffer("abc def ghi");
+  buffer.select(
+    [
+      { anchor: 5, focus: 5 },
+      { anchor: 11, focus: 8 },
+    ],
+    1,
+  );
+  buffer.edit(
+    [
+      { from: 0, to: 3, text: "A" },
+      { from: 8, to: 11, text: "G" },
+    ],
+    "Rename",
+  );
+  expect(buffer.document).toBe("A def G");
+  expect(buffer.selection).toEqual({ anchor: 7, focus: 6 });
+  buffer.replay("undo");
+  expect(buffer.selections).toEqual([
+    { anchor: 5, focus: 5 },
+    { anchor: 11, focus: 8 },
+  ]);
+  expect(() =>
+    buffer.edit(
+      [
+        { from: 0, to: 5, text: "" },
+        { from: 3, to: 6, text: "" },
+      ],
+      "Invalid",
+    ),
+  ).toThrow("overlapping");
+  expect(buffer.document).toBe("abc def ghi");
+});
+
+test("history remains bounded across many edits to a large document", () => {
+  const buffer = new EditingBuffer("x".repeat(200_000));
+  for (let i = 0; i < 300; i++) buffer.replace("a", "Insert");
+  expect(buffer.history.undo).toHaveLength(256);
+  for (let i = 0; i < 256; i++) buffer.replay("undo");
+  expect(buffer.document).toBe("a".repeat(44) + "x".repeat(200_000));
+});

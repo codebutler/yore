@@ -2848,7 +2848,7 @@ function applyContent(
   }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
-  }
+  } else if (attachment.codeEditor) attachment.codeEditor.refresh();
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
@@ -3372,50 +3372,59 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "code-editor") {
     const state = snapshot.state.content.codeEditor;
     if (!state) throw new Error("retained code editor requires initial state");
-    const surface = new CodeEditorSurface(attachment.element, state, {
-      onChange: (document, userEdit) => {
-        tree.events({
-          type: "code-editor-change",
-          id: attachment.id,
-          document,
-          userEdit,
-        });
+    const surface = new CodeEditorSurface(
+      attachment.element,
+      state,
+      {
+        onChange: (document, userEdit) => {
+          tree.events({
+            type: "code-editor-change",
+            id: attachment.id,
+            document,
+            userEdit,
+          });
+        },
+        onSelectionChange: (selection) => {
+          tree.events({
+            type: "code-editor-selection",
+            id: attachment.id,
+            selection,
+          });
+        },
+        onFocus: () => {
+          tree.events({ type: "code-editor-focus", id: attachment.id });
+        },
+        onToggleBreakpoint: (line) => {
+          tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
+        },
+        onBreakpointsMoved: (lines) => {
+          tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
+        },
+        onHover: (hover) => {
+          tree.events({ type: "code-editor-hover", id: attachment.id, hover });
+        },
+        onDataTipLink: (line, col) => {
+          tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
+        },
+        onCompletionChange: (open) => {
+          tree.events({ type: "code-editor-completion", id: attachment.id, open });
+        },
+        onCodeAction: (line, bounds) => {
+          tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
+        },
+        onSubmit: (document) => {
+          tree.events({ type: "code-editor-submit", id: attachment.id, document });
+        },
+        onHistory: (direction) => {
+          tree.events({ type: "code-editor-history", id: attachment.id, direction });
+        },
       },
-      onSelectionChange: (selection) => {
-        tree.events({
-          type: "code-editor-selection",
-          id: attachment.id,
-          selection,
-        });
+      (request) => {
+        if (!tree.inputs.editing)
+          throw new Error("DOM code editor requires shared editing ownership");
+        return tree.inputs.editing(attachment.id, request);
       },
-      onFocus: () => {
-        tree.events({ type: "code-editor-focus", id: attachment.id });
-      },
-      onToggleBreakpoint: (line) => {
-        tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
-      },
-      onBreakpointsMoved: (lines) => {
-        tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
-      },
-      onHover: (hover) => {
-        tree.events({ type: "code-editor-hover", id: attachment.id, hover });
-      },
-      onDataTipLink: (line, col) => {
-        tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
-      },
-      onCompletionChange: (open) => {
-        tree.events({ type: "code-editor-completion", id: attachment.id, open });
-      },
-      onCodeAction: (line, bounds) => {
-        tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
-      },
-      onSubmit: (document) => {
-        tree.events({ type: "code-editor-submit", id: attachment.id, document });
-      },
-      onHistory: (direction) => {
-        tree.events({ type: "code-editor-history", id: attachment.id, direction });
-      },
-    });
+    );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => surface.dispose());

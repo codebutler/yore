@@ -1,3 +1,6 @@
+import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
+import { SkiaEditorSurface } from "./skia-editor.ts";
+import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { windowResizeGeometry, type WindowResizeMetrics } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
@@ -109,6 +112,12 @@ export interface SkiaTarget {
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
+  readonly editingHost?: {
+    readonly keyboardPlatform?: EditorKeyboardPlatform;
+    readClipboard(): string | null;
+    writeClipboard(text: string): boolean;
+    textInput(rect: Rect | null): void;
+  };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
@@ -254,6 +263,8 @@ export class SkiaTree {
   readonly contextMenuListeners = new Set<{
     readonly handler: (sample: WindowFrameContextSample) => void;
   }>();
+  readonly editors = new Map<WidgetId, SkiaEditorSurface>();
+  editorDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
@@ -329,6 +340,29 @@ export class SkiaTree {
   expandedSize: Pick<LayoutState, "width" | "height"> | null = null;
   readonly bodyVisibility = new Map<WidgetId, boolean | undefined>();
 
+  isEditor(id: WidgetId): boolean {
+    return (
+      this.scene.has(id) &&
+      ["code-editor", "text-field", "text-area"].includes(this.scene.get(id).kind)
+    );
+  }
+
+  editor(id: WidgetId): SkiaEditorSurface {
+    let surface = this.editors.get(id);
+    if (!surface) {
+      if (!this.isEditor(id) || !this.inputs.editing) throw new Error("No shared editing owner");
+      surface = new SkiaEditorSurface(
+        this.target.kit,
+        this.target.text,
+        (request) => this.inputs.editing!(id, request),
+        () => this.target.invalidate?.(),
+      );
+      surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
+      this.editors.set(id, surface);
+    }
+    return surface;
+  }
+
   constructor(
     root: RenderSnapshot,
     readonly target: SkiaTarget,
@@ -377,6 +411,8 @@ export class SkiaTree {
         },
       },
     );
+    this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
+    this.painter.editorFocused = (id) => this.focus === id && this.active;
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
@@ -725,6 +761,18 @@ export class SkiaTree {
     };
   }
 
+  editorCaret(id: WidgetId): Rect {
+    this.flush();
+    const rect = this.#projectRect(this.editor(id).caret, id, null);
+    return {
+      ...rect,
+      left: rect.left + this.left,
+      right: rect.right + this.left,
+      top: rect.top + this.top,
+      bottom: rect.bottom + this.top,
+    };
+  }
+
   rect(id: WidgetId): Rect {
     this.flush();
     const rect =
@@ -997,10 +1045,12 @@ export class SkiaWidgetRenderer
       if (
         patch.type === "content" &&
         tree.scene.has(patch.id) &&
-        ("canvasSurface" in patch.changes || "canvasScene" in patch.changes)
+        ("canvasSurface" in patch.changes ||
+          "canvasScene" in patch.changes ||
+          "codeEditor" in patch.changes)
       ) {
         const node = tree.scene.get(patch.id);
-        if (node.kind === "canvas")
+        if (node.kind === "canvas" || node.kind === "code-editor")
           requireSkiaSnapshots(
             [
               {
@@ -1382,6 +1432,12 @@ export class SkiaWidgetRenderer
 
   #reconcileInput(tree: SkiaTree): void {
     tree.flush();
+    for (const [id, editor] of tree.editors) {
+      if (attachedSceneNode(tree, id)) continue;
+      editor.dispose();
+      tree.editors.delete(id);
+      if (tree.editorDrag?.id === id) tree.editorDrag = null;
+    }
     const cancelledButtons = new Set<number>();
     for (const [pointerId, tracked] of tree.buttonPointerOperations) {
       if (tree.scene.has(tracked.id) && this.#eligible(tree, tracked.id)) continue;
@@ -1488,6 +1544,14 @@ export class SkiaWidgetRenderer
     const revision = ++tree.focusRevision;
     tree.focusVisible = visible;
     if (old !== id) {
+      if (old !== null && tree.editors.has(old))
+        tree.editor(old).apply({ type: "focus", focused: false });
+      if (id !== null && tree.isEditor(id)) tree.editor(id).apply({ type: "focus", focused: true });
+      tree.target.editingHost?.textInput(
+        id !== null && tree.isEditor(id) ? tree.editorCaret(id) : null,
+      );
+      if (id !== null && tree.scene.get(id).kind === "code-editor")
+        tree.events({ type: "code-editor-focus", id });
       this.#setKeyPressed(tree, null);
       if (old !== null) tree.inputs.observeFocus({ id: old, focused: false });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
@@ -1571,6 +1635,48 @@ export class SkiaWidgetRenderer
           throw new Error("Skia control activation must route through its mounted semantic root");
         this.#press(tree, command.id, 0, 0, modifiers);
         return { type: "none" };
+      case "read-text-selection": {
+        const kind = tree.scene.get(command.id).kind;
+        if (kind !== "text-field" && kind !== "text-area")
+          return { type: "text-selection", selection: null };
+        const { anchor, focus } = tree.editor(command.id).apply({ type: "read" }).state.selection;
+        return {
+          type: "text-selection",
+          selection: {
+            start: Math.min(anchor, focus),
+            end: Math.max(anchor, focus),
+            direction: anchor > focus ? "backward" : anchor < focus ? "forward" : "none",
+          },
+        };
+      }
+      case "set-text-selection": {
+        const kind = tree.scene.get(command.id).kind;
+        if (kind !== "text-field" && kind !== "text-area")
+          throw new Error("text selection requires a text control");
+        const { start, end, direction } = command.selection;
+        const from = Math.min(start, end);
+        tree.editor(command.id).apply({
+          type: "select",
+          anchor: direction === "backward" ? end : from,
+          focus: direction === "backward" ? from : end,
+        });
+        return { type: "none" };
+      }
+      case "code-editor": {
+        if (command.action.type === "focus") {
+          this.#focus(tree, command.id, true);
+          return { type: "none" };
+        }
+        if (command.action.type === "read-caret-bounds")
+          return {
+            type: "code-editor",
+            result: { type: "bounds", value: tree.editorCaret(command.id) },
+          };
+        const result = tree
+          .editor(command.id)
+          .apply({ type: "command", action: command.action }).result;
+        return result ? { type: "code-editor", result } : { type: "none" };
+      }
       case "canvas-surface": {
         const node = tree.scene.get(command.id);
         const profile = node.state.content.canvasSurface?.profile;
@@ -2384,6 +2490,17 @@ export class SkiaWidgetRenderer
     });
     if (tree.stopped || response.type === "consume" || response.type === "prevent-default")
       return true;
+    const editingHit = path.find((id) => tree.isEditor(id));
+    if (editingHit !== undefined && !keys.ctrl) {
+      const factor =
+        unit === "line"
+          ? (sample.lineStep ?? 16)
+          : unit === "page"
+            ? tree.editor(editingHit).box.height
+            : 1;
+      tree.editor(editingHit).scroll(sample.deltaX * factor, sample.deltaY * factor);
+      return true;
+    }
     // Zoom gestures remain host policy unless the widget consumes them.
     if (keys.ctrl) return false;
     if (unit === "line" && (!Number.isFinite(sample.lineStep) || sample.lineStep! <= 0))
@@ -2875,6 +2992,7 @@ export class SkiaWidgetRenderer
       return false;
     const sample = tree.pointerPresentation;
     tree.pointerPresentation = null;
+    for (const editor of tree.editors.values()) editor.hover(null);
     this.#updateHoverLink(tree, null, null);
     this.#preparePointerPresentation(tree, sample);
     return true;
@@ -3437,6 +3555,37 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
+    const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (sample.type === "move" && !tree.editorDrag) {
+      for (const [editorId, editor] of tree.editors)
+        editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);
+    }
+    if (
+      (sample.type === "down" && (sample.button ?? 0) === 0 && editingHit !== undefined) ||
+      tree.editorDrag?.pointerId === id
+    ) {
+      const editorId = tree.editorDrag?.id ?? editingHit!;
+      if (this.#eligible(tree, editorId)) {
+        if (sample.type === "down") {
+          this.#focus(tree, editorId, false);
+          tree.editorDrag = { id: editorId, pointerId: id };
+        }
+        const point = this.#sliderPoint(tree, editorId, sample);
+        if (point)
+          tree
+            .editor(editorId)
+            .pointer(
+              sample.type,
+              point.x,
+              point.y,
+              sample.modifiers?.shift ?? false,
+              (sample.modifiers?.meta || sample.modifiers?.ctrl) ?? false,
+              sample.modifiers?.alt ?? false,
+            );
+        if (sample.type === "up" || sample.type === "cancel") tree.editorDrag = null;
+        return delivered({ type: "consume" });
+      }
+    }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
       if (
@@ -3932,6 +4081,40 @@ export class SkiaWidgetRenderer
     this.#throwHostInputCancellationFailures(failures);
   }
 
+  editingTarget(): { composing: boolean; caret: Rect } | null {
+    for (const tree of this.#trees.values()) {
+      if (
+        !tree.stopped &&
+        tree.visible &&
+        tree.active &&
+        tree.focus !== null &&
+        tree.isEditor(tree.focus) &&
+        this.#eligible(tree, tree.focus)
+      ) {
+        const editor = tree.editor(tree.focus);
+        return { composing: editor.composing, caret: tree.editorCaret(tree.focus) };
+      }
+    }
+    return null;
+  }
+
+  textInput(input: EditingInput): boolean {
+    for (const tree of this.#trees.values()) {
+      if (
+        !tree.stopped &&
+        tree.visible &&
+        tree.active &&
+        tree.focus !== null &&
+        tree.isEditor(tree.focus) &&
+        this.#eligible(tree, tree.focus)
+      ) {
+        tree.editor(tree.focus).apply(input);
+        return true;
+      }
+    }
+    return false;
+  }
+
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
     this.#requireDirectKeyboardDelivery();
     return this.keySample(tree, {
@@ -3977,6 +4160,39 @@ export class SkiaWidgetRenderer
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
+    if (tree.isEditor(id) && sample.kind === "down") {
+      const editor = tree.editor(id);
+      if (sample.composing || editor.composing) return { handled: false, nativeDefault: "allow" };
+      const key = sample.key.toLowerCase();
+      if (
+        editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
+        ["c", "x", "v"].includes(key)
+      ) {
+        const host = tree.target.editingHost;
+        if (!host) throw new Error("Editing clipboard requires a host clipboard service");
+        if (key === "v") {
+          const text = host.readClipboard();
+          if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
+        } else {
+          const copied = editor.apply({ type: "copy" }).result;
+          if (
+            copied?.type === "string" &&
+            copied.value &&
+            host.writeClipboard(copied.value) &&
+            key === "x"
+          )
+            editor.apply({ type: "cut" });
+        }
+        return { handled: true, nativeDefault: "suppress" };
+      }
+      const handled = editor.key(sample.key, {
+        shift: sample.shift,
+        alt: sample.alt,
+        ctrl: sample.ctrl,
+        meta: sample.meta,
+      }).handled;
+      return { handled, nativeDefault: handled ? "suppress" : "allow" };
+    }
     const handled = this.#legacyKeyDefault(tree, {
       kind: sample.kind,
       key: sample.key,
@@ -4497,6 +4713,9 @@ export class SkiaWidgetRenderer
     tree.scrollOffsets.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
+    for (const editor of tree.editors.values()) editor.dispose();
+    tree.editors.clear();
+    tree.editorDrag = null;
     tree.images.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();

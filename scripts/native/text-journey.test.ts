@@ -1,0 +1,208 @@
+import { expect, test, mock } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
+  const { strict: assert } = await import("node:assert");
+  const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const profile = process.argv[2]!;
+  const storage = createNativeStorage(profile);
+  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.setItem("yore.saver.disabled", "1");
+  storage.dispose();
+  const received: number[] = [];
+  const desktop = await startNativeDesktop({
+    library: library!,
+    profile,
+    trace: (event) => {
+      if (event.kind === "input-received") received.push(event.event);
+    },
+  });
+  const path = "/Home/Documents/Native Text.txt";
+  const original = "Native Text\r\n\tDocument identity survives.\r\n";
+  try {
+    if (process.argv[3] === "edit") {
+      const initial = await files.write(path, { type: "txt", creator: "text", body: original });
+      await Bun.write(join(profile, "text-identity.json"), JSON.stringify({ id: initial.id }));
+    }
+    const expected = await Bun.file(join(profile, "text-identity.json")).json();
+    await desktop.owner.runtime.openApp("text", path);
+    const win = desktop.owner.windows.windows().find((w) => w.app() === "text");
+    assert.ok(win);
+    await win.whenReady();
+    await Bun.sleep(400);
+    const tree = desktop.renderer.host.renderer.tree(win.frameId());
+    const nodes = [tree.scene.get(tree.scene.rootId)];
+    for (let i = 0; i < nodes.length; i++)
+      nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+    const editor = nodes.find((n) => n.kind === "code-editor");
+    assert.ok(editor);
+    desktop.renderer.host.renderer.command(tree, {
+      type: "code-editor",
+      id: editor.id,
+      action: { type: "focus" },
+    });
+    desktop.renderer.host.drawNow();
+    const input = desktop.renderer.host.renderer;
+    if (process.argv[3] === "edit") {
+      assert.equal(input.textInput({ type: "select", anchor: 0, focus: 6 }), true);
+      if (process.env.YORE_TEXT_EVENT_PROBE) {
+        // These events cross SDL and the desktop input router. They are not
+        // evidence of physical keyboard input or a macOS IME candidate session.
+        const { dlopen, FFIType, ptr } = await import("bun:ffi");
+        const probe = dlopen(process.env.YORE_TEXT_EVENT_PROBE, {
+          yore_test_text: {
+            args: [FFIType.bool, FFIType.ptr, FFIType.i32, FFIType.i32],
+            returns: FFIType.bool,
+          },
+          yore_test_shortcut: { args: [FFIType.i32, FFIType.bool], returns: FFIType.bool },
+          yore_test_focus: { args: [FFIType.bool], returns: FFIType.bool },
+          yore_test_release_text: { args: [], returns: FFIType.void },
+        });
+        const until = async (label: string, condition: () => boolean) => {
+          const deadline = performance.now() + 2000;
+          while (!condition() && performance.now() < deadline) await Bun.sleep(10);
+          assert.ok(
+            condition(),
+            JSON.stringify({
+              label,
+              received,
+              target: input.editingTarget(),
+              doc: tree.scene.get(editor.id).state.content.codeEditor?.document,
+            }),
+          );
+        };
+        const queueText = (composing: boolean, text: string) => {
+          const bytes = Buffer.from(text + "\0");
+          assert.ok(probe.symbols.yore_test_text(composing, ptr(bytes), text.length, 0));
+        };
+        try {
+          const initialGains = received.filter((kind) => kind === 11).length;
+          assert.ok(probe.symbols.yore_test_focus(true));
+          await until(
+            "initial queued focus",
+            () => received.filter((kind) => kind === 11).length > initialGains,
+          );
+          queueText(true, "preedit");
+          await until("preedit", () => input.editingTarget()?.composing === true);
+          assert.equal((await files.read(path)).body, original);
+          queueText(false, "Edited");
+          await until(
+            "commit",
+            () =>
+              tree.scene.get(editor.id).state.content.codeEditor?.document ===
+              original.replace("Native", "Edited"),
+          );
+          assert.ok(probe.symbols.yore_test_shortcut(122, false));
+          await until(
+            "undo",
+            () => tree.scene.get(editor.id).state.content.codeEditor?.document === original,
+          );
+          assert.ok(probe.symbols.yore_test_shortcut(122, true));
+          await until(
+            "redo",
+            () =>
+              tree.scene.get(editor.id).state.content.codeEditor?.document ===
+              original.replace("Native", "Edited"),
+          );
+          queueText(true, "cancelled");
+          await until("second preedit", () => input.editingTarget()?.composing === true);
+          const commits = received.filter((kind) => kind === 8).length;
+          assert.ok(probe.symbols.yore_test_focus(false));
+          queueText(false, "late commit");
+          await until(
+            "blur and stale commit",
+            () => received.filter((kind) => kind === 8).length > commits,
+          );
+          assert.equal(input.editingTarget()?.composing ?? false, false);
+          assert.equal(
+            tree.scene.get(editor.id).state.content.codeEditor?.document,
+            original.replace("Native", "Edited"),
+          );
+          const gains = received.filter((kind) => kind === 11).length;
+          assert.ok(probe.symbols.yore_test_focus(true));
+          await until(
+            "focus regained",
+            () => received.filter((kind) => kind === 11).length > gains,
+          );
+        } finally {
+          probe.symbols.yore_test_release_text();
+          probe.close();
+        }
+      } else {
+        input.textInput({ type: "preedit", text: "preedit", start: 7, length: 0 });
+        assert.equal((await files.read(path)).body, original);
+        input.textInput({ type: "text", text: "Edited" });
+        input.textInput({ type: "command", action: { type: "undo" } });
+        input.textInput({ type: "command", action: { type: "redo" } });
+      }
+      const saveFailure = new Error("native Text test: storage write failed");
+      const actualWrite = files.writeById;
+      let failSave = true;
+      mock.module("../../sdk/system/files.ts", () => ({
+        ...files,
+        writeById: (...args: Parameters<typeof actualWrite>) => {
+          if (failSave) return Promise.reject(saveFailure);
+          return actualWrite(...args);
+        },
+      }));
+      await assert.rejects(desktop.owner.windows.close(win), (error) => error === saveFailure);
+      assert.ok(desktop.owner.windows.windows().includes(win));
+      assert.equal((await files.read(path)).body, original);
+      failSave = false;
+    }
+    await Bun.sleep(50);
+    desktop.renderer.window.poll();
+    if (process.env.YORE_TEXT_JOURNEY_SCREENSHOT)
+      await Bun.write(
+        `${process.env.YORE_TEXT_JOURNEY_SCREENSHOT}.${process.argv[3]}.png`,
+        desktop.renderer.screenshot(),
+      );
+    await desktop.owner.runtime.quitApp("text");
+    const saved = await files.read(path);
+    assert.equal(saved.id, expected.id);
+    assert.equal(saved.body, original.replace("Native", "Edited"));
+    assert.equal(input.textInput({ type: "text", text: "late" }), false);
+  } finally {
+    await desktop.dispose();
+  }
+  assert.equal(desktop.renderer.native.resources, 0);
+  console.log(
+    JSON.stringify({ phase: process.argv[3], resources: desktop.renderer.native.resources }),
+  );
+} else {
+  gpuTest(
+    "Text edits, awaits save on close, and reopens the same bytes and inode in a fresh native process",
+    async () => {
+      const profile = await mkdtemp(join(tmpdir(), "yore-native-text-journey-"));
+      try {
+        for (const phase of ["edit", "reopen"]) {
+          const child = Bun.spawn([process.execPath, import.meta.path, profile, phase], {
+            env: process.env,
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [status, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          expect({ status, stderr: status ? stderr : "", stdout: status ? stdout : "" }).toEqual({
+            status: 0,
+            stderr: "",
+            stdout: "",
+          });
+          expect(stdout).toContain('"resources":0');
+        }
+      } finally {
+        await rm(profile, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+}

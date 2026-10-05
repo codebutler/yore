@@ -17,6 +17,7 @@ import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
+import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -427,6 +428,12 @@ export async function createNativeRenderer(options: {
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
+      editingHost: {
+        keyboardPlatform: "mac",
+        readClipboard: () => window.readClipboardText(),
+        writeClipboard: (text) => window.writeClipboardText(text),
+        textInput: (rect) => window.textInput(rect),
+      },
       text: { ownership: "supplied", value: text },
       services: {
         ownership: "supplied",
@@ -774,6 +781,7 @@ export async function startNativeDesktop(options: {
     });
     cleanups.push(() => router.dispose());
     let previous = renderer.window.poll();
+    let inputFocused = previous.focused;
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
     let buttons = 0;
@@ -794,7 +802,10 @@ export async function startNativeDesktop(options: {
           nativeTime: status.presentedAt,
         });
       previous = status;
-      for (const { values: v } of renderer.window.events()) {
+      renderer.window.textInput(
+        inputFocused ? (renderer.host.renderer.editingTarget()?.caret ?? null) : null,
+      );
+      for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
         if (kind === 2 || kind === 6) for (const callback of activityObservers) callback();
         if (kind === 2 || kind === 3 || kind === 5 || kind === 6)
@@ -816,9 +827,17 @@ export async function startNativeDesktop(options: {
           return;
         }
         if (kind === 10) {
+          inputFocused = false;
+          renderer.host.renderer.textInput({ type: "focus", focused: false });
+          renderer.window.textInput(null);
           for (const callback of blurObservers) callback();
           router.recoverGeometry(() => {});
           buttons = 0;
+          continue;
+        }
+        if (kind === 11) {
+          inputFocused = true;
+          renderer.host.renderer.textInput({ type: "focus", focused: true });
           continue;
         }
         if (kind >= 2 && kind <= 4) {
@@ -845,6 +864,7 @@ export async function startNativeDesktop(options: {
               y: v[3],
               button,
               buttons,
+              modifiers: nativeShortcutModifiers(v[8]),
               pointerType: "mouse",
               streamCapture: capture,
             },
@@ -872,8 +892,8 @@ export async function startNativeDesktop(options: {
           const sample = {
             ...mapped.value,
             ...mapped.value.modifiers,
-            composing: false,
-            inText: false,
+            composing: renderer.host.renderer.editingTarget()?.composing ?? false,
+            inText: renderer.host.renderer.editingTarget() !== null,
             preventDefault() {},
             stopPropagation() {
               stopped = true;
@@ -883,9 +903,20 @@ export async function startNativeDesktop(options: {
             },
           };
           for (const callback of keyObservers) callback(sample);
-          if (!stopped) router.key({ ...mapped.value, composing: false }, admission);
+          if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
         } else if (kind === 8 || kind === 9) {
-          throw new Error("Native text event has no editing-session owner");
+          if (!inputFocused) continue;
+          const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
+          renderer.host.renderer.textInput(
+            kind === 8
+              ? { type: "text", text }
+              : {
+                  type: "preedit",
+                  text,
+                  start: offset(v[13]),
+                  length: offset(v[13] + Math.max(0, v[14])) - offset(v[13]),
+                },
+          );
         }
         options.trace?.({
           kind: "input-dispatched",

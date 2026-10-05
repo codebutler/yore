@@ -3583,3 +3583,18 @@ universal latency guarantee. Pending-resize results still match fresh geometry
 A bounded shared bidi-run cache was tested and discarded: it reduced 40 worker
 requests to one but did not improve measured latency. No such cache remains in
 production. The retained change reuses already-owned per-command measurements.
+
+## Shared editor accessibility name
+
+CodeEditor now authors its default “Text editor” label in shared widget
+semantics. Native previously published an empty name for an unlabelled editor,
+while the browser hardcoded its own default. DOM semantic patches now target
+the editor's editable textarea instead of its wrapper, so authored labels and
+descriptions reach the actual accessible text control. Ordinary input routing
+and focus targets are unchanged.
+
+The real browser textarea was checked after changing the live widget label to
+“Document source”. The native AppKit probe now queries `accessibilityLabel` for
+both the default name and the changed authored name; its suite passes 2,227
+assertions. This establishes naming parity for the focused editing service, not
+complete tree discovery or a physical VoiceOver journey.

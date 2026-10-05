@@ -106,3 +106,15 @@ extern "C" int ax_hit(int windowId, double x, double y, double *out, unsigned lo
     return 0;
   }
 }
+
+extern "C" int ax_label(int windowId, const void *bytes, unsigned long length) {
+  @autoreleasepool {
+    for (NSWindow *window in NSApp.windows) {
+      if (window.windowNumber != windowId) continue;
+      id element = window.contentView.accessibilityChildren.lastObject;
+      NSString *expected = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+      return element && expected && [[element accessibilityLabel] isEqualToString:expected];
+    }
+    return 0;
+  }
+}

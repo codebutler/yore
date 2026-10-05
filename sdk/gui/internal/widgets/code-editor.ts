@@ -52,6 +52,7 @@ export class CodeEditor extends Widget {
 
   constructor() {
     super("code-editor");
+    this.ariaLabel("Text editor");
     this.content({ codeEditor: this.#state });
     this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
     // Tab is editing input here, not focus traversal: it indents, Shift+Tab

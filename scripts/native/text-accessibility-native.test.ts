@@ -32,6 +32,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     ]);
     if (compile.exitCode !== 0) throw new Error(new TextDecoder().decode(compile.stderr));
     const probe = dlopen(library, {
+      ax_label: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
       ax_hit: { args: ["i32", "f64", "f64", "buffer", "buffer_length"], returns: "i32" },
       ax_frame: { args: ["i32", "u64", "u64", "buffer", "buffer_length"], returns: "i32" },
       ax_line: { args: ["i32", "i32", "buffer", "buffer_length"], returns: "i32" },
@@ -151,6 +152,13 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         editor.focus();
         host.scheduler.advance(16);
         host.accessibility.update(true);
+        const defaultLabel = new TextEncoder().encode("Text editor");
+        expect(probe.symbols.ax_label(id, defaultLabel, defaultLabel)).toBe(1);
+        editor.ariaLabel("Document source");
+        host.scheduler.advance(16);
+        host.accessibility.update(true);
+        const authoredLabel = new TextEncoder().encode("Document source");
+        expect(probe.symbols.ax_label(id, authoredLabel, authoredLabel)).toBe(1);
         expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
         for (let step = 0; step < 4; step++) host.accessibility.update(true);

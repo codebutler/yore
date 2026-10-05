@@ -1893,6 +1893,10 @@ function textControl(element: HTMLElement): HTMLInputElement | HTMLTextAreaEleme
     : null;
 }
 
+function semanticsControl(attachment: Attachment): HTMLElement {
+  return attachment.codeEditor?.semanticsElement ?? nativeControl(attachment);
+}
+
 function nativeControl(attachment: Attachment): HTMLElement {
   return attachment.controlElement ?? attachment.element;
 }
@@ -3173,7 +3177,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary, attachment.element);
+    applySemantics(semanticsControl(attachment), ordinary, attachment.element);
   } else if (attachment.kind === "slider") {
     const {
       valueNow: _valueNow,
@@ -3181,8 +3185,8 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       valueMax: _valueMax,
       ...ordinary
     } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary, attachment.element);
-  } else applySemantics(nativeControl(attachment), snapshot.state.semantics, attachment.element);
+    applySemantics(semanticsControl(attachment), ordinary, attachment.element);
+  } else applySemantics(semanticsControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
@@ -6274,7 +6278,7 @@ export class DomWidgetRenderer
             "checked" in patch.changes
           ) {
             const { checked: _checked, ...ordinary } = patch.changes;
-            applySemantics(nativeControl(current), ordinary, current.element);
+            applySemantics(semanticsControl(current), ordinary, current.element);
           } else if (current.kind === "slider") {
             const {
               valueNow: _valueNow,
@@ -6282,13 +6286,13 @@ export class DomWidgetRenderer
               valueMax: _valueMax,
               ...ordinary
             } = patch.changes;
-            applySemantics(nativeControl(current), ordinary, current.element);
+            applySemantics(semanticsControl(current), ordinary, current.element);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: false,
                 tabIndex: "tabIndex" in ordinary || "focusable" in ordinary,
               });
-          } else applySemantics(nativeControl(current), patch.changes, current.element);
+          } else applySemantics(semanticsControl(current), patch.changes, current.element);
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);

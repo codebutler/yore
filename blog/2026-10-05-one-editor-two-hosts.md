@@ -537,3 +537,11 @@ validated caret cache, but its internal hit tester bypassed it. Passing that
 cache through row search and directional hit testing cut the forty-caret
 fixture's geometry reads from 3,675 to 1,607. Resize invalidation still agrees
 with a fresh layout. The worker-cache prototype was removed.
+
+
+The accessibility audit found a small ownership mismatch with a user-visible
+consequence: browser Text inputs supplied their own default accessible name,
+while native read a shared label that was empty. Moving the default into the
+widget and projecting authored semantics onto the actual browser textarea
+aligns both hosts. An AppKit selector probe checks the default and a live name
+change; it cannot substitute for listening to VoiceOver navigate the desktop.

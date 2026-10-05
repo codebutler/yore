@@ -1209,6 +1209,11 @@ export class CodeEditorSurface {
     }
   }
 
+  /** The editable peer owns authored accessibility semantics, not its wrapper. */
+  get semanticsElement(): HTMLElement {
+    return this.#input;
+  }
+
   #range(start: number, end: number): Range {
     const locate = (offset: number) => {
       let low = 0,

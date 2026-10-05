@@ -1,0 +1,26 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_2befae9ed133bc 368-372
+sdk/platform/renderer/editor-input-queue.test.ts
+  s_a6fa0e0a38c9d4::t_3257ee839f3c01 100-195
+sdk/platform/renderer/editor-input-queue.ts
+  s_a6fa0e0a38c9d4::t_15ef9efeb5efce 14,35,47-72,91,108
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_df1f2a0c3644f1 2975-2989
+  s_a6fa0e0a38c9d4::t_69355d68216fde 2990-2999
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74d9360a9f3b37d2223bae752d03d3457a7e8e06",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1618,3 +1618,24 @@ fixture passes 173 assertions, with synthetic input and exact resource retiremen
 All four gates pass; full suite: 6634 passes, 24 conditional skips, zero failures.
 Bidi navigation and broader lexical corner-case parity remain separate acceptance
 work; this supersedes the previous blanket lack of Wren navigation evidence.
+
+### Indexed selection positions
+
+Session line/column commands now resolve through the persistent text buffer's
+line tree rather than splitting the entire document for each caret read or
+movement. Raw UTF-16 positions still count CR bytes; command endpoints exclude
+the CR in CRLF while preserving a standalone terminal CR. The same index follows
+local edits, undo/redo and remote transactions.
+
+Line marker updates no longer rebuild every line start when authored marker
+fields are unchanged or empty. A local probe reading the selection 500 times
+near the end of 50,000 CRLF lines measured 1,080 ms before these changes, 612 ms
+with indexed positions alone, and 40 ms after removing the marker scan. This is
+a session-only measurement, not a rendering or startup performance claim.
+
+Focused tests pass (42 tests, 223 assertions). All four gates pass; the full
+suite reports 6,636 passes, 24 conditional skips and zero failures. The actual
+Metal editor journey separately passes 173 assertions with zero leaked resources
+(`/private/tmp/yore-indexed-native.log`). It uses synthetic input, not physical
+HID/IME acceptance. No new browser visual acceptance is claimed for this internal
+increment; full-document projection and initial shaping remain open work.

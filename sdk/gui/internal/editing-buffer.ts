@@ -59,6 +59,21 @@ export class EditingBuffer {
   get selections(): readonly EditingSelection[] {
     return this.#state.selection.ranges.map((r) => ({ anchor: r.anchor, focus: r.head }));
   }
+  positionAt(offset: number): { line: number; col: number } {
+    const at = Math.max(0, Math.min(this.#state.doc.length, offset));
+    const line = this.#state.doc.lineAt(at);
+    return { line: line.number, col: at - line.from + 1 };
+  }
+
+  offsetAt(line: number, col: number): number {
+    const doc = this.#state.doc;
+    const row = doc.line(Math.max(1, Math.min(doc.lines, line)));
+    // LF indexes the tree. A CR before LF remains a document byte, but is not
+    // a reachable text column when resolving a line/column command.
+    const length = row.length - (row.number < doc.lines && row.text.endsWith("\r") ? 1 : 0);
+    return row.from + Math.max(0, Math.min(length, col - 1));
+  }
+
   wordAt(offset: number): { from: number; to: number } | null {
     const word = this.#state.wordAt(offset);
     return word ? { from: word.from, to: word.to } : null;

@@ -93,3 +93,38 @@ test("history remains bounded across many edits to a large document", () => {
   for (let i = 0; i < 256; i++) buffer.replay("undo");
   expect(buffer.document).toBe("a".repeat(44) + "x".repeat(200_000));
 });
+
+test("indexed positions preserve UTF-16 and mixed newline command boundaries", () => {
+  const buffer = new EditingBuffer("a\r\n😀\nb\rc\n\r");
+  expect(buffer.positionAt(2)).toEqual({ line: 1, col: 3 });
+  expect(buffer.positionAt(5)).toEqual({ line: 2, col: 3 });
+  expect(buffer.positionAt(9)).toEqual({ line: 3, col: 4 });
+  expect(buffer.offsetAt(1, 99)).toBe(1);
+  expect(buffer.offsetAt(2, 99)).toBe(5);
+  expect(buffer.offsetAt(3, 99)).toBe(9);
+  expect(buffer.offsetAt(99, 99)).toBe(11);
+  expect(buffer.offsetAt(-1, -1)).toBe(0);
+  expect(buffer.positionAt(999)).toEqual({ line: 4, col: 2 });
+  expect(buffer.positionAt(-1)).toEqual({ line: 1, col: 1 });
+  const empty = new EditingBuffer("");
+  expect(empty.offsetAt(9, 9)).toBe(0);
+  expect(empty.positionAt(0)).toEqual({ line: 1, col: 1 });
+});
+
+test("indexed line commands track local history and remote changes", () => {
+  const buffer = new EditingBuffer("one\r\ntwo\n");
+  const end = () => buffer.positionAt(buffer.document.length);
+  buffer.select([{ anchor: buffer.offsetAt(2, 1), focus: buffer.offsetAt(2, 1) }]);
+  buffer.replace("new\r\n", "Paste");
+  expect(end()).toEqual({ line: 4, col: 1 });
+  expect(buffer.offsetAt(3, 1)).toBe(10);
+  buffer.replay("undo");
+  expect(end()).toEqual({ line: 3, col: 1 });
+  expect(buffer.offsetAt(2, 1)).toBe(5);
+  buffer.replay("redo");
+  expect(buffer.offsetAt(3, 1)).toBe(10);
+  buffer.remote([{ from: 0, to: 5, text: "" }]);
+  expect(buffer.document).toBe("new\r\ntwo\n");
+  expect(buffer.offsetAt(2, 1)).toBe(5);
+  expect(end()).toEqual({ line: 3, col: 1 });
+});

@@ -96,15 +96,6 @@ export function editingPosition(text: string, offset: number): { line: number; c
   };
 }
 
-function offsetAt(text: string, line: number, col: number): number {
-  const lines = text.split("\n");
-  const row = Math.max(0, Math.min(lines.length - 1, line - 1));
-  let offset = 0;
-  for (let i = 0; i < row; i++) offset += lines[i].length + 1;
-  const length = lines[row].length - (row < lines.length - 1 && lines[row].endsWith("\r") ? 1 : 0);
-  return offset + Math.max(0, Math.min(length, col - 1));
-}
-
 /** A mounted executor for the toolkit's plain-text contract. Native preedit
  * never enters document history or autosave. All offsets are UTF-16, while
  * movement/deletion use grapheme boundaries (including CRLF and ZWJ emoji). */
@@ -697,7 +688,7 @@ export class TextEditingSession {
           if (span)
             this.#hover = {
               expression: line.slice(span.start, span.end),
-              line: editingPosition(this.#document, at).line,
+              line: this.#buffer.positionAt(at).line,
               col: span.start + 1,
               offset: start + span.start,
             };
@@ -716,8 +707,7 @@ export class TextEditingSession {
           handled = false;
           break;
         }
-        const line = editingPosition(
-          this.#document,
+        const line = this.#buffer.positionAt(
           Math.max(0, Math.min(this.#document.length, input.offset)),
         ).line;
         if (input.kind === "breakpoint" && constraints.codeState?.breakpoints != null)
@@ -726,8 +716,7 @@ export class TextEditingSession {
           input.kind === "action" &&
           this.#lineMarkers.markers.some(
             (marker) =>
-              marker.kind === "action" &&
-              editingPosition(this.#document, marker.from).line === line,
+              marker.kind === "action" && this.#buffer.positionAt(marker.from).line === line,
           )
         )
           intent = { type: "action", line, bounds: input.bounds };
@@ -1101,8 +1090,8 @@ export class TextEditingSession {
           }
           const selection = this.#selection;
           if (this.#buffer.selections.length === 1 && selection.anchor === selection.focus) {
-            const line = editingPosition(this.#document, selection.focus).line;
-            const last = editingPosition(this.#document, this.#document.length).line;
+            const line = this.#buffer.positionAt(selection.focus).line;
+            const last = this.#buffer.positionAt(this.#document.length).line;
             if ((key === "ArrowUp" && line === 1) || (key === "ArrowDown" && line === last)) {
               intent = {
                 type: "history",
@@ -1282,15 +1271,15 @@ export class TextEditingSession {
             const range = original[index];
             const visual = input.visual?.[index];
             if (visual) columns.set(range.focus, visual.x);
-            const position = editingPosition(this.#document, range.focus);
+            const position = this.#buffer.positionAt(range.focus);
             const targetLine = position.line + (down ? 1 : -1);
-            const lastLine = editingPosition(this.#document, this.#document.length).line;
+            const lastLine = this.#buffer.positionAt(this.#document.length).line;
             const target = visual ? (down ? visual.cursorBelow : visual.cursorAbove) : undefined;
             const offset =
               target === undefined
                 ? targetLine < 1 || targetLine > lastLine
                   ? null
-                  : offsetAt(this.#document, targetLine, this.#preferredColumn ?? position.col)
+                  : this.#buffer.offsetAt(targetLine, this.#preferredColumn ?? position.col)
                 : target;
             if (offset !== null && !ranges.some((r) => r.focus === offset)) {
               ranges.push({ anchor: offset, focus: offset });
@@ -1299,7 +1288,7 @@ export class TextEditingSession {
           }
           if (ranges.length === original.length) handled = false;
           else {
-            this.#preferredColumn ??= editingPosition(this.#document, this.#selection.focus).col;
+            this.#preferredColumn ??= this.#buffer.positionAt(this.#selection.focus).col;
             this.#buffer.select(ranges, ranges.length - 1);
             this.#preferredVisualX = input.visual
               ? this.#buffer.selections.map((r) => columns.get(r.focus) ?? 0)
@@ -1337,14 +1326,13 @@ export class TextEditingSession {
               } else {
                 let boundary: number;
                 if (m.meta || shortcut.deleteLineEnd) {
-                  const position = editingPosition(this.#document, from);
+                  const position = this.#buffer.positionAt(from);
                   boundary =
                     visual && !shortcut.deleteLineEnd
                       ? direction < 0
                         ? visual.start
                         : visual.end
-                      : offsetAt(
-                          this.#document,
+                      : this.#buffer.offsetAt(
                           position.line,
                           direction < 0 ? 1 : Number.MAX_SAFE_INTEGER,
                         );
@@ -1428,7 +1416,7 @@ export class TextEditingSession {
           const ranges = this.#buffer.selections.map((selection, index) => {
             const at = selection.focus;
             const visual = input.visual?.[index];
-            const position = editingPosition(this.#document, at);
+            const position = this.#buffer.positionAt(at);
             const start = Math.min(selection.anchor, selection.focus),
               end = Math.max(selection.anchor, selection.focus);
             let next = at;
@@ -1448,11 +1436,7 @@ export class TextEditingSession {
                     ? endward
                       ? visual.end
                       : visual.start
-                    : offsetAt(
-                        this.#document,
-                        position.line,
-                        endward ? Number.MAX_SAFE_INTEGER : 1,
-                      );
+                    : this.#buffer.offsetAt(position.line, endward ? Number.MAX_SAFE_INTEGER : 1);
             } else if (key === "ArrowLeft" || key === "ArrowRight") {
               const direction = key === "ArrowLeft" ? -1 : 1;
               next =
@@ -1473,11 +1457,7 @@ export class TextEditingSession {
                   ? key === "ArrowUp"
                     ? visual.up
                     : visual.down
-                  : offsetAt(
-                      this.#document,
-                      position.line + (key === "ArrowUp" ? -1 : 1),
-                      preferred,
-                    );
+                  : this.#buffer.offsetAt(position.line + (key === "ArrowUp" ? -1 : 1), preferred);
             }
             if (index === primaryIndex) savedPreferred = preferred;
             return { anchor: m.shift ? selection.anchor : next, focus: next };
@@ -1676,7 +1656,7 @@ export class TextEditingSession {
         ? {
             ...debuggerTip,
             ...diagnostic,
-            ...editingPosition(this.#document, diagnostic.offset),
+            ...this.#buffer.positionAt(diagnostic.offset),
             ...(debuggerTip
               ? { detail: [debuggerTip.text, debuggerTip.detail].filter(Boolean).join("\n\n") }
               : {}),
@@ -1866,7 +1846,7 @@ export class TextEditingSession {
       case "read-selection":
         result = {
           type: "selection",
-          value: editingPosition(this.#document, this.#selection.focus),
+          value: this.#buffer.positionAt(this.#selection.focus),
         };
         break;
       case "read-selection-range": {
@@ -1874,8 +1854,8 @@ export class TextEditingSession {
         result = {
           type: "range",
           value: {
-            from: editingPosition(this.#document, a),
-            to: editingPosition(this.#document, b),
+            from: this.#buffer.positionAt(a),
+            to: this.#buffer.positionAt(b),
           },
         };
         break;
@@ -1942,7 +1922,7 @@ export class TextEditingSession {
       }
       case "set-selection":
         this.#preedit = null;
-        this.#select(offsetAt(this.#document, action.line, action.col));
+        this.#select(this.#buffer.offsetAt(action.line, action.col));
         break;
       case "set-document":
         this.#preedit = null;
@@ -1985,8 +1965,8 @@ export class TextEditingSession {
         if (!readOnly) {
           this.#buffer.edit(
             action.edits.map((e) => ({
-              from: offsetAt(this.#document, e.line, e.col),
-              to: offsetAt(this.#document, e.endLine, e.endCol),
+              from: this.#buffer.offsetAt(e.line, e.col),
+              to: this.#buffer.offsetAt(e.endLine, e.endCol),
               text: e.text,
             })),
             action.label ?? "Edit",

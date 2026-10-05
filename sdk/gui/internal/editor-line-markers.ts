@@ -21,21 +21,24 @@ export class EditorLineMarkers {
     return this.#markers;
   }
   update(document: string, code: CodeEditorState | undefined): void {
-    const lines = document.split("\n");
+    let lines: string[] | undefined;
     const starts: number[] = [];
-    let at = 0;
-    for (const line of lines) {
-      starts.push(at);
-      at += line.length + 1;
-    }
     for (const kind of Object.keys(fields) as (keyof typeof fields)[]) {
       const field = fields[kind];
       if (this.#source?.[field] === code?.[field]) continue;
       const value = code?.[field];
       const authored = typeof value === "number" ? [value] : (value ?? []);
       this.#markers = this.#markers.filter((marker) => marker.kind !== kind);
+      if (authored.length && !lines) {
+        lines = document.split("\n");
+        let at = 0;
+        for (const line of lines) {
+          starts.push(at);
+          at += line.length + 1;
+        }
+      }
       for (const line of new Set(authored)) {
-        if (!Number.isFinite(line)) continue;
+        if (!Number.isFinite(line) || !lines) continue;
         const row = Math.max(0, Math.min(lines.length - 1, Math.floor(line) - 1));
         this.#markers.push({ kind, from: starts[row], to: starts[row] + lines[row].length });
       }

@@ -14,9 +14,13 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `9e011b22f3ab4a6f46106cf1562342cc3522a9d2` (codebutler/executor —
-  `master`; Yore host-ABI rename (`yorebridge`, `yore_*` exports, and
-  `YORE_*` environment variables)
+- Pinned revision: `25fd1b7a21229d4814a3427df725ec864c012ac4` (codebutler/executor —
+  `master`; [#8](https://github.com/codebutler/executor/pull/8) publishes the
+  MacTCP resolver in a discoverable System Folder resource file;
+  [#9](https://github.com/codebutler/executor/pull/9) retargets screen drawing
+  ports after framebuffer resize and preserves SDL pixel depth;
+  [#10](https://github.com/codebutler/executor/pull/10) preserves scrollbar
+  drawing destinations instead of redirecting offscreen bitmaps to the screen)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which
@@ -32,7 +36,7 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — emscripten output shaping, not emulator behaviour |
 | `patches/` | **empty.** Wasm submodule glue and every Toolbox fix live in the fork |
 | `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, Wallops, …) — packaging only; no engine hacks |
-| `apps/customize-wallops.mjs` | changes Wallops's first-run IRC server default from public Libera to the local Buzz gateway (`10.0.2.1:6667`); no executable code or Executor behaviour is patched |
+| `apps/customize-wallops.mjs` | restores the verified Wallops 2.2 resource fork, sets its 32-bit-clean SIZE flag and local Buzz server default (`10.0.2.1:6667`); CODE resources remain upstream-identical |
 | `appearance/` | Upstream `--appearance mac\|windows` resource packs seeded by `executor-worker.ts` |
 
 
@@ -142,3 +146,24 @@ Submodule SHAs at the pinned revision:
 - syn68k `efdecf34c0ae83a85bc058a8717852c0e15dbfae`
 - PowerCore `143361c27275aae884c5bef3813e5c864ee03769`
 - multiversal `1170bce4c98f1956ad73ca335479d510cd6e8620`
+
+## Repackaging Wallops
+
+The original release is [Wallops 2.2](https://jcs.org/wallops/wallops-2.2.sit),
+archive SHA256 `adc2b473664ec0960b5b028335566831dd69f4a1de40f79e22bf1337292cca88`.
+Extract it with `unar -forks visible`, then pass the resulting AppleDouble
+resource file to the packaging script:
+
+```sh
+node vendor/executor/apps/customize-wallops.mjs /path/to/wallops-2.2/Wallops.rsrc
+bun test apps/executor/wallops-package.test.ts
+```
+
+The script checks the original resource-fork hash before replacing the fork in
+the existing MacBinary container. It changes only the default-server string and
+SIZE -1's 32-bit-clean flag. The regression test reverses those two allowed
+changes and compares the entire fork against the verified original hash.
+
+Historical bundles contained executable workarounds, including a branch into
+`ValidRect` without its stack argument. Those patches must not be reintroduced;
+missing Toolbox or MacTCP behavior belongs in the Executor fork.

@@ -1,0 +1,33 @@
+scripts/native/text-editing-layout.test.ts
+  s_a6fa0e0a38c9d4::t_c65f502c8462cb 447-453,455,459-461
+  s_a6fa0e0a38c9d4::t_7db6d02623fb9d 454,456-458
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_98d256d9ceeca9 2738-2762
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_98d256d9ceeca9 307-313
+sdk/gui/internal/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_7db6d02623fb9d 937-939,944,946-948,953-955,957,960,962-964,968-987
+  s_a6fa0e0a38c9d4::t_49d5954870b469 928-936,940-943,945,949-952,956,958-959,961,965-967,988-991
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_490ffafcfc6f0e 113,1743,1931
+sdk/platform/renderer/editing-contract.ts
+  s_a6fa0e0a38c9d4::t_429d8097519f4b 188-189
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_65aaad3a9ea870 196,198-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa405787ac6627a3cad38ed963e355d996c60368",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,88 @@
+name: Promote Gecko disc
+
+# Candidate builds cannot change latest.json. Promotion and rollback use the
+# same serialized job, verify the actual image, and preserve the previous pointer.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [promote, rollback]
+        default: promote
+      image_sha256:
+        description: "SHA256 of a tested candidate or a previously promoted image"
+        type: string
+        required: true
+      expected_current_sha256:
+        description: "SHA256 currently in latest.json (reject a stale promotion)"
+        type: string
+        required: true
+      verification_url:
+        description: "Link to the Surf validation report for this exact candidate"
+        type: string
+        required: true
+
+concurrency:
+  group: gecko-channel
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: [self-hosted, linux, ARM64, lima]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Verify candidate, current channel, and validation reference
+        env:
+          ACTION: ${{ inputs.action }}
+          SHA: ${{ inputs.image_sha256 }}
+          EXPECTED: ${{ inputs.expected_current_sha256 }}
+          VERIFICATION: ${{ inputs.verification_url }}
+        run: |
+          [[ "$SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          BASE=https://pc-previews.eric-c6b.workers.dev/packages/gecko
+          if [ "$ACTION" = rollback ]; then DIRECTORY=history; else DIRECTORY=candidates; fi
+          curl -fsS "$BASE/$DIRECTORY/$SHA.json" -o next.json
+          curl -fsS "$BASE/latest.json" -o previous.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { preparePromotion } from './scripts/gecko-release.mjs';
+          const previous = JSON.parse(fs.readFileSync('previous.json', 'utf8'));
+          const next = preparePromotion(JSON.parse(fs.readFileSync('next.json', 'utf8')), previous, {
+            action: process.env.ACTION,
+            imageSha256: process.env.SHA,
+            expectedCurrentSha256: process.env.EXPECTED,
+            verificationUrl: process.env.VERIFICATION,
+          });
+          fs.writeFileSync('next.json', JSON.stringify(next, null, 2) + '\n');
+          // preparePromotion validates both origins before any download.
+          for (const [name, pointer] of [['next', next], ['previous', previous]]) {
+            fs.writeFileSync(name + '-url.txt', pointer.image.url);
+          }
+          JS
+          curl --fail --location --retry 3 "$(cat next-url.txt)" -o next.iso
+          curl --fail --location --retry 3 "$(cat previous-url.txt)" -o previous.iso
+          bun scripts/gecko-release.mjs verify-image next.json next.iso
+          bun scripts/gecko-release.mjs verify-image previous.json previous.iso
+      - name: Preserve rollback pointer and promote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED: ${{ inputs.expected_current_sha256 }}
+        run: |
+          bunx wrangler r2 object put "pc-packages/gecko/history/$EXPECTED.json" \
+            --file previous.json --content-type application/json --remote
+          bunx wrangler r2 object put "pc-packages/gecko/latest.json" \
+            --file next.json --content-type application/json --remote
+          curl -fsS https://pc-previews.eric-c6b.workers.dev/packages/gecko/latest.json -o live.json
+          cmp next.json live.json
+          cat live.json >> "$GITHUB_STEP_SUMMARY"

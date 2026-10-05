@@ -56,6 +56,11 @@ if (compressed && !existsSync(assets)) {
 }
 if (existsSync(assets)) files["/gecko-assets.json"] = readFileSync(assets);
 
+// Retain the build's exact source, toolchain, patch and binary identities for
+// diagnosing an installed disc. Candidate publishing verifies this separately.
+const provenance = join(dist, "gecko-provenance.json");
+if (existsSync(provenance)) files["/gecko-provenance.json"] = readFileSync(provenance);
+
 const image = buildIso({ volumeLabel: "Gecko Engine", files, joliet: true, rockRidge: true });
 const out = resolve(process.argv[3] ?? "/workspace/gecko-engine.iso");
 writeFileSync(out, image);

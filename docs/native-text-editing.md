@@ -1974,3 +1974,21 @@ All four gates pass after integration (6,698 tests pass, 31 conditional skips,
 zero failures; 129,324 assertions). Explicit native Metal editing plus Unicode
 paragraph comparison passes two tests and 236 assertions; paragraph regression
 coverage passes nine tests and 13,389 assertions.
+
+### Initial native layout profile after indentation
+
+A fresh native renderer with unique plain-text lines (not repeated blocks that
+could share a cached shape) measured first replacement plus frame on this host:
+500 lines / 24,279 UTF-16 units: 21.94 ms total, 7.21 ms shaping, four shapes;
+5,000 lines / 252,779 units: 86.34 ms total, 65.99 ms shaping, 40 shapes;
+10,000 lines / 507,779 units: 122.13 ms total, 86.11 ms shaping, 79 shapes.
+The scratch probe is `/private/tmp/yore-editor-open-profile.ts`; its log is
+`/private/tmp/yore-editor-open-profile.log`. All native resources retired to zero.
+These are single-run observations, not a performance gate or a general bound.
+They establish that initial all-block shaping exceeds the main-thread work
+budget and remains the next implementation gap. Existing block caching bounds
+repeat edits/drawing but does not solve opening large files. Any lazy layout
+must retain exact caret/hit geometry for materialized content, invalidate on
+width/font/style changes, preserve viewport position as measurements arrive,
+and own cancellation/retirement; invented glyph metrics cannot be presented as
+measured geometry. Giant single paragraphs need separate coverage.

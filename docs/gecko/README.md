@@ -13,7 +13,9 @@ not originate the Wasm port.
 | Historical first engine build wrapper       | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
 | First compiled candidate wrapper            | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
 | Verified dropdown candidate wrapper                  | `codebutler/firefox-wasm@453416e089de1448d00d159917689d0f4c47084f` |
-| Pinned Gecko port                           | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Previous dropdown candidate engine         | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Verified Puter/theme wrapper | `codebutler/firefox-wasm@19cd3225dc31a3b12178ab05ddfb39b477d24d1a` |
+| Puter/theme candidate engine | `HeyPuter/firefox@f08e4aa189eb02015568aea1085dab77a187c330` |
 | Port's Mozilla merge base                   | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4`                         |
 | Mozilla Firefox 157.0 release               | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
 
@@ -51,8 +53,8 @@ conflict resolutions.
 The refresh is merged in
 [pc #1398](https://github.com/codebutler/pc/pull/1398) and
 [firefox-wasm #1](https://github.com/codebutler/firefox-wasm/pull/1).
-The previously verified artifact below remains the runtime reference until
-the new engine candidate passes its own checks.
+The previous dropdown artifact remains the before/upgrade reference for the
+Puter and theme candidate below.
 
 The expanded probe passes **36/36** checks on the previous optimized candidate
 with JIT [enabled](puter-sync-baseline-webgl-first.json) and
@@ -62,9 +64,10 @@ changes to the existing interaction checks. These are baseline results, not
 verification of the new engine.
 
 [The Puter engine update](https://github.com/codebutler/firefox-wasm/pull/2)
-has completed the engine compilation in [the full build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856).
-The [theme-aware wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
-at `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` reuses that engine cache.
+completed engine compilation in [the full build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856)
+before that run was superseded. The successful
+[optimized theme-aware wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+at `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` reused that verified engine cache.
 
 ## YoreUI form defaults
 
@@ -88,8 +91,58 @@ controls, iframe/shadow content, live light-blue → light-green → dark-purple
 changes, focus/value/selection preservation, an open dropdown changing accent,
 native listbox selection colors, checkbox input, and form submission. Use
 `GECKO_PROBE_THEME=baseline` to capture the old appearance without requiring the
-new API. The new wrapper and runtime checks are still pending the compiled
-candidate; passing old-disc checks are a reference, not theme verification.
+new API. The checks also inspect the real popup document: default options use
+VT323, while an authored serif font and pink option background survive.
+
+The dropdown arrow belongs on `select::picker-icon`: putting it on the select
+background makes Mozilla disable its author-option styling path. The popup
+font selector must also outrank Mozilla's native `#ContentSelectDropdown >
+menupopup` system-font reset while remaining below inline author styles.
+
+This changes control appearance and preserves existing behavior. It does not
+add the browser UI bridges for date, file, or color pickers; the date editor is
+blank in both the reference and candidate builds.
+
+## Puter and theme candidate verification
+
+[Optimized build 37324148222](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+and [packaging run 37327711100](https://github.com/codebutler/pc/actions/runs/37327711100)
+succeeded. The [candidate release](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-19cd322)
+and [pointer](candidate-19cd322.json) identify wrapper
+`19cd3225dc31a3b12178ab05ddfb39b477d24d1a` and Puter engine
+`f08e4aa189eb02015568aea1085dab77a187c330`. The published ISO is
+48,300,032 bytes, SHA256
+`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`.
+It was downloaded and independently hash-verified before testing.
+
+All **222/222** assertions pass at pc
+`f326789b7d541c6d9eb34538cb2a5d997d3627b2`, with GL and chrome tracing disabled.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| webgl-first | 57/57 | [Report](candidate-19cd322-webgl-first.json) |
+| webgl2-first | 55/55 | [Report](candidate-19cd322-webgl2-first.json) |
+| webgl-first-nojit | 55/55 | [Report](candidate-19cd322-webgl-first-nojit.json) |
+| webgl2-first-nojit | 55/55 | [Report](candidate-19cd322-webgl2-first-nojit.json) |
+
+The first case upgrades the previous optimized dropdown candidate in the same
+page. Each case exercises WebGL readback and displayed colors, native dropdown
+interaction, deep recursion and allocation/type changes, navigation, history,
+dialogs, child windows, and the theme checks above. Allocation churn does not
+establish that a compacting GC ran.
+
+[HTTPS and animation checks](candidate-19cd322-network.json) use the same
+published ISO at pc `31ccb23bc73d376c4e2a348ebcbef783204a2d52`, before the final
+popup-font selector and assertion change. Example.com and the official WebGL
+1/2 demonstrations render through the normal relay. Successive frames differ
+at 1,448/1,420 and 7,567/7,531 pixels respectively within the 21,000-pixel demo
+canvas regions. Before/after controls, popup fonts and author styling, WebGL
+colors, and animated demo screenshots were visually reviewed. Screenshot
+links are attached to [pc #1401](https://github.com/codebutler/pc/pull/1401).
+
+This candidate is verified for review. The live disc-8 channel has not been
+promoted. Existing missing non-Latin glyphs and date/picker UI limitations
+remain outside this update.
 
 ## Updating the port again
 

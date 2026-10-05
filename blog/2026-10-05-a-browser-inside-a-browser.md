@@ -249,8 +249,9 @@ those bodies must recover the actual running script from the rooted callee.
 The combined patch keeps both paths. It also carries Puter's compile-time GC
 suppression across the community compiler's split helper functions, while
 retaining the tested stack calibration and interpreter fallback. Thirteen
-patches apply and reverse cleanly against the new pin; compilation and runtime
-checks still have to establish that the combination works.
+patches apply and reverse cleanly against the new pin. The optimized engine
+and wrapper now build successfully, and the published candidate passes both
+WebGL creation orders with JIT enabled and disabled.
 
 The next seam was appearance. Once HTML dropdowns worked, their generic browser
 styling stood out against the desktop. Surf can supply Gecko's user-agent
@@ -265,8 +266,24 @@ Both need the theme. Native listbox selection adds another wrinkle: Gecko's
 accessibility rules use protected system colors. Supplying those system colors
 is cleaner than defeating the rules with another important declaration. The
 wrapper now accepts generic theme styles and selection colors; Yore-specific
-fonts, surfaces, and accents stay in the host renderer. Actual before-and-after
-verification still depends on the new compiled wrapper.
+fonts, surfaces, and accents stay in the host renderer.
+
+Two small CSS choices mattered more than expected. Putting the dropdown arrow
+on the select background made Mozilla disable page-authored option styling.
+Moving it to the native picker icon preserved the arrow and the site's colors.
+The popup also kept its system font until matched-rule inspection exposed a
+more specific native font reset. A sufficiently specific default fixed that
+without overriding the site's inline font choices.
+
+The compiled candidate now follows light blue, light green, and dark purple
+themes in existing pages, iframes, and shadow roots. An open menu follows an
+accent change too. Browser checks preserve focused text, selection, native
+checkbox state, and form submission; the deliberately pink authored field and
+option remain pink. The [follow-up PR](https://github.com/codebutler/pc/pull/1401)
+records the exact candidate and its verification reports. This themes existing
+controls; date, file, and color picker UI bridges remain separate work.
+
+![Native form controls and an open dropdown following the dark green desktop accent; the pink option retains its page-authored style.](./assets/a-browser-inside-a-browser/forms-dark-green.png)
 
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify

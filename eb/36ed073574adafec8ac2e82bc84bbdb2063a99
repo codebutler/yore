@@ -1,0 +1,52 @@
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_489ddafaed969e 30,102,282-293,389-390
+scripts/e2e/surf-gecko-probe.mjs
+  s_6e03fa3fb4523e::t_a1261a985097a9 11
+  s_6e03fa3fb4523e::t_867d11f86b6ab0 573-574,586-592
+  s_6e03fa3fb4523e::t_abb39e9b62ca4f 575-585
+scripts/check-no-native-color-input.test.js
+  s_6e03fa3fb4523e::t_5ea33898b7a0ad 15-21
+  s_6e03fa3fb4523e::t_81059b99646aaf 22-25
+sdk/platform/renderer/dom/gecko-theme.ts
+  s_6e03fa3fb4523e::t_489ddafaed969e 1-8,10-24,29,32-33,40-50,53-56,58-69,73-119,123-125,128-140
+  s_6e03fa3fb4523e::t_abb39e9b62ca4f 35-37
+  s_6e03fa3fb4523e::t_8d573c2b7e2ac6 120-122
+  s_6e03fa3fb4523e::t_2f0bea9713299f 9,30-31,34,38-39,51,57,70-72
+  s_6e03fa3fb4523e::t_2056f0bc5e66a0 25-28,126-127
+  s_6e03fa3fb4523e::t_0a0222e1d38d3d 52
+scripts/check-no-native-color-input.mjs
+  s_6e03fa3fb4523e::t_14f419f9600d54 37-39
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_6282662db9163a 69-92
+  s_6e03fa3fb4523e::t_8d573c2b7e2ac6 65-67
+  s_6e03fa3fb4523e::t_f5f30960d29479 68
+scripts/e2e/gecko-theme-probe.mjs
+  s_6e03fa3fb4523e::t_0310a096b46e66 22
+  s_6e03fa3fb4523e::t_b0f11f07d97d21 154-158
+  s_6e03fa3fb4523e::t_a1261a985097a9 1-4,19-21,23-41,45-48,55-57,65-67,77,84-88,93,97-99,122-140,149-153,159,164-168
+  s_6e03fa3fb4523e::t_b74df479cae02d 5-18,42-44,49-54,58-64,68-76,78-83,89-92,94-96,100-121,141-148,160-163
+  s_6e03fa3fb4523e::t_76bba7f6dcb983 169-177
+sdk/platform/vendors/gecko-boot.ts
+  s_6e03fa3fb4523e::t_489ddafaed969e 11,73-74
+scripts/e2e/fixtures/gecko-forms.html
+  s_6e03fa3fb4523e::t_b0f11f07d97d21 12,41-42
+  s_6e03fa3fb4523e::t_a1261a985097a9 1-11,13-40,43-56
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_6282662db9163a 255-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb36ed073574adafec8ac2e82bc84bbdb2063a99",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

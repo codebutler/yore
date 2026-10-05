@@ -1,0 +1,91 @@
+apps/terminal/find.ts
+  s_556a238fcd6197::t_74928ac2bfce1c 1-111
+apps/terminal/terminal-window.ts
+  s_556a238fcd6197::t_ad147b7ca91f1a 30-31,123,158-159,165-171,254-267,369,393,438-439,457
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_556a238fcd6197::t_9a53f7c544a1cb 415,426-465
+blog/2026-10-05-busybox-by-default.md
+  s_556a238fcd6197::t_a373d62d0440e4 154-205
+docs/gecko/README.md
+  s_556a238fcd6197::t_dea8d031fcd8db 17-20,22-42,46-57,81
+docs/gecko/candidate-616ead7-inputs.json
+  s_556a238fcd6197::t_d02af09fcfb1a8 1-751
+docs/gecko/candidate-616ead7-installers.json
+  s_556a238fcd6197::t_3f7fa6e32a8ae1 1-34
+docs/gecko/candidate-616ead7-peer-discovery.json
+  s_556a238fcd6197::t_a3d8f817d35423 1-35
+docs/gecko/candidate-616ead7-webgl.json
+  s_556a238fcd6197::t_4eb58f40b07088 1-870
+docs/gecko/candidate-616ead7-yorenet.json
+  s_556a238fcd6197::t_f10b9f6f73c425 1-473
+docs/gecko/candidate-616ead7.json
+  s_556a238fcd6197::t_8babe6b01e93c0 1-56
+docs/native-desktop-inventory-review.json
+  s_6e03fa3fb4523e::t_6d206104f672e8 16,52-58,513-554
+docs/terminal.md
+  s_556a238fcd6197::t_a07effe489565b 1326-1352,1692-1705,1723
+scripts/e2e/surf-gecko-inputs-probe.mjs
+  s_556a238fcd6197::t_fc20738ae0b547 122,133,137,143,243
+scripts/e2e/terminal-search.js
+  s_556a238fcd6197::t_bcd917fd574ba6 1-84
+scripts/e2e/terminal-selection.js
+  s_556a238fcd6197::t_38975161a8bf29 1-102
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_556a238fcd6197::t_d8c0293c9c8ee5 9,90-98
+sdk/gui/widget-kernel.ts
+  s_556a238fcd6197::t_7caa5dadbde1e5 412,958-964
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_556a238fcd6197::t_ed2979f131e05a 3568-3570
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_556a238fcd6197::t_4b0c3116c97acc 12,20,38-41,146,236
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_556a238fcd6197::t_4006d4bb5d2b8e 55-61,64
+sdk/platform/renderer/types.ts
+  s_556a238fcd6197::t_32146c78577bd9 58,152,1536,2157-2161
+sdk/platform/vendors/ghostty-terminal.ts
+  s_556a238fcd6197::t_dd6e5d746f3b18 61-67,77,104-105,107,141,166,229-242,300,390,413,435-436,474-475
+sdk/platform/vendors/term/renderer-types.ts
+  s_556a238fcd6197::t_6caff62de4ad4f 17-18,47-48
+sdk/platform/vendors/term/scrollback-search.test.ts
+  s_556a238fcd6197::t_c10e589ff7c9b9 1-99
+sdk/platform/vendors/term/scrollback-search.ts
+  s_556a238fcd6197::t_7cbcda00c5025a 1-184
+sdk/platform/vendors/term/selection-debug.ts
+  s_556a238fcd6197::t_fdb42ef3c08448 1-55
+sdk/platform/vendors/xterm-terminal.ts
+  s_556a238fcd6197::t_e6313079aba87f 59-64,78,97-98,100,284-296,304,419,454-455,488
+sdk/wren/gen/g1-deferred.ts
+  s_556a238fcd6197::t_3b0b4d87af0f7f 89
+vendor/ghostty/README.md
+  s_556a238fcd6197::t_cca46573f27136 25-29
+vendor/ghostty/SOURCE.md
+  s_556a238fcd6197::t_9bf80a8bbbd521 11
+vendor/ghostty/build.sh
+  s_556a238fcd6197::t_f48840355010d1 5
+vendor/ghostty/ghostty.mjs
+  s_556a238fcd6197::t_bbcf5494c28d9b 2-3,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8331466f305a62eff540526d3cd795a4d3d993a",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -326,6 +326,24 @@ different intrinsic control sizes and font rasterization. And this is local
 publishing evidence: the relay session did not discover a second machine, so
 cross-machine connectivity remains a separate verification step.
 
+The release follow-up did find another peer with real network probes enabled.
+Two independent browser profiles discovered each other through the public
+signaling relays and established WebRTC. Only the publisher contained the test
+pages; the reader opened them through both engines. All 98 checks passed,
+including remote forms, HEAD, native dropdowns, and live accent changes.
+The web server's own request log supplied the useful evidence: iframe requests
+arrive as page RPCs, while Gecko reaches the publisher's virtual HTTP gateway.
+These were separate identities and processes on one host, so this still does
+not claim that two different NATs can reach each other.
+
+That report became the promotion reference. The release workflow verified the
+candidate and disc 8, saved the old pointer for rollback, and switched the live
+channel to the same candidate bytes. The engine update no longer depends on a
+test-only pointer override.
+An ordinary Surf launch detected disc 8 and offered the update. The updated
+engine rendered the starter site, and both that upgrade and a fresh-profile
+installation produced the exact published ISO hash.
+
 CI caught a final ownership mistake: new renderer modules imported helpers
 from higher layers. The local import gate scanned tracked files, so running it
 before staging had missed those new edges. Moving document generation behind

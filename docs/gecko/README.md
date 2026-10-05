@@ -11,7 +11,8 @@ not originate the Wasm port.
 | Shipped wrapper (disc 8) | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
 | Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989` |
 | Wrapper used to compile the cached engine | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
-| Candidate wrapper (final build pending) | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
+| First compiled candidate wrapper | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
+| Corrected candidate wrapper (build pending) | `codebutler/firefox-wasm@3c5a1acad2bc6111aed40a86235621506351d716` |
 | Pinned Gecko port | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d` |
 | Port's Mozilla merge base | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4` |
 | Mozilla Firefox 157.0 release | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
@@ -94,8 +95,9 @@ opposite order in [disc-8-webgl2-first.json](disc-8-webgl2-first.json).
   leaves the alert open before closing it to exercise that completion path.
   Surf's prompt adapter disables the generic dialog's default trimming, so
   browser prompts preserve whitespace. A separate real host-dialog test
-  returned `  Surf prompt café 🌊  ` exactly; the complete guest round trip
-  remains part of candidate validation.
+  returned `  Surf prompt café 🌊  ` exactly. The first compiled candidate also
+  returned `  Surf prompt answer  ` unchanged to the guest after a separate
+  real-keyboard check corrected the probe's field-selection shortcut.
 - Initial interpreter-only engine initialization was approximately one second on the
   local Mac. This excludes installation and first-page network/layout work;
   it is not a complete navigation performance benchmark. The latest WebGL-2-first
@@ -113,7 +115,30 @@ patch skips those unsupported internal state resets.
 The regression check executes the actual installed Emscripten query
 implementations across both creation orders and checks both adaptations. It
 fails on the pristine toolchain and passes with the patch.
-**Candidate runtime validation remains pending.**
+The [first compiled candidate report](candidate-fa616f3.json) records successful
+WebGL 1/2 context creation, drawing, texture readback and error checks in both
+creation orders. History, idle alert completion, context menus, and target-blank
+windows also pass. Its ISO is 48,365,568 bytes, SHA256
+`d79321e26ebeb35ac3da5e1814b5b0893566b3ac2d65a276127a5469884056f1`.
+The [WebGL-1-first interpreter run](candidate-fa616f3-webgl-first-nojit.json)
+and [WebGL-2-first interpreter run](candidate-fa616f3-webgl2-first-nojit.json)
+also pass the prompt whitespace check with the corrected keyboard driver.
+It is not ready for promotion:
+
+- Displayed red/blue channels remain swapped. Tracing shows correct BGRA
+  texture uploads, but WebRender's final `composite` shader bypasses the port's
+  shader swizzle. A diagnostic shader correction produces the expected orange
+  pixels; patch 0013 applies that correction to the engine source. The final
+  acceptance runs must use the compiled patch with tracing disabled.
+- Replacing disc 8 in the same page aborts because the wrapper reuses the old
+  global JavaScript factory with the new Wasm binary. The corrected wrapper
+  scopes each factory to its bundle and tests concurrent version loads.
+- Native select dropdown pixels remain absent. Surf incorrectly treated the
+  wrapper's decoded popup array as a binary buffer; its callback now has the
+  correct type. Further tracing shows the native HTML select still emits no
+  popup array, so that correction alone does not resolve the dropdown.
+
+**The corrected candidate still requires a build and complete runtime validation.**
 
 Run a reproducible graphics/input probe against an exact pointer:
 
@@ -135,6 +160,10 @@ exist only in the test page. It also covers navigation, resizing, scrolling,
 dialogs, context menus, popup pixels, target-blank windows, and local HTTP
 traffic. The candidate must pass these checks and a separate ordinary HTTPS
 check before promotion.
+Set `GECKO_PROBE_UPGRADE_FROM` to the previous pointer file and
+`GECKO_PROBE_UPGRADE_ISO_URL` to its optional local ISO URL to boot that disc,
+close Surf, replace the installed disc, and test the new engine in the same
+page. This deliberately retains the old module cache.
 
 ## Mozilla 157 merge trial
 
@@ -171,13 +200,14 @@ The small pc runners only package artifacts; they are not sized to compile
 Gecko. The source changes are in
 [downstream draft PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
 The current candidate build is
-[run 37268028693](https://github.com/codebutler/firefox-wasm/actions/runs/37268028693).
+[run 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246).
 The patched engine compiled successfully in
 [run 37260587296](https://github.com/codebutler/firefox-wasm/actions/runs/37260587296),
 which saved its reusable engine cache before its obsolete wrapper stage was
-superseded. The final wrapper revision has identical engine inputs and adds
-the host callback and prompt completion fixes. Candidate runtime validation
-still requires that final artifact.
+superseded. [Run 37268028693](https://github.com/codebutler/firefox-wasm/actions/runs/37268028693)
+then produced the first candidate successfully. Its runtime findings above
+require another engine build for the composite shader correction, plus a
+wrapper change for same-page upgrades.
 The first attempt failed compiling the swizzle patch (a Rust value was read
 after being moved); the current revision captures the flag before the move.
 The second run was superseded after the texture-upload probe exposed an
@@ -202,13 +232,16 @@ with `action=rollback` and the previous image hash; historical numeric disc
 versions remain supported. All Gecko channel writers must share this workflow
 and concurrency group.
 
-Nine local release tests pass, including stale-channel rejection, rollback
-identity, and a real ISO build that retains the verified files and provenance.
+Ten local release tests pass, including stale-channel rejection, rollback
+identity, and real raw/compressed ISO builds retaining verified files and provenance.
+The current wrapper inlines decompression metadata in its JavaScript bundle;
+the packager preserves a separate metadata file when present but does not
+require one.
 These tests do not substitute for candidate runtime validation.
 
 The pc integration is in [draft PR #1398](https://github.com/codebutler/pc/pull/1398).
 After rebasing onto main, lint, formatting, and typecheck pass. The configured
-CI command, `bun run test`, passes 6,486 tests with 24 skips across 733 files;
+CI command, `bun run test`, passes 6,487 tests with 24 skips across 733 files;
 broader discovery with `bun test --parallel=4` passes 6,702 with 29 skips across
 765 files. Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same

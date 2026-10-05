@@ -61,11 +61,15 @@ to follow the current context. The regression check now runs the installed
 query implementations with both context orders; it fails on the pristine
 toolchain and passes after the source patch.
 
-The blue triangle had a different cause. WebRender reused a shader's channel
-swizzle when switching from a BGRA cache texture to an external RGBA texture.
-The framebuffer still contained the right values, while compositing exchanged
-red and blue. That called for an engine patch, not a change to the page's
-shader or its expected color.
+The blue triangle took another round of measurement. Resetting a shader's
+channel swizzle when binding an external texture was insufficient: the first
+compiled candidate still displayed blue. Tracing uploads showed BGRA canvas
+pixels entering the texture cache correctly. Tracing shaders then found the
+missing conversion in WebRender's final `composite` shader. The image and
+quad shaders used the port's swizzle helper; the final compositor did not.
+A diagnostic shader correction turned both triangles orange on screen. That
+correction belongs in the engine's shader source, and the next engine build
+includes it.
 
 Our first Rust patch also produced a straightforward compiler error: it tried
 to inspect a value after moving it. Capturing the needed flag before the move
@@ -141,9 +145,16 @@ than only checking that metadata objects look right. They also reject an
 unrecorded compressed engine file: otherwise a loader could prefer bytes that
 were not covered by the supplied provenance.
 
-At this draft's writing, the refreshed engine has compiled and its reusable
-cache is saved. The final wrapper build is running, and the candidate must
-still pass the four Surf runtime cases:
+The first candidate also exposed an upgrade-only crash: its loader reused the
+previous disc's global JavaScript factory with the new WebAssembly binary.
+Fresh installs missed it. The replacement scopes each factory to its own
+bundle; a regression test loads two versions concurrently beside an old one.
+
+At this draft's writing, the first candidate has passed context creation,
+drawing and readback for both WebGL versions, plus history, alerts, context
+menus and new-window routing. A corrected candidate is building to address
+the measured color and upgrade failures. Native select dropdowns still need
+verification. The final candidate must pass the four Surf runtime cases:
 both WebGL creation orders, each with JIT enabled and disabled. The live disc
 has not changed. The final runtime results belong alongside the source changes
 before this work is ready to ship.

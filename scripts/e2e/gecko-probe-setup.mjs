@@ -15,6 +15,15 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace 
         traceLog("context created", args[0]);
         const getError = ctx.getError.bind(ctx);
         const errors = new Set();
+        const uniforms = new WeakMap();
+        const canvasTextures = new WeakSet();
+        const programSwizzles = new WeakMap();
+        const programShaders = new WeakMap();
+        const seenDraws = new Set();
+        let program;
+        let drawLogs = 0;
+        let colorLogs = 0;
+        let uploadLogs = 0;
         const names = new Set();
         for (let proto = Object.getPrototypeOf(ctx); proto; proto = Object.getPrototypeOf(proto)) {
           for (const name of Object.getOwnPropertyNames(proto)) names.add(name);
@@ -25,6 +34,72 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace 
           const method = ctx[name].bind(ctx);
           ctx[name] = function (...values) {
             const result = method(...values);
+            if (name === "useProgram") program = values[0];
+            if (name === "attachShader") {
+              const sources = programShaders.get(values[0]) || [];
+              sources.push(ctx.getShaderSource(values[1]));
+              programShaders.set(values[0], sources);
+            }
+            if (name === "getUniformLocation" && result) uniforms.set(result, values[1]);
+            if (name === "uniform1i" && uniforms.get(values[0]) === "uColor0Swizzle")
+              programSwizzles.set(program, values[1]);
+            if (name === "texSubImage2D" && values[4] === 240 && values[5] === 160)
+              canvasTextures.add(ctx.getParameter(32873));
+            if (
+              name.startsWith("draw") &&
+              canvasTextures.has(ctx.getParameter(32873)) &&
+              drawLogs++ < 300
+            ) {
+              const detail = JSON.stringify({
+                name,
+                swizzle: programSwizzles.get(program),
+                shaders: (programShaders.get(program) || []).map((source) => ({
+                  header: source.slice(0, 250),
+                  swizzles: source
+                    .split("\n")
+                    .filter(
+                      (line) =>
+                        line.includes("swizzleColor0") ||
+                        line.includes("uColor0Swizzle") ||
+                        line.includes("// shader"),
+                    ),
+                })),
+              });
+              if (!seenDraws.has(detail)) {
+                seenDraws.add(detail);
+                traceLog("canvas draw", detail);
+              }
+            }
+            if (
+              name === "uniform1i" &&
+              uniforms.get(values[0]) === "uColor0Swizzle" &&
+              colorLogs++ < 80
+            )
+              traceLog("color swizzle", values[1]);
+            if (
+              (name === "texImage2D" || name === "texSubImage2D") &&
+              values[6] === 6408 &&
+              values[4] >= 160 &&
+              uploadLogs++ < 20
+            )
+              traceLog(
+                "color upload",
+                name,
+                JSON.stringify(
+                  values.map((v, i) =>
+                    ArrayBuffer.isView(v)
+                      ? {
+                          bytes: v.byteLength,
+                          start: Array.from(
+                            v.subarray(values[i + 1] || 0, (values[i + 1] || 0) + 16),
+                          ),
+                        }
+                      : typeof v === "object"
+                        ? String(v)
+                        : v,
+                  ),
+                ),
+              );
             const error = getError();
             if (error) {
               errors.add(error);
@@ -52,7 +127,9 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace 
             ? `await import(${JSON.stringify(String(url))});`
             : `importScripts(${JSON.stringify(String(url))});`;
         const wrapper = URL.createObjectURL(
-          new Blob([`(${trace.toString()})();\n`, load], { type: "text/javascript" }),
+          new Blob([`(${trace.toString()})();\n`, load], {
+            type: "text/javascript",
+          }),
         );
         super(wrapper, options);
         this.addEventListener("message", (event) => {
@@ -75,7 +152,8 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace 
   const { installCore } = await import("../../sdk/system/packages.ts");
   const { verifyBytes } = await import("../../sdk/system/packages/internal/verify.ts");
   const files = await import("../../sdk/system/files.ts");
-  const { mountIso } = await import("../../sdk/system/files/internal/iso-mount.ts");
+  const { mountIso, ejectBySourceId } =
+    await import("../../sdk/system/files/internal/iso-mount.ts");
   const mkdirp = async (path) => {
     let current = "";
     for (const part of path.split("/").filter(Boolean)) {
@@ -98,6 +176,7 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace 
       write: files.write,
       mkdirp,
       mountIso,
+      unmountExisting: ejectBySourceId,
       verify: verifyBytes,
       ui: {
         chooseComponents: async (o) => o.components.map((c) => c.pkgId),

@@ -29,9 +29,6 @@ export function verifyProvenance(dist, expectedCommit) {
   if (!names.includes("gecko.js") || !names.some((name) => /^gecko\.wasm(?:\.zst)?$/.test(name))) {
     throw new Error("Candidate is missing runnable engine files");
   }
-  if (names.includes("gecko.wasm.zst") && !names.includes("gecko-assets.json")) {
-    throw new Error("Compressed candidate is missing decompression metadata");
-  }
   for (const name of names) {
     if (!/^(gecko\.js|gecko\.wasm(?:\.zst)?|gecko-assets\.json)$/.test(name)) {
       throw new Error(`Unexpected candidate file: ${name}`);

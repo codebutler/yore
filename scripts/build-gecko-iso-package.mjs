@@ -45,15 +45,9 @@ const files = {
   // `wasm: { url, compressed }` option is right without a filesystem probe.
   "/disc.json": JSON.stringify({ wasm: wasmName, compressed }, null, 2) + "\n",
 };
-// gecko-assets.json carries the uncompressed wasm size the zstd loader needs
-// — required for a compressed (RELEASE) build; without it the disc looks
-// valid but the engine can't size its decompression buffer and fails to
-// boot. Debug builds ship the raw wasm and never read this file.
+// Current wrappers inline gecko-assets.json (including the decompressed size)
+// into gecko.js. Preserve a separate copy if an older build also emits one.
 const assets = join(dist, "gecko-assets.json");
-if (compressed && !existsSync(assets)) {
-  console.error(`compressed build (${wasmName}) but no gecko-assets.json at ${assets}`);
-  process.exit(1);
-}
 if (existsSync(assets)) files["/gecko-assets.json"] = readFileSync(assets);
 
 // Retain the build's exact source, toolchain, patch and binary identities for

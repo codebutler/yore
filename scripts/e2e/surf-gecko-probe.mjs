@@ -3,6 +3,7 @@
 // Usage: node scripts/e2e/surf-gecko-probe.mjs BASE POINTER_JSON OUT_DIR [CASE]
 // CASE: webgl-first, webgl2-first, webgl-first-nojit, webgl2-first-nojit
 // GECKO_PROBE_ISO_URL optionally serves the exact disc from a local URL.
+// GECKO_PROBE_UPGRADE_FROM and GECKO_PROBE_UPGRADE_ISO_URL first boot an older disc.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -125,7 +126,9 @@ function fillHostTextbox(value, name) {
   const args = ["find", "role", "textbox", "click"];
   if (name !== undefined) args.push("--name", name, "--exact");
   command(args);
-  command(["press", process.platform === "darwin" ? "Meta+a" : "Control+a"]);
+  command(["press", "Home"]);
+  command(["press", "Shift+End"]);
+  command(["press", "Backspace"]);
   for (const key of value) command(["press", key === " " ? "Space" : key]);
 }
 function clickGuest(selector, button = "left") {
@@ -158,6 +161,34 @@ try {
     nojit: scenario.endsWith("-nojit"),
     glTrace: process.env.GECKO_PROBE_GL_TRACE === "1",
   };
+  if (process.env.GECKO_PROBE_UPGRADE_FROM) {
+    const previous = JSON.parse(readFileSync(process.env.GECKO_PROBE_UPGRADE_FROM, "utf8"));
+    evaluate(
+      `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ ...config, pointer: previous, isoUrl: process.env.GECKO_PROBE_UPGRADE_ISO_URL })}))`,
+    );
+    await until(
+      `(async()=>{
+        const e=globalThis.geckoProbeEngine;
+        return e?.canvas.isConnected && !!e.cmd &&
+          /Gecko probe (PASS|FAIL)/.test(await e.evalChrome('document.title'));
+      })()`,
+      120_000,
+    );
+    await waitForSurface();
+    report.upgradeFrom = evaluate(`(async()=>{
+      globalThis.geckoProbePreviousEngine = geckoProbeEngine;
+      const files = await import('/sdk/system/files.ts');
+      const record = await files.stat('/Home/Library/Discs/gecko.iso');
+      await (await import('/sdk/system/apps.ts')).killApp('surf');
+      return {version:record.pkgVersion,size:record.size};
+    })()`);
+    await until("!geckoProbePreviousEngine.canvas.isConnected");
+    check(
+      "previous disc booted before update",
+      report.upgradeFrom.version === previous.version,
+      report.upgradeFrom,
+    );
+  }
   evaluate(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify(config)}))`,
   );
@@ -171,6 +202,20 @@ try {
     120_000,
   );
   await waitForSurface();
+  if (report.upgradeFrom) {
+    const installed = evaluate(`(async()=>{
+      const files = await import('/sdk/system/files.ts');
+      const record = await files.stat('/Home/Library/Discs/gecko.iso');
+      return {version:record.pkgVersion,size:record.size,freshEngine:geckoProbeEngine !== geckoProbePreviousEngine};
+    })()`);
+    check(
+      "installed disc replaced and new engine booted",
+      installed.version === pointer.version &&
+        installed.size === pointer.image.bytes &&
+        installed.freshEngine,
+      installed,
+    );
+  }
   await until(guestPredicate("probe.network && !probe.network.pending"), 15000);
   const network = guest("probe.network");
   check("HTTP fetch through Surf TCP transport", network.ok, network);
@@ -346,13 +391,13 @@ try {
     const answer = "  Surf prompt answer  ";
     fillHostTextbox(answer, "");
     command(["find", "role", "button", "click", "--name", "OK", "--exact"]);
-    await until(
+    const returned = await until(
       guestPredicate(
         `probe.interactions.some(i=>i.name==='prompt' && i.value===${JSON.stringify(answer)})`,
       ),
       8000,
-    );
-    check("prompt result preserves whitespace", true);
+    ).catch(() => false);
+    check("prompt result preserves whitespace", returned, guest("probe.interactions"));
   }
   clickGuest("#next", "right");
   const menu = await until("globalThis.geckoProbeCallbacks.some(c=>c.name==='onContextMenu')", 8000)

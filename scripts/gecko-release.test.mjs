@@ -19,10 +19,13 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
 const commit = "a".repeat(40);
-function candidate() {
+function candidate(compressed = false) {
   const dist = mkdtempSync(join(tmpdir(), "gecko-release-"));
   directories.push(dist);
-  const contents = { "gecko.js": "export class Gecko {}", "gecko.wasm": "wasm fixture" };
+  const contents = {
+    "gecko.js": "export class Gecko {}",
+    [compressed ? "gecko.wasm.zst" : "gecko.wasm"]: "wasm fixture",
+  };
   const provenance = {
     schema: 1,
     wrapper: { repository: "https://github.com/codebutler/firefox-wasm", commit },
@@ -133,28 +136,33 @@ test("promotion and rollback retain exact image identity without mutating saved 
   expect(previous.validation).toBeUndefined();
 });
 
-test("the real ISO packager preserves the verified engine and provenance", async () => {
-  const { dist, provenance } = candidate();
-  const isoPath = join(dist, "candidate.iso");
-  const result = spawnSync(
-    process.execPath,
-    [fileURLToPath(new URL("./build-gecko-iso-package.mjs", import.meta.url)), dist, isoPath],
-    { encoding: "utf8" },
-  );
-  if (result.status !== 0) throw new Error(result.stderr || result.stdout);
-  const image = readFileSync(isoPath);
-  const iso = await parseIso(image);
-  const read = (name) => {
-    const entry = iso.root.children.find((node) => node.name === name);
-    expect(entry).toBeDefined();
-    return image.subarray(entry.lba * 2048, entry.lba * 2048 + entry.size);
-  };
-  expect(JSON.parse(read("gecko-provenance.json").toString())).toEqual(provenance);
-  expect(JSON.parse(read("disc.json").toString())).toEqual({
-    wasm: "gecko.wasm",
-    compressed: false,
-  });
-  expect(sha256(read("gecko.wasm"))).toBe(provenance.files["gecko.wasm"].sha256);
-  expect(sha256(read("gecko.js"))).toBe(provenance.files["gecko.js"].sha256);
-  expect(() => verifyPointer(candidatePointer(image, provenance), image)).not.toThrow();
-});
+test.each([false, true])(
+  "the ISO packager preserves engine and provenance (compressed=%s)",
+  async (compressed) => {
+    const { dist, provenance } = candidate(compressed);
+    expect(verifyProvenance(dist, commit)).toEqual(provenance);
+    const wasm = compressed ? "gecko.wasm.zst" : "gecko.wasm";
+    const isoPath = join(dist, "candidate.iso");
+    const result = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("./build-gecko-iso-package.mjs", import.meta.url)), dist, isoPath],
+      { encoding: "utf8" },
+    );
+    if (result.status !== 0) throw new Error(result.stderr || result.stdout);
+    const image = readFileSync(isoPath);
+    const iso = await parseIso(image);
+    const read = (name) => {
+      const entry = iso.root.children.find((node) => node.name === name);
+      expect(entry).toBeDefined();
+      return image.subarray(entry.lba * 2048, entry.lba * 2048 + entry.size);
+    };
+    expect(JSON.parse(read("gecko-provenance.json").toString())).toEqual(provenance);
+    expect(JSON.parse(read("disc.json").toString())).toEqual({
+      wasm,
+      compressed,
+    });
+    expect(sha256(read(wasm))).toBe(provenance.files[wasm].sha256);
+    expect(sha256(read("gecko.js"))).toBe(provenance.files["gecko.js"].sha256);
+    expect(() => verifyPointer(candidatePointer(image, provenance), image)).not.toThrow();
+  },
+);

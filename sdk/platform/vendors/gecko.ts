@@ -18,7 +18,6 @@ import {
 import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "./gecko-url.ts";
 import {
   dbg,
-  decodePopupProtocol,
   reverseContextMenuInfo,
   engineToViewport,
   displayUrlFromEngine,
@@ -174,10 +173,8 @@ export function createGeckoEngine(
           }
         },
         onPopups: (popups) => {
-          // The embedder protocol is a packed binary buffer (chrome.ts's
-          // g_cmd->result layout), not an array of popup objects — it must
-          // go through decodePopupProtocol before popupHost sees it.
-          popupHost.sync(decodePopupProtocol(popups as ArrayBuffer | Uint8Array | null));
+          // gecko.js already decodes the C++ protocol and owns these pixels.
+          popupHost.sync(popups);
         },
         onNewWindow: (info) => {
           const display = displayUrlFromEngine(info.url, zones());

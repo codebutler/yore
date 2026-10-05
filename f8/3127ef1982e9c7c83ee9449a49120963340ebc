@@ -1,0 +1,39 @@
+sdk/gui/internal/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_0ff179ed908db0 10-31
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_c6d85161b4105f 109-110,151,396-397,402-408,1398
+  s_a6fa0e0a38c9d4::t_4af56e33c17d8f 152-155
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_450006452e4745 1023-1024
+  s_a6fa0e0a38c9d4::t_bd8e42ee15c1e2 1125,1131-1134
+  s_a6fa0e0a38c9d4::t_c6d85161b4105f 113,1017-1022,1025
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_6a85af7038b395 653,655-658,660
+  s_a6fa0e0a38c9d4::t_34c8a1bc537826 646-652
+  s_a6fa0e0a38c9d4::t_8190ba7c8e3f99 654,659,661-664
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_0e83d6a2dcbab2 876-884
+  s_a6fa0e0a38c9d4::t_3c4ab3fadeaaf5 861-875
+sdk/platform/renderer/editing-contract.ts
+  s_a6fa0e0a38c9d4::t_c6d85161b4105f 149-150
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_e414251fc010d9 540-543
+  s_a6fa0e0a38c9d4::t_64678af586fc54 538-539,544
+  s_a6fa0e0a38c9d4::t_c6d85161b4105f 68,533-537,545-546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f83127ef1982e9c7c83ee9449a49120963340ebc",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -215,7 +215,7 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
       globalThis.geckoProbeEngine = this;
       globalThis.geckoProbeWheels = [];
       globalThis.geckoProbeCallbacks ??= [];
-      for (const name of ["onPrompt", "onNewWindow", "onContextMenu"]) {
+      for (const name of ["onPrompt", "onPicker", "onNewWindow", "onContextMenu"]) {
         const callback = this.opts[name];
         if (callback)
           this.opts[name] = (...values) => {

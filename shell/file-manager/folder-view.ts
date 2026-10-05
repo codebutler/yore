@@ -32,6 +32,7 @@
 // selection back in re-opens the same drill. The entire view is a semantic widget
 // tree; native drag/drop and painting stay behind the renderer contract.
 
+import { acceptsFile } from "../../sdk/system/dialog/internal/file-accept.ts";
 import {
   list as vfsList,
   isWritablePath,
@@ -284,6 +285,7 @@ export function createFolderView(opts: {
   selection?: Set<string> | Iterable<string>;
   selectableTypes?: string[] | null;
   acceptFolders?: boolean;
+  fileAccept?: string;
   readOnly?: boolean;
   onOpen?: (entry: FolderEntry) => void;
   onSelectionChange?: (paths: Set<string>) => void;
@@ -535,7 +537,14 @@ export function createFolderView(opts: {
 
   function isGridEntrySelectable(entry: FolderEntry): boolean {
     if (entry.type === "folder") return acceptFolders;
-    return !selectableTypes || selectableTypes.includes(entry.type);
+    return (
+      (!selectableTypes || selectableTypes.includes(entry.type)) &&
+      acceptsFile(
+        opts.fileAccept,
+        entry.name || entry.path.slice(entry.path.lastIndexOf("/") + 1),
+        typeof entry.mime === "string" ? entry.mime : undefined,
+      )
+    );
   }
 
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
@@ -651,11 +660,7 @@ export function createFolderView(opts: {
 
     const grid = new DataTable<FolderEntry>()
       .onRowClick((row, index, info) => {
-        if (
-          row.type === "folder"
-            ? !acceptFolders
-            : selectableTypes && !selectableTypes.includes(row.type)
-        ) {
+        if (!isGridEntrySelectable(row)) {
           return; // row isn't selectable in this picker mode
         }
         const orderedRows = grid.visibleRows();
@@ -665,7 +670,9 @@ export function createFolderView(opts: {
           if (aIdx >= 0 && bIdx >= 0) {
             const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
             sel.clear();
-            for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
+            for (let i = lo; i <= hi; i++) {
+              if (isGridEntrySelectable(orderedRows[i])) sel.add(orderedRows[i].path);
+            }
           } else {
             sel.clear();
             sel.add(row.path);
@@ -686,7 +693,9 @@ export function createFolderView(opts: {
       .configureRow((entry, _index, row) => {
         rowWidgets.set(entry.path, row);
         wireRowTransfer(
-          row.cursor("default"),
+          row
+            .cursor("default")
+            .opacity(entry.type !== "folder" && !isGridEntrySelectable(entry) ? 0.45 : 1),
           entry,
           () => sel,
           (path) => rowWidgets.get(path),

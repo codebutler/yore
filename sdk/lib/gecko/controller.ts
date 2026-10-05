@@ -2,6 +2,7 @@
 // with VFS/package/network/dialog services without exposing native surfaces to
 // the application view or the renderer.
 
+import { handlePicker } from "./pickers.ts";
 import { ensureDisc } from "../../system/packages.ts";
 import { readBlob, readURL } from "../../system/files.ts";
 import { enable, hostResolve, isEnabled } from "../../system/vnet.ts";
@@ -47,6 +48,7 @@ export function createGeckoController(parent: Window | null): GeckoSurfaceContro
         // Best effort; the first Necko dial can still retry.
       }
     },
+    onPicker: (request, signal) => handlePicker(request, parent, signal),
     onPrompt: (request): Promise<GeckoPromptReply> =>
       handlePrompt(request as GeckoPromptReq, parent),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) =>

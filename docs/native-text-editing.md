@@ -86,7 +86,7 @@ dropped session; this work must not imply that it does.
 | --- | --- | --- |
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
-| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and VFS promotion verified; titlebar promotion and draft close prompts remain |
+| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion verified; native double-click delivery and draft close prompts remain |
 | Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
@@ -1444,3 +1444,33 @@ it does not prove titlebar/menu naming. Native `begin-title-edit` is still rejec
 by the frame renderer and needs implementation through the shared editing model.
 Native version-session support also remains explicitly ENOTSUP. The test is
 conditionally skipped unless both the FFI library and GPU test opt-in are supplied.
+
+
+### Shared inline title Input
+
+`Window.beginTitleEdit` now resolves its retained title label and mounts an
+ordinary toolkit Input. Enter commits, Escape cancels, unchanged blur cancels,
+and composing Enter remains owned by composition. Replacement and disposal cancel
+once. Window title changes also update retained label content, so adding the
+Input cannot reintroduce the stale initial caption. The label retains measured
+geometry while its absolute Input is mounted and restores authored dimensions
+on retirement.
+
+The native draft test now invokes the real document title-press handler with a
+synthetic semantic double press, types the filename, and commits through the
+shared keyboard dispatcher. This promotes through the existing document flow;
+identity, bytes, close and fresh-process reopen pass. The complete native capture
+`/private/tmp/yore-title-edit-native.png` shows the visible scrolling title field.
+Native pointer double-click acceptance remains open: generic Skia presses still
+report one click. No physical HID/IME acceptance is claimed.
+
+Pinned agent-browser typing and Enter committed the same name on the changed
+browser. Complete before/after images were inspected at
+`/private/tmp/yore-title-browser-{before,after}.png`. The reference contenteditable
+flow inserted before its initial caption despite the select-all key; the new
+Input initially selects the name and scrolls longer input within its measured
+field. These are behavioral observations, not a pixel-identical comparison.
+The previous paragraph's renderer-owned `begin-title-edit` limitation is bypassed
+by the shared public Window API; obsolete renderer command retirement remains.
+Unit/window tests and all four gates pass; full suite: 6628 pass, 24 conditional
+skips, zero failures. The separate native three-process journey passes.

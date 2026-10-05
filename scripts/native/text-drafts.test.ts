@@ -76,9 +76,50 @@ if (phases.includes(phase)) {
       if (phase === "restore-draft") {
         assert.equal(isWindowDocumentEdited(win), true);
         const folder = "/Home/Documents/Text";
-        if (!(await files.stat(folder))) await files.mkdir(folder);
         const promoted = folder + "/Preserved draft.txt";
-        assert.equal((await files.move(path, promoted)).id, expected.id);
+        const title = nodes.find((node) => node.kind === "window-title");
+        assert.ok(title);
+        // Semantic double press: native pointer click-count acceptance is separate.
+        tree.events({
+          type: "press",
+          id: title.id,
+          button: 0,
+          clientX: 0,
+          clientY: 0,
+          clickCount: 2,
+          pointerType: "mouse",
+          bounds: tree.visualRect(title.id),
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        });
+        await Bun.sleep(100);
+        assert.equal(input.textInput({ type: "text", text: "Preserved draft.txt" }), true);
+        if (process.env.YORE_TEXT_DRAFT_SCREENSHOT) {
+          await Bun.sleep(100);
+          await Bun.write(process.env.YORE_TEXT_DRAFT_SCREENSHOT, desktop.renderer.screenshot());
+        }
+        desktop.renderer.keyboard.dispatch({
+          kind: "down",
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          location: 0,
+          repeat: false,
+          composing: false,
+          shift: false,
+          alt: false,
+          ctrl: false,
+          meta: false,
+          inText: true,
+          preventDefault() {},
+          consume() {},
+        });
+        const promotedDeadline = performance.now() + 2000;
+        while ((await currentPath(win)) !== promoted) {
+          if (performance.now() > promotedDeadline)
+            throw new Error("Title edit did not promote draft");
+          await Bun.sleep(10);
+        }
+        assert.equal((await files.stat(promoted))?.id, expected.id);
         assert.equal(await currentPath(win), promoted);
         await awaitDirty(false);
         await Bun.write(identityFile, JSON.stringify({ id: expected.id, path: promoted }));

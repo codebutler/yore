@@ -1,0 +1,93 @@
+apps/amp/amp-model.test.ts
+  s_556a238fcd6197::t_8fb25bcd2a8561 78-91
+apps/amp/amp-model.ts
+  s_556a238fcd6197::t_02c95806136c43 16,22-24,33-38
+apps/amp/index.ts
+  s_0e7776ef26edf7::t_1fa7968d8c4b3b 140-152,310,313,327,344,352-354,357-358,363-364,367,369,371-377,380-382,403,419,433,564,571,853,857,873,879,896-900,902-904,906-915,918-923,960-961,963,969-976,978-984,986-992,994-1010,1027-1030
+blog/2026-10-05-amp-two-audio-hosts.md
+  s_556a238fcd6197::t_42a76d2e71c9b8 1-83
+docs/native-audio-files.md
+  s_556a238fcd6197::t_1f67088e1031f3 1-89
+docs/native-desktop-manual.md
+  s_556a238fcd6197::t_d2a5f1ea243227 101-105
+scripts/native/audio-files.test.ts
+  s_556a238fcd6197::t_00cc1dec727e65 1-216
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_a032369a3a5e57 644-648
+sdk/platform/media-contract.ts
+  s_556a238fcd6197::t_f585201a3803c0 1-14
+sdk/platform/media.test.ts
+  s_556a238fcd6197::t_bff34775ce8bb6 1-124
+sdk/platform/media.ts
+  s_556a238fcd6197::t_7ac3d8ef059ed8 1-2,14-59,62,64-86,89-127,130-166,169,172-187,190-192,194-195,197-202,204
+sdk/platform/media/browser.ts
+  s_556a238fcd6197::t_33f55fe85ad164 1-63
+sdk/platform/native/audio/decoder-client.ts
+  s_556a238fcd6197::t_24c1b1554290d2 1-78
+sdk/platform/native/audio/decoder-worker.ts
+  s_556a238fcd6197::t_e2565f4802d712 1-39
+sdk/platform/native/audio/decoder.test.ts
+  s_a6fa0e0a38c9d4::t_9eb34200bbbf25 1-56
+sdk/platform/native/audio/decoder.ts
+  s_556a238fcd6197::t_5a3131d9429f77 1-169
+sdk/platform/native/audio/media.test.ts
+  s_6e03fa3fb4523e::t_1a03769ab3a22f 1-106
+sdk/platform/native/audio/media.ts
+  s_a6fa0e0a38c9d4::t_938c4bd7e35b97 1-214
+sdk/platform/renderer/scene-layout.test.ts
+  s_556a238fcd6197::t_fa551d4e945dde 569,573
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_6e03fa3fb4523e::t_833c846b2df466 520-521
+sdk/platform/renderer/skia-painter.test.ts
+  s_556a238fcd6197::t_35fa533b76dcc9 142-149,522-541
+sdk/platform/renderer/skia-painter.ts
+  s_556a238fcd6197::t_ffa652b8f01c68 347-349,355,445,475-477
+sdk/platform/renderer/skia-renderer.ts
+  s_6e03fa3fb4523e::t_845555dc859748 1916-1917
+sdk/platform/renderer/yoga-layout.test.ts
+  s_556a238fcd6197::t_5785d4b3b0b4a0 431-457
+sdk/platform/renderer/yoga-layout.ts
+  s_556a238fcd6197::t_c9a06038706f2e 165,401,420-423,466
+shell/desktop-runtime.ts
+  s_a6fa0e0a38c9d4::t_a21c2096c3ad6c 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bc0e858d5c09fff38ed42ab7b1394eb03d9a145",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

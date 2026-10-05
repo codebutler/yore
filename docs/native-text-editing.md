@@ -1766,3 +1766,27 @@ full rerun. Failure logs are `/private/tmp/yore-editor-retirement-full.log` and
 `/private/tmp/yore-editor-retirement-boot.log`. No test budget was relaxed.
 The full rerun passes: 6,635 tests, 24 conditional skips, zero failures
 (`/private/tmp/yore-editor-retirement-full-rerun.log`). All four gates pass.
+
+### Review preparation and merged-main integration
+
+The same-PR narrative is `blog/2026-10-05-one-editor-two-hosts.md`; its two images
+use the documented committed-blog-media exception. Main through `059119528` was
+merged, including native regular-file transfer #1396. Conflicts were localized
+to desktop input dispatch and adjacent native exports: editing focus cancellation
+and file-drop cancellation both remain; text-input and file-export exports both
+remain. No transfer behavior was replaced with an editing-specific path.
+
+The offline native FFI rebuild succeeds from the verified caches. The combined
+Metal run passes four tests with 199 parent-process assertions: editor surface,
+fresh-process Text rename/move/save/reopen, draft restoration/promotion/dialogs,
+and real SDL file-drop ingress. The rebuilt library is
+`/private/tmp/yore-native-text-ffi/libyore-skia.dylib`; build and native logs are
+`/private/tmp/yore-editor-merged-{build,native}.log`. The complete merged selection
+capture was inspected. Input evidence remains synthetic/OS-queued, not physical
+HID/IME acceptance.
+
+All four gates pass on the integrated source: full suite 6,664 passes,
+30 conditional skips, zero failures (`/private/tmp/yore-editor-merged-full.log`).
+The PR is prepared as a draft for review while the explicitly recorded acceptance
+and host-capability gaps remain. This does not close the master epic or the full
+editor/rich-text goal. Paragraph patch reconciliation awaits #1399's merge.

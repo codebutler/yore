@@ -1,0 +1,112 @@
+# Shared rich-text editing and native Page
+
+This is the implementation inventory for the authorized stacked follow-on to
+[Text #1400](https://github.com/codebutler/pc/pull/1400). It is not a completion
+report or a claim that native Page works. The master native epic #1264 remains
+open. The code-editor PR still has physical input/accessibility acceptance and
+explicit host-service gaps; this document does not mark those complete.
+
+## Current owners, inspected at c54835c5a
+
+- `sdk/gui/internal/widgets/rich-text-editor.ts` is the existing semantic widget.
+  Its commands cross the retained rich-text port; it is not a document owner.
+- `sdk/platform/renderer/rich-text-contract.ts` defines the closed commands,
+  events, selection offsets, formatting, links, embeds and export results.
+- `sdk/platform/renderer/dom/rich-text.ts` currently owns browser contenteditable,
+  selection, composition, clipboard, native history and execCommand formatting.
+  Every HTML entry point uses its mandatory sanitization policy.
+- `sdk/platform/text-offsets.ts` already provides browser-free offset traversal.
+  Positions are UTF-16 offsets: text nodes contribute text, BR contributes LF,
+  block endings contribute a deduplicated LF, and recognized embeds contribute
+  one object-replacement character. These offsets never index serialized HTML.
+- `sdk/platform/renderer/dom/rich-text-document.ts` converts styled blocks to/from
+  DOM. It is a useful import/export projection, not a lossless Page model: the
+  block union omits FancyText/Clipart and does not encode all formatting commands.
+- `apps/page/driver.ts` owns persistence and an HTML-snapshot history (100 entries,
+  500 ms coalescing); history is disabled while sharing. Its load path currently
+  turns read errors into an empty document. Its save path catches and notifies
+  errors without rejecting to the caller. Both conflict with the requested
+  exact failure and awaited-close guarantees and require explicit repair.
+- Page collaboration reads and writes HTML snapshots. It must keep its existing
+  authority until a separately verified migration; Text's Y.Text binding cannot
+  simply be applied to markup without changing collaborative semantics.
+
+## Required behavior
+
+The existing widget/application contract is the scope, not a new minimal editor:
+
+- Exact source identity and no-op open/save behavior; drafts, promotion, rename,
+  move, duplicate, recents, save failure, close, quit and fresh-process reopen.
+- Directional selections, caret navigation, pointer selection, selection reveal,
+  Unicode/graphemes, clipboard and rich/plain paste, IME provisional state and
+  cancellation, read-only policy and stale-owner rejection.
+- Bold, italic, underline, strike, sub/superscript, font family/size, live theme
+  colors, headings/paragraphs, alignment, ordered/unordered lists, nesting,
+  indent/outdent, quote/code/rule/table import/export and structural edits.
+- Links, URL policy, link editing and context menu. FancyText and Clipart remain
+  atomic and keep their existing attributes, layout and session-only identities.
+- Find/highlights/replacement; selected text versus offset text versus rendered
+  plain text; status counts and awareness; named undo/redo and selection restore.
+- Existing paste/input/selection/context/embedding callbacks with original
+  mutation provenance. Programmatic replacement must not masquerade as typing.
+- Standalone HTML and PDF export, speech, sharing and version history accounted
+  for through existing services. Unavailable host services stay explicit.
+- Browser behavior comparison, native GPU realization, input/accessibility
+  semantics, awaited geometry/worker retirement and identifiable failures.
+
+## Architecture decisions
+
+Keep `RichTextEditor`, the retained port, the shared Page controller and document
+window flow. Do not add a native-only app or a second shell. Both DOM and Skia
+must consume the same rich document transactions; contenteditable/execCommand
+cannot remain a competing document authority after replacement.
+
+Use an ordered rich document tree with text leaves, block structure, inline
+marks/links and atomic embed leaves. Preserve permitted source attributes and
+embed payloads. Keep HTML as a codec at the persistence/clipboard boundary;
+never edit markup by indexing the flattened string. Preserve the original
+serialized body for unchanged documents; an actual edit serializes the shared
+model through the same validated codec on both hosts. Sanitization remains
+mandatory for every incoming HTML path, including remote replacement and paste.
+The parser/policy must be shared and DOM-free; dependency selection and vendoring
+remain an explicit implementation decision, with license and malformed-HTML
+compatibility checked before adoption.
+
+Reuse the existing offset traversal as the compatibility oracle. Model edits
+must map offsets to structural positions and back, including block boundaries
+and atomic embeds. A StyledDocument is a projection for interoperability, not
+the authority; converting Page through it would silently discard information.
+
+Reuse the shared editing lifetime/replacement protocol, input queue ownership,
+clipboard services, geometry admission and host navigation intentions. Share
+low-level text primitives where they fit, while rich structural transactions
+own formatting, split/join/list operations and their inverse history. Do not
+maintain an independent flat-text buffer that can drift from the rich tree.
+Provisional composition remains separate from committed document and history.
+
+DOM renders model state and supplies geometry/input. Native renders styled
+paragraphs and atomic embeds through existing Skia/Metal and retained layout,
+using the same transactions. Native rendering admission must cover the entire
+configured document, including edits after mount; silently dropping unknown
+formatting or embeds is not acceptable.
+
+## Implementation sequence and evidence
+
+1. Freeze representative existing Page fixtures and compare the HTML codec,
+   sanitization, offset map, embeds and no-op round trips against the browser.
+   Add the shared rich document/transaction owner before enabling native Page.
+2. Route retained rich-text commands through that owner. Migrate Page history and
+   persistence to exact awaited receipts with original failures preserved.
+3. Replace browser edit authority and verify the existing Page journeys against
+   a known-good revision with pinned agent-browser and complete screenshots.
+4. Realize the same document on Skia, then exercise actual native open, format,
+   type, IME queue, paste, undo, save, close and fresh-process reopen. Cover
+   structural boundaries and embed identity, not just a painted paragraph.
+5. Open the stacked codebutler PR with same-PR blog, four gates and gh-attached
+   screenshots. Record synthetic/OS-queued evidence separately from physical
+   HID/IME/VoiceOver acceptance. Do not merge without authorization.
+
+The upstream wasm-editor investigation remains relevant for separating rich
+model, offset mapping and rendering. No upstream code is adopted: the inspected
+package did not establish a reuse license, and its WAT buffer/serialization is
+not the existing Yore document contract. TypeScript remains the chosen language.

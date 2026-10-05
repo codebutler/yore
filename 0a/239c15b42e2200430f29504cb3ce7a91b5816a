@@ -1,0 +1,25 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_b12a6a87dfd3d7 493-504
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_b12a6a87dfd3d7 97,3510-3524
+scripts/native/text-journey.test.ts
+  s_a6fa0e0a38c9d4::t_f3d7f9ff4778d6 233-237,242-246,252-263,267-269,278-288,293
+  s_a6fa0e0a38c9d4::t_2a6630397122b4 238-241,247-251,264-266,270-277,289-292
+  s_a6fa0e0a38c9d4::t_8ea712c28f07e2 310-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a239c15b42e2200430f29504cb3ce7a91b5816a",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

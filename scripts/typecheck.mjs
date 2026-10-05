@@ -72,6 +72,7 @@ const light = [
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
+  ["bun", ["scripts/check-audio-core.mjs"]],
   ["bun", ["scripts/check-gui-realization-imports.mjs"]],
   ["bun", ["scripts/check-app-platform-dom.mjs"]],
   ["bun", ["scripts/check-app-structural-dom.mjs"]],

@@ -95,3 +95,11 @@ export function soundFontUrl(): string {
   const stored = readLocalStorage("yore-soundfont") ?? "soundfonts/GeneralUser-GS.sf3";
   return stored.endsWith(".sf2") ? `${stored.slice(0, -4)}.sf3` : stored;
 }
+
+export {
+  createAudioTask,
+  type AudioTask,
+  type AudioTaskDefinition,
+} from "../platform/audio-task.ts";
+export { readAudioAsset } from "../platform/audio-assets.ts";
+export { loadSampleRuntime } from "../platform/vendors/sample-loader.ts";

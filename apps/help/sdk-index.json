@@ -164,6 +164,7 @@
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
+            "restoreAudioPreferences",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
@@ -3468,7 +3469,7 @@
         {
           "path": "sdk/system/audio/internal/system-sounds.ts",
           "title": "system-sounds",
-          "blurb": "OS-level system sounds (login, logout) synthesized via Tone.js — no audio files.",
+          "blurb": "",
           "exports": ["loginChime", "logoutChime"]
         }
       ]

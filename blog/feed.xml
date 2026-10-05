@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T17:41:24Z</updated>
+  <updated>2026-10-05T17:48:34Z</updated>
+  <entry>
+    <title>A volume slider needs something to turn down</title>
+    <id>2026-10-05-native-audio-output</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-native-audio-output.md"/>
+    <published>2026-10-05T17:48:34Z</published>
+    <updated>2026-10-05T17:48:34Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="sdl"/>
+    <category term="lifecycle"/>
+    <summary>Native tones and PCM now reach SDL output through the shared volume policy. The useful tests distinguish a moving slider, changed samples and a device actually consuming audio.</summary>
+    <content type="text/markdown" src="2026-10-05-native-audio-output.md"/>
+  </entry>
   <entry>
     <title>A small image viewer for the shell</title>
     <id>2026-10-05-images-in-the-shell</id>

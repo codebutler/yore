@@ -1,0 +1,28 @@
+docs/gecko/yorenet.md
+  s_6e03fa3fb4523e::t_9c92164b590be8 78-109
+  s_6e03fa3fb4523e::t_2fa02ca323b5f2 110-117
+docs/gecko/candidate-616ead7-ipv6-peers.json
+  s_6e03fa3fb4523e::t_2fa02ca323b5f2 1-92
+docs/gecko/candidate-616ead7-ipv6.json
+  s_6e03fa3fb4523e::t_2fa02ca323b5f2 1-77
+scripts/e2e/surf-ipv6-probe.mjs
+  s_6e03fa3fb4523e::t_ba772507f04b2c 1-227
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_9c92164b590be8 466-494
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dad029d6c2324db28f645f08c0cbc427c3892651",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -19,6 +19,8 @@ scripts/gecko-release.test.mjs
   s_6e03fa3fb4523e::t_a908dbc7afe0ff 10,79-133
 .claude/rules/ci-workflows.md
   s_6e03fa3fb4523e::t_bcdf6c69d0b228 127
+package.json
+  s_6e03fa3fb4523e::t_f4f9605a95e147 23
 ---
 {
   "schema_version": "authorship/3.0.0",

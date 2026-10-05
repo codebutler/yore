@@ -636,6 +636,11 @@ export async function startNativeDesktop(options: {
     const audio = createSdlAudio(audioManifest.sdl.path);
     cleanups.push(() => audio.dispose());
     cleanups.push(bindAudioHost(audio));
+    const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
+      import("../../sdk/platform/speech.ts"),
+      import("../../sdk/platform/native/audio/speech.ts"),
+    ]);
+    cleanups.push(bindSpeechAudio(() => createNativeSpeechAudio(audio)));
     const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
     restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =

@@ -3554,3 +3554,16 @@ root/registration cleanup, skipped setup, and exact injected failure identity.
 The native test quits with the export sheet still opening in both edit and
 fresh-process reopen phases; the pending export settles and resources reach
 zero. Earlier failure logs above retain provenance, not a current open defect.
+
+## Pure keyboard command comparison
+
+`editor-command-parity.test.ts` runs the unchanged former browser bundle's
+actual commands against the shared session for macOS Control-O (split line),
+Control-T (transpose), and Control-L (select line). The 1,008 comparisons cover
+empty/ASCII/multiline text, emoji graphemes and combining marks, forward and
+reverse selections, read-only state, multiple carets, and primary-range identity.
+Caret positions are valid grapheme boundaries. All compared documents and
+selection sets match. This is command-model evidence, not physical key delivery,
+DOM geometry, CRLF normalization parity, or a claim that the entire keymap is
+covered. The unchanged legacy bundle is only a test oracle; production keeps
+the shared TypeScript editing owner.

@@ -519,3 +519,12 @@ presentation failure remains the original error even if its owner also closes.
 The native reproduction now runs without its presentation delay. A held
 presentation in the shared test proves both outcomes and checks that no root,
 registration or setup callback survives cancellation.
+
+
+Some audits should end without a production patch. Comparing split-line,
+transpose and select-line directly with the old browser commands produced
+1,008 matching cases across Unicode selections, read-only state and multiple
+carets. An exploratory comparison at every UTF-16 offset found a difference
+inside a surrogate pair, where neither engine preserved valid text. The durable
+comparison uses valid grapheme boundaries and records its limits rather than
+changing correct behavior to match an invalid caret fixture.

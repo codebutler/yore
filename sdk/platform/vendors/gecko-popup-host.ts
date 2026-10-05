@@ -115,10 +115,19 @@ export function createPopupHost(opts: {
     const size = opts.engineSize();
     const sx = rect.width / Math.max(1, size.w);
     const sy = rect.height / Math.max(1, size.h);
-    surface.style.left = `${rect.left + x * sx}px`;
-    surface.style.top = `${rect.top + y * sy}px`;
-    surface.style.width = `${w * sx}px`;
-    surface.style.height = `${h * sy}px`;
+    // Gecko constrains menus in its own screen coordinates. The canvas's host
+    // offset can still put a long menu below the desktop. Translate it back
+    // inside the viewport; input maps from these displayed bounds to Gecko.
+    const fit = Math.min(1, innerWidth / Math.max(1, w * sx), innerHeight / Math.max(1, h * sy));
+    const width = w * sx * fit;
+    const height = h * sy * fit;
+    if (surface.style.width !== `${width}px` || surface.style.height !== `${height}px`) {
+      dbg("popup geometry", { x, y, w, h, engine: size, sx, sy, fit, width, height });
+    }
+    surface.style.left = `${Math.max(0, Math.min(rect.left + x * sx, innerWidth - width))}px`;
+    surface.style.top = `${Math.max(0, Math.min(rect.top + y * sy, innerHeight - height))}px`;
+    surface.style.width = `${width}px`;
+    surface.style.height = `${height}px`;
   }
 
   function bindInput(popup: LivePopup): () => void {

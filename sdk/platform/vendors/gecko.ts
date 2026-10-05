@@ -100,15 +100,15 @@ export function createGeckoEngine(
   let disposed = false;
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let viewport = { w: 1, h: 1 };
   const poll = createPollState();
   const popupHost = createPopupHost({
     canvas,
     engine: () => engine,
     keyboardHandler: services.keyboardHandler,
-    engineSize: () => ({
-      w: Math.max(1, canvas.width || canvas.clientWidth || 1),
-      h: Math.max(1, canvas.height || canvas.clientHeight || 1),
-    }),
+    // Native popup widgets temporarily resize the shared canvas backing store.
+    // Input coordinates belong to our requested content viewport throughout.
+    engineSize: () => viewport,
   });
 
   const status = (msg: string) => geckoHandlers.onStatus?.(msg);
@@ -165,11 +165,15 @@ export function createGeckoEngine(
 
   function boot(): Promise<GeckoInstance> {
     return (booting ??= (async () => {
+      viewport = {
+        w: Math.max(1, canvas.clientWidth || canvas.width || 1),
+        h: Math.max(1, canvas.clientHeight || canvas.height || 1),
+      };
       const g = await bootGecko({
         controller: services,
         canvas,
-        width: Math.max(1, canvas.clientWidth || canvas.width || 1),
-        height: Math.max(1, canvas.clientHeight || canvas.height || 1),
+        width: viewport.w,
+        height: viewport.h,
         onProgress: progress,
         isDisposed: () => disposed,
         // Disc v4+: real location events. v3 ignores the option; poller remains.
@@ -362,7 +366,10 @@ export function createGeckoEngine(
     },
     async resize(width, height) {
       if (!engine || disposed) return;
-      if (width > 0 && height > 0) await engine.resize(width, height);
+      if (width > 0 && height > 0) {
+        viewport = { w: width, h: height };
+        await engine.resize(width, height);
+      }
     },
     dispose() {
       disposed = true;

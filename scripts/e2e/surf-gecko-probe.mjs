@@ -115,7 +115,13 @@ async function wheelAt(point, deltaY) {
       };
     });
     socket.send(
-      JSON.stringify({ type: "input_mouse", eventType: "mouseWheel", ...point, deltaX: 0, deltaY }),
+      JSON.stringify({
+        type: "input_mouse",
+        eventType: "mouseWheel",
+        ...point,
+        deltaX: 0,
+        deltaY,
+      }),
     );
     await until(`geckoProbeWheels.length > ${count}`, 5000);
   } finally {
@@ -388,6 +394,66 @@ try {
     const mutated = guest("document.querySelector('#choice').value");
     check("open popup tracks option mutations", mutated === "Fourth", mutated);
     command(["screenshot", join(out, `${scenario}-select-chosen.png`)]);
+
+    guest(`(()=>{
+      const select=document.querySelector('#choice');
+      select.replaceChildren(...Array.from({length:60},(_,i)=>new Option('Option '+i,String(i))));
+      return true;
+    })()`);
+    clickGuest("#choice");
+    const longPopup = await waitPopup();
+    const viewport = evaluate("({width:innerWidth,height:innerHeight})");
+    check(
+      "long popup stays inside the host viewport",
+      longPopup.left >= 0 &&
+        longPopup.top >= 0 &&
+        longPopup.right <= viewport.width &&
+        longPopup.bottom <= viewport.height,
+      longPopup,
+    );
+    evaluate(`(()=>{
+      for(const canvas of document.querySelectorAll('body > div > canvas[tabindex="-1"]'))
+        canvas.addEventListener('wheel',e=>geckoProbeWheels.push({x:e.deltaX,y:e.deltaY,mode:e.deltaMode,popup:true}),{passive:true});
+      return true;
+    })()`);
+    const popupPixels = `(()=>{
+      const canvas=[...document.querySelectorAll('body > div > canvas[tabindex="-1"]')].find(c=>c.getBoundingClientRect().width>0);
+      return canvas?.toDataURL();
+    })()`;
+    const beforePixels = evaluate(popupPixels);
+    const pageScroll = guest("scrollY");
+    const longPoint = {
+      x: Math.round(longPopup.x + longPopup.width / 2),
+      y: Math.round(longPopup.y + 80),
+    };
+    await wheelAt(longPoint, 500);
+    await until(`(${popupPixels}) !== ${JSON.stringify(beforePixels)}`, 8000);
+    command(["screenshot", join(out, `${scenario}-select-scrolled.png`)]);
+    command(["mouse", "move", String(longPoint.x), String(longPoint.y)]);
+    command(["mouse", "down", "left"]);
+    command(["mouse", "up", "left"]);
+    await waitPopupClosed();
+    const scrolledSelect = guest(
+      "({index:document.querySelector('#choice').selectedIndex,scroll:scrollY})",
+    );
+    check(
+      "popup wheel scrolls options without scrolling the page",
+      scrolledSelect.index > 4 && scrolledSelect.scroll === pageScroll,
+      scrolledSelect,
+    );
+    clickGuest("#choice");
+    await waitPopup();
+    command(["press", "End"]);
+    command(["press", "Enter"]);
+    await waitPopupClosed();
+    check(
+      "long popup keyboard reaches the last option",
+      guest("document.querySelector('#choice').value") === "59",
+    );
+    clickGuest("#choice");
+    await waitPopup();
+    guest("(()=>{document.querySelector('#choice').remove();return true;})()");
+    check("removing the select closes its popup", await waitPopupClosed());
   } else {
     check("pointer selection fires one input then change", false, "No visible native popup");
     // Preserve baseline keyboard coverage when comparing a disc without a popup.
@@ -455,7 +521,9 @@ try {
       command(["find", "role", "button", "click", "--name", "Back", "--exact"]);
       await until(guestPredicate("document.title.startsWith('Gecko probe ')"), 15000);
     }
-    check("repeated history traversal preserves forward entries", true, { cycles: 3 });
+    check("repeated history traversal preserves forward entries", true, {
+      cycles: 3,
+    });
     command(["screenshot", join(out, `${scenario}-history-back.png`)]);
   } catch (error) {
     check("history navigation", false, String(error));

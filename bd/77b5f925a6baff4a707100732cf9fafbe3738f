@@ -1,0 +1,77 @@
+sdk/platform/async-retirement.test.ts
+  s_a6fa0e0a38c9d4::t_2775b4cb23cb02 11-16
+  s_a6fa0e0a38c9d4::t_7b61ae57dde28d 1-10,17-24
+sdk/gui/internal/editor-search-async.test.ts
+  s_a6fa0e0a38c9d4::t_b4eb6bd0eb8fba 5-21
+  s_a6fa0e0a38c9d4::t_2775b4cb23cb02 25-30,32-34,37-40,42-44,59-64,66-71
+  s_a6fa0e0a38c9d4::t_7b61ae57dde28d 1-4,22-24,31,35-36,41,45-58,65,72-82
+  s_a6fa0e0a38c9d4::t_16ec191cd38e67 83-94
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_5afa5e35019025 904-922
+  s_a6fa0e0a38c9d4::t_187b6d5fb49dd2 923-931
+  s_a6fa0e0a38c9d4::t_70126fb47d604a 885-903
+sdk/gui/internal/editor-search-task.test.ts
+  s_a6fa0e0a38c9d4::t_e76a4934d994d2 39
+  s_a6fa0e0a38c9d4::t_c7815f2cbd88b9 30
+  s_a6fa0e0a38c9d4::t_51e842a847f1ed 1-29,31-32,34-35,37,41-52,54,56-60
+  s_a6fa0e0a38c9d4::t_c965f6bdfd6387 33,36,38,40,53,55
+sdk/platform/renderer/editing-contract.ts
+  s_a6fa0e0a38c9d4::t_23cd77961a5eb5 30
+  s_a6fa0e0a38c9d4::t_841df378ad079f 150
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_841df378ad079f 132-133
+  s_a6fa0e0a38c9d4::t_da1274a3fc0830 134-136,1266
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_841df378ad079f 605-606,892-894
+  s_a6fa0e0a38c9d4::t_efbddad7c505b7 891
+sdk/platform/ui-environment.ts
+  s_a6fa0e0a38c9d4::t_3b6e577481fdbf 5,47
+sdk/gui/internal/editor-search.ts
+  s_a6fa0e0a38c9d4::t_6e1acdd6e781c3 34-49,51-53,73,87,104,113-119
+  s_a6fa0e0a38c9d4::t_23cd77961a5eb5 2,23,30-33,50,54-60,74-75,81-82,86,88-103
+  s_a6fa0e0a38c9d4::t_bdeff3a4477dc0 1,3,106
+sdk/gui/internal/editor-search-matcher.ts
+  s_a6fa0e0a38c9d4::t_d66e25b0fe9704 26-29,31-50
+  s_a6fa0e0a38c9d4::t_7e935b1dd9962b 30
+  s_a6fa0e0a38c9d4::t_bdeff3a4477dc0 1-25,51-52
+sdk/gui/widget-kernel.ts
+  s_a6fa0e0a38c9d4::t_23cd77961a5eb5 4110
+  s_a6fa0e0a38c9d4::t_84b2f8d169cc93 4111-4112
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_841df378ad079f 75-82,119,147-157,554-559,562-563,1438,1681-1687
+  s_a6fa0e0a38c9d4::t_23cd77961a5eb5 74,139,204,550-553,561,565,1680,1688-1689
+  s_a6fa0e0a38c9d4::t_6e1acdd6e781c3 586,1504,1679
+  s_a6fa0e0a38c9d4::t_52736de64caf21 455,560
+  s_a6fa0e0a38c9d4::t_8b11069e7a8641 564
+shell/desktop-runtime.ts
+  s_a6fa0e0a38c9d4::t_3b6e577481fdbf 62-66
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_52736de64caf21 156,162-163,712
+  s_a6fa0e0a38c9d4::t_68a667d83a4b5f 157-161,164-167
+sdk/platform/async-retirement.ts
+  s_a6fa0e0a38c9d4::t_3b6e577481fdbf 1-23
+sdk/gui/internal/editor-search-worker.ts
+  s_a6fa0e0a38c9d4::t_6534e0e7aba6e3 1-15
+sdk/gui/internal/editor-search-task.ts
+  s_a6fa0e0a38c9d4::t_c7815f2cbd88b9 17-21
+  s_a6fa0e0a38c9d4::t_6534e0e7aba6e3 1-16,22-53,58-77,79,82-84
+  s_a6fa0e0a38c9d4::t_db9b039b8046ec 78
+  s_a6fa0e0a38c9d4::t_d66e25b0fe9704 80-81
+  s_a6fa0e0a38c9d4::t_997236add7735e 54-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd77b5f925a6baff4a707100732cf9fafbe3738f",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

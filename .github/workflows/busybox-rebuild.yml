@@ -7,7 +7,7 @@ name: busybox wasm rebuild
 # binaries are reproducible from the checked-in sources — the build is a
 # patched C stack (wasi-sdk toolchain, four ash.c patches incl. forkshell,
 # WASI stubs), so "the committed wasm runs" doesn't imply "the sources still
-# build". build.sh's own import sanity check validates the cb surface.
+# build". build.sh's own import sanity check validates the yore import surface.
 #
 # Byte-identity with the committed binaries is NOT asserted (clang point
 # releases move codegen); buildability + the import surface are the gate.
@@ -34,8 +34,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install host toolchain (wasi-sdk is fetched by build.sh)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bison gcc make
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bison gcc make python3
       - name: Rebuild busybox.wasm + sh.wasm from source
         run: bash vendor/busybox/build.sh
       - name: Report drift vs committed binaries (informational)

@@ -1,5 +1,6 @@
 import { EditorSyntax } from "./editor-syntax.ts";
 import { EditorSyntaxTask } from "./editor-syntax-task.ts";
+import { EditorLexicalPrefix } from "./editor-lexical-prefix.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState } from "../../platform/renderer/types.ts";
 
@@ -16,6 +17,7 @@ const INLINE_SOURCE_LIMIT = 16 * 1024;
  * mistaken for current lexical knowledge by bracket matching or auto-pairing. */
 export class EditorSyntaxSession {
   readonly #syntax = new EditorSyntax();
+  readonly #lexical = new EditorLexicalPrefix();
   #task: EditorSyntaxTask | null = null;
   #request: { text: string; language: CodeEditorLanguage } | null = null;
   #failure: { error: unknown } | null = null;
@@ -31,6 +33,7 @@ export class EditorSyntaxSession {
   constructor(private readonly owner?: Owner) {}
 
   map(map: (offset: number, association?: -1 | 1) => number, before: string, after: string): void {
+    this.#lexical.map(before, after);
     const display = this.#display;
     if (!display) return;
     if (display.text !== before) {
@@ -60,6 +63,7 @@ export class EditorSyntaxSession {
         this.pending = false;
       }
       const ranges = this.#syntax.ranges(text, language);
+      this.#lexical.accept(text, language, this.#syntax.snapshot(text, language));
       this.#display = { text, language, ranges };
       return ranges;
     }
@@ -72,6 +76,7 @@ export class EditorSyntaxSession {
         (snapshot) => {
           if (this.#disposed || this.#request !== request) return;
           this.#syntax.accept(text, language, snapshot);
+          this.#lexical.accept(text, language, snapshot);
           this.#display = { text, language, ranges: snapshot.ranges };
           this.pending = false;
           this.revision++;
@@ -104,7 +109,8 @@ export class EditorSyntaxSession {
 
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
     this.ranges(text, language);
-    return this.pending || this.#syntax.literalAt(text, language, offset);
+    if (!this.pending) return this.#syntax.literalAt(text, language, offset);
+    return language === "wren" ? (this.#lexical.literalAt(text, offset) ?? true) : true;
   }
 
   brackets(text: string, language: CodeEditorLanguage, offset: number) {

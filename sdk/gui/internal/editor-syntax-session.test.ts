@@ -14,6 +14,32 @@ const settled = async (ready: () => boolean) => {
   }
 };
 
+test("rapid Wren typing pairs delimiters from current bounded lexical evidence while parsing", async () => {
+  for (const [prefix, ending] of [
+    ["call", "()"],
+    ["// comment ", "("],
+    ['"unterminated', "("],
+  ] as const) {
+    const retirement = new AsyncRetirement();
+    const session = new TextEditingSession("\n" + source, undefined, undefined, (work) =>
+      retirement.own(work),
+    );
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, false, { code: true, language: "wren" });
+    try {
+      await settled(() => !apply({ type: "read" }).syntaxPending);
+      expect(apply({ type: "text", text: prefix }).syntaxPending).toBe(true);
+      expect(apply({ type: "text", text: "(" }).document).toBe(prefix + ending + "\n" + source);
+      expect(apply({ type: "command", action: { type: "undo" } }).document).toBe(
+        prefix + "\n" + source,
+      );
+    } finally {
+      session.dispose();
+      await retirement.settled();
+    }
+  }
+});
+
 test("pending syntax retains mapped colors through insertion and undo but not whole-document replacement", async () => {
   const retirement = new AsyncRetirement();
   const session = new TextEditingSession(source, undefined, undefined, (work) =>

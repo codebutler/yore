@@ -1087,3 +1087,19 @@ caret and highlighting. Composition transitions can still temporarily lack
 syntax while their distinct display text is parsed; immediate lexical behavior
 and viewport-limited rendering remain open work.
 All four gates pass: 6595 tests, 24 conditional skips, 88932 assertions.
+
+Wren automatic pairing now reuses verified lexical boundaries and rescans at most
+16,384 changed code units up to the caret while the full worker parse is pending.
+It uses the existing Wren lexer, including two-character boundary lookahead,
+and returns unknown outside its verified identity/bound. Comparison against full
+lexical classification covers insertion/deletion of quotes, slashes, escapes,
+newlines and ordinary text across strings and comments. That comparison exposed
+and fixed the shared lexer's failure to recognize an unterminated string ending
+in a backslash. Immediate session tests prove rapid code typing pairs delimiters,
+while strings/comments do not, with atomic undo. The native fixture verifies
+pairing before a worker reply (128 assertions); browser typing produced `call()`
+with the caret inside it, captured and inspected at
+`/private/tmp/yore-lexical-prefix-browser.png`. Pending decisions for other
+languages, edits beyond the bounded Wren rescan, and bracket highlighting still
+await worker knowledge; those cases remain open rather than assumed equivalent.
+All four gates pass: 6598 tests, 24 conditional skips, 115260 assertions.

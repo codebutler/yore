@@ -738,6 +738,13 @@ gpuTest(
       editor.undo();
       expect(syntaxSurface.apply({ type: "read" }).syntax.length).toBeGreaterThan(1000);
       expect(editor.getValue()).toBe(largeSource);
+      host.host.renderer.textInput({ type: "text", text: "call\r\n" });
+      editor.setSelection({ line: 1, col: 5 });
+      expect(syntaxSurface.apply({ type: "read" }).syntaxPending).toBe(true);
+      host.host.renderer.textInput({ type: "text", text: "(" });
+      expect(editor.getValue()).toBe("call()\r\n" + largeSource);
+      editor.undo();
+      expect(editor.getValue()).toBe("call\r\n" + largeSource);
       editor
         .doc("var value = unknown")
         .dataTips(false)

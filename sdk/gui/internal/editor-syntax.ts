@@ -63,7 +63,7 @@ function wren(text: string, base = 0): TextRangeState[] {
   // Same lexical categories as the browser's existing Wren stream language;
   // scan the document so multiline comments/strings keep their state.
   const tokens =
-    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|$))|(\b\d+(?:\.\d+)?\b)|(\b(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b)/g;
+    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|\\?$))|(\b\d+(?:\.\d+)?\b)|(\b(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b)/g;
   return [...text.matchAll(tokens)].map((match) => ({
     start: base + match.index,
     end: base + match.index + match[0].length,
@@ -77,6 +77,37 @@ function wren(text: string, base = 0): TextRangeState[] {
             ? formats.number
             : formats.keyword,
   }));
+}
+
+export function editorLiteralAt(
+  text: string,
+  literals: readonly { readonly start: number; readonly end: number }[],
+  offset: number,
+): boolean {
+  return literals.some((range) => {
+    if (range.start >= offset || range.end < offset) return false;
+    if (offset < range.end) return true;
+    const token = text.slice(range.start, range.end);
+    if (token.startsWith("//")) return !/[\r\n]$/.test(token);
+    if (token.startsWith("/*")) return !token.endsWith("*/");
+    if (token.startsWith("<!--")) return !token.endsWith("-->");
+    const quote = token[0];
+    if (!"\"'`".includes(quote)) return false;
+    if (token.length === 1 || token.at(-1) !== quote) return true;
+    let escapes = 0;
+    for (let i = token.length - 2; i >= 0 && token[i] === "\\"; i--) escapes++;
+    return escapes % 2 === 1;
+  });
+}
+
+export function wrenLiteralAt(text: string, offset: number): boolean {
+  return editorLiteralAt(
+    text,
+    wren(text).filter(
+      (range) => range.format === formats.comment || range.format === formats.string,
+    ),
+    offset,
+  );
 }
 
 /** Incremental syntax projection. The committed source is never modified;
@@ -103,20 +134,7 @@ export class EditorSyntax {
 
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
     this.ranges(text, language);
-    return this.#literals.some((range) => {
-      if (range.start >= offset || range.end < offset) return false;
-      if (offset < range.end) return true;
-      const token = text.slice(range.start, range.end);
-      if (token.startsWith("//")) return !/[\r\n]$/.test(token);
-      if (token.startsWith("/*")) return !token.endsWith("*/");
-      if (token.startsWith("<!--")) return !token.endsWith("-->");
-      const quote = token[0];
-      if (!"\"'`".includes(quote)) return false;
-      if (token.length === 1 || token.at(-1) !== quote) return true;
-      let escapes = 0;
-      for (let i = token.length - 2; i >= 0 && token[i] === "\\"; i--) escapes++;
-      return escapes % 2 === 1;
-    });
+    return editorLiteralAt(text, this.#literals, offset);
   }
 
   /** Matching is bounded like the previous editor's 10,000-character scan.

@@ -4,21 +4,20 @@
 // the Terminal app and session are renderer-agnostic — only the "+" menu
 // picks which one.
 //
-// vs xterm.js: ghostty-web parses with the same Zig VT engine as native
-// Ghostty (better grapheme/RTL handling, OSC8 links, mouse text selection via
-// navigator.clipboard). It does NOT render inline images — its Canvas draws
-// text only, and libghostty's render-state API doesn't expose kitty/sixel
-// image data — so Sixel/iTerm2/kitty graphics are unsupported on this renderer.
+// Built from current ghostty-org/ghostty libghostty-vt sources. The source-built
+// browser bridge paints Kitty direct RGB/RGBA/PNG images and placements from
+// the native C API; PNG decoding runs inside WASM through Ghostty's Wuffs.
+// Sixel and iTerm2 graphics remain unsupported.
 //
 // Several escape features need wrapper help here that xterm.js does natively:
 // ghostty-web only runs its OSC/title detection and convertEol for STRING input
 // (we write bytes), and although its engine *tracks* the mouse/focus DECSET
 // modes it never emits the reports — so this wrapper scans OSC out of the byte
 // stream (term-protocol.ts) and synthesizes mouse/focus reports from getMode().
-// OSC 8 hyperlink clicks need a vendor patch (it otherwise window.open()s a real
-// browser tab) to route through onLink to the desktop — see onLinkActivate below.
+// OSC 8 and detected URLs use the source bridge's onLinkActivate hook to
+// route through onLink to the desktop.
 //
-// init() (idempotent, module-cached) compiles the inlined WASM once before any
+// init() (idempotent, module-cached) compiles the same-origin WASM once before any
 // Terminal is constructed; the module is dynamically imported only when a
 // Ghostty tab is opened (via apps/terminal/renderer-ghostty.ts's re-export),
 // so it is paid for lazily on first launch.
@@ -27,8 +26,8 @@
 // apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
 // header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
 // contract (./term/renderer-types.ts): `open()` takes a platform `Host` and
-// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
-// term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
+// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward.
+// term-protocol.ts and term-marks.ts live in ./term/ (pure OSC/mark parsing, zero DOM) —
 // hoisted out of apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
 //
@@ -53,7 +52,6 @@ import {
   encodeMouse,
   mouseTrackingMode,
 } from "./term/term-protocol.ts";
-import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
@@ -82,7 +80,6 @@ interface GhosttyCanvasRenderer {
   canvas: HTMLCanvasElement;
   devicePixelRatio: number;
   theme: GhosttyTheme;
-  __cbColorRemap?: boolean;
   __cbScrollbarFlush?: boolean;
 }
 interface GhosttyTerminal {
@@ -256,59 +253,11 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     scrollback: 2000,
   });
 
-  // Dynamic colors (OSC 10/11/12, 4/104, 110-112). ghostty-vt.wasm drops
-  // these outright (built without the allocator they need), so the wrapper
-  // owns them: term-colors.ts tracks program overrides over the token-derived
-  // base and answers queries. Applying needs two pieces, because the wasm
-  // RGB-resolves every cell's colors against the CONSTRUCTION-time config —
-  // there is no runtime config-update export, so resolved cells would keep
-  // their old colors forever:
-  //   1. term.renderer.setTheme(merged) — the row/canvas background, cursor,
-  //      and selection colors the Canvas renderer reads live.
-  //   2. a draw-time remap on the renderer's rgbToCSS: a resolved cell color
-  //      equal to one of the construction theme's colors (default bg/fg or an
-  //      ANSI-16 slot) is substituted with the current merged theme's color
-  //      for that slot. (A cell SGR-set to the exact same RGB as a theme slot
-  //      remaps too — accepted edge.)
-  // plus a forced full redraw so every visible row repaints through the
-  // remap. (§6.1 of docs/terminal.md.)
-  let liveTheme: GhosttyTheme = initialTheme;
-  const remapKeys = new Map<string, string>(); // "r,g,b" of the construction theme -> theme key
-  for (const k of ["background", "foreground", ...ANSI_KEYS]) {
-    const h = initialTheme[k];
-    if (h) {
-      const rgb = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
-      if (!remapKeys.has(rgb)) remapKeys.set(rgb, k);
-    }
-  }
-  const installColorRemap = (r: GhosttyCanvasRenderer) => {
-    if (r.__cbColorRemap) return;
-    r.__cbColorRemap = true;
-    const orig = r.rgbToCSS.bind(r);
-    r.rgbToCSS = (R: number, G: number, B: number) => {
-      const key = remapKeys.get(`${R},${G},${B}`);
-      return (key && liveTheme[key]) || orig(R, G, B);
-    };
-  };
-  const fullRedraw = () => {
-    const r = term.renderer;
-    if (r) r.lastViewportY = -1; // render loop treats a viewport delta as "redraw all"
-  };
-  const colors = createDynamicColors({
-    getBase: currentTheme,
-    apply: (theme: GhosttyTheme) => {
-      liveTheme = theme;
-      const r = term.renderer;
-      if (r) {
-        installColorRemap(r);
-        r.setTheme(theme);
-        fullRedraw();
-      } else term.options.theme = theme; // before open(): plain option set
-    },
-    respond: (s: string) => emitData(enc.encode(s)),
+  // Native libghostty owns OSC colors and query replies. Updating defaults
+  // preserves program overrides; the canvas reads resolved render-state colors.
+  const offTheme = onThemeChange(() => {
+    term.options.theme = currentTheme();
   });
-  // Desktop light/dark flip → re-merge program overrides over the new base.
-  const offTheme = onThemeChange(() => colors.reapply());
 
   // OSC 133 prompt marks (FinalTerm/iTerm2 shell integration): the scanner
   // queues them during the chunk scan, and they resolve to buffer lines after
@@ -376,21 +325,14 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   };
   const emitData = (bytes: Uint8Array) => fire(dataCbs, bytes);
 
-  // OSC 8 hyperlinks (and ghostty's own bare-URL auto-detection). Upstream
-  // ghostty-web hardcodes window.open on a link Ctrl/⌘-click, which would pop a
-  // real browser tab; our vendor patch (vendor/patches/ghostty-web@<ver>.patch)
-  // redirects activation to this per-terminal hook instead, so the click reaches
-  // the desktop dispatcher (Surf / scheme apps) via onLink — matching the xterm
-  // renderer's linkHandler. Without the patch this hook is simply never read and
-  // ghostty falls back to window.open. (Resolving the OSC 8 URI at all needs the
-  // ghostty-web prerelease pinned in vendor/package.json — stable 0.4.0 stubs
-  // getHyperlinkUri to null, so only bare-URL auto-detection lit up there.)
+  // The source-built bridge routes both OSC 8 and detected URL clicks through
+  // this hook so links reach the desktop dispatcher instead of a browser tab.
   term.onLinkActivate = (uri: string) => fire(linkCbs, uri);
 
   // OSC handling. ghostty-web's own detector is string-only, so scan the byte
   // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard,
   // 9/777/99 → desktop notification. (OSC 8 hyperlink CLICKS are detected inside
-  // ghostty-web's Zig engine; the vendor patch routes their activation to
+  // Ghostty's Zig engine; the source bridge routes their activation to
   // onLinkActivate above → onLink, so they reach the desktop like on xterm.)
   // The bell comes from the scanner too — NOT term.onBell: ghostty-web fires
   // its bell event for any 0x07 anywhere in a write chunk, including the BEL
@@ -400,8 +342,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     fire(notifyCbs, n),
   );
   const scanOsc = createOscScanner(
-    (code: string, payload: string, terminator: string) => {
-      if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
+    (code: string, payload: string) => {
       if (code === "133") {
         const m = parseOsc133(payload);
         if (m) pendingMarks.push(m); // resolved post-write (see flushMarks)

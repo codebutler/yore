@@ -114,7 +114,10 @@ export class BytesStdin extends Fd {
     this.pos = 0;
   }
   override fd_fdstat_get() {
-    return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0) };
+    return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_UNKNOWN, 0) };
+  }
+  override fd_seek() {
+    return { ret: wasi.ERRNO_SPIPE, offset: 0n };
   }
   override fd_read(size: number) {
     const slice = this.data.slice(this.pos, this.pos + size);
@@ -127,12 +130,17 @@ export class BytesStdin extends Fd {
  * worker) — `read(size)` returns up to `size` bytes, or empty at EOF. */
 export class BlockingStdin extends Fd {
   read: (size: number) => Uint8Array;
-  constructor(read: (size: number) => Uint8Array) {
+  filetype: number;
+  constructor(read: (size: number) => Uint8Array, tty = true) {
     super();
     this.read = read;
+    this.filetype = tty ? wasi.FILETYPE_CHARACTER_DEVICE : wasi.FILETYPE_UNKNOWN;
   }
   override fd_fdstat_get() {
-    return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0) };
+    return { ret: 0, fdstat: new wasi.Fdstat(this.filetype, 0) };
+  }
+  override fd_seek() {
+    return { ret: wasi.ERRNO_SPIPE, offset: 0n };
   }
   override fd_read(size: number) {
     return { ret: 0, data: this.read(size) };
@@ -276,13 +284,58 @@ class SyncVfsFile extends Fd {
   }
 }
 
+/** Synchronous controlling-terminal endpoint (worker callbacks use the futex). */
+export interface TerminalDevice {
+  read: (size: number) => Uint8Array;
+  write: (bytes: Uint8Array) => number;
+  poll?: (timeout: number) => number;
+}
+
+export class TerminalFd extends Fd {
+  constructor(
+    readonly terminal: TerminalDevice,
+    readonly rights = FILE_RIGHTS,
+  ) {
+    super();
+  }
+  override fd_fdstat_get() {
+    return { ret: 0, fdstat: fdstat(wasi.FILETYPE_CHARACTER_DEVICE, this.rights) };
+  }
+  override fd_filestat_get() {
+    return {
+      ret: 0,
+      filestat: new wasi.Filestat(inoFor("/dev/tty"), wasi.FILETYPE_CHARACTER_DEVICE, 0n),
+    };
+  }
+  override fd_read(size: number) {
+    if (!(this.rights & BigInt(wasi.RIGHTS_FD_READ)))
+      return { ret: wasi.ERRNO_BADF, data: new Uint8Array(0) };
+    return { ret: 0, data: size === 0 ? new Uint8Array(0) : this.terminal.read(size) };
+  }
+  override fd_write(bytes: Uint8Array) {
+    if (!(this.rights & BigInt(wasi.RIGHTS_FD_WRITE))) return { ret: wasi.ERRNO_BADF, nwritten: 0 };
+    return { ret: 0, nwritten: this.terminal.write(bytes) };
+  }
+  override fd_seek() {
+    return { ret: wasi.ERRNO_SPIPE, offset: 0n };
+  }
+  override fd_tell() {
+    return { ret: wasi.ERRNO_SPIPE, offset: 0n };
+  }
+}
+
 /** An open directory backed by SyncVfs. The preopen roots carry a prestat
  * name; directories opened beneath them don't. */
 class SyncVfsDir extends Fd {
   vfs: SyncVfs;
   path: string;
   prestatName: string | null;
-  constructor(vfs: SyncVfs, path: string, prestatName: string | null = null) {
+  constructor(
+    vfs: SyncVfs,
+    path: string,
+    prestatName: string | null = null,
+    readonly terminal?: TerminalDevice,
+  ) {
     super();
     this.vfs = vfs;
     this.path = path;
@@ -307,7 +360,15 @@ class SyncVfsDir extends Fd {
     }
     let entries;
     try {
-      entries = this.vfs.list(this.path);
+      entries =
+        this.path === "/dev"
+          ? [
+              ...(this.vfs.stat(this.path)?.type === "dir" ? this.vfs.list(this.path) : []).filter(
+                (e) => e.name !== "tty",
+              ),
+              { name: "tty", type: "file" as const },
+            ]
+          : this.vfs.list(this.path);
     } catch (e) {
       return { ret: errnoOf(e), dirent: null };
     }
@@ -315,11 +376,23 @@ class SyncVfsDir extends Fd {
     if (idx >= entries.length) return { ret: 0, dirent: null };
     const ent = entries[idx];
     const ino = inoFor(joinVfs(this.path, ent.name));
-    return { ret: 0, dirent: new wasi.Dirent(cookie + 1n, ino, ent.name, ftOf(ent.type)) };
+    return {
+      ret: 0,
+      dirent: new wasi.Dirent(
+        cookie + 1n,
+        ino,
+        ent.name,
+        this.path === "/dev" && ent.name === "tty"
+          ? wasi.FILETYPE_CHARACTER_DEVICE
+          : ftOf(ent.type),
+      ),
+    };
   }
   override path_filestat_get(_flags: number, pathStr: string) {
     const p = joinVfs(this.path, pathStr);
-    const st = this.vfs.stat(p);
+    if (p === "/dev/tty")
+      return { ret: 0, filestat: new wasi.Filestat(inoFor(p), wasi.FILETYPE_CHARACTER_DEVICE, 0n) };
+    const st = p === "/dev" ? { type: "dir", size: 0 } : this.vfs.stat(p);
     if (!st) return { ret: wasi.ERRNO_NOENT, filestat: null };
     return { ret: 0, filestat: new wasi.Filestat(inoFor(p), ftOf(st.type), BigInt(st.size || 0)) };
   }
@@ -336,7 +409,13 @@ class SyncVfsDir extends Fd {
     const creat = (oflags & wasi.OFLAGS_CREAT) === wasi.OFLAGS_CREAT;
     const excl = (oflags & wasi.OFLAGS_EXCL) === wasi.OFLAGS_EXCL;
     const trunc = (oflags & wasi.OFLAGS_TRUNC) === wasi.OFLAGS_TRUNC;
-    let st = this.vfs.stat(p);
+    if (p === "/dev/tty") {
+      if (!this.terminal) return { ret: wasi.ERRNO_NXIO, fd_obj: null };
+      if (wantDir) return { ret: wasi.ERRNO_NOTDIR, fd_obj: null };
+      if (creat && excl) return { ret: wasi.ERRNO_EXIST, fd_obj: null };
+      return { ret: 0, fd_obj: new TerminalFd(this.terminal, _rightsBase) };
+    }
+    let st = p === "/dev" ? { type: "dir", size: 0 } : this.vfs.stat(p);
     if (st && excl) return { ret: wasi.ERRNO_EXIST, fd_obj: null };
     if (!st) {
       if (!creat) return { ret: wasi.ERRNO_NOENT, fd_obj: null };
@@ -351,7 +430,8 @@ class SyncVfsDir extends Fd {
       if (!st) return { ret: wasi.ERRNO_IO, fd_obj: null };
     }
     if (wantDir && st.type !== "dir") return { ret: wasi.ERRNO_NOTDIR, fd_obj: null };
-    if (st.type === "dir") return { ret: 0, fd_obj: new SyncVfsDir(this.vfs, p) };
+    if (st.type === "dir")
+      return { ret: 0, fd_obj: new SyncVfsDir(this.vfs, p, null, this.terminal) };
     if (trunc) {
       try {
         this.vfs.truncate(p, 0);
@@ -440,6 +520,7 @@ export function runWasi({
   extraPreopens,
   onInstance,
   onWasi,
+  terminal,
 }: {
   module: WebAssembly.Module;
   argv: string[];
@@ -462,6 +543,7 @@ export function runWasi({
   extraPreopens?: Array<{ path: string; syncVfs: object }>;
   onInstance?: (inst: WebAssembly.Instance) => void;
   onWasi?: (w: object) => void;
+  terminal?: TerminalDevice;
 }): number {
   // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
   // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
@@ -473,11 +555,11 @@ export function runWasi({
     stdinFd ?? new BytesStdin(stdin),
     stdoutFd ?? new SinkStdout(onStdout ?? (() => {}), stdoutIsTty),
     new SinkStdout(onStderr ?? (() => {})),
-    new SyncVfsDir(vfs, "/", "/"), // absolute paths
+    new SyncVfsDir(vfs, "/", "/", terminal), // absolute paths
     // cwd preopen named by its ABSOLUTE path so wasi-libc's longest-prefix
     // matching routes "/Home/x" here and "/x" to the root preopen (naming it
     // "." made libc treat absolute "/Home" as cwd-relative → "/Home/Home").
-    new SyncVfsDir(vfs, joinVfs("/", cwd), joinVfs("/", cwd)),
+    new SyncVfsDir(vfs, joinVfs("/", cwd), joinVfs("/", cwd), terminal),
   ];
   // Extra read-only preopens (e.g. curl's /etc CA bundle). Named by absolute
   // path so a longer prefix ("/etc") wins over the root preopen ("/").

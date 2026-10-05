@@ -4,10 +4,14 @@
 #include <stdio.h>
 #include <sys/types.h>
 #include <signal.h>
+#ifndef POLLPRI
+#define POLLPRI 2
+#endif
 #ifndef F_DUPFD
 #define F_DUPFD 0
 #endif
 /* POSIX funcs/types wasi-libc omits — declared here, stubbed in wasi_stubs.c */
+void tzset(void);
 FILE *popen(const char *, const char *);
 int   pclose(FILE *);
 int   chown(const char *, uid_t, gid_t);

@@ -582,6 +582,8 @@ interface SpawnSpec {
   cwd?: string;
   stdin?: Stream; stdout?: Stream; stderr?: Stream;
   pgid?: number;            // join an existing job, else new group
+  stdinIsTty?: boolean;     // independent of stdout redirection
+  terminal?: TerminalIO;    // controlling terminal, independent of stdio
 }
 
 // Every JS builtin is exactly this:
@@ -1096,8 +1098,15 @@ function runWasi(ctx, wasmModule, syncfs /* LazySyncVfs over SAB */): number {
 ```
 
 stdout/stderr are custom `Fd`s whose `fd_write` pushes bytes live onto the
-process Streams; stdin is drained to an in-memory `File` (true streaming stdin
-needs the worker, §15).
+process Streams. The worker uses `BlockingStdin` for streaming input; the
+synchronous test runner uses `BytesStdin`. Pipe/byte input is not reported as a
+terminal, and stream seeks return ESPIPE.
+
+The host intercepts `/dev/tty` in normal path lookup and opens a `TerminalFd`
+backed by the process's inherited terminal endpoint. It is a character device,
+not a VFS record; opening without an endpoint fails with ENXIO. Its input/output
+remain connected to the terminal even when standard streams are redirected.
+Reads, writes and polling cross the same worker futex bridge (§23.13).
 
 **cwd is a guest-side fix, not a preopen trick.** WASI has no process cwd;
 wasi-libc emulates one (`__wasilibc_cwd`, default `"/"`) and absolutizes every
@@ -2627,3 +2636,51 @@ and update instructions, exact pins, and licenses are in
 Runtime coverage lives in `viu-wasi.test.ts`; the browser fixture
 `scripts/e2e/terminal-images.js` checks both shells, actual rendered pixels,
 pipes, fallback, resized dimensions, and errors through real WASI workers.
+
+### 23.13 BusyBox applets enabled by default (✅ shipped)
+
+The applet build now starts with upstream defaults, enables every applet found
+in upstream's generated table, and removes only explicit entries in
+`vendor/busybox/exclusions.json`. Every exclusion records the missing capability
+or observed runtime failure. `configure.py` validates the resolved Kconfig
+against that policy; `busybox.config` records the result. `applets.json` is
+generated from the compiled table. The separate ash build retains its existing
+shell-only configuration and process bridge.
+
+The approximately 580 KB applet binary provides 139 applets plus `busybox`,
+adding 76 names beyond the previous BusyBox/uutils inventory. Examples include
+`find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
+`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. uutils retains precedence
+for overlapping commands. `busybox --list` shows the compiled inventory.
+
+Tests must check real behavior, not compilation alone. Buffered/file stdin now
+reports a non-terminal descriptor; the worker receives `stdinIsTty` separately
+from stdout's `tty` flag. Both ash and the JS shell preserve this distinction
+through pipelines and redirects, allowing decompressors to consume piped data.
+Stream seeks report ESPIPE so archive readers can fall back to sequential reads.
+Pagers, `hexedit`, and interactive calculators join vi/vim's raw-input handling.
+The process context carries a separate inherited `TerminalIO` endpoint. The WASI
+host opens `/dev/tty` as a character device with read/write rights and ESPIPE for
+seeks; no fake VFS file is created. A process without a controlling terminal
+gets ENXIO. `READ_TTY`, `WRITE_TTY`, and `POLL_TTY` futex operations carry its I/O
+independently of stdin/stdout; terminal stdin shares read-ahead with `/dev/tty`.
+Both shells preserve the endpoint through pipelines, redirects and child
+commands, and route shell `/dev/tty` redirects to the same endpoint. BusyBox's
+`yore.poll_fd` bridge checks opened terminal descriptors. Unmodified pagers now
+work with filenames, `cat file | less`, and `less < file`. This is terminal I/O
+support, not a complete POSIX termios/session/process-group implementation.
+`ed` uses the symbolic `O_RDONLY` flag. Vectored writes share the socket bridge,
+so stdio-buffered network requests are transmitted correctly.
+
+Current gaps remain explicit: ordinary BusyBox applets lack ash's subprocess
+bridge (`find -exec`, `xargs`, command-launching `env`, `watch`); WASI rename is
+not connected (`patch` otherwise silently leaves files unchanged); Linux kernel,
+device, account and process-administration interfaces do not exist. VFS metadata
+has useful sizes/types, but not POSIX ownership/permissions/timestamps or disk
+allocation counts: use `du -b`, and unsupported find metadata predicates are off.
+Compression and tar work as separate pipeline stages; built-in tar compression
+needs a forked codec. `wget` handles HTTP/FTP; use curl for verified HTTPS.
+
+See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
+instructions. Regression coverage is in `busybox-applets.test.ts` and the real
+browser fixture `scripts/e2e/terminal-busybox.js`.

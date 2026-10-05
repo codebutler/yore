@@ -34,8 +34,9 @@ function runTelnet(args) {
   const banner = enc.encode("Welcome to mock telnetd\r\n");
   const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0, hosts: [] };
 
-  const cb = {
+  const yore = {
     poll_stdin: () => 0,
+    poll_fd: () => 0,
     get_winsize: () => (80 << 16) | 24,
     sock_connect(fd, hostPtr, hostLen, port) {
       log.connect++;
@@ -83,7 +84,7 @@ function runTelnet(args) {
   };
 
   const m = new WebAssembly.Module(readFileSync(BB));
-  const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), cb });
+  const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), yore });
   memory = inst.exports.memory;
   let code = 0;
   try {

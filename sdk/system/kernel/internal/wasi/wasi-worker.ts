@@ -10,7 +10,7 @@
 // Protocol (worker → main): { t:"go" } a futex request awaits service;
 // { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin } from "./host.ts";
+import { runWasi, BlockingStdin, TerminalFd } from "./host.ts";
 import { SyncVfsClient } from "../../futex.ts";
 import { MemVfs } from "./sync-vfs.ts";
 
@@ -28,9 +28,9 @@ self.addEventListener("error", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, tty, caBundle } = e.data;
+  const { module, sab, argv, env, cwd, tty, stdinIsTty, hasTerminal, caBundle } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
-  const stdinFd = new BlockingStdin((size) => client.readStdin(size));
+  const stdinFd = new BlockingStdin((size) => client.readStdin(size), stdinIsTty !== false);
   const enc = new TextEncoder();
   // curl's CA bundle: a read-only in-memory /etc so curl opens /etc/ssl/cert.pem
   // (its compiled CURL_CA_BUNDLE) without touching the desktop VFS.
@@ -40,6 +40,7 @@ self.onmessage = (e) => {
   // Captured after instantiation so the yore.sock_* net imports can read/write
   // wasm linear memory (host/send/recv buffers pointed at by the C shim).
   let wasmMemory = null;
+  let wasiRuntime = null;
   let code;
   try {
     code = runWasi({
@@ -49,6 +50,16 @@ self.onmessage = (e) => {
       cwd,
       syncVfs: client,
       stdinFd,
+      terminal: hasTerminal
+        ? {
+            read: (size) => client.readTty(size),
+            write: (bytes) => client.writeTty(bytes),
+            poll: (ms) => client.pollTty(ms),
+          }
+        : undefined,
+      onWasi: (w) => {
+        wasiRuntime = w;
+      },
       extraPreopens,
       stdoutIsTty: tty !== false,
       onStdout: (b) => postMessage({ t: "out", b }),
@@ -65,6 +76,12 @@ self.onmessage = (e) => {
       extraImports: {
         yore: {
           poll_stdin: () => client.pollStdin(),
+          poll_fd: (fd, timeout) => {
+            if (timeout < 0 || timeout > 100) return 1;
+            return wasiRuntime?.fds[fd] instanceof TerminalFd
+              ? client.pollTty(timeout)
+              : client.pollStdin();
+          },
           get_winsize: () => client.getWinsize(),
           // ── net bridge ────────────────────────────────────────────────────
           sock_connect: (fd, hostPtr, hostLen, port) => {

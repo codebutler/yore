@@ -31,6 +31,7 @@ import { YoreError } from "../../../../std/errors.ts";
 
 /** errno code → POSIX number (the subset we surface across the futex wire). */
 export const ERRNO = {
+  ENXIO: 6,
   EPERM: 1,
   ENOENT: 2,
   EIO: 5,

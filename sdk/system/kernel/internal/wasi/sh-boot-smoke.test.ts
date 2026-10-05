@@ -29,6 +29,7 @@ const cbStubs = {
   poll_signal: () => 0,
   poll_stdin_ms: () => 0,
   poll_stdin: () => 0,
+  poll_fd: () => 0,
   get_winsize: () => 0,
   sock_connect: () => -5,
   sock_send: () => -5,
@@ -108,6 +109,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
     expect(cb).toEqual(
       [
         "poll_stdin",
+        "poll_fd",
         "get_winsize",
         "sock_connect",
         "sock_send",

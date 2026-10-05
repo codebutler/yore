@@ -1,0 +1,79 @@
+/* Additional WASI compatibility for the default-enabled applet build.
+ * Unsupported operations return errors, never pretend to change the host. */
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+#include <wasi/api.h>
+
+int chown(const char *p, uid_t u, gid_t g) { (void)p; (void)u; (void)g; errno = ENOTSUP; return -1; }
+int lchown(const char *p, uid_t u, gid_t g) { return chown(p, u, g); }
+int mknod(const char *p, mode_t m, dev_t d) { (void)p; (void)m; (void)d; errno = ENOTSUP; return -1; }
+int execvp(const char *p, char *const a[]) { (void)p; (void)a; errno = ENOSYS; return -1; }
+pid_t wait(int *status) { (void)status; errno = ECHILD; return -1; }
+int clock_settime(clockid_t c, const struct timespec *t) { (void)c; (void)t; errno = ENOTSUP; return -1; }
+int sched_getaffinity(pid_t p, size_t n, void *mask) { (void)p; (void)n; (void)mask; errno = ENOSYS; return -1; }
+/* wasi-libc uses UTC and has no timezone database. */
+void tzset(void) {}
+/* Signals are delivered by the host worker, not POSIX signal masks. */
+int sigemptyset(sigset_t *s) { memset(s, 0, sizeof(*s)); return 0; }
+int sigaddset(sigset_t *s, int n) { (void)s; (void)n; errno = ENOTSUP; return -1; }
+struct servent *getservbyport(int port, const char *proto) { (void)port; (void)proto; return NULL; }
+int ttyname_r(int fd, char *buf, size_t size) {
+    if (!isatty(fd)) return ENOTTY;
+    if (size < sizeof("/dev/tty")) return ERANGE;
+    memcpy(buf, "/dev/tty", sizeof("/dev/tty"));
+    return 0;
+}
+
+/* mktemp (-u) and mkdtemp use WASI entropy; mkdir is atomic against collisions. */
+static char *temp_name(char *name, int directory) {
+    size_t len = strlen(name);
+    if (len < 6 || strcmp(name + len - 6, "XXXXXX")) { errno = EINVAL; return NULL; }
+    for (int attempt = 0; attempt < 256; attempt++) {
+        unsigned char random[6];
+        if (__wasi_random_get(random, sizeof(random))) { errno = EIO; return NULL; }
+        const char chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        for (int i = 0; i < 6; i++) name[len - 6 + i] = chars[random[i] % 62];
+        if (directory) {
+            if (mkdir(name, 0700) == 0) return name;
+            if (errno != EEXIST) return NULL;
+        } else {
+            struct stat st;
+            if (lstat(name, &st) < 0 && errno == ENOENT) return name;
+        }
+    }
+    errno = EEXIST;
+    return NULL;
+}
+char *mkdtemp(char *name) { return temp_name(name, 1); }
+char *mktemp(char *name) { if (!temp_name(name, 0)) name[0] = 0; return name; }
+
+/* musl stdio flushes through writev. Route every iovec through the same
+ * fd/socket bridge as write(), preserving short writes and partial errors. */
+#include <limits.h>
+#include <sys/uio.h>
+extern ssize_t __wrap_write(int fd, const void *buf, size_t size);
+ssize_t __wrap_writev(int fd, const struct iovec *iov, int count) {
+    if (count < 0 || count > IOV_MAX) { errno = EINVAL; return -1; }
+    size_t size = 0;
+    for (int i = 0; i < count; i++) {
+        if (iov[i].iov_len > SSIZE_MAX - size) { errno = EINVAL; return -1; }
+        size += iov[i].iov_len;
+    }
+    ssize_t total = 0;
+    for (int i = 0; i < count; i++) {
+        if (!iov[i].iov_len) continue;
+        ssize_t n = __wrap_write(fd, iov[i].iov_base, iov[i].iov_len);
+        if (n < 0) return total ? total : -1;
+        total += n;
+        if ((size_t)n < iov[i].iov_len) break;
+    }
+    return total;
+}

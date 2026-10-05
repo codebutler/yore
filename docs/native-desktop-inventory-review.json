@@ -54,6 +54,11 @@
               "path": "apps/surf/store.ts",
               "beforeSha256": "bbd7a32ebc225adebddea1630d6ee557939b6d00f89a4434d40594c101aa4d5a",
               "afterSha256": "2d9e2a0be541d5772f47057f1137e46c39fee87d40a1ac1c21eed13c534d68d3"
+            },
+            {
+              "path": "apps/surf/view.ts",
+              "beforeSha256": "2d1ebc1f0eba8a7a75ae0771cf50dfbf19b6b205345bea56f9edc00230e8c526",
+              "afterSha256": "0cb4028b48701a82ec25ee0581974d251c921f759284363951ca71f4ce193d98"
             }
           ],
           "evidence": {
@@ -63,6 +68,13 @@
                 "name": "shared source outside the app entry directory",
                 "path": "apps/surf/store.ts",
                 "target": "sdk/platform/renderer/dom/base-styles.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/view.ts",
+                "target": "sdk/lib/gecko/chrome.ts",
                 "expression": ""
               }
             ],
@@ -79,7 +91,8 @@
           "typeOnlyEdges": {
             "before": 4,
             "after": 4
-          }
+          },
+          "reason": "The Gecko history race fix adds persistent tracing through the public chrome debug helper, already loaded transitively by the existing Gecko controller. This adds a direct source dependency but no new host capability or native-app acceptance."
         },
         {
           "id": "brush",

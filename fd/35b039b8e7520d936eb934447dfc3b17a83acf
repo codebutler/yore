@@ -1,0 +1,545 @@
+scripts/e2e/surf-gecko-inputs-probe.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-301
+scripts/native/speech.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-130
+sdk/system/speech/internal/playback.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-136
+sdk/system/speech/internal/voices/macintalk.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9,11-12,17,19,21
+sdk/wren/generated/system/dialog/host.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 123-130,139-146
+sdk/system/speech/internal/lifetime.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-46
+scripts/e2e/fixtures/gecko-pickers.html
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-64
+sdk/system/kernel/internal/wasi/commands.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-295
+sdk/platform/media.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-2,14-59,62,64-86,89-127,130-166,169,172-187,190-192,194-195,197-202,204
+scripts/e2e/surf-gecko-https-preview.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 99
+blog/feed.xml
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 8-117
+scripts/e2e/fixtures/gecko-forms.html
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-56
+scripts/native/audio.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-206
+docs/gecko/candidate-19cd322-webgl2-first.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-870
+sdk/lib/gecko/controller.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 5,51
+sdk/lib/sh.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 40,220-234
+sdk/platform/desktop-obstacles.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-35
+sdk/platform/renderer/window-preview.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-21
+sdk/system/kernel.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,85-86,121-122
+docs/native-wallpaper-screensaver.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-94
+scripts/e2e/fixtures/yorenet-document.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-33
+sdk/system/dialog/internal/file-picker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 64,107-108,133,142-156,245,265,297,299-300,331,398,413-419
+sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 32,112-116
+scripts/e2e/fixtures/gecko-probe.html
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 123-156
+sdk/system/kernel/internal/wasi/wasi-worker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 13,16,31-32,34,44,49-97,103-112,129-134,185-188
+sdk/platform/renderer/engine-surface-contract.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 99-131,141-144
+shell/screensaver-runner-ownership.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 25,30,37-42,54-57,83-85,91-93,99-102,132,190-192,212-214,251-301
+apps/butler/butler-window.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 88,231,284-286,288-291,352
+sdk/lib/markdown.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-2
+scripts/e2e/terminal-search.js
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-84
+scripts/native/screensaver-gpu.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-198
+docs/gecko/candidate-19cd322-yorenet-peers.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-1346
+sdk/system/speech/internal/voices/sam.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 55-56
+sdk/system/web/internal/proxy.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 28-29,102,113-119,125-129,245-291,302-313,316-320,323-324
+shell/file-manager/folder-view.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 35,288,540-547,663,673-675,696-698
+shell/taskbar/volume.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 35
+scripts/e2e/surf-gecko-probe.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 11,573-592,620
+sdk/system/speech/internal/synthesis.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-95
+sdk/platform/vendors/term/scrollback-viewport.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-61
+sdk/system/audio.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 28,47-53
+  s_a6fa0e0a38c9d4::t_894d4aa28ca1e7 54
+sdk/platform/renderer/dom/web-theme.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-94
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 11,20,37-38,91-92,126-132,211,238-239,279-284,292-293,341,371
+sdk/platform/media.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-124
+shell/screensaver-runner.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 84,90-91,93-94,117,125-126,160,338,350-355,360-362,365,373,386-397,399-421,423-428,430-463
+apps/terminal/find.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-111
+docs/native-desktop-inventory-review.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 16,38-51,61,70,75-80,94-114,121-148,156,234,376-452
+scripts/e2e/terminal-images.js
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-123
+.claude/rules/terminal.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 10,25-40
+  s_a6fa0e0a38c9d4::t_3c8c80d0b6622e 41
+sdk/lib/toy-shell.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,40,44,46,171-172,177-178,185,187
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 228,233-352,360-429
+blog/2026-10-05-terminal-shared-scrollbars.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-73
+sdk/platform/audio.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,62-67,106-107,121-122,133-136,150-151,190,194,214-219,248-249,251-252,255,270-274,278-286,545-546
+sdk/platform/renderer/dom/markdown-source.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-197
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 12,20,38-41,146,236
+sdk/platform/renderer/dom/web-view-navigation.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-2,54-58,61-66,73-75
+apps/surf/view.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-3,80,108,115,133,137-154,156-164,167-171,182,220-221,299-300,306-332,336-338,341-343,346,348,352-355,370-372,376,380-383,385,390-393,395,399,403,406-414,430,437,449,454-460,472,571-572
+sdk/platform/renderer/scene-layout.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 569,573
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 61,67-69
+sdk/platform/renderer/window-preview.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 3-20,22
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,656,720
+docs/gecko/candidate-19cd322-webgl-first.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-891
+sdk/system/screensaver.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9,157-163,194,215-224
+sdk/system/kernel/internal/wasi/busybox-applets.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-454
+scripts/e2e/surf-gecko-hermetic.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 3,174-175
+sdk/platform/renderer/skia-painter.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 89,350-352,358,448,478-480,818-819
+apps/surf/manifest.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 7,15-16,24
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 55-61,64
+sdk/system/audio/internal/system-sounds.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,3-15,19,21-30,33,35-42
+sdk/system/web/internal/host.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 6-7,20,31,87-88,92-96,242-245,254-255
+apps/amp/index.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 140-152,310,313,327,344,352-354,357-358,363-364,367,369,371-377,380-382,403,419,433,564,571,853,857,873,879,896-900,902-904,906-915,918-923,960-961,963,969-976,978-984,986-992,994-1010,1027-1030
+sdk/system/web/document.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-5
+sdk/system/web/internal/proxy-http.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 66-80
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 30
+scripts/check-no-native-color-input.test.js
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 15-25
+sdk/platform/vendors/ghostty-terminal.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 60-66,76,103-104,112-113,138-139,163-164,215-216,221,224,226-238,297,367-368,375,387,389,400-413,415-416,431-432,470,472,478-482,485-487
+sdk/platform/vendors/term/scrollback-search.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-99
+scripts/e2e/gecko-theme-probe.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-233
+sdk/gui/widget-kernel.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 414,960-964
+  s_a6fa0e0a38c9d4::t_9b22dfa22a5699 965-966
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 3587-3589
+sdk/system/dialog/internal/file-accept.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-19
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 72,145-161,169,180-193
+  s_a6fa0e0a38c9d4::t_1801a749a4da83 194
+CLAUDE.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 21-23
+scripts/check-no-native-color-input.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 37-39
+sdk/platform/input.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 51-52,297-298,318
+sdk/system/dialog/internal/date-value.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-82
+scripts/e2e/surf-yorenet-probe.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-383
+sdk/lib/sh/internal/ash/sh-worker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 46,160-166
+scripts/e2e/terminal-scrollbars.js
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-133
+sdk/system/apps/internal/app-runtime.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 156,179-182,191,1255-1259,1475,1478-1480,1489,1501,1508-1509,1516-1518
+sdk/system/speech/internal/synthesis.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-39
+sdk/platform/audio-host.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-30
+apps/help/sdk-index.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 167,400,527,613-614,754-755,919-925,2130,2227-2236,2281,2299-2305,3218-3223,3282,3318,3472,3685-3702,3709,4107,4124,4637-4654,4692-4697,5164-5169,5182
+scripts/e2e/terminal-busybox.js
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-242
+sdk/platform/renderer/dom/gecko-theme.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-104
+sdk/system/speech/internal/voices/pico.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 3,66,134,137-145,147-158,160-177,179-182
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9,178-179,183,188
+apps/settings-speech/view.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9,88-91,100
+sdk/system/web/document.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-41
+docs/gecko/README.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,7-72,82-84,95-212,215-222,226,230-231,515,538-541,592-595
+scripts/e2e/surf-chrome-shots.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 115,117,119
+sdk/platform/native/audio/decoder.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-169
+sdk/system/web/internal/proxy-http.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 130,146-147
+sdk/system/web/internal/proxy-self.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 6-11,76,89-91,101,183-239
+sdk/platform/native/audio/media.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-106
+sdk/platform/renderer/dom/web-document-policy.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-10
+sdk/platform/renderer/skia-window-mirror.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-139
+apps/amp/amp-model.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 16,22-24,33-38
+sdk/system/kernel/internal/wasi/terminal-device.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-189
+apps/surf/store.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,3,126,150
+sdk/wren/gen/g1-deferred.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 89
+sdk/system/web/protocol.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 7,10-11,13,24,28,56,65
+sdk/platform/media/browser.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-63
+apps/surf/help.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 4-5,15-16,29-31
+sdk/platform/speech.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 4,7,28,34-44,46-49,59-62,73,97-103,108,144-152,160,162-164
+sdk/platform/desktop-obstacles.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-31
+sdk/system/apps/internal/app-runtime.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1490-1557
+sdk/system/dialog.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 46-53,198-203,223,225,233-234,594
+docs/native-audio-files.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-89
+sdk/system/speech/internal/voices/flite.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 46,48-63,65-71,73-78,80-89
+shell/taskbar/task-preview.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-3,8-10,72,76,87-89,143-145,151-153,164-192,194
+docs/gecko/candidate-19cd322-network.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-114
+sdk/lib/toy-shell/internal/types.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,56,62,68
+sdk/platform/vendors/gecko.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 30,32-35,105,204-205,287-298,310-312,396-397
+blog/2026-10-05-busybox-by-default.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-180
+sdk/platform/vendors/term/renderer-types.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 17-18,47-48
+sdk/system/speech/internal/synthesis-worker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-54
+sdk/system/speech/internal/voices/dectalk.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 3-4,32-37,55-81
+scripts/e2e/busybox-telnet-mock.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 37-41,43,91
+sdk/system/speech/internal/lifetime.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-52
+sdk/system/web.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 102-112
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,21,64-65,151,213,224-228,265-279,319-330,450-455,756-774,776,820-821,859-861,873,885-895,898,915,918,923-938,947-949,1030,1235,1275,1279,1370,1463,1465
+scripts/native/task-previews-gpu.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-173
+sdk/platform/renderer/yoga-layout.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 165,401,420-423,466
+.github/workflows/busybox-rebuild.yml
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 10,37-39,41
+apps/amp/amp-model.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 78-91
+sdk/system/speech/internal/voices/espeak.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 35-36
+sdk/system/speech/internal/playback.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-116
+sdk/lib/sh/internal/exec.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,51-52,70-71,87-88,225-254,256,267,374-375
+sdk/platform/vendors/gecko-boot.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 11,62,74-75,117,160
+sdk/system/wallpaper.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9-10
+sdk/platform/renderer/skia-painter.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 142-149,522-541
+docs/native-desktop-manual.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 101-105
+docs/native-speech.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-97
+sdk/platform/speech.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-17
+sdk/platform/renderer/skia-capability-admission.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 137
+sdk/system/kernel/futex.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 534
+sdk/system/kernel/futex.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 102-105,108-114,688,692-694,747-757,1091,1095-1096,1136-1137,1162-1198,1238-1241
+scripts/native/audio-files.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-216
+sdk/platform/renderer/dom/web-document-source.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-9
+docs/gecko/candidate-19cd322-webgl2-first-nojit.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-870
+sdk/platform/native/audio/output.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-150
+apps/terminal/session.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 15,45,47-48,89-93,112
+apps/snow/index.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 62,158
+docs/gecko/candidate-19cd322-webgl-first-nojit.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-870
+blog/2026-10-05-amp-two-audio-hosts.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-83
+sdk/platform/renderer/types.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 59,153,1537,2158-2161
+  s_a6fa0e0a38c9d4::t_ee0df375433679 2162
+docs/gecko/yorenet.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-77
+docs/gecko/puter-sync-baseline-webgl-first.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-598
+blog/2026-10-05-one-speech-pipeline.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-92
+sdk/platform/native/audio/output.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-273
+sdk/system/dialog/internal/date-value.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-37
+docs/terminal.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 585-586,1101-1109,1326-1352,1709,1716-1734,2627-2784
+sdk/platform/renderer/skia-renderer.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 18,270-271,522-525,1136,1422-1463,1863-1898,2052-2053,5079-5086
+shell/desktop-runtime.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 57-58
+docs/gecko/candidate-19cd322.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-56
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 993,1012-1021,1031-1032
+shell/file-manager/file-browse-view.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 184
+sdk/lib/sh/internal/ash/vfs-adapter.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 12-13,31-40,45-46,48,52-60,62-63,70-74,91-94,98,100-108,113-117,127-155,168-169,175-190
+sdk/platform/native/audio/media.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-214
+sdk/system/web/internal/local-gateway.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 2,5,9,61-65,144-152
+sdk/platform/native/audio/decoder-client.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-78
+apps/invaders/game.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 22
+sdk/platform/media-contract.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-14
+sdk/platform/renderer/yoga-layout.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 431-457
+sdk/platform/files.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 48-74
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 4-7,9-10,12-15,17,32,35
+shell/taskbar/composition.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 187-188
+apps/terminal/terminal-window.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 30-31,54,123,158-159,165-171,254-267,369,378-382,393,438-439,457
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 9,90-97
+  s_a6fa0e0a38c9d4::t_21485a636ef5d3 98
+docs/native-task-previews.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-88
+sdk/system/kernel/internal/wasi/host.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 59-89,124-125,150-153,166-167,170,173-176,236-238,256-259,326-365,369-371,375-380,390-393,396,408-416,424-434,438-440,442,457-463,478-479,564-566,589-591,599,603,607,617-674,676-750
+sdk/system/dialog/internal/date-picker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-165
+sdk/system/kernel/internal/wasi/viu-wasi.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-124
+blog/2026-10-05-native-window-mirrors.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-82
+sdk/platform/renderer/dom/web-assets.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-26
+docs/gecko/puter-sync-baseline-webgl-first-nojit.json
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-598
+sdk/system/dialog/internal/file-picker-browse.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 19,31
+sdk/system/dialog/internal/file-accept.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-12
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 520-521
+sdk/system/web/internal/client.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 15,136,138,142-145
+  s_a6fa0e0a38c9d4::t_e0584580b09207 146-147
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 210-211,257,266-269,334-349,415,512-515,548,553
+sdk/system/speech.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 2,5-8,49,53,55-66
+sdk/platform/renderer/dom/desktop-obstacles.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1,11-15,25,27-28
+sdk/platform/renderer/dom/web-document.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-34
+sdk/platform/native/audio/decoder.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-56
+sdk/platform/native/audio/sdl.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-109
+sdk/platform/native/audio/speech.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-60
+sdk/platform/vendors/xterm-terminal.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 59-64,78,97-98,100,284-296,304,419,454-455,488
+sdk/gui/internal/widgets/color-picker.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 500-514
+blog/2026-10-05-images-in-the-shell.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-77
+scripts/e2e/gecko-probe-setup.mjs
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 218
+sdk/lib/sh/internal/ash/vfs-adapter.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-98
+sdk/system/speech/internal/voices/macintalk-render.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-111
+sdk/platform/vendors/term/scrollback-search.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-184
+scripts/renderer/native-desktop-inventory.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 23,325-344
+  s_a6fa0e0a38c9d4::t_fbb2d17b45291f 345-346
+blog/2026-10-05-native-audio-output.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-91
+blog/2026-10-05-letting-the-screensaver-take-over.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-94
+sdk/lib/gecko/pickers.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-78
+sdk/system/kernel/internal/wasi/sync-vfs.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 34,47,58,65-66,115-116,222-240,271-272
+apps/executor/executor-window.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 245,625,702
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 2,14,20,674-695,709-711,732-743,784-816,921,948-951,990-1011,1150
+  s_a6fa0e0a38c9d4::t_ef55186730ca7a 1078
+  s_a6fa0e0a38c9d4::t_c855b6da406735 1012
+docs/native-audio-output.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-111
+sdk/platform/audio-host.test.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-28
+docs/wren/SIGNATURES.md
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 456,866,877,879-881
+sdk/platform/native/audio/speech.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-127
+sdk/platform/native/audio/decoder-worker.ts
+  s_a6fa0e0a38c9d4::t_b0f027e9f98944 1-39
+vendor/build.sh
+  s_a6fa0e0a38c9d4::t_aa603bc7d46519 234-239
+vendor/busybox/README.md
+  s_a6fa0e0a38c9d4::t_f5ce1a6e5b74cd 1-170
+vendor/busybox/SOURCE.md
+  s_a6fa0e0a38c9d4::t_95caa64e4f0655 1,3,5-112
+vendor/busybox/applets.json
+  s_a6fa0e0a38c9d4::t_36f6c148c0fa2b 1-163
+vendor/busybox/build.sh
+  s_a6fa0e0a38c9d4::t_db7314657f362f 5,19,41,45-51,56,59-60,69-70,72-73,77,87-89,92,148-155,161-168,171-175,177,184-191,206-208,215-244,258-259,262,267,272,289-292,294
+vendor/busybox/busybox.config
+  s_a6fa0e0a38c9d4::t_fe085486966aa1 1-1215
+vendor/busybox/configure.py
+  s_a6fa0e0a38c9d4::t_1379325a5b51c0 1-36
+vendor/busybox/exclusions.json
+  s_a6fa0e0a38c9d4::t_643e15a01dd5a8 1-453
+vendor/busybox/wasi-compat/ed-open-flags.patch
+  s_a6fa0e0a38c9d4::t_fb9e76a3819895 1-11
+vendor/busybox/wasi-compat/include/linux/fd.h
+  s_a6fa0e0a38c9d4::t_2e6aab3b78a13d 1-11
+vendor/busybox/wasi-compat/include/linux/fs.h
+  s_a6fa0e0a38c9d4::t_81066483916bca 1-6
+vendor/busybox/wasi-compat/include/linux/hdreg.h
+  s_a6fa0e0a38c9d4::t_e176a6a0397f25 1-11
+vendor/busybox/wasi-compat/include/sys/ioctl.h
+  s_a6fa0e0a38c9d4::t_09729462a019cd 1-12
+vendor/busybox/wasi-compat/include/sys/mount.h
+  s_a6fa0e0a38c9d4::t_f8ce15fcf83435 3-4
+vendor/busybox/wasi-compat/nc-udp-build.patch
+  s_a6fa0e0a38c9d4::t_de83ee5f8fa681 1-12
+vendor/busybox/wasi-compat/wasi_applets.c
+  s_a6fa0e0a38c9d4::t_0e2eb063d1fdcd 1-229
+vendor/busybox/wasi-compat/wasi_archive.c
+  s_a6fa0e0a38c9d4::t_0181cdf3b74c3d 1-26
+vendor/busybox/wasi-compat/wasi_extra.h
+  s_a6fa0e0a38c9d4::t_b6c90c1f8ba7da 7-13,18,23-25
+vendor/busybox/wasi-compat/wasi_vi_stubs.c
+  s_a6fa0e0a38c9d4::t_fa7804d5d39aaf 17-18,33-41
+vendor/coreutils/SOURCE.md
+  s_a6fa0e0a38c9d4::t_89ddd5dc35e21b 56-58
+vendor/dectalk/LICENSE
+  s_a6fa0e0a38c9d4::t_0564e4f9310da1 1-6
+vendor/dectalk/NOTICE
+  s_a6fa0e0a38c9d4::t_af0e511ee6cb89 1-17
+vendor/dectalk/SOURCE.md
+  s_a6fa0e0a38c9d4::t_5beaff5bb8e04c 3,12-16
+vendor/dectalk/dectalk.mjs
+  s_a6fa0e0a38c9d4::t_668b7071aabd24 2,11-12,14-15,17-18
+vendor/ghostty/README.md
+  s_a6fa0e0a38c9d4::t_d83715c495660d 25-27
+vendor/ghostty/SOURCE.md
+  s_a6fa0e0a38c9d4::t_db506d3000a5d8 11
+vendor/ghostty/build.sh
+  s_a6fa0e0a38c9d4::t_d07b7f77d5fc40 5
+vendor/ghostty/ghostty.mjs
+  s_a6fa0e0a38c9d4::t_f81041ab7df1c5 2-3,7,10-11
+vendor/package.json
+  s_a6fa0e0a38c9d4::t_eb5c348cbcb83c 77-78
+vendor/patches/@dectalk%2Fdectalk@1.0.4.patch
+  s_a6fa0e0a38c9d4::t_5d5ae2f479c7db 1-13
+vendor/patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch
+  s_a6fa0e0a38c9d4::t_0089b3765a8372 4-6,8,16
+vendor/pico/LICENSE
+  s_a6fa0e0a38c9d4::t_5b4f0b282a336d 1-206
+vendor/pico/NOTICE
+  s_a6fa0e0a38c9d4::t_2c8f5d675a7850 1-12
+vendor/pico/SOURCE.md
+  s_a6fa0e0a38c9d4::t_2ba5eb141092ca 3,12-16
+vendor/pico/build.mjs
+  s_a6fa0e0a38c9d4::t_4a234e28755504 1-11
+vendor/pico/pico.mjs
+  s_a6fa0e0a38c9d4::t_9bd08b4647e598 2-3
+vendor/viu/LICENSE
+  s_a6fa0e0a38c9d4::t_2f671cdcbc03c2 1-21
+vendor/viu/README.md
+  s_a6fa0e0a38c9d4::t_ff708557858d5d 1-53
+vendor/viu/SOURCE.md
+  s_a6fa0e0a38c9d4::t_01c9da5b894978 1-18
+vendor/viu/THIRD-PARTY-LICENSES.txt
+  s_a6fa0e0a38c9d4::t_49de81c2b64e57 1-11433
+vendor/viu/applets.json
+  s_a6fa0e0a38c9d4::t_c4ea40844cd4cc 1
+vendor/viu/build.sh
+  s_a6fa0e0a38c9d4::t_87e662f33a0b58 1-63
+vendor/viu/notices.py
+  s_a6fa0e0a38c9d4::t_f35907e80e5fbc 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd35b039b8e7520d936eb934447dfc3b17a83acf",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

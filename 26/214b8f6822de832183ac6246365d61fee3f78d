@@ -1,0 +1,19 @@
+blog/2026-10-05-ghostty-native-kitty.md
+  s_0e7776ef26edf7::t_bc04e5afadc5cd 90-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26214b8f6822de832183ac6246365d61fee3f78d",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

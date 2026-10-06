@@ -662,6 +662,8 @@ appear. The automated baseline measured 801 differing pixels in the input,
 6,102 in the textarea selection, and 4,800 in the page selection. The one-call
 repair reduced the input difference to zero.
 
+![Before: the input still displays Before after typing UPDATED.](assets/a-browser-inside-a-browser/repaint-before.png)
+
 The wrapper already had a worker-to-main notification for startup. It stopped
 after 600 presents because its only consumer was waiting for the first visible
 frame. A compositing embedder needs those notifications for the entire lifetime
@@ -677,3 +679,16 @@ checkbox, and leaves an animation running past the old notification limit. It
 also records resize calls, so the test cannot accidentally cure the bug it is
 trying to detect. A correct DOM value is evidence that input worked; it says
 nothing about the final image a person can see.
+
+The optimized candidate passes all thirteen repaint checks. Every sampled
+region matches the engine canvas exactly, including text and textarea selection,
+and the host continues painting beyond frame 600. No resize was needed.
+
+![After: the rebuilt engine and host display Before UPDATED without a resize.](assets/a-browser-inside-a-browser/repaint-after.png)
+
+The lifecycle evidence remains less tidy. One local run missed its bounded
+heap-collection check after closing one of two audio-playing windows, although
+workers, sockets and audio had stopped. An unchanged repeat and the published
+disc each passed all 79 lifecycle checks with compositing enabled. The failed
+attempt stays in the report; passing it later does not explain why collection
+was missed earlier.

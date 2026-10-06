@@ -10,6 +10,14 @@ const [base, pointerPath, output, mode] = process.argv.slice(2);
 if (!base || !pointerPath || !output) throw Error("Pass BASE POINTER_JSON OUTPUT [baseline]");
 const baseline = mode === "baseline";
 const composited = process.env.GECKO_PROBE_COMPOSITOR !== "0";
+// Keep the launch identity stable on every CLI call. An inherited args value
+// otherwise replaces the opening command's flags and can reset to about:blank.
+const browserArgs = [
+  process.env.AGENT_BROWSER_ARGS,
+  `${composited ? "--enable-features" : "--disable-features"}=CanvasDrawElement`,
+]
+  .filter(Boolean)
+  .join(",");
 const cli = resolve("node_modules/.bin/agent-browser");
 const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "repaint"], {
   encoding: "utf8",
@@ -31,6 +39,7 @@ mkdirSync(output, { recursive: true });
 function cmd(args, input) {
   const result = spawnSync(cli, ["--session", session, "--pin-tab", ...args], {
     input,
+    env: { ...process.env, AGENT_BROWSER_ARGS: browserArgs },
     encoding: "utf8",
     timeout: 180000,
     maxBuffer: 16 * 1024 * 1024,
@@ -41,6 +50,8 @@ function cmd(args, input) {
 function ev(code) {
   const result = JSON.parse(cmd(["--json", "eval", "--stdin"], code));
   if (!result.success) throw Error(JSON.stringify(result));
+  if (result.data.lifecycle?.relaunchedBrowser || result.data.lifecycle?.restartedBackground)
+    console.log(JSON.stringify({ stage: "driver restart", lifecycle: result.data.lifecycle }));
   return result.data.result;
 }
 function doc(code) {
@@ -113,16 +124,11 @@ async function sample(name, selector) {
   return state;
 }
 try {
-  cmd([
-    "--args",
-    `${composited ? "--enable-features" : "--disable-features"}=CanvasDrawElement`,
-    "open",
-    `${base}/?user=RepaintProbe&saver=0&welcome=0&mocknet=1`,
-  ]);
+  cmd(["--args", browserArgs, "open", `${base}/?user=RepaintProbe&saver=0&welcome=0&mocknet=1`]);
   cmd(["set", "viewport", "1280", "900"]);
   await until(() =>
     ev(
-      "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+      "!!navigator.serviceWorker?.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
     ),
   );
   report.environment = ev(
@@ -227,6 +233,9 @@ try {
 } catch (error) {
   report.errors.push(String(error));
   try {
+    report.failureState = ev(
+      "({url:location.href,ready:document.readyState,timeOrigin:performance.timeOrigin,engine:!!globalThis.geckoProbeEngine})",
+    );
     writeFileSync(`${output}/console.txt`, cmd(["console"]));
     cmd(["screenshot", `${output}/failure.png`]);
   } catch {}

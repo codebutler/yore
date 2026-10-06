@@ -1201,3 +1201,36 @@ pass. Five browser worker/projection checks confirm unchanged rendered content,
 source, selection and history, followed by sanitized mixed-content insertion
 with one Paste undo entry. These use an injected reader, not the OS clipboard.
 Production rich-editor integration remains outstanding.
+
+### Production ownership migration audit (after 99f3cbda4)
+
+The next integration must replace the entire editing owner. Routing only typing
+into the worker while leaving toolbar actions in `execCommand` would create two
+history owners and permit DOM changes the worker never observes. The concrete
+production boundary is `RichTextEditor` -> retained `RichTextAction` ->
+`dom-renderer.ts:richTextCommand` -> `RichTextSurface`.
+
+| Existing contract group | Shared implementation / work still required |
+| --- | --- |
+| HTML/document loading and synchronous reads | Worker opens admitted HTML and retains original source; production initial load must await its presentation before `persistence.loaded`, status, toolbar state and history initialization. A lossy styled-document projection cannot replace source ownership. |
+| HTML/node checkpoints | Awaited widget and Page save/export ports exist. Bind them to the controller's accepted-work checkpoint, retaining exact errors and request ordering. |
+| Selection and offset reads | Structural and flat selections exist in the worker/projection. Host observations must retain the presented revision; pending input cannot silently reinterpret old geometry. |
+| Text, replacement, paragraph/line break, deletion, composition | Shared commands exist with explicit structural limitations. DOM `beforeinput` and native text/IME events still need one ordered route and cancellation of browser mutation. |
+| Bold/italic and format state | Shared effective-font commands and confirmed state exist. Route toolbar/key commands through these; do not query the browser undo/formatting engine afterward. |
+| Other marks, font/name/size/color, block alignment and lists | Semantic range marks are partial; effective typing state and remaining commands need completion before production parity. |
+| Links, inline inserts, embed replacement/removal/layout | Existing retained commands must become shared tree transactions. Runtime embed IDs stay session-local and must not alter saved markup. |
+| Find highlights and reveal | Keep host-only decoration/geometry; replacement belongs to shared history. Decorations must not enter save/collaboration snapshots. |
+| Clipboard | Controller capture/publication/cut/paste lifetime exists. Wire platform encoders/readers and inherited style/plain-text serialization. |
+| Undo/redo and collaboration | Page currently also owns `createHistory` HTML snapshots and synchronous `collabRead`/`collabWrite`. Migrate these together with browser undo, so neither can overwrite pending shared work. |
+| PDF, geometry, focus and editability | Rendering/OS services remain host responsibilities; PDF requires a captured document revision. Editability must be rechecked after asynchronous operations. |
+| Retirement | Rich surface teardown is currently synchronous. Register controller disposal with the existing awaited editing retirement path, as Text does; do not discard its promise in capability disposers. |
+
+This audit is an integration checklist, not completion evidence. Native rich-text
+admission remains unsupported until the shared commands and host realization
+satisfy the production contract and Page journeys are verified.
+
+Validation of implementation head `99f3cbda4`: the full `bun run test` suite
+passes 7,055 tests with 45 conditional skips, zero failures and 152,946
+assertions across 829 files (`/private/tmp/yore-rich-99f3-full.log`). This is
+repository regression evidence; conditional native skips do not establish
+physical HID/IME, VoiceOver or native Page acceptance.

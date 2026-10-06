@@ -673,11 +673,12 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
       mime: "application/octet-stream",
       bytes: new Uint8Array([0, 255]),
     };
+    const folder = { name: "Project", children: [second, { name: "empty-dir", children: [] }] };
     let exported = 0;
     let ended = 0;
     app.source.fileDragSource({
-      paths: () => ["/Home/empty", "/Home/binary"],
-      prepareExport: async () => ({ files: [file, second], download: file }),
+      paths: () => ["/Home/empty", "/Home/Project"],
+      prepareExport: async () => ({ files: [file, folder], download: file }),
       onEnd() {
         ended++;
       },
@@ -685,7 +686,7 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
     app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
     await Promise.resolve();
     app.renderer.exportFile = (value) => {
-      expect(value.files).toEqual([file, second]);
+      expect(value.files).toEqual([file, folder]);
       exported++;
       return true;
     };

@@ -4,7 +4,7 @@
 import { boundFileSystem } from "./files-binding.ts";
 import type { AppVfs } from "./vfs-instance.ts";
 import { transferZip } from "./transfer-zip.ts";
-import type { FileDragExport, FileDragSnapshot } from "../../../gui/toolkit.ts";
+import type { FileDragExport, FileDragEntry, FileDragSnapshot } from "../../../gui/toolkit.ts";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",
@@ -51,19 +51,57 @@ export async function prepareFileDragExport(
   return { name: downloadName(path, mime), mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
 }
 
+function checkName(name: string): void {
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    /[\\/:]/.test(name) ||
+    name.includes(String.fromCharCode(0))
+  )
+    throw new Error(`Cannot export this filename: ${name}`);
+}
+
+async function snapshotEntry(
+  path: string,
+  owner: AppVfs,
+  nested = false,
+  depth = 0,
+): Promise<FileDragEntry> {
+  if (depth >= 256) throw new Error("Export tree is too deep");
+  const entry = await owner.stat(path);
+  if (!entry) throw new Error(`Export item no longer exists: ${path}`);
+  if (entry.type === "alias") throw new Error(`Alias export is not supported: ${path}`);
+  const name = basename(path);
+  checkName(name);
+  if (entry.type === "folder") {
+    const children: FileDragEntry[] = [];
+    for (const child of await owner.list(path)) {
+      const childName = child.name || basename(child.path || "");
+      checkName(childName);
+      children.push(await snapshotEntry(`${path}/${childName}`, owner, true, depth + 1));
+    }
+    return { name, children };
+  }
+  const file = await prepareFileDragExport(path, owner);
+  if (!file) throw new Error(`Export item changed while reading: ${path}`);
+  // Descendant names are literal directory entries; MIME extensions apply only
+  // to standalone downloads, where that has always been the export policy.
+  return { ...file, name: nested ? name : file.name };
+}
+
 async function snapshotFiles(
   paths: readonly string[],
   owner: AppVfs,
 ): Promise<FileDragSnapshot | null> {
   if (!paths.length) return null;
-  const files: FileDragExport[] = [];
+  const files: FileDragEntry[] = [];
   const names = new Set<string>();
   for (const path of paths) {
-    const file = await prepareFileDragExport(path, owner);
-    if (!file) return null;
+    const file = await snapshotEntry(path, owner);
     let name = file.name;
     for (let suffix = 2; names.has(name); suffix++) {
-      const dot = file.name.lastIndexOf(".");
+      const dot = "children" in file ? -1 : file.name.lastIndexOf(".");
       name =
         dot > 0
           ? `${file.name.slice(0, dot)} (${suffix})${file.name.slice(dot)}`
@@ -72,7 +110,11 @@ async function snapshotFiles(
     names.add(name);
     files.push({ ...file, name });
   }
-  return { files, download: files.length === 1 ? files[0] : await transferZip(files) };
+  const first = files[0];
+  const download = files.length === 1 && !("children" in first) ? first : await transferZip(files);
+  if (files.length === 1 && "children" in first)
+    return { files, download: { ...download, name: `${first.name}.zip` } };
+  return { files, download };
 }
 
 function createExportSession() {

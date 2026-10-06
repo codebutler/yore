@@ -1,0 +1,23 @@
+sdk/gui/widget-kernel.ts
+  s_ea4ddc08714bed::t_48fe31d07e123f 3027-3039
+sdk/wren/index.ts
+  s_ea4ddc08714bed::t_0c1f1f5e17c5e2 5,181-200,210-212
+sdk/wren/runtime/runtime.ts
+  s_ea4ddc08714bed::t_f39397d7873b09 1173-1175,1216-1219,1222-1224,1232,1241,1246,1248-1258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "865db659369ddd5a4d6d0b6645fb071c14cb680e",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

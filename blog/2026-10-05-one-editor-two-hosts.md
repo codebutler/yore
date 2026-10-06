@@ -1127,3 +1127,12 @@ then publish one revision. Joining is deliberately sensitive to container
 metadata: authored numbering/styles and distinct IDs retain their boundaries.
 Fault injection after the first preparation step confirms that the owner cannot
 expose a partly converted document when a later admission fails.
+
+Link editing has joined the shared owner. The interesting boundary is a caret at
+the trailing edge of an anchor: its numeric offset also belongs to the following
+text, so the command must retain structural affinity to edit the right link.
+Retargeting now preserves formatted descendants, and unlinking retains them too,
+rather than replacing the anchor with plain text. URL rejection happens before
+publication; browser verification checks the confirmed worker context, caret and
+exact source after undo. The production dialog migration still needs to use this
+revision-bound command.

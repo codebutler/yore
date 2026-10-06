@@ -1,3 +1,4 @@
+import { setRichLink } from "./links.ts";
 import { outdentRichList } from "./list-outdent.ts";
 import { indentRichList } from "./list-indent.ts";
 import { createRichList, removeRichList, toggleRichList } from "./list-format.ts";
@@ -40,6 +41,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | ({ readonly type: "set-link" } & Parameters<typeof setRichLink>[1])
   | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
   | { readonly type: "outdent-list" }
   | { readonly type: "indent-list" }
@@ -378,6 +380,10 @@ export class RichEditingSession {
           { ...command, baseRevision: before.revision },
           this.#options,
         );
+        break;
+      case "set-link":
+        next = setRichLink(before, command, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
         break;
       case "mark":
         typingFont = Object.freeze({});

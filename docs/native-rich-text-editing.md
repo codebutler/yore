@@ -1659,3 +1659,29 @@ native Page remain outstanding.
 
 Mixed-list validation passes all four configured gates: 7,121 tests,
 45 conditional skips, zero failures and 153,144 assertions across 835 files.
+
+### Shared link editing and confirmed caret context
+
+The revision-bound `set-link` command now inserts, retargets, replaces explicit
+link text, or removes a link through the shared document/history owner. URL policy
+is checked before mutation; blocked URLs reject rather than publishing a link
+whose href was silently removed. Retargeting retains inline content and other
+attributes while setting `_blank`/`noopener noreferrer`. Explicit replacement text
+replaces the link contents and leaves an exact internal typing caret.
+
+Unlink preserves formatted descendants and unrelated attributes (using a SPAN
+when those attributes need an owner), rather than flattening to text as the
+current browser surface does. Structural selection remaps through an unwrapped
+anchor. Link lookup honors the exact collapsed caret at a link's trailing edge;
+worker snapshots contain validated current-caret link information. This prepares
+context menus/dialogs but does not yet migrate their production retained ports.
+
+Six document/session tests cover escaping, typing, retarget/unlink, directional
+selection, trailing-edge affinity, explicit replacement, URL rejection, stale
+revisions and read-only guards; a real worker test verifies confirmed link state.
+The rich suite passes 192 tests/1,546 assertions. Six browser checks pass for
+retargeting/unlinking with preserved formatting, ID, caret and exact source undo.
+Native rich rendering and production rich-editor ownership remain outstanding.
+
+Link validation passes all four configured gates: 7,128 tests,
+45 conditional skips, zero failures and 153,165 assertions across 836 files.

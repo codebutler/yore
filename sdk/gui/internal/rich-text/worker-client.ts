@@ -126,6 +126,18 @@ export class RichEditingWorker {
                   )
                 )
                   throw new Error("Invalid rich worker paragraph state");
+                if (
+                  value.link !== null &&
+                  (!value.link ||
+                    typeof value.link.href !== "string" ||
+                    typeof value.link.text !== "string" ||
+                    !Number.isInteger(value.link.from) ||
+                    !Number.isInteger(value.link.to) ||
+                    value.link.from < 0 ||
+                    value.link.to < value.link.from ||
+                    value.link.to > value.state.text.length)
+                )
+                  throw new Error("Invalid rich worker link state");
                 if (![null, "UL", "OL"].includes(value.listKind))
                   throw new Error("Invalid rich worker list state");
                 for (const document of [value.current, value.presentation]) {

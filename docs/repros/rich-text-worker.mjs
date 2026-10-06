@@ -617,3 +617,32 @@ export async function probeRichMixedListCreation() {
     return { joined, retained, selected, oneRevision, confirmed, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichLinks() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p><a id="link" href="https://old.test"><b>abc</b></a>after</p>';
+  try {
+    const initial = await controller.open(source), point = { path: [0, 0, 0, 0], offset: 3 };
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select-tree", selection: { anchor: point, focus: point } } });
+    const affinity = selected.link?.href === "https://old.test";
+    const changed = await controller.apply({ session: controller.session, baseRevision: selected.state.revision,
+      command: { type: "set-link", range: { from: 3, to: 3 }, href: "https://new.test/" } });
+    const anchor = host.querySelector("a");
+    const retargeted = anchor.getAttribute("href") === "https://new.test/" && anchor.rel === "noopener noreferrer" && anchor.target === "_blank";
+    const retained = anchor.id === "link" && anchor.querySelector("b").textContent === "abc";
+    const removed = await controller.apply({ session: controller.session, baseRevision: changed.state.revision,
+      command: { type: "set-link", range: { from: 3, to: 3 }, href: null } });
+    const unlinked = !host.querySelector("a") && host.querySelector("#link b").textContent === "abc" && removed.link === null;
+    const caret = getSelection().anchorNode.textContent === "abc" && getSelection().anchorOffset === 3;
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { affinity, retargeted, retained, unlinked, caret, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

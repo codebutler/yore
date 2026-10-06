@@ -358,3 +358,35 @@ test("worker confirms list toggle state and restores it through undo", async () 
     await client.dispose();
   }
 });
+
+test("worker confirms shared link edits and exact-caret link lookup", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const initial = await client.open("<p>text</p>");
+    const inserted = await client.apply({
+      session: client.session,
+      baseRevision: initial.state.revision,
+      command: {
+        type: "set-link",
+        range: { from: 0, to: 4 },
+        href: "https://example.test/",
+        text: "link",
+      },
+    });
+    expect(inserted.link).toEqual({ from: 0, to: 4, href: "https://example.test/", text: "link" });
+    const removed = await client.apply({
+      session: client.session,
+      baseRevision: inserted.state.revision,
+      command: {
+        type: "set-link",
+        range: { from: 4, to: 4 },
+        href: null,
+      },
+    });
+    expect(removed.link).toBeNull();
+    expect(removed.current.html).toBe("<p>link</p>");
+    expect((await client.input({ type: "undo" })).link).toEqual(inserted.link);
+  } finally {
+    await client.dispose();
+  }
+});

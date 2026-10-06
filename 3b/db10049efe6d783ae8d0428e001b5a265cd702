@@ -1,0 +1,37 @@
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_a6fa0e0a38c9d4::t_b2200912cbc84d 14,29-34,44,66-68,71-73,81-84,87-92,99-100,111,117-118,121,125-128
+  s_a6fa0e0a38c9d4::t_3ea45705e3b391 74-80,93-98
+  s_a6fa0e0a38c9d4::t_de0ffb9273a247 119-120,122-124,129-130
+  s_a6fa0e0a38c9d4::t_c380d4383e2602 35-43,45-65,69-70,85-86,101-110,112-116,131
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_ddbeba4ac4d4ad 50-56,58-81
+  s_a6fa0e0a38c9d4::t_b2200912cbc84d 5,18-49,57
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_960ec30f633913 1514-1521
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_960ec30f633913 2721-2734,2736-2738
+  s_a6fa0e0a38c9d4::t_43e2ced9d35ac4 2735
+  s_a6fa0e0a38c9d4::t_b4a4fb757c36ec 2747-2752
+  s_a6fa0e0a38c9d4::t_a39a221bfc55eb 2753-2758
+  s_a6fa0e0a38c9d4::t_51a42d3a9e9718 2739-2746
+sdk/platform/renderer/skia-rich-document.ts
+  s_a6fa0e0a38c9d4::t_c380d4383e2602 48-49,52-56,85,88,91-95,103-113,127-129,142,147-150,157-158,165-170
+  s_a6fa0e0a38c9d4::t_ed78615a7e3294 34-47,100,117,120,176
+  s_a6fa0e0a38c9d4::t_c7318731d12883 1-33,50-51,57-84,86-87,89-90,96-99,101-102,114-116,118-119,121-126,130-141,143-146,151-156,159-164,171-175,177-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bdb10049efe6d783ae8d0428e001b5a265cd702",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

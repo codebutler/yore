@@ -456,7 +456,17 @@ export function editorWindowHost<T extends DocumentLayoutTab>(
 ): DocumentWindowHost {
   return {
     async open(request) {
-      const { owner, rect } = request;
+      const { rect } = request;
+      // A tab moved on out of an editor window goes with the window that owns
+      // that one: the editor window it leaves closes once it is empty, and
+      // would take a window it owned with it (and the tab inside).
+      let owner = request.owner;
+      for (
+        let up = desktopWindowSystem().ownerOf(owner);
+        up;
+        up = desktopWindowSystem().ownerOf(up)
+      )
+        owner = up;
       const label = spec.label;
       let layout: DocumentLayout<T> | null = null;
       const { win } = await mountToolkitWindow(

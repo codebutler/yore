@@ -1373,7 +1373,9 @@ export function create() {
             breakpoints,
             pause,
             true,
-            "wrench-peer:" + (descriptor.hostPubkey || "session"),
+            // One key per session: tab ids are per project, so two peer
+            // windows sharing a key would take each other's panes.
+            "wrench-peer:" + descriptor.roomId,
           ),
         ),
     );

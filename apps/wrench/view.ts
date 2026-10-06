@@ -403,9 +403,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("paste", () => void store.paste());
   cx.action("duplicate", () => void store.duplicate());
   cx.action("bring-front", () => void store.bringToFront());
+  // Split Right acts in the window in front — an editor window's layout
+  // when the keys came from one.
+  const frontLayout = () => layouts.get(project.frontWindow.get()) ?? tabs;
   cx.action("split-right", () => {
     const id = project.activeTab.get();
-    if (id) tabs.splitTab(id, "right");
+    if (id) untrack(frontLayout).splitTab(id, "right");
   });
   cx.action("send-back", () => void store.sendToBack());
   cx.action("options", () => opts.onOptions());
@@ -741,7 +744,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Split Right", "split-right", {
         // A group's only tab cannot be split off it.
         disabled:
-          (tabs
+          (frontLayout()
             .groups()
             .get()
             .find((group) => group.tabs.includes(project.activeTab.get() ?? ""))?.tabs.length ??
@@ -1644,32 +1647,41 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   effect(() => opts.onWindowHistory(history.get()));
 
   // One DocumentTab object per tab id, so a strip retains its rows — in
-  // whichever window the tab is.
-  const tabObjects = new Map<string, DocumentTab>();
+  // whichever window the tab is. A record is made while a window's tab list
+  // computes, so its title is built in a root of its own: as a child of that
+  // computation it would die the next time the list changed.
+  const tabObjects = new Map<string, { record: DocumentTab; dispose: () => void }>();
+  function forgetTabRecord(id: string): void {
+    tabObjects.get(id)?.dispose();
+    tabObjects.delete(id);
+  }
   function tabRecord(tab: ProjectTab): DocumentTab {
-    let entry = tabObjects.get(tab.id);
-    if (!entry) {
-      const isModule = !project.storeOf(tab.unit);
-      entry = {
-        id: tab.id,
-        title: computed(() =>
-          tab.kind === "decl"
-            ? `${tab.unit} [Declaration]`
-            : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
-        ),
-        icon:
-          tab.kind === "design"
-            ? "wrench"
-            : tab.kind === "decl"
-              ? "book"
-              : isModule
-                ? "file-text"
-                : "script",
-        closable: true,
-      };
-      tabObjects.set(tab.id, entry);
-    }
-    return entry;
+    const known = tabObjects.get(tab.id);
+    if (known) return known.record;
+    const isModule = !project.storeOf(tab.unit);
+    return untrack(() =>
+      reactiveRoot((dispose) => {
+        const record: DocumentTab = {
+          id: tab.id,
+          title: computed(() =>
+            tab.kind === "decl"
+              ? `${tab.unit} [Declaration]`
+              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+          ),
+          icon:
+            tab.kind === "design"
+              ? "wrench"
+              : tab.kind === "decl"
+                ? "book"
+                : isModule
+                  ? "file-text"
+                  : "script",
+          closable: true,
+        };
+        tabObjects.set(tab.id, { record, dispose });
+        return record;
+      }),
+    );
   }
   const tabListFor = (win: string) =>
     computed<readonly DocumentTab[]>(() => project.tabsIn(win).get().map(tabRecord));
@@ -1710,11 +1722,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const key = editorKeys.get(editor);
       if (!key) return;
       editorKeys.delete(editor);
+      layouts.delete(key);
       project.windowClosed(key);
     },
   });
+  // Each window's layout by its store key, so a command acts in the window
+  // in front.
+  const layouts = new Map<string, DocumentLayout>();
   function documentLayoutFor(win: string): DocumentLayout {
-    return new DocumentLayout({ key: opts.dragKey })
+    const layout = new DocumentLayout({ key: opts.dragKey })
       .grow()
       .minH(0)
       .bindTabs(tabListFor(win))
@@ -1722,11 +1738,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .pane(buildPane)
       .onClose((id) => {
         project.closeTab(id);
-        tabObjects.delete(id);
+        forgetTabRecord(id);
       })
       .onAdopt((request) => project.moveTabToWindow(request.tab, win))
       .windowHost(editorWindows)
       .onActivate(() => project.focusWindow(win));
+    layouts.set(win, layout);
+    return layout;
   }
   /** Fill an editor window: the document grid, Wrench's keys, and a press
    *  anywhere on it making it the window the panels follow. */
@@ -1742,7 +1760,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const tabs = documentLayoutFor(MAIN_WINDOW).emptyState(
     new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
   );
-  window.onFramePointerEvent((event) => {
+  // Only a press among the main window's documents brings it to the front.
+  // The docked panels serve whichever window is in front, so pressing
+  // Properties to edit an editor window's form must leave that window there.
+  tabs.onPointerEvent((event) => {
     if (event.phase === "down") project.focusWindow(MAIN_WINDOW);
   }, "capture");
 

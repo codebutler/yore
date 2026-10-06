@@ -474,14 +474,26 @@ export function editorWindowHost<T extends DocumentTab>(
           first = false;
         });
       });
-      const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
-        if (closing === owner && win.lifecycle === "mounted") closeWindow(win);
-      });
-      onWindowClose(win, () => {
+      // Once, however the window goes: its own close, its owner's, or a
+      // destroy that skips close.
+      let torn = false;
+      const teardown = () => {
+        if (torn) return;
+        torn = true;
         stopFollowing();
         stopOwnerClose();
         spec.closed?.(win);
+      };
+      // Destroyed, not closed, with its owner: closeWindow refuses a window
+      // still animating (fading in, or out with a minimized owner), and an
+      // editor window must never outlive the window that owns it.
+      const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+        if (closing !== owner) return;
+        teardown();
+        if (win.lifecycle === "mounted") destroyWindowGroup(win);
       });
+      onWindowClose(win, teardown);
+      win.own(teardown);
       (layout as DocumentLayout<T> | null)?.onEmpty(() => {
         if (win.lifecycle === "mounted") closeWindow(win);
       });

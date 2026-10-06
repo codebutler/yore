@@ -842,3 +842,44 @@ test("in front of a Code tab the Outline lists the file's classes and members", 
   expect(texts(codeOutline())).toEqual(expect.arrayContaining(["Form1", "total(a, b)"]));
   s.view.dispose();
 });
+
+test("a press on a docked panel leaves the panels on the editor window's tab; a press in the documents takes them back", () => {
+  const s = setup();
+  const form = s.project.addForm();
+  s.project.openDesign(form);
+  s.project.moveTabToWindow(`design:${form}`, "editor1");
+  expect(s.project.frontWindow.get()).toBe("editor1");
+  const root = s.view.root;
+  const nameRow = descendants(root).find((node) => node.state.content.text === "(Name)")!;
+  const press = (id: string) =>
+    s.renderer.emit({
+      type: "pointer",
+      id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 1,
+      clientY: 1,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10 },
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  press(nameRow.id);
+  expect(s.project.frontWindow.get()).toBe("editor1");
+  s.pointer("down", 5, 5);
+  s.pointer("up", 5, 5);
+  expect(s.project.frontWindow.get()).toBe("main");
+});
+
+test("a tab's title follows a rename after the tab list has changed", () => {
+  const s = setup();
+  const form = s.project.addForm();
+  s.project.openDesign(form);
+  const other = s.project.addForm();
+  s.project.openDesign(other);
+  expect(s.project.storeOf(form)!.renameObject("", "Main")).toBeNull();
+  expect(texts(s.view.root)).toContain("Main [Design]");
+});

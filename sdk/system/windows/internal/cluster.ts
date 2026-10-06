@@ -3,7 +3,7 @@ import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 // Window operations; the renderer owns all native frame realization.
 
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
-import { transparentColor, type Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
@@ -244,7 +244,10 @@ function coverEdge(win: Window, side: string | null): void {
   }
   if (key && !widgetKernel(frame).state.content.windowFrame?.mobile) {
     coveredEdges.set(win, { key, prior: widgetKernel(frame).state.paint[key] });
-    widgetKernel(frame).paint({ [key]: { color: transparentColor(), width: 0, pattern: "solid" } });
+    // Retained paint takes a ThemeColor, not a Color.
+    widgetKernel(frame).paint({
+      [key]: { color: { rgb: [0, 0, 0], opacity: 0 }, width: 0, pattern: "solid" },
+    });
   }
 }
 function markEdgeCoverage(child: Window, all: Window[]): void {

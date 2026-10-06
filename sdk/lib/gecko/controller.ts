@@ -49,8 +49,8 @@ export function createGeckoController(parent: Window | null): GeckoSurfaceContro
       }
     },
     onPicker: (request, signal) => handlePicker(request, parent, signal),
-    onPrompt: (request): Promise<GeckoPromptReply> =>
-      handlePrompt(request as GeckoPromptReq, parent),
+    onPrompt: (request, signal): Promise<GeckoPromptReply> =>
+      handlePrompt(request as GeckoPromptReq, parent, signal),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) =>
       showContextMenuAt(request.info, actions, request.point),
     keyboardHandler: (name, handler) => pushHandler(name, (event) => handler({ key: event.key })),

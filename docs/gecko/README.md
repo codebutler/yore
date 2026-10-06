@@ -102,6 +102,55 @@ The probe verifies the installed hash and native fetch path after six more
 reloads. This is a live-channel test: the expected pointer must identify the
 image currently published, and its version must differ from the old pointer.
 
+## Engine lifetime cleanup
+
+The shipped `0d638b2` wrapper leaves its Wasm runtime running after Surf closes:
+the [lifecycle baseline](./cleanup-baseline.json) counted 39 live engine workers
+both before and after closing the window. Its module and worker-script URL remained reachable as well. This
+is separate from the automation reload stall described above.
+
+[The cleanup wrapper](https://github.com/codebutler/firefox-wasm/pull/6) gives
+each engine a terminal disposal hook, available even while initialization is
+pending. It terminates pthreads and the main-thread mailbox wait, closes
+transport and media resources, removes input listeners, cancels paint callbacks
+and commands, and revokes its worker-script URL. Clock and audio state belong
+to each runtime. Late native prompt and picker replies cannot write into the
+terminated heap.
+
+Surf retains the starting engine so a window closed during boot can destroy
+it. Closing also aborts host dialogs and releases network callbacks, including
+ones whose connection has not completed. Persistent tracing is available with
+`localStorage["yore.gecko.lifecycleDebug"] = "1"` before opening Surf.
+
+This is a terminal stop, not graceful XPCOM shutdown: pending profile writes
+are not guaranteed to flush. Native pthread storage is not manually freed
+while worker termination may still be in progress; the complete runtime becomes
+eligible for collection after its producers and external references are gone.
+
+Candidate [`8b45a0c`](./candidate-8b45a0c.json) is rejected. It terminates the
+workers, but its GL cleanup assumes an array where the pthread build uses an
+object table. The resulting exception interrupts URL cleanup and can trigger
+the desktop error screen. The corrected wrapper is `91d5473`; its
+[optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37446425091)
+and local-disc verification are in progress. The live channel is unchanged.
+
+The repeatable probe uses a packaged engine and real window teardown:
+
+```sh
+node scripts/e2e/surf-gecko-lifecycle-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-lifecycle
+```
+
+For a locally built disc, set `GECKO_PROBE_ISO_URL` to its served URL; the
+installer still verifies the supplied pointer's hash and size.
+
+It covers repeated reopen, closing one of two windows with active audio, closing during Wasm
+fetch, pending connection/prompt/file-picker cancellation, failed startup, and
+recovery. It counts workers by their engine-specific script URL and uses a
+weak reference plus Chromium's exposed test GC to check shared-heap collection.
+Pass `baseline` as a final argument to record the shipped leak without
+asserting cleanup. Reports and screenshots stay in the chosen output directory.
+
 ## Native input picker refresh
 
 The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.

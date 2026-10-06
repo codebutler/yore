@@ -574,3 +574,40 @@ passed the ordinary update and six subsequent reloads. The repeatable probe
 now lives in the repository with heartbeat and module-load evidence capture.
 A test driver is another running program in the experiment; sometimes it
 needs its own control run.
+
+## The browser that survived its window
+
+Closing Surf removed its window, but it did not end the browser inside it.
+The wrapper's `destroy()` explicitly left the Wasm module running. A browser
+probe counted 39 Gecko workers before closing the window and the same 39
+afterward. The module and its worker script URL were still retained too.
+The earlier reload stall had a different cause; ruling out those workers in
+that investigation did not make their lifetime correct.
+
+The fix crosses two ownership boundaries. Surf must retain a starting engine
+so it can destroy it before `init()` finishes. The wrapper must then stop the
+runtime itself: pthreads, the main-thread mailbox wait, sockets, clocks, media
+resources, input handlers, paint callbacks, and queued commands. A pending
+connection must release its callbacks immediately even if its dial finishes
+later. Otherwise the network can keep a dead browser's heap reachable.
+
+Teardown also exposes the callbacks that arrive too late. A host picker or
+prompt can complete after the engine has stopped. Its native bridge must
+check the runtime lifetime before allocating a result or waking a Gecko
+thread. Cancelling the host dialog alone is not enough. Likewise, the coarse
+clock and audio state must belong to one module, so closing one Surf window
+does not stop or retain another.
+
+The shutdown is terminal rather than a graceful XPCOM exit. Worker termination
+can be asynchronous, so freeing their native structures immediately would be
+unsafe. The wrapper stops the producers and releases the complete runtime for
+garbage collection. Pending Gecko application state is not guaranteed to be
+flushed to its profile by that operation.
+
+The first candidate caught a mistake in the cleanup itself. Emscripten uses an
+array for GL contexts without threads, but an object table with pthreads. The
+unit fixture used the array. The real build threw while iterating the object,
+after stopping the workers but before revoking the script URL. Seeing the
+shared heap collected was not enough: teardown still raised a desktop error.
+The correction handles both table layouts, and wrapper cleanup continues even
+if a runtime hook fails. The tests now cover both configurations.

@@ -137,7 +137,7 @@ export const VectorCanvas = defineClass("VectorCanvas", {
       },
       t.void,
       "Shows a scene: its size, artwork, overlay, cursor and any open text field.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getScene: method({}, t.value(VectorCanvasState), "The scene showing."),
     measureNode: method(

@@ -125,13 +125,13 @@ class NavGroup is Box {
   backEnabled as Bool
 
   // Enables or greys out Back.
-  backEnabled=(value as Bool)
+  backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Enables or greys out Forward.
   forwardEnabled as Bool
 
   // Enables or greys out Forward.
-  forwardEnabled=(value as Bool)
+  forwardEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Enables or greys out Back.
   backEnabled() as NavGroup
@@ -201,13 +201,13 @@ class Segmented is Box {
   empty as String
 
   // The note shown while it has no segments ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Selects the segment whose value is `value`.
   value as String
 
   // Selects the segment whose value is `value`.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
@@ -235,6 +235,10 @@ class Segmented is Box {
 
   // `value()` that follows a signal.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Segmented
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as Segmented
 
   // Runs when the user selects another segment, with its value.
   onChange(fn as Fn(SegmentedChangeEvent))
@@ -269,13 +273,13 @@ class Tabs is Box {
   empty as String
 
   // The note shown while it has no tabs ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Selects the tab whose value is `value`.
   value as String
 
   // Selects the tab whose value is `value`.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Replaces the tabs with one per label (its value is the label). The
   // selected tab stays when a label still carries its value, else the first
@@ -302,6 +306,10 @@ class Tabs is Box {
 
   // `value()` that follows a signal.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Tabs
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as Tabs
 
   // Runs when the user selects another tab, with its value.
   onChange(fn as Fn(TabsChangeEvent))
@@ -393,7 +401,7 @@ class ViewToggle is Box {
   value as String
 
   // Selects the view whose value is `value`.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Selects the view whose value is `value`.
   value(value as String) as ViewToggle
@@ -403,6 +411,10 @@ class ViewToggle is Box {
 
   // `value()` that follows a signal.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ViewToggle
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as ViewToggle
 
   // Runs when the user selects another view, with its value.
   onChange(fn as Fn(ViewToggleChangeEvent))

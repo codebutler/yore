@@ -16,11 +16,13 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
   props: {
     asleep: prop(t.bool, "Dozes off (true) or wakes up (false).", {
       wren: { get: "return this.isAsleep()", set: "this.asleep(value)" },
+      bind: "bindAsleep",
     }),
   },
   methods: {
     asleep: method({ value: t.optional(t.bool) }, t.void, "Dozes off (true) or wakes up (false).", {
       fluent: true,
+      nowait: true,
     }),
     isAsleep: method({}, t.bool, "Whether it is asleep."),
     bindAsleep: method(
@@ -42,5 +44,5 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
       { fluent: true },
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

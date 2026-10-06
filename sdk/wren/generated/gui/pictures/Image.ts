@@ -23,6 +23,7 @@ export const Image = defineClass("Image", {
   props: {
     source: prop(t.optional(t.string), "Sets the picture's address (null: none).", {
       wren: { get: "return this.getSource()", set: "this.source(value)" },
+      bind: "bindSource",
     }),
     file: prop(t.optional(t.string), "Shows a picture file (a `/Home/…` path; null: none).", {
       wren: { get: "return this.getFile()", set: "this.file(value)" },
@@ -30,7 +31,7 @@ export const Image = defineClass("Image", {
     fit: prop(
       t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
-      { wren: { get: "return this.getFit()", set: "this.fit(value)" } },
+      { wren: { get: "return this.getFit()", set: "this.fit(value)" }, bind: "bindFit" },
     ),
   },
   methods: {
@@ -38,14 +39,14 @@ export const Image = defineClass("Image", {
       { value: t.optional(t.string) },
       t.void,
       "Sets the picture's address (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getSource: method({}, t.optional(t.string), "The picture's address (null: none)."),
     file: method(
       { path: t.optional(t.string) },
       t.void,
       "Shows a picture file (a `/Home/…` path; null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFile: method({}, t.optional(t.string), "The picture file shown, or null."),
     alt: method({ value: t.string }, t.void, "Sets the text that describes the picture.", {
@@ -55,7 +56,7 @@ export const Image = defineClass("Image", {
       { value: t.enum(["contain", "cover", "fill"]) },
       t.void,
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFit: method(
       {},
@@ -79,5 +80,5 @@ export const Image = defineClass("Image", {
     Load: event({ e: t.value(ImageLoadEvent) }, "The picture finished loading."),
     Error: event({ e: t.value(ImageErrorEvent) }, "The picture could not be loaded."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

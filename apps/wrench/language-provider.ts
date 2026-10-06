@@ -461,6 +461,20 @@ export function formRunMembers(): LangMember[] {
       "remove(control: Widget)",
       "Takes a control off the form. It keeps its properties and blocks and can be added again.",
     ),
+    {
+      name: "live",
+      kind: "method",
+      isStatic: false,
+      display: "live(fn)",
+      typed: "live(of R)(fn as Fn() as R) as Computed(of R)",
+      description:
+        'A live formula: a Computed worked out from what the block reads, and again whenever that changes. A property given one follows it: status.text = live { "%(left.value) left" }.',
+      params: [
+        { name: "fn", type: { kind: "fn", params: [], returns: { kind: "param", name: "R" } } },
+      ],
+      typeParams: [{ name: "R" }],
+      returns: { kind: "class", name: "Computed", args: [{ kind: "param", name: "R" }] },
+    },
   ];
 }
 

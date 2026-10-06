@@ -20,6 +20,7 @@ export const PdfThumbnails = defineClass("PdfThumbnails", {
     }),
     empty: prop(t.string, 'The note shown while it has no document ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -27,14 +28,14 @@ export const PdfThumbnails = defineClass("PdfThumbnails", {
       { pages: t.optional(t.handle(PdfPages)) },
       t.void,
       "Shows the pages of a `PdfPages` (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getPages: method({}, t.optional(t.handle(PdfPages)), "The `PdfPages` whose pages it shows."),
     empty: method(
       { text: t.string },
       t.void,
       'The note shown while it has no document ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no document."),
     bindEmpty: method(
@@ -44,5 +45,5 @@ export const PdfThumbnails = defineClass("PdfThumbnails", {
       { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

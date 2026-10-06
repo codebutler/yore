@@ -147,6 +147,26 @@ export interface AppSpec {
   /** A document app (G7): the form that shows one file per window, and the
    *  files it makes. null: not a document app. */
   readonly document: DocumentSpec | null;
+  /** The apps one project registers as when it ships with the desktop (a
+   *  game on the desktop and the same game in a window): each its own id,
+   *  kind and Start-menu place, each started at its own form. Empty: the
+   *  project is one app. The claims above (scheme, file types, New ▸ rows,
+   *  packages, verbs, events) are its first `app` entry's. */
+  readonly entries: readonly AppEntry[];
+}
+
+/** One app a project registers as (`AppSpec.entries`). Which form started
+ *  is how the program knows which one it is running as. */
+export interface AppEntry {
+  /** Its registry id (`snake`, `snake-app`): lowercase letters, digits, -. */
+  readonly id: string;
+  /** Its Start-menu and window label. */
+  readonly label: string;
+  readonly kind: AppKind;
+  /** Where the desktop lists it (`game-beta`, `wallpaper`, …). */
+  readonly category: string;
+  /** The form it starts at (a form id). */
+  readonly startup: string;
 }
 
 /** How a document's file holds its content. */
@@ -241,7 +261,11 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   verbs: [],
   events: [],
   document: null,
+  entries: [],
 };
+
+/** A registry id an entry may have. */
+const APP_ID_RE = /^[a-z][a-z0-9-]*$/;
 
 /** A URL scheme a made app may claim: RFC 3986's shape, lowercase. */
 export const SCHEME_RE = /^[a-z][a-z0-9+.-]*$/;
@@ -270,6 +294,15 @@ export function appSpecProblem(spec: AppSpec): string | null {
     // opening it opens the app.
     if (spec.document.share && !spec.scheme)
       return "A shared document app needs a URL scheme (App ▸ Scheme): its invites open with it.";
+  }
+  const ids = new Set<string>();
+  for (const entry of spec.entries) {
+    if (!APP_ID_RE.test(entry.id))
+      return `"${entry.id}" is not an app id (lowercase letters, digits and -).`;
+    if (ids.has(entry.id)) return `Two entries are registered as "${entry.id}".`;
+    ids.add(entry.id);
+    if (!entry.label.trim()) return `Entry "${entry.id}" needs a label.`;
+    if (!entry.category.trim()) return `Entry "${entry.id}" needs a category.`;
   }
   for (const [what, list] of [
     ["verb", spec.verbs],
@@ -350,6 +383,14 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
       ...(d.exports.length ? { exports: [...d.exports] } : {}),
     };
   }
+  if (spec.entries.length)
+    out.entries = spec.entries.map((e) => ({
+      id: e.id,
+      label: e.label,
+      kind: e.kind,
+      category: e.category,
+      startup: e.startup,
+    }));
   return Object.keys(out).length ? out : null;
 }
 
@@ -440,11 +481,25 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
-  const kind = raw.kind ?? "app";
-  if (!APP_KINDS.includes(kind as AppKind))
-    throw new FormParseError(`${at}.kind must be one of ${APP_KINDS.join(", ")}.`);
+  const kindOf = (v: unknown, where: string): AppKind => {
+    const k = v ?? "app";
+    if (!APP_KINDS.includes(k as AppKind))
+      throw new FormParseError(`${where} must be one of ${APP_KINDS.join(", ")}.`);
+    return k as AppKind;
+  };
+  const kind = kindOf(raw.kind, `${at}.kind`);
+  const entries = items(
+    "entries",
+    (r, where): AppEntry => ({
+      id: str(r.id, `${where}.id`),
+      label: str(r.label, `${where}.label`),
+      kind: kindOf(r.kind, `${where}.kind`),
+      category: str(r.category, `${where}.category`),
+      startup: str(r.startup, `${where}.startup`),
+    }),
+  );
   const spec: AppSpec = {
-    kind: kind as AppKind,
+    kind,
     scheme: raw.scheme === undefined ? "" : str(raw.scheme, `${at}.scheme`),
     opens: strings("opens"),
     openExts: strings("openExts"),
@@ -455,6 +510,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     verbs,
     events,
     document,
+    entries,
   };
   const problem = appSpecProblem(spec);
   if (problem) throw new FormParseError(`${at}: ${problem}`);

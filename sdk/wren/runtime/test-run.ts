@@ -11,6 +11,7 @@
 
 import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
+import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
@@ -20,7 +21,7 @@ import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
-import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
+import { Timer } from "../generated/std/timers/Timer.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
@@ -152,6 +153,9 @@ export interface TestRunOptions {
   readonly shelf?: TestShelf;
   /** What the desktop shares with its neighbors (default: a record of its own). */
   readonly sharing?: TestSharing;
+  /** The files beside the project Program.resource reads, by name (absent:
+   *  the program has no project folder, NO_RESOURCES). */
+  readonly resources?: ReadonlyMap<string, Uint8Array>;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -587,7 +591,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     kind: "every" | "after",
     ms: number,
     fn: WrenCallback<Record<string, never>>,
-  ): Instance<typeof TimerHandle> => {
+  ): Instance<typeof Timer> => {
     const t: FakeTimer = {
       id: ++timerSerial,
       kind,
@@ -598,12 +602,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       fn,
     };
     userTimers.push(t);
-    return instanceOf(TimerHandle, {
+    return instanceOf(Timer, {
       props: {
         interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
         enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
       methods: { cancel: () => void (t.live = false) },
+      events: {},
     });
   };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
@@ -708,6 +713,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
+    ...(opts.resources
+      ? {
+          async resource(name: string) {
+            const bytes = opts.resources!.get(name);
+            if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+            return bytes;
+          },
+        }
+      : {}),
   });
   let debug: WrenDebugger | undefined;
   const vm = await createTestVM({

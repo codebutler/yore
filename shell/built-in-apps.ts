@@ -64,7 +64,7 @@ export function builtInApp(id: string, manifest: BuiltInAppManifest): AppManifes
         m.builtInAppModule(
           id,
           kind,
-          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id)),
+          m.builtInProgram(manifest.wrench, manifest.label, folderOf(id), id),
         ),
       ),
     contextItems: () => [{ label: "Open in Wrench", action: () => openCopyInWrench(manifest) }],
@@ -83,23 +83,46 @@ const CLAIMS = ["scheme", "opens", "openExts", "creates", "packages", "verbs", "
 const shown = (value: unknown) => (value === undefined ? "none" : JSON.stringify(value));
 
 /** Where a built-in made app's manifest and project disagree (empty when
- *  they agree). */
+ *  they agree). A project with entries is several apps: the row must be one
+ *  of them, agree with its own entry, and — given the app `table` — every
+ *  entry must have its row there, running the same project. */
 export async function builtInAppProblems(
   id: string,
   manifest: BuiltInAppManifest,
+  table?: Readonly<Record<string, AppManifest>>,
 ): Promise<string[]> {
   const problems: string[] = [];
   const { parseProject } = await import("../sdk/wren/runtime/project-model.ts");
   const project = parseProject(await projectText(manifest));
   const app = project.project.app;
-  if (manifest.kind !== app.kind)
+  const fields: Record<string, unknown> = madeAppRegistryFields(app, id);
+  // Whose claims these are: the project's, or with entries its first app's.
+  let claims = true;
+  if (app.entries.length) {
+    const entry = app.entries.find((e) => e.id === id);
+    if (!entry)
+      return [
+        `${id}: the project has no entry "${id}" (it has ${app.entries.map((e) => e.id).join(", ")})`,
+      ];
+    for (const key of ["kind", "label", "category"] as const)
+      if (manifest[key] !== entry[key])
+        problems.push(
+          `${id}: the manifest's ${key} is ${shown(manifest[key])}, its entry's is "${entry[key]}"`,
+        );
+    if (!project.forms.some((f) => f.id === entry.startup))
+      problems.push(`${id}: its entry starts at "${entry.startup}", which is not a form`);
+    claims = app.entries.find((e) => e.kind === "app") === entry;
+    if (table)
+      for (const e of app.entries)
+        if (table[e.id]?.wrench !== manifest.wrench)
+          problems.push(`${id}: the project's entry "${e.id}" has no row in the app table`);
+  } else if (manifest.kind !== app.kind)
     problems.push(
       `${id}: the manifest's kind is "${manifest.kind}", the project's is "${app.kind}"`,
     );
-  const fields: Record<string, unknown> = madeAppRegistryFields(app, id);
   for (const claim of CLAIMS) {
     const declared = manifest[claim];
-    const expected = fields[claim];
+    const expected = claims ? fields[claim] : undefined;
     if (JSON.stringify(declared) !== JSON.stringify(expected))
       problems.push(
         `${id}: the manifest's ${claim} is ${shown(declared)}, the project's is ${shown(expected)}`,

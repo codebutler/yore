@@ -50,14 +50,17 @@ export const NavGroup = defineClass("NavGroup", {
     }),
     backEnabled: prop(t.bool, "Enables or greys out Back.", {
       wren: { get: "return this.isBackEnabled()", set: "this.backEnabled(value)" },
+      bind: "bindBackEnabled",
     }),
     forwardEnabled: prop(t.bool, "Enables or greys out Forward.", {
       wren: { get: "return this.isForwardEnabled()", set: "this.forwardEnabled(value)" },
+      bind: "bindForwardEnabled",
     }),
   },
   methods: {
     backEnabled: method({ on: t.optional(t.bool) }, t.void, "Enables or greys out Back.", {
       fluent: true,
+      nowait: true,
     }),
     isBackEnabled: method({}, t.bool, "Whether Back is enabled."),
     bindBackEnabled: method(
@@ -68,6 +71,7 @@ export const NavGroup = defineClass("NavGroup", {
     ),
     forwardEnabled: method({ on: t.optional(t.bool) }, t.void, "Enables or greys out Forward.", {
       fluent: true,
+      nowait: true,
     }),
     isForwardEnabled: method({}, t.bool, "Whether Forward is enabled."),
     bindForwardEnabled: method(
@@ -88,5 +92,5 @@ export const NavGroup = defineClass("NavGroup", {
       "Runs when Home is pressed (a cluster made with a Home button).",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

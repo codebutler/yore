@@ -38,7 +38,7 @@ export const Line = defineClass("Line", {
       { value: t.enum(["horizontal", "vertical", "down", "up"]) },
       t.void,
       "Sets which way the line crosses its box.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getDirection: method(
       {},
@@ -47,13 +47,14 @@ export const Line = defineClass("Line", {
     ),
     strokeColor: method({ value: t.value(Color) }, t.void, "Sets the line's colour.", {
       fluent: true,
+      nowait: true,
     }),
     getStrokeColor: method({}, t.value(Color), "The line's colour."),
     strokeWidth: method(
       { value: t.num },
       t.void,
       "Sets the line's width, in pixels (at least 1).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getStrokeWidth: method({}, t.num, "The line's width, in pixels."),
   },

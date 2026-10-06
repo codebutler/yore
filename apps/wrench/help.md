@@ -466,7 +466,7 @@ called anything.
   arguments so far match at full strength, and the argument you are typing
   underlined. Your own methods show their parameter names; Desktop Library
   and Wrench calls show their types and what they return
-  (`Timers.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
+  (`Timers.every(ms as Num, fn as Fn()) as Timer`). It follows the caret,
   and goes away when you type `)`, leave the call, or press `Escape`.
 - **Highlights**: rest the caret on a name and every other place it is
   used in the file is tinted — a variable, a field, a method, a control.
@@ -618,8 +618,9 @@ called anything.
   `Dialog.saveFile({"name": "Bill.json"})` choose files. The handler waits for the answer.
 - **Timers** are code, not controls: `Timers.every(1000) { tick() }` runs a
   block every second, `Timers.after(500) { … }` once. Each returns a
-  [TimerHandle](help://ref:std/timers:TimerHandle) — keep it to pause
-  (`enabled = false`), change `interval` or `cancel()`. A tick runs like an
+  [Timer](help://ref:std/timers:Timer) — keep it to pause
+  (`enabled = false`), change `interval` or `cancel()`; `Timer.new({"interval":
+  1000})` makes one without a block, and `onTick` gives it one. A tick runs like an
   event, one at a time with the others; a tick that comes while the last one
   is still waiting is dropped. A timer stops when the form whose code made it
   closes, and every timer stops when the program ends.

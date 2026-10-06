@@ -30,11 +30,13 @@ export const SearchField = defineClass("SearchField", {
         get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
     value: method({ text: t.string }, t.void, "Sets the text (without reporting it).", {
       fluent: true,
+      nowait: true,
     }),
     getValue: method({}, t.string, "The text in the box."),
     bindValue: method(
@@ -52,6 +54,15 @@ export const SearchField = defineClass("SearchField", {
       "A widget after the clear button (a count, a filter menu).",
       { fluent: true },
     ),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onInput(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Input: event(
@@ -65,5 +76,5 @@ export const SearchField = defineClass("SearchField", {
       "A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

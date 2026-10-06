@@ -876,7 +876,7 @@ class PdfPages is Widget {
   empty as String
 
   // The note shown while it has no document ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
   // of a page). The scale follows the view's size.
@@ -993,7 +993,7 @@ class PdfThumbnails is Widget {
   empty as String
 
   // The note shown while it has no document ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Shows the pages of a `PdfPages` (null: none).
   pages() as PdfThumbnails

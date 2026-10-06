@@ -108,6 +108,7 @@ import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
 import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
+import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
@@ -219,13 +220,14 @@ export {
   WindowCloseRequestEvent,
   WindowShowingChangeEvent,
   WindowSuspendedChangeEvent,
+  WindowActiveChangeEvent,
   MenuOpenEvent,
   MenuClickEvent,
   ListboxDismissEvent,
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, TextSelection, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -336,6 +338,7 @@ export const MODULE = {
     WindowCloseRequestEvent,
     WindowShowingChangeEvent,
     WindowSuspendedChangeEvent,
+    WindowActiveChangeEvent,
     MenuOpenEvent,
     MenuClickEvent,
     ListboxDismissEvent,

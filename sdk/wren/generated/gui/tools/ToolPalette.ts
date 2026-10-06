@@ -45,17 +45,20 @@ export const ToolPalette = defineClass("ToolPalette", {
   props: {
     empty: prop(t.string, 'The note shown while it has no tools ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     value: prop(t.optional(t.string), "Shows the palette's own tool `tool` pressed (null: none).", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
+      bind: "bindValue",
     }),
     locked: prop(
       t.optional(t.string),
       'The tool the app keeps armed for repeated use (a designer\'s "sticky" tool): its button gets a solid accent border. Null for none.',
-      { wren: { get: "return this.getLocked()", set: "this.locked(value)" } },
+      { wren: { get: "return this.getLocked()", set: "this.locked(value)" }, bind: "bindLocked" },
     ),
     optionsVisible: prop(t.bool, "Shows or hides the options area, its rule included.", {
       wren: { get: "return this.isOptionsVisible()", set: "this.optionsVisible(value)" },
+      bind: "bindOptionsVisible",
     }),
   },
   methods: {
@@ -92,7 +95,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { text: t.string },
       t.void,
       'The note shown while it has no tools ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no tools."),
     bindEmpty: method(
@@ -105,7 +108,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { tool: t.optional(t.string) },
       t.void,
       "Shows the palette's own tool `tool` pressed (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getValue: method({}, t.optional(t.string), "The palette's active tool, or null."),
     bindValue: method(
@@ -118,7 +121,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { tool: t.optional(t.string) },
       t.void,
       'The tool the app keeps armed for repeated use (a designer\'s "sticky" tool): its button gets a solid accent border. Null for none.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getLocked: method({}, t.optional(t.string), "The tool shown as locked, or null."),
     bindLocked: method(
@@ -167,7 +170,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { on: t.bool },
       t.void,
       "Shows or hides the options area, its rule included.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isOptionsVisible: method(
       {},
@@ -200,5 +203,5 @@ export const ToolPalette = defineClass("ToolPalette", {
       "A `toggle` item was pressed: the app flips its option and sets `toggled` back.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

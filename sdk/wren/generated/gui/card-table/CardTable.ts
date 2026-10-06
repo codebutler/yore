@@ -23,6 +23,7 @@ export const CardTable = defineClass("CardTable", {
   props: {
     empty: prop(t.string, 'The note shown while it has no piles ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -30,7 +31,7 @@ export const CardTable = defineClass("CardTable", {
       { text: t.string },
       t.void,
       'The note shown while it has no piles ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no piles."),
     bindEmpty: method(
@@ -215,5 +216,5 @@ export const CardTable = defineClass("CardTable", {
       'The widget\'s own gesture cues ("place" on a committed drop, "invalid" on a rejected one) — the game plays its sound for each.',
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

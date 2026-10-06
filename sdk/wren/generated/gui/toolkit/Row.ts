@@ -22,7 +22,7 @@ export const Row = defineClass("Row", {
       { value: t.optional(t.bool) },
       t.void,
       "Draws a thin border around the row (or, given false, none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isBordered: method({}, t.bool, "Whether the row has a border."),
   },

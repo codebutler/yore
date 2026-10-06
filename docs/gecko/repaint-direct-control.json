@@ -1,0 +1,236 @@
+{
+  "session": "repaint-d1932bba62f1-3302",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "baseline": false,
+  "composited": false,
+  "checks": [
+    {
+      "name": "requested compositor path is active",
+      "ok": true,
+      "detail": {
+        "composited": false,
+        "dpr": 1,
+        "screen": false,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "name": "frame subscription matches presentation mode",
+      "ok": true
+    },
+    {
+      "name": "initial: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "initial",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 31,
+          "presents": 26,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "focused: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "focused",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 57,
+          "presents": 52,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "input received the typed text",
+      "ok": true
+    },
+    {
+      "name": "typed: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "typed",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 106,
+          "presents": 101,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "input-selection: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "input-selection",
+        "mismatches": 0,
+        "total": 21840,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 142,
+          "presents": 137,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "text-selection: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "text-selection",
+        "mismatches": 0,
+        "total": 13725,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 207,
+          "presents": 202,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "checkbox: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "checkbox",
+        "mismatches": 0,
+        "total": 196,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 241,
+          "presents": 236,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "animation-stopped: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "animation-stopped",
+        "mismatches": 0,
+        "total": 3200,
+        "stats": {
+          "hostPaints": 0,
+          "lastPresent": 600,
+          "presents": 595,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "no resize was needed",
+      "ok": true
+    }
+  ],
+  "samples": [
+    {
+      "name": "initial",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 31,
+        "presents": 26,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "focused",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 57,
+        "presents": 52,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "typed",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 106,
+        "presents": 101,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "input-selection",
+      "mismatches": 0,
+      "total": 21840,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 142,
+        "presents": 137,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "text-selection",
+      "mismatches": 0,
+      "total": 13725,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 207,
+        "presents": 202,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "checkbox",
+      "mismatches": 0,
+      "total": 196,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 241,
+        "presents": 236,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "animation-stopped",
+      "mismatches": 0,
+      "total": 3200,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 600,
+        "presents": 595,
+        "resizes": 0
+      }
+    }
+  ],
+  "errors": [],
+  "environment": {
+    "composited": false,
+    "dpr": 1,
+    "screen": false,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "startingViewport": {
+    "bottom": 574,
+    "height": 440,
+    "left": 290,
+    "right": 879,
+    "top": 134,
+    "width": 589,
+    "x": 290,
+    "y": 134
+  },
+  "startingResizes": 0
+}

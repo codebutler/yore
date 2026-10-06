@@ -10,6 +10,7 @@ import {
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
+import { POST } from "./host-source.ts";
 import {
   errorMessage,
   type InterpretOptions,
@@ -136,6 +137,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   callLocal(id: number, args: LocalValue[]) {
     const h = hosts.get(id);
     if (!h || h.disposed) throw new Error("wren: VM disposed");
+    // Host.post: a one-way call to the page, in this thread, never parked.
+    if (args[0] === POST) {
+      h.post?.(String(args[1] ?? ""), String(args[2] ?? ""));
+      return null;
+    }
     if (!h.local) throw new Error("wren: this VM answers no local calls");
     return h.local(args);
   },

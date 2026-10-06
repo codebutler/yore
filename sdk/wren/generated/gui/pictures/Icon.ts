@@ -26,5 +26,5 @@ export const Icon = defineClass("Icon", {
       fluent: true,
     }),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

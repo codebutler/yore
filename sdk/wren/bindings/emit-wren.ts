@@ -45,6 +45,7 @@ import {
   type ValueDesc,
 } from "./define.ts";
 import { localSlot, wrenClassName, type Params, type WrenType } from "./types.ts";
+import { FLUSH } from "../host-source.ts";
 
 /** The host method a parked call is waited on again through
  *  (`Callbacks_.resume_`, dispatch.ts). */
@@ -396,6 +397,9 @@ interface Call {
   /** Answered in the VM's own thread (`@wren-thread vm`): `lead` is then
    *  the receiver's positional slot (`id_`, `wire_`), not a map entry. */
   readonly local?: boolean;
+  /** A one-way post (a setter, a `@wren-nowait` member): `Host.postJSON`,
+   *  no reply, the fiber never parks. Bytes still ride the waited call. */
+  readonly nowait?: boolean;
 }
 
 // ── VM-thread members (`@wren-thread vm`) ────────────────────────────────
@@ -483,6 +487,8 @@ function callBody(call: Call): string[] {
     const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
     lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+  } else if (call.nowait) {
+    lines.push(`Host.postJSON(${wrenString(call.wire)}, ${map})`);
   } else {
     lines.push(`return ${decode(`Host.callJSON(${wrenString(call.wire)}, ${map})`, ret)}`);
   }
@@ -541,12 +547,25 @@ function methodLines(
       out.push(...block(head, vmBody(m.params, m.wren!), "  "));
     } else if (m.fluent) {
       // The host call answers nothing; the chain continues on this proxy.
-      const body = callBody({ wire, lead, params: m.params, returns: { type: "void" }, local });
+      const nowait = m.nowait === true && !local;
+      const body = callBody({
+        wire,
+        lead,
+        params: m.params,
+        returns: { type: "void" },
+        local,
+        nowait,
+      });
       body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
       out.push(...block(head, [...body, "return this"], "  "));
     } else {
+      const nowait = m.nowait === true && !local && m.returns.type === "void";
       out.push(
-        ...block(head, callBody({ wire, lead, params: m.params, returns: m.returns, local }), "  "),
+        ...block(
+          head,
+          callBody({ wire, lead, params: m.params, returns: m.returns, local, nowait }),
+          "  ",
+        ),
       );
     }
   }
@@ -578,13 +597,24 @@ function propLines(
   if (p.readOnly) return out;
   out.push(`  // ${owner}.${name}=(value)`);
   const body = [
+    // A bindable property given a Signal, Computed or Fn binds to it instead
+    // (F16 § 2.1: `label.text = live { … }`), before the value checks.
+    ...(p.bind
+      ? [
+          "if (value is Signal || value is Computed || value is Fn) {",
+          `  this.${p.bind}(value)`,
+          "  return value",
+          "}",
+        ]
+      : []),
     ...checks("value", p.type, name),
     ...(p.where === "vm"
       ? dedent(p.wren!.set ?? "")
       : local
         ? [localCall(`${wire}=`, lead, { value: p.type })]
         : [
-            `Host.callJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
+            // A setter is a one-way post: the page is told, the fiber goes on.
+            `Host.postJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
           ]),
     "return value",
   ];
@@ -857,6 +887,14 @@ export function emitWrenModule(descs: readonly AnyDesc[], module: string): strin
     if (dep === "main") continue;
     header.push(`import ${wrenString(dep)} for ${[...bases.get(dep)!].sort().join(", ")}`);
   }
+  // A module whose classes bind signals tells the page where a reactive
+  // flush begins and ends: the setters the flush posts then land as one
+  // batch (sdk/wren/index.ts's post). Idempotent across modules.
+  if (bases.get("std/signal")?.has("Signal"))
+    header.push(
+      "",
+      `Signal.hostFlush_ = Fn.new {|phase| Host.postJSON(${wrenString(FLUSH)}, phase) }`,
+    );
   return (header.length ? header.join("\n") + "\n\n" : "") + emitWren(own);
 }
 

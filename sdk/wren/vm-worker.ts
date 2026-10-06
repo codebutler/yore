@@ -118,6 +118,7 @@ scope.onmessage = ({ data }) => {
               scope.postMessage({ type: "error", kind, module, line, message }),
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
+            post: (name, arg) => scope.postMessage({ type: "post", name, arg }),
           },
           data.bootstrap,
           data.debug &&

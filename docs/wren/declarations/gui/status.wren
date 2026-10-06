@@ -27,7 +27,7 @@ class Throbber is Box {
   loading as Bool
 
   // Marks it busy (loading) or idle.
-  loading=(value as Bool)
+  loading=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Marks it busy (loading) or idle.
   loading() as Throbber
@@ -61,7 +61,7 @@ class StatTile is Box {
   value as String
 
   // Shows `text` as the figure.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Shows `text` as the figure.
   value(text as String) as StatTile

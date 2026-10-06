@@ -49,7 +49,7 @@ describe("library", () => {
     });
     // A binding's return types come from its descriptor.
     const every = library.classes.get("Timers")!.members.find((m) => m.name === "every");
-    expect(every?.returns).toEqual({ kind: "class", name: "TimerHandle" });
+    expect(every?.returns).toEqual({ kind: "class", name: "Timer" });
   });
   test("helpers", () => {
     expect(memberName("read(path)")).toBe("read");

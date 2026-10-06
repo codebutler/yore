@@ -28,7 +28,7 @@ export const IconButton = defineClass("IconButton", {
       { name: t.string },
       t.void,
       "Swap the glyph — a toggle whose face shows its state.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getIconName: method({}, t.string, "The glyph it shows."),
     iconSize: method({ px: t.num }, t.void, "Sets the glyph's size in pixels (16 by default).", {

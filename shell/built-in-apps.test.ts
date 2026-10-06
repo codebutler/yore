@@ -52,11 +52,58 @@ describe("builtInApp", () => {
   });
 });
 
+describe("a project with two entries (B2)", () => {
+  const TWINS = new URL("../test-fixtures/built-in-app/twins.wrench", import.meta.url).href;
+  const desk: BuiltInAppManifest = {
+    label: "Twin",
+    kind: "game",
+    category: "wallpaper",
+    icon: "px-spiral",
+    help: "test-fixtures/built-in-app/help.md",
+    wrench: TWINS,
+  };
+  const win: BuiltInAppManifest = { ...desk, kind: "app", category: "game-beta" };
+  const table = {
+    twin: builtInApp("twin", desk),
+    "twin-app": builtInApp("twin-app", win),
+  };
+
+  test("each entry's row agrees with its entry", async () => {
+    expect(await builtInAppProblems("twin", desk, table)).toEqual([]);
+    expect(await builtInAppProblems("twin-app", win, table)).toEqual([]);
+  });
+
+  test("a row that is not one of the project's entries, or disagrees with its own", async () => {
+    expect(await builtInAppProblems("twins", desk, table)).toEqual([
+      'twins: the project has no entry "twins" (it has twin, twin-app)',
+    ]);
+    expect(await builtInAppProblems("twin", { ...desk, category: "game" }, table)).toEqual([
+      'twin: the manifest\'s category is "game", its entry\'s is "wallpaper"',
+    ]);
+  });
+
+  test("an entry starts at a form of the project", async () => {
+    const bad = `data:text/plain,${encodeURIComponent(
+      (await (await fetch(TWINS)).text()).replace("startup: f_desk", "startup: f_gone"),
+    )}`;
+    expect(await builtInAppProblems("twin", { ...desk, wrench: bad })).toEqual([
+      'twin: its entry starts at "f_gone", which is not a form',
+    ]);
+  });
+
+  test("every entry has its row in the table", async () => {
+    const { "twin-app": _gone, ...one } = table;
+    expect(await builtInAppProblems("twin", desk, one)).toEqual([
+      'twin: the project\'s entry "twin-app" has no row in the app table',
+    ]);
+  });
+});
+
 test("every built-in made app in the app table agrees with its project", async () => {
   for (const [id, row] of Object.entries(APP_TABLE)) {
     if (!("wrench" in row)) continue;
     const manifest = row as unknown as BuiltInAppManifest;
-    expect(await builtInAppProblems(id, manifest)).toEqual([]);
+    expect(await builtInAppProblems(id, manifest, APP_TABLE)).toEqual([]);
     expect(existsSync(fileURLToPath(new URL(`../${manifest.help}`, import.meta.url)))).toBe(true);
   }
 });

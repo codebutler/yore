@@ -201,6 +201,8 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   if (!project.userControls.length) return null;
   return [
     'import "main" for WrenchForms_, WrenchParts_, WrenchForm_, Refs_',
+    // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).
+    'import "std/signal" for Signal',
     ...preludeForms(libraryControls(project, path)).map((u) =>
       userControlBaseSource({
         id: u.id,

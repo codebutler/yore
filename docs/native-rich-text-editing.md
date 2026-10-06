@@ -950,3 +950,19 @@ handling; this does not claim CSS decoration removal or range toggle resolution.
 `probeRichRangeFont` passed four browser worker cases (12 checks for computed
 format, one undo and exact source restoration). Two additional unit tests cover
 link/ID preservation, surrounding styles and these inherited CSS cases.
+
+### Unified font intentions
+
+`format-font` now dispatches Bold/Italic against the owner's current selection:
+collapsed carets update pending typing style, ranges use one effective-font
+transaction. It is available both as a revision-bound command and as ordered
+immediate input for keyboard shortcuts. Mixed ranges derive toggle state from
+the first selected text run, independent of selection direction, matching the
+measured legacy browser behavior. Explicit values bypass toggle inference.
+
+Two session tests cover caret-to-range flow, directional selection preservation,
+mixed range toggle decisions and history. `probeRichFontToggle` compares computed
+per-character weight with Chromium execCommand in four forward/backward mixed
+range cases; all four matched and each shared edit had one undo entry. This
+provides a host-neutral command for future toolbar wiring; the production
+RichTextSurface still owns browser editing until the remaining integration lands.

@@ -1,4 +1,4 @@
-import { richFontAtPoint } from "./font-state.ts";
+import { richFontAtPoint, richFontRuns } from "./font-state.ts";
 import {
   richFontMarkActive,
   type RichTypingFont,
@@ -37,6 +37,7 @@ type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
+  | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }
   | { readonly type: "delete"; readonly direction: -1 | 1 }
   | { readonly type: "break"; readonly kind: "paragraph" | "line" }
@@ -60,6 +61,7 @@ export type RichEditingInput = Extract<
   RichEditingCommand,
   {
     type:
+      | "format-font"
       | "break"
       | "delete"
       | "insert-text"
@@ -119,6 +121,7 @@ export class RichEditingSession {
     // Validate at runtime too: an unversioned range/selection must never acquire
     // permission to apply to whatever document happens to exist when received.
     switch (command.type) {
+      case "format-font":
       case "break":
       case "delete":
       case "insert-text":
@@ -169,8 +172,11 @@ export class RichEditingSession {
     switch (command.type) {
       case "read":
         break;
+      case "format-font":
       case "typing-font": {
-        if (before.current.selection.anchor !== before.current.selection.focus)
+        const { anchor, focus } = before.current.selection;
+        const collapsed = anchor === focus;
+        if (command.type === "typing-font" && !collapsed)
           throw new Error("Typing font requires a collapsed caret");
         if (
           !["bold", "italic"].includes(command.mark) ||
@@ -179,16 +185,25 @@ export class RichEditingSession {
           throw new Error("Invalid typing font command");
         let enabled = command.enabled;
         if (enabled === undefined) {
-          let active = typingFont[command.mark];
+          let active = collapsed ? typingFont[command.mark] : undefined;
           if (active === undefined) {
-            const point =
-              before.current.treeSelection?.focus ??
+            const points =
+              before.current.treeSelection ??
               richSelectionPoints(
                 before.current.root,
                 before.current.selection,
                 this.#options.offsets,
-              ).focus;
-            const font = richFontAtPoint(before.current.root, point, this.#options.offsets);
+              );
+            const point = anchor <= focus ? points.anchor : points.focus;
+            // Legacy range toggles follow the first selected text's formatting,
+            // independently of selection direction. Empty ranges use the exact
+            // structural insertion context instead of borrowing a nearby run.
+            const run = collapsed
+              ? undefined
+              : richFontRuns(before.current.root, this.#options.offsets).find(
+                  (run) => run.to > Math.min(anchor, focus) && run.from < Math.max(anchor, focus),
+                );
+            const font = run ?? richFontAtPoint(before.current.root, point, this.#options.offsets);
             const resolved = richFontMarkActive(font, command.mark);
             if (resolved === null)
               throw new Error("Typing font toggle requires resolved font context");
@@ -196,7 +211,21 @@ export class RichEditingSession {
           }
           enabled = !active;
         }
-        typingFont = Object.freeze({ ...typingFont, [command.mark]: enabled });
+        if (collapsed) typingFont = Object.freeze({ ...typingFont, [command.mark]: enabled });
+        else {
+          next = markRichDocument(
+            before,
+            {
+              baseRevision: before.revision,
+              label: command.mark === "bold" ? "Bold" : "Italic",
+              mark: command.mark,
+              enabled,
+              range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+            },
+            this.#options,
+          );
+          typingFont = Object.freeze({});
+        }
         break;
       }
       case "preedit":

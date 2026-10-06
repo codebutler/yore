@@ -160,3 +160,38 @@ export async function probeRichRangeFont() {
   }
   return results;
 }
+
+export async function probeRichFontToggle() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const results = [];
+  for (const source of ["<b>ab</b>cd", "ab<b>cd</b>"])
+    for (const backwards of [false, true]) {
+      const owner = new RichEditingWorker(() => false);
+      const legacy = document.createElement("div"), shared = document.createElement("div");
+      legacy.contentEditable = "true";
+      document.body.append(legacy, shared);
+      const weights = host => {
+        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+        const result = []; let node;
+        while ((node = walker.nextNode()))
+          for (const character of node.data) result.push([character, getComputedStyle(node.parentElement).fontWeight]);
+        return result;
+      };
+      try {
+        legacy.innerHTML = source; legacy.focus();
+        const walker = document.createTreeWalker(legacy, NodeFilter.SHOW_TEXT);
+        const first = walker.nextNode(), last = walker.nextNode();
+        getSelection().setBaseAndExtent(backwards ? last : first, backwards ? 2 : 0,
+          backwards ? first : last, backwards ? 0 : 2);
+        document.execCommand("bold");
+        const opened = await owner.open(source);
+        await owner.apply({ session: owner.session, baseRevision: opened.state.revision,
+          command: { type: "select", selection: backwards ? { anchor: 4, focus: 0 } : { anchor: 0, focus: 4 } } });
+        const result = await owner.input({ type: "format-font", mark: "bold" });
+        shared.innerHTML = result.current.html;
+        results.push({ source, backwards, matches: JSON.stringify(weights(shared)) === JSON.stringify(weights(legacy)),
+          singleUndo: result.undo.join() === "Bold" });
+      } finally { legacy.remove(); shared.remove(); await owner.dispose(); }
+    }
+  return results;
+}

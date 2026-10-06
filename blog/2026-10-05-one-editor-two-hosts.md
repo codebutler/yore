@@ -841,3 +841,9 @@ CSS. Range font commands now check the resulting inherited font and override onl
 selected leaves that still disagree. That also fixes the opposite case: a normal
 span inside B when Bold is requested. The browser checks verify rendered styles,
 and the entire operation remains one undo step with original source restoration.
+
+The font command now chooses between caret style and selected-text formatting
+inside the shared owner. That keeps selection-dependent decisions out of the
+host adapter and gives keyboard shortcuts an ordered input intention. Mixed
+ranges follow the first selected text's formatting in either direction; direct
+Chromium comparisons matched all four cases tested.

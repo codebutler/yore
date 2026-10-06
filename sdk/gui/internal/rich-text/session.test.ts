@@ -343,3 +343,40 @@ test("caret toggles honor exact empty wrappers and reject unresolved context ato
   );
   expect(apply(unknown, { type: "typing-font", mark: "bold" }).typingFont.bold).toBe(false);
 });
+
+test("shared font intention selects caret or range behavior at the latest input state", () => {
+  const owner = new RichEditingSession("ab", options);
+  owner.input({ type: "format-font", mark: "bold" });
+  expect(owner.snapshot().document.undo).toHaveLength(0);
+  const typed = owner.input({ type: "insert-text", text: "X" });
+  expect(richFontRuns(typed.document.current.root)[0].weight).toBe(700);
+  apply(owner, { type: "select", selection: { anchor: 3, focus: 0 } });
+  const formatted = owner.input({ type: "format-font", mark: "bold" });
+  expect(richFontRuns(formatted.document.current.root).every((run) => run.weight === 400)).toBe(
+    true,
+  );
+  expect(formatted.document.undo.map((entry) => entry.label)).toEqual(["Typing", "Bold"]);
+  expect(formatted.state.selection).toEqual({ anchor: 3, focus: 0 });
+  expect(owner.input({ type: "undo" }).document.current.html).toBe(typed.document.current.html);
+});
+test("mixed range font toggles follow the first selected run in either direction", () => {
+  for (const selection of [
+    { anchor: 0, focus: 4 },
+    { anchor: 4, focus: 0 },
+  ]) {
+    for (const [html, expected] of [
+      ["<b>ab</b>cd", 400],
+      ["ab<b>cd</b>", 700],
+    ] as const) {
+      const owner = new RichEditingSession(html, options);
+      apply(owner, { type: "select", selection });
+      const formatted = owner.input({ type: "format-font", mark: "bold" });
+      expect(
+        richFontRuns(formatted.document.current.root).every((run) => run.weight === expected),
+      ).toBe(true);
+      expect(formatted.state.selection).toEqual(selection);
+      expect(formatted.document.undo).toHaveLength(1);
+      expect(owner.input({ type: "undo" }).document.current.source).toBe(html);
+    }
+  }
+});

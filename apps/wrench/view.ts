@@ -971,7 +971,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       disabled:
         (frontLayout()
           .groups()
-          .get()
           .find((group) => group.tabs.includes(project.activeTab.get() ?? ""))?.tabs.length ?? 0) <
         2,
     }),
@@ -2179,7 +2178,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .grow()
       .minH(0)
       .bindTabs(tabListFor(win))
-      .bindActive(project.activeIn(win))
+      .bindActiveTab(project.activeIn(win))
       .pane(buildPane)
       .onClose((id) => {
         project.closeTab(id);

@@ -798,14 +798,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   lists the hidden tabs, and the active tab always shows). It is the
   Wren-scriptable strip (`import "gui/tools" for DocumentTabs`); TypeScript
   apps with document tabs use `DocumentLayout`), `DocumentLayout`
-  (`sdk/gui/document-layout.ts` — a public module that is not a Wren
-  service; the grid form of the dynamic tab well: document tabs over an app-owned, identity-retained tab
+  (`gui/tools` in Wren as in TypeScript, which may also import it from
+  `sdk/gui/document-layout.ts`; the grid form of the dynamic tab well: document tabs over an app-owned, identity-retained tab
   list, arranged in a grid of GROUPS the user splits side by side or stacked —
   by dragging a tab to a pane's edge band or from the tab menu (Split Right /
   Split Down / Move to Group ▸ / Move to New Window), plus the panes it hosts.
-  `bindTabs`/`bindActive` (the focused group's active tab; the layout writes
-  it back, so closing a tab activates a neighbour IN ITS GROUP — the store
-  must not pick a flat-list neighbour)/`pane(tab => Widget)` (built once per
+  `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` (the focused group's active
+  tab; the layout writes it back, so closing a tab activates a neighbour IN
+  ITS GROUP — the store must not pick a flat-list neighbour), `pane(tab =>
+  Widget)` or `onPaneNeeded` → `paneContent(id, widget)` (built once per
   id in a permanent host, MOVED — never rebuilt — between groups and windows,
   hidden not disposed when inactive, disposed when the id leaves)/`onClose`
   (a REQUEST — dirty-close prompts stay app policy)/`onEmpty`/`onActivate`/
@@ -815,7 +816,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   tabs — a drop calls the receiving app's `onAdopt({ tab, from })`, which
   moves the RECORD between windows' lists, and the live pane follows on its
   own (`sdk/gui/internal/document-drag.ts`); a drop on the bare desktop or
-  another app tears the tab off through the app's `windowHost`. Inside its
+  another app tears the tab off through the app's `windowHost`. `pane`,
+  `windowHost` and `tabMenuItems` are TypeScript-only (`@wren-hidden`: a
+  worker VM cannot answer a callback or implement an async host), so a Wren
+  layout splits and moves tabs within its window but cannot tear off. Inside its
   window a tab never leaves the layout (never joins dock panels). Wrench's
   document area and Terminal's windows are the consumers; the model is
   `document-layout-model.ts`, the splits Phase 1's `split-tree.ts` /

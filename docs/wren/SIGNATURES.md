@@ -4955,6 +4955,47 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
 - `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 
+## DocumentLayout (class is Box, import "gui/tools")
+
+Document tabs in a grid of groups that split side by side or stacked, as in an editor: the app owns the tab list (`tabs`) and every close (a request), the layout owns where each tab sits (`value`). A tab dragged to a group's edge, or split from its menu, starts a new group; each tab's pane is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving with its tab, while it is hidden.
+
+- `static new()` (Wren) — `new()`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
+- `static new(_)` (Wren) — `new(options as DocumentLayoutOptions)`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
+- `activeTab` (Wren) — `activeTab as String or Null`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `activeTab=(_)` (Wren) — `activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `key` → `gui/tools.DocumentLayout.key` — `key as String or Null (read-only)`. The drag key this layout was made with.
+- `tabs(_)` → `gui/tools.DocumentLayout.tabs` — `tabs(list as List(of DocumentLayoutTab))`. The app's tab records, in any order. Rows are kept by id (reuse a record to keep its row), and where each tab sits is the layout's.
+- `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentLayoutTab)) or Computed(of List(of DocumentLayoutTab)) or (Fn() as List(of DocumentLayoutTab)))`. Follows a signal of the tab records (see `tabs`).
+- `activeTab()` → `gui/tools.DocumentLayout.activeTab` — `activeTab()`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `activeTab(_)` → `gui/tools.DocumentLayout.activeTab` — `activeTab(id as String)`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `getActiveTab()` → `gui/tools.DocumentLayout.getActiveTab` — `getActiveTab() as String or Null`. The focused group's shown tab, or null.
+- `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the focused group's tab (see `activeTab`); the layout writes it back when the user activates a tab or one closes.
+- `paneContent(_,_)` → `gui/tools.DocumentLayout.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it had. The layout keeps it while the tab is hidden or moves.
+- `emptyState(_)` → `gui/tools.DocumentLayout.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while there are no tabs.
+- `trailing()` → `gui/tools.DocumentLayout.trailing` — `trailing()`. A widget pinned at the end of the focused group's strip (Terminal's "+").
+- `trailing(_)` → `gui/tools.DocumentLayout.trailing` — `trailing(widget as Widget)`. A widget pinned at the end of the focused group's strip (Terminal's "+").
+- `value()` → `gui/tools.DocumentLayout.value` — `value() as DocumentLayoutValue`. Where every tab sits now: the groups and the focused one.
+- `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
+- `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
+- `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
+- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.
+- `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
+- `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
+- `placeNext(_,_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String, options as DocumentPlacement)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
+- `moveTabToNewWindow(_)` → `gui/tools.DocumentLayout.moveTabToNewWindow` — `moveTabToNewWindow(id as String)`. Open a new window (through the window host) and move the tab into it.
+- `paneFor(_)` → `gui/tools.DocumentLayout.paneFor` — `paneFor(id as String) as Widget or Null`. The live pane for a tab id, once built.
+- `splitTab(_,_)` → `gui/tools.DocumentLayout.splitTab` — `splitTab(id as String, side as "left" or "right" or "top" or "bottom")`. Move a tab into a new group on `side` of its own.
+- `moveTabToGroup(_,_)` → `gui/tools.DocumentLayout.moveTabToGroup` — `moveTabToGroup(id as String, group as String)`. Move a tab to the end of the group `group` (an id from `groups`).
+- `moveTabToNeighbour(_,_)` → `gui/tools.DocumentLayout.moveTabToNeighbour` — `moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down")`. Move a tab into the group beside its own (a new one when there is none).
+- `focusGroup(_)` → `gui/tools.DocumentLayout.focusGroup` — `focusGroup(direction as "left" or "right" or "up" or "down")`. Give the focus to the group beside the focused one.
+- `tabMenu(_)` → `gui/tools.DocumentLayout.tabMenu` — `tabMenu(tab as String) as Menu`. A tab's right-click menu.
+- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `onClose(_)` → `gui/tools.DocumentLayout.onClose` — `onClose(fn as Fn(DocumentLayoutCloseEvent))`. A close REQUEST — the layout never removes a tab itself.
+- `onEmpty(_)` → `gui/tools.DocumentLayout.onEmpty` — `onEmpty(fn as Fn(DocumentLayoutEmptyEvent))`. The last tab left the layout.
+- `onActivate(_)` → `gui/tools.DocumentLayout.onActivate` — `onActivate(fn as Fn(DocumentLayoutActivateEvent))`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
+- `onAdopt(_)` → `gui/tools.DocumentLayout.onAdopt` — `onAdopt(fn as Fn(DocumentAdoptRequest))`. A tab from another window's layout (same key) was dropped here.
+- `onPress(_)` → `gui/tools.DocumentLayout.onPress` — `onPress(fn as Fn(DocumentLayoutPressEvent))`. A press landed anywhere in the layout — a strip, a pane, a divider — even one a pane consumes (capture phase). An app whose panels follow "the window you are working in" listens here.
+
 ## PropertyEdit (value, import "gui/tools")
 
 `preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.
@@ -5063,6 +5104,42 @@ One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a chan
 - `closable` — `closable as Bool or Null`. Default true. A non-closable tab shows no close affordance and ignores middle-click.
 - `tooltip` — `tooltip as String or Null`. Shown when the pointer rests on the tab.
 
+## DocumentAdoptRequest (value, import "gui/tools")
+
+A tab dropped here from another layout with the same key: the app moves its record from `from`'s list to this window's (its pane follows).
+
+- `tab` — `tab as String`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutValue (value, import "gui/tools")
+
+Where every tab sits: a tree of groups, and the group with the focus.
+
+- `version` — `version as Num`. The value's format: 1.
+- `root` — `root as DocTree`. The groups, split side by side or stacked.
+- `focusedGroup` — `focusedGroup as String`. The group new tabs land in and the commands act on.
+
+## DocumentLayoutGroup (value, import "gui/tools")
+
+One group, for menus and commands.
+
+- `id` — `id as String`. The group's id.
+- `label` — `label as String`. "Group N", by position.
+- `tabs` — `tabs as List(of String)`. Its tab ids, in strip order.
+- `active` — `active as String or Null`. The group's shown tab (null only for the lone empty group).
+
+## DocTree (value, import "gui/tools")
+
+One node of a document arrangement: a split or a group.
+
+- `kind` — `kind as String`. What the node is.
+- `axis` — `axis as "x" or "y" or Null`. `x` side by side, `y` stacked.
+- `children` — `children as List(of DocTree) or Null`. The nodes it lays out.
+- `sizes` — `sizes as List(of Num) or Null`. One weight per child.
+- `id` — `id as String or Null`. The group's id, stable while it exists.
+- `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
+- `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
+
 ## PropertyGridSelectEvent (value, import "gui/tools")
 
 What a PropertyGrid's Select event carries.
@@ -5169,6 +5246,39 @@ What a DocumentTabs's Adopt event carries.
 What a DocumentTabs's Activate event carries.
 
 - `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutPaneNeededEvent (value, import "gui/tools")
+
+What a DocumentLayout's PaneNeeded event carries.
+
+- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutCloseEvent (value, import "gui/tools")
+
+What a DocumentLayout's Close event carries.
+
+- `id` — `id as String`. A close REQUEST — the layout never removes a tab itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutEmptyEvent (value, import "gui/tools")
+
+What a DocumentLayout's Empty event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutActivateEvent (value, import "gui/tools")
+
+What a DocumentLayout's Activate event carries.
+
+- `id` — `id as String`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutPressEvent (value, import "gui/tools")
+
+What a DocumentLayout's Press event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Progress (class is Widget, import "gui/values")

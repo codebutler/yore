@@ -58,7 +58,7 @@
             {
               "path": "apps/terminal/view.ts",
               "beforeSha256": "53f6b2cd5d2e271093f1bd4617b910b3e23edb95f5908c05c7320caeb4e694f3",
-              "afterSha256": "492bf0bfb058365ee7eab79000d6a01ce036199b7a0e325d1dae862a1e3c72b1"
+              "afterSha256": "91a1247c1f6643b8621737dcc9b9da2b10b81e6412111f0ab181ea1eb49c8cf0"
             }
           ],
           "evidence": {
@@ -114,7 +114,7 @@
             {
               "path": "apps/wrench/view.ts",
               "beforeSha256": "43b8bc1cfeefdc99e9d8bb70705b69b307455ffbe71c3f52a7af18b657902a62",
-              "afterSha256": "b34a00a07f3e5bc325a402e1f76368702b32bda1628dd3af5a43e7977e663547"
+              "afterSha256": "f7dce2f49a58707e9fd4762d700114512d79605dc603d571cea17410a2e7118d"
             }
           ],
           "evidence": {
@@ -159,7 +159,7 @@
             {
               "path": "apps/surf/view.ts",
               "beforeSha256": "0b72967fcd66a8a2b4e099c852e0d250ec0520b58d7671b6c40ce3a859e59e5a",
-              "afterSha256": "691a78f891c345a0fcdfa0debaa9903280d0d3c06214105c766e910a44575cae"
+              "afterSha256": "cc08d9da156bc7c1ffc23a1c39f52492909443cd5143bccfce0828bd3bba30cc"
             }
           ],
           "evidence": {

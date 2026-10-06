@@ -58,7 +58,7 @@ function harness() {
     const active = signal<string | null>(ids[0] ?? null);
     const layout = new DocumentLayout<Doc>({ key: "k", persistKey: options.persistKey })
       .bindTabs(list)
-      .bindActive(active)
+      .bindActiveTab(active)
       .pane(() => new Box());
     if (options.host)
       layout.windowHost({

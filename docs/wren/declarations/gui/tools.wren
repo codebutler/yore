@@ -42,6 +42,25 @@ record DockPanelSpec {
   menu as Menu or Null
 }
 
+record DocumentLayoutOptions {
+  key as String or Null
+  persistKey as String or Null
+}
+
+record DocumentLayoutTab {
+  id as String
+  title as String
+  icon as String or Null
+  dirty as Bool or Null
+  closable as Bool or Null
+  tooltip as String or Null
+}
+
+record DocumentPlacement {
+  after as String or Null
+  background as Bool or Null
+}
+
 record PropertyGridOptions {
   persistKey as String or Null
 }
@@ -1098,6 +1117,148 @@ class DocumentTabs is Box {
   onActivate(fn as Fn(DocumentTabsActivateEvent))
 }
 
+// Document tabs in a grid of groups that split side by side or stacked, as in
+// an editor: the app owns the tab list (`tabs`) and every close (a request),
+// the layout owns where each tab sits (`value`). A tab dragged to a group's
+// edge, or split from its menu, starts a new group; each tab's pane is built
+// the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving
+// with its tab, while it is hidden.
+class DocumentLayout is Box {
+  // An empty layout. Layouts made with one `key` take each other's tabs
+  // (across windows); with a `persistKey` it remembers its arrangement.
+  construct new()
+
+  // An empty layout. Layouts made with one `key` take each other's tabs
+  // (across windows); with a `persistKey` it remembers its arrangement.
+  construct new(options as DocumentLayoutOptions)
+
+  // Shows the tab `id` in its group and gives that group the focus (null:
+  // leave things as they are).
+  activeTab as String or Null
+
+  // Shows the tab `id` in its group and gives that group the focus (null:
+  // leave things as they are).
+  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // The drag key this layout was made with.
+  key as String or Null // read-only
+
+  // The app's tab records, in any order. Rows are kept by id (reuse a record
+  // to keep its row), and where each tab sits is the layout's.
+  tabs(list as List(of DocumentLayoutTab)) as DocumentLayout
+
+  // Follows a signal of the tab records (see `tabs`).
+  bindTabs(signal as Signal(of List(of DocumentLayoutTab)) or Computed(of List(of DocumentLayoutTab)) or (Fn() as List(of DocumentLayoutTab))) as DocumentLayout
+
+  // Shows the tab `id` in its group and gives that group the focus (null:
+  // leave things as they are).
+  activeTab() as DocumentLayout
+
+  // Shows the tab `id` in its group and gives that group the focus (null:
+  // leave things as they are).
+  activeTab(id as String) as DocumentLayout
+
+  // The focused group's shown tab, or null.
+  getActiveTab() as String or Null
+
+  // Follows a signal of the focused group's tab (see `activeTab`); the layout
+  // writes it back when the user activates a tab or one closes.
+  bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DocumentLayout
+
+  // The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it
+  // had. The layout keeps it while the tab is hidden or moves.
+  paneContent(id as String, widget as Widget) as DocumentLayout
+
+  // Shown in the pane area while there are no tabs.
+  emptyState(widget as Widget) as DocumentLayout
+
+  // A widget pinned at the end of the focused group's strip (Terminal's "+").
+  trailing() as DocumentLayout
+
+  // A widget pinned at the end of the focused group's strip (Terminal's "+").
+  trailing(widget as Widget) as DocumentLayout
+
+  // Where every tab sits now: the groups and the focused one.
+  value() as DocumentLayoutValue
+
+  // The groups, depth-first, as menus and commands name them. Read inside a
+  // computed or effect, it follows the arrangement.
+  groups() as List(of DocumentLayoutGroup)
+
+  // The focused group's tabs, in strip order (Ctrl+Tab cycles these).
+  focusedTabs() as List(of String)
+
+  // Every tab the stored arrangement holds (this window's, then its editor
+  // windows'); empty when nothing is stored. The app reopens the ones that
+  // still exist, then calls `restore()`.
+  restoredTabs() as List(of String)
+
+  // Place the reopened tabs as stored, and reopen the stored editor windows
+  // through the window host once mounted. Resolves when every window has
+  // opened; a tab whose window did not take it lands in this grid.
+  restore()
+
+  // Place this layout's tabs as `value` arranges them (a restored window).
+  arrange(value as DocumentLayoutValue) as DocumentLayout
+
+  // Say where a tab the app is about to add should land: right after `after`,
+  // in `after`'s group (else at the end of the focused group), and — with
+  // `background` — without taking that group's active tab. Used once, when
+  // the tab first appears; a tab added without one joins the focused group
+  // and becomes active.
+  placeNext(id as String) as DocumentLayout
+
+  // Say where a tab the app is about to add should land: right after `after`,
+  // in `after`'s group (else at the end of the focused group), and — with
+  // `background` — without taking that group's active tab. Used once, when
+  // the tab first appears; a tab added without one joins the focused group
+  // and becomes active.
+  placeNext(id as String, options as DocumentPlacement) as DocumentLayout
+
+  // Open a new window (through the window host) and move the tab into it.
+  moveTabToNewWindow(id as String) as DocumentLayout
+
+  // The live pane for a tab id, once built.
+  paneFor(id as String) as Widget or Null
+
+  // Move a tab into a new group on `side` of its own.
+  splitTab(id as String, side as "left" or "right" or "top" or "bottom") as DocumentLayout
+
+  // Move a tab to the end of the group `group` (an id from `groups`).
+  moveTabToGroup(id as String, group as String) as DocumentLayout
+
+  // Move a tab into the group beside its own (a new one when there is none).
+  moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down") as DocumentLayout
+
+  // Give the focus to the group beside the focused one.
+  focusGroup(direction as "left" or "right" or "up" or "down") as DocumentLayout
+
+  // A tab's right-click menu.
+  tabMenu(tab as String) as Menu
+
+  // The tab `id` is shown for the first time and has no pane yet: answer with
+  // `paneContent(id, widget)`. Not called for a tab `pane` builds.
+  onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))
+
+  // A close REQUEST — the layout never removes a tab itself.
+  onClose(fn as Fn(DocumentLayoutCloseEvent))
+
+  // The last tab left the layout.
+  onEmpty(fn as Fn(DocumentLayoutEmptyEvent))
+
+  // The user activated a tab (press, drag, menu, command) — fired after its
+  // pane is shown, the moment it can measure and focus itself.
+  onActivate(fn as Fn(DocumentLayoutActivateEvent))
+
+  // A tab from another window's layout (same key) was dropped here.
+  onAdopt(fn as Fn(DocumentAdoptRequest))
+
+  // A press landed anywhere in the layout — a strip, a pane, a divider — even
+  // one a pane consumes (capture phase). An app whose panels follow "the
+  // window you are working in" listens here.
+  onPress(fn as Fn(DocumentLayoutPressEvent))
+}
+
 // `preview` fires continuously while a value is being dragged or typed;
 // `commit` fires once when the gesture ends (blur, Enter, a picked option);
 // `cancel` fires when an editor that can be abandoned was (Escape in a text
@@ -1302,6 +1463,66 @@ class DocumentTab {
   tooltip as String or Null
 }
 
+// A tab dropped here from another layout with the same key: the app moves its
+// record from `from`'s list to this window's (its pane follows).
+class DocumentAdoptRequest(of T as DocumentLayout) {
+  tab as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Where every tab sits: a tree of groups, and the group with the focus.
+class DocumentLayoutValue {
+  // The value's format: 1.
+  version as Num
+
+  // The groups, split side by side or stacked.
+  root as DocTree
+
+  // The group new tabs land in and the commands act on.
+  focusedGroup as String
+}
+
+// One group, for menus and commands.
+class DocumentLayoutGroup {
+  // The group's id.
+  id as String
+
+  // "Group N", by position.
+  label as String
+
+  // Its tab ids, in strip order.
+  tabs as List(of String)
+
+  // The group's shown tab (null only for the lone empty group).
+  active as String or Null
+}
+
+// One node of a document arrangement: a split or a group.
+class DocTree {
+  // What the node is.
+  kind as String
+
+  // `x` side by side, `y` stacked.
+  axis as "x" or "y" or Null
+
+  // The nodes it lays out.
+  children as List(of DocTree) or Null
+
+  // One weight per child.
+  sizes as List(of Num) or Null
+
+  // The group's id, stable while it exists.
+  id as String or Null
+
+  // Its tab ids, in strip order.
+  tabs as List(of String) or Null
+
+  // The shown tab (null only for the lone empty group).
+  active as String or Null
+}
+
 // What a PropertyGrid's Select event carries.
 class PropertyGridSelectEvent(of T as PropertyGrid) {
   // The user moved to another row (or a rebuild dropped the selected one:
@@ -1464,6 +1685,47 @@ class DocumentTabsActivateEvent(of T as DocumentTabs) {
   // focus itself.
   id as String
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DocumentLayout's PaneNeeded event carries.
+class DocumentLayoutPaneNeededEvent(of T as DocumentLayout) {
+  // The tab `id` is shown for the first time and has no pane yet: answer with
+  // `paneContent(id, widget)`. Not called for a tab `pane` builds.
+  id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DocumentLayout's Close event carries.
+class DocumentLayoutCloseEvent(of T as DocumentLayout) {
+  // A close REQUEST — the layout never removes a tab itself.
+  id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DocumentLayout's Empty event carries.
+class DocumentLayoutEmptyEvent(of T as DocumentLayout) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DocumentLayout's Activate event carries.
+class DocumentLayoutActivateEvent(of T as DocumentLayout) {
+  // The user activated a tab (press, drag, menu, command) — fired after its
+  // pane is shown, the moment it can measure and focus itself.
+  id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DocumentLayout's Press event carries.
+class DocumentLayoutPressEvent(of T as DocumentLayout) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

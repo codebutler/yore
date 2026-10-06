@@ -308,7 +308,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .minH(0)
     .minW(0)
     .bindTabs(tabs.tabs)
-    .bindActive(tabs.active)
+    .bindActiveTab(tabs.active)
     .pane((tab) => tab.view.pane)
     .onClose((id) => closeTab(id))
     .onEmpty(() => opts.onEmpty())
@@ -319,12 +319,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   // A tab's engine is unparked while it is the shown tab of its group, in a
   // window on screen.
   effect(() => {
-    const shown = new Set(
-      layout
-        .groups()
-        .get()
-        .map((group) => group.active),
-    );
+    const shown = new Set(layout.groups().map((group) => group.active));
     const away = cx.window.isSuspended();
     for (const tab of tabs.tabs.get()) untrack(() => tab.view.setShown(!away && shown.has(tab.id)));
   });

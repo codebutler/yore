@@ -8,7 +8,7 @@
 // Contract:
 //   - The app owns the tab records (`bindTabs`) and every close (`onClose` is
 //     a REQUEST). The layout owns where each tab sits.
-//   - `bindActive` is the focused group's active tab. The layout writes it on
+//   - `bindActiveTab` is the focused group's active tab. The layout writes it on
 //     every change; the app writing an id activates that tab wherever it sits
 //     and focuses its group; the app writing null (or an id the layout does
 //     not have) gets the layout's own answer back. So closing the active tab
@@ -151,13 +151,24 @@ function workArea(): { left: number; top: number; width: number; height: number 
   return desktopWorkArea() ?? { left: 0, top: 0, ...viewport() };
 }
 
-/** One group, for menus and commands. `label` is "Group N" by position. */
+/** One group, for menus and commands. */
 export interface DocumentLayoutGroup {
+  /** The group's id. */
   readonly id: string;
+  /** "Group N", by position. */
   readonly label: string;
+  /** Its tab ids, in strip order. */
   readonly tabs: readonly string[];
   /** The group's shown tab (null only for the lone empty group). */
   readonly active: string | null;
+}
+
+/** Where a tab the app is about to add lands (`placeNext`). */
+export interface DocumentPlacement {
+  /** Right after this tab, in its group; else at the end of the focused group. */
+  readonly after?: string | null;
+  /** Leave that group's shown tab alone. */
+  readonly background?: boolean;
 }
 
 interface PaneEntry {
@@ -205,6 +216,28 @@ interface DragOverlay {
   readonly outline: Box;
 }
 
+/**
+ * Document tabs in a grid of groups that split side by side or stacked, as
+ * in an editor: the app owns the tab list (`tabs`) and every close (a
+ * request), the layout owns where each tab sits (`value`). A tab dragged to a
+ * group's edge, or split from its menu, starts a new group; each tab's pane
+ * is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept,
+ * moving with its tab, while it is hidden.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Label
+ * import "gui/tools" for DocumentLayout
+ * var layout = DocumentLayout.new()
+ * layout.onPaneNeeded {|e| layout.paneContent(e.id, Label.new("Page %(e.id)")) }
+ * layout.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two"}])
+ * layout.splitTab("b", "right")
+ * System.print(layout.groups().count) //> 2
+ * ```
+ *
+ * @wren-control icon=snap-right size=400x260 min=120x80 event=Activate
+ * @wren-category Layout
+ */
 export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> extends Box {
   readonly #options: DocumentLayoutOptions;
   readonly #shellHost: Box;
@@ -213,10 +246,13 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  render after it) cannot take the live pane down with it. */
   readonly #stash: Box;
   readonly #value = signal<DocumentLayoutValue>(documentLayout());
-  #tabs: ReadSignal<readonly T[]> = { get: () => [] };
+  readonly #tabs = signal<readonly T[]>([]);
   #active: Signal<string | null> | null = null;
   #factory: ((tab: T) => Widget) | null = null;
+  #onPaneNeeded: ((id: string) => void) | null = null;
   readonly #panes = new Map<string, PaneEntry>();
+  /** Tabs `onPaneNeeded` has been asked about. */
+  readonly #asked = new Set<string>();
   readonly #groups = new Map<string, GroupEntry<T>>();
   #splitShells = new Map<DocTree, SplitShell<DocGroup>>();
   #empty: Widget | null = null;
@@ -254,6 +290,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     },
   };
 
+  /** An empty layout. Layouts made with one `key` take each other's tabs
+   *  (across windows); with a `persistKey` it remembers its arrangement. */
   constructor(options: DocumentLayoutOptions = {}) {
     super();
     this.#options = options;
@@ -317,35 +355,75 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
 
   // ── Declaration ───────────────────────────────────────────────────────────
 
-  /** The app-owned tab records, in any order; reuse item references so rows
-   *  are retained. Where each tab sits is the layout's. */
+  /** The app's tab records, in any order. Rows are kept by id (reuse a
+   *  record to keep its row), and where each tab sits is the layout's. */
+  tabs(list: readonly T[]): this {
+    untrack(() => {
+      this.#tabs.set(list);
+      this.#syncTabs(list);
+    });
+    return this;
+  }
+
+  /** Follows a signal of the tab records (see `tabs`). */
   bindTabs(source: ReadSignal<readonly T[]>): this {
-    this.#tabs = source;
     this.own(
       effect(() => {
-        const tabs = source.get();
-        untrack(() => this.#syncTabs(tabs));
+        this.tabs(source.get());
       }),
     );
     return this;
   }
 
-  /** The focused group's active tab (see the contract above). */
-  bindActive(source: Signal<string | null>): this {
+  /** Shows the tab `id` in its group and gives that group the focus (null:
+   *  leave things as they are). */
+  activeTab(id: string | null): this {
+    untrack(() => this.#fromApp(id));
+    return this;
+  }
+
+  /** The focused group's shown tab, or null. */
+  getActiveTab(): string | null {
+    return focusedGroup(this.value()).active;
+  }
+
+  /** Follows a signal of the focused group's tab (see `activeTab`); the
+   *  layout writes it back when the user activates a tab or one closes. */
+  bindActiveTab(source: Signal<string | null>): this {
     this.#active = source;
     this.own(
       effect(() => {
-        const id = source.get();
-        untrack(() => this.#fromApp(id));
+        this.activeTab(source.get());
       }),
     );
     return this;
   }
 
-  /** Build a tab's pane. Called once per tab id, on its first showing. */
+  /** Build a tab's pane. Called once per tab id, on its first showing.
+   *
+   *  @wren-hidden a callback that returns a widget cannot be answered by a worker VM; Wren uses onPaneNeeded and paneContent */
   pane(factory: (tab: T) => Widget): this {
     this.#factory = factory;
     this.#render();
+    return this;
+  }
+
+  /** The tab `id` is shown for the first time and has no pane yet: answer
+   *  with `paneContent(id, widget)`. Not called for a tab `pane` builds. */
+  onPaneNeeded(handler: (id: string) => void): this {
+    this.#onPaneNeeded = handler;
+    this.#render();
+    return this;
+  }
+
+  /** The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any
+   *  it had. The layout keeps it while the tab is hidden or moves. */
+  paneContent(id: string, widget: Widget): this {
+    const entry = this.#paneEntry(id);
+    if (entry.content && entry.content !== widget && entry.content.lifecycle !== "disposed")
+      entry.content.dispose();
+    entry.content = widget.absolute().inset(0);
+    entry.host.child(entry.content);
     return this;
   }
 
@@ -368,20 +446,26 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this;
   }
 
-  /** A close REQUEST — the layout never removes a tab itself. */
+  /** A close REQUEST — the layout never removes a tab itself.
+   *
+   *  @wren-design */
   onClose(handler: (id: string) => void): this {
     this.#onClose = handler;
     return this;
   }
 
-  /** The last tab left the layout. */
+  /** The last tab left the layout.
+   *
+   *  @wren-design */
   onEmpty(handler: () => void): this {
     this.#onEmpty = handler;
     return this;
   }
 
   /** The user activated a tab (press, drag, menu, command) — fired after its
-   *  pane is shown, the moment it can measure and focus itself. */
+   *  pane is shown, the moment it can measure and focus itself.
+   *
+   *  @wren-design */
   onActivate(handler: (id: string) => void): this {
     this.#onActivate.push(handler);
     return this;
@@ -394,13 +478,17 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   }
 
   /** Enables tear-off (a tab dropped outside every window) and Move to New
-   *  Window. */
+   *  Window.
+   *
+   *  @wren-hidden an asynchronous host object a script cannot implement; tear-off stays TypeScript-only */
   windowHost(host: DocumentWindowHost | null): this {
     this.#windowHost = host;
     return this;
   }
 
-  /** Rows the app adds to a tab's right-click menu, after the layout's own. */
+  /** Rows the app adds to a tab's right-click menu, after the layout's own.
+   *
+   *  @wren-hidden a callback that returns menu rows cannot be answered by a worker VM */
   tabMenuItems(fn: (id: string) => readonly Menu[]): this {
     this.#tabMenuItems = fn;
     return this;
@@ -408,13 +496,15 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
 
   // ── Reads + commands ──────────────────────────────────────────────────────
 
+  /** Where every tab sits now: the groups and the focused one. */
   value(): DocumentLayoutValue {
     return untrack(() => this.#value.get());
   }
 
-  /** The groups, depth-first, as menus and commands name them. */
-  groups(): ReadSignal<readonly DocumentLayoutGroup[]> {
-    return this.#groupList;
+  /** The groups, depth-first, as menus and commands name them. Read inside
+   *  a computed or effect, it follows the arrangement. */
+  groups(): readonly DocumentLayoutGroup[] {
+    return this.#groupList.get();
   }
 
   /** The focused group's tabs, in strip order (Ctrl+Tab cycles these). */
@@ -512,7 +602,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  — with `background` — without taking that group's active tab. Used once,
    *  when the tab first appears; a tab added without one joins the focused
    *  group and becomes active. */
-  placeNext(id: string, options: { after?: string | null; background?: boolean } = {}): this {
+  placeNext(id: string, options: DocumentPlacement = {}): this {
     this.#placements.set(id, {
       after: options.after ?? null,
       background: options.background ?? false,
@@ -546,10 +636,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this.#panes.get(id)?.content ?? null;
   }
 
+  /** Move a tab into a new group on `side` of its own. */
   splitTab(id: string, side: DocSide): this {
     return this.#applyUser(id, (value) => splitTab(value, id, side));
   }
 
+  /** Move a tab to the end of the group `group` (an id from `groups`). */
   moveTabToGroup(id: string, group: string): this {
     return this.#applyUser(id, (value) => moveTab(value, id, { kind: "join", group }));
   }
@@ -617,6 +709,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     for (const [id, entry] of this.#panes) {
       if (ids.has(id)) continue;
       this.#panes.delete(id);
+      this.#asked.delete(id);
       // With a key the tab may be moving to another window: park its pane for
       // a microtask, where the layout it arrives in can claim it alive.
       if (peer) {
@@ -875,7 +968,20 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
 
   #ensureContent(entry: PaneEntry, tab: T | undefined): void {
     const factory = this.#factory;
-    if (entry.content || !factory || !tab) return;
+    if (entry.content || !tab) return;
+    if (!factory) {
+      const ask = this.#onPaneNeeded;
+      if (!ask || this.#asked.has(tab.id)) return;
+      this.#asked.add(tab.id);
+      // What the handler builds belongs to the pane, not to this render.
+      untrack(() =>
+        root((dispose) => {
+          entry.dispose = dispose;
+          ask(tab.id);
+        }),
+      );
+      return;
+    }
     // Built once and kept for the tab's life, so it gets its own reactive
     // scope: built under the render, its effects would die with it.
     untrack(() =>
@@ -912,7 +1018,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     if (!own) return menu;
     const record = untrack(() => this.#tabs.get()).find((candidate) => candidate.id === tab);
     const others = own.tabs.filter((id) => id !== tab);
-    const groups = untrack(() => this.groups().get());
+    const groups = untrack(() => this.groups());
     if (record?.closable !== false)
       menu.add(new Menu("Close").icon("close").onClick(() => this.#onClose?.(tab)));
     menu.add(
@@ -1208,6 +1314,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         const entry = this.#panes.get(tab);
         if (!entry) return null;
         this.#panes.delete(tab);
+        this.#asked.delete(tab);
         this.#released.add(tab);
         return { host: entry.host, content: entry.content, dispose: entry.dispose };
       },

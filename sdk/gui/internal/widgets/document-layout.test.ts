@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import type {
   Rect,
@@ -149,7 +149,7 @@ function setup(ids: string[]) {
   const closes: string[] = [];
   const layout = new DocumentLayout<Doc>()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
     .pane((tab) => {
       built.push(tab.id);
       const pane = new Box();
@@ -177,19 +177,9 @@ test("a tab whose icon follows a signal repaints its row's icon", () => {
 test("groups report their active tab and follow activation", () => {
   const { layout, active } = setup(["a", "b", "c"]);
   layout.splitTab("c", "right");
-  expect(
-    layout
-      .groups()
-      .get()
-      .map((g) => g.active),
-  ).toEqual(["a", "c"]);
+  expect(layout.groups().map((g) => g.active)).toEqual(["a", "c"]);
   active.set("b");
-  expect(
-    layout
-      .groups()
-      .get()
-      .map((g) => g.active),
-  ).toEqual(["b", "c"]);
+  expect(layout.groups().map((g) => g.active)).toEqual(["b", "c"]);
 });
 
 test("placeNext puts a new tab right after another, in its group, and activates it", () => {
@@ -322,7 +312,7 @@ test("the empty state survives a group collapsing and still shows when the last 
   const empty = new Box();
   const layout = new DocumentLayout<Doc>()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
     .pane(() => new Box())
     .emptyState(empty);
   const renderer = new RecordingRenderer();
@@ -374,9 +364,12 @@ test("each group is a labelled group named by its position", () => {
   ]);
 });
 
-test("groups() is one live signal, not a new one per call", () => {
+test("groups() read in a computed follows the arrangement", () => {
   const { layout } = setup(["a", "b"]);
-  expect(layout.groups()).toBe(layout.groups());
+  const count = computed(() => layout.groups().length);
+  expect(count.get()).toBe(1);
+  layout.splitTab("b", "right");
+  expect(count.get()).toBe(2);
 });
 
 test("a group's tabs never pan or select text under a drag", () => {
@@ -424,7 +417,7 @@ function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
     const adopts: DocumentAdoptRequest[] = [];
     const layout = new DocumentLayout<Doc>({ key: "k" })
       .bindTabs(list)
-      .bindActive(active)
+      .bindActiveTab(active)
       .pane((tab) => {
         built.push(tab.id);
         const pane = new Box();

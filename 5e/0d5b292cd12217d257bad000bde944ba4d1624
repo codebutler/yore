@@ -1,0 +1,21 @@
+apps/surf/index.ts
+  s_c4b48ba8b8282d::t_cba7d0e5afa5a2 12,49,59
+apps/surf/view.ts
+  s_c4b48ba8b8282d::t_cba7d0e5afa5a2 33,107-108,384-385,402-410,475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e0d5b292cd12217d257bad000bde944ba4d1624",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

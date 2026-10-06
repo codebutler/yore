@@ -2941,3 +2941,18 @@ color declaration's position relative to a later `all`. The resolver preserves
 that position and removes its prior priority, matching Page's actual semantic
 attribute realization (not a cssText-assignment approximation). Native document
 paint is not yet wired to this resolver.
+
+### Combined style flow and native paint evidence
+
+The typography-only flow is now `richStyleFlow` in `rich-style-flow.ts`. Each
+block and run carries one computed record containing typography and foreground.
+The host supplies the foreground environment per element, including its resolved
+color-scheme context. Initial semantic colors are captured and normalized; source
+paths, anonymous paragraphs and atomic run identities remain unchanged.
+
+Three flow tests pass (18 assertions), including quote, authored child color and
+link inheritance. The native heading test now paints the compiled runs, including
+a smaller translucent RGB word, and compares the complete offscreen pixel buffer
+with an independently specified mixed-style reference. Its 12 assertions pass,
+including nonempty paint, caret geometry and resource retirement. This is native
+raster/paragraph evidence, not GPU-window, physical input or native Page acceptance.

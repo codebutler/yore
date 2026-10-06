@@ -1602,3 +1602,11 @@ reset. A cssText-assignment approximation behaved differently, so the probe now
 uses the same attribute path as Page. It also supplies the element's effective
 color scheme when resolving the initial foreground. Fourteen browser comparisons
 cover the resulting cascade; native document paint still needs to consume it.
+
+The separate font and foreground resolvers now meet in one computed style flow.
+A source run carries its font context and semantic foreground together, avoiding
+another document tree just for painting. The native heading fixture now includes
+a smaller, translucent colored word; the compiled result matches a separately
+specified paragraph's whole pixel buffer and caret positions. This verifies the
+path through native shaping and offscreen paint, while window integration and
+the remaining box/decorative layout are still ahead.

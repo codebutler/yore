@@ -1,17 +1,25 @@
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
-import { richTypographyFlow, type RichTypographyFlow } from "./rich-typography-flow.ts";
+import { richStyleFlow, type RichStyleFlow } from "./rich-style-flow.ts";
 import { parseRichFontFamilies } from "./rich-text-families.ts";
-import type { RichTypographyEnvironment } from "./rich-text-typography.ts";
+import type { RichStyleEnvironment } from "./rich-style-flow.ts";
+import { richCssColor } from "./rich-css-color.ts";
 const initial = {
+  foreground: { token: "foreground", opacity: 1 } as const,
   families: parseRichFontFamilies("serif"),
   size: 14,
   lineHeight: 1.5,
   weight: 400,
   style: "normal",
 };
-const host: RichTypographyEnvironment = {
+const host: RichStyleEnvironment = {
+  foreground: () => ({
+    initial: { rgb: [0, 0, 0], opacity: 1 },
+    link: { rgb: [0, 0, 238], opacity: 1 },
+    mark: { rgb: [0, 0, 0], opacity: 1 },
+    css: richCssColor,
+  }),
   initialFamilies: parseRichFontFamilies("Times"),
   monoFamilies: parseRichFontFamilies("monospace"),
   metrics: () => ({
@@ -28,9 +36,7 @@ const host: RichTypographyEnvironment = {
     },
   }),
 };
-function paragraphs(
-  flow: RichTypographyFlow,
-): Extract<RichTypographyFlow, { kind: "paragraph" }>[] {
+function paragraphs(flow: RichStyleFlow): Extract<RichStyleFlow, { kind: "paragraph" }>[] {
   return flow.kind === "paragraph" ? [flow] : flow.children.flatMap(paragraphs);
 }
 const parse = (html: string) =>
@@ -44,21 +50,21 @@ test("typography flow preserves original source spans through nested fonts and a
     'before<h1>A <span style="font-size:50%;font-family:Arial">small <b>bold</b></span><br>end</h1>after',
   );
   const original = JSON.stringify(root);
-  const flow = richTypographyFlow(root, initial, host, () => false);
+  const flow = richStyleFlow(root, initial, host, () => false);
   const [before, heading, after] = paragraphs(flow);
   expect([before.source.text, heading.source.text, after.source.text]).toEqual([
     "before",
     "A small bold\nend",
     "after",
   ]);
-  expect(heading.typography.size).toBe(25.2);
+  expect(heading.computed.size).toBe(25.2);
   expect(
     heading.runs.map((run) => [
       run.kind,
       run.start,
       run.end,
-      run.typography.size,
-      run.typography.weight,
+      run.computed.size,
+      run.computed.weight,
     ]),
   ).toEqual([
     ["text", 0, 2, 25.2, 700],
@@ -67,7 +73,7 @@ test("typography flow preserves original source spans through nested fonts and a
     ["break", 12, 13, 25.2, 700],
     ["text", 13, 16, 25.2, 700],
   ]);
-  expect(heading.runs[2].typography.families).toEqual(parseRichFontFamilies("Arial"));
+  expect(heading.runs[2].computed.families).toEqual(parseRichFontFamilies("Arial"));
   expect(heading.runs[2].path).toEqual([1, 1, 1, 0]);
   expect(heading.source.offset({ path: heading.runs[2].path, offset: 2 })).toBe(10);
   expect(after.runs[0].path).toEqual([2]);
@@ -78,12 +84,12 @@ test("typography flow retains list/table ancestry and explicit atomic objects", 
   const root = parse(
     '<blockquote><ul><li><b>x</b><img class="clipart" src="/img/clipart/a.svg"><br></li></ul><table><tr><td>cell</td></tr></table><p></p></blockquote>',
   );
-  const flow = richTypographyFlow(root, initial, host, (node) => node.tagName === "IMG");
+  const flow = richStyleFlow(root, initial, host, (node) => node.tagName === "IMG");
   const items = paragraphs(flow);
   expect(items.map((item) => item.source.text)).toEqual(["x\ufffc\n", "cell", ""]);
   expect(items[0].runs.map((run) => run.kind)).toEqual(["text", "embed", "break"]);
   expect(items[0].runs[1]).toMatchObject({ start: 1, end: 2, path: [0, 0, 0, 1] });
-  expect(items[1].typography.style).toBe("italic");
+  expect(items[1].computed.style).toBe("italic");
   expect(items[2].runs).toEqual([]);
   if (flow.kind !== "block" || flow.children[0].kind !== "block")
     throw new Error("Missing block ancestry");
@@ -92,4 +98,25 @@ test("typography flow retains list/table ancestry and explicit atomic objects", 
       child.kind === "block" ? child.node.tagName : child.kind,
     ),
   ).toEqual(["UL", "TABLE", "P"]);
+});
+
+test("style flow carries inherited semantic foreground beside each source run", () => {
+  const root = parse(
+    '<blockquote>quote <span style="color:#123456">authored <i>child</i></span><a href="#target">link</a></blockquote>',
+  );
+  const [paragraph] = paragraphs(richStyleFlow(root, initial, host, () => false));
+  expect(paragraph.computed.foreground).toEqual({ token: "foreground", opacity: 0.7 });
+  expect(paragraph.runs.map((run) => run.computed.foreground)).toEqual([
+    { token: "foreground", opacity: 0.7 },
+    { rgb: [18, 52, 86], opacity: 1 },
+    { rgb: [18, 52, 86], opacity: 1 },
+    { token: "accent", opacity: 1 },
+  ]);
+  expect(paragraph.runs.map((run) => run.computed.style)).toEqual([
+    "italic",
+    "italic",
+    "italic",
+    "italic",
+  ]);
+  expect(paragraph.source.text).toBe("quote authored childlink");
 });

@@ -1,3 +1,6 @@
+import { resolveRichForeground, type RichForegroundEnvironment } from "./rich-foreground.ts";
+import { normalizeRichTextColor } from "./rich-text-color-value.ts";
+import type { ThemeColor } from "./types.ts";
 import { richBlockFlow, type RichBlockFlow } from "./rich-block-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import {
@@ -6,60 +9,70 @@ import {
   type RichTypographyEnvironment,
 } from "./rich-text-typography.ts";
 
-export interface RichTypographyRun {
+export interface RichComputedStyle extends RichTypography {
+  readonly foreground: ThemeColor;
+}
+export interface RichStyleEnvironment extends RichTypographyEnvironment {
+  foreground(node: RichTextTreeNode, parent: RichComputedStyle): RichForegroundEnvironment;
+}
+
+export interface RichStyleRun {
   readonly kind: "text" | "break" | "embed";
   readonly node: RichTextTreeNode;
   readonly path: readonly number[];
   readonly start: number;
   readonly end: number;
-  readonly typography: RichTypography;
+  readonly computed: RichComputedStyle;
 }
-export type RichTypographyFlow =
+export type RichStyleFlow =
   | (Omit<Extract<RichBlockFlow, { kind: "block" }>, "children"> & {
-      readonly typography: RichTypography;
-      readonly children: readonly RichTypographyFlow[];
+      readonly computed: RichComputedStyle;
+      readonly children: readonly RichStyleFlow[];
     })
   | (Extract<RichBlockFlow, { kind: "paragraph" }> & {
-      readonly typography: RichTypography;
-      readonly runs: readonly RichTypographyRun[];
+      readonly computed: RichComputedStyle;
+      readonly runs: readonly RichStyleRun[];
     });
 
-/** Compile inherited font context over the same admitted tree used by editing.
+/** Compile inherited font and foreground context over the same admitted tree used by editing.
  * Retain blocks and atomic runs: this does not authorize flattening list/table
  * layout or drawing object-replacement characters in place of real embeds. */
-export function richTypographyFlow(
+export function richStyleFlow(
   root: RichTextTreeNode,
-  initial: RichTypography,
-  host: RichTypographyEnvironment,
+  initial: RichComputedStyle,
+  host: RichStyleEnvironment,
   isEmbed: (node: RichTextTreeNode) => boolean,
-): RichTypographyFlow {
-  const inherit = (node: RichTextTreeNode, parent: RichTypography) =>
-    node.nodeType === 1 ? resolveRichElementTypography(parent, node, host) : parent;
+): RichStyleFlow {
+  const inherit = (node: RichTextTreeNode, parent: RichComputedStyle) =>
+    node.nodeType === 1
+      ? Object.freeze({
+          ...resolveRichElementTypography(parent, node, host),
+          foreground: resolveRichForeground(parent.foreground, node, host.foreground(node, parent)),
+        })
+      : parent;
   const compile = (
     flow: RichBlockFlow,
     container: RichTextTreeNode,
-    parent: RichTypography,
-  ): RichTypographyFlow => {
+    parent: RichComputedStyle,
+  ): RichStyleFlow => {
     if (flow.kind === "block") {
-      const typography = inherit(flow.node, parent);
+      const computed = inherit(flow.node, parent);
       return Object.freeze({
         ...flow,
-        typography,
-        children: Object.freeze(
-          flow.children.map((child) => compile(child, flow.node, typography)),
-        ),
+        computed,
+        children: Object.freeze(flow.children.map((child) => compile(child, flow.node, computed))),
       });
     }
-    const runs: RichTypographyRun[] = [];
+    const runs: RichStyleRun[] = [];
     const visit = (
       node: RichTextTreeNode,
       path: readonly number[],
       before: number,
       after: number,
-      inherited: RichTypography,
+      inherited: RichComputedStyle,
     ): void => {
       if (node.nodeType === 8) return;
-      const typography = inherit(node, inherited);
+      const computed = inherit(node, inherited);
       const embed = isEmbed(node);
       const br = node.namespace === "http://www.w3.org/1999/xhtml" && node.tagName === "BR";
       if (embed || br || node.nodeType === 3) {
@@ -71,7 +84,7 @@ export function richTypographyFlow(
               path: Object.freeze([...path]),
               start: before,
               end: after,
-              typography,
+              computed,
             }),
           );
         return;
@@ -82,7 +95,7 @@ export function richTypographyFlow(
           [...path, index],
           flow.source.offset({ path, offset: index }),
           flow.source.offset({ path, offset: index + 1 }),
-          typography,
+          computed,
         ),
       );
     };
@@ -94,10 +107,11 @@ export function richTypographyFlow(
         flow.source.offset({ path: flow.path, offset: index + 1 }),
         parent,
       );
-    return Object.freeze({ ...flow, typography: parent, runs: Object.freeze(runs) });
+    return Object.freeze({ ...flow, computed: parent, runs: Object.freeze(runs) });
   };
   const captured = Object.freeze({
     ...initial,
+    foreground: normalizeRichTextColor(initial.foreground),
     families: Object.freeze(initial.families.map((family) => Object.freeze({ ...family }))),
     lineHeight:
       typeof initial.lineHeight === "object"

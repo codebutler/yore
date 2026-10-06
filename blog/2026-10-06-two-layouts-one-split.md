@@ -264,6 +264,51 @@ the previous commit pins it.
 and Terminal — its last user — now splits, moves and tears off tabs with the
 same widget Wrench uses.
 
+## Phase three, continued: Wrench's editor windows
+
+Terminal's windows are peers: each one is a whole terminal. Wrench's are not.
+The IDE has one Toolbox, one Project Explorer, one Properties grid, and a tab
+dragged out of it should become a *bare* window — just the document grid —
+that belongs to the IDE window it came from. That is
+`editorWindowHost` in `sdk/system/windows/toolkit-app.ts`: an owned window
+that stacks above its owner, hides when the owner is minimized, and closes
+with it. Wrench's project store grew a placement for every tab — which
+window it lives in — and "the tab in front", the one the panels follow,
+became the front window's active tab.
+
+The browser found two bugs the unit tests could not. The first: a tab moved
+into an editor window *also* stayed in the main window's strip. The store's
+per-window list was a computed built lazily, the first time anything asked —
+and the first thing to ask was a view effect, so the computed was born as a
+child of that effect's scope. When the effect re-ran, its scope disposed the
+computed, and the main window's strip was left bound to a dead list. One
+`root()` around it, and a store test that reads the list inside a scope it then
+disposes.
+
+The second: the moved code editor came up unstyled and wouldn't take a
+selection. CodeMirror remembers the root it was created in — a window body's
+shadow root — and keeps styling and reading the selection through it after the
+renderer adopts the editor into another window's root. CodeMirror already has
+`setRoot`; the renderer now calls it after an adoption, for every editor in the
+moved subtree.
+
+![A Wrench form torn off into an editor window; pressing the main window's Properties grid edits it without taking the panels back](./assets/two-layouts-one-split/wrench-editor-window-properties.png)
+
+The fresh review then caught what those checks had missed. A press anywhere
+on the main window made it the front window, *including* a press on the
+Properties grid, which belongs to the main window and serves whichever window
+is in front. Tear Form2 off, press its editor window, click a property — and
+the press-down flipped the panels back to Form1 before the click landed. Every
+browser check had asked "do the panels follow the pressed window?" and none
+had then *used* the panels. Only a press among the main window's documents
+counts now. The review found three more, smaller: Split Right acted on the
+main layout whatever window was in front; tab titles stopped following a
+rename once the tab list changed (the same scope bug as the store's, one level
+up); and two YoreLink peer windows of the same host shared a drag key, so
+they could take each other's panes.
+
+![Split Right in an editor window: Form2 and Form1 side by side, with the main window's document area empty behind](./assets/two-layouts-one-split/wrench-editor-window-split.png)
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -290,6 +335,12 @@ same widget Wrench uses.
   "next tab" stopped meaning anything once tabs had groups.
 - **"It looked right" is not "nothing threw".** A render that fails after it
   has already painted is invisible in a screenshot; listen for errors.
+- **A lazily built reactive value belongs to whoever asked first.** If that
+  was a view effect, the value dies with it. Build shared derivations in a
+  root of their own.
+- **Verify a feature by using it, not by looking at it.** The panels
+  followed the editor window in every screenshot; they stopped the moment a
+  click tried to edit through them.
 - **Keep test files type-checked, or treat their literals as suspect.** A
   `"down"` where `"bottom"` belonged compiled fine in a file the strict config
   never sees.

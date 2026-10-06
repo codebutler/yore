@@ -1,0 +1,33 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_17e83ed2c753bb 1555-1563
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_edaff4df913da7 2839-2856
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_1e6b21423f75c4 716-779
+sdk/platform/renderer/native-font-collection.test.ts
+  s_a6fa0e0a38c9d4::t_4c8151adea1752 49-66
+sdk/platform/renderer/native-font-collection.ts
+  s_a6fa0e0a38c9d4::t_84282ae80db275 30-31,49,79-106,111-112
+sdk/platform/renderer/skia-paragraph.ts
+  s_a6fa0e0a38c9d4::t_bbb56e67dc52f6 18-27,30,49-50,57-58,167,178-180,307,483,489,524,573-574,626,655,664-682,749,832,892,944-945,972-976,1003-1005,1009,1022,1060-1064,1073,1089
+sdk/platform/renderer/skia-rich-document.ts
+  s_a6fa0e0a38c9d4::t_50d4f695ce640a 4-9,15,17,92-95,97-103
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_a6fa0e0a38c9d4::t_7d0368b8dfa111 4-8,24,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "527527bd05c3a925578054c07e1738d4ab77f862",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

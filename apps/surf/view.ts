@@ -428,7 +428,7 @@ function surfView(
   }
 
   // The engine starts parked and boots only when an address is opened.
-  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(cx.window) })
+  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(() => cx.window) })
     .absolute()
     .inset(0)
     .onStatus((msg) => {

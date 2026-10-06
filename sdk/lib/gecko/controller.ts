@@ -19,7 +19,9 @@ import type {
   GeckoSurfaceController,
 } from "../../platform/renderer/engine-surface-contract.ts";
 
-export function createGeckoController(parent: Window | null): GeckoSurfaceController {
+/** `parent` is asked each time a picker or prompt opens: a page can move to
+ *  another window (Surf's tabs), and its dialogs belong to the one it is in. */
+export function createGeckoController(parent: () => Window | null): GeckoSurfaceController {
   return {
     async resources() {
       const mount = await ensureDisc("gecko");
@@ -48,9 +50,9 @@ export function createGeckoController(parent: Window | null): GeckoSurfaceContro
         // Best effort; the first Necko dial can still retry.
       }
     },
-    onPicker: (request, signal) => handlePicker(request, parent, signal),
+    onPicker: (request, signal) => handlePicker(request, parent(), signal),
     onPrompt: (request): Promise<GeckoPromptReply> =>
-      handlePrompt(request as GeckoPromptReq, parent),
+      handlePrompt(request as GeckoPromptReq, parent()),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) =>
       showContextMenuAt(request.info, actions, request.point),
     keyboardHandler: (name, handler) => pushHandler(name, (event) => handler({ key: event.key })),

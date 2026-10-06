@@ -127,6 +127,7 @@ export interface PageDriver {
   /** Document-menu "Revert to ▸": reload the record, refresh status + history. */
   revert(): Promise<void>;
   focus(): void;
+  cancelPendingUi(): void;
   applyWritability(): void;
   syncHistory(): void;
 }
@@ -134,7 +135,7 @@ export interface PageDriver {
 const attrEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function createPageDriver(entry: PageEntry): PageDriver {
+export function createPageDriver(entry: PageEntry, initial?: string): PageDriver {
   const view = entry.view;
   const customLinkAllowed = (raw: string): boolean => {
     const parsed = parseSchemeUrl(raw);
@@ -144,6 +145,20 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     modelSanitizeLinkUrl(raw, customLinkAllowed);
   const surface = view.editor.onCustomLinkPolicy(customLinkAllowed);
   entry.surface = surface;
+  let retired = false;
+  const retiredError = new YoreError("Page editing owner retired", "EDITOR_RETIRED");
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function cancelPendingUi(): void {
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = null;
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = null;
+  }
+  surface.own(() => {
+    retired = true;
+    cancelPendingUi();
+  });
+  const active = () => !retired && !entry.win.isClosed();
 
   // ── persistence + status ────────────────────────────────────────────────
   function updateStatus(): void {
@@ -160,9 +175,11 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   async function loadInto(): Promise<void> {
     await persistence.settled();
+    if (retired) throw retiredError;
     const rec = await readById(entry.id!);
     if (!rec || typeof rec.body !== "string")
       throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
+    if (retired) throw retiredError;
     surface.setHtml(rec.body);
     persistence.loaded(surface.getHtml());
     loaded = true;
@@ -175,7 +192,14 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     }
     // A failed initial read cannot turn the empty editor into a write. Closed
     // draft windows may already have had their records deleted by close policy.
-    if (!loaded || entry.win.isClosed() || !entry.id || entry.writable === false || entry.isPeer)
+    if (
+      retired ||
+      !loaded ||
+      entry.win.isClosed() ||
+      !entry.id ||
+      entry.writable === false ||
+      entry.isPeer
+    )
       return persistence.settled();
     return persistence.save(surface.getHtml());
   }
@@ -195,6 +219,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   // `label` names the history step this change records (the History panel).
   function scheduleSave(label?: HistoryLabel): void {
+    if (!active()) return;
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
     entry.history?.commit(label);
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
@@ -251,7 +276,9 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const saved = surface.selection();
     const { openFancyTextPicker, renderFancyTextMarkup } =
       await import("../../sdk/lib/fancytext.ts");
+    if (!active()) return;
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
+    if (!active()) return;
     if (!result) {
       surface.focus();
       return;
@@ -267,7 +294,9 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   async function insertClipart(): Promise<void> {
     const saved = surface.selection();
     const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
+    if (!active()) return;
     const result = await openClipartPicker(entry.win);
+    if (!active()) return;
     if (!result) {
       surface.focus();
       return;
@@ -328,6 +357,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     }
 
     const ok = await pending.result();
+    if (!active()) return;
     if (!ok) {
       surface.focus();
       return;
@@ -365,6 +395,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   // ── find / print ─────────────────────────────────────────────────────────
   async function openFind(focusReplace = false): Promise<void> {
     const { openFind: open } = await import("./find.ts");
+    if (!active()) return;
     open(entry, { focusReplace });
   }
 
@@ -381,8 +412,8 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   // Push buffer text onto the awareness bus for Butler (debounced with status).
-  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
   function publishAwareness(): void {
+    if (!active()) return;
     if (awarenessTimer) clearTimeout(awarenessTimer);
     awarenessTimer = setTimeout(() => {
       awarenessTimer = null;
@@ -451,6 +482,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // schedule the save/status the way the old paste handler did explicitly.
     // (It also did not call markDocumentEdited; that stays as it was.)
     queueMicrotask(() => {
+      if (!active()) return;
       scheduleSave("Paste");
       updateStatus();
     });
@@ -476,6 +508,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   // comes back as the internal URL, as the document paste handler does.
   async function pasteText(at: RichTextRange): Promise<void> {
     const raw = await readSystemClipboard();
+    if (!active()) return;
     if (!raw) {
       notify("Nothing to paste, or the clipboard is not available to Page.", {
         title: "Page",
@@ -594,6 +627,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       if (e.kind !== "fancytext") return;
       const { openFancyTextPicker, renderFancyTextMarkup } =
         await import("../../sdk/lib/fancytext.ts");
+      if (!active()) return;
       const result = await openFancyTextPicker(
         {
           initialText: surface.embedAttr(e.id, "data-text") || "",
@@ -601,6 +635,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
         },
         entry.win,
       );
+      if (!active()) return;
       if (!result) {
         surface.focus();
         return;
@@ -616,10 +651,12 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (e) {
       surface.setEmbedSelected(e.id);
       const { showFloatPopover } = await import("./float.ts");
+      if (!active()) return;
       showFloatPopover(entry, e.id);
     } else {
       surface.setEmbedSelected(null);
       const { hideFloatPopover } = await import("./float.ts");
+      if (!active()) return;
       hideFloatPopover(entry);
     }
   });
@@ -653,7 +690,12 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   const ready = (async () => {
     if (!entry.isPeer) {
-      await loadInto();
+      if (initial === undefined) await loadInto();
+      else {
+        surface.setHtml(initial);
+        persistence.loaded(surface.getHtml());
+        loaded = true;
+      }
     } else {
       surface.setEditable(false);
     }
@@ -684,7 +726,9 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       updateStatus();
       entry.history?.sync();
     },
+    cancelPendingUi,
     focus: () => {
+      if (!active()) return;
       surface.focus();
       refreshActiveState();
     },

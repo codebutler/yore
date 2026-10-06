@@ -655,3 +655,10 @@ saving unchanged HTML normalized its original quoting. Remembering the admitted
 projection avoids that unnecessary write while leaving original bytes alone.
 The Unicode edit/close/reopen journey preserves the inode and edited content;
 source-preserving undo and the rest of Page's lifetime still need integration.
+
+A rejected read should not merely keep an empty buffer from saving: it should
+never publish that buffer as a document window. Page now acquires source before
+mounting, while reopening an existing editor keeps its current buffer. A damaged
+test record rejects with no registered window and opens normally after repair.
+The same ownership audit gave delayed picker/clipboard callbacks and the
+awareness/focus timers a concrete editor lifetime to check or clean up.

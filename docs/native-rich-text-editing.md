@@ -371,3 +371,29 @@ and the application registry has zero Page windows. Its first probe ran before
 boot readiness; the corrected probe waits for the desktop. Post-quit verification
 uses the application registry because querying the disposed widget correctly
 throws. These are programmatic browser journeys, not physical input evidence.
+
+## Page source acquisition and delayed callbacks
+
+A first Page open now reads and validates its source before mounting a window.
+An existing editor is reused without rereading over its unsaved buffer. Stat
+errors other than ENOENT and parent-folder failures propagate, and a missing
+read-only document rejects explicitly. If editor initialization fails after
+mounting, the provisional window is destroyed while the original failure is
+re-thrown. The driver cancels save/awareness timers on close and editor disposal;
+the focus timer belongs to the editor. Async picker, clipboard, find and embed
+continuations check their original editor's active lifetime before touching UI.
+
+The browser probe `docs/repros/page-failed-open.mjs` confirms a null-body record
+rejects with ENOENT, publishes no window, leaves the stored body unchanged and
+opens after repair. The ordinary unchanged/save/edit/close/reopen journey still
+passes all six checks. These probes use dedicated browser test documents.
+Sharing retirement, pending-work cancellation during application startup and
+shared rich-command authority remain unfinished.
+
+Final source-acquisition checks pass after a fresh reload. The separate
+`page-owner-retirement.mjs` journey saves a queued edit during quit, verifies
+zero registered Page windows and a cleared save timer, and calls the retired
+driver's focus/schedule/flush methods without touching disposed widgets.
+All four gates pass: 6,962 tests, 45 conditional skips, 0 failures; 151,648
+assertions across 821 files. Picker cancellation and sharing are not proven
+complete by this narrower owner test.

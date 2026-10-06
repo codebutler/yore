@@ -725,3 +725,11 @@ and hit-test results keep their original revision instead: they cannot turn into
 instructions to edit whichever selection exists later. Bun and Chromium probes
 queue Unicode typing and composition without awaiting intermediate replies and
 verify both the resulting caret and rejection of a stale replacement.
+
+Selection feedback now has the reverse path as well. The host records the browser's
+actual endpoints after projecting a worker selection, recognizes its own echoes,
+and releases that expectation when the user starts navigation. A new user selection
+travels back as structural paths tied to the installed revision. The worker resolves
+those paths into logical offsets; stale paths cannot accidentally select different
+text after an edit. Endpoint ownership checks also reject foreign DOM nodes rather
+than silently treating browser mutations as authoritative document state.

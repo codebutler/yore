@@ -207,3 +207,37 @@ test("unversioned input rejects positional commands and cannot revive a disposed
     "inactive mounted session",
   );
 });
+
+test("host structural selection is revision-bound and preserves direction", () => {
+  const owner = new RichEditingSession("<p><b>abc</b>d</p>", options);
+  const selected = apply(owner, {
+    type: "select-tree",
+    selection: { anchor: { path: [0, 1], offset: 1 }, focus: { path: [0, 0, 0], offset: 1 } },
+  });
+  expect(selected.state.selection).toEqual({ anchor: 4, focus: 1 });
+  const request = {
+    session: selected.session,
+    baseRevision: selected.state.revision,
+    command: {
+      type: "select-tree",
+      selection: {
+        anchor: { path: [0, 0, 0], offset: 0 },
+        focus: { path: [0, 0, 0], offset: 2 },
+      },
+    } as const,
+  };
+  owner.input({ type: "insert-text", text: "X" });
+  expect(() => owner.apply(request)).toThrow("stale base revision");
+  expect(owner.snapshot().document.current.html).toBe("<p><b>a</b>X</p>");
+  const before = owner.snapshot();
+  expect(() =>
+    apply(owner, {
+      type: "select-tree",
+      selection: {
+        anchor: { path: [99], offset: 0 },
+        focus: { path: [], offset: 0 },
+      },
+    }),
+  ).toThrow("path is invalid");
+  expect(owner.snapshot()).toEqual(before);
+});

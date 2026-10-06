@@ -1,3 +1,5 @@
+import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
+import { richSelectionOffsets } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
@@ -37,6 +39,7 @@ export type RichEditingCommand =
   | { readonly type: "commit-composition"; readonly text?: string }
   | { readonly type: "cancel-composition" }
   | { readonly type: "select"; readonly selection: EditingSelection }
+  | { readonly type: "select-tree"; readonly selection: RichTextTreeSelection }
   | ({ readonly type: "replace" } & Omit<ReplaceCommand, "baseRevision">)
   | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
   | { readonly type: "undo" | "redo" };
@@ -125,6 +128,7 @@ export class RichEditingSession {
       readOnly &&
       command.type !== "read" &&
       command.type !== "select" &&
+      command.type !== "select-tree" &&
       command.type !== "cancel-composition"
     )
       throw new Error("Rich editing document is read only");
@@ -162,6 +166,14 @@ export class RichEditingSession {
         composition = null;
         break;
       }
+      case "select-tree":
+        next = selectRichDocument(
+          before,
+          before.revision,
+          richSelectionOffsets(before.current.root, command.selection, this.#options.offsets),
+          this.#options,
+        );
+        break;
       case "select":
         next = selectRichDocument(before, before.revision, command.selection, this.#options);
         break;

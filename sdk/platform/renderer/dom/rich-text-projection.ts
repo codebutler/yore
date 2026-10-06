@@ -23,6 +23,8 @@ export async function buildRichTextProjection(
   if (root.nodeType !== 11) throw new Error("Rich projection requires a fragment root");
   const fragment = document.createDocumentFragment();
   const nodes = new WeakMap<RichTextTreeNode, Node>();
+  const sources = new WeakMap<Node, RichTextTreeNode>();
+  const parents = new WeakMap<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>();
   nodes.set(root, fragment);
   const stack: { source: RichTextTreeNode; target: Node; index: number }[] = [
     { source: root, target: fragment, index: 0 },
@@ -62,6 +64,8 @@ export async function buildRichTextProjection(
       } else stack.push({ source, target, index: 0 });
     } else throw new Error("Unsupported rich projection node");
     nodes.set(source, target);
+    sources.set(target, source);
+    parents.set(source, { parent: frame.source, index: frame.index - 1 });
     frame.target.appendChild(target);
     if (++batch >= 256 || performance.now() - started >= 8) {
       await pause();
@@ -72,12 +76,19 @@ export async function buildRichTextProjection(
   }
   check();
   let installed = false;
+  let echo: {
+    anchorNode: Node | null;
+    anchorOffset: number;
+    focusNode: Node | null;
+    focusOffset: number;
+  } | null = null;
   return Object.freeze({
     install(host: Element): void {
       check();
       if (installed) throw new Error("Rich projection is already installed");
       host.replaceChildren(fragment);
       nodes.set(root, host);
+      sources.set(host, root);
       installed = true;
     },
     select(selection: Selection, value: RichTextTreeSelection): void {
@@ -98,6 +109,83 @@ export async function buildRichTextProjection(
       const anchor = point(value.anchor),
         focus = point(value.focus);
       selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+      // Record actual browser endpoints, including grapheme/block normalization.
+      echo = {
+        anchorNode: selection.anchorNode,
+        anchorOffset: selection.anchorOffset,
+        focusNode: selection.focusNode,
+        focusOffset: selection.focusOffset,
+      };
+    },
+    /** Call on a user pointer/navigation intention before observing selection.
+     * Otherwise repeated selectionchange echoes retain the worker's logical caret. */
+    releaseSelectionEcho(): void {
+      check();
+      echo = null;
+    },
+    readSelection(
+      selection: Selection,
+    ):
+      | { readonly type: "echo" | "outside" }
+      | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const host = nodes.get(root)!;
+      if (!host.isConnected) throw new Error("Rich selection host is not mounted");
+      if (
+        !selection.anchorNode ||
+        !selection.focusNode ||
+        !host.contains(selection.anchorNode) ||
+        !host.contains(selection.focusNode)
+      )
+        return { type: "outside" };
+      const point = (node: Node, offset: number): RichTextTreePoint => {
+        let source = sources.get(node);
+        if (!source) throw new Error("Rich selection targets an unowned node");
+        const path: number[] = [];
+        const boundary = source;
+        while (source !== root) {
+          const entry = parents.get(source);
+          if (!entry || nodes.get(entry.parent)?.childNodes[entry.index] !== nodes.get(source))
+            throw new Error("Rich selection tree changed outside its owner");
+          path.push(entry.index);
+          source = entry.parent;
+        }
+        const result = { path: path.reverse(), offset };
+        resolveRichTreePoint(root, result);
+        if (
+          (boundary.nodeType === 3 || boundary.nodeType === 8) &&
+          node.nodeValue !== (boundary.data ?? "")
+        )
+          throw new Error("Rich selection text changed outside its owner");
+        if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
+          if (
+            node.childNodes.length !== boundary.childNodes.length ||
+            [offset - 1, offset].some(
+              (index) =>
+                index >= 0 &&
+                index < boundary.childNodes.length &&
+                node.childNodes[index] !== nodes.get(boundary.childNodes[index]),
+            )
+          )
+            throw new Error("Rich selection tree changed outside its owner");
+        }
+        return result;
+      };
+      const observed = {
+        anchor: point(selection.anchorNode, selection.anchorOffset),
+        focus: point(selection.focusNode, selection.focusOffset),
+      };
+      if (
+        echo &&
+        echo.anchorNode === selection.anchorNode &&
+        echo.anchorOffset === selection.anchorOffset &&
+        echo.focusNode === selection.focusNode &&
+        echo.focusOffset === selection.focusOffset
+      )
+        return { type: "echo" };
+      echo = null;
+      return { type: "selection", selection: observed };
     },
     nodeFor: (source: RichTextTreeNode) => nodes.get(source),
   });

@@ -1,3 +1,4 @@
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import {
   buildOffsetMap,
   type OffsetMapOpts,
@@ -64,4 +65,20 @@ export function richSelectionPoints(
     return Object.freeze({ path: Object.freeze(path.reverse()), offset: value.offset });
   };
   return Object.freeze({ anchor: point(anchor), focus: point(focus) });
+}
+
+/** Resolve host boundaries only against their originating worker revision. */
+export function richSelectionOffsets(
+  root: RichTextTreeNode,
+  selection: RichTextTreeSelection,
+  options: OffsetMapOpts = {},
+): EditingSelection {
+  const anchor = resolveRichTreePoint(root, selection.anchor);
+  const focus = resolveRichTreePoint(root, selection.focus);
+  const map = buildOffsetMap(root, options);
+  const a = map.offsetOf(anchor, selection.anchor.offset);
+  const f = map.offsetOf(focus, selection.focus.offset);
+  if (a === null || f === null)
+    throw new Error("Rich selection boundary is outside editable content");
+  return Object.freeze({ anchor: a, focus: f });
 }

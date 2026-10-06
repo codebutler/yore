@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./html.ts";
-import { richSelectionPoints } from "./selection.ts";
+import { richSelectionPoints, richSelectionOffsets } from "./selection.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
@@ -16,6 +16,7 @@ test("directional rich selection points round trip Unicode, blocks and atomic em
   for (let anchor = 0; anchor <= map.length; anchor++)
     for (let focus = 0; focus <= map.length; focus++) {
       const points = richSelectionPoints(root, { anchor, focus }, options);
+      expect(richSelectionOffsets(root, points, options)).toEqual({ anchor, focus });
       expect(map.offsetOf(resolveRichTreePoint(root, points.anchor), points.anchor.offset)).toBe(
         anchor,
       );
@@ -53,4 +54,21 @@ test("invalid boundary data rejects before host selection can change", () => {
   expect(() => resolveRichTreePoint(root, { path: [0, 0], offset: 2 })).toThrow(
     "boundary is invalid",
   );
+});
+
+test("host selection cannot enter atomic payload", () => {
+  const root = parseRichHtml(
+    '<p>a<svg class="fancytext"><text>opaque</text></svg>b</p>',
+    policy,
+  ).root;
+  expect(() =>
+    richSelectionOffsets(
+      root,
+      {
+        anchor: { path: [0, 1, 0, 0], offset: 1 },
+        focus: { path: [0, 0], offset: 1 },
+      },
+      { isEmbed: (node) => node.tagName === "svg" },
+    ),
+  ).toThrow("outside editable content");
 });

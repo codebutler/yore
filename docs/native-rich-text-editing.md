@@ -607,3 +607,32 @@ echo correlation, render completion and native rich realization remain unfinishe
 
 All four gates pass for this increment: 6,984 tests, 45 conditional skips,
 0 failures; 152,171 assertions across 824 files. No gate or budget changed.
+
+## Selection feedback to the rich owner
+
+The DOM projection records actual anchor/focus endpoints after applying a worker
+selection, including Chromium normalization. Repeated selectionchange observations
+at those endpoints report an echo. A user pointer/navigation intention releases
+that expectation; subsequent observations return structural boundary paths. Hosts
+must pair those paths with the revision of the installed projection. The new
+revision-bound `select-tree` command resolves offsets inside the worker, retaining
+direction and rejecting stale paths before traversal. This command is permitted
+for read-only documents just like ordinary selection; it cannot bypass active
+composition admission or mounted-owner retirement.
+
+Host lookup follows only endpoint ancestry and checks boundary ownership, without
+rescanning document text on the main thread. Selections outside the editor are
+ignored; unowned nodes, changed endpoint text or structural boundaries and retired
+projections reject explicitly. Atomic embed payload is not editable content.
+Production event routing must still release echoes on actual user intentions and
+carry the installed revision. These primitives do not yet switch Page's authority.
+
+Validation: 230 real Chromium matrix checks pass, including 139 normalized
+selections, feedback through the worker, outside/foreign-node handling and exact
+cancellation. A diagnostic attempting to force a container boundary was removed:
+Chromium normalized it to a leaf while editable and cleared shadow selection when
+editing was disabled. That test did not exercise the intended structural guard.
+The focused model/session suite passes 673 assertions. All four gates pass:
+6,986 tests, 45 conditional skips, zero failures, 152,373 assertions across 824
+files. Browser evidence is `/private/tmp/yore-rich-selection-feedback-browser.json`;
+it remains programmatic evidence, not physical HID/IME or native Page acceptance.

@@ -175,16 +175,30 @@
               "path": "apps/brush/index.ts",
               "beforeSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6",
               "afterSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6"
+            },
+            {
+              "path": "apps/brush/brush-window.ts",
+              "beforeSha256": "9f06909fe8e62808bd80f131841e5e302f20f4feade813dc9ba686a566cf6ff3",
+              "afterSha256": "8a3c4cef9fce14c961c5f68e204282149206fe2220846015dce469cddde47960"
             }
           ],
           "evidence": {
-            "added": [],
+            "added": [
+              {
+                "type": "browser-global-candidate",
+                "name": "window",
+                "path": "apps/brush/brush-window.ts",
+                "target": "",
+                "expression": ""
+              }
+            ],
             "removed": []
           },
           "typeOnlyEdges": {
             "before": 12,
             "after": 11
-          }
+          },
+          "reason": "The added window token is the Files write option { window: entry.win }, carrying the existing semantic toolkit Window for shared document-session attribution. It is not the browser window global or a new DOM dependency. Browser IndexedDB and native Metal/SQLite save-close-reopen and history checks cover the same call site (#1429)."
         },
         {
           "id": "settings-display",

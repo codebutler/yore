@@ -15,12 +15,11 @@ import {
 } from "../windows.ts";
 import { on as busOn, emit as busEmit } from "../bus.ts";
 import { captureProcessScope } from "../apps.ts";
-import { activateWindow } from "./internal/index.ts";
+import { setWindowCloseAction } from "./internal/window-policy-state.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import { semanticWindowHandle } from "./internal/semantic-window.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
@@ -357,10 +356,9 @@ export const floatDockPanel: DockFloatHost = {
       },
       (tool) => tool,
     );
-    win.owner(owner);
+    desktopWindowSystem().setOwner(win, owner);
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
-    const ownerHandle = semanticWindowHandle(owner);
     const focus = request.focus !== false;
     let first = true;
     const stopFollowing = effect(() => {
@@ -374,7 +372,7 @@ export const floatDockPanel: DockFloatHost = {
           // Restoring a saved float, and coming back with the owner, must not
           // leave the tool window active. Raising the owner keeps the window
           // it owns above it.
-          if (action === "show-and-restore-owner" && ownerHandle) activateWindow(ownerHandle);
+          if (action === "show-and-restore-owner") desktopWindowSystem().bringToFront(owner);
         }
         first = false;
       });
@@ -399,7 +397,7 @@ export const floatDockPanel: DockFloatHost = {
     floatTeardown.delete(win);
     teardown();
     // A later closeWindow must not run the float's dock-on-close action.
-    semanticWindowHandle(win)?.setCloseAction(null);
+    setWindowCloseAction(win, null);
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };

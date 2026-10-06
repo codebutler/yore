@@ -46,10 +46,10 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   if (stage === "cleanup") throw new Error("files cleanup failed");
 } });
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
-assert.deepEqual(calls, stage === "host" ? ["identity", "storage", "files"] : ["identity", "storage", "files", "host"]);
+assert.deepEqual(calls, stage === "host" ? ["identity", "files", "storage"] : ["identity", "files", "storage", "host"]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
-  assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "storage cleanup failed", "files cleanup failed", "host cleanup failed"]);
+  assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "files cleanup failed", "storage cleanup failed", "host cleanup failed"]);
 } else assert.equal(error, original);
 `);
   });
@@ -116,11 +116,11 @@ finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "identity", "identity-done", "storage", "files", "host"
+  "identity", "identity-done", "files", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);
-else assert.deepEqual(error.errors, failures);
+else assert.deepEqual(error.errors, [failures[0],failures[1],failures[3],failures[2],failures[4]]);
 `);
   });
 }

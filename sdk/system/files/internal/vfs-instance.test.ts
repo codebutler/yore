@@ -1,5 +1,5 @@
 import { bindFileSystem } from "./files-binding.ts";
-import { notifyChange } from "./changes.ts";
+import { invalidate } from "./changes.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
@@ -101,7 +101,7 @@ test("public exports use the explicitly bound original browser instance", async 
     ]);
     const events: unknown[] = [];
     const unsubscribe = browser.watch("/Home", (event) => events.push(event));
-    notifyChange("/Home/Desktop", { kind: "browser-regression" });
+    invalidate("/Home/Desktop", { kind: "browser-regression" });
     unsubscribe.cancel();
     expect(events).toEqual([{ path: "/Home/Desktop", kind: "browser-regression" }]);
   } finally {
@@ -206,7 +206,7 @@ test("special folders share a container icon and migrate only old defaults", asy
       expect(entry?.icon?.base).toBe("px-folder");
       expect(entry?.icon?.inside).toBeTruthy();
     }
-    expect((await vfs.stat("/Home/Trash"))?.icon).toBe("px-trash");
+    expect((await vfs.stat("/Home/Trash"))?.icon).toEqual({ base: "px-trash" });
     await vfs.patch("/Home/Library", { icon: "px-library" });
     await vfs.patch("/Home/Music", { icon: null });
     await vfs.patch("/Home/Movies", { icon: { base: "px-heart" } });
@@ -223,4 +223,75 @@ test("special folders share a container icon and migrate only old defaults", asy
   } finally {
     vfs.dispose();
   }
+});
+
+test("disposal awaits an already-ending document session before retiring its backend", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-session-drain-"));
+  const base = createNativeSqliteUserFs({ rootDirectory: root });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let ending = false,
+    retired = false;
+  const vfs = createVfsInstance({
+    catalog: {},
+    userFs: {
+      ...base,
+      async endSession(sid) {
+        ending = true;
+        await gate;
+        return base.endSession(sid);
+      },
+      async dispose() {
+        retired = true;
+        await base.dispose();
+      },
+    },
+  });
+  await vfs.init();
+  const file = await vfs.write("/Home/Documents/drain", { type: "file", body: "data" });
+  const session = await vfs.beginSessionById(file.id!);
+  const end = session.end();
+  expect(session.end()).toBe(end);
+  await Promise.resolve();
+  expect(ending).toBe(true);
+  const disposal = vfs.dispose();
+  await Promise.resolve();
+  expect(retired).toBe(false);
+  release();
+  await end;
+  await disposal;
+  expect(retired).toBe(true);
+});
+
+test("host suspension closes sessions without retiring the filesystem, and teardown removes observation", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-session-suspend-"));
+  let suspend = () => {},
+    removed = 0;
+  const vfs = createVfsInstance({
+    catalog: {},
+    userFs: createNativeSqliteUserFs({ rootDirectory: root }),
+    onSuspend: (callback) => {
+      suspend = callback;
+      return () => {
+        removed++;
+      };
+    },
+  });
+  try {
+    await vfs.init();
+    const file = await vfs.write("/Home/Documents/suspend", { type: "file", body: "before" });
+    const session = await vfs.beginSessionById(file.id!);
+    await vfs.writeById(file.id!, { type: "file", body: "after" }, { session: session.id });
+    suspend();
+    await session.end();
+    expect(
+      (await vfs.listSessionsById(file.id!)).find((s) => s.sid === session.id)?.endReason,
+    ).toBe("close");
+    expect((await vfs.readById(file.id!)).body).toBe("after");
+  } finally {
+    await vfs.dispose();
+  }
+  expect(removed).toBe(1);
 });

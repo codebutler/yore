@@ -148,7 +148,10 @@ export interface GeckoSurfaceController {
     request: GeckoPickerRequest,
     signal: AbortSignal,
   ) => Promise<GeckoPickerReply>;
-  readonly onPrompt?: (request: GeckoPromptRequest) => Promise<GeckoPromptReply>;
+  readonly onPrompt?: (
+    request: GeckoPromptRequest,
+    signal: AbortSignal,
+  ) => Promise<GeckoPromptReply>;
   readonly onContextMenu?: (
     request: GeckoContextMenuRequest,
     actions: GeckoContextMenuActions,

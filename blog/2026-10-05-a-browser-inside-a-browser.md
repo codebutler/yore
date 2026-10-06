@@ -611,3 +611,20 @@ after stopping the workers but before revoking the script URL. Seeing the
 shared heap collected was not enough: teardown still raised a desktop error.
 The correction handles both table layouts, and wrapper cleanup continues even
 if a runtime hook fails. The tests now cover both configurations.
+
+The filesystem-provider bridge had the same late-reply problem in another
+form. Its host could return a file after the waiting Gecko thread was gone.
+Tests against the real bridge functions showed that they still allocated and
+finished the native proxy call. Provider operations now race their host promise
+against disposal, then check the runtime lifetime before touching native state.
+The host can finish its own I/O independently; Gecko no longer waits for it or
+accepts its late result.
+
+Repeated reopen found a less obvious owner. The third closed engine had no
+workers, sockets, queued commands, or script URL left, but its heap still could
+not be collected. A Chromium heap snapshot traced the reference through V8's
+allocation-site feedback, an object shape, and an Emscripten export getter.
+The runtime options began as an object literal; Emscripten's generated accessors
+changed its shape and captured the runtime. Making that mutable module a
+dictionary avoids sharing those shape descriptors. Counting workers alone
+would have missed the retained heap.

@@ -50,5 +50,18 @@
       "startingModule": false,
       "workers": 39
     }
+  },
+  "audio": {
+    "start": "started",
+    "before": {
+      "pending": true,
+      "ready": true,
+      "state": "running"
+    },
+    "after": {
+      "pending": true,
+      "ready": true,
+      "state": "running"
+    }
   }
 }

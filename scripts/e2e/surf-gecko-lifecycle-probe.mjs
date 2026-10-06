@@ -17,7 +17,7 @@ if (scope.status !== 0) throw Error(scope.stderr);
 const session = `${scope.stdout.trim()}-${process.pid}`;
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
 const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
-const report = { image: pointer.image, checks: [], errors: [] };
+const report = { session, image: pointer.image, checks: [], errors: [] };
 function stage(name) {
   const detail = evaluate(
     "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState})",
@@ -61,6 +61,7 @@ const state = (i) => evaluate(`lifecycleProbe.state(${i})`);
 async function opened(i) {
   await until(`lifecycleProbe.instances[${i}]?.g.cmd && lifecycleProbe.instances[${i}].ready`);
   await until(`lifecycleProbe.instances[${i}].g.loadSettled`);
+  await until(`lifecycleProbe.instances[${i}].g.canvas.style.visibility === 'visible'`);
   check(`instance ${i} owns live engine workers`, state(i).aliveWorkers > 0, state(i));
   const title = evaluate(`lifecycleProbe.instances[${i}].g.evalChrome('document.title')`);
   check(`instance ${i} renders fixture`, title === "Gecko picker probe", title);
@@ -79,6 +80,7 @@ function openSurf() {
         if(r?.ready && r.g.loadSettled) return true;
         if(r?.settled && !r.ready) return true;
         if(lifecycleProbe.holdWasm && lifecycleProbe.fetchHeld) return true;
+        if(lifecycleProbe.holdProvider && lifecycleProbe.providerHeld) return true;
         await new Promise(resolve=>setTimeout(resolve,100));
       }
       throw Error('Engine did not settle during startup');
@@ -91,7 +93,7 @@ async function closeAll() {
 }
 async function startAudio(i) {
   evaluate(
-    `lifecycleProbe.instances[${i}].g.evalChrome('(()=>{globalThis.cleanupAudio=new AudioContext();const tone=cleanupAudio.createOscillator(),gain=cleanupAudio.createGain();gain.gain.value=0;tone.connect(gain).connect(cleanupAudio.destination);tone.start();document.addEventListener("pointerdown",()=>cleanupAudio.resume(),{once:true});cleanupAudio.resume();return "started"})()')`,
+    `lifecycleProbe.instances[${i}].g.evalChrome('(()=>{window.cleanupTicks=0;window.setInterval(()=>window.cleanupTicks++,25);globalThis.cleanupAudio=new AudioContext();const tone=cleanupAudio.createOscillator(),gain=cleanupAudio.createGain();gain.gain.value=0;tone.connect(gain).connect(cleanupAudio.destination);tone.start();document.addEventListener("pointerdown",()=>cleanupAudio.resume(),{once:true});cleanupAudio.resume();return "started"})()')`,
   );
   const box = evaluate(`lifecycleProbe.instances[${i}].g.canvas.getBoundingClientRect().toJSON()`);
   command(["mouse", "move", String(Math.round(box.x + 20)), String(Math.round(box.y + 20))]);
@@ -119,6 +121,8 @@ async function cleaned(i) {
   if (evaluate(`!!lifecycleProbe.instances[${i}].audio`)) {
     await until(`lifecycleProbe.instances[${i}].audio.state === 'closed'`);
     check(`instance ${i} closes its audio context`, true);
+    // Do not make the observer retain a closed worklet/context during the heap check.
+    evaluate(`lifecycleProbe.instances[${i}].audio=null; true`);
   }
   check(
     `instance ${i} releases sockets, script URL and queue`,
@@ -195,6 +199,14 @@ try {
       "closing one instance preserves the other audio context",
       evaluate("lifecycleProbe.instances[3].audio.state") === "running",
     );
+    const ticks = Number(
+      evaluate("lifecycleProbe.instances[3].g.evalChrome('window.cleanupTicks')"),
+    );
+    await until(
+      `lifecycleProbe.instances[3].g.evalChrome('window.cleanupTicks').then(value=>Number(value)>${ticks})`,
+      10000,
+    );
+    check("closing one instance preserves the other guest timers", true);
     await closeAll();
     await cleaned(3);
     // Hold the engine fetch, so close must cancel a factory that has allocated
@@ -265,12 +277,20 @@ try {
     await cleaned(9);
     await closeAll();
     evaluate("lifecycleProbe.badWasm=false; true");
+    evaluate("lifecycleProbe.holdProvider=true; true");
     openSurf();
-    await opened(10);
+    await until("lifecycleProbe.providerHeld");
+    await closeAll();
+    await until("lifecycleProbe.instances[10].settled");
+    check("closing engine cancels a pending filesystem provider", true);
+    await cleaned(10);
+    evaluate("lifecycleProbe.holdProvider=false; true");
+    openSurf();
+    await opened(11);
     command(["screenshot", join(out, "recovered.png")]);
     command(["screenshot", ".yore-window[app=surf]", join(out, "recovered-window.png")]);
     await closeAll();
-    await cleaned(10);
+    await cleaned(11);
     const cleanupErrors = evaluate("lifecycleProbe.cleanupErrors");
     check("runtime cleanup reports no errors", cleanupErrors.length === 0, cleanupErrors);
   }
@@ -284,9 +304,11 @@ try {
   } catch {}
 } finally {
   writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
-  try {
-    command(["close"]);
-  } catch {}
+  if (!process.env.GECKO_PROBE_KEEP_BROWSER || !report.errors.length) {
+    try {
+      command(["close"]);
+    } catch {}
+  }
 }
 if (report.errors.length) {
   console.error(report.errors);

@@ -7,6 +7,7 @@
     workers: [],
     urls: new Set(),
     holdWasm: false,
+    holdProvider: false,
     cleanupErrors: [],
   });
   const warn = console.warn.bind(console);
@@ -60,6 +61,21 @@
     mod.Gecko.prototype.init = async function (...args) {
       const row = { g: this, sockets: [], ready: false, settled: false, script: null };
       probe.instances.push(row);
+      if (probe.holdProvider) {
+        // Keep the external promise pending even after close. The provider
+        // bridge must release its engine continuation without a host reply.
+        probe.providerWork = new Promise(() => {});
+        const wait = () => {
+          probe.providerHeld = true;
+          return probe.providerWork;
+        };
+        this.opts.profile = Object.fromEntries(
+          ["stat", "readFile", "writeFile", "readdir", "mkdir", "unlink", "rename"].map((name) => [
+            name,
+            wait,
+          ]),
+        );
+      }
       const transport = this.opts.tcpTransport;
       this.opts.tcpTransport = (host, port, callbacks) => {
         const record = { closed: false, held: host === "pending.cleanup.test" };
@@ -109,7 +125,9 @@
           this.mod?.mainScriptUrlOrBlob ||
           this.startingModule?.mainScriptUrlOrBlob;
         const heap = this.mod?.HEAPU8?.buffer || this.startingModule?.HEAPU8?.buffer;
-        if (heap) row.heap ||= new WeakRef(heap);
+        // Memory growth can replace the SharedArrayBuffer wrapper. Check the
+        // current heap at teardown, not an earlier wrapper already collected.
+        if (heap) row.heap = new WeakRef(heap);
       }
       return destroy.apply(this, args);
     };

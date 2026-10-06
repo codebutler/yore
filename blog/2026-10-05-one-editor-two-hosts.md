@@ -1381,3 +1381,11 @@ without publishing intermediate states, and records one undo step. The browser
 journey replaces three differently formatted matches with longer text, then restores
 the original authored bytes with one undo. The panel's awaited API remains the next
 integration step.
+
+Page's actual Find panel now waits for a replacement receipt before refreshing its
+matches or saving. Holding that receipt in the browser showed the two Replace
+buttons disabled and the document unchanged; releasing it produced the expected
+saved bytes. A rejected receipt restored the controls without changing content.
+The complete window matches the known-good reference after replacement, including
+the formatting toolbar, Find panel and status bar. The shared batch is ready behind
+the same retained API while the remaining editor cutover work continues.

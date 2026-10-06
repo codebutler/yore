@@ -4263,6 +4263,11 @@ function richTextCommand(
     case "reveal-highlight":
       surface.revealHighlight(action.index);
       return { type: "none" };
+    case "replace-ranges":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.replaceRanges(action.ranges, action.text) },
+      };
     case "replace-range":
       surface.replaceRange(action.range, action.text);
       return { type: "none" };

@@ -207,6 +207,14 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "reveal-highlight", index });
   }
 
+  /** Await one replacement batch before refreshing search or persisting it. */
+  async replaceRanges(ranges: readonly RichTextRange[], text: string): Promise<string> {
+    const result = this.#result({ type: "replace-ranges", ranges, text });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich replacement receipt");
+    return result.value;
+  }
+
   replaceRange(range: RichTextRange, text: string): this {
     return this.#write({ type: "replace-range", range, text });
   }

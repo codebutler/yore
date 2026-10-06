@@ -1,3 +1,4 @@
+import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
@@ -966,6 +967,24 @@ export class RichTextSurface {
   /** Programmatic Range surgery over an offset range: delete it and put `text`
    *  in its place. Deliberately does NOT fire `input` — find's Replace has
    *  always scheduled its own save rather than going through the edit path. */
+  async replaceRanges(values: readonly TextRange[], text: string): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
+    const ranges = richReplacementRanges(values, this.length());
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: { type: "replace-ranges", ranges, text },
+      });
+      if (this.disposed) throw this.retiredError;
+      return result.current.source;
+    }
+    for (let i = ranges.length - 1; i >= 0; i--) this.replaceRange(ranges[i], text);
+    return this.getHtml();
+  }
+
   replaceRange(r: TextRange, text: string): void {
     this.assertBrowserOwner();
     const range = this.rangeFor(this.map(), r);

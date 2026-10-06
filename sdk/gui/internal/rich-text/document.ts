@@ -1,3 +1,4 @@
+import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 import type {
@@ -370,15 +371,7 @@ export function replaceRichRanges(
   assertRevision(state, command.baseRevision);
   if (!command.ranges.length) return state;
   const length = buildOffsetMap(state.current.root, options.offsets).length;
-  const ranges = command.ranges
-    .map((value) => ({ ...value }))
-    .sort((a, b) => a.from - b.from || a.to - b.to);
-  for (let i = 0; i < ranges.length; i++) {
-    const value = ranges[i];
-    range(value.from, value.to, length);
-    if (i && (value.from < ranges[i - 1].to || value.from === ranges[i - 1].from))
-      throw new Error("Rich replacement ranges overlap");
-  }
+  const ranges = richReplacementRanges(command.ranges, length);
   let next = state;
   for (let i = ranges.length - 1; i >= 0; i--) {
     next = replaceRichDocument(

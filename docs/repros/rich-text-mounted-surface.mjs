@@ -69,7 +69,8 @@ export async function probeMountedRichSurface(inputJourney = false) {
         const source = "<P><b>cat</b> cat cat</P>";
         await surface.loadHtml(source);
         const before = await port.flush();
-        const result = await port.apply({session:port.session,baseRevision:before.state.revision,command:{type:"replace-ranges",ranges:[{from:0,to:3},{from:4,to:7},{from:8,to:11}],text:"elephant"}});
+        const receipt = await surface.replaceRanges([{from:0,to:3},{from:4,to:7},{from:8,to:11}],"elephant");
+        const result = await port.flush();
         const rendered = content.textContent === "elephant elephant elephant" && content.querySelector("b").textContent === "elephant";
         const oneUndo = result.undo.length === 1;
         await port.input({type:"undo"});
@@ -79,7 +80,7 @@ export async function probeMountedRichSurface(inputJourney = false) {
         const current = await port.flush();
         const rejected = await port.apply({session:port.session,baseRevision:current.state.revision,command:{type:"replace-ranges",ranges:[{from:0,to:8},{from:2,to:6}],text:"wrong"}}).then(()=>false,error=>String(error).includes("overlap"));
         const recovered = await port.apply({session:port.session,baseRevision:current.state.revision,command:{type:"read"}});
-        return {rendered,oneUndo,exactUndo,redo,rejected,unchanged:recovered.current.source === current.current.source,noFailures:failures.length === 0};
+        return {receipt:receipt === result.current.source,rendered,oneUndo,exactUndo,redo,rejected,unchanged:recovered.current.source === current.current.source,noFailures:failures.length === 0};
       }
       if (inputJourney === "toolbar") {
         const source = "<p>abc</p>";

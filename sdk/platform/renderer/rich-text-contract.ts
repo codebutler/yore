@@ -229,6 +229,11 @@ export type RichTextAction =
     }
   | { readonly type: "clear-highlights" }
   | { readonly type: "reveal-highlight"; readonly index: number }
+  | {
+      readonly type: "replace-ranges";
+      readonly ranges: readonly RichTextRange[];
+      readonly text: string;
+    }
   | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
   | { readonly type: "paste-text"; readonly range: RichTextRange; readonly text: string }
   | { readonly type: "read-selected-embed" }

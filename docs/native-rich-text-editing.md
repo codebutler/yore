@@ -2432,3 +2432,30 @@ not claim production Find/Replace integration or large-document batch performanc
 
 Atomic replacement gates: lint, format check, typecheck and configured tests pass;
 7,176 tests passed, 45 conditional skips, zero failures.
+
+### Awaited production Find/Replace
+
+The retained editor now exposes `replaceRanges`, returning the completed document
+receipt. Shared mode uses the revision-bound atomic batch; the existing browser
+mode validates all ranges with the same pure helper and applies its existing Range
+edits from the end. Page's Replace and Replace All await this API before scheduling
+save or refreshing matches. Both buttons are disabled while pending, and completion
+checks window/surface/panel ownership. Rejection reports an error, refreshes current
+matches and restores the controls without claiming a successful save.
+
+The production Page journey used the pinned browser driver: three `cat` matches,
+first bold, become `elephant` with exact persisted bytes
+`<p><b>elephant</b> elephant elephant</p>`. A held receipt confirms one invocation,
+disabled buttons and unchanged document while pending. Injected rejection leaves
+content unchanged and reenables controls. Complete 1280×900 screenshots were read:
+`/private/tmp/yore-find-pending.png`, `/private/tmp/yore-find-complete.png` and the
+known-good Text revision `71e18e945` reference `/private/tmp/yore-find-reference.png`.
+The Page titlebar, formatting toolbar, Find fields/buttons, editor text and status
+bar match; desktop profile icon positions/time differ. An initial reference capture
+at the wrong viewport was discarded and recaptured at matching dimensions.
+
+The shared mounted replacement probe now calls the awaited surface API and passes
+eight checks, including the returned receipt. All four repository gates pass:
+7,176 tests passed, 45 conditional skips, zero failures. This migrates the production
+panel's async contract; the default production editor remains browser-owned pending
+remaining shared command/event and highlight realization.

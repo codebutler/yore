@@ -1,0 +1,63 @@
+sdk/platform/renderer/skia-rich-document.ts
+  s_a6fa0e0a38c9d4::t_375b4907d77f93 28-30,40,210-212,255,275-276,373
+  s_a6fa0e0a38c9d4::t_291c35f2769c51 27,186
+  s_a6fa0e0a38c9d4::t_fbe2c7e24bbd3a 313-315,340-366
+  s_a6fa0e0a38c9d4::t_78ca73a15517b8 367-368
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_a6fa0e0a38c9d4::t_44f8fceac66182 1-46
+  s_a6fa0e0a38c9d4::t_93f111f94c536c 47-67
+sdk/platform/renderer/skia-rich-presentation.ts
+  s_a6fa0e0a38c9d4::t_fbe2c7e24bbd3a 6-14
+sdk/platform/renderer/skia-rich-presentation.test.ts
+  s_a6fa0e0a38c9d4::t_fbe2c7e24bbd3a 32-40
+sdk/platform/renderer/skia-rich-surface.ts
+  s_a6fa0e0a38c9d4::t_8bee0e7ba74499 27,93,114,148,173-174,196,222-224,259
+  s_a6fa0e0a38c9d4::t_26301b3e2a2c4b 3,5,176,179-183,185-195,197
+  s_a6fa0e0a38c9d4::t_b4ea2bc8b7a447 8-13,28,198
+  s_a6fa0e0a38c9d4::t_421d270bd730ae 53-58,175,177-178,184,199-221
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_beab63a8f330b5 3403-3433,3451-3452
+  s_a6fa0e0a38c9d4::t_3e3dfbc1b0129d 3434-3442,3453-3458
+  s_a6fa0e0a38c9d4::t_d4e85344809205 3443-3446
+  s_a6fa0e0a38c9d4::t_fea5ca0b705608 3447-3450
+sdk/platform/native/skia/rich-editing-geometry.test.ts
+  s_a6fa0e0a38c9d4::t_2f5359389ec3a3 61,66-79,188-197
+  s_a6fa0e0a38c9d4::t_7e3510dedeeecf 102-103,178-187
+  s_a6fa0e0a38c9d4::t_635cccbc9b87e4 198-211
+  s_a6fa0e0a38c9d4::t_d7cee7bf294825 146,168
+  s_a6fa0e0a38c9d4::t_116c46014fc5c8 10,26,109
+  s_a6fa0e0a38c9d4::t_37ab0178770024 152-165
+  s_a6fa0e0a38c9d4::t_44f8fceac66182 81,83,85-91
+  s_a6fa0e0a38c9d4::t_cd8d62e3a7575e 212-218
+  s_a6fa0e0a38c9d4::t_4396c1009cf689 105-107
+sdk/platform/renderer/skia-rich-profile.ts
+  s_a6fa0e0a38c9d4::t_cb11f08a99e8fc 146
+  s_a6fa0e0a38c9d4::t_da29de52509491 1-14,32-42,46,49-69,72-88,125-128,150-154
+  s_a6fa0e0a38c9d4::t_375b4907d77f93 15-31,43-45,47-48,70-71,89-124,129-145,147-149
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_3e3dfbc1b0129d 1827-1832
+  s_a6fa0e0a38c9d4::t_fea5ca0b705608 1833-1839
+  s_a6fa0e0a38c9d4::t_beab63a8f330b5 1812-1826
+sdk/platform/renderer/skia-paragraph.ts
+  s_a6fa0e0a38c9d4::t_cb11f08a99e8fc 973-982
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_2a5475a17af4b3 29-56
+  s_a6fa0e0a38c9d4::t_cd8d62e3a7575e 95-110
+  s_a6fa0e0a38c9d4::t_f7c978a0e35073 111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e243cfd8205d6baac36f230b36e14134fbd04aac",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

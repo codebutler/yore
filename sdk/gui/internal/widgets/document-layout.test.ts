@@ -162,6 +162,36 @@ function setup(ids: string[]) {
   return { list, active, built, panes, closes, layout, renderer };
 }
 
+test("onPaneNeeded asks once per shown tab, and paneContent answers it", () => {
+  const asked: string[] = [];
+  const layout = new DocumentLayout();
+  layout.onPaneNeeded((id) => asked.push(id)).tabs([doc("a"), doc("b")]);
+  layout.mount(new RecordingRenderer(), "root");
+  // A new tab joins the focused group in front: "b" shows first.
+  expect(asked).toEqual(["b"]);
+  const pane = new Box();
+  layout.paneContent("b", pane);
+  expect(layout.paneFor("b")).toBe(pane);
+  layout.activeTab("a");
+  layout.activeTab("b");
+  expect(asked).toEqual(["b", "a"]);
+  // A tab that leaves and comes back is asked about again.
+  layout.tabs([doc("b")]);
+  layout.tabs([doc("b"), doc("a")]);
+  layout.activeTab("a");
+  expect(asked).toEqual(["b", "a", "a"]);
+});
+
+test("a late paneContent for a tab that has gone is dropped", () => {
+  const layout = new DocumentLayout().onPaneNeeded(() => {});
+  layout.tabs([doc("a")]);
+  layout.mount(new RecordingRenderer(), "root");
+  const late = new Box();
+  layout.paneContent("gone", late);
+  expect(layout.paneFor("gone")).toBeNull();
+  expect(late.lifecycle).toBe("disposed");
+});
+
 test("a tab whose icon follows a signal repaints its row's icon", () => {
   const icon = signal("globe");
   const list = signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A", icon }]);

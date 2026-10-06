@@ -421,6 +421,13 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   /** The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any
    *  it had. The layout keeps it while the tab is hidden or moves. */
   paneContent(id: string, widget: Widget): this {
+    // A late answer (a worker VM's) for a tab that has since closed or moved
+    // to another layout has no pane to fill.
+    const listed = untrack(() => this.#tabs.get()).some((tab) => tab.id === id);
+    if (!listed || this.#released.has(id)) {
+      if (widget.lifecycle !== "disposed") widget.dispose();
+      return this;
+    }
     const entry = this.#paneEntry(id);
     if (entry.content && entry.content !== widget && entry.content.lifecycle !== "disposed")
       entry.content.dispose();

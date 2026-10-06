@@ -322,6 +322,15 @@ export function bindWindowGestures(semanticWindow: Window): void {
       const current = wobble;
       wobble = null;
       current?.release();
+      // Snapping is a menu command, so a drag or resize the user ends takes
+      // the window out of its snap (the frame drops its snapped look the same
+      // way). Forget the region and the rect a restore would go back to, or
+      // a work-area change re-snaps it and a stored layout keeps the old rect.
+      const state = windowAnimationState(semanticWindow);
+      if (state.snapRegion !== null && !frameSystem(semanticWindow).frameState().maximized) {
+        state.snapRegion = null;
+        state.preMaxRect = null;
+      }
     }
   });
 }
@@ -428,7 +437,10 @@ installDesktopArea({
       return null; // no desktop window system bound (yet)
     }
     const win = windows.find((candidate) => String(frameSystem(candidate).frameId()) === frameId);
-    const rect = win ? windowAnimationState(win).preMaxRect : null;
+    if (!win) return null;
+    const state = windowAnimationState(win);
+    if (!frameSystem(win).frameState().maximized && state.snapRegion === null) return null;
+    const rect = state.preMaxRect;
     if (!rect) return null;
     const { left, top, width, height } = rect;
     return typeof left === "number" &&

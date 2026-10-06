@@ -314,7 +314,8 @@ export class TextEditingSession {
   /** Continue a moved editor's session: its history, selection and
    *  bookmarks, when this session holds the same document. */
   adopt(carry: TextEditingCarry): boolean {
-    if (this.#collaboration || !this.#buffer.adopt(carry.buffer)) return false;
+    // A collaborative binding, made later in `apply`, clears local history.
+    if (!this.#buffer.adopt(carry.buffer)) return false;
     this.#bookmarks = new Set(carry.bookmarks);
     return true;
   }

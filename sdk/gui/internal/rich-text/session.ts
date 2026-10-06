@@ -1,3 +1,9 @@
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import {
+  normalizeRichTextColor,
+  richTextColorValue,
+} from "../../../platform/renderer/rich-text-color-value.ts";
+import { formatRichTextColor } from "./text-color.ts";
 import { formatRichFontChoice } from "./font-choice.ts";
 import {
   richFontChoiceValue,
@@ -46,6 +52,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "text-color"; readonly color: ThemeColor }
   | { readonly type: "font-choice"; readonly choice: RichFontChoice }
   | ({ readonly type: "set-link" } & Parameters<typeof setRichLink>[1])
   | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
@@ -91,6 +98,7 @@ export type RichEditingInput = Extract<
       | "create-list"
       | "align-block"
       | "format-block"
+      | "text-color"
       | "font-choice"
       | "format-font"
       | "break"
@@ -159,6 +167,7 @@ export class RichEditingSession {
       case "create-list":
       case "align-block":
       case "format-block":
+      case "text-color":
       case "font-choice":
       case "format-font":
       case "break":
@@ -251,6 +260,22 @@ export class RichEditingSession {
       case "format-block":
         next = formatRichBlock(before, command.tag, this.#options);
         break;
+      case "text-color": {
+        const color = normalizeRichTextColor(command.color);
+        if ("token" in color && color.token === "inherit")
+          throw new Error("Rich text color inheritance reset is not implemented");
+        if (before.current.selection.anchor === before.current.selection.focus) {
+          if (
+            !typingFont.color ||
+            richTextColorValue(typingFont.color) !== richTextColorValue(color)
+          )
+            typingFont = Object.freeze({ ...typingFont, color });
+        } else {
+          next = formatRichTextColor(before, color, this.#options);
+          if (next !== before) typingFont = Object.freeze({});
+        }
+        break;
+      }
       case "font-choice": {
         richFontChoiceValue(command.choice);
         if (before.current.selection.anchor === before.current.selection.focus) {

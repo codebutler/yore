@@ -1,3 +1,4 @@
+import { applyRichTextColor } from "./rich-text-color.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
 import type {
   RichTextTreeNode,
@@ -52,6 +53,7 @@ export async function buildRichTextProjection(
         if (attributeNamespace) element.setAttributeNS(attributeNamespace, name, value);
         else element.setAttribute(name, value);
       }
+      applyRichTextColor(element);
       target = element;
       if (namespace === htmlNamespace && tag === "template") {
         if (source.templateContent) {

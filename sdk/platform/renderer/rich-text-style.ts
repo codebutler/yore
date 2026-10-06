@@ -1,3 +1,5 @@
+import type { ThemeColor } from "./types.ts";
+import { richTextColorAttribute, richTextColorValue } from "./rich-text-color-value.ts";
 // Parsing persisted rich-document style attributes, not toolkit presentation CSS.
 // Keep declarations ordered: shorthand expansion and inherited/computed values
 // belong to the rich formatting resolver, not to this syntax boundary.
@@ -346,6 +348,7 @@ export interface RichTypingFont {
   readonly italic?: boolean;
   readonly family?: string;
   readonly size?: number;
+  readonly color?: ThemeColor;
 }
 export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<string, string>> {
   const declarations: string[] = [];
@@ -356,7 +359,12 @@ export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<
     declarations.push(`font-family: ${richFontChoiceValue({ family: font.family }).value}`);
   if (font.size !== undefined)
     declarations.push(`font-size: ${richFontChoiceValue({ size: font.size }).value}`);
-  return declarations.length ? { style: declarations.join("; ") } : {};
+  return {
+    ...(declarations.length ? { style: declarations.join("; ") } : {}),
+    ...(font.color !== undefined
+      ? { [richTextColorAttribute]: richTextColorValue(font.color) }
+      : {}),
+  };
 }
 
 /** Browser-compatible emphasis command state. Unresolved CSS remains explicit. */

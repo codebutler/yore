@@ -1711,3 +1711,33 @@ native Page is not yet admitted.
 
 Font-choice validation passes all four configured gates: 7,135 tests,
 45 conditional skips, zero failures and 153,189 assertions across 837 files.
+
+### Semantic text color through shared editing and composition
+
+The in-progress `text-color` command validates and copies ThemeColor values for
+selected text or future typing/composition. The document stores semantic JSON in
+`data-yore-text-color`; only the DOM projection lowers it through the existing
+CSS color serializer. Native rendering can consume the same semantic value.
+Invalid persisted metadata rejects during admission, before publication.
+
+Two earlier approaches failed architecture gates: duplicating theme-variable
+spellings in shared code, and importing the DOM serializer into the shared owner.
+Neither exception is retained. No vendor code or gate budgets change.
+
+The browser surface also realizes these attributes on import and removes them
+from an export clone while producing standalone HTML with resolved colors.
+The live document is never mutated during export. A browser probe caught attribute
+reordering in an earlier remove/restore implementation; cloning fixes it. Imported content is parsed before replacing the live document so a
+malformed color cannot erase existing content.
+
+Color and font choices share structural run formatting. Explicit inherit reset
+remains unsupported. Production color-picker wiring and native rich rendering
+remain outstanding. The focused rich suite passes 205 tests/1,590 assertions.
+Browser probes pass all six worker/color checks, five import/export checks and
+six font regression checks. These are browser-driven synthetic checks, not
+production Page integration or physical native IME acceptance.
+
+All four configured gates pass for the semantic-color implementation: 7,141 tests,
+45 conditional skips, zero failures, 153,208 assertions across 838 files. The
+subsequent additional reopen assertion passes in the focused suite (205 tests,
+1,590 assertions). No native rich-text acceptance is claimed.

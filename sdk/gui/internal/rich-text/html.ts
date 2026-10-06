@@ -1,4 +1,8 @@
 import {
+  richTextColorAttribute,
+  decodeRichTextColor,
+} from "../../../platform/renderer/rich-text-color-value.ts";
+import {
   parse,
   parseFragment,
   serialize,
@@ -77,6 +81,10 @@ function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
           return false;
         return !policy.urlAttrs.includes(name) || policy.allowUrl(name, attribute.value);
       });
+      const encodedColor = node.attrs.find(
+        (attribute) => attributeName(attribute) === richTextColorAttribute,
+      );
+      if (encodedColor) decodeRichTextColor(encodedColor.value);
       scrub(node);
       if (node.content) scrub(node.content);
       return true;

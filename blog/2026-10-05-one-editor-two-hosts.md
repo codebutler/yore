@@ -1145,3 +1145,19 @@ browser experiment showed legacy FONT hints survive `revert-layer` but not
 `revert`; those are now separate cases rather than one guessed fallback. Existing
 matching formatting remains byte-preserving, while names are serialized as literal
 font names instead of being interpolated as arbitrary CSS.
+
+Text color now remains semantic through editing: an accent is still an accent in
+the saved document, and a light/dark pair still changes when appearance changes.
+The shared owner validates and freezes accepted caret colors before typing or IME
+composition can use them. The browser probe changes both a theme variable and the
+appearance after formatting, checking actual repaint without rewriting the HTML.
+Font and color ranges reuse the same structural formatter. Clearing inherited
+color needs a different operation from inserting `color: inherit`, so that reset
+remains explicit unsupported work rather than a cosmetic success.
+
+The architecture gates caught two tempting shortcuts here: shared code duplicating
+theme CSS variables, then shared code importing the DOM serializer. The document
+now stores validated semantic color metadata; DOM rendering alone translates it
+to CSS. Standalone HTML export resolves the current color and removes that metadata,
+while preserving the live document. The failed approaches needed a better boundary,
+not a gate exception.

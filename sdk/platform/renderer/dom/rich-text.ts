@@ -1,3 +1,5 @@
+import { applyRichTextColor } from "./rich-text-color.ts";
+import { richTextColorAttribute } from "../rich-text-color-value.ts";
 // sdk/platform/renderer/dom/rich-text.ts — the rich-text editing primitive (#627 Phase 5
 // stage 2, ticket #862; design: docs/superpowers/specs/2026-08-12-627-phase5-
 // text-input.md, Decisions 2/3/4).
@@ -429,6 +431,8 @@ export class RichTextSurface {
   private parse(html: string, policy?: HtmlPolicy): DocumentFragment {
     const doc = new DOMParser().parseFromString(html, "text/html");
     this.sanitize(doc.body, policy ?? this.policy);
+    for (const element of doc.body.querySelectorAll(`[${richTextColorAttribute}]`))
+      applyRichTextColor(element);
     const frag = document.createDocumentFragment();
     for (const node of Array.from(doc.body.childNodes)) frag.appendChild(node);
     return frag;
@@ -440,7 +444,10 @@ export class RichTextSurface {
    *  reach the persisted body, the collab payload or an undo snapshot. */
   getHtml(): string {
     if (!this.editor.querySelector("span." + HIT_CLASS)) return this.editor.innerHTML;
-    const clone = this.editor.cloneNode(true) as HTMLElement;
+    return this.serializeClone(this.editor.cloneNode(true) as HTMLElement);
+  }
+
+  private serializeClone(clone: HTMLElement): string {
     for (const span of clone.querySelectorAll("span." + HIT_CLASS)) {
       const parent = span.parentNode!;
       while (span.firstChild) parent.insertBefore(span.firstChild, span);
@@ -454,29 +461,28 @@ export class RichTextSurface {
    *  written as the colour it paints now, since nothing outside can resolve
    *  it. The live content keeps the token. */
   getStandaloneHtml(): string {
-    const live = [...this.editor.querySelectorAll<HTMLElement>("[style]")].filter((el) =>
-      LIVE_COLOR.test(el.style.color),
-    );
-    if (!live.length) return this.getHtml();
-    const saved = live.map((el) => el.style.color);
-    try {
-      for (const el of live) el.style.color = getComputedStyle(el).color;
-      return this.getHtml();
-    } finally {
-      live.forEach((el, index) => (el.style.color = saved[index]));
-    }
+    const clone = this.editor.cloneNode(true) as HTMLElement;
+    const originals = this.editor.querySelectorAll<HTMLElement>("[style]");
+    const copies = clone.querySelectorAll<HTMLElement>("[style]");
+    originals.forEach((element, index) => {
+      if (LIVE_COLOR.test(element.style.color))
+        copies[index].style.color = getComputedStyle(element).color;
+    });
+    for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
+      element.removeAttribute(richTextColorAttribute);
+    return this.serializeClone(clone);
   }
 
   /** Replace the content. Sanitizes with `policy` (or the surface's default),
    *  and re-mints every embed identity. */
   setHtml(html: string, policy?: HtmlPolicy): void {
+    const content = html ? this.parse(html, policy) : null;
     while (this.editor.firstChild) this.editor.removeChild(this.editor.firstChild);
     this.hitSpans = [];
     this.embedById.clear();
     this.embedIds = new WeakMap();
     this.selectedEmbedId = null;
-    if (!html) return;
-    this.editor.appendChild(this.parse(html, policy));
+    if (content) this.editor.appendChild(content);
   }
 
   /** The offset space's authority — see `text-offsets.ts`. */

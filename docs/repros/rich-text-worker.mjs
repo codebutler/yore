@@ -675,3 +675,60 @@ export async function probeRichFontChoice() {
     return { family, size, selected, retained, noOp, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichTextColor() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; host.style.setProperty("--c-accent", "10 20 30"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p><a id="link" href="https://example.test/">abc</a></p>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 0 } } });
+    const color = { token: "accent", opacity: 1 };
+    const changed = await controller.input({ type: "text-color", color });
+    const expression = changed.current.html.includes("data-yore-text-color") && !changed.current.html.includes("var(--c-accent)");
+    const first = getComputedStyle(host.querySelector("#link span")).color;
+    host.style.setProperty("--c-accent", "40 50 60");
+    const liveTheme = first === "rgb(10, 20, 30)" && getComputedStyle(host.querySelector("#link span")).color === "rgb(40, 50, 60)";
+    const selected = getSelection().toString() === "abc";
+    const repeated = await controller.input({ type: "text-color", color });
+    const noOp = repeated.state.revision === changed.state.revision;
+    const adaptive = await controller.input({ type: "text-color", color: { light: { rgb: [1, 2, 3], opacity: 1 }, dark: { rgb: [200, 210, 220], opacity: 1 } } });
+    host.style.colorScheme = "light";
+    const light = getComputedStyle(host.querySelector("#link span span")).color;
+    host.style.colorScheme = "dark";
+    const dark = getComputedStyle(host.querySelector("#link span span")).color;
+    const appearance = adaptive.current.html.includes("data-yore-text-color") && light === "rgb(1, 2, 3)" && dark === "rgb(200, 210, 220)";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { expression, liveTheme, selected, noOp, appearance, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}
+
+export async function probeRichTextColorImportExport() {
+  const { RichTextSurface } = await import("../../sdk/platform/renderer/dom/rich-text.ts");
+  const { wordProcessorPolicy } = await import("../../sdk/platform/renderer/rich-text-policy.ts");
+  const host = document.createElement("div");
+  host.style.setProperty("--c-accent", "10 20 30");
+  document.body.append(host);
+  const surface = new RichTextSurface(host, { className: "yore-selectable", contentCss: "", policy: wordProcessorPolicy(() => false) });
+  try {
+    surface.setHtml('<p><span data-yore-text-color="{&quot;token&quot;:&quot;accent&quot;,&quot;opacity&quot;:1}">color</span></p>');
+    const span = host.querySelector("span");
+    const imported = getComputedStyle(span).color === "rgb(10, 20, 30)";
+    const before = surface.getHtml();
+    const exported = surface.getStandaloneHtml();
+    const standalone = !exported.includes("data-yore-text-color") && !exported.includes("var(") && exported.includes("rgb(10, 20, 30)");
+    const restored = surface.getHtml() === before;
+    host.style.setProperty("--c-accent", "40 50 60");
+    const live = getComputedStyle(span).color === "rgb(40, 50, 60)";
+    let rejected = false;
+    try { surface.setHtml('<span data-yore-text-color="invalid">bad</span>'); } catch { rejected = true; }
+    return { imported, standalone, restored, live, atomicRejection: rejected && surface.getHtml() === before };
+  } finally { surface.dispose(); host.remove(); }
+}

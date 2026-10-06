@@ -1,0 +1,51 @@
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_4125679c84b536::t_037aa416c1a8ea 75-80,91-96,102,106
+sdk/system/windows/internal/desktop-window-system.ts
+  s_4125679c84b536::t_142211320d3bc0 101-122,230,243
+sdk/system/awareness-structural.test.ts
+  s_4125679c84b536::t_142211320d3bc0 6-7,11,23-26
+scripts/native/desktop-window-presentation.test.ts
+  s_4125679c84b536::t_dd99ead0e1192f 16,163-169,189,222-223,227-228,316-344
+blog/2026-10-06-one-window-policy-for-two-hosts.md
+  s_4125679c84b536::t_85c0911e211101 1-24
+shell/tray/yorenet-status.ts
+  s_4125679c84b536::t_142211320d3bc0 17,284
+  s_4125679c84b536::t_51dbae81899afb 328-330
+sdk/system/windows/internal/index.ts
+  s_4125679c84b536::t_142211320d3bc0 234,238-240,296
+shell/awareness.ts
+  s_4125679c84b536::t_142211320d3bc0 11,57
+sdk/system/scripting/apps.ts
+  s_4125679c84b536::t_142211320d3bc0 92
+sdk/system/windows/internal/desktop-window-binding.test.ts
+  s_4125679c84b536::t_7d7ea5d9af9912 4,18,103-155,157-200
+  s_4125679c84b536::t_835bd774e4b7eb 201-203,205-226
+  s_4125679c84b536::t_fc4c8fbb50d8e7 12-17
+  s_4125679c84b536::t_8102f6f02d57ad 156
+  s_4125679c84b536::t_86e968a4a27860 3
+  s_c4b48ba8b8282d::t_3b5157cf262c5e 204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "096b8542fde50daa73fca3d7222c3fdb27efa04a",
+  "prompts": {},
+  "sessions": {
+    "s_4125679c84b536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-417e-7f71-a2c4-4948f5fab8c9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

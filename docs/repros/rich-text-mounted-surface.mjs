@@ -65,6 +65,24 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "replace-object") {
+        const source='<P>a<svg class="fancytext"><text>Old</text></svg>b</P>';
+        await surface.loadHtml(source);
+        const embed=surface.embedAt(1);
+        const id=await surface.replaceEmbed(embed.id,'<svg class="fancytext" onclick="bad()"><text>New</text></svg>');
+        const replaced=id !== embed.id && content.querySelector("svg text").textContent === "New" && !content.querySelector("[onclick]");
+        surface.setEmbedSelected(id);
+        const selected=surface.selectedEmbed()?.id === id;
+        const oneStep=surface.history().undo.length === 1;
+        const stale=await surface.replaceEmbed(embed.id,"bad").then(()=>false,error=>String(error).includes("stale"));
+        await surface.historyAction("undo");
+        const undoExact=surface.getHtml() === source;
+        const fresh=surface.embedAt(1);
+        const empty=await surface.replaceEmbed(fresh.id,"<script>bad()</script>") === null && surface.getHtml() === source;
+        editor.setEditable(false);surface.setEditable(false);
+        const readOnly=await surface.replaceEmbed(fresh.id,"bad").then(()=>false,error=>String(error).includes("read only"));
+        return {replaced,selected,oneStep,stale,undoExact,empty,readOnly,noFailures:failures.length===0};
+      }
       if (inputJourney === "remove-object") {
         const source='<P>a<svg class="fancytext"><text>Art</text></svg>b</P>';
         await surface.loadHtml(source);

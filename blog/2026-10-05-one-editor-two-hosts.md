@@ -1471,3 +1471,11 @@ original class attribute and removes only its own added decoration from semantic
 clones. Deselecting also restores the exact original attribute. A blanket removal
 of every `selected` class would erase authored content, so the browser checks
 include that class already present and deliberately unusual class whitespace.
+
+Object replacement now names an exact atomic span and replaces one admitted tree
+child. Empty sanitized input cannot accidentally delete it, and a non-object cannot
+masquerade as an embed. The view gets its new object ID only after presentation;
+Page then selects it and saves. A held-receipt dialog probe confirmed that ordering.
+A new worker test initially hung at Bun's rejection matcher; instrumenting each step
+isolated that point, and the existing catch-and-assert convention passed under the
+unchanged timeout. No worker or application fallback was added to hide the failure.

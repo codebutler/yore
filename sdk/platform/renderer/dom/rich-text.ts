@@ -1504,10 +1504,30 @@ export class RichTextSurface {
     this.reportGeometry();
   }
 
-  replaceEmbed(id: string, html: string, policy?: HtmlPolicy): string | null {
-    this.assertBrowserOwner();
+  async replaceEmbed(id: string, html: string, policy?: HtmlPolicy): Promise<string | null> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
     const el = this.embedById.get(id);
-    if (!el) return null;
+    if (!el || !this.editor.contains(el)) throw new Error("Rich object identity is stale");
+    if (this.sharedOwned) {
+      if (policy) throw new Error("Shared rich replacement requires the mounted document policy");
+      const snapshot = this.sharedSnapshot();
+      const span = this.map().spanOf(asOffsetNode(el));
+      if (!span) throw new Error("Rich object has no document span");
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: { type: "replace-embed", html, range: { from: span.start, to: span.end } },
+      });
+      if (this.disposed) throw this.retiredError;
+      if (result.state.revision === snapshot.state.revision) return null;
+      if (this.sharedView?.revision !== result.state.revision)
+        throw new Error("Rich object replacement presentation was superseded");
+      const replacement = this.embedAt(span.start);
+      if (!replacement) throw new Error("Rich replacement has no presented object");
+      return replacement.id;
+    }
+    this.assertBrowserOwner();
     const frag = this.parse(html, policy);
     const replacement = frag.firstElementChild;
     if (!replacement) return null;

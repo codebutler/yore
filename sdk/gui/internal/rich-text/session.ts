@@ -37,6 +37,7 @@ import {
   pasteRichDocument,
   redoRichDocument,
   replaceRichDocument,
+  replaceRichEmbed,
   replaceRichRanges,
   selectRichDocument,
   undoRichDocument,
@@ -464,6 +465,10 @@ export class RichEditingSession {
           this.#options,
         );
         typingFont = Object.freeze({});
+        break;
+      case "replace-embed":
+        next = replaceRichEmbed(before, command, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
         break;
       case "insert-inline": {
         const selection = before.current.selection;

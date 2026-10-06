@@ -271,6 +271,7 @@ export type RichTextAction =
   | { readonly type: "export-pdf" };
 
 export type RichTextResult =
+  | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
   | { readonly type: "history"; readonly value: RichTextHistory | null }
   | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
   | { readonly type: "string-task"; readonly value: Promise<string> }

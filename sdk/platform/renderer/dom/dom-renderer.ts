@@ -4327,7 +4327,7 @@ function richTextCommand(
       };
     case "replace-embed": {
       const value = surface.replaceEmbed(action.embedId, action.html);
-      return { type: "rich-text", result: { type: "nullable-string", value } };
+      return { type: "rich-text", result: { type: "nullable-string-task", value } };
     }
     case "remove-embed":
       return {

@@ -703,6 +703,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onEmbedClick(async (e) => {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
+      const original = surface.getHtml();
       const { openFancyTextPicker, renderFancyTextMarkup } =
         await import("../../sdk/lib/fancytext.ts");
       if (!active()) return;
@@ -720,10 +721,24 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       }
       const markup = renderFancyTextMarkup(result.text, result.styleId);
       if (!markup) return;
-      const replaced = surface.replaceEmbed(e.id, markup);
-      if (replaced) surface.setEmbedSelected(replaced);
-      scheduleSave("Edit Fancy Text");
-      updateStatus();
+      if (surface.getHtml() !== original) {
+        notify("The document changed while the picker was open. Select the object again.", {
+          title: "Page",
+          timeout: 5000,
+        });
+        return;
+      }
+      try {
+        const replaced = await surface.replaceEmbed(e.id, markup);
+        if (!active() || !replaced) return;
+        surface.setEmbedSelected(replaced);
+        markDocumentEdited(entry.win);
+        scheduleSave("Edit Fancy Text");
+        updateStatus();
+      } catch (error) {
+        console.error("[page] object replacement failed:", error);
+        notify("Could not replace the object.", { title: "Page", timeout: 5000 });
+      }
       return;
     }
     if (e) {

@@ -286,6 +286,49 @@ export function redoRichDocument(
  * Keyboard block joining and provisional composition use separate commands.
  * HTML is admitted before insertion, so policy removal cannot invalidate the
  * computed insertion caret afterward. */
+/** Replace one recognized atomic object, preserving surrounding structure. */
+export function replaceRichEmbed(
+  state: RichDocumentState,
+  command: {
+    readonly range: { readonly from: number; readonly to: number };
+    readonly html: string;
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const map = buildOffsetMap(state.current.root, options.offsets);
+  const target = map.embeds.find((embed) => {
+    const span = map.spanOf(embed.node);
+    return span?.start === command.range.from && span.end === command.range.to;
+  });
+  if (!target) throw new Error("Rich replacement requires an exact object span");
+  const replacement = parseRichHtml(command.html, options.policy).root.childNodes.find(
+    (node) => node.nodeType === 1,
+  );
+  if (!replacement) return state;
+  if (!options.offsets?.isEmbed?.(replacement))
+    throw new Error("Rich replacement is not an admitted object");
+  const point = richTreePoint(state.current.root, target.node as RichHtmlNode, 0);
+  const index = point.path[point.path.length - 1];
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Replace object",
+      selection: state.current.selection,
+      edits: [
+        {
+          type: "children",
+          path: point.path.slice(0, -1),
+          from: index,
+          to: index + 1,
+          children: [replacement],
+        },
+      ],
+    },
+    options,
+  );
+}
+
 export function replaceRichDocument(
   state: RichDocumentState,
   command: {

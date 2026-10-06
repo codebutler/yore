@@ -2630,3 +2630,18 @@ rather than globally stripping a class name. The browser repro
 exports, switching selection and deselection (20 assertions). Shared source reads
 remain worker-owned. Browser-native clipboard behavior is a separate path; the
 staged shared clipboard already serializes the captured worker fragment.
+
+### Shared object replacement
+
+Replacement now validates an exact recognized object span in the worker, sanitizes
+the first replacement element and requires that it is still an admitted object.
+Empty sanitized content is ignored without erasing the object or redo history.
+The immutable tree transaction replaces only that child, retains surrounding
+structure and creates one undo step. The host returns the newly presented object
+ID only after its revision is installed; old IDs reject. Page awaits the receipt,
+guards picker source changes, selects the replacement and then saves. Controller
+and mounted browser probes cover sanitization, exact undo, invalid spans/content,
+new identities, empty replacement and read-only rejection. The real Page dialog
+was checked with synthetic double-click ingress (CLI SVG locator unavailable),
+Enter acceptance and a held replacement receipt; selection and persisted bytes
+were confirmed after release. Physical pointer/IME acceptance remains separate.

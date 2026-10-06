@@ -288,9 +288,10 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  replaceEmbed(embedId: string, html: string): string | null {
+  async replaceEmbed(embedId: string, html: string): Promise<string | null> {
     const result = this.#result({ type: "replace-embed", embedId, html });
-    if (result.type !== "nullable-string") throw new Error("renderer returned no embed id");
+    if (result.type !== "nullable-string-task")
+      throw new Error("renderer returned no embed receipt");
     return result.value;
   }
 

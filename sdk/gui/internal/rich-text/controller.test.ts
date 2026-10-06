@@ -759,3 +759,48 @@ test("rich history step identities survive undo and redo but not a replacement b
     await controller.dispose();
   }
 });
+
+test("object replacement is sanitized, atomic and exactly undoable", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  const source = '<P>a<svg class="fancytext"><text>Old</text></svg>b</P>';
+  try {
+    await controller.open(source);
+    const replace = (html: string, from = 1, to = 2) =>
+      controller.apply({
+        session: controller.session,
+        baseRevision: controller.presented!.state.revision,
+        command: { type: "replace-embed", range: { from, to }, html },
+      });
+    const replaced = await replace(
+      '<svg class="fancytext" onclick="bad()"><text>New</text></svg><p>ignored</p>',
+    );
+    expect(replaced.current.html).toBe('<p>a<svg class="fancytext"><text>New</text></svg>b</p>');
+    expect(replaced.undo).toEqual(["Replace object"]);
+    expect(replaced.state.text).toBe("a\ufffcb\n");
+    expect((await controller.input({ type: "undo" })).current.source).toBe(source);
+    expect((await replace("<script>bad()</script>")).current.source).toBe(source);
+    expect(controller.presented!.redo).toEqual(["Replace object"]);
+    expect(
+      (
+        await replace("<p>not an object</p>").then(
+          () => null,
+          (error: Error) => error,
+        )
+      )?.message,
+    ).toContain("not an admitted object");
+    expect(
+      (
+        await replace('<svg class="fancytext"></svg>', 0, 2).then(
+          () => null,
+          (error: Error) => error,
+        )
+      )?.message,
+    ).toContain("exact object span");
+    expect(controller.presented!.current.source).toBe(source);
+  } finally {
+    await controller.dispose();
+  }
+});

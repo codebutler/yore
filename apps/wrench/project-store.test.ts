@@ -6,7 +6,7 @@ import {
   serializeProject,
   STARTUP_MAIN,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { createProjectStore, designTabId, codeTabId } from "./project-store.ts";
+import { MAIN_WINDOW, createProjectStore, designTabId, codeTabId } from "./project-store.ts";
 
 describe("project store", () => {
   test("starts on the startup form's designer; the panels follow the active form", () => {
@@ -147,4 +147,97 @@ test("closing a tab that is not active keeps the active one", () => {
   const mod = store.addModule();
   store.closeTab(designTabId("f_1"));
   expect(store.activeTab.get()).toBe(codeTabId(mod));
+});
+
+describe("tabs per window", () => {
+  test("tabs live in the main window until moved", () => {
+    const store = createProjectStore(blankProject());
+    expect(
+      store
+        .tabsIn(MAIN_WINDOW)
+        .get()
+        .map((t) => t.id),
+    ).toEqual(["design:f_1"]);
+    expect(store.frontWindow.get()).toBe(MAIN_WINDOW);
+  });
+
+  test("moving a tab to a window moves its record, activates it there and fronts that window", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.moveTabToWindow(codeTabId(mod), "editor1");
+    expect(
+      store
+        .tabsIn(MAIN_WINDOW)
+        .get()
+        .map((t) => t.id),
+    ).toEqual(["design:f_1"]);
+    expect(
+      store
+        .tabsIn("editor1")
+        .get()
+        .map((t) => t.id),
+    ).toEqual([codeTabId(mod)]);
+    expect(store.activeIn("editor1").get()).toBe(codeTabId(mod));
+    expect(store.frontWindow.get()).toBe("editor1");
+    expect(store.activeTab.get()).toBe(codeTabId(mod));
+  });
+
+  test("activeTab is the front window's active tab", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.moveTabToWindow(codeTabId(mod), "editor1");
+    store.activeIn(MAIN_WINDOW).set(designTabId("f_1"));
+    store.focusWindow(MAIN_WINDOW);
+    expect(store.activeTab.get()).toBe(designTabId("f_1"));
+    store.focusWindow("editor1");
+    expect(store.activeTab.get()).toBe(codeTabId(mod));
+    // Writing an id activates it in its own window and fronts that window.
+    store.activeTab.set(designTabId("f_1"));
+    expect(store.frontWindow.get()).toBe(MAIN_WINDOW);
+    expect(store.activeIn(MAIN_WINDOW).get()).toBe(designTabId("f_1"));
+  });
+
+  test("a closed window's tabs come back to the main window", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.moveTabToWindow(codeTabId(mod), "editor1");
+    store.windowClosed("editor1");
+    expect(
+      store
+        .tabsIn(MAIN_WINDOW)
+        .get()
+        .map((t) => t.id),
+    ).toEqual(["design:f_1", codeTabId(mod)]);
+    expect(store.tabsIn("editor1").get()).toEqual([]);
+    expect(store.frontWindow.get()).toBe(MAIN_WINDOW);
+  });
+
+  test("a new tab opens in the main window, which comes to the front", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.moveTabToWindow(codeTabId(mod), "editor1");
+    store.openCode("f_1");
+    expect(
+      store
+        .tabsIn(MAIN_WINDOW)
+        .get()
+        .map((t) => t.id),
+    ).toContain(codeTabId("f_1"));
+    expect(store.frontWindow.get()).toBe(MAIN_WINDOW);
+    expect(store.activeTab.get()).toBe(codeTabId("f_1"));
+  });
+
+  test("closing a tab forgets which window it was in", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.moveTabToWindow(codeTabId(mod), "editor1");
+    store.closeTab(codeTabId(mod));
+    store.openCode(mod);
+    expect(
+      store
+        .tabsIn(MAIN_WINDOW)
+        .get()
+        .map((t) => t.id),
+    ).toContain(codeTabId(mod));
+  });
 });

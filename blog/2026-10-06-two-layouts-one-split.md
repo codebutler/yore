@@ -236,6 +236,30 @@ it. One real bug came from the browser instead: a tab torn off near the
 bottom-right corner opened a window hanging off the screen, which became a
 small tested `fitWindowRect`.
 
+The fresh review then found the case every browser check had walked past.
+All of them dragged tabs out of a window with a single group. Split the window
+first, drag the right group's only tab away, and the pane arrived blank: the
+parked pane still sat inside its group's frame, the group collapsed because it
+was now empty, and disposing the frame took the pane with it — synchronously,
+before any other window could claim it. The fix moved parked panes into a
+stash the layout owns. That fixed the test and broke the terminal in a new
+way: a tab torn off a split window came up in a font far too small.
+
+![A Terminal window split in two, each group re-fitting its text to its own width](./assets/two-layouts-one-split/terminal-split.png)
+
+This time the theory came after the measurement. Terminal already ships a fit
+trace (`localStorage["yore.terminal.fitDebug"]`). It showed every fit after the
+move landing on the right box — `318x293` — and returning the wrong grid,
+`60x21`, which is what a terminal 558 pixels wide and 339 tall would get. That
+was the stash's size: absolutely positioned over the whole layout, it had
+laid the parked pane out at the layout's size for the moment it waited, the
+terminal had fitted to that, and after the cross-window move it kept
+measuring it. An A/B made it certain — with the stash move disabled the same
+drag fitted correctly, `358x314 → 38x19` — and flushing after the stash move
+did not help, so it was the size, not the ordering. Each parked pane now waits
+in a holder sized to the rect it already had, and a unit test that fails on
+the previous commit pins it.
+
 `DocumentTabs` is gone. Its replacement's group frame does everything it did,
 and Terminal — its last user — now splits, moves and tears off tabs with the
 same widget Wrench uses.
@@ -256,6 +280,10 @@ same widget Wrench uses.
 - **Split ownership along the line of what can move.** Records move between
   app stores; live widgets move between layouts. Neither side needs to know
   how the other does it.
+- **Holding something "invisibly" can still change it.** A hidden container
+  is still a layout box; a pane parked in one is re-measured at its size.
+- **Measure, then A/B, then fix.** A shipped trace and one toggled line told
+  the stash's size apart from a renderer bug in two runs.
 - **When a test says "nothing happened", check that the event arrived.** A
   harness that routes to the wrong tree fails silently, exactly like a bug.
 - **Let whoever owns the arrangement choose the neighbour.** A flat list's

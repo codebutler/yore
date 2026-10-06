@@ -98,6 +98,7 @@ describe("designer metadata", () => {
       "Progress",
       "PropertyGrid",
       "Radio",
+      "Repeater",
       "RichTextEditor",
       "Row",
       "SearchField",

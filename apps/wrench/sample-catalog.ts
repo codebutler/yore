@@ -210,6 +210,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "music",
   },
   {
+    file: "todo-form.wrench",
+    title: "Todo (Form)",
+    description: "The to-do list designed: a Repeater over a tray Signal of Todo records.",
+    icon: "checklist",
+  },
+  {
     file: "todo-code.wrench",
     title: "Todo (Code)",
     description: "No designed form: Main.run() builds its window in code; signals keep it current.",

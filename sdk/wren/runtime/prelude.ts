@@ -72,6 +72,15 @@
 import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
+import {
+  REPEATER_ITEMS_KEY,
+  REPEATER_SELECTED_KEY,
+  REPEATER_TYPE,
+  ROW_INDEX,
+  ROW_ITEM,
+  repeaterItemType,
+  templateMap,
+} from "./repeater-model.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
@@ -85,6 +94,9 @@ export interface PreludeControl {
   readonly id: string;
   readonly name: string;
   readonly type: string;
+  /** Its container (a Repeater's template controls are the ones under a
+   *  Repeater, F16 § 6); absent: the form. */
+  readonly parent?: string;
   /** Its bound rows (F16 § 5); absent: none. */
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
 }
@@ -104,6 +116,22 @@ export interface BootBinding {
  *  setter of that name (a UserControl's rows, which have none here, are
  *  left out — the designer reports them). */
 export function formBindings(controls: readonly PreludeControl[]): BootBinding[] {
+  // A Repeater's template controls bind per row (formRepeaters), not here.
+  const under = templateMap(controls);
+  return bindingsOf(
+    controls.filter((c) => !under.has(c.id)),
+    (c) => c.name,
+  );
+}
+
+/** The bound rows of `controls`, labelled by `name(c)`: a row whose widget
+ *  has a setter of that name (a UserControl's rows, which have none here,
+ *  are left out — the designer reports them; a Repeater's own Items and
+ *  Selected are not widget rows either: formRepeaters carries them). */
+function bindingsOf(
+  controls: readonly PreludeControl[],
+  name: (c: PreludeControl) => string,
+): BootBinding[] {
   const out: BootBinding[] = [];
   for (const c of controls) {
     const design = DESIGNER_CONTROLS.find((d) => d.widget === c.type);
@@ -111,15 +139,47 @@ export function formBindings(controls: readonly PreludeControl[]): BootBinding[]
       const row = design?.rows.find((r) => r.key === key);
       if (!row?.setter) continue;
       out.push({
-        control: c.name,
+        control: name(c),
         setter: row.setter,
-        label: `${c.name}.${row.label}`,
+        label: `${name(c)}.${row.label}`,
         formula: bind.formula,
         twoWay: bind.twoWay === true,
       });
     }
   }
   return out;
+}
+
+/** One Repeater as the form's base class drives it (F16 § 6): its Items
+ *  formula, its Selected cell, and the bound rows of its template controls
+ *  (`rowBindings_` runs them once per row). */
+export interface BootRepeater {
+  /** The control's id (what the host knows the rows by) and its name (the form's getter). */
+  readonly id: string;
+  readonly name: string;
+  /** The Items formula; null when unbound (no rows are ever built). */
+  readonly items: string | null;
+  /** The Selected formula (a cell, linked two ways); null when unbound. */
+  readonly selected: string | null;
+  /** The template controls' bound rows, `control` their names in the row. */
+  readonly rows: readonly BootBinding[];
+}
+
+/** A form's Repeaters, from its controls. */
+export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater[] {
+  const under = templateMap(controls);
+  return controls
+    .filter((c) => c.type === REPEATER_TYPE)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      items: r.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null,
+      selected: r.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
+      rows: bindingsOf(
+        controls.filter((c) => under.get(c.id) === r.id),
+        (c) => c.name,
+      ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+    }));
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
@@ -264,8 +324,16 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (data["press"] != null && pressPrevented_(data["press"])) return
     var sample = data["sample_"]
     var e = sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null
+    var args = [e]
+    // A Repeater row's event (F16 § 6.4) also passes the row's item and its
+    // index: a handler declares as many of the three as it reads.
+    var row = data["row_"]
+    if (row != null) {
+      args.add(WrenchRepeat_.item_(form, row["repeater"], row["key"]))
+      args.add(row["index"])
+    }
     var outer = enter_(fid)
-    form.raise_(method, [e])
+    form.raise_(method, args)
     leave_(outer)
     if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_) {
       prevent_(data["serial"], data["type"])
@@ -441,6 +509,121 @@ class WrenchBind_ {
     Fiber.abort("%(label): the formula is not a cell, so it cannot be written back. Link a Signal (a tray Signal, a record field).")
   }
 }
+// A Repeater's rows (F16 § 6, § 10.2): the VM owns the items and their
+// identity; the host owns the row widgets. items_ runs an effect over the
+// Items formula: each run keys the items by identity (a kept item keeps its
+// key), asks the host for the rows (wrench.rows builds a template copy per
+// new key, drops the gone ones and orders the rest, and answers with each
+// new row's controls by name), and runs the form's rowBindings_ once per
+// new row in a root of its own — disposed when its item goes, or with the
+// form. A row's event reaches the handler with the item (item_) and index.
+class WrenchRepeat_ {
+  static state_(form, id) {
+    if (__states == null) __states = {}
+    var key = "%(form.fid_)/%(id)"
+    var s = __states[key]
+    if (s == null) {
+      s = {"items": {}, "keys": [], "next": 0, "roots": {}}
+      __states[key] = s
+    }
+    return s
+  }
+  // The items a source gives now: a List, or a Signal, Computed or Fn
+  // holding one (read inside the effect, so the rows follow it).
+  static list_(v, label) {
+    if (v is Signal || v is Computed) return list_(v.value, label)
+    if (v is Fn) return list_(v.call(), label)
+    if (v == null) return []
+    if (v is List) return v
+    if (v is Sequence) return v.toList
+    Fiber.abort("%(label): Items must be a List (or a Signal, Computed or Fn holding one), not %(v.type).")
+  }
+  static items_(form, id, label, source) {
+    var s = state_(form, id)
+    Signal.effect(Fn.new {
+      var list = list_(source, label)
+      var keys = []
+      var kept = {}
+      for (item in list) {
+        var k = null
+        for (entry in s["items"]) {
+          if (Object.same(entry.value, item)) {
+            k = entry.key
+            break
+          }
+        }
+        if (k == null) {
+          k = s["next"]
+          s["next"] = k + 1
+        }
+        if (!kept.containsKey(k)) {
+          keys.add(k)
+          kept[k] = item
+        }
+      }
+      // The host's new rows: [[key, {name: ref}], …] for the keys it had not seen.
+      var made = Host.callJSON("wrench.rows", [form.fid_, id, keys])
+      var gone = []
+      for (k in s["roots"].keys) if (!kept.containsKey(k)) gone.add(k)
+      for (k in gone) {
+        s["roots"][k].call()
+        s["roots"].remove(k)
+      }
+      s["items"] = kept
+      s["keys"] = keys
+      for (pair in made) {
+        var k = pair[0]
+        var refs = pair[1]
+        var row = {}
+        for (name in refs.keys) row[name] = Refs_.get(refs[name])
+        var item = kept[k]
+        var index = keys.indexOf(k)
+        s["roots"][k] = Signal.root {|dispose|
+          form.rowBindings_(id, row, item, index)
+          return dispose
+        }
+      }
+    }, label)
+  }
+  // The item of row key, or null once it has gone (a click that lands
+  // after its removal).
+  static item_(form, id, key) {
+    var s = state_(form, id)
+    return s["items"].containsKey(key) ? s["items"][key] : null
+  }
+  // Selected (two-way): the cell picks the row holding its item; a pick
+  // writes the row's item to the cell (null: no row).
+  static selected_(form, id, widget, cell, label) {
+    var s = state_(form, id)
+    Signal.effect(Fn.new {
+      var item = cell.value
+      var at = null
+      if (item != null) {
+        var i = 0
+        for (k in s["keys"]) {
+          if (Object.same(s["items"][k], item)) at = i
+          i = i + 1
+        }
+      }
+      widget.selectedIndex = at
+    }, label)
+    widget.onSelectionChange(Fn.new {|e|
+      var i = e.selectedIndex
+      cell.set(i == null || i >= s["keys"].count ? null : s["items"][s["keys"][i]])
+    })
+  }
+  // Unload: every row's root goes with the form (the host drops the widgets).
+  static drop_(form) {
+    if (__states == null) return
+    var prefix = "%(form.fid_)/"
+    var gone = []
+    for (k in __states.keys) if (k.startsWith(prefix)) gone.add(k)
+    for (k in gone) {
+      for (d in __states[k]["roots"].values) d.call()
+      __states.remove(k)
+    }
+  }
+}
 class WrenchParts_ {
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
@@ -551,6 +734,7 @@ class WrenchForm_ {
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
     WrenchBind_.drop_(form)
+    WrenchRepeat_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
     // Its UserControls go with it: their Unload, then they are let go.
@@ -615,9 +799,7 @@ export function preludeSource(
         id: f.id,
         name: f.name,
         handlers: f.handlers ?? [],
-        objects: formObjects(f),
-        ...(f.tray?.length ? { tray: f.tray } : {}),
-        ...(formBindings(f.controls).length ? { bindings: formBindings(f.controls) } : {}),
+        ...bootFormParts(f),
       }),
     ),
     // What a UserControl's class says it is: the live check compiles it as
@@ -645,6 +827,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchParts_",
   "WrenchTray_",
   "WrenchBind_",
+  "WrenchRepeat_",
   "Forms",
   "UserControl",
 ];
@@ -668,17 +851,54 @@ export interface BootForm {
   readonly tray?: readonly TrayItemSpec[];
   /** Its bound rows (F16 § 5); absent: none. */
   readonly bindings?: readonly BootBinding[];
+  /** Its Repeaters (F16 § 6); absent: none. */
+  readonly repeaters?: readonly BootRepeater[];
 }
 
 /** A form's controls and named menu items, as its base class's getters. */
 export function formObjects(form: {
-  readonly controls: readonly { readonly id: string; readonly name: string }[];
+  readonly controls: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly type?: string;
+    readonly parent?: string;
+  }[];
   readonly menus?: readonly MenuItemSpec[];
 }): { id: string; name: string }[] {
+  // A Repeater's template controls exist once per row (F16 § 6.1): they are
+  // not members of the form, so `doneBox` is never ambiguous.
+  const under = templateMap(form.controls.map((c) => ({ ...c, type: c.type ?? "" })));
   return [
-    ...form.controls.map((c) => ({ id: c.id, name: c.name })),
+    ...form.controls.filter((c) => !under.has(c.id)).map((c) => ({ id: c.id, name: c.name })),
     ...menuObjects(form.menus).map((m) => ({ id: m.id, name: m.name })),
   ];
+}
+
+/** Everything a form's base class needs from its document beyond its
+ *  handlers: its getters, its tray, its bound rows and its Repeaters. One
+ *  place, so the boot and the Edit-and-Continue re-emit cannot drift. */
+export function bootFormParts(doc: {
+  readonly controls: readonly PreludeControl[];
+  readonly menus?: readonly MenuItemSpec[];
+  readonly tray?: readonly TrayItemSpec[];
+}): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters"> {
+  const bindings = formBindings(doc.controls);
+  const repeaters = formRepeaters(doc.controls);
+  return {
+    objects: formObjects(doc),
+    ...(doc.tray?.length ? { tray: doc.tray } : {}),
+    ...(bindings.length ? { bindings } : {}),
+    ...(repeaters.length ? { repeaters } : {}),
+  };
+}
+
+/** One bound row's line in bindings_() / rowBindings_(): a one-way row is
+ *  a computed over the formula (a cell or computed the formula gives is
+ *  read through); a two-way row links the cell. */
+function bindingLine(target: string, b: BootBinding): string {
+  return b.twoWay
+    ? `${target}.link${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}(WrenchBind_.cell_(${b.formula}, ${wrenString(b.label)}))`
+    : `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(${b.formula}) }, ${wrenString(b.label)})`;
 }
 
 /** A form's base class: what its `is Form` compiles against at run time. */
@@ -758,12 +978,33 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     // formula gives is read through); a two-way row links the cell.
     "  bindings_() {",
     "    WrenchBind_.start_(this, Fn.new {",
-    ...(form.bindings ?? []).map((b) =>
-      b.twoWay
-        ? `      this.${b.control}.link${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}(WrenchBind_.cell_(${b.formula}, ${wrenString(b.label)}))`
-        : `      this.${b.control}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(${b.formula}) }, ${wrenString(b.label)})`,
-    ),
+    ...(form.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
+    // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
+    // template copy per item and this class runs rowBindings_ on it), and
+    // its Selected cell is linked to the picked row.
+    ...(form.repeaters ?? []).flatMap((r) => [
+      ...(r.items !== null
+        ? [
+            `      WrenchRepeat_.items_(this, ${wrenString(r.id)}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} })`,
+          ]
+        : []),
+      ...(r.selected !== null
+        ? [
+            `      WrenchRepeat_.selected_(this, ${wrenString(r.id)}, this.${r.name}, WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}), ${wrenString(`${r.name}.Selected`)})`,
+          ]
+        : []),
+    ]),
     "    })",
+    "  }",
+    // One row's bindings: `row` is the row's controls by name, `item` the
+    // item it stands for and `index` its place when it was made (a handler
+    // gets the live index). The formulas read `item`/`index` as names.
+    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_INDEX}) {`,
+    ...(form.repeaters ?? []).flatMap((r) => [
+      `    if (id == ${wrenString(r.id)}) {`,
+      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, b)}`),
+      "    }",
+    ]),
     "  }",
   ];
   // The form's handlers by name (the toolkit Form has none of its own).
@@ -984,7 +1225,8 @@ export function newCopySource(formName: string): string {
 export interface EventRoute {
   /** The method the event is wired to (Properties ▸ Events). */
   readonly method: string;
-  /** How many parameters the method declares (none or one: `e`). */
+  /** How many parameters the method declares: none, `e`, or — a Repeater
+   *  row's event — `e, item, index`. */
   readonly arity: number;
 }
 
@@ -1015,6 +1257,7 @@ export interface SampleEventData {
   readonly fields_: unknown;
   readonly serial?: number;
   readonly press?: number;
+  readonly row_?: RowEventData;
 }
 
 /** An event that carries nothing but its type (a press may be named, so a
@@ -1022,6 +1265,15 @@ export interface SampleEventData {
 export interface PlainEventData {
   readonly type: string;
   readonly press?: number;
+  readonly row_?: RowEventData;
+}
+
+/** Which Repeater row a control's event came from (F16 § 6.4): the handler
+ *  gets the row's item (by its key) and its index now, after the event. */
+export interface RowEventData {
+  readonly repeater: string;
+  readonly key: number;
+  readonly index: number;
 }
 
 /** One event as the host hands it to the Wren side. */
@@ -1200,6 +1452,13 @@ export const USER_CONTROL_EVENTS = FORM_EVENTS.flatMap((e) =>
       : [],
 );
 
+/** The parameters a Repeater row's handler may declare after its event
+ *  (F16 § 6.4), as a stub writes them: the item (typed when the Items
+ *  formula's type is known) and the row's index. */
+export function rowHandlerParams(itemType: string | null): string[] {
+  return [itemType ? `${ROW_ITEM} as ${itemType}` : ROW_ITEM, `${ROW_INDEX} as Num`];
+}
+
 /** Every object on a form whose events code can handle — the form itself,
  *  each named control, each named menu item — with its events, what each is
  *  wired to, and the type a handler's parameter takes. */
@@ -1219,6 +1478,7 @@ export function eventObjects(
 ): EventObject[] {
   // A UserControl's surface has its lifecycle only; a form, its window's events too.
   const own = doc.form?.userControl ? USER_CONTROL_EVENTS : FORM_EVENTS;
+  const under = templateMap(doc.controls);
   return [
     {
       name: FORM_OBJECT,
@@ -1231,6 +1491,11 @@ export function eventObjects(
       .filter((c) => c.name)
       .map((c): EventObject => {
         const type = types.type(c.type);
+        // A Repeater's template control (F16 § 6.4): its handler also gets
+        // the row's item and index.
+        const repeater = under.get(c.id);
+        const extra =
+          repeater === undefined ? undefined : rowHandlerParams(repeaterItemType(doc, repeater));
         return {
           name: c.name,
           events: type.events.map((e) => e.name),
@@ -1241,6 +1506,7 @@ export function eventObjects(
               return [e.name, sample && !type.exactSample ? `${sample}(of ${c.type})` : sample];
             }),
           ),
+          ...(extra ? { extra } : {}),
         };
       }),
     ...menuObjects(doc.menus).map(

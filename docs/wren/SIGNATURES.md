@@ -1980,6 +1980,37 @@ A selectable list row: leading and trailing slots around its content, the hover 
 - `static new()` (Wren) — `new()`. Makes a row with its slots.
 - `static new(_)` (Wren) — `new(opts as ListRowOptions)`. Makes a row with its slots.
 
+## Repeater (class is Widget, import "gui/lists")
+
+A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
+
+- `static new()` (Wren) — `new()`. Makes an empty list.
+- `direction` (Wren) — `direction as "row" or "column"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction=(_)` (Wren) — `direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
+- `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "row" or "column")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "row" or "column"`. Which way the rows stack.
+- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Follows a signal with the direction.
+- `empty(_)` → `gui/lists.Repeater.empty` — `empty(text as String)`. Sets the note shown while there are no rows.
+- `getEmpty()` → `gui/lists.Repeater.getEmpty` — `getEmpty() as String`. The note shown while there are no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the note shown while there are no rows.
+- `rowsSelectable()` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable()`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsSelectable(_)` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable(value as Bool)`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `isRowsSelectable()` → `gui/lists.Repeater.isRowsSelectable` — `isRowsSelectable() as Bool`. Whether the user may pick a row.
+- `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
+- `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `getSelectedIndex()` → `gui/lists.Repeater.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
+- `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
+- `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
+- `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
+- `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
+
 ## VirtualList (class is Widget, import "gui/lists")
 
 A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
@@ -2279,6 +2310,20 @@ What a Tree's RowToggle event carries.
 - `id` — `id as String`. A row toggle was pressed: `on` is the state it asks for.
 - `toggle` — `toggle as String`. A row toggle was pressed: `on` is the state it asks for.
 - `on` — `on as Bool`. A row toggle was pressed: `on` is the state it asks for.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterSelectionChangeEvent (value, import "gui/lists")
+
+What a Repeater's SelectionChange event carries.
+
+- `selectedIndex` — `selectedIndex as Num or Null`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterItemActivateEvent (value, import "gui/lists")
+
+What a Repeater's ItemActivate event carries.
+
+- `index` — `index as Num`. The user activated a row: Enter on the picked row, or a double-click.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## VirtualListContentHeightChangeEvent (value, import "gui/lists")
@@ -4964,9 +5009,9 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 
 The grid asking its host to edit a row's formula: a click on a bound cell, `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are the row's value cell, to hang a popover from.
 
-- `key` — `key as String`. The row's key: the property whose formula to edit.
-- `bounds` — `bounds as ScreenBounds`. The row's value cell, in window coordinates, to hang a popover from.
-- `typed` — `typed as String or Null`. What the user typed after `=` on the selected row, if that opened it.
+- `key` — `key as String`. The row's key: the property whose formula is asked for.
+- `bounds` — `bounds as ScreenBounds`. The value cell's box, where a popover anchors.
+- `typed` — `typed as String or Null`. A character typed on the selected row that started the edit (`=`), if one did.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")

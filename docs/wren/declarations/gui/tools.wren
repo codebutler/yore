@@ -68,7 +68,7 @@ record PropertySection {
 }
 
 record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "font" or "list" or "path"
+  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "list" or "path"
   min as Num or Null
   max as Num or Null
   step as Num or Null
@@ -80,6 +80,7 @@ record PropertySpec {
   fixedMode as String or Null
   options as List(of PropertyOption) or Null
   unset as String or Null
+  linkable as Bool or Null
   families as List(of SelectOption) or Null
   minSize as Num or Null
   maxSize as Num or Null
@@ -1125,13 +1126,14 @@ class DocumentTabs is Box {
 // `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are
 // the row's value cell, to hang a popover from.
 class PropertyFormulaRequest(of T as PropertyGrid) {
-  // The row's key: the property whose formula to edit.
+  // The row's key: the property whose formula is asked for.
   key as String
 
-  // The row's value cell, in window coordinates, to hang a popover from.
+  // The value cell's box, where a popover anchors.
   bounds as ScreenBounds
 
-  // What the user typed after `=` on the selected row, if that opened it.
+  // A character typed on the selected row that started the edit (`=`), if one
+  // did.
   typed as String or Null
 
   // The object the event happened to: the one whose handler or block it is.

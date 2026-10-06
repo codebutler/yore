@@ -201,6 +201,12 @@ import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
+import {
+  REPEATER_GHOST_ROWS,
+  REPEATER_ROWS_KEY,
+  templateControls,
+  templateExtent,
+} from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 
@@ -1192,11 +1198,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const unit = formulaUnitId({ formId, objectId: control.id, key });
     const stem = key[0]!.toUpperCase() + key.slice(1);
     const className = controlShape(control.type).label;
+    // A widget row links when its class has link<Stem>; a formula-only row
+    // (a Repeater's Selected) says so itself.
     const linkable =
-      opts.library
-        .get()
-        ?.classes.get(className)
-        ?.members.some((m) => m.name === `link${stem}`) ?? false;
+      spec.kind === "formula"
+        ? spec.linkable === true
+        : (opts.library
+            .get()
+            ?.classes.get(className)
+            ?.members.some((m) => m.name === `link${stem}`) ?? false);
     const draft = signal(was?.formula ?? "");
     const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
@@ -1563,6 +1573,46 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
       });
     };
+    /** A Repeater's design-time rows, inside its widget (above). */
+    const ghostRows = (id: string, widget: Widget) => {
+      let ghosts: Widget[] = [];
+      effect(() => {
+        const doc = form.doc.get();
+        const control = controlById(doc, id);
+        if (!control) return;
+        untrack(() => {
+          for (const ghost of ghosts) ghost.dispose();
+          const count = Math.max(
+            1,
+            Number(control.props[REPEATER_ROWS_KEY] ?? REPEATER_GHOST_ROWS),
+          );
+          const extent = templateExtent(doc.controls, control);
+          const across = control.props.direction === "row";
+          const size = across
+            ? { width: extent.width, height: control.height }
+            : { width: control.width, height: extent.height };
+          const templates = templateControls(doc.controls, control.id);
+          const row = () => new Box().relative().flexNone().w(size.width).h(size.height).clip();
+          // The template's own slot: the surface draws the real controls over it.
+          ghosts = [row()];
+          for (let i = 1; i < count; i++) {
+            const ghost = row().opacity(0.35).inert(true);
+            const built = new Map<string, Widget>();
+            for (const c of templates) {
+              const made = types.get().type(c.type).build("design", designProps(c));
+              made.widget.absolute().move(c.x, c.y, c.width, c.height);
+              built.set(c.id, made.widget);
+            }
+            for (const c of templates)
+              ((c.parent !== undefined ? built.get(c.parent) : undefined) ?? ghost).child(
+                built.get(c.id)!,
+              );
+            ghosts.push(ghost);
+          }
+          widget.replaceChildren(ghosts);
+        });
+      });
+    };
     // A UserControl's surface is designed as it is placed: no window frame.
     const isSurface = untrack(() => form.doc.get().form.userControl === true);
     const surface = new DesignSurface<WrenchDesignItem>()
@@ -1618,6 +1668,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         surface.itemContent(item.id, instance.widget);
         placed = true;
         registerSlots(item.control);
+        // A Repeater sketches its rows (F16 § 6.1): the template sits in the
+        // first row's slot (the surface draws the template controls there),
+        // and Rows − 1 faded, inert copies of it follow, so the layout is
+        // judged with several rows without a VM. Rebuilt on every change
+        // to the form (a template control moved, a Rows edit).
+        if (kind.repeats) ghostRows(item.id, instance.widget);
       })
       .bindDesignItems(form.items)
       .onChange((change) => form.applyChange(change))

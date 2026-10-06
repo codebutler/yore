@@ -25,9 +25,10 @@ export type ProcedureKind = "method" | "getter" | "setter" | "static";
 
 /** A handler's parameter list as a stub writes it: the event, typed with
  *  the class it is (`e as PressSample(of Button)`), or bare when the event
- *  passes nothing typed. */
-export function handlerParams(sample: string | null): string[] {
-  return [sample ? `e as ${sample}` : "e"];
+ *  passes nothing typed — then whatever else the event passes (`item as
+ *  Todo`, `index as Num` for a Repeater row's control). */
+export function handlerParams(sample: string | null, extra: readonly string[] = []): string[] {
+  return [sample ? `e as ${sample}` : "e", ...extra];
 }
 
 /** The declaration line for a new member, without indentation or body. */

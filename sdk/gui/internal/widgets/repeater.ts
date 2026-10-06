@@ -1,0 +1,322 @@
+// Retained Repeater widget (F16.5): a flow container of rows with the
+// single-select list contract (one Tab stop, roving selection, Enter
+// activates) over ARBITRARY row widgets. It knows only rows: what a row is
+// made of, and which item it stands for, is its caller's (a program's `each`
+// block, or Wrench's row template over `WrenchRepeat_`).
+
+import { Style } from "../style.ts";
+import {
+  listNavigationIndex,
+  listNavigationKey,
+  listPageSize,
+  listViewportHeight,
+  type ListNavigationKey,
+} from "../list-navigation.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { Widget, accentColor } from "./widget.ts";
+
+/** Which way a Repeater stacks its rows. */
+export type RepeaterDirection = "column" | "row";
+
+/**
+ * A list of rows the program builds itself: one child per item, laid out
+ * top to bottom (or left to right), with an empty note while there are
+ * none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the
+ * desktop's list selection — a click picks a row, the list is one Tab
+ * stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a
+ * double-click) activates it. The pick is reported by index; the list
+ * never changes an item.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for Repeater
+ * import "gui/toolkit" for Label
+ * import "std/signal" for Signal
+ * var names = Signal.new(["Ada", "Grace"])
+ * var list = Repeater.new().gap(4).each(names) {|n| Label.new(n) }
+ * list.rowsSelectable = true
+ * list.onSelectionChange {|e| System.print(e.selectedIndex) }
+ * list.selectedIndex = 1
+ * System.print(list.selectedIndex) //> 1
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { Label, Repeater } from "../../sdk/gui/toolkit.ts";
+ * import { each } from "../../sdk/gui/each.ts";
+ * import { signal } from "../../sdk/std/signal.ts";
+ * const names = signal(["Ada", "Grace"]);
+ * const list = each(names, (n) => new Label(n), new Repeater().gap(4));
+ * list.rowsSelectable(true).onSelectionChange((index) => console.log(index));
+ * ```
+ *
+ * @wren-control icon=repeat size=240x160 min=30x24 rows=gap:Spacing,padding omit=font,foreground,tooltip,Click,DoubleClick,KeyDown,KeyUp,Focus,Blur event=SelectionChange
+ * @wren-category Lists
+ * @wren-container
+ */
+export class Repeater extends Widget {
+  readonly #direction = signal<RepeaterDirection>("column");
+  readonly #selectable = signal(false);
+  /** The picked row by identity, so a reorder of the rows keeps the pick on
+   *  the same row and a removed row drops it. */
+  readonly #selectedRow = signal<WidgetNode | null>(null);
+  /** The rows, as a signal (the children less the empty note). */
+  readonly #rows = signal<readonly WidgetNode[]>([]);
+  readonly #change: ((selectedIndex: number | null) => void)[] = [];
+  readonly #activate: ((index: number) => void)[] = [];
+  /** "No items" while it has no rows. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#rows.get().length === 0,
+    (note) => {
+      this.relative();
+      super.append(note);
+    },
+  );
+
+  /** Makes an empty list. */
+  constructor() {
+    super("box");
+    this.flexCol();
+    this.onPointerEvent((event) => {
+      if (!this.#selectable.get() || event.phase !== "down" || !event.primary || event.button !== 0)
+        return;
+      const index = this.#rowOf(event.id);
+      if (index < 0) return;
+      this.focus();
+      this.#pick(index);
+    });
+    this.onPressEvent((event) => {
+      if (!this.#selectable.get() || event.clickCount <= 1) return;
+      const index = this.#rowOf(event.id);
+      if (index >= 0) this.#fireActivate(index);
+    });
+    this.onKeyEvent((event) => {
+      if (!this.#selectable.get() || event.kind !== "down" || event.composing) return;
+      const rows = this.#rows.get();
+      const current = this.getSelectedIndex() ?? -1;
+      if (event.key === "Enter" && !event.modifiers.shift && !event.modifiers.ctrl) {
+        if (current < 0) return;
+        this.#fireActivate(current);
+        return { type: "consume" };
+      }
+      const key = this.#navigationKey(event);
+      if (!key) return;
+      const page =
+        key === "PageUp" || key === "PageDown"
+          ? listPageSize(listViewportHeight(this), rows[0]?.measure().height ?? 0)
+          : 1;
+      const next = listNavigationIndex(key, current, rows.length, page);
+      if (next < 0) return { type: "consume" };
+      this.#pick(next);
+      rows[next]?.scrollIntoView();
+      return { type: "consume" };
+    });
+    // The selected wash follows the pick: the picked row is marked selected,
+    // every other row unmarked (only while selectable, so a plain list of
+    // rows keeps exactly the tree and states it had).
+    this.own(
+      effect(() => {
+        if (!this.#selectable.get()) return;
+        const picked = this.#selectedRow.get();
+        for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(row === picked);
+      }),
+    );
+  }
+
+  /** The row an event's target widget is in (the row itself, or anything
+   *  inside it); -1 for none (the list's own padding). */
+  #rowOf(target: number): number {
+    const within = (node: WidgetNode): boolean =>
+      node.id === target || node.childNodes.some(within);
+    return this.#rows.get().findIndex(within);
+  }
+
+  /** A navigation key, with Left/Right standing for Up/Down in a row of rows. */
+  #navigationKey(event: {
+    readonly key: string;
+    readonly modifiers: { shift: boolean; alt: boolean; ctrl: boolean; meta: boolean };
+  }): ListNavigationKey | null {
+    if (this.#direction.get() === "row") {
+      if (event.key === "ArrowLeft") return listNavigationKey({ ...event, key: "ArrowUp" });
+      if (event.key === "ArrowRight") return listNavigationKey({ ...event, key: "ArrowDown" });
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") return null;
+    }
+    return listNavigationKey(event);
+  }
+
+  #pick(index: number): void {
+    const row = this.#rows.get()[index] ?? null;
+    if (row === this.#selectedRow.get()) return;
+    this.#selectedRow.set(row);
+    this.#fireChange();
+  }
+
+  #fireChange(): void {
+    const index = this.getSelectedIndex();
+    for (const fn of this.#change) fn(index);
+  }
+
+  #fireActivate(index: number): void {
+    for (const fn of this.#activate) fn(index);
+  }
+
+  /** Reads the children back into the rows signal; a picked row that left
+   *  drops the pick (reported, like a user's). */
+  #syncRows(): void {
+    const note = this.#emptyNote.children[0];
+    const rows = this.childNodes.filter((child) => child !== note);
+    const same =
+      rows.length === this.#rows.get().length &&
+      rows.every((row, i) => row === this.#rows.get()[i]);
+    if (!same) this.#rows.set(rows);
+    const picked = this.#selectedRow.get();
+    if (picked && !rows.includes(picked)) {
+      this.#selectedRow.set(null);
+      this.#fireChange();
+    }
+  }
+
+  override replaceChildren(children: readonly WidgetNode[]): this {
+    const note = this.#emptyNote.children[0];
+    const rows = note ? children.filter((child) => child !== note) : children;
+    super.replaceChildren(note ? [...rows, note] : rows);
+    this.#syncRows();
+    return this;
+  }
+
+  override append(child: WidgetNode): this {
+    const note = this.#emptyNote.children[0];
+    if (note && child !== note) super.insert(child, this.childNodes.indexOf(note));
+    else super.append(child);
+    this.#syncRows();
+    return this;
+  }
+
+  override insert(child: WidgetNode, index: number): this {
+    const note = this.#emptyNote.children[0];
+    const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
+    super.insert(child, at);
+    this.#syncRows();
+    return this;
+  }
+
+  override remove(child: WidgetNode): boolean {
+    const removed = super.remove(child);
+    if (removed) this.#syncRows();
+    return removed;
+  }
+
+  /**
+   * Which way the rows stack: top to bottom ("column") or left to right ("row").
+   *
+   * @wren-design options=column,row
+   */
+  direction(value: RepeaterDirection): this {
+    this.#direction.set(value);
+    return value === "row" ? this.flexRow().items("stretch") : this.flexCol();
+  }
+
+  /** Which way the rows stack. */
+  getDirection(): RepeaterDirection {
+    return this.#direction.get();
+  }
+
+  /** Follows a signal with the direction. */
+  bindDirection(value: ReadSignal<RepeaterDirection>): this {
+    return this.own(effect(() => this.direction(value.get())));
+  }
+
+  /**
+   * Sets the note shown while there are no rows.
+   *
+   * @wren-design label=Empty_Text
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while there are no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal with the note shown while there are no rows. */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /**
+   * Whether the user may pick a row: a click picks it, the list becomes one
+   * Tab stop, the arrow keys move the pick and Enter activates it.
+   *
+   * @wren-design label=Selectable
+   */
+  rowsSelectable(value = true): this {
+    this.#selectable.set(value);
+    this.control({ focusStop: value });
+    this.semantics({ role: value ? "listbox" : "list", focusable: value });
+    if (value) this.focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"));
+    else {
+      this.focusStyle(new Style());
+      for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(false);
+    }
+    return this;
+  }
+
+  /** Whether the user may pick a row. */
+  isRowsSelectable(): boolean {
+    return this.#selectable.get();
+  }
+
+  /** Follows a signal with whether the user may pick a row. */
+  bindRowsSelectable(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.rowsSelectable(value.get())));
+  }
+
+  /**
+   * Picks the row at that index (null: none). The pick stays on the row
+   * when the rows reorder, and clears when the row leaves.
+   */
+  selectedIndex(index: number | null): this {
+    const row = index === null ? null : (this.#rows.get()[index] ?? null);
+    this.#selectedRow.set(row);
+    return this;
+  }
+
+  /** The index of the picked row, or null. */
+  getSelectedIndex(): number | null {
+    const row = this.#selectedRow.get();
+    if (!row) return null;
+    const index = this.#rows.get().indexOf(row);
+    return index < 0 ? null : index;
+  }
+
+  /** Follows a signal with the picked row's index. */
+  bindSelectedIndex(value: ReadSignal<number | null>): this {
+    return this.own(effect(() => this.selectedIndex(value.get())));
+  }
+
+  /**
+   * The user picked a row (a click, or a navigation key), or the picked row
+   * left: its index, or null.
+   *
+   * @wren-design
+   */
+  onSelectionChange(handler: (selectedIndex: number | null) => void): this {
+    this.#change.push(handler);
+    return this;
+  }
+
+  /**
+   * The user activated a row: Enter on the picked row, or a double-click.
+   *
+   * @wren-design
+   */
+  onItemActivate(handler: (index: number) => void): this {
+    this.#activate.push(handler);
+    return this;
+  }
+}

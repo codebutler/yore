@@ -19,9 +19,9 @@ export const PropertyFormulaRequest = defineValue("PropertyFormulaRequest", {
     source: t.typeParam("T", t.optional(t.handle(classRef("PropertyGrid")))),
   },
   fieldDocs: {
-    key: "The row's key: the property whose formula to edit.",
-    bounds: "The row's value cell, in window coordinates, to hang a popover from.",
-    typed: "What the user typed after `=` on the selected row, if that opened it.",
+    key: "The row's key: the property whose formula is asked for.",
+    bounds: "The value cell's box, where a popover anchors.",
+    typed: "A character typed on the selected row that started the edit (`=`), if one did.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

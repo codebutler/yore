@@ -185,12 +185,12 @@ import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
+import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   FORM_EVENTS,
   bootSource,
   formBaseName,
   formBaseSource,
-  formBindings,
   newCopySource,
   runnableFormCode,
   runnableUserControlCode,
@@ -199,6 +199,7 @@ import {
   verbMethods,
   verbsSource,
   formObjects,
+  bootFormParts,
   eventSource,
   eventTuple,
   type EventData,
@@ -1145,10 +1146,153 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f.parts.flatMap((p) => [p, ...partsOf(p)]);
   }
 
+  // ── Repeater rows (F16 § 6, § 10.2) ──────────────────────────────────────
+  // The VM owns the items and keys them by identity (the prelude's
+  // WrenchRepeat_); the host owns the row widgets. Each flush of a
+  // Repeater's Items brings the keys in order: a new key gets a template
+  // copy (a run view over rowDoc, attached into a row box of the Repeater's),
+  // a gone key's row is dropped, kept rows are reordered, and the new rows'
+  // controls go back by name for rowBindings_. A row control's event fires on
+  // the form with the row's key and index (RowEventData).
+  interface RepeaterRow {
+    readonly key: number;
+    readonly view: RunView;
+    readonly host: Box;
+    readonly controls: readonly string[];
+  }
+  interface RepeaterState {
+    readonly form: RunForm;
+    /** The Repeater's id as designed (what the VM names it by) and on this form. */
+    readonly designed: string;
+    readonly id: string;
+    readonly rows: Map<number, RepeaterRow>;
+    order: readonly number[];
+  }
+  /** Each loaded Repeater's rows, by `<form>/<control>`. */
+  const repeaters = new Map<string, RepeaterState>();
+  /** `localStorage["yore.wrench.rowsDebug"]="1"`: time each rows reconcile
+   *  (`[wrench-rows]`: build, wire, children, the frame after). */
+  const rowsDbg = storage.get("yore.wrench.rowsDebug") === "1";
+  /** Which row a row control belongs to, by the control's id. */
+  const rowOfControl = new Map<string, { state: RepeaterState; key: number }>();
+  function dropRow(row: RepeaterRow): void {
+    for (const id of row.controls) {
+      formOfControl.delete(id);
+      rowOfControl.delete(id);
+      wiredRows.delete(id);
+    }
+    row.view.dispose();
+    row.host.dispose();
+  }
+  const wiredRows = new Set<string>();
+  /** The rows of Repeater `designed` on form `f` now hold `keys` in that
+   *  order: build, drop and reorder, answering the new rows' controls. */
+  function repeaterRows(
+    f: RunForm,
+    designed: string,
+    keys: readonly number[],
+  ): [number, Record<string, ObjectRef>][] {
+    const id = copyObjectId(f.id, designed);
+    const repeater = f.view?.controls.get(id);
+    if (!f.view || !repeater) throw new Error("That Repeater is not on a loaded form.");
+    const stateKey = `${f.id}/${id}`;
+    let state = repeaters.get(stateKey);
+    if (!state) {
+      state = { form: f, designed, id, rows: new Map(), order: [] };
+      repeaters.set(stateKey, state);
+    }
+    const wanted = new Set(keys);
+    for (const [key, row] of state.rows)
+      if (!wanted.has(key)) {
+        dropRow(row);
+        state.rows.delete(key);
+      }
+    const extent = templateExtent(f.doc.controls, repeater.spec);
+    const across = repeater.instance.get("direction") === "row";
+    const size = across
+      ? { width: extent.width, height: repeater.rect.height }
+      : { width: repeater.rect.width, height: extent.height };
+    const made: [number, Record<string, ObjectRef>][] = [];
+    const t0 = rowsDbg ? performance.now() : 0;
+    let building = 0;
+    let wiring = 0;
+    const kinds = formControls(f);
+    for (const key of keys) {
+      if (state.rows.has(key)) continue;
+      const b0 = rowsDbg ? performance.now() : 0;
+      const view = buildRunView(kinds, rowDoc(f.doc, id, rowSuffix(key), size));
+      if (rowsDbg) building += performance.now() - b0;
+      // The row's box: the view fills it with the form's own paint; it keeps
+      // the row's size in the Repeater's flow.
+      const host = new Box();
+      view.attach(host);
+      host.flexNone().w(size.width).h(size.height).minW(0).minH(0).clip();
+      const refs: Record<string, ObjectRef> = {};
+      const controls: string[] = [];
+      const w0 = rowsDbg ? performance.now() : 0;
+      for (const c of view.controls.values()) {
+        controls.push(c.spec.id);
+        formOfControl.set(c.spec.id, f);
+        byWidget.set(c.instance.widget, c);
+        rowOfControl.set(c.spec.id, { state, key });
+        wireRowControl(f, c);
+        if (c.spec.name) refs[c.spec.name] = widgetRef(c);
+      }
+      if (rowsDbg) wiring += performance.now() - w0;
+      state.rows.set(key, { key, view, host, controls });
+      made.push([key, refs]);
+    }
+    state.order = [...keys];
+    const r0 = rowsDbg ? performance.now() : 0;
+    repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
+    if (rowsDbg) {
+      console.log(
+        `[wrench-rows] ${f.form.name}.${repeater.spec.name}: ${keys.length} keys, ${made.length} new; build ${building.toFixed(1)} ms, wire ${wiring.toFixed(1)} ms, children ${(performance.now() - r0).toFixed(1)} ms, total ${(performance.now() - t0).toFixed(1)} ms`,
+      );
+      // What follows on the page: the VM's rowBindings_ posts and the
+      // renderer's realization of the new rows, up to the next frame.
+      const done = performance.now();
+      requestAnimationFrame(() =>
+        console.log(`[wrench-rows] next frame ${(performance.now() - done).toFixed(0)} ms after`),
+      );
+    }
+    return made;
+  }
+  /** A row control's events reach the form's handlers like a form control's
+   *  (wireControl), carrying which row they came from. */
+  function wireRowControl(f: RunForm, c: RunControl): void {
+    if (wiredRows.has(c.spec.id)) return;
+    wiredRows.add(c.spec.id);
+    const kind = types.type(c.spec.type);
+    for (const { name } of kind.events) {
+      if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
+      c.instance.on(
+        name,
+        (args) => {
+          const row = rowOfControl.get(c.spec.id);
+          if (!row || !f.view || state !== "running") return;
+          if (name.startsWith("Drag") || name === "Drop") return;
+          const press =
+            name === "Click" || name === "DoubleClick" ? presses.get(c.spec.id) : undefined;
+          fire(f, c, name, {
+            ...sampleData(c, name, args, press === undefined ? {} : { press }),
+            row_: {
+              repeater: row.state.designed,
+              key: row.key,
+              index: row.state.order.indexOf(row.key),
+            },
+          });
+        },
+        { drawing: vm?.drawing ?? null },
+      );
+    }
+  }
+
   function loadForm(f: RunForm): void {
     if (f.view) return;
     dbg("load", f.form.name);
-    f.view = buildRunView(formControls(f), f.doc);
+    // A Repeater's template controls are built per row (repeaterRows).
+    f.view = buildRunView(formControls(f), withoutTemplates(f.doc));
     f.menus = buildFormMenus(f.doc);
     for (const [item, spec] of f.menus.specOf)
       if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
@@ -1476,6 +1620,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Its UserControls go with it.
     for (const part of f.parts) if (part.view) unloadForm(part);
     f.parts = [];
+    // Its Repeaters' rows go with it (the VM dropped their bindings).
+    for (const [key, state] of repeaters)
+      if (state.form === f) {
+        for (const row of state.rows.values()) dropRow(row);
+        repeaters.delete(key);
+      }
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
@@ -1992,6 +2142,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
+    // A Repeater's rows now hold these item keys (F16 § 6): the new rows'
+    // controls by name, for the form's rowBindings_.
+    "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
+      repeaterRows(formById(fid), designed, keys),
+    ),
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
     // (the form's getter for it).
@@ -2839,12 +2994,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             id: f.id,
             name: f.form.name,
             handlers: [...next].map(([method, arity]) => ({ method, arity })),
-            objects: formObjects(f.doc),
-            // The tray and the bound rows (F16) stay on the swapped base.
-            ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
-            ...(formBindings(f.doc.controls).length
-              ? { bindings: formBindings(f.doc.controls) }
-              : {}),
+            // The getters, the tray, the bound rows and the Repeaters (F16)
+            // stay on the swapped base.
+            ...bootFormParts(f.doc),
           }),
           formBaseName(f.form.name),
           { library: true },

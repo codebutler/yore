@@ -137,6 +137,17 @@ export interface ReadonlyPropertySpec extends PropertySpecBase {
   readonly kind: "readonly";
 }
 
+/** A row only a formula fills (a Repeater's Items, F16 § 6): no value
+ *  editor — at rest it shows a dim `=` hint, and a click, Enter, F2 or `=`
+ *  asks the host for the formula (`onEditFormula`). While bound it shows
+ *  the binding like any row. */
+export interface FormulaPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
+  readonly kind: "formula";
+  /** The formula may be two-way (`↔`): the control writes it back. */
+  readonly linkable?: boolean;
+}
+
 /** A numeric row — a number field honouring the spec's bounds. */
 export interface NumberPropertySpec extends PropertySpecBase {
   /** The kind of row: how its value is shown and edited. */
@@ -247,6 +258,7 @@ export type PropertySpec =
   | MultilinePropertySpec
   | BooleanPropertySpec
   | ReadonlyPropertySpec
+  | FormulaPropertySpec
   | FontPropertySpec
   | ListPropertySpec
   | PathPropertySpec;
@@ -288,6 +300,7 @@ export interface PropertyEdit {
 export interface PropertyBinding {
   /** The spec key of the row it drives. */
   readonly key: string;
+  /** The formula's text, as the user wrote it (no leading `=`). */
   readonly formula: string;
   /** The row writes back to the formula's cell. */
   readonly twoWay?: boolean;
@@ -297,11 +310,11 @@ export interface PropertyBinding {
  *  cell, `=` typed on the selected row (`typed`), or Edit Formula…. The
  *  bounds are the row's value cell, to hang a popover from. */
 export interface PropertyFormulaRequest {
-  /** The row's key: the property whose formula to edit. */
+  /** The row's key: the property whose formula is asked for. */
   readonly key: string;
-  /** The row's value cell, in window coordinates, to hang a popover from. */
+  /** The value cell's box, where a popover anchors. */
   readonly bounds: Bounds;
-  /** What the user typed after `=` on the selected row, if that opened it. */
+  /** A character typed on the selected row that started the edit (`=`), if one did. */
   readonly typed?: string;
 }
 
@@ -789,7 +802,7 @@ export class PropertyGrid extends Box {
       .semantics({ role: "gridcell" })
       .children([editor, this.#boundCell(key, binding)]);
     this.#cells.set(key, value);
-    if (spec.kind !== "readonly") {
+    if (spec.kind !== "readonly" && spec.kind !== "formula") {
       this.#editors.set(key, Array.isArray(control) ? control[0]! : control);
     }
     // Selecting on pointer-down, never with onClick: a press handler on the
@@ -900,6 +913,9 @@ export class PropertyGrid extends Box {
 
   /** Go into the value: text-shaped editors select their text. */
   #edit(key: string): boolean {
+    // A formula-only row's "editor" is the host's formula popover.
+    if (this.#rowList.get().find((r) => r.key === key)?.spec.kind === "formula")
+      return this.editFormula(key);
     const editor = this.#editors.get(key);
     if (!editor) return false;
     this.#reveal(key);
@@ -982,6 +998,8 @@ export class PropertyGrid extends Box {
         return this.#multilineEditor(spec);
       case "readonly":
         return this.#readonlyValue(spec);
+      case "formula":
+        return this.#formulaValue(spec);
       case "font":
         return this.#fontEditor(spec);
       case "list":
@@ -1059,6 +1077,22 @@ export class PropertyGrid extends Box {
       }),
     );
     return cell.children([glyph, text]);
+  }
+
+  /** A formula-only row at rest: a dim hint that a formula goes here; a
+   *  click asks the host for it. */
+  #formulaValue(spec: FormulaPropertySpec): Span {
+    return new Span("= …")
+      .grow()
+      .minW(0)
+      .padX(4)
+      .ellipsis()
+      .italic()
+      .cursor("pointer")
+      .foreground(foregroundColor(0.4))
+      .onClick(() => {
+        this.editFormula(spec.key);
+      });
   }
 
   #readonlyValue(spec: ReadonlyPropertySpec): Span {

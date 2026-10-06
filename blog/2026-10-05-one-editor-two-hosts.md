@@ -1527,3 +1527,10 @@ made that distinction concrete. Native plans now carry explicit break positions,
 and their source relation returns worker tree boundaries. The final painted caret
 maps before the placeholder: choosing its other side would make the next typed
 character jump to a new line despite the pointer appearing beside existing text.
+
+Mixed content needs the same care. Text before and after a paragraph belongs to
+anonymous formatting runs, but its positions still belong to the original parent.
+Source slices now preserve those parent offsets without moving a node. Structural
+flow also retains quote, list and table ancestry so the next layout stage has the
+information it needs; flattening those wrappers into ordinary text would lose the
+very semantics the native renderer must reproduce.

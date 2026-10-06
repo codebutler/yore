@@ -2779,3 +2779,22 @@ The native test follows admitted tree → source offsets → shaped document →
 → worker tree boundary, including an empty BR paragraph. These are controlled
 geometry tests, not mounted Page, physical keyboard or IME acceptance. The prior
 full-suite timing failures remain outstanding; no test budget was changed.
+
+### Structural block flow and anonymous paragraph slices
+
+Paragraph source maps can now cover a child slice of an admitted container. The
+mapping wrapper is private: all returned paths and container offsets refer to the
+original worker tree. Mixed content such as text + paragraph + text therefore
+keeps distinct inline runs without reparenting document nodes or changing bytes.
+`richBlockFlow` retains block ancestry, including table row groups that do not
+add newlines to the shared offset model. It does not authorize flattening tables
+or lists into ordinary paragraphs; native style/layout admission must handle their
+actual semantics. An inline wrapper containing a nested block still rejects until
+split-wrapper layout is implemented.
+
+The native tree-to-hit probe now obtains its paragraph sources from this flow.
+Focused checks pass: 30 shared/CanvasKit tests (21,497 assertions) and 3 selected
+native tests (24 assertions; 8 filtered out). Tests cover mixed-content slices,
+original container boundaries, unmodified trees, nested lists and table cell
+paths, explicit breaks and empty paragraphs. Native Page admission remains off;
+style resolution and the remaining specialized layouts are not implemented yet.

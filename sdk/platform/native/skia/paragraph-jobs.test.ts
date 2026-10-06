@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
 import { SkiaRichParagraph } from "../../renderer/skia-rich-paragraph.ts";
 import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
-import { RichParagraphSource } from "../../renderer/rich-paragraph-source.ts";
+import type { RichParagraphSource } from "../../renderer/rich-paragraph-source.ts";
+import { richBlockFlow, type RichBlockFlow } from "../../renderer/rich-block-flow.ts";
 import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
@@ -28,7 +29,9 @@ nativeTest(
       "<p>a<br>b<br></p><p><br></p>",
       wordProcessorPolicy(() => false),
     ).root;
-    const sources = [0, 1].map((index) => new RichParagraphSource(root, [index], () => false));
+    const collect = (flow: RichBlockFlow): RichParagraphSource[] =>
+      flow.kind === "paragraph" ? [flow.source] : flow.children.flatMap(collect);
+    const sources = collect(richBlockFlow(root, () => false));
     const style = { family: "ui", size: 16 } as const;
     try {
       const layout = await SkiaRichDocument.prepare(

@@ -1,0 +1,24 @@
+sdk/system/windows/toolkit-app.ts
+  s_c4b48ba8b8282d::t_2862d3bf507173 466-471,476,486-490
+sdk/gui/internal/widgets/document-layout-persist.test.ts
+  s_c4b48ba8b8282d::t_5a28a2ac0eb5f8 195-219
+  s_c4b48ba8b8282d::t_6d454accfe2c81 220-244
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_cb34ba5acac8dc 433-436,438-439,442-445,448-451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d9afe7b7b4f1216229d5401ce95bcf91de01be1",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1015,3 +1015,11 @@ checks that the saved result reopens unchanged. Empty pieces get a BR caret
 target so a blank line does not disappear. This keeps the operation's history
 and persistence semantics explicit while the production browser remains on its
 current owner until the full migration is ready.
+
+Paragraph alignment now uses that same shared paragraph selection machinery.
+The less obvious part was CSS priority: simply appending `text-align:center`
+does not defeat an existing important alignment or an important `all` reset.
+The style boundary now replaces the alignment declaration at the winning inline
+priority, preserving other declarations. The browser probe checks computed
+alignment and retained color, rather than trusting the serialized style string.
+Repeating the command does not create another history entry or rewrite source.

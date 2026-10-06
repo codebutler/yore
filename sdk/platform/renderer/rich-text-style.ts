@@ -306,3 +306,39 @@ export function richFontMarkActive(
   if (mark === "bold") return font.weight === null ? null : font.weight >= 600;
   return font.style === null ? null : font.style !== "normal";
 }
+
+/** Set paragraph alignment while retaining unrelated declarations. Match an
+ * existing inline priority so `all`/text-align !important cannot defeat it. */
+export function richParagraphAlignmentAttributes(
+  attributes: Readonly<Record<string, string>>,
+  alignment: "left" | "center" | "right" | "justify",
+): Readonly<Record<string, string>> {
+  const source = attributes.style ?? "";
+  const winner = richSpecifiedValue(parseRichStyle(source), "text-align");
+  if (winner.kind === "value" && winner.declaration.value.toLowerCase() === alignment)
+    return attributes;
+  type Item = object;
+  const ast = parse(source, { context: "declarationList" }) as SyntaxNode & {
+    children: {
+      forEach(callback: (node: SyntaxNode, item: Item) => void): void;
+      remove(item: Item): void;
+      appendData(node: SyntaxNode): void;
+    };
+  };
+  const remove: Item[] = [];
+  ast.children.forEach((node: SyntaxNode, item: Item) => {
+    if (
+      node.type === "Declaration" &&
+      decodeIdentifier(node.property ?? "").toLowerCase() === "text-align"
+    )
+      remove.push(item);
+  });
+  for (const item of remove) ast.children.remove(item);
+  const important = winner.kind !== "absent" && winner.declaration.important;
+  ast.children.appendData(
+    parse(`text-align:${alignment}${important ? "!important" : ""}`, {
+      context: "declaration",
+    }) as SyntaxNode,
+  );
+  return Object.freeze({ ...attributes, style: generate(ast) });
+}

@@ -169,3 +169,37 @@ test("paragraph splitting retains empty lines as caret-bearing blocks", () => {
   expect(formatted.state.text).toBe("one\n\ntwo\n");
   expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
 });
+
+test("paragraph alignment preserves unrelated styles and replaces important alignment", () => {
+  const source = '<p id="p" style="color:red;text-align:right!important">one<br>two</p>';
+  const owner = new RichEditingSession(source, options);
+  apply(owner, { type: "select", selection: { anchor: 2, focus: 1 } });
+  const aligned = owner.input({ type: "align-block", alignment: "center" });
+  expect(aligned.document.current.html).toBe(
+    '<p id="p" style="color:red;text-align:center!important">one<br>two</p>',
+  );
+  expect(aligned.state.selection).toEqual({ anchor: 2, focus: 1 });
+  expect(aligned.document.undo.map((entry) => entry.label)).toEqual(["Paragraph alignment"]);
+  expect(owner.input({ type: "align-block", alignment: "center" }).document).toBe(aligned.document);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("alignment normalizes bare list text without retagging the list", () => {
+  const owner = new RichEditingSession('<ul><li id="item">one</li></ul>', options);
+  const aligned = owner.input({ type: "align-block", alignment: "right" });
+  expect(aligned.document.current.html).toBe(
+    '<ul><li id="item"><p style="text-align:right">one</p></li></ul>',
+  );
+  expect(aligned.document.undo.length).toBe(1);
+});
+
+test("alignment wins over important all while preserving other declarations", () => {
+  const owner = new RichEditingSession(
+    '<p style="all:initial!important;--custom:blue;color:var(--custom)">one</p>',
+    options,
+  );
+  const aligned = owner.input({ type: "align-block", alignment: "center" });
+  expect(aligned.document.current.html).toBe(
+    '<p style="all:initial!important;--custom:blue;color:var(--custom);text-align:center!important">one</p>',
+  );
+});

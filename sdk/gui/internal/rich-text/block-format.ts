@@ -1,3 +1,4 @@
+import { richParagraphAlignmentAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richCaretPoint, richSelectionPoints, richSelectionOffsets } from "./selection.ts";
@@ -20,6 +21,24 @@ export function formatRichBlock(
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (!paragraphs.has(tag)) throw new Error("Unsupported rich paragraph tag");
+  return formatParagraphs(state, { tag }, options);
+}
+
+export function alignRichBlock(
+  state: RichDocumentState,
+  alignment: "left" | "center" | "right" | "justify",
+  options: RichDocumentOptions,
+): RichDocumentState {
+  if (!["left", "center", "right", "justify"].includes(alignment))
+    throw new Error("Unsupported rich paragraph alignment");
+  return formatParagraphs(state, { alignment }, options);
+}
+
+function formatParagraphs(
+  state: RichDocumentState,
+  format: { tag?: RichParagraphTag; alignment?: "left" | "center" | "right" | "justify" },
+  options: RichDocumentOptions,
+): RichDocumentState {
   const original = state;
   const normalized = normalizeRichParagraphs(
     state.current.root,
@@ -28,7 +47,7 @@ export function formatRichBlock(
     Math.min(state.current.selection.anchor, state.current.selection.focus),
     Math.max(state.current.selection.anchor, state.current.selection.focus),
     options.offsets,
-    tag,
+    format.tag,
   );
   if (normalized.root !== state.current.root)
     state = {
@@ -97,10 +116,18 @@ export function formatRichBlock(
     check(root, false);
   }
   if (!selected.size) throw new Error("Rich paragraph formatting requires paragraph normalization");
-  if (state === original && [...selected].every((node) => node.tagName === tag)) return state;
+  const updates = new Map<RichHtmlNode, RichHtmlNode>();
+  for (const node of selected) {
+    const attributes = format.alignment
+      ? richParagraphAlignmentAttributes(node.attributes, format.alignment)
+      : node.attributes;
+    const tagName = format.tag ?? node.tagName;
+    if (attributes !== node.attributes || tagName !== node.tagName)
+      updates.set(node, { ...node, attributes, tagName });
+  }
+  if (state === original && !updates.size) return state;
   const change = (node: RichHtmlNode): RichHtmlNode => ({
-    ...node,
-    ...(selected.has(node) ? { tagName: tag } : {}),
+    ...(updates.get(node) ?? node),
     childNodes: node.childNodes.map(change),
   });
   const changed = change(root);
@@ -108,7 +135,7 @@ export function formatRichBlock(
     original,
     {
       baseRevision: state.revision,
-      label: "Paragraph format",
+      label: format.alignment ? "Paragraph alignment" : "Paragraph format",
       edits: [
         {
           type: "children",

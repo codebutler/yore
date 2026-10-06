@@ -1374,3 +1374,20 @@ browser owner; this canonical representation is recorded for cutover review.
 The rich suite passes 142 tests/1,399 assertions, and fifteen browser
 worker/projection checks pass across normalization fixtures including the
 existing-paragraph case.
+
+### Shared paragraph alignment
+
+Ordered and revision-bound `align-block` commands now apply left/center/right/
+justify alignment through shared paragraph normalization and history. Alignment
+retains existing paragraph tags and BRs; it can normalize bare list/root text
+without retagging structural containers. A repeated satisfied command preserves
+source and history. The persisted-style boundary removes only text-align
+declarations, keeps unrelated CSS syntax and declarations, and matches the
+winning inline priority so an important text-align or all reset cannot defeat
+the requested alignment. One transaction retains the directional selection and
+exact-source undo.
+
+The rich suite passes 145 tests/1,407 assertions. Five real browser checks verify
+computed center alignment, retained color and BR, a single undo entry, no-op
+revision stability and exact source restoration. Production toolbar wiring and
+native rich rendering remain outstanding.

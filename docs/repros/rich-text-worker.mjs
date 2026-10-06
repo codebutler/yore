@@ -318,3 +318,27 @@ export async function probeRichParagraphNormalization() {
   }
   return results;
 }
+
+export async function probeRichAlignment() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    const source = '<p style="color:red;text-align:right!important">one<br>two</p><p style="all:initial!important">three</p>';
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 13 } } });
+    const aligned = await controller.input({ type: "align-block", alignment: "center" });
+    const paragraphs = [...host.querySelectorAll("p")];
+    const computed = paragraphs.every(node => getComputedStyle(node).textAlign === "center");
+    const retained = getComputedStyle(paragraphs[0]).color === "rgb(255, 0, 0)" && paragraphs[0].querySelector("br") !== null;
+    const unchanged = await controller.input({ type: "align-block", alignment: "center" });
+    const undo = await controller.input({ type: "undo" });
+    return { computed, retained, oneUndo: aligned.undo.join() === "Paragraph alignment",
+      noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { FRAME_RESIZE_GRIP } from "./frame-defaults.ts";
+import { FRAME_RESIZE_GRIP } from "./dom/frame-grip.ts";
 
 test("the DOM grip image is byte-identical to the hand-written one it replaced", () => {
   // Built from FRAME_RESIZE_GRIP_MARKS since the Skia renderer started

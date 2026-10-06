@@ -370,7 +370,7 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
 
 /** A made app's verb handlers, for the scripting dispatcher: each runs in
  *  the app's program (made-app.ts callVerb). */
-function madeAppVerbs(id: string, names: readonly string[]) {
+export function madeAppVerbs(id: string, names: readonly string[]) {
   return Object.fromEntries(
     names.map((verb) => [
       verb,

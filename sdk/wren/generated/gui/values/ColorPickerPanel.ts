@@ -20,6 +20,7 @@ export const ColorPickerPanel = defineClass("ColorPickerPanel", {
         options: t.optional(
           t.record(
             {
+              fixed: t.optional(t.bool),
               value: t.optional(t.value(Color)),
               transaction: t.optional(t.enum(["once", "repeat"])),
             },

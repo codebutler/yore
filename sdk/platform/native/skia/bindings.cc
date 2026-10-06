@@ -1,4 +1,7 @@
 #include "abi.h"
+#include "include/core/SkMesh.h"
+#include "include/core/SkBlender.h"
+#include "include/gpu/ganesh/SkMeshGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/ports/SkFontMgr_empty.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
@@ -988,5 +991,103 @@ YORE_EXPORT uint32_t ys_gradient_sweep(float x, float y, const float *colors,
                 SkColorSpace::MakeSRGB()),
             SkGradient::Interpolation::FromFlags(flags)),
         &m));
+  });
+}
+
+// Window effects use Skia's GPU mesh programs; shader policy is supplied by
+// the shared renderer. Seed buffers persist across frames, including dust's
+// full grid. No raster surface or CPU image readback is involved.
+namespace {
+struct EffectProgram : Object {
+  sk_sp<SkMeshSpecification> specification;
+};
+struct EffectBuffer : Object {
+  std::shared_ptr<Host> host;
+  sk_sp<SkMesh::VertexBuffer> buffer;
+  size_t count;
+};
+} // namespace
+YORE_EXPORT uint32_t ys_effect_program(const char *vertex,
+                                       const char *fragment) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(vertex && fragment, "missing mesh source");
+    using A = SkMeshSpecification::Attribute;
+    using V = SkMeshSpecification::Varying;
+    const A attributes[] = {{A::Type::kFloat4, 0, SkString("seed")},
+                            {A::Type::kFloat2, 16, SkString("corner")}};
+    const V varyings[] = {{V::Type::kFloat2, SkString("uv")},
+                          {V::Type::kFloat2, SkString("span")},
+                          {V::Type::kFloat, SkString("life")},
+                          {V::Type::kFloat2, SkString("point")},
+                          {V::Type::kFloat, SkString("invW")}};
+    auto result = SkMeshSpecification::Make(
+        attributes, 24, varyings, SkString(vertex), SkString(fragment),
+        SkColorSpace::MakeSRGB(), kPremul_SkAlphaType);
+    require(bool(result.specification), result.error.c_str());
+    require(result.specification->uniformSize() <= 128,
+            "effect uniform budget exceeded");
+    for (const auto &child : result.specification->children())
+      require(child.name == "u_tex" || child.name == "u_noise",
+              "unknown effect child");
+    auto program = std::make_shared<EffectProgram>();
+    program->specification = std::move(result.specification);
+    return put(program);
+  });
+}
+YORE_EXPORT uint32_t ys_effect_buffer(uint32_t h, const float *vertices,
+                                      size_t n) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto canvas = get<Canvas>(h);
+    canvas->owner->canvas();
+    require(bool(canvas->owner->host), "effect meshes require a GPU surface");
+    require(vertices && n >= 72 && n % 72 == 0 && n <= 24 * 6 * 100000,
+            "invalid effect vertex span");
+    for (size_t i = 0; i < n / sizeof(float); ++i)
+      require(std::isfinite(vertices[i]), "nonfinite effect vertex");
+    auto buffer = std::make_shared<EffectBuffer>();
+    buffer->host = canvas->owner->host;
+    buffer->count = n / 24;
+    buffer->buffer =
+        SkMeshes::MakeVertexBuffer(buffer->host->gpu(), vertices, n);
+    require(bool(buffer->buffer), "GPU effect buffer allocation failed");
+    return put(buffer);
+  });
+}
+YORE_EXPORT int ys_effect_draw(uint32_t h, uint32_t p, uint32_t b,
+                               const float *parameters, size_t n,
+                               uint32_t image, uint32_t noise,
+                               int additive) noexcept {
+  return boundary<int>(-1, [&] {
+    auto owner = get<Canvas>(h)->owner;
+    auto canvas = owner->canvas();
+    auto spec = get<EffectProgram>(p)->specification;
+    auto buffer = get<EffectBuffer>(b);
+    require(owner->host && buffer->host == owner->host,
+            "foreign GPU effect buffer");
+    require(parameters && n == 128, "invalid effect uniform span");
+    for (int i = 0; i < 32; ++i)
+      require(std::isfinite(parameters[i]), "nonfinite effect uniform");
+    require(parameters[2] > 0 && parameters[3] > 0, "invalid effect viewport");
+    std::vector<SkMesh::ChildPtr> children;
+    for (const auto &child : spec->children()) {
+      uint32_t value = child.name == "u_tex" ? image : noise;
+      require(value != 0, "missing effect shader child");
+      auto shader = get<Ref<SkShader>>(value);
+      for (const auto &attachment : shader->owners) {
+        auto img = std::dynamic_pointer_cast<Image>(attachment);
+        require(!img || !img->host || img->host == owner->host,
+                "foreign GPU effect image");
+      }
+      children.emplace_back(shader->value);
+    }
+    auto data = SkData::MakeWithCopy(parameters, spec->uniformSize());
+    auto result = SkMesh::Make(spec, SkMesh::Mode::kTriangles, buffer->buffer,
+                               buffer->count, 0, data, children,
+                               SkRect::MakeWH(parameters[2], parameters[3]));
+    require(result.mesh.isValid(), result.error.c_str());
+    SkPaint paint;
+    paint.setBlendMode(additive ? SkBlendMode::kPlus : SkBlendMode::kSrcOver);
+    canvas->drawMesh(result.mesh, SkBlender::Mode(SkBlendMode::kDst), paint);
+    return 1;
   });
 }

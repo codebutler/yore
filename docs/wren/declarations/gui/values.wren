@@ -4,6 +4,7 @@
 // body-less annotated Wren, for reading. The VM never compiles it.
 
 record ColorPickerPanelOptions {
+  fixed as Bool or Null
   value as Color or Null
   transaction as "once" or "repeat" or Null
 }

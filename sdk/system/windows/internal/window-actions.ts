@@ -1,15 +1,16 @@
+import { hasWindowPresentation } from "./window-presentation-state.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
 import { bringToFront, snapRectFor, workingArea } from "./index.ts";
-import { saveClusterOpenState } from "./cluster.ts";
+import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WidgetId } from "../../../gui/widget-kernel.ts";
 import { semanticWindowHandle } from "./semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {
@@ -65,10 +66,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     frame?.setSnapRegion(region);
   }
 
-  function effectMembers(windows: readonly Window[]): WindowHandle[] {
-    return windows
-      .map(semanticWindowHandle)
-      .filter((frame): frame is WindowHandle => frame !== null);
+  function effectMembers(windows: readonly Window[]): WidgetId[] {
+    return windows.map((win) => frameSystem(win).frameId());
   }
 
   function effects(): WindowEffectsHost {
@@ -80,8 +79,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function finishTarget(host: WindowEffectsHost, win: Window): void {
-    const frame = semanticWindowHandle(win);
-    if (frame) host.clearMinimizeTarget(frame);
+    host.clearMinimizeTarget(frameSystem(win).frameId());
   }
 
   function finishPlainMinimize(win: Window): void {
@@ -228,9 +226,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     const semanticWindow = win;
     if (animating(win)) return;
-    const frame = semanticWindowHandle(win);
-    frame?.takeModalTeardown()?.();
-    frame?.takeSheetTeardown()?.();
+    // Forced removal cancels the exact peer immediately. Normal dialog answers
+    // use closeWindowPresentation and await the host's dismissal effect.
+    if (hasWindowPresentation(win)) {
+      win.dispose();
+      return;
+    }
     const operation = windowSystem.prepareDetach(semanticWindow);
     if (operation) realizeDetachedClose(operation, opts);
   }
@@ -246,8 +247,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
-      // Special browser-only surfaces still own a native dismissal action.
-      // Normal application windows store this policy on their semantic Window.
+      // All application and dialog close policy is attached to the semantic Window.
       const frame = semanticWindowHandle(win);
       const action = frame?.closeAction();
       if (typeof action === "function") {
@@ -286,7 +286,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const group = frameSystem(win).group();
     if (group) {
       saveClusterOpenState(group);
-      if (semanticWindowHandle(win)?.flag("detached"))
+      if (isClusterDetached(win))
         import("./cluster.ts").then((module) => {
           if (windowSystem.registration(win)?.current() && frameSystem(win).group() === group)
             module.reflowCluster(group);
@@ -299,8 +299,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return;
     {
       const host = effects();
-      const frame = semanticWindowHandle(win);
-      const target = frame ? host.minimizeTarget(frame) : null;
+      const target = host.minimizeTarget(frameSystem(win).frameId());
       if (!target) {
         busEmit(TOPIC_BEFORE_MINIMIZE, win);
         finishPlainMinimize(win);
@@ -313,11 +312,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         windowSystem.focusPrevious();
         return;
       }
+      for (const member of members) setAnimating(member, true);
       const expected = new Map(
         members.map((member) => [member, frameSystem(member).captureFrameTransition()]),
       );
       const done = () => {
         for (const member of members) {
+          setAnimating(member, false);
           if (!expected.get(member)?.current()) continue;
           const transition = frameSystem(member).applyFrameState({
             minimized: true,
@@ -333,10 +334,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
         setAnimating(win, true);
-        void host.genieMinimize(frame!, target, effectMembers(members), done).then((ok) => {
-          if (!ok) host.flip(effectMembers(members), target, "minimize", done);
-          setAnimating(win, false);
-        });
+        void host
+          .genieMinimize(frameSystem(win).frameId(), target, effectMembers(members), done)
+          .then((ok) => {
+            if (!ok && expected.get(win)?.current() && host === effects())
+              host.flip(effectMembers(members), target, "minimize", done);
+            setAnimating(win, false);
+          });
       } else host.flip(effectMembers(members), target, "minimize", done);
     }
   }
@@ -369,8 +373,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           frameSystem(member).applyFrameState({ closed: false, minimized: false }),
         ]),
       );
-      const frame = semanticWindowHandle(win);
-      const target = frame ? host.minimizeTarget(frame) : null;
+      const target = host.minimizeTarget(frameSystem(win).frameId());
       if (!target) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
@@ -391,9 +394,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         finishTarget(host, win);
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
-        void host.genieRestore(frame!, target, effectMembers(members), done).then((ok) => {
-          if (!ok) host.flip(effectMembers(members), target, "restore", done);
-        });
+        void host
+          .genieRestore(frameSystem(win).frameId(), target, effectMembers(members), done)
+          .then((ok) => {
+            if (!ok && expected.get(win)?.current() && host === effects())
+              host.flip(effectMembers(members), target, "restore", done);
+          });
       } else host.flip(effectMembers(members), target, "restore", done);
     }
   }
@@ -403,6 +409,33 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win) || !win.canMaximize()) return;
     if (frameSystem(win).frameState().maximized) unmaximizeWindow(win);
     else maximizeWindow(win);
+  }
+
+  function morphGeometry(win: Window, apply: () => void, front = false): void {
+    const registration = windowSystem.registration(win);
+    if (!registration?.current()) return;
+    const current = () => registration.current() && win.lifecycle === "mounted";
+    if (isMobile()) {
+      apply();
+      if (front && current()) bringToFront(win, windowSystem);
+      return;
+    }
+    setAnimating(win, true);
+    void effects()
+      .morphResize(frameSystem(win).frameId(), () => {
+        if (current()) apply();
+      })
+      .then(
+        () => {
+          if (!current()) return;
+          setAnimating(win, false);
+          if (front) bringToFront(win, windowSystem);
+        },
+        (error) => {
+          if (current()) setAnimating(win, false);
+          console.error("Window geometry animation failed", error);
+        },
+      );
   }
 
   function maximizeWindow(value: Window): void {
@@ -419,16 +452,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       win.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
       if (!isMobile()) semanticWindowHandle(win)?.applyHeight(wa.height);
     };
-    {
-      const host = effects();
-      const frame = semanticWindowHandle(win);
-      if (!isMobile() && frame)
-        void host.morphResize(frame, apply).then(() => bringToFront(win, windowSystem));
-      else {
-        apply();
-        bringToFront(win, windowSystem);
-      }
-    }
+    morphGeometry(win, apply, true);
   }
 
   function unmaximizeWindow(value: Window): void {
@@ -438,12 +462,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       restoreWindowRect(win);
       frameSystem(win).applyFrameState({ maximized: false });
     };
-    {
-      const host = effects();
-      const frame = semanticWindowHandle(win);
-      if (!isMobile() && frame) void host.morphResize(frame, apply);
-      else apply();
-    }
+    morphGeometry(win, apply);
   }
 
   function snapWindow(value: Window, region: string): void {
@@ -452,8 +471,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const rect = snapRectFor(region, workingArea());
     if (!rect) return;
     if (snapRegion(win) !== null && snapRegion(win) === region) {
-      restoreWindowRect(win);
-      setSnapRegion(win, null);
+      morphGeometry(win, () => {
+        restoreWindowRect(win);
+        setSnapRegion(win, null);
+      });
       return;
     }
     if (snapRegion(win) === null && !frameSystem(win).frameState().maximized) {
@@ -462,9 +483,14 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
     frameSystem(win).applyFrameState({ maximized: false });
     setSnapRegion(win, region);
-    win.setGeometry({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-    if (!isMobile()) semanticWindowHandle(win)?.applyHeight(rect.height);
-    bringToFront(win, windowSystem);
+    morphGeometry(
+      win,
+      () => {
+        win.setGeometry({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+        if (!isMobile()) semanticWindowHandle(win)?.applyHeight(rect.height);
+      },
+      true,
+    );
   }
 
   function restoreWindowRect(win: Window): void {

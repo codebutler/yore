@@ -5,7 +5,7 @@
 // window it hits). Pure over its lookups, so it is tested headless.
 
 import type { Window } from "../../../gui/toolkit.ts";
-import type { ObstacleRect } from "../../../platform/renderer/desktop-obstacles.ts";
+import type { DesktopObstacleRect } from "../../../platform/desktop-obstacles.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
 import type { AppWindow } from "../../scripting/apps.ts";
 import type { ScreenRect } from "../../screen.ts";
@@ -18,7 +18,7 @@ export interface ObstacleLookups {
 }
 
 export async function describeObstacles(
-  rects: readonly ObstacleRect[],
+  rects: readonly DesktopObstacleRect[],
   lookups: ObstacleLookups,
 ): Promise<ScreenRect[]> {
   return Promise.all(

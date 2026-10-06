@@ -21,8 +21,9 @@
 // index.html. Its shape is local to this integration instead of augmenting
 // every Window in the project.
 
+import { readAudioAsset } from "../platform/audio-assets.ts";
 import { scheduleFrame } from "../platform/scheduling.ts";
-import { parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
+import { ensureMidiParser, parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
 
 export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
 
@@ -61,9 +62,8 @@ export function firstNoteSec(midi: MidiFile) {
 // return the bundle every backend needs to start playback. Throws on
 // network or parse failure — callers should surface a user-visible error.
 export async function loadMidiFile(url: URL | RequestInfo) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
-  const buffer = unwrapRiffMidi(await res.arrayBuffer());
+  const buffer = unwrapRiffMidi(await readAudioAsset(url));
+  await ensureMidiParser();
   const midi = parseMidi(buffer);
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }

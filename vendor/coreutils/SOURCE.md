@@ -53,9 +53,9 @@ WASI preview1 has no users/groups, real `ioctl`, signals, process spawning, or
   (no `-s`); column width comes from `$COLUMNS`/`$LINES` (no tty ioctl).
 - **Not present** — `grep`/`sed`/`awk` are separate projects (Phase 3:
   ripgrep→wasi, etc.), not part of coreutils.
-- **`mv` is a v1 gap** — the `@bjorn3` shim doesn't route the `path_rename`
-  syscall to its `Fd`s (returns ENOTSUP), and uutils `mv` only falls back to
-  copy+unlink on EXDEV, so `mv` errors over this FS. Use `cp` + `rm`.
+- **`mv` uses standard WASI rename** — the shared host routes `path_rename`
+  to the live VFS move operation, including replacement and directory moves.
+  This fixes the earlier ENOTSUP gap without rebuilding or modifying uutils.
 
 The host runs each spawn against the VFS-backed `SyncVfs` (the worker + SAB
 futex bridge, `js/kernel/wasi/`), so a `mkdir /System/x` surfaces the VFS's

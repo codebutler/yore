@@ -1,14 +1,12 @@
 // local-gateway.ts — serve VFS content at http://local.<zone>/<vfs-path>
-// for Surf's Gecko mode (#875). Same Host-header routing as the net-web
+// for Surf. Same Host-header routing as the net-web
 // peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
 //
-// Semantic shift vs Surf's legacy file:// iframe path: `<?wren ?>` blocks
-// run host-side at serve time (via renderPage), matching yore:// — so the
-// engine receives rendered HTML, never script source.
+// Wren runs host-side before Gecko receives the rendered document.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
-import { isHtmlPath, wrapPageDoc } from "../../../lib/markdown.ts";
+import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
 
@@ -58,6 +56,11 @@ export async function serveLocalFileRequest(opts: {
     (!isSameLocalOrigin(opts.host, opts.origin) || !isSameLocalOrigin(opts.host, opts.referer))
   ) {
     return { status: 403, body: "Forbidden" };
+  }
+
+  if (opts.path.startsWith(WEB_ASSET_ROOT)) {
+    const { serveWebAsset } = await import("../../../platform/renderer/dom/web-assets.ts");
+    return serveWebAsset(opts.path, method);
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
@@ -127,7 +130,6 @@ async function servePage(
     }
   }
 
-  const htmlPath = isHtmlPath(entry.path || entry.name || opts.path);
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
@@ -139,18 +141,15 @@ async function servePage(
       post: opts.post,
     });
   }
-  // Full HTML documents (or .html pages) must NOT go through wrapPageDoc —
-  // that injects MARKDOWN_CSS (`body { background: #f2f6fa; … }`) and nests
-  // the author document inside `.md-doc`, which washes out engine-rendered
-  // pages under Surf's Gecko mode (#875). Markdown notes still get the chrome.
-  let html: string;
-  if (htmlPath || looksLikeFullHtmlDocument(body)) {
-    html = looksLikeFullHtmlDocument(body)
-      ? body
-      : `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
-  } else {
-    html = wrapPageDoc(body, { html: false });
-  }
+  // Use the shared document wrapper and gateway fonts for Markdown. Preserve
+  // full authored HTML, including local JavaScript (unlike published pages).
+  const html = looksLikeFullHtmlDocument(body)
+    ? body
+    : renderWebDocument(
+        body,
+        entry.path || entry.name || opts.path,
+        entry.title || entry.name || opts.path,
+      );
   return {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },

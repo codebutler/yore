@@ -53,8 +53,14 @@ import { createDynamicColors } from "./term/term-colors.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type KeySample } from "../dom.ts";
+import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
+
+import {
+  ScrollbackSearch,
+  type SearchBuffer,
+  type SearchResult,
+} from "./term/scrollback-search.ts";
 
 const enc = new TextEncoder();
 
@@ -69,7 +75,7 @@ interface XtermMarker {
   isDisposed: boolean;
   onDispose(cb: () => void): void;
 }
-interface XtermBuffer {
+interface XtermBuffer extends SearchBuffer {
   viewportY: number;
 }
 interface XtermTerminal {
@@ -88,8 +94,10 @@ interface XtermTerminal {
   onScroll(cb: () => void): XtermDisposable;
   registerMarker(line: number): XtermMarker | undefined;
   scrollToLine(n: number): void;
+  select(column: number, row: number, length: number): void;
+  clearSelection(): void;
   open(el: HTMLElement): void;
-  write(bytes: Uint8Array): void;
+  write(bytes: Uint8Array, callback?: () => void): void;
   focus(): void;
   dispose(): void;
   attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean): void;
@@ -273,6 +281,19 @@ export function createXtermRenderer(): TerminalRenderer {
   const fit = new FitAddon();
   term.loadAddon(fit);
 
+  const searchCbs = new Set<(result: SearchResult) => void>();
+  const search = new ScrollbackSearch({
+    buffer: () => term.buffer.active,
+    cols: () => term.cols,
+    top: () => term.buffer.active.viewportY,
+    select: (match) => term.select(match.column, match.row, match.length),
+    clear: () => term.clearSelection(),
+    reveal: (row) => term.scrollToLine(row),
+    result: (result) => {
+      for (const cb of searchCbs) cb(result);
+    },
+  });
+
   const dataCbs = new Set<(b: Uint8Array) => void>();
   const resizeCbs = new Set<(cols: number, rows: number) => void>();
   const emitData = (bytes: Uint8Array) => {
@@ -280,6 +301,7 @@ export function createXtermRenderer(): TerminalRenderer {
   };
   term.onData((s: string) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    search.invalidate();
     for (const cb of resizeCbs) cb(cols, rows);
   });
 
@@ -394,7 +416,7 @@ export function createXtermRenderer(): TerminalRenderer {
   return {
     write: (bytes: Uint8Array) => {
       scanOsc(bytes);
-      term.write(bytes);
+      term.write(bytes, () => search.invalidate());
     },
     onData: subscribe(dataCbs),
     onResize: (cb: (cols: number, rows: number) => void) => {
@@ -429,6 +451,8 @@ export function createXtermRenderer(): TerminalRenderer {
       const d = term.onBell(cb);
       return () => d.dispose();
     },
+    search: (query, direction) => search.search(query, direction),
+    onSearchChange: subscribe(searchCbs),
     onCwd: subscribe(cwdCbs),
     onClipboard: subscribe(clipboardCbs),
     onNotify: subscribe(notifyCbs),
@@ -461,6 +485,7 @@ export function createXtermRenderer(): TerminalRenderer {
     },
     scrollToAbsLine: (line: number) => term.scrollToLine(line),
     dispose: () => {
+      search.dispose();
       offTheme();
       for (const d of parserDisposables) d.dispose();
       term.dispose();

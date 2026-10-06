@@ -1,0 +1,84 @@
+// The embedding asks for a selection; Yore's standard dialogs own the UI.
+// No content document or filesystem path crosses back into the guest.
+import {
+  colorDialog,
+  dateTimeDialog,
+  openFileDialog,
+  openFilesDialog,
+  alertDialog,
+} from "../../system/dialog.ts";
+import { readBlob, stat } from "../../system/files.ts";
+import { Color } from "../../std/color.ts";
+import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
+import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { blobBase64 } from "../../platform/files.ts";
+import type {
+  GeckoPickerReply,
+  GeckoPickerRequest,
+} from "../../platform/renderer/engine-surface-contract.ts";
+
+export async function handlePicker(
+  request: GeckoPickerRequest,
+  parent: Window | null,
+  signal: AbortSignal,
+): Promise<GeckoPickerReply> {
+  if (signal.aborted) return null;
+  try {
+    if (request.kind === "color") {
+      const color = await colorDialog(Color.parse(request.value), {
+        title: request.title || "Choose Color",
+        fixed: true,
+        parent,
+        signal,
+      });
+      return color && !signal.aborted
+        ? {
+            value: resolveColorHex(
+              color,
+              parent ? widgetKernel(parent).requireEnvironment() : desktopEnvironment(),
+            ),
+          }
+        : null;
+    }
+    if (request.kind === "date") {
+      const value = await dateTimeDialog({ ...request, parent, signal });
+      return value == null || signal.aborted ? null : { value };
+    }
+    if (request.kind !== "file") return null;
+    const options = {
+      title: request.title || "Choose File",
+      okLabel: request.okLabel || "Choose",
+      fileAccept: request.accept,
+      parent,
+      signal,
+    };
+    const selection = request.multiple
+      ? await openFilesDialog(options)
+      : await openFileDialog(options).then((path) => (path ? [path] : null));
+    if (!selection || signal.aborted) return null;
+    const files = [];
+    for (const path of selection) {
+      if (signal.aborted) return null;
+      const [blob, entry] = await Promise.all([readBlob(path), stat(path)]);
+      files.push({
+        name: entry?.name || path.slice(path.lastIndexOf("/") + 1),
+        type: blob.type || entry?.mime || "",
+        lastModified: entry?.modifiedAt ?? 0,
+        base64: await blobBase64(blob, signal),
+      });
+    }
+    return signal.aborted ? null : { files };
+  } catch (error) {
+    if (!signal.aborted)
+      await alertDialog(
+        error instanceof Error ? error.message : "The selection could not be opened.",
+        {
+          title: "Picker Error",
+          parent,
+          signal,
+        },
+      );
+    return null;
+  }
+}

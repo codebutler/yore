@@ -29,8 +29,8 @@ test("the bands stack in the documented order", () => {
   }
 });
 
-test("css/tokens.css mirrors every band exactly", () => {
-  const css = readFileSync(new URL("../../css/tokens.css", import.meta.url), "utf8");
+test("sdk/platform/renderer/dom/styles/tokens.css mirrors every band exactly", () => {
+  const css = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
   const declared = new Map(
     [...css.matchAll(/--z-([a-z-]+):\s*(\d+)\s*;/g)].map((m) => [m[1]!, Number(m[2])]),
   );
@@ -51,8 +51,8 @@ test("no z-band number is re-declared outside the table", () => {
   const files = [
     "../gui/internal/floating-layer.ts",
     "../system/windows/internal/index.ts",
-    "./renderer/window-frame-renderer.ts",
-    "./renderer/dom-renderer.ts",
+    "./renderer/dom/window-frame-renderer.ts",
+    "./renderer/dom/dom-renderer.ts",
     "./vendors/gecko-popup-host.ts",
   ];
   for (const file of files) {

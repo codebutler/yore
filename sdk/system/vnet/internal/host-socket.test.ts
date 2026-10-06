@@ -61,4 +61,20 @@ describe("adaptByteStream", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(duplex.written.map((bytes) => [...bytes])).toEqual([[9, 8, 7]]);
   });
+
+  test("closing a TCP duplex uses its full close operation once", async () => {
+    const duplex = makeDuplex();
+    let closes = 0;
+    const socket = adaptByteStream({
+      ...duplex,
+      close() {
+        closes++;
+        duplex.error();
+      },
+    });
+    socket.close();
+    socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(closes).toBe(1);
+  });
 });

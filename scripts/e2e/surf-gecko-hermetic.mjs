@@ -1,6 +1,6 @@
 // Hermetic Surf+Gecko smoke (#875): cold-install gecko disc v3 from a local
 // ISO (Playwright fulfills the channel URLs — the sandbox browser cannot reach
-// R2), enable yore.surf.gecko, load file:// and yore:// self-site through the
+// R2), load file:// and yore:// self-site through the
 // engine.
 //
 // Usage (from repo root, with `python3 dev-server.py 8000`):
@@ -171,19 +171,14 @@ await page.evaluate(async () => {
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
-// Enable the flag, then navigate to the file:// page (triggers disc install + engine).
-const nav = await page.evaluate(async () => {
+// Navigate to the file:// page (triggers disc install + engine).
+await page.evaluate(async () => {
   const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
-  await surf.open({ url: "about:flags?gecko=1" });
   await new Promise((r) => setTimeout(r, 400));
-  const flag = localStorage.getItem("yore.surf.gecko");
   // Don't await navigate — the Setup wizard blocks until Next is clicked.
   void surf.open({ url: "file:///Home/Documents/gecko-probe.html" });
-  return { flag };
 });
-console.log("nav:", nav);
-if (nav.flag !== "1") throw new Error("gecko flag not on");
 
 // Drive the Setup wizard (Welcome → Choose Components → Finish). Best-effort —
 // the Finish button often detaches as the window closes; never fail the run

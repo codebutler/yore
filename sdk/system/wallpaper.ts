@@ -18,3 +18,5 @@ export type {
   DesktopVisualControl,
   DesktopVisualOptions,
 } from "./wallpaper/internal/desktop-visual.ts";
+
+export type { DesktopObstacleKind } from "../platform/desktop-obstacles.ts";

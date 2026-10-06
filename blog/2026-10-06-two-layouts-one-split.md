@@ -181,10 +181,23 @@ test protects is not where the code's comment said it was.
 
 The browser pass needed raw CDP for two gestures agent-browser's `mouse`
 can't make — a right-click for the tab menu and `Ctrl+\` from inside a
-CodeMirror editor — and confirmed the rest: drag to split, Move to Group to
-merge, Escape mid-drag to cancel, and closing a group's last tab to collapse
-it. A single-group well still renders pixel-identical to before; the only
-differing pixels were the taskbar clock.
+CodeMirror editor. Drag to split, Move to Group to merge and Escape mid-drag
+all behaved. A single-group well still renders pixel-identical to before; the
+only differing pixels were the taskbar clock.
+
+Closing a group's last tab *looked* right too: the group collapsed and the
+designer filled the width. The fresh-context review found what the screenshot
+couldn't show. The layout disposed the collapsing group's frame before moving
+the empty-state widget out of it — and since pressing a tab's close button
+focuses its group first, the empty state was almost always inside the group
+about to go. Disposal took it along, the next line threw `widget 350 is
+disposed`, and every render after that threw too, at the very end, after the
+pixels were already right. The app's active-tab signal was left naming the
+closed tab. The same review caught a drag whose tab was closed underneath it
+wedging that group's grip for good, and a collapsed group's space being shared
+by every sibling instead of going to its neighbour. All three got a failing
+test first; the re-run in the browser — split, close the right tab, close the
+last tab, reopen — finished with an empty error log.
 
 ## What carries forward
 
@@ -201,6 +214,8 @@ differing pixels were the taskbar clock.
   first task, so the diff could only be this branch's doing.
 - **Let whoever owns the arrangement choose the neighbour.** A flat list's
   "next tab" stopped meaning anything once tabs had groups.
+- **"It looked right" is not "nothing threw".** A render that fails after it
+  has already painted is invisible in a screenshot; listen for errors.
 - **Keep test files type-checked, or treat their literals as suspect.** A
   `"down"` where `"bottom"` belonged compiled fine in a file the strict config
   never sees.

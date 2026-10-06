@@ -88,10 +88,10 @@ describe("the generated base class", () => {
     );
     expect(source).toContain("rowBindings_(id, row, item, index) {");
     expect(source).toContain(
-      'WrenchBind_.link_(row["doneBox"], "checked", "list.doneBox.Checked", Fn.new { item.done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false })',
+      'WrenchBind_.link_(row["doneBox"], "checked", "list.doneBox.Checked", Fn.new { item.done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false }, fid_)',
     );
     expect(source).toContain(
-      'row["doneBox"].text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { item.text }, "") }, "list.doneBox.Text")',
+      'row["doneBox"].text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { item.text }, "", "list.doneBox.Text", fid_) }, "list.doneBox.Text")',
     );
     expect(source).not.toContain("doneBox { WrenchForms_.own_");
   });

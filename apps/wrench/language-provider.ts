@@ -816,7 +816,7 @@ export function rowType(types: ControlRegistry, control: ControlSpec, key: strin
 
 /** What a certain type fits of a row's: a class by name, a literal by its
  *  class, a cell or computed by what it holds; a union by any member. */
-function fitsRow(type: Type, row: Type): boolean {
+export function fitsRow(type: Type, row: Type): boolean {
   if (type.kind === "any" || row.kind === "any") return true;
   if (type.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
     return type.args?.[0] ? fitsRow(type.args[0], row) : true;

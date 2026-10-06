@@ -522,6 +522,13 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
+      previewed: (_a, _c) => {
+        const r = o.previewed();
+        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+      },
+      highlight: (a, _c) => {
+        o.highlight([...a.ids], nul(a.active));
+      },
       placed: (_a, _c) => {
         const r = o.placed();
         return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
@@ -627,6 +634,16 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               modifiers: p0.modifiers,
             },
           });
+        });
+      },
+      Preview: (fire) => {
+        o.onPreview(() => {
+          fire({ e: {} });
+        });
+      },
+      Connect: (fire) => {
+        o.onConnect((p0) => {
+          fire({ e: { from: p0.from, phase: p0.phase, x: p0.x, y: p0.y, over: nul(p0.over) } });
         });
       },
     },

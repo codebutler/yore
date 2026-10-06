@@ -353,6 +353,16 @@ export interface WrenchStore {
   /** Bind the selected control's row to a formula (one step: `Bind Text ←
    *  …`, `Rebind …`, `Make Text two-way`); a refusal, or null. */
   bindFormula(key: string, formula: string, twoWay: boolean): string | null;
+  /** A cord's target end dragged to another control (F16 § 8.4): the
+   *  binding leaves `from`'s row and lands on `to`'s, one step. */
+  moveBinding(
+    fromId: string,
+    fromKey: string,
+    toId: string,
+    toKey: string,
+    formula: string,
+    twoWay: boolean,
+  ): string | null;
   /** Unbind the selected control's row (its value goes back to the
    *  default); one step. */
   unbind(key: string): string | null;
@@ -1254,6 +1264,27 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
             ? `Make ${spec.label} two-way`
             : `Make ${spec.label} one-way`;
       record(next, label);
+      return null;
+    },
+    moveBinding(fromId, fromKey, toId, toKey, formula, twoWay) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      const text = formula.trim();
+      if (!text) return "Write a formula, or Unbind the row.";
+      const to = controlIn(doc.get(), toId);
+      if (!to) return "That control is gone.";
+      const spec = specsFor(types(), doc.get(), [toId]).find((p) => p.key === toKey);
+      if (!spec || spec.kind === "readonly" || eventOfKey(toKey) !== null || toKey === "name")
+        return `${spec?.label ?? toKey} cannot hold a formula.`;
+      dropPreview();
+      const moved = setBind(
+        setBind(doc.get(), fromId, fromKey, null),
+        toId,
+        toKey,
+        twoWay ? { formula: text, twoWay: true } : { formula: text },
+      );
+      record(moved, `Rebind ${to.name}.${spec.label} ${twoWay ? "↔" : "←"} ${text}`);
+      selection.set([toId]);
       return null;
     },
     unbind(key) {

@@ -1632,6 +1632,8 @@ export function create() {
           );
         },
         showCode: (unit, line) => entry.view.showCode(unit, line),
+        bindingPushed: (formId, controlId, key) => entry.view.bindingPushed(formId, controlId, key),
+        bindingFailed: (formId, label) => entry.view.bindingFailed(formId, label),
         code: (unit) => unitCode(entry, unit),
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },

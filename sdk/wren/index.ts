@@ -168,6 +168,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         } catch (error) {
           failed(error);
         }
+        opts.onPost?.(member, json);
       };
       if (name === FLUSH) {
         if (arg === '"begin"') {

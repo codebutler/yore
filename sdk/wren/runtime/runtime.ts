@@ -189,6 +189,7 @@ import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   FORM_EVENTS,
@@ -303,6 +304,13 @@ export interface RunCallbacks {
   /** Break mode began (or the stop moved: a step, Set Next Statement), or
    *  ended (null) when the program resumed or the run ended. */
   paused?(pause: RunPause | null): void;
+  /** A bound row pushed a value to its control (F16 § 8.1: the designer
+   *  pulses the cord): the designer's form and control ids and the row's
+   *  key (`text`). */
+  bindingPushed?(formId: string, controlId: string, key: string): void;
+  /** A bound row's formula failed (§ 8.1: the cord turns amber): the
+   *  designer's form id and the binding's label (`status.Text`). */
+  bindingFailed?(formId: string, label: string): void;
 }
 
 /** One frame of a stopped program, innermost first. */
@@ -1950,6 +1958,34 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
 
+  /** A setter's post (`gui/toolkit.Label.text=` with its `self` ref): the
+   *  designed control it landed on, for the designer's cord pulse (F16
+   *  § 8.1). A row control's id carries its row key (`c_1@3`) and a copy's
+   *  its copy number (`c_1~2`): both are the designed control's. */
+  function bindingPost(member: string, json: string): void {
+    if (!member.endsWith("=") || !bindings) return;
+    let ref: unknown;
+    try {
+      ref = (JSON.parse(json) as { self?: unknown }).self;
+    } catch {
+      return;
+    }
+    if (ref === undefined) return;
+    const instance = bindings.resolve(ref);
+    if (!instance) return;
+    const widget = wrapWidget.unwrap(instance);
+    const c = byWidget.get(widget);
+    const f = c && formOfControl.get(c.spec.id);
+    if (!c || !f) return;
+    const setter = member.slice(member.lastIndexOf(".") + 1, -1);
+    // The row the setter belongs to (its key is what the designer binds by).
+    const key =
+      DESIGNER_CONTROLS.find((d) => d.widget === c.spec.type)?.rows.find((r) => r.setter === setter)
+        ?.key ?? setter;
+    const designed = c.spec.id.split(/[@~]/)[0]!;
+    cb.bindingPushed?.(docFormId(f.id), designed, key);
+  }
+
   /** The running control a widget Wren handed back is: one on a form, or —
    *  a widget code made with `Button.new()` — a new one around it. */
   function controlOfRef(ref: unknown): RunControl {
@@ -2264,6 +2300,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // form window's History panel.
     "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
       storeHistoryPost(formById(fid), trayId, timeline);
+      return null;
+    }),
+    // A bound row's formula failed (F16 § 8.1): the designer's form and the
+    // binding's label, for the amber cord.
+    "wrench.bindingFailed": json((fid: string, label: string) => {
+      cb.bindingFailed?.(docFormId(fid), label);
       return null;
     }),
     // A designed control's widget, as its handle ref (a form's getter).
@@ -3496,6 +3538,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
+        ...(cb.bindingPushed ? { onPost: bindingPost } : {}),
         ...(debugging
           ? {
               debug: {

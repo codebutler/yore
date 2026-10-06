@@ -556,9 +556,16 @@ class WrenchBind_ {
     Fiber.abort(fiber.error)
   }
   // A one-way row reads through a cell or computed the formula gives; null
-  // (a guarded chain, an empty cell) shows the row's default.
-  static read_(formula, default) {
-    var v = eval_(formula)
+  // (a guarded chain, an empty cell) shows the row's default. A formula
+  // that fails tells the designer which binding (the amber cord, F16
+  // § 8.1) before the error is the run's.
+  static read_(formula, default, label, fid) {
+    var fiber = Fiber.new { eval_(formula) }
+    var v = fiber.try()
+    if (fiber.error != null) {
+      Host.postJSON("wrench.bindingFailed", [fid, label])
+      Fiber.abort(fiber.error)
+    }
     if (v is Signal || v is Computed) v = v.value
     return v == null ? default : v
   }
@@ -572,9 +579,14 @@ class WrenchBind_ {
   // lands on now — the link moves when the chain does (Signal.link_ keeps
   // one link per property) — and while the chain passes through null the
   // property is unlinked and shows its default.
-  static link_(widget, key, label, formula, link, reset) {
+  static link_(widget, key, label, formula, link, reset, fid) {
     Signal.effect(Fn.new {
-      var v = eval_(formula)
+      var fiber = Fiber.new { eval_(formula) }
+      var v = fiber.try()
+      if (fiber.error != null) {
+        Host.postJSON("wrench.bindingFailed", [fid, label])
+        Fiber.abort(fiber.error)
+      }
       if (v == null) {
         Signal.unlink_(widget, key)
         reset.call(widget)
@@ -1001,9 +1013,9 @@ function bindingLine(target: string, b: BootBinding): string {
   const label = wrenString(b.label);
   const fallback = wrenLiteral(b.default);
   if (!b.twoWay)
-    return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}) }, ${label})`;
+    return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_) }, ${label})`;
   const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
-  return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} })`;
+  return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_)`;
 }
 
 /** A form's base class: what its `is Form` compiles against at run time. */

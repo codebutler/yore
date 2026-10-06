@@ -1,0 +1,25 @@
+apps/wrench/cords.ts
+  s_a86c290019038f::t_0e85eb4f4ea600 1-118
+apps/wrench/cords-geometry.ts
+  s_a86c290019038f::t_381c2542f4413f 1-133
+apps/wrench/cords.test.ts
+  s_a86c290019038f::t_ca796b45baf4a6 1-109
+apps/wrench/formula-units.ts
+  s_a86c290019038f::t_30a93bf0bc4e4e 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1529a02a7a52db51ca31678cc4b861bb9181b74",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

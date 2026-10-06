@@ -894,3 +894,14 @@ cross-cell range conversion remains tested separately.
 
 All four gates pass: 7,013 tests, 45 conditional skips, zero failures;
 152,623 assertions across 828 files. No gate or budget changed.
+
+### Exact insertion font context
+
+`richFontAtPoint` resolves inherited weight/style along a validated structural
+caret path, including empty inline wrappers and empty table cells. Flat font
+runs cannot represent those positions. Container boundaries use their own
+ancestry; choosing a neighboring leaf remains the selection-affinity resolver's
+responsibility. Unknown CSS values remain unknown, and comment or atomic embed
+interiors are rejected. Eleven font-state tests pass (42 assertions). This is
+an insertion-context primitive, not yet production toolbar query state or
+collapsed typing-mark overrides.

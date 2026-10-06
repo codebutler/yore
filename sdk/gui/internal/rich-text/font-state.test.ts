@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./html.ts";
-import { richFontRuns } from "./font-state.ts";
+import { richFontAtPoint, richFontRuns } from "./font-state.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 import {
   expandRichFontDeclarations,
@@ -110,4 +110,48 @@ test("atomic embeds remain outside font runs and offsets remain UTF-16 document 
     { from: 8, to: 9, weight: 400, style: "normal" },
     { from: 10, to: 11, weight: 400, style: "normal" },
   ]);
+});
+
+test("exact font boundaries distinguish empty wrappers and adjacent table cells", () => {
+  const root = parseRichHtml("<table><tr><th><i></i></th><td></td></tr></table>", policy).root;
+  expect(richFontAtPoint(root, { path: [0, 0, 0, 0, 0], offset: 0 })).toEqual({
+    weight: 700,
+    style: "italic",
+  });
+  expect(richFontAtPoint(root, { path: [0, 0, 0, 1], offset: 0 })).toEqual({
+    weight: 400,
+    style: "normal",
+  });
+});
+test("container insertion boundaries do not borrow neighboring font runs", () => {
+  const root = parseRichHtml("<p><b>x</b><i>y</i></p>", policy).root;
+  expect(richFontAtPoint(root, { path: [0], offset: 1 })).toEqual({ weight: 400, style: "normal" });
+  expect(richFontAtPoint(root, { path: [0, 0, 0], offset: 1 }).weight).toBe(700);
+  expect(richFontAtPoint(root, { path: [0, 1, 0], offset: 0 }).style).toBe("italic");
+});
+test("font boundary inheritance retains unresolved CSS and explicit resets", () => {
+  const root = parseRichHtml(
+    '<b style="font-weight:var(--weight)"><i></i><span style="font-weight:normal"></span></b>',
+    policy,
+  ).root;
+  expect(richFontAtPoint(root, { path: [0, 0], offset: 0 })).toEqual({
+    weight: null,
+    style: "italic",
+  });
+  expect(richFontAtPoint(root, { path: [0, 1], offset: 0 }).weight).toBe(400);
+});
+test("font boundaries reject stale paths, invalid offsets, comments and embed interiors", () => {
+  const root = parseRichHtml("<p><!--note--><b>x</b></p>", policy).root;
+  expect(() => richFontAtPoint(root, { path: [2], offset: 0 })).toThrow("path");
+  expect(() => richFontAtPoint(root, { path: [0, 1, 0], offset: 2 })).toThrow("boundary");
+  expect(() => richFontAtPoint(root, { path: [0, 0], offset: 0 })).toThrow("comment");
+  expect(() =>
+    richFontAtPoint(
+      root,
+      { path: [0, 1, 0], offset: 0 },
+      {
+        isEmbed: (node) => node.tagName === "B",
+      },
+    ),
+  ).toThrow("atomic");
 });

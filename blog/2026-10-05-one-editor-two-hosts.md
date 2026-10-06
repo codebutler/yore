@@ -814,3 +814,10 @@ structures and cell attributes. The empty-cell journey also verifies that Delete
 at the boundary cannot consume the neighboring cell, and that canceling composition
 restores the original structural target. These are shared-worker capabilities;
 Page's production ownership migration and native realization remain ahead.
+
+An empty cell brought out another distinction: there may be no text run from
+which to read the next character's font. The insertion boundary now resolves
+font inheritance directly through its validated tree ancestry. That preserves
+bold table headers, empty italic wrappers, explicit resets, and unresolved CSS
+without borrowing a neighboring cell's formatting. This prepares shared typing
+format state; it does not yet replace Page's toolbar queries.

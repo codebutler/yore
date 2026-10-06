@@ -4,6 +4,8 @@ import {
   resolveRichElementFontEmphasis,
   type RichFontEmphasis,
 } from "../../../platform/renderer/rich-text-style.ts";
+import type { RichTextTreePoint } from "../../../platform/renderer/rich-text-contract.ts";
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import type { RichHtmlNode } from "./html.ts";
 
 export interface RichFontRun extends RichFontEmphasis {
@@ -32,4 +34,31 @@ export function richFontRuns(
   };
   visit(root, initialRichFontEmphasis);
   return Object.freeze(runs);
+}
+
+/** Resolve the ancestry of an exact insertion boundary, including an empty
+ * inline wrapper or table cell that has no font run. This is inherited font
+ * state, not a browser queryCommandState approximation: a container boundary
+ * uses that container, not an arbitrarily chosen neighboring text leaf.
+ * The document owner resolves selection affinity before calling this helper. */
+export function richFontAtPoint(
+  root: RichHtmlNode,
+  point: RichTextTreePoint,
+  options: OffsetMapOpts = {},
+): RichFontEmphasis {
+  resolveRichTreePoint(root, point);
+  let node = root;
+  let state = initialRichFontEmphasis;
+  const inherit = (): void => {
+    if (options.isEmbed?.(node)) throw new Error("Rich font boundary is inside atomic content");
+    if (node.nodeType === 1 || node.nodeType === 11)
+      state = resolveRichElementFontEmphasis(state, node);
+  };
+  inherit();
+  for (const index of point.path) {
+    node = node.childNodes[index];
+    inherit();
+  }
+  if (node.nodeType === 8) throw new Error("Rich font boundary is inside a comment");
+  return state;
 }

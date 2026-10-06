@@ -17,6 +17,9 @@ export interface WrenchSettings {
   readonly gridSize: number;
   /** Draw the grid's dots on the form. */
   readonly showGrid: boolean;
+  /** View ▸ Show Bindings (F16 § 8.1): draw every binding's cord, not only
+   *  the selection's (Alt held shows them all for the moment). */
+  readonly showBindings: boolean;
   /** Moves, resizes, placements and nudges land on the grid. */
   readonly snapToGrid: boolean;
   /** Print Setup: how Print…, PrintForm and the Printer lay out a page. */
@@ -35,6 +38,7 @@ export const GRID_MAX = 50;
 export const DEFAULT_SETTINGS: WrenchSettings = {
   gridSize: 10,
   showGrid: true,
+  showBindings: false,
   snapToGrid: true,
   page: DEFAULT_PAGE_SETUP,
   showNewProjectDialog: true,
@@ -51,6 +55,10 @@ export function normalizeSettings(raw: unknown): WrenchSettings {
       ? Math.max(GRID_MIN, Math.min(GRID_MAX, size))
       : DEFAULT_SETTINGS.gridSize,
     showGrid: typeof record.showGrid === "boolean" ? record.showGrid : DEFAULT_SETTINGS.showGrid,
+    showBindings:
+      typeof record.showBindings === "boolean"
+        ? record.showBindings
+        : DEFAULT_SETTINGS.showBindings,
     snapToGrid:
       typeof record.snapToGrid === "boolean" ? record.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
     page: normalizePageSetup(record.page),

@@ -866,6 +866,7 @@ export function create() {
       },
       onSave: () => void saveNow(entryOf() ?? undefined),
       settings,
+      saveSettings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
       onWindowHistory: (history) => {
         const win = winOf();

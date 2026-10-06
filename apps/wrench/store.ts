@@ -557,6 +557,7 @@ export type WrenchKeyCommand =
   | { type: "run" }
   | { type: "restart" }
   | { type: "view-code" }
+  | { type: "show-bindings" }
   | { type: "view-object" }
   | { type: "delete" }
   | { type: "select-all" }
@@ -639,6 +640,7 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   run: "f5",
   restart: "shift+f5",
   "view-code": "f7",
+  "show-bindings": "ctrl+alt+b",
   "view-object": "shift+f7",
   "go-to-definition": "f12",
   "find-references": "shift+f12",
@@ -726,6 +728,9 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
     // takes it in a Code tab, so the Outline's and Explorer's F2 stay theirs.
     if (event.key === "F2" && !event.shift) return { type: "rename-symbol" };
   }
+  // Ctrl+Alt+B: View ▸ Show Bindings (F16 § 8.1, decision 6).
+  if (event.ctrl && event.alt && !event.meta && !event.shift && event.key.toLowerCase() === "b")
+    return { type: "show-bindings" };
   const debug = debugKey(event);
   if (debug) return { type: debug };
   // ⌘/Ctrl+Shift+P: the command palette (every code editor's key), from

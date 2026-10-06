@@ -879,3 +879,11 @@ and bold, although rich HTML and base paragraph typography retain numeric weight
 It now carries numbers through DOM styles, HTML round-trip and Skia shaping.
 Browser checks preserved 450, 650 and 950 rather than reducing them to a boolean;
 the Skia test checks explicit range overrides as well as inherited weights.
+
+Oblique now stays distinct from italic through the styled-range path. The native
+API already accepts Skia's oblique enum; the host contract simply did not expose
+it. The browser, toolkit codec and Skia range builder now preserve explicit
+normal, italic and oblique values, including a normal reset under italic text.
+The native test checks accepted shapes and resource retirement. It also led to a
+codec repair for numeric weights that had survived renderer output but were lost
+when raised back into toolkit Run values.

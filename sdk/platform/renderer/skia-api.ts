@@ -121,7 +121,7 @@ export interface SkiaApi {
   StrokeCap: { Square: SkiaEnum; Round: SkiaEnum; Butt: SkiaEnum };
   StrokeJoin: { Miter: SkiaEnum; Round: SkiaEnum; Bevel: SkiaEnum };
   FillType: { EvenOdd: SkiaEnum; Winding: SkiaEnum };
-  FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum };
+  FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum; Oblique: SkiaEnum };
   FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
   TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
   RectHeightStyle: { Max: SkiaEnum };

@@ -2500,7 +2500,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "font-style",
-      typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal",
+      typography?.fontStyle ??
+        (typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal"),
     );
     setStyle(
       style,

@@ -43,3 +43,40 @@ nativeTest(
     }
   },
 );
+
+nativeTest("native SkParagraph accepts distinct range slants and retires their shapes", () => {
+  const owner = createNativeSkia(library!);
+  const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
+    .buffer;
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  try {
+    expect(owner.kit.FontSlant.Oblique.value).toBe(2);
+    for (const fontStyle of ["normal", "italic", "oblique"] as const) {
+      const layout = text.editingLayout(
+        "abc",
+        { family: "ui", size: 20, italic: true },
+        200,
+        owner.kit.BLACK,
+        {
+          state: {
+            text: "abc",
+            ranges: [{ start: 0, end: 3, format: { fontStyle, weight: 650 } }],
+            links: [],
+          },
+        },
+      );
+      try {
+        expect(layout.width).toBeGreaterThan(0);
+        expect(layout.caret(1).height).toBeGreaterThan(0);
+      } finally {
+        layout.dispose();
+      }
+    }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    expect(owner.resources).toBe(0);
+    owner.dispose();
+  }
+});

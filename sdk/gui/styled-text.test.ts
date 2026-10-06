@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Color } from "../std/color.ts";
 import { icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
 import { resolveRun, toRun } from "./internal/run-access.ts";
-import { lowerStyledText } from "./internal/styled-text-state.ts";
+import { lowerStyledText, raiseStyledText } from "./internal/styled-text-state.ts";
 import { Label } from "./internal/widgets/label.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { signal, computed } from "../std/signal.ts";
@@ -239,4 +239,16 @@ describe("Label", () => {
     expect(links).toEqual([]);
     environment.dispose();
   });
+});
+
+test("styled-text codecs retain numeric weight, oblique and explicit normal slant", () => {
+  for (const fontStyle of ["normal", "italic", "oblique"] as const) {
+    const state = {
+      text: "abc",
+      ranges: [{ start: 0, end: 3, format: { weight: 650, fontStyle } }],
+      links: [],
+    };
+    const value = raiseStyledText(state);
+    expect(lowerStyledText(value).styled).toEqual(state);
+  }
 });

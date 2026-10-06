@@ -1033,6 +1033,8 @@ export interface TypographyState {
   readonly underlineColor?: ThemeColor;
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
+  /** Explicit slant takes precedence over the legacy italic flag. */
+  readonly fontStyle?: "normal" | "italic" | "oblique";
   readonly letterSpacing?: number | "inherit";
   readonly ellipsis?: boolean;
   readonly pre?: boolean;
@@ -1202,6 +1204,8 @@ export interface HtmlDocumentPopover {
 export interface TextRangeFormat {
   readonly weight?: "normal" | "bold" | number;
   readonly italic?: boolean;
+  /** Explicit slant takes precedence over the legacy italic flag. */
+  readonly fontStyle?: "normal" | "italic" | "oblique";
   readonly underline?: boolean;
   readonly underlineStyle?: "dotted";
   readonly strike?: boolean;

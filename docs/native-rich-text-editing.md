@@ -1031,3 +1031,27 @@ actual variation requests (18 tests/21,282 assertions). The browser renderer
 probe verifies rendered 450/650/950 weights, HTML round-trip, and normal inside B.
 This extends the existing styled-text path required by native rich layout; it
 is not an alternative rich document owner or a completed native Page renderer.
+
+### Explicit font slants across hosts
+
+Styled ranges and typography now carry explicit normal/italic/oblique slants,
+with precedence over the legacy italic boolean. DOM styles (including code
+ranges and link hover), rich-document HTML, toolkit codecs and Skia preserve
+that distinction. The native FFI exposes Skia's existing Oblique enum value 2;
+no native library rebuild or vendor change is needed. Raised/lowered Skia runs
+retain the chosen slant. Oblique angles remain outside this closed range type.
+
+Codec testing also exposed numeric weights being dropped when renderer ranges
+were raised back to toolkit Run values. An internal formatter hook, parallel to
+the existing Run resolver, now retains values without a fluent shorthand.
+
+Focused codec/CanvasKit tests pass (44 tests/21,335 assertions). Three browser
+checks verify rendered slants and both toolkit/HTML round-trips. Native FFI
+paragraph tests pass 31 assertions, covering slant admission, nonzero caret
+geometry and exact resource retirement; this is not visual native Page or
+physical keyboard/IME acceptance.
+
+Validation for this change: all four gates pass; full-suite rerun reported
+7,035 pass/45 conditional skips/0 failures. The first run, concurrent with
+typechecking, hit the unchanged Wren worker boot budget (119 ms vs 100 ms).
+The subsequent run after typechecking finished passed without a budget change.

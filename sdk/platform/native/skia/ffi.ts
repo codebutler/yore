@@ -1021,7 +1021,7 @@ export function createNativeSkia(
     StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
     StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
     FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
-    FontSlant: { Upright: enumeration(0), Italic: enumeration(1) },
+    FontSlant: { Upright: enumeration(0), Italic: enumeration(1), Oblique: enumeration(2) },
     FontWeight: { Normal: enumeration(400), Bold: enumeration(700) },
     TextAlign: {
       Left: enumeration(0),

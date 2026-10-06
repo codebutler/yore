@@ -211,7 +211,12 @@ export class SkiaParagraphText {
       throw new Error("Paragraph line height must be resolved to non-negative pixels");
     const lineHeight = cssLineHeight === undefined ? undefined : cssLineHeight / size;
     const fontStyle = {
-      slant: style.italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
+      slant:
+        style.fontStyle === "oblique"
+          ? this.kit.FontSlant.Oblique
+          : (style.fontStyle ? style.fontStyle === "italic" : style.italic)
+            ? this.kit.FontSlant.Italic
+            : this.kit.FontSlant.Upright,
       weight:
         style.weight === "bold" || (typeof style.weight === "number" && style.weight >= 600)
           ? this.kit.FontWeight.Bold
@@ -911,7 +916,13 @@ export class SkiaParagraphText {
     const size = (base.fontSize ?? 16) * (range.scale ?? 1);
     const weight = range.weight ?? style.weight;
     const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
-    const italic = range.italic ?? style.italic;
+    const fontStyle =
+      range.fontStyle ??
+      (range.italic !== undefined
+        ? range.italic
+          ? "italic"
+          : "normal"
+        : (style.fontStyle ?? (style.italic ? "italic" : "normal")));
     const baseColor = base.color as InputColor;
     let color: InputColor = range.foreground && paint ? paint.color(range.foreground) : baseColor;
     if (range.opacity !== undefined) {
@@ -932,7 +943,12 @@ export class SkiaParagraphText {
       fontSize: size,
       color,
       fontStyle: {
-        slant: italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
+        slant:
+          fontStyle === "oblique"
+            ? this.kit.FontSlant.Oblique
+            : fontStyle === "italic"
+              ? this.kit.FontSlant.Italic
+              : this.kit.FontSlant.Upright,
         weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
@@ -1016,6 +1032,9 @@ export class SkiaParagraphText {
       family: range.family ? this.#family(range.family) : style.family,
       weight: range.weight ?? style.weight,
       italic: range.italic ?? style.italic,
+      fontStyle:
+        range.fontStyle ??
+        (range.italic !== undefined ? (range.italic ? "italic" : "normal") : style.fontStyle),
       underline: range.underline ?? style.underline,
       strike: range.strike ?? style.strike,
       ...(range.family === "mono" || range.family === "code" ? { letterSpacing: 0 } : {}),

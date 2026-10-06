@@ -240,3 +240,22 @@ export async function probeNumericRangeWeights() {
       explicitReset: readDocument(reset)[0].text.ranges[0].format.weight === "normal" };
   } finally { host.remove(); }
 }
+
+export async function probeRangeSlants() {
+  const { renderStyledText } = await import("../../sdk/platform/renderer/dom/dom-styled-text.ts");
+  const { documentHtml, readDocument } = await import("../../sdk/platform/renderer/dom/rich-text-document.ts");
+  const { lowerStyledText, raiseStyledText } = await import("../../sdk/gui/internal/styled-text-state.ts");
+  const slants = ["normal", "italic", "oblique"];
+  const state = { text: "abc", ranges: slants.map((fontStyle, start) => ({ start, end: start + 1, format: { weight: 650, fontStyle } })), links: [] };
+  const host = document.createElement("div"); host.style.fontStyle = "italic"; document.body.append(host);
+  try {
+    const lowered = lowerStyledText(raiseStyledText(state)).styled;
+    renderStyledText(host, lowered);
+    const painted = [...host.querySelectorAll("[data-yore-run]")].map(node => getComputedStyle(node).fontStyle);
+    const body = new DOMParser().parseFromString(documentHtml([{ kind: "paragraph", text: lowered }]), "text/html").body;
+    const restored = readDocument(body)[0].text;
+    return { painted: JSON.stringify(painted) === JSON.stringify(slants),
+      toolkitRoundTrip: JSON.stringify(lowered) === JSON.stringify(state),
+      htmlRoundTrip: restored.ranges.every((range, index) => range.format.fontStyle === slants[index] && range.format.weight === 650) };
+  } finally { host.remove(); }
+}

@@ -889,3 +889,46 @@ test("styled ranges retain inherited numeric font weight and exact caret geometr
     fonts.dispose();
   }
 });
+
+test("Skia range slants distinguish oblique, italic and an explicit normal reset", () => {
+  const { fonts, text } = makeText();
+  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const slants: unknown[] = [];
+  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+    const builder = make(...args),
+      push = builder.pushStyle.bind(builder);
+    builder.pushStyle = (style) => {
+      slants.push(style.fontStyle?.slant);
+      push(style);
+    };
+    return builder;
+  };
+  try {
+    for (const [fontStyle, expected] of [
+      ["normal", kit.FontSlant.Upright],
+      ["italic", kit.FontSlant.Italic],
+      ["oblique", kit.FontSlant.Oblique],
+    ] as const) {
+      slants.length = 0;
+      const layout = text.editingLayout(
+        "abc",
+        { family: "ui", size: 20, italic: true },
+        300,
+        kit.BLACK,
+        {
+          state: { text: "abc", ranges: [{ start: 0, end: 3, format: { fontStyle } }], links: [] },
+        },
+      );
+      try {
+        expect(slants).toEqual([expected]);
+        expect(layout.width).toBeGreaterThan(0);
+      } finally {
+        layout.dispose();
+      }
+    }
+  } finally {
+    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    text.dispose();
+    fonts.dispose();
+  }
+});

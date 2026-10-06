@@ -1406,7 +1406,8 @@ export class CodeEditorSurface {
     if (format.foreground) element.style.color = cssColor(format.foreground);
     if (format.background) element.style.background = cssColor(format.background);
     if (format.weight) element.style.fontWeight = String(format.weight);
-    if (format.italic) element.style.fontStyle = "italic";
+    if (format.fontStyle || format.italic !== undefined)
+      element.style.fontStyle = format.fontStyle ?? (format.italic ? "italic" : "normal");
     if (format.underline) element.style.textDecoration = "underline";
     if (format.strike) element.style.textDecoration += " line-through";
   }

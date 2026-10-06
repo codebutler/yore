@@ -15,12 +15,26 @@
 const DB_VERSION = 1;
 const STORE = "chunks";
 const connections = new Map<string, Promise<IDBDatabase>>();
+let retired = false;
+
+export async function closeDiskJournalDatabases(): Promise<void> {
+  retired = true;
+  const pending = [...connections.values()];
+  connections.clear();
+  const results = await Promise.allSettled(pending.map(async (db) => (await db).close()));
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason] : [],
+  );
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, "Disk journal cleanup failed");
+}
 
 function dbName(mode: string): string {
   return `yore-linux-disk-${mode}`;
 }
 
 function openDatabase(mode: string): Promise<IDBDatabase> {
+  if (retired) return Promise.reject(new Error("Disk journal session has ended"));
   const existing = connections.get(mode);
   if (existing) return existing;
 

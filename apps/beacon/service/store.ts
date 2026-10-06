@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../../sdk/system/database.ts";
+
 // apps/beacon/service/store.ts
 // Beacon's durable storage. Own IndexedDB DB `yore-beacon` with:
 //   `mine` — posts YOU authored, keyed by event id. Served on feedReq so
@@ -30,20 +32,18 @@ export interface BeaconEvent {
   link?: string;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IDB open failed"));
-  });
-  return dbPromise;
-}
+const openDB = createBrowserDatabaseCache(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IDB open failed"));
+    }),
+);
 
 function tx<T>(store: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => T): Promise<T> {
   return openDB().then(

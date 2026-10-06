@@ -1487,3 +1487,71 @@ describe("development replacement ownership", () => {
     environment.dispose();
   });
 });
+
+test("stopping a visual cancels its pending module before it can start, without retiring a later launch", async () => {
+  const load = deferred<AppModule>();
+  let starts = 0;
+  let active = false;
+  const { runtime } = harness({ probe: manifest(() => load.promise, "saver") });
+  const pending = runtime.startApp("probe");
+  runtime.stopApp("probe");
+  await expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+  load.resolve({
+    create: () => ({
+      start() {
+        starts++;
+        active = true;
+      },
+      stop() {
+        active = false;
+      },
+      isActive: () => active,
+    }),
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(starts).toBe(0);
+  await runtime.startApp("probe");
+  expect(starts).toBe(1);
+  expect(runtime.currentVisualId()).toBe("probe");
+  await runtime.dispose();
+  expect(active).toBe(false);
+});
+
+test("a cancelled visual's late start rejection cannot retire its replacement", async () => {
+  const firstStart = deferred<void>();
+  let starts = 0;
+  const { runtime } = harness({
+    probe: manifest(
+      async () => ({
+        create: () => {
+          let active = false;
+          return {
+            start() {
+              active = true;
+              return ++starts === 1 ? firstStart.promise : undefined;
+            },
+            stop() {
+              active = false;
+            },
+            isActive: () => active,
+          };
+        },
+      }),
+      "saver",
+    ),
+  });
+  await captureUnhandled(async () => {
+    const original = runtime.startApp("probe");
+    for (let n = 0; n < 20 && !starts; n++) await Promise.resolve();
+    expect(starts).toBe(1);
+    runtime.stopApp("probe");
+    await expect(original).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+    await runtime.startApp("probe");
+    firstStart.reject(new Error("late original start"));
+    await Promise.resolve();
+    expect(runtime.currentVisualId()).toBe("probe");
+    expect(starts).toBe(2);
+    await runtime.dispose();
+  });
+});

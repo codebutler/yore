@@ -63,3 +63,18 @@ describe("proxy-http", () => {
     expect(text.endsWith("\r\nhi")).toBe(true);
   });
 });
+
+test("GET form encoding decodes spaces, literal plus and UTF-8", async () => {
+  const bytes = new TextEncoder().encode(
+    "GET /?note=hello+world%2B+caf%C3%A9 HTTP/1.1\r\nHost: test\r\n\r\n",
+  );
+  const req = await readHttpRequest(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(bytes);
+        c.close();
+      },
+    }),
+  );
+  expect(req.query.note).toBe("hello world+ café");
+});

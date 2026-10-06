@@ -1,3 +1,4 @@
+import { fixedTableLayouts } from "./fixed-table-layout.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
@@ -62,8 +63,9 @@ export interface SceneLayoutEnvironment {
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
-  readonly frameOptions?: Pick<WindowFrameOptions, "paper">;
+  readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
   readonly frameCollapsed?: boolean;
+  readonly frameGeometry?: { readonly width: number; readonly height: number };
   /** Private application-window presentation. It changes only realized Yoga
    * input; the retained authored scene remains untouched. */
   readonly windowPresentation?: {
@@ -92,6 +94,7 @@ export interface LaidOutNode {
   readonly hovered: boolean;
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
+  readonly frameTouchDialog: boolean;
 }
 
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
@@ -155,6 +158,7 @@ export class SceneLayout {
       if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
         this.#windowBodyViewports.set(node.id, new YogaLayoutBox());
     });
+    const tableLayouts = fixedTableLayouts(scene);
     const attachedIds = new Set(order);
     const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
     const staleViewports = [...this.#windowBodyViewports].filter(
@@ -273,7 +277,7 @@ export class SceneLayout {
           node.state.content.text === undefined;
         const frame =
           node.kind === "application-window"
-            ? environment.frameActive === false
+            ? environment.frameActive === false && !environment.frameOptions?.dialog
               ? {
                   layout: FRAME_DEFAULTS.layout,
                   paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
@@ -340,6 +344,8 @@ export class SceneLayout {
           },
           frame,
         );
+        const tableLayout = tableLayouts.get(id);
+        if (tableLayout) resolved.layout = { ...resolved.layout, ...tableLayout };
         if (
           environment.frameOptions &&
           (node.kind === "window-titlebar" ||
@@ -360,6 +366,13 @@ export class SceneLayout {
                 ? {}
                 : { pointerEvents: projected.pointerEvents }),
             };
+        }
+        if (id === scene.rootId && environment.frameGeometry) {
+          resolved.layout = {
+            ...resolved.layout,
+            width: { unit: "px", value: environment.frameGeometry.width },
+            height: { unit: "px", value: environment.frameGeometry.height },
+          };
         }
         const presentation = environment.windowPresentation;
         if (presentation?.rootId === id)
@@ -389,6 +402,7 @@ export class SceneLayout {
           };
         if (
           environment.frameActive === false &&
+          !environment.frameOptions?.dialog &&
           (node.kind === "window-titlebar" || node.kind === "window-title")
         )
           resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
@@ -511,6 +525,10 @@ export class SceneLayout {
           hovered: interaction?.hovered ?? false,
           focusVisible: interaction?.focusVisible ?? false,
           frameCollapsed: environment.frameCollapsed ?? false,
+          frameTouchDialog:
+            !!environment.frameOptions?.mobile &&
+            !!environment.frameOptions?.dialog &&
+            environment.frameOptions.dialog !== "floating",
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;

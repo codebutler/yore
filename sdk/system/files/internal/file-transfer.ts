@@ -42,7 +42,7 @@ export async function prepareFileDragExport(path: string): Promise<FileDragExpor
     const entry = await stat(path);
     if (!entry || entry.type === "folder" || entry.type === "alias") return null;
     const blob = await readBlob(path);
-    if (!blob || blob.size === 0) return null;
+    if (!blob) return null;
     const mime = blob.type || "application/octet-stream";
     return {
       name: downloadName(path, mime),

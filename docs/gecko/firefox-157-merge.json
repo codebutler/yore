@@ -1,0 +1,939 @@
+{
+  "target": "fdd757a2e09c9471cddf383e64e631e4ce178499",
+  "base": "74aa8fda9fcb80ec2e5ee699774f2ae216154ba4",
+  "port": "2e1e835a5da5907e5ceef19aade58a7493f1e34d",
+  "files": [
+    {
+      "path": ".gitignore",
+      "result": "clean"
+    },
+    {
+      "path": "Cargo.lock",
+      "result": "clean"
+    },
+    {
+      "path": "Cargo.toml",
+      "result": "clean"
+    },
+    {
+      "path": "browser/components/preferences/main.js",
+      "result": "clean"
+    },
+    {
+      "path": "browser/components/tabbrowser/content/tabbrowser.js",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "build/defines.sh",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "build/moz.configure/bindgen.configure",
+      "result": "clean"
+    },
+    {
+      "path": "build/moz.configure/flags.configure",
+      "result": "clean"
+    },
+    {
+      "path": "build/moz.configure/init.configure",
+      "result": "clean"
+    },
+    {
+      "path": "build/moz.configure/libraries.configure",
+      "result": "conflict"
+    },
+    {
+      "path": "build/moz.configure/lto-pgo.configure",
+      "result": "clean"
+    },
+    {
+      "path": "build/moz.configure/toolchain.configure",
+      "result": "clean"
+    },
+    {
+      "path": "config/external/icu/data/icu_data.S",
+      "result": "clean"
+    },
+    {
+      "path": "config/external/nspr/pr/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "config/external/nspr/prcpucfg.h",
+      "result": "clean"
+    },
+    {
+      "path": "config/makefiles/rust.mk",
+      "result": "conflict"
+    },
+    {
+      "path": "docshell/base/BrowsingContext.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "docshell/base/nsDocShell.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/base/Document.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "dom/base/StructuredCloneHolder.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/base/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "dom/base/nsCopySupport.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/canvas/WebGLContext.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/ipc/PContent.ipdl",
+      "result": "clean"
+    },
+    {
+      "path": "dom/media/MediaDecoder.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/media/mediasink/AudioSinkWrapper.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "dom/media/platforms/PDMFactory.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/media/platforms/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "dom/media/platforms/wasm/WebCodecsProxyDecoderModule.cpp",
+      "result": "added"
+    },
+    {
+      "path": "dom/media/platforms/wasm/WebCodecsProxyDecoderModule.h",
+      "result": "added"
+    },
+    {
+      "path": "dom/media/platforms/wasm/moz.build",
+      "result": "added"
+    },
+    {
+      "path": "dom/media/webaudio/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "dom/security/nsContentSecurityManager.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/websocket/WebSocket.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "dom/workers/RuntimeService.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/2D.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/Factory.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/2d/NativeFontResourceFreeType.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/NativeFontResourceFreeType.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/SIMD.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/UnscaledFontFreeType.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/2d/UnscaledFontFreeType.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/2d/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/angle/checkout/src/common/platform.h",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "gfx/angle/checkout/src/compiler/translator/HashNames.cpp",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "gfx/cairo/cairo/src/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/cairo/libpixman/src/moz.build",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "gfx/gl/GLContextProvider.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/gl/GLContextProviderEmscripten.cpp",
+      "result": "added"
+    },
+    {
+      "path": "gfx/gl/GLContextTypes.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/gl/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/layers/ipc/WebRenderMessages.ipdlh",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/layers/wr/IpcResourceUpdateQueue.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/layers/wr/IpcResourceUpdateQueue.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/layers/wr/WebRenderBridgeChild.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/layers/wr/WebRenderBridgeParent.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/layers/wr/WebRenderBridgeParent.h",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/skia/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/thebes/gfxFT2FontList.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/thebes/gfxPlatform.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/thebes/gfxPlatformHeadless.cpp",
+      "result": "added"
+    },
+    {
+      "path": "gfx/thebes/gfxPlatformHeadless.h",
+      "result": "added"
+    },
+    {
+      "path": "gfx/thebes/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/webrender_bindings/Moz2DImageRenderer.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/webrender_bindings/RenderCompositorOGL.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/webrender_bindings/RenderHostGpuTextureHost.cpp",
+      "result": "added"
+    },
+    {
+      "path": "gfx/webrender_bindings/RenderHostGpuTextureHost.h",
+      "result": "added"
+    },
+    {
+      "path": "gfx/webrender_bindings/RenderThread.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/webrender_bindings/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/webrender_bindings/src/bindings.rs",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/wr/webrender/res/brush_image.glsl",
+      "result": "deleted upstream"
+    },
+    {
+      "path": "gfx/wr/webrender/res/ps_quad_repeat.glsl",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/wr/webrender/res/sample_color0.glsl",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/wr/webrender/res/shared.glsl",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/wr/webrender/src/device/gl.rs",
+      "result": "clean"
+    },
+    {
+      "path": "gfx/wr/webrender/src/renderer/mod.rs",
+      "result": "conflict"
+    },
+    {
+      "path": "gfx/ycbcr/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "hal/HalWakeLock.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "image/DecodedSurfaceProvider.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "image/DecodedSurfaceProvider.h",
+      "result": "clean"
+    },
+    {
+      "path": "image/DecoderFactory.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "image/decoders/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "image/decoders/nsHostProxyImageDecoder.cpp",
+      "result": "added"
+    },
+    {
+      "path": "image/decoders/nsHostProxyImageDecoder.h",
+      "result": "added"
+    },
+    {
+      "path": "image/imgFrame.h",
+      "result": "clean"
+    },
+    {
+      "path": "intl/locale/headless/OSPreferences_headless.cpp",
+      "result": "added"
+    },
+    {
+      "path": "intl/locale/headless/moz.build",
+      "result": "added"
+    },
+    {
+      "path": "intl/locale/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/chromium/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/chromium/src/base/platform_thread.h",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/chromium/src/base/platform_thread_posix.cc",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/chromium/src/base/process_util_posix.cc",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/chromium/src/third_party/libevent/emscripten/event2/event-config.h",
+      "result": "added"
+    },
+    {
+      "path": "ipc/chromium/src/third_party/libeventcommon.mozbuild",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/glue/GeckoChildProcessHost.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/glue/SharedMemoryPlatform_posix.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "ipc/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "js/moz.configure",
+      "result": "conflict"
+    },
+    {
+      "path": "js/public/WasmInterpClone.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/builtin/MapObject.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/gc/GC.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/gc/Memory.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/gc/RootMarking.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/irregexp/imported/regexp-bytecodes-inl.h",
+      "result": "conflict"
+    },
+    {
+      "path": "js/src/jit/JSJitFrameIter.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/JitContext.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/JitFrames.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/JitOptions.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/MIR-wasm.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/MIROps.yaml",
+      "result": "conflict"
+    },
+    {
+      "path": "js/src/jit/TrialInlining.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/WarpBuilder.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/WarpOracle.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/jit/shared/CodeGenerator-shared.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "js/src/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/util/NativeStack.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/ArgumentsObject.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/ArgumentsObject.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/BytecodeUtil.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/FrameIter.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/Interpreter.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/InvalidatingFuse.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/JSONPrinter.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/JSONPrinter.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/PortableBaselineInterpret.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "js/src/vm/PortableBaselineInterpret.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/RealmFuses.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/vm/StaticStrings.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmBCDefs.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmBCFrame.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmBCMemory.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmBaselineCompile.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmBinary.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmCompile.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmFeatures.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmFeatures.h",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmInterp.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpDecode-inl.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpJit-inl.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpObj-inl.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpRun-inl.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpSimdScalar.cpp",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmInterpSimdScalar.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJS.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/WasmJS.cpp.jitref",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJit.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJitBackend.cpp",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJitBackend.h",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJitRuntime.cpp",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmJitWarp.cpp",
+      "result": "added"
+    },
+    {
+      "path": "js/src/wasm/WasmStubs.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "js/src/wasm/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "js/xpconnect/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "layout/base/nsLayoutUtils.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "layout/style/nsMediaFeatures.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "media/libcubeb/src/cubeb.c",
+      "result": "clean"
+    },
+    {
+      "path": "media/libcubeb/src/cubeb_wasmaudio.c",
+      "result": "added"
+    },
+    {
+      "path": "media/libcubeb/src/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "mfbt/Assertions.h",
+      "result": "clean"
+    },
+    {
+      "path": "mfbt/UniquePtrExtensions.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "mfbt/UniquePtrExtensions.h",
+      "result": "clean"
+    },
+    {
+      "path": "modules/libpref/init/StaticPrefList.yaml",
+      "result": "clean"
+    },
+    {
+      "path": "mozglue/misc/PerfStats.h",
+      "result": "clean"
+    },
+    {
+      "path": "mozglue/misc/SSE.h",
+      "result": "clean"
+    },
+    {
+      "path": "mozglue/misc/TimeStamp_posix.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "mozglue/misc/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "netwerk/base/nsNetUtil.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "netwerk/base/nsSocketTransportService2.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "netwerk/cookie/CookiePersistentStorage.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "netwerk/ipc/DocumentLoadListener.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "nsprpub/pr/include/md/_linux.cfg",
+      "result": "clean"
+    },
+    {
+      "path": "nsprpub/pr/include/md/_linux.h",
+      "result": "clean"
+    },
+    {
+      "path": "nsprpub/pr/src/md/unix/unix.c",
+      "result": "conflict"
+    },
+    {
+      "path": "nsprpub/pr/src/pthreads/ptio.c",
+      "result": "conflict"
+    },
+    {
+      "path": "nsprpub/pr/src/pthreads/ptthread.c",
+      "result": "conflict"
+    },
+    {
+      "path": "python/mozbuild/mozbuild/configure/constants.py",
+      "result": "clean"
+    },
+    {
+      "path": "security/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "security/nss/coreconf/config.gypi",
+      "result": "clean"
+    },
+    {
+      "path": "security/nss/lib/nss/nss.gyp",
+      "result": "clean"
+    },
+    {
+      "path": "security/nss/nss.gyp",
+      "result": "clean"
+    },
+    {
+      "path": "servo/components/style/global_style_data.rs",
+      "result": "clean"
+    },
+    {
+      "path": "storage/mozStorageService.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/glean-core/.cargo-checksum.json",
+      "result": "conflict"
+    },
+    {
+      "path": "third_party/rust/glean-core/src/dispatcher/mod.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/libc/.cargo-checksum.json",
+      "result": "conflict"
+    },
+    {
+      "path": "third_party/rust/libc/src/unix/linux_like/emscripten/mod.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/mls-rs-core/.cargo-checksum.json",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/mls-rs-core/src/time.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/mtu/.cargo-checksum.json",
+      "result": "conflict"
+    },
+    {
+      "path": "third_party/rust/mtu/src/lib.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/pkcs11-bindings/.cargo-checksum.json",
+      "result": "conflict"
+    },
+    {
+      "path": "third_party/rust/pkcs11-bindings/build.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/simd-adler32/.cargo-checksum.json",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/simd-adler32/src/imp/wasm.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/socket2/.cargo-checksum.json",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/socket2/src/sys/unix.rs",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/uniffi_core/.cargo-checksum.json",
+      "result": "clean"
+    },
+    {
+      "path": "third_party/rust/uniffi_core/src/ffi/rustfuture/mod.rs",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/components/protobuf/src/google/protobuf/port_def.inc",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/library/build/dependentlibs.py",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/library/rust/Cargo.toml",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/moz.configure",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/xre/AutoSQLiteLifetime.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "toolkit/xre/nsXREDirProvider.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "tools/profiler/core/platform.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "tools/profiler/public/ProfilerThreadRegistrationData.h",
+      "result": "clean"
+    },
+    {
+      "path": "tools/profiler/rust-api/build.rs",
+      "result": "clean"
+    },
+    {
+      "path": "uriloader/exthandler/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "widget/MediaKeysEventSourceFactory.cpp",
+      "result": "added"
+    },
+    {
+      "path": "widget/PuppetWidget.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "widget/Theme.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/GfxInfo.cpp",
+      "result": "added"
+    },
+    {
+      "path": "widget/headless/GfxInfo.h",
+      "result": "added"
+    },
+    {
+      "path": "widget/headless/HeadlessClipboard.cpp",
+      "result": "conflict"
+    },
+    {
+      "path": "widget/headless/HeadlessKeyBindings.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/HeadlessLookAndFeel.h",
+      "result": "conflict"
+    },
+    {
+      "path": "widget/headless/HeadlessLookAndFeelGTK.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/HeadlessWidget.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/HeadlessWidget.h",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/components.conf",
+      "result": "added"
+    },
+    {
+      "path": "widget/headless/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "widget/headless/nsLookAndFeel.h",
+      "result": "added"
+    },
+    {
+      "path": "widget/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "widget/nsContentProcessWidgetFactory.h",
+      "result": "clean"
+    },
+    {
+      "path": "widget/nsIWidget.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "widget/nsTransferable.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "xpcom/build/BinaryPath.h",
+      "result": "clean"
+    },
+    {
+      "path": "xpcom/reflect/xptcall/md/unix/moz.build",
+      "result": "clean"
+    },
+    {
+      "path": "xpcom/reflect/xptcall/md/unix/xptcinvoke_wasm.cpp",
+      "result": "added"
+    },
+    {
+      "path": "xpcom/reflect/xptcall/md/unix/xptcstubs_wasm.cpp",
+      "result": "added"
+    },
+    {
+      "path": "xpcom/reflect/xptcall/xptcall.cpp",
+      "result": "clean"
+    },
+    {
+      "path": "xpcom/threads/nsThreadManager.cpp",
+      "result": "clean"
+    }
+  ]
+}

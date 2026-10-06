@@ -1,0 +1,453 @@
+[
+  {
+    "reason": "Requires Linux boot, kernel modules, services, process supervision, or syslog APIs absent from WASI.",
+    "symbols": [
+      "BOOTCHARTD",
+      "CHCON",
+      "CHPST",
+      "DEPMOD",
+      "ENVUIDGID",
+      "GETENFORCE",
+      "GETSEBOOL",
+      "HALT",
+      "INIT",
+      "INSMOD",
+      "KLOGD",
+      "LINUXRC",
+      "LOAD_POLICY",
+      "LOGGER",
+      "LOGREAD",
+      "LSMOD",
+      "MATCHPATHCON",
+      "MODINFO",
+      "MODPROBE",
+      "MODPROBE_SMALL",
+      "POWEROFF",
+      "REBOOT",
+      "RESTORECON",
+      "RMMOD",
+      "RUNCON",
+      "RUNSV",
+      "RUNSVDIR",
+      "SELINUXENABLED",
+      "SESTATUS",
+      "SETENFORCE",
+      "SETFILES",
+      "SETSEBOOL",
+      "SETUIDGID",
+      "SOFTLIMIT",
+      "SV",
+      "SVC",
+      "SVLOGD",
+      "SVOK",
+      "SYSLOGD"
+    ]
+  },
+  {
+    "reason": "Requires a system account database, authentication, or changing process credentials; WASI has no users/groups.",
+    "symbols": [
+      "ADDGROUP",
+      "ADDUSER",
+      "ADD_SHELL",
+      "CHPASSWD",
+      "DELGROUP",
+      "DELUSER",
+      "GETTY",
+      "LOGIN",
+      "PASSWD",
+      "REMOVE_SHELL",
+      "SU",
+      "SULOGIN",
+      "VLOCK"
+    ]
+  },
+  {
+    "reason": "Requires Linux virtual consoles, keyboard devices or console ioctls.",
+    "symbols": [
+      "CHVT",
+      "DEALLOCVT",
+      "DUMPKMAP",
+      "FGCONSOLE",
+      "KBD_MODE",
+      "LOADFONT",
+      "LOADKMAP",
+      "OPENVT",
+      "SETCONSOLE",
+      "SETFONT",
+      "SETKEYCODES",
+      "SETLOGCONS",
+      "SHOWKEY"
+    ]
+  },
+  {
+    "reason": "Requires /proc, kernel process IDs, signals, accounting, or scheduling APIs absent from WASI.",
+    "symbols": [
+      "BB_SYSCTL",
+      "FREE",
+      "FUSER",
+      "IOSTAT",
+      "KILL",
+      "KILLALL",
+      "KILLALL5",
+      "LSOF",
+      "MINIPS",
+      "MPSTAT",
+      "NICE",
+      "NMETER",
+      "NOHUP",
+      "PGREP",
+      "PIDOF",
+      "PKILL",
+      "PMAP",
+      "POWERTOP",
+      "PS",
+      "PSTREE",
+      "PWDX",
+      "SMEMCAP",
+      "START_STOP_DAEMON",
+      "TIME",
+      "TIMEOUT",
+      "TOP",
+      "UPTIME"
+    ]
+  },
+  {
+    "reason": "Requires devices, kernel drivers, inotify, xattrs, serial ports or a system clock setter.",
+    "symbols": [
+      "ADJTIMEX",
+      "BEEP",
+      "CHAT",
+      "CONSPY",
+      "DEVFSD",
+      "DEVMEM",
+      "FBSPLASH",
+      "FLASHCP",
+      "FLASH_ERASEALL",
+      "FLASH_LOCK",
+      "FLASH_UNLOCK",
+      "HDPARM",
+      "I2CDETECT",
+      "I2CDUMP",
+      "I2CGET",
+      "I2CSET",
+      "I2CTRANSFER",
+      "INOTIFYD",
+      "LSSCSI",
+      "MAKEDEVS",
+      "MICROCOM",
+      "MT",
+      "NANDDUMP",
+      "NANDWRITE",
+      "PARTPROBE",
+      "RAIDAUTORUN",
+      "READAHEAD",
+      "RFKILL",
+      "RX",
+      "SEEDRNG",
+      "SETFATTR",
+      "SETSERIAL",
+      "UBIATTACH",
+      "UBIDETACH",
+      "UBIMKVOL",
+      "UBIRENAME",
+      "UBIRMVOL",
+      "UBIRSVOL",
+      "UBIUPDATEVOL",
+      "WATCHDOG"
+    ]
+  },
+  {
+    "reason": "Requires daemons, cron jobs, or shell subprocess pipes not exposed to these applets.",
+    "symbols": ["CROND", "CRONTAB", "RUNLEVEL"]
+  },
+  {
+    "reason": "Requires Linux block devices, mount tables, kernel namespaces, PTYs, capabilities, IPC, or hardware ioctls.",
+    "symbols": [
+      "ACPID",
+      "BLKDISCARD",
+      "BLOCKDEV",
+      "CHRT",
+      "DMESG",
+      "EJECT",
+      "FATATTR",
+      "FBSET",
+      "FDFLUSH",
+      "FDFORMAT",
+      "FINDFS",
+      "FLOCK",
+      "FREERAMDISK",
+      "FSFREEZE",
+      "FSTRIM",
+      "HWCLOCK",
+      "IONICE",
+      "IPCRM",
+      "IPCS",
+      "LAST",
+      "LINUX32",
+      "LINUX64",
+      "LOSETUP",
+      "LSPCI",
+      "LSUSB",
+      "MDEV",
+      "MESG",
+      "MOUNT",
+      "MOUNTPOINT",
+      "NSENTER",
+      "PIVOT_ROOT",
+      "RDATE",
+      "RDEV",
+      "RENICE",
+      "RTCWAKE",
+      "RUN_INIT",
+      "SCRIPT",
+      "SETARCH",
+      "SETPRIV",
+      "SETSID",
+      "SWAPOFF",
+      "SWAPON",
+      "SWITCH_ROOT",
+      "TASKSET",
+      "UEVENT",
+      "UMOUNT",
+      "UNSHARE",
+      "WALL"
+    ]
+  },
+  {
+    "reason": "Requires permissions/ownership, chroot, device nodes, FIFOs, mount capacity, termios setters, host identity or login accounting absent from the VFS/WASI contract.",
+    "symbols": [
+      "CHGRP",
+      "CHMOD",
+      "CHOWN",
+      "CHROOT",
+      "DF",
+      "GROUPS",
+      "HOSTID",
+      "ID",
+      "INSTALL",
+      "LOGNAME",
+      "MKFIFO",
+      "MKNOD",
+      "STTY",
+      "USERS",
+      "W",
+      "WHO",
+      "WHOAMI"
+    ]
+  },
+  {
+    "reason": "Requires Linux interface configuration, raw/UDP sockets, listening sockets, or kernel networking; the current bridge provides outbound IPv4 TCP.",
+    "symbols": [
+      "ARP",
+      "ARPING",
+      "BRCTL",
+      "DHCPRELAY",
+      "DNSD",
+      "DNSDOMAINNAME",
+      "DUMPLEASES",
+      "ETHER_WAKE",
+      "FAKEIDENTD",
+      "FTPD",
+      "HOSTNAME",
+      "HTTPD",
+      "IFCONFIG",
+      "IFDOWN",
+      "IFENSLAVE",
+      "IFPLUGD",
+      "IFUP",
+      "INETD",
+      "IP",
+      "IPADDR",
+      "IPLINK",
+      "IPNEIGH",
+      "IPROUTE",
+      "IPRULE",
+      "IPTUNNEL",
+      "NAMEIF",
+      "NBDCLIENT",
+      "NETSTAT",
+      "NSLOOKUP",
+      "NTPD",
+      "PING",
+      "PING6",
+      "ROUTE",
+      "SLATTACH",
+      "TC",
+      "TCPSVD",
+      "TELNETD",
+      "TFTP",
+      "TFTPD",
+      "TRACEROUTE",
+      "TRACEROUTE6",
+      "TUNCTL",
+      "UDHCPC",
+      "UDHCPC6",
+      "UDHCPD",
+      "UDPSVD",
+      "VCONFIG",
+      "ZCIP"
+    ]
+  },
+  {
+    "reason": "Requires subprocess pipes, daemonization, spooler services or sendmail transport.",
+    "symbols": ["LPD", "POPMAILDIR", "SENDMAIL"]
+  },
+  {
+    "reason": "Requires Linux extended filesystem ioctls.",
+    "symbols": ["CHATTR", "LSATTR"]
+  },
+  {
+    "reason": "ash is built separately as sh.wasm with the host process bridge; other interpreters lack that bridge.",
+    "symbols": [
+      "ASH",
+      "BASH_IS_ASH",
+      "BASH_IS_HUSH",
+      "HUSH",
+      "SHELL_ASH",
+      "SHELL_HUSH",
+      "SH_IS_ASH",
+      "SH_IS_HUSH"
+    ]
+  },
+  {
+    "reason": "Requires spawning package maintainer scripts and managing system ownership/permissions.",
+    "symbols": ["DPKG", "RPM"]
+  },
+  {
+    "reason": "Build settings require host libraries, native linking, credentials, or Linux-only runtime services.",
+    "symbols": [
+      "BUILD_LIBBUSYBOX",
+      "FEATURE_DEVPTS",
+      "FEATURE_INDIVIDUAL",
+      "FEATURE_PIDFILE",
+      "FEATURE_PREFER_APPLETS",
+      "FEATURE_SHARED_BUSYBOX",
+      "FEATURE_SH_NOFORK",
+      "FEATURE_SH_STANDALONE",
+      "FEATURE_SUID",
+      "FEATURE_SUID_CONFIG",
+      "FEATURE_SYSLOG",
+      "FEATURE_SYSLOG_INFO",
+      "FEATURE_UTMP",
+      "FEATURE_WTMP",
+      "PAM",
+      "PIE",
+      "SELINUX",
+      "STATIC"
+    ]
+  },
+  {
+    "reason": "These optional paths require fork/exec or popen; streaming archive codecs remain enabled.",
+    "symbols": ["FEATURE_ALLOW_EXEC", "FEATURE_TAR_TO_COMMAND", "FEATURE_XARGS_SUPPORT_PARALLEL"]
+  },
+  {
+    "reason": "Requires unsupported metadata, kernel syscalls, or signals; remaining applet functionality stays enabled.",
+    "symbols": [
+      "FEATURE_CP_REFLINK",
+      "FEATURE_FIND_CONTEXT",
+      "FEATURE_FIND_GROUP",
+      "FEATURE_FIND_USER",
+      "FEATURE_IPCALC_FANCY",
+      "FEATURE_LS_USERNAME",
+      "FEATURE_STAT_FILESYSTEM",
+      "FEATURE_VI_USE_SIGNALS"
+    ]
+  },
+  {
+    "reason": "The socket bridge is IPv4 TCP only; HTTPS is provided by the separately packaged curl.",
+    "symbols": [
+      "FEATURE_IPV6",
+      "FEATURE_UNIX_LOCAL",
+      "FEATURE_WGET_HTTPS",
+      "FEATURE_WGET_OPENSSL",
+      "FEATURE_WGET_TIMEOUT",
+      "NC_110_COMPAT",
+      "NC_EXTRA",
+      "NC_SERVER"
+    ]
+  },
+  {
+    "reason": "cttyhack requires TIOCSCTTY; WASI has no controlling-terminal ioctl.",
+    "symbols": ["CTTYHACK"]
+  },
+  {
+    "reason": "WASI lacks sendfile; use the normal read/write copy loop.",
+    "symbols": ["FEATURE_USE_SENDFILE"]
+  },
+  {
+    "reason": "resize relies on alarm/SIGALRM to time out terminal queries; those signals are unavailable.",
+    "symbols": ["RESIZE"]
+  },
+  {
+    "reason": "Linux hibernation resume requires /sys/power and a swap device.",
+    "symbols": ["RESUME"]
+  },
+  {
+    "reason": "The VFS exposes file sizes and types, but not meaningful POSIX permissions, owners, access/change timestamps, or hard-link counts.",
+    "symbols": [
+      "FEATURE_FIND_ATIME",
+      "FEATURE_FIND_CTIME",
+      "FEATURE_FIND_AMIN",
+      "FEATURE_FIND_CMIN",
+      "FEATURE_FIND_PERM",
+      "FEATURE_FIND_EXECUTABLE",
+      "FEATURE_FIND_LINKS"
+    ]
+  },
+  {
+    "reason": "Upstream internal test applet, not a user command.",
+    "symbols": ["UNIT_TEST"]
+  },
+  {
+    "reason": "nologin is an embedded ash script and needs an in-binary shell; ash is packaged separately.",
+    "symbols": ["NOLOGIN"]
+  },
+  {
+    "reason": "Password prompting requires termios echo suppression and alarm timeouts; existing termios shims cannot provide that contract.",
+    "symbols": ["MKPASSWD"]
+  },
+  {
+    "reason": "lpr/lpq unconditionally require xuid2uname(getuid()) before parsing -U; the WASI identity has no passwd entry.",
+    "symbols": ["LPR", "LPQ"]
+  },
+  {
+    "reason": "The host supplies dimensions through ioctl, not SIGWINCH or cursor-position probing.",
+    "symbols": ["FEATURE_LESS_WINCH", "FEATURE_LESS_ASK_TERMINAL"]
+  },
+  {
+    "reason": "Disk images can be inspected with fdisk -l, but its write path unconditionally asks a kernel to reread the partition table. Disable writes instead of pretending that ioctl succeeds.",
+    "symbols": ["FEATURE_FDISK_WRITABLE"]
+  },
+  {
+    "reason": "mkswap uses the WASI 64 KiB memory page size with no target-page option; the resulting swap image is not recognized by the shipped probes. Yore does not activate swap devices.",
+    "symbols": ["MKSWAP"]
+  },
+  {
+    "reason": "Upstream marks mkfs.reiser experimental and in need of testing/polishing; safe image creation would require a separate filesystem-validation effort.",
+    "symbols": ["MKFS_REISER"]
+  },
+  {
+    "reason": "Requires generic system()/nested shell-command execution; the current sequential runner launches packaged WASI commands but has no nested shell interpreter.",
+    "symbols": ["WATCH"]
+  },
+  {
+    "reason": "Requires executing arbitrary filesystem programs/scripts and checking executable permissions; the runner currently resolves packaged /bin commands only.",
+    "symbols": ["RUN_PARTS"]
+  },
+  {
+    "reason": "Requires nested shell pipelines, a manual-page collection, and roff formatting tools; system()/popen and that content are not packaged.",
+    "symbols": ["MAN"]
+  },
+  {
+    "reason": "Embedded shell script requiring an in-binary ash interpreter; ash is a separate WASM package.",
+    "symbols": ["MIM"]
+  },
+  {
+    "reason": "Dispatches filesystem-specific checkers with process IDs, wait and mount-table supervision; sequential package execution does not satisfy that process model.",
+    "symbols": ["FSCK"]
+  },
+  {
+    "reason": "BusyBox 1.36.1 sync -f discards syncfs errors; keep plain sync and fsync (including fsync -d) so failed backing commits are never silently successful.",
+    "symbols": ["FEATURE_SYNC_FANCY"]
+  }
+]

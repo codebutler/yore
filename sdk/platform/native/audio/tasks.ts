@@ -1,0 +1,172 @@
+import type { AudioTask, AudioTaskFactory } from "../../audio-task.ts";
+import type { createAudioOutput } from "./output.ts";
+export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, repository: string) {
+  const owners = new Set<AudioTask>();
+  let closed = false;
+  const create: AudioTaskFactory = (module, options) => {
+    if (closed) throw new Error("Audio task host closed");
+    const unsubscribe = host.subscribe(() => pump());
+    let pump = () => {};
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("./graph-worker.ts", import.meta.url), { type: "module" });
+    } catch (error) {
+      unsubscribe();
+      throw error;
+    }
+    const pending = new Map<
+      number,
+      { resolve(value: unknown): void; reject(error: unknown): void }
+    >();
+    let sequence = 0,
+      revision = 0,
+      running = false,
+      rendering = false,
+      disposed = false;
+    let player: ReturnType<typeof host.createPlayer> | null = null;
+    let failure: { error: unknown } | null = null;
+    let disposal: Promise<void> | null = null;
+    let crashed = false;
+    function request<T>(operation: string, payload: object = {}): Promise<T> {
+      if (failure && (operation !== "close" || crashed)) return Promise.reject(failure.error);
+      return new Promise((resolve, reject) => {
+        const id = ++sequence;
+        pending.set(id, { resolve: (value) => resolve(value as T), reject });
+        try {
+          worker.postMessage({ id, operation, ...payload });
+        } catch (error) {
+          pending.delete(id);
+          reject(error);
+        }
+      });
+    }
+    worker.onmessage = ({ data }) => {
+      const request = pending.get(data.id);
+      if (!request) return;
+      pending.delete(data.id);
+      if (data.error) request.reject(data.error);
+      else request.resolve(data.result);
+    };
+    function stop() {
+      revision++;
+      running = false;
+      const current = player;
+      player = null;
+      current?.close();
+    }
+    function fail(error: unknown) {
+      failure = { error };
+      if (crashed) {
+        for (const request of pending.values()) request.reject(error);
+        pending.clear();
+      }
+      try {
+        stop();
+      } catch (cleanup) {
+        error = new AggregateError([error, cleanup], "Audio task failure");
+      }
+      if (!disposed) peer.onError?.(error);
+    }
+    worker.onerror = (event) => {
+      crashed = true;
+      fail(new Error(event.message || "Audio graph worker failed"));
+    };
+    worker.onmessageerror = () => {
+      crashed = true;
+      fail(new Error("Invalid audio graph worker message"));
+    };
+    const ready = request<void>("open", { module, options, repository });
+    void ready.catch(fail);
+    pump = () => {
+      if (disposed || !running || rendering || !player) return;
+      try {
+        if (player.queuedFrames() >= 4800) return;
+        rendering = true;
+        const generation = revision,
+          target = player;
+        void request<{ channels: Float32Array<ArrayBuffer>[]; snapshot: unknown }>("render")
+          .then((result) => {
+            if (disposed || generation !== revision || player !== target) return;
+            target.play(48000, result.channels);
+            peer.onSnapshot?.(result.snapshot);
+          })
+          .catch(fail)
+          .finally(() => {
+            rendering = false;
+          });
+      } catch (error) {
+        fail(error);
+      }
+    };
+    const peer: AudioTask = {
+      onSnapshot: null,
+      onError: null,
+      get queuedSeconds() {
+        return (player?.queuedFrames() ?? 0) / 48000;
+      },
+      async call<T>(method: string, args: unknown[] = []): Promise<T> {
+        if (disposed) throw new Error("Audio task disposed");
+        await ready;
+        if (disposed) throw new Error("Audio task disposed");
+        return request<T>("call", { method, args });
+      },
+      cancelPending() {
+        if (!disposed) worker.postMessage({ operation: "cancel" });
+      },
+      setRunning(value) {
+        if (disposed) throw new Error("Audio task disposed");
+        if (value === running) return;
+        if (!value) {
+          stop();
+          return;
+        }
+        if (failure) throw failure.error;
+        player = host.createPlayer();
+        running = true;
+      },
+      dispose() {
+        if (disposal) return disposal;
+        disposed = true;
+        const errors: unknown[] = [];
+        try {
+          stop();
+        } catch (error) {
+          errors.push(error);
+        }
+        unsubscribe();
+        disposal = (async () => {
+          try {
+            await request("close");
+          } catch (error) {
+            errors.push(error);
+          }
+          try {
+            await worker.terminate();
+          } catch (error) {
+            errors.push(error);
+          }
+          owners.delete(peer);
+          worker.onmessage = worker.onerror = worker.onmessageerror = null;
+          if (errors.length) throw new AggregateError(errors, "Audio task disposal failed");
+        })();
+        return disposal;
+      },
+    };
+    owners.add(peer);
+    return peer;
+  };
+  return {
+    create,
+    get resources() {
+      return owners.size;
+    },
+    async dispose() {
+      closed = true;
+      const results = await Promise.allSettled([...owners].map((owner) => owner.dispose()));
+      const errors = results
+        .filter((result) => result.status === "rejected")
+        .map((result) => result.reason);
+      if (errors.length) throw new AggregateError(errors, "Audio task host shutdown failed");
+    },
+  };
+}

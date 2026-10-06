@@ -48,7 +48,7 @@ export const Artboard = defineClass("Artboard", {
     surfaceMargin: method(
       { px: t.num },
       t.void,
-      "Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.",
+      "Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.",
       { fluent: true },
     ),
     surfaceInsets: method(

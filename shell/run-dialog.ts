@@ -79,20 +79,9 @@ function loadPopupEngine() {
   })));
 }
 
-// Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
-// visual property is a fluent call, so this module never depended on the
-// deleted css/yore-dialog.css's `.yore-dialog-body`/`.yore-dialog-buttons`/
-// `.yore-dialog-btn` rules to render correctly (same discipline as
-// sdk/system/dialog.js's PR1 conversion). The shared frame template owns Run's closed
-// collapse-control option. The force-
-// active rules that keep Run's OWN buttons clickable while unfocused live in
-// sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
-// #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
-// both dialogs and Run). (The autocomplete popup is a separate
-// retained Listbox floater, styled with fluent toolkit widget calls — see
-// buildSuggestionRow below — not CSS either.)
-// The mounted Run window — a .yore-window div plus the window-manager's
-// expando methods this module touches.
+// Run's body and autocomplete popup use shared toolkit widgets. Its semantic
+// floating-dialog frame owns collapse admission and active chrome; the DOM
+// backend only realizes that presentation.
 type RunWin = Window;
 
 let activeWin: RunWin | null = null;
@@ -507,7 +496,7 @@ export async function openRunDialog(initialValue = "") {
   const win = await mountWindow({
     app: "run",
     title: "Run",
-    classNames: "yore-run-dialog",
+    dialog: "floating",
     noMinimize: true,
     noMaximize: true,
     noCollapse: true,

@@ -9,7 +9,7 @@ import {
 } from "./font-assets.ts";
 
 test("core renderer font roles resolve the same faces as the DOM font stylesheet", () => {
-  const css = readFileSync(new URL("../../css/fonts.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("./renderer/dom/styles/fonts.css", import.meta.url), "utf8");
   const faces = css.match(/@font-face\s*\{[^}]+\}/g)!;
   for (const asset of Object.values(CORE_FONT_FACES)) {
     expect(
@@ -71,6 +71,6 @@ test("native host readiness reads role stacks and rejects an unregistered role",
 });
 
 test("the CSS --font-mono token spells MONO_FONT_STACK", () => {
-  const tokens = readFileSync(new URL("../../css/tokens.css", import.meta.url), "utf8");
+  const tokens = readFileSync(new URL("./renderer/dom/styles/tokens.css", import.meta.url), "utf8");
   expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
 });

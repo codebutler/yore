@@ -12,7 +12,6 @@ import {
 import {
   createDesktopWindowMounts,
   setTitleMenu,
-  type DesktopWindowMountDependencies,
 } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
 import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
@@ -46,7 +45,6 @@ export interface DesktopRuntimeOptions {
   readonly scrollY?: () => number;
   readonly onSuspend: (callback: () => void) => () => void;
   readonly root?: DesktopRootHost;
-  readonly browserPresentation?: DesktopWindowMountDependencies["browserPresentation"];
 }
 
 /** The original application/window construction, shared by every desktop host.
@@ -55,6 +53,14 @@ export interface DesktopRuntimeOptions {
  * it does not dispose host-owned storage or the rendering environment. */
 export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   const cleanup: Array<() => void | Promise<void>> = [];
+  // Runtime/window owners are unshifted ahead of these process-wide services.
+  // Finish already accepted imports while the host's VFS binding is still live.
+  cleanup.push(
+    (await import("./file-manager/external-drop.ts")).beginExternalDropImports(),
+    (await import("../sdk/system/speech/internal/lifetime.ts")).beginSpeechSession(),
+    (await import("../sdk/platform/media.ts")).beginAudioMediaSession(),
+    (await import("../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
+  );
   const rollback = async () => {
     const errors: unknown[] = [];
     for (const stop of cleanup.splice(0)) {
@@ -84,7 +90,6 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       windowSystem: desktopWindows,
       geometry: { load: loadGeom, save: saveGeom },
       root: options.root ?? { mountWindow: (win) => options.environment.mount(win) },
-      browserPresentation: options.browserPresentation,
     });
     cleanup.unshift(windowMounts.dispose);
     const runtime = createDesktopAppRuntime({

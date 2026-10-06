@@ -1,0 +1,43 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_b67be7a9b827cd 1650-1663
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_9f0c3a8a6c8173 3095-3125
+docs/repros/rich-paragraph-direction.mjs
+  s_a6fa0e0a38c9d4::t_e9f8d9394f3ff4 1-41
+sdk/platform/native/skia/bindings.cc
+  s_a6fa0e0a38c9d4::t_c3e5129e9bac1a 809-810,835-839
+sdk/platform/native/skia/ffi.test.ts
+  s_a6fa0e0a38c9d4::t_1a3ff440e2a27c 484-532
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_ee16f43e2b1fba 1040,1203-1207
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_ab5b8d8d1a33c8 14,797-818,820-839,841-893,895-929,931-956,958-959,961-969,1217-1253
+sdk/platform/renderer/rich-style-flow.test.ts
+  s_a6fa0e0a38c9d4::t_4295a1ba4f6757 1,10,125-165
+sdk/platform/renderer/rich-style-flow.ts
+  s_a6fa0e0a38c9d4::t_d449c850a1f0e1 1,15,53,118
+sdk/platform/renderer/rich-text-style.ts
+  s_a6fa0e0a38c9d4::t_84be6beeade6ae 456-472
+sdk/platform/renderer/skia-api.ts
+  s_a6fa0e0a38c9d4::t_0e447ba6fc2742 68,130
+sdk/platform/renderer/skia-paragraph.ts
+  s_a6fa0e0a38c9d4::t_8141b2fda8438d 19-23,183-184,300-301
+vendor/skia/SOURCE.md
+  s_a6fa0e0a38c9d4::t_6ee9276ac52711 59-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f8202cda6368e79c8bd411a6d6a74abfed33f65",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

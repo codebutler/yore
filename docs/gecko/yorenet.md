@@ -136,4 +136,14 @@ The wrapper now tests both the actual WasmFS syscalls and NSPR's blocking and
 nonblocking socket APIs, compiling the pinned NSPR sources with their real
 Emscripten `moz.build` definitions. The NSPR test reproduces error `-5980` without
 the patch and passes IPv4, IPv6, mapped IPv4, loopback and DNS connections with
-it. Final browser verification of the fully rebuilt candidate is still pending.
+it. The corrected optimized candidate, `0d638b2`, passes all
+[13 local checks](./candidate-0d638b2-ipv6.json) and
+[14 independent-peer checks](./candidate-0d638b2-ipv6-peers.json).
+Its [immutable pointer](./candidate-0d638b2.json) identifies the tested image:
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`.
+
+[Regression verification](./candidate-0d638b2-regressions.json) also passes
+57 WebGL/browser/theme/upgrade checks, 33 picker/font checks, 30 YoreNet document
+checks, and an external HTTPS page through Surf's ordinary Connect flow.
+The complete IPv6 page was visually checked against the shipped image's blank
+result. The live channel is unchanged; promotion is a separate operation.

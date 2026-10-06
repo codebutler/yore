@@ -507,5 +507,12 @@ caught a resolver trap: enabling the system's newer `getaddrinfo` path broke
 DNS because Emscripten rejects the interface-configuration flag NSPR requests.
 The final configuration enables native IPv6 sockets and keeps the established
 synthetic DNS path. Both levels of socket tests now run before the expensive
-engine build. The rejected candidate remains recorded, and the corrected full
-browser build is still awaiting verification.
+engine build. The rejected candidate remains recorded.
+
+The corrected optimized image now passes the real browser test: the formerly
+blank IPv6 URL renders the publisher's complete page, including its fonts,
+Markdown table, Wren output, relative link and form. All 13 local assertions and
+14 assertions with an independent WebRTC publisher pass. Another 57 browser,
+WebGL, theme and upgrade assertions, 33 picker/font assertions, 30 YoreNet
+assertions, and an ordinary external HTTPS page also pass. The immutable
+candidate is verified; promotion to the live channel remains separate.

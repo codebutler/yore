@@ -225,6 +225,11 @@ export class MountedCheckInputCoordinator {
     for (const operation of new Set(operations)) this.retire(id, operation);
   }
 
+  /** Whether any check operation (a press, a key) is still in flight. */
+  get busy(): boolean {
+    return this.#routes.size > 0;
+  }
+
   liveOperations(id: WidgetId): readonly number[] {
     const state = this.#states.get(id);
     return state ? [...new Set(liveOperations(state))] : [];

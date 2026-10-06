@@ -82,14 +82,14 @@ export class Repeater extends Widget {
     this.onPointerEvent((event) => {
       if (!this.#selectable.get() || event.phase !== "down" || !event.primary || event.button !== 0)
         return;
-      const index = this.#rowAt(event.clientX, event.clientY);
+      const index = this.#rowOf(event.id);
       if (index < 0) return;
       this.focus();
       this.#pick(index);
     });
     this.onPressEvent((event) => {
       if (!this.#selectable.get() || event.clickCount <= 1) return;
-      const index = this.#rowAt(event.clientX, event.clientY);
+      const index = this.#rowOf(event.id);
       if (index >= 0) this.#fireActivate(index);
     });
     this.onKeyEvent((event) => {
@@ -125,12 +125,12 @@ export class Repeater extends Widget {
     );
   }
 
-  /** The row under a point, by its box; -1 for none. */
-  #rowAt(x: number, y: number): number {
-    return this.#rows.get().findIndex((row) => {
-      const r = row.measure();
-      return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-    });
+  /** The row an event's target widget is in (the row itself, or anything
+   *  inside it); -1 for none (the list's own padding). */
+  #rowOf(target: number): number {
+    const within = (node: WidgetNode): boolean =>
+      node.id === target || node.childNodes.some(within);
+    return this.#rows.get().findIndex(within);
   }
 
   /** A navigation key, with Left/Right standing for Up/Down in a row of rows. */

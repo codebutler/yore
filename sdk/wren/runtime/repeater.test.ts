@@ -187,3 +187,84 @@ describe("on the VM: Todo (Form)", () => {
     }
   });
 });
+
+describe("Selected and Selectable (F16 § 6.1)", () => {
+  /** Todo (Form) with the list Selectable and its Selected linked to a tray cell. */
+  const selectable = async (): Promise<ProjectDoc> => {
+    const { setBind, setProp } = await import("./form-model.ts");
+    const { replaceForm } = await import("./project-model.ts");
+    const p = todoForm();
+    let doc = p.forms[0]!.doc;
+    doc = setProp(doc, "c_list", "rowsSelectable", true);
+    doc = setBind(doc, "c_list", "selected", { formula: "picked", twoWay: true });
+    doc = {
+      ...doc,
+      tray: [
+        ...(doc.tray ?? []),
+        { id: "t_picked", kind: "Signal", name: "picked", type: "Todo", value: "null", props: {} },
+      ],
+    };
+    return replaceForm(p, "f_1", doc);
+  };
+
+  test("the cell picks the row holding its item; a pick writes the row's item; a picked item that leaves clears the cell", async () => {
+    const run = await startTestRun(await selectable());
+    try {
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+      );
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.get("list", "selectedIndex")).toBeNull();
+      // Code sets the cell: the row is picked.
+      await run.vm.interpret("Forms.TodoForm.picked.set(Forms.TodoForm.todos.value[1])");
+      expect(run.get("list", "selectedIndex")).toBe(1);
+      // A press on a row (the widget's own pick) writes the cell.
+      const rows = run.rows("list");
+      await run.fire(rows[2]!.doneBox!, "MouseDown", { x: 1, y: 1 });
+      await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
+      // The picked item goes: the pick, and the cell, clear.
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "c" }.toList)',
+      );
+      await run.vm.interpret("System.print(Forms.TodoForm.picked.value == null)");
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("true");
+      expect(run.get("list", "selectedIndex")).toBeNull();
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("a check write of the value it has (the kernel early-out)", () => {
+  test("a handler that writes a box back to its old value still vetoes the user's toggle", async () => {
+    const { addControl, blankForm, setCode, setHandler } = await import("./form-model.ts");
+    const { blankProject, replaceForm } = await import("./project-model.ts");
+    const { BUILTIN_CONTROLS } = await import("./controls/registry.ts");
+    let doc = blankForm();
+    doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 10 }, id: "c_box", name: "box" }).doc;
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["c_box"], "Change", "refuse");
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  refuse(e) {
+    System.print("change: %(box.checked)")
+    box.checked = false
+  }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      expect(run.get("box", "checked")).toBe(false);
+      await run.click("box");
+      expect(run.vm.output()).toBe("change: true\n");
+      expect(run.get("box", "checked")).toBe(false);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});

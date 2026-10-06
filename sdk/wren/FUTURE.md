@@ -44,14 +44,13 @@ wren-console-shaped Wren classes that _delegate_ to our existing host
 methods (`io.File.open(path)` → `Files.read(path)`, etc.), not to pull in
 libuv. Skip the C entirely.
 
-## Net.fetch
+## Net.fetch — SHIPPED (G6a)
 
-Deliberately omitted from v1 — exposing `fetch()` to user scripts inside a
-sandboxed Script Editor has real implications (CORS, mixed content, exfil
-of any cookie an authenticated user has on the served origin). The right
-shape is probably an allowlist or a permission prompt the first time a
-script tries to fetch a new origin. Hold until there's a concrete script
-that needs it; design the permission UX then.
+`import "net/http" for Http`: `Http.fetch(url, options)` and
+`Http.upload(url, bytes, options)` return an `HttpResponse`. The permission
+question was settled as parity with TypeScript apps (Wrench coverage track,
+Decision 4): a program reaches what a TypeScript app's `fetch` reaches,
+CORS and the page's cross-origin isolation included, with no prompt.
 
 ## Strings module
 

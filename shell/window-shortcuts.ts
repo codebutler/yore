@@ -13,16 +13,17 @@ import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import { activateWindow, listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function activeWindow() {
   // Read the active presentation flag, matching the old `.active` query.
   // `activeWindowHandle()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
-  return listSemanticWindows().find((w) => w.frameState().active) ?? null;
+  return listSemanticWindows().find((w) => windowSystem(w).frameState().active) ?? null;
 }
 
 function visibleWindows(): Window[] {
-  return listSemanticWindows().filter((w) => !w.frameState().minimized);
+  return listSemanticWindows().filter((w) => !windowSystem(w).frameState().minimized);
 }
 
 function cycleWindow(direction: number) {
@@ -236,7 +237,7 @@ async function buildShell(tk: Engine) {
     .flexCol()
     .items("center")
     .justify("center")
-    .bg(rgbColor(0, 0, 0, 0.35))
+    .background(rgbColor(0, 0, 0, 0.35))
     .onClick(closeHelp);
   // Click ANYWHERE dismisses — including the panel itself (parity with the
   // classic `root.addEventListener("click", closeHelp)`, where the panel
@@ -252,8 +253,8 @@ async function buildShell(tk: Engine) {
     .padX(22)
     .padB(14)
     .border(accentColor(0.55))
-    .bg(windowColor())
-    .color(foregroundColor(0.85))
+    .background(windowColor())
+    .foreground(foregroundColor(0.85))
     .shadow(accentColor(0.2), 4, 4, 0);
 
   // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
@@ -270,7 +271,7 @@ async function buildShell(tk: Engine) {
     .letterSpacing(0.08)
     .padB(10)
     .borderBottom(accentColor(0.4))
-    .color(accentColor(0.95))
+    .foreground(accentColor(0.95))
     .text("KEYBOARD SHORTCUTS");
   panel.child(title);
 
@@ -280,7 +281,7 @@ async function buildShell(tk: Engine) {
       .mB(4)
       .size(11)
       .letterSpacing(0.08)
-      .color(foregroundColor(0.55))
+      .foreground(foregroundColor(0.55))
       .text(header);
     panel.child(sectionHeader);
     for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
@@ -291,7 +292,7 @@ async function buildShell(tk: Engine) {
     .padT(8)
     .borderTop(accentColor(0.25), 1, "dashed")
     .size(12)
-    .color(foregroundColor(0.45))
+    .foreground(foregroundColor(0.45))
     .align("center")
     .text("click anywhere or press Esc to dismiss");
   panel.child(foot);
@@ -316,13 +317,13 @@ function buildRow(tk: Engine, key: string, label: string) {
     .padY(1)
     .padX(6)
     .border(accentColor(0.5))
-    .bg(accentColor(0.06))
+    .background(accentColor(0.06))
     .size(14)
-    .color(foregroundColor(0.95))
+    .foreground(foregroundColor(0.95))
     .align("center")
     .text(key);
 
-  const labelSpan = new Box().growAuto().color(foregroundColor(0.75)).text(label);
+  const labelSpan = new Box().growAuto().foreground(foregroundColor(0.75)).text(label);
 
   row.children([kbd, labelSpan]);
   return row;

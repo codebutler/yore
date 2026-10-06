@@ -8,14 +8,19 @@ import {
   Artboard,
   Box,
   Canvas,
+  VectorCanvas,
   type Window,
   signal,
   type ArtboardResize,
+  type CanvasPixels,
 } from "../../sdk/gui/toolkit.ts";
-import type {
-  CanvasKitSurfaceReceipt,
-  CanvasPixels,
-} from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import {
+  canvasSkiaSurface,
+  canvasSurfaceReady,
+  claimCanvasSkia,
+  type CanvasKitSurfaceReceipt,
+} from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
@@ -56,8 +61,8 @@ export interface BrushShareModule {
   broadcastStroke(entry: BrushEntry, stroke: BrushDraft): Promise<void>;
   broadcastCursor(entry: BrushEntry, x: number, y: number): void;
   stopSharing(entry: BrushEntry): Promise<void>;
-  startCursorLoop(entry: BrushEntry, cursors: Canvas): void;
-  stopCursorLoop(entry: BrushEntry, cursors: Canvas): void;
+  startCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
+  stopCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
 }
 export interface BrushShareInfo {
   open(): void;
@@ -175,11 +180,26 @@ export function createBrushDriver(
 ): BrushDriver {
   const view = entry.view;
 
-  const mkCanvas = (profile: "skia" | "scene"): Canvas =>
-    new Canvas(profile).backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated();
-  const base = mkCanvas("skia").cursor("crosshair").touchAction("none");
-  const preview = mkCanvas("skia").pointerEvents("none");
-  const cursors = mkCanvas("scene").pointerEvents("none").setHidden(true);
+  // The artwork and the stroke preview each borrow a real CanvasKit surface;
+  // the claim is made before mount so the renderer creates it with the canvas.
+  const mkCanvas = (): Canvas =>
+    claimCanvasSkia(
+      new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated(),
+    );
+  const base = mkCanvas().cursor("crosshair").touchAction("none");
+  const preview = mkCanvas().pointerEvents("none");
+  // Peer cursors: shapes + name tags, not pixels — a VectorCanvas, not a
+  // bitmap one, so share.ts never needs a drawing thread to paint them.
+  const cursors = new VectorCanvas({ width: 480, height: 320, content: [], overlay: [] })
+    .w(480)
+    .h(320)
+    .absolute()
+    .top(0)
+    .left(0)
+    .pointerEvents("none")
+    .setHidden(true);
+  const clearCursors = (w: number, h: number) =>
+    cursors.scene({ width: w, height: h, content: [], overlay: [] });
   let baseSurface: CanvasKitSurfaceReceipt | null = null;
   let previewSurface: CanvasKitSurfaceReceipt | null = null;
   let backingWidth = 480;
@@ -202,8 +222,11 @@ export function createBrushDriver(
   const artwork = new Box().children([base, preview]);
   wrap
     .surface(artwork)
-    .bindSize(artSize)
-    .resizable({ min: MIN_CANVAS_DIM, max: MAX_CANVAS_DIM })
+    .bindSurfaceSize(artSize)
+    .resizable({
+      min: { width: MIN_CANVAS_DIM, height: MIN_CANVAS_DIM },
+      max: { width: MAX_CANVAS_DIM, height: MAX_CANVAS_DIM },
+    })
     .onSurfaceResize((change: ArtboardResize) => {
       // Preview shows the proposed size. Cancel carries the size the drag
       // started from — the canvas never moved — so the status bar has to
@@ -254,19 +277,19 @@ export function createBrushDriver(
     try {
       base.backing(w, h);
       baseChanged = true;
-      baseSurface = base.skiaSurface();
+      baseSurface = canvasSkiaSurface(base);
       phase = "preview";
       preview.backing(w, h);
       previewChanged = true;
-      previewSurface = preview.skiaSurface();
+      previewSurface = canvasSkiaSurface(preview);
       phase = "cursor";
-      cursors.setBacking(w, h);
+      clearCursors(w, h);
       cursorChanged = true;
     } catch (error) {
       const rollbackFailures: unknown[] = [];
       if (phase !== "cursor") {
         try {
-          const attempted = (phase === "base" ? base : preview).skiaSurface();
+          const attempted = canvasSkiaSurface(phase === "base" ? base : preview);
           const committed = attempted.surface.width() === w && attempted.surface.height() === h;
           if (phase === "base") baseChanged = committed;
           else previewChanged = committed;
@@ -288,7 +311,7 @@ export function createBrushDriver(
         }
         let receipt: CanvasKitSurfaceReceipt;
         try {
-          receipt = canvas.skiaSurface();
+          receipt = canvasSkiaSurface(canvas);
         } catch (rollback) {
           rollbackFailures.push(rollback);
           throw rollback;
@@ -310,7 +333,7 @@ export function createBrushDriver(
       } catch {}
       if (cursorChanged) {
         try {
-          cursors.setBacking(oldWidth, oldHeight);
+          clearCursors(oldWidth, oldHeight);
         } catch (rollback) {
           rollbackFailures.push(rollback);
         }
@@ -420,7 +443,7 @@ export function createBrushDriver(
     const previous = saveTail.catch(() => {});
     const accepted = previous
       .then(async () => {
-        await vfs.writeById(id, { type: "image", creator: "brush", body });
+        await vfs.writeById(id, { type: "image", creator: "brush", body }, { window: entry.win });
       })
       .then(
         () => {
@@ -745,11 +768,11 @@ export function createBrushDriver(
     setBg("#ffffff");
     // Re-assert (and clear) the cursor layer at the board size; its CSS box is
     // already the board's, set by the resizeCanvas above via setCanvasBox.
-    cursors.backing(backingWidth, backingHeight).setHidden(false);
+    clearCursors(backingWidth, backingHeight).setHidden(false);
   }
 
   function onShareStart(mod: BrushShareModule): void {
-    cursors.scene([]);
+    clearCursors(backingWidth, backingHeight);
     if (cursors.parent !== artwork) artwork.child(cursors);
     mod.startCursorLoop(entry, cursors);
   }
@@ -791,7 +814,7 @@ export function createBrushDriver(
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  base.onPointerStream({
+  pointerStream(base, {
     onDown(p, ctl) {
       entry.win.activate();
       onPointerDown(p, () => ctl.capture());
@@ -804,32 +827,35 @@ export function createBrushDriver(
   // The semantic Window already owns the active-window key route. Adapt its
   // narrower key value to Brush's shared history sample without crossing back
   // to a native event or an opaque DOM handle.
-  entry.win.onKey((k) =>
-    onKey({
-      kind: "down",
-      key: k.key,
-      code: "",
-      keyCode: 0,
-      location: 0,
-      repeat: false,
-      shift: k.shift,
-      alt: k.alt,
-      ctrl: k.ctrl,
-      meta: k.meta,
-      inText: k.inText,
-      composing: false,
-      preventDefault: k.preventDefault,
-      consume: k.preventDefault,
-    }),
-  );
+  entry.win.onKey((k) => {
+    if (
+      onKey({
+        kind: "down",
+        key: k.key,
+        code: "",
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: k.shift,
+        alt: k.alt,
+        ctrl: k.ctrl,
+        meta: k.meta,
+        inText: k.inText,
+        composing: false,
+        preventDefault: k.preventDefault,
+        consume: k.preventDefault,
+      })
+    )
+      k.consume();
+  });
 
   const ready = (async () => {
     // Mount completion makes both host-owned CanvasKit surfaces borrowable.
     // Every resize below invalidates the prior receipt, so the driver always
     // reacquires before drawing again.
-    await Promise.all([base.whenReady(), preview.whenReady()]);
-    baseSurface = base.skiaSurface();
-    previewSurface = preview.skiaSurface();
+    await Promise.all([canvasSurfaceReady(base), canvasSurfaceReady(preview)]);
+    baseSurface = canvasSkiaSurface(base);
+    previewSurface = canvasSkiaSurface(preview);
     entry.baseSurface = baseSurface;
     fillBrushSurface(baseSurface, entry.bg);
     clearBrushSurface(previewSurface);

@@ -6,7 +6,24 @@ import { isMockNostrEnabled } from "./mock.ts";
 
 const NIP05_RE = /^(?:([\w.+-]+)@)?([\w_-]+(?:\.[\w_-]+)+)$/;
 
-export function parseNip05(fullname: string): { name: string; domain: string } | null {
+/** A NIP-05 address split in two. */
+export interface Nip05Address {
+  /** The name before the "@" ("_" for a bare domain). */
+  readonly name: string;
+  /** The domain. */
+  readonly domain: string;
+}
+
+/**
+ * A NIP-05 address ("ada@example.com", or a bare domain) split into its name and domain, or null when it is not one.
+ *
+ * @example
+ * ```wren
+ * import "system/nostr" for Nostr
+ * System.print(Nostr.parseNip05("ada@example.com").domain) //> example.com
+ * ```
+ */
+export function parseNip05(fullname: string): Nip05Address | null {
   const m = String(fullname || "")
     .trim()
     .match(NIP05_RE);
@@ -14,6 +31,7 @@ export function parseNip05(fullname: string): { name: string; domain: string } |
   return { name: m[1] || "_", domain: m[2] };
 }
 
+/** Whether a NIP-05 address checked out. */
 export type Nip05Status = "unknown" | "verified" | "failed";
 
 const cache = new Map<string, { status: Nip05Status; at: number }>();
@@ -29,9 +47,10 @@ export function clearNip05Cache(): void {
 }
 
 /**
- * Verify that `nip05` resolves to `pubkey` via
- * `https://domain/.well-known/nostr.json?name=…`.
- * Under `?mocknostr=1`, accepts any well-formed address (no network).
+ * Whether the NIP-05 address `nip05` names `pubkey`, checked at `https://<domain>/.well-known/nostr.json`.
+ *
+ * On the in-memory network (?mocknostr=1) any well-formed address is
+ * verified.
  */
 export async function verifyNip05(pubkey: string, nip05: string): Promise<Nip05Status> {
   const parsed = parseNip05(nip05);

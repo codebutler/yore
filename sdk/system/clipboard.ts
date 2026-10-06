@@ -8,10 +8,11 @@
 /**
  * Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
  *
- * Both calls wait for the browser, so the script pauses until the clipboard
+ * Every call waits for the browser, so the script pauses until the clipboard
  * answers. The browser may ask the user for permission the first time a page
- * reads the clipboard. Only text is supported: pictures and files on the
- * clipboard read as nothing.
+ * reads the clipboard. Text and PNG images are supported; anything else on
+ * the clipboard (a file from the OS, another image format) reads as nothing —
+ * the browser's own Clipboard API has no generic file access.
  *
  * @example
  * ```wren
@@ -20,11 +21,23 @@
  * System.print(Clipboard.read()) //> "quoted"
  * ```
  *
+ * @example
+ * ```ts
+ * import { copyText, readSystemClipboard } from "../../sdk/system/clipboard.ts";
+ * await copyText("\"quoted\"");
+ * const pasted = await readSystemClipboard();
+ * ```
+ *
  * @wren-service
  */
 
 import { isInternalUrl, toExternalLink } from "./urls.ts";
-import { readClipboardText, writeClipboardText } from "../platform/clipboard.ts";
+import {
+  readClipboardImage,
+  readClipboardText,
+  writeClipboardImage,
+  writeClipboardText,
+} from "../platform/clipboard.ts";
 import { lastCopiedText, rememberCopied } from "./clipboard/internal/clipboard.ts";
 
 /**
@@ -38,6 +51,13 @@ import { lastCopiedText, rememberCopied } from "./clipboard/internal/clipboard.t
  * import "system/clipboard" for Clipboard
  * Clipboard.write("remembered")
  * System.print(Clipboard.lastCopied()) //> remembered
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+ * await copyText("remembered");
+ * const last = getClipboardText(); // "remembered"
  * ```
  *
  * @wren-name lastCopied
@@ -67,6 +87,13 @@ export function getClipboardText(): string {
  * } else {
  *   System.print(text.count) //> 11
  * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
+ * const text = await readSystemClipboard();
+ * if (text === null) console.log("Nothing to paste.");
  * ```
  *
  * @wren-name read
@@ -102,10 +129,66 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  * System.print(Clipboard.read()) //> 42
  * ```
  *
+ * @example
+ * ```ts
+ * import { copyText } from "../../sdk/system/clipboard.ts";
+ * await copyText("help://wren"); // pastes elsewhere as its web link
+ * ```
+ *
  * @wren-name write
  */
 export async function copyText(text: string): Promise<void> {
   rememberCopied(text);
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
   if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
+}
+
+/**
+ * Replaces the clipboard's contents with a PNG image.
+ *
+ * @example
+ * ```wren
+ * import "system/clipboard" for Clipboard
+ * import "system/files" for Files
+ * Clipboard.writeImage(Files.readBlob("/Home/Pictures/dot.png"))
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { copyImage } from "../../sdk/system/clipboard.ts";
+ * declare const png: Uint8Array;
+ * await copyImage(png);
+ * ```
+ *
+ * @wren-name writeImage
+ */
+export async function copyImage(png: Uint8Array): Promise<void> {
+  if (!(await writeClipboardImage(png))) console.warn("[clipboard] writeImage failed");
+}
+
+/**
+ * A PNG image on the system clipboard, or null when there isn't one.
+ *
+ * Permission-gated and best-effort, like `read`: a refused permission, an
+ * unfocused page, or a clipboard holding text (or another image format) all
+ * read as null.
+ *
+ * @example
+ * ```wren
+ * import "system/clipboard" for Clipboard
+ * var png = Clipboard.readImage()
+ * if (png == null) System.print("No picture to paste.")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { readSystemClipboardImage } from "../../sdk/system/clipboard.ts";
+ * const png = await readSystemClipboardImage();
+ * if (png === null) console.log("No picture to paste.");
+ * ```
+ *
+ * @wren-name readImage
+ */
+export async function readSystemClipboardImage(): Promise<Uint8Array | null> {
+  return readClipboardImage();
 }

@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
@@ -10,7 +11,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // indicator honest.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { FILTERS } from "./filters.ts";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
@@ -33,20 +34,22 @@ export function create(context: AppFactoryContext) {
       let driver: CamDriver;
 
       function openFilterMenu(bounds: { left: number; bottom: number }): void {
-        const items: MenuItem[] = FILTERS.map((f, i) => ({
-          label: f.label,
-          indicator: "radio",
-          current: i === driver.filterIdx(),
-          action: () => driver.selectFilter(i),
-        }));
-        items.push({ separator: true });
-        items.push({
-          label: "NO BG",
-          indicator: "check",
-          current: driver.noBg(),
-          action: () => driver.toggleNoBg(),
-        });
-        openMenu({ x: bounds.left, y: bounds.bottom, items }, desktopEnvironment());
+        const menu = new Menu().replaceItems(
+          FILTERS.map((f, i) =>
+            new Menu(f.label)
+              .indicator("radio")
+              .checked(i === driver.filterIdx())
+              .onClick(() => void driver.selectFilter(i)),
+          ),
+        );
+        menu.add(new Menu().separator());
+        menu.add(
+          new Menu("NO BG")
+            .indicator("check")
+            .checked(driver.noBg())
+            .onClick(() => void driver.toggleNoBg()),
+        );
+        openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
       }
 
       const view = buildCamView(window, {

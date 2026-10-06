@@ -34,7 +34,7 @@ import {
   sizeToGrid,
   type DesignItem,
 } from "../../sdk/gui/design-surface-geom.ts";
-import { controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import { controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   applyRects,
   frameSize,
@@ -189,7 +189,7 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
   for (const id of ids) {
     const c = doc.controls.find((control) => control.id === id);
     if (!c || out.some((item) => item.id === id)) continue;
-    const min = controlType(c.type).minSize;
+    const min = controlShape(c.type).minSize;
     out.push({
       id: c.id,
       x: c.x,

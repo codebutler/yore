@@ -10,7 +10,7 @@ export interface TuxRacerDriver {
 }
 
 export function createTuxRacerDriver(host: Box): TuxRacerDriver {
-  const surface = new EngineSurface("tuxracer").fill().bg(hex("#000"));
+  const surface = new EngineSurface("tuxracer").fill().background(hex("#000"));
   host.child(surface);
   let disposed = false;
 

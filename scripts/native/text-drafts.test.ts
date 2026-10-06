@@ -12,7 +12,8 @@ if (phases.includes(phase)) {
   const { strict: assert } = await import("node:assert");
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
-  const { currentPath, titleMenuItems } = await import("../../sdk/system/documents.ts");
+  const { currentPath } = await import("../../sdk/system/documents.ts");
+  const { titleMenuItems } = await import("./text-document-menu-test.ts");
   const { isWindowDocumentEdited, getWindowRevert, setWindowRevert } =
     await import("../../sdk/system/windows/internal/window-policy-state.ts");
   const profile = process.argv[2]!;

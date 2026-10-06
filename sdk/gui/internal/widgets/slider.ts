@@ -1,5 +1,6 @@
 // Retained Slider widget (#950).
 
+import type { NumericRange } from "./input.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 import type { ControlState } from "../../../platform/renderer/types.ts";
@@ -7,15 +8,13 @@ import { sliderState } from "../slider-model.ts";
 
 /**
  * A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
+ *
+ * @wren-control icon=wrench-hslider size=120x20 min=14x14 event=Input
+ * @wren-category Values
  */
 export class Slider extends Widget {
   /** Makes a slider at a value, between min and max, moving in steps of step. */
-  constructor(
-    valueOrOpts: number | { min: number; max: number; step?: number } = 0,
-    min = 0,
-    max = 100,
-    step = 1,
-  ) {
+  constructor(valueOrOpts: number | NumericRange = 0, min = 0, max = 100, step = 1) {
     super("slider");
     const opts =
       typeof valueOrOpts === "number"
@@ -47,17 +46,80 @@ export class Slider extends Widget {
   }
 
   /** How far PageUp/PageDown move the value (a scroll bar's LargeChange).
-   *  Omitted, a page is a tenth of the range. */
+   *  Omitted, a page is a tenth of the range.
+   *
+   * @wren-design
+   */
   pageStep(step: number): this {
     return this.control({ pageStep: step });
   }
 
-  /** Sets which way the track runs: "horizontal" or "vertical" (min at the bottom). */
+  /**
+   * Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+   *
+   * @wren-design
+   */
   orientation(orientation: "horizontal" | "vertical"): this {
     return this.control({ orientation }).semantics({ orientation });
   }
 
-  /** Moves the thumb to a value. */
+  /** Which way the track runs. */
+  getOrientation(): "horizontal" | "vertical" {
+    return this.state.control.orientation ?? "horizontal";
+  }
+
+  /**
+   * Sets the smallest value.
+   *
+   * @wren-design
+   */
+  min(value: number): this {
+    return this.control({ min: value });
+  }
+
+  /** The smallest value. */
+  getMin(): number {
+    return Number(this.state.control.min ?? 0);
+  }
+
+  /**
+   * Sets the largest value.
+   *
+   * @wren-design
+   */
+  max(value: number): this {
+    return this.control({ max: value });
+  }
+
+  /** The largest value. */
+  getMax(): number {
+    return Number(this.state.control.max ?? 100);
+  }
+
+  /**
+   * Sets how far one arrow key moves the value.
+   *
+   * @wren-design
+   */
+  step(value: number): this {
+    return this.control({ step: value });
+  }
+
+  /** How far one arrow key moves the value. */
+  getStep(): number {
+    return Number(this.state.control.step ?? 1);
+  }
+
+  /** How far PageUp/PageDown move the value (a tenth of the range where none was set). */
+  getPageStep(): number {
+    return this.state.control.pageStep ?? (this.getMax() - this.getMin()) / 10;
+  }
+
+  /**
+   * Moves the thumb to a value.
+   *
+   * @wren-design
+   */
   value(value: number): this {
     return this.control({ value: String(value) });
   }
@@ -87,7 +149,11 @@ export class Slider extends Widget {
     return this.own(effect(() => this.value(value.get())));
   }
 
-  /** The user moved the thumb: the new value. */
+  /**
+   * The user moved the thumb: the new value.
+   *
+   * @wren-design
+   */
   onInput(handler: (value: number) => void): this {
     return this.onInputEvent((event) => handler(Number(event.value)));
   }

@@ -1,0 +1,122 @@
+// Atlas's map, drawn in its painter worker (sdk/gui/drawing-worker.ts). The
+// engine (map-canvas.ts) projects the visible datasets and posts each draw as
+// a list of steps (map-frame.ts), then asks for a Paint; this replays them
+// with the Painter off the page's thread. City labels are placed here, where
+// text can be measured: biggest first, skipping any that would overlap.
+// Land, water, roads and ink are theme colours, so a dark-mode or accent
+// change repaints with no code here.
+
+import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
+import { Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Color } from "../../sdk/std/color.ts";
+import { Font } from "../../sdk/std/font.ts";
+import { boxesOverlap, isMapFrame, type MapFrame, type MapInk } from "./map-frame.ts";
+
+// This worker is one map's instance state: it starts with the canvas and
+// ends with it, so its module scope is the instance (not app-wide state).
+let frame: MapFrame | null = null;
+
+const INKS: Record<MapInk, Color> = {
+  land: Color.window,
+  water: Color.accent.withOpacity(0.2),
+  road: Color.accent.withOpacity(0.85),
+  ink: Color.foreground,
+  route: Color.rgb(43, 108, 212),
+};
+const BORDER = Color.foreground.withOpacity(0.35);
+const LABEL = new Font("", 13);
+const LETTER = new Font("", 12);
+// Text set on its middle, as the map always has: the UI face's baseline sits
+// about 0.3 em below the middle of its em box.
+const middle = (y: number, font: Font) => y + font.size * 0.3;
+
+const fill = (c: Color) => new Paint().color(c);
+const stroke = (c: Color, width: number) =>
+  new Paint().stroke(width).cap("round").join("round").color(c);
+
+function polyline(path: Path, pts: readonly number[], close: boolean): void {
+  if (pts.length < 2) return;
+  path.moveTo(pts[0]!, pts[1]!);
+  for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i]!, pts[i + 1]!);
+  if (close) path.close();
+}
+
+function cities(p: Painter, list: [number, number, boolean, string][], budget: number): void {
+  const ink = fill(INKS.ink);
+  const occupied: [number, number, number, number][] = [];
+  let labeled = 0;
+  for (const [x, y, cap, name] of list) {
+    p.drawCircle(x, y, cap ? 3 : 2, ink);
+    if (cap) p.drawCircle(x, y, 5, new Paint().stroke(1).color(INKS.ink));
+    if (labeled >= budget) continue;
+    const tw = p.measureText(name, LABEL);
+    const lx = x + 5;
+    const ly = y - 7;
+    const box: [number, number, number, number] = [lx, ly - 7, tw, 14];
+    if (occupied.some((o) => boxesOverlap(o, box))) continue;
+    occupied.push(box);
+    labeled++;
+    p.drawRect(lx - 1, ly - 7, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.72)));
+    p.drawText(name, lx, middle(ly, LABEL), ink, LABEL);
+  }
+}
+
+workerCanvas()
+  .onMessage((data) => {
+    if (isMapFrame(data)) frame = data;
+  })
+  .onPaint(({ painter: p }) => {
+    p.clear();
+    if (!frame) return;
+    for (const step of frame.steps) {
+      switch (step.op) {
+        case "fill":
+          p.drawPaint(fill(INKS[step.ink]));
+          break;
+        case "rings": {
+          const path = new Path().fillRule("evenOdd");
+          for (const ring of step.rings) polyline(path, ring, true);
+          if (step.fill) p.drawPath(path, fill(INKS[step.fill]));
+          p.drawPath(path, new Paint().stroke(step.width).color(BORDER));
+          break;
+        }
+        case "line": {
+          const paint = stroke(INKS[step.ink], step.width);
+          for (const line of step.lines) {
+            const path = new Path();
+            polyline(path, line, false);
+            p.drawPath(path, paint);
+          }
+          break;
+        }
+        case "cities":
+          cities(p, step.cities, step.budget);
+          break;
+        case "pins":
+          for (const [x, y, label] of step.pins) {
+            p.drawLine(x, y, x, y - 16, new Paint().stroke(1.5).color(INKS.ink));
+            const flag = new Path()
+              .moveTo(x, y - 16)
+              .lineTo(x + 11, y - 13)
+              .lineTo(x, y - 10)
+              .close();
+            p.drawPath(flag, fill(Color.rgb(210, 59, 59)));
+            if (label) {
+              const tw = p.measureText(label, LABEL);
+              p.drawRect(x + 3, y - 2, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.8)));
+              p.drawText(label, x + 4, middle(y + 5, LABEL), fill(INKS.ink), LABEL);
+            }
+          }
+          break;
+        case "endpoints":
+          step.points.forEach(([x, y], i) => {
+            p.drawCircle(x, y, 6, fill(i === 0 ? Color.rgb(46, 158, 79) : Color.rgb(210, 59, 59)));
+            p.drawCircle(x, y, 6, new Paint().stroke(2).color(Color.rgb(255, 255, 255)));
+            const letter = i === 0 ? "A" : "B";
+            const w = p.measureText(letter, LETTER);
+            p.drawText(letter, x - w / 2, middle(y + 1, LETTER), fill(Color.white), LETTER);
+          });
+          break;
+      }
+    }
+  });

@@ -1,10 +1,10 @@
-import { MailEnvelope } from "./mail-model.ts";
+import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 const enc = new TextEncoder();
 
-const SIGNED_FIELDS: (keyof MailEnvelope)[] = [
+const SIGNED_FIELDS: (keyof StoredEnvelope)[] = [
   "v",
   "msgId",
   "from",
@@ -14,14 +14,14 @@ const SIGNED_FIELDS: (keyof MailEnvelope)[] = [
   "sentAt",
 ];
 
-function canonicalSigned(envelope: MailEnvelope): string {
+function canonicalSigned(envelope: StoredEnvelope): string {
   const subset: Record<string, unknown> = {};
   for (const k of SIGNED_FIELDS) subset[k] = envelope[k];
   return JSON.stringify(subset, Object.keys(subset).sort());
 }
 
 export async function signEnvelope(
-  envelope: MailEnvelope,
+  envelope: StoredEnvelope,
   signingPrivateKey: Uint8Array,
 ): Promise<string> {
   const bytes = enc.encode(canonicalSigned(envelope));
@@ -31,16 +31,16 @@ export async function signEnvelope(
 
 /** `signEnvelope` with the user's own key, which stays in the identity
  *  service (Mail's compose window signs through this). */
-export function signEnvelopeAsMe(envelope: MailEnvelope): Promise<string> {
+export function signEnvelopeAsMe(envelope: StoredEnvelope): Promise<string> {
   return signEnvelope(envelope, requireCurrent().signingPrivateKey);
 }
 
-// A MailEnvelope that has been signed and is ready to go over the wire —
-// from/to/msgId/sig are guaranteed present (the base MailEnvelope leaves
+// A StoredEnvelope that has been signed and is ready to go over the wire —
+// from/to/msgId/sig are guaranteed present (the base StoredEnvelope leaves
 // them optional since a Drafts-folder envelope may not have them yet). This
 // is the canonical shape net.ts sends/receives on the `mail` action and
 // store.ts persists once queued in Outbox/Inbox/Sent.
-export interface SignedMailEnvelope extends MailEnvelope {
+export interface SignedMailEnvelope extends StoredEnvelope {
   from: string;
   to: string;
   msgId: string;

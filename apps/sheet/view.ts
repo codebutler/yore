@@ -25,6 +25,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Box,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
@@ -87,10 +88,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
       .icon(glyph)
       .tooltip(tip)
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
-      .selected(
-        computed(() => activeButtons.get().has(id)),
-        (s) => s.bg(accentColor(0.12)),
-      )
+      .bindSelected(computed(() => activeButtons.get().has(id)))
+      .selectedStyle(new Style().background(accentColor(0.12)))
       .onClick(fire);
     buttons.push(b);
     return b;
@@ -112,7 +111,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .justify("center")
     .align("center")
     .lineHeight(1)
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accentColor(0.4))
     .size(14);
 
@@ -149,9 +148,9 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .lineHeight(1)
     .size(12)
     .italic()
-    .color(foregroundColor(0.7))
+    .foreground(foregroundColor(0.7))
     .borderRight(accentColor(0.25))
-    .bg(accentColor(0.04));
+    .background(accentColor(0.04));
   const formula = new Input({ bare: true })
     .growAuto()
     .minW(0)
@@ -160,14 +159,14 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .border(transparent(), 0)
     .padX(6)
     .padY(0)
-    .bg(transparent())
-    .color(foregroundColor())
+    .background(transparent())
+    .foreground(foregroundColor())
     .size(12);
   const formulaBar = new Box()
     .flexRow()
     .items("stretch")
     .h(22)
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderBottom(accentColor(0.3))
     .children([fxLabel, formula]);
 
@@ -176,15 +175,15 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .padX(10)
     .padY(4)
     .size(12)
-    .bg(accentColor(0.08))
+    .background(accentColor(0.08))
     .borderBottom(accentColor(0.3))
     .bindHidden(bannerHidden);
 
   // The Sheet widget owns the grid and its interaction surface.
   const sheet = new Sheet().grow().minW(0).minH(0);
 
-  const statusSummary = new Label().text("").color(foregroundColor(0.85));
-  const statusPath = new Label().text("").color(foregroundColor(0.55)).ellipsis();
+  const statusSummary = new Label().text("").foreground(foregroundColor(0.85));
+  const statusPath = new Label().text("").foreground(foregroundColor(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);
@@ -193,8 +192,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   root
     .flexCol()
     .fill()
-    .bg(bgWindow())
-    .color(foregroundColor())
+    .background(bgWindow())
+    .foreground(foregroundColor())
     .children([banner, toolbar, formulaBar, sheet, statusbar]);
   return {
     root,
@@ -215,7 +214,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
       }
     },
     setEnabled: (on) => {
-      for (const b of buttons) b.disabled(!on);
+      for (const b of buttons) b.enabled(on);
     },
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),

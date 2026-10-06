@@ -144,3 +144,27 @@ test("Wren syntax navigation uses classified tokens and preserves them through s
     expect(engine.parentSelection(document, "wren", 4, 4)).toBeNull();
   }
 });
+
+test("TypeScript parsing highlights annotations and remains incremental", () => {
+  const source = "interface Point { x: number }\nconst p: Point = { x: 12 };";
+  const syntax = new EditorSyntax();
+  const ranges = syntax.ranges(source, "typescript");
+  expect(ranges.some((r) => source.slice(r.start, r.end) === "interface")).toBe(true);
+  expect(ranges.some((r) => source.slice(r.start, r.end) === "12")).toBe(true);
+  const edited = source.replace("12", "123");
+  expect(syntax.ranges(edited, "typescript")).toEqual(
+    new EditorSyntax().ranges(edited, "typescript"),
+  );
+});
+
+test("Wren type keywords are contextual and reset at expression and line boundaries", () => {
+  const source =
+    "record Point { x as Num or Null }\nvar or = 1\nclass Stack(of T) {\n add(of) { return of }\n}\nvar x as Num = or";
+  const words = new EditorSyntax()
+    .ranges(source, "wren")
+    .filter((r) => r.format.foreground?.token === "accent")
+    .map((r) => source.slice(r.start, r.end));
+  expect(words.filter((w) => w === "or")).toHaveLength(1);
+  expect(words.filter((w) => w === "of")).toHaveLength(1);
+  expect(words).toContain("record");
+});

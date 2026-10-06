@@ -2,16 +2,26 @@
 //
 // The Wren face of sdk/std/signal.ts, name for name (signal.test.ts holds
 // the two to the same surface): `Signal.new(v)` is signal(v), then
-// Signal.computed, Signal.effect, Signal.untrack, Signal.root,
+// Signal.computed, Signal.effect, Signal.batch, Signal.untrack, Signal.root,
 // Signal.onCleanup and Signal.mapArray; a value's get/set (and value /
 // value=). The engine runs in the VM — a computed reads the new value the
 // moment its signal changes, and a List or Map keeps its identity — and a
 // widget's bind<Prop>(signal) or each(signal) pushes to the page through the
 // widget's own setters (plan 2026-09-25-wrench-g1.md § 0, ruling 3).
+//
+// A change is two-phase (plan 2026-10-01-f16-reactive-binding-design.md
+// § 2.2): a set MARKS every observer first — a computed goes dirty and marks
+// its own, an effect is queued — and the queued effects run once, when the
+// outermost set (or Signal.batch) is done. So an effect never reads a
+// computed that has not yet heard of the change, and runs once per change
+// however many of its inputs moved. A set inside a flush joins that flush;
+// a set inside a formula (a computed working itself out) is an error; a
+// formula that reaches itself is a CycleError naming the formulas (their
+// labels, when they have one).
 // Documented in docs/wren/desktop/signal.md.
 
 // The tracking state: which computation is reading, which scope owns what
-// is made now, and the effects waiting to run.
+// is made now, the effects waiting to run, and how deep the change is.
 class Reactive_ {
   static observer { __observer }
   static observer=(value) { __observer = value }
@@ -30,26 +40,45 @@ class Reactive_ {
     if (fiber.error != null) Fiber.abort(fiber.error)
     return result
   }
-  // An effect to run once the current change settles.
+  // A change begins: marks nest, and the flush waits for the outermost end.
+  static begin_() { __depth = (__depth == null ? 0 : __depth) + 1 }
+  static end_() {
+    __depth = __depth - 1
+    if (__depth == 0) flush_()
+  }
+  // An effect to run once the change settles. Never runs it here.
   static schedule(effect) {
     if (__queue == null) __queue = []
     if (!__queue.any {|e| Object.same(e, effect) }) __queue.add(effect)
-    if (__flushing) return
+  }
+  // Run the queued effects, in order, until none are left. A set made by
+  // one of them queues into this same flush. The host hears where a flush
+  // begins and ends, so what the effects push arrives as one batch.
+  static flush_() {
+    if (__flushing || __queue == null || __queue.isEmpty) return
     __flushing = true
+    if (__hostFlush != null) __hostFlush.call("begin")
     var fiber = Fiber.new {
       while (__queue.count > 0) __queue.removeAt(0).run_()
     }
     fiber.try()
     __flushing = false
+    if (__hostFlush != null) __hostFlush.call("end")
     if (fiber.error != null) {
       __queue.clear()
       Fiber.abort(fiber.error)
     }
   }
+  static hostFlush_=(fn) { __hostFlush = fn }
   static track(node) {
     var o = __observer
     if (o == null) return
     o.depend_(node)
+  }
+  // The computeds being worked out now, outermost first: a cycle names them.
+  static evaluating_ {
+    if (__evaluating == null) __evaluating = []
+    return __evaluating
   }
 }
 
@@ -101,11 +130,13 @@ class Tracker_ is Owner_ {
 }
 
 class Effect_ is Tracker_ {
-  construct new(fn) {
+  construct new(fn, label) {
     super(Reactive_.owner)
     _fn = fn
+    _label = label
     run_()
   }
+  label_ { _label == null ? "an effect" : _label }
   stale_() { Reactive_.schedule(this) }
   run_() {
     if (disposed) return
@@ -121,57 +152,87 @@ class Effect_ is Tracker_ {
 }
 
 // A value that can change: read it (tracked) and set it.
-class Signal {
+class Signal(of T) {
   // signal(initial): a value that can change.
-  construct new(initial) {
+  construct new(initial as T) {
     _value = initial
     _observers = []
   }
   // ReadSignal.get(): the value, tracked by a computed or effect reading it.
-  get {
+  get as T {
     Reactive_.track(this)
     return _value
   }
-  value { get }
-  // Signal.set(value): change it; what read it runs again.
-  set(value) {
+  value as T { get }
+  // Signal.set(value): change it; what read it runs again, once, when the
+  // change is done. A formula may not change a cell.
+  set(value as T) as Null {
     if (value == _value) return
+    var reader = Reactive_.observer
+    if (reader is Computed) Fiber.abort("%(reader.label_) is a formula: it may not change a cell. Set it from a handler or an effect.")
     _value = value
+    Reactive_.begin_()
     for (o in _observers.toList) o.stale_()
+    Reactive_.end_()
   }
-  value=(value) { set(value) }
+  value=(value as T) as Null { set(value) }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {
     var i = _observers.indexOf(o)
     if (i >= 0) _observers.removeAt(i)
   }
-  toString { "Signal(%(_value))" }
+  toString as String { "Signal(%(_value))" }
 
   // computed(fn): a value derived from others, worked out again when they change.
-  static computed(fn) { Computed.new_(fn) }
+  static computed(of R)(fn as Fn() as R) as Computed(of R) { Computed.new_(fn, null) }
+  // computed(fn, label): the same, named — a CycleError says which formulas
+  // reached each other.
+  static computed(of R)(fn as Fn() as R, label as String) as Computed(of R) { Computed.new_(fn, label) }
   // effect(fn): runs fn now, and again whenever what it read changes. The
   // Fn it returns stops it.
-  static effect(fn) { Effect_.new(fn).stop }
+  static effect(fn as Fn) as Fn { Effect_.new(fn, null).stop }
+  // effect(fn, label): the same, named.
+  static effect(fn as Fn, label as String) as Fn { Effect_.new(fn, label).stop }
+  // batch(fn): runs fn; the effects its changes queue run once, after it.
+  static batch(fn as Fn) as Null {
+    Reactive_.begin_()
+    var fiber = Fiber.new { fn.call() }
+    fiber.try()
+    Reactive_.end_()
+    if (fiber.error != null) Fiber.abort(fiber.error)
+  }
   // untrack(fn): reads inside fn do not make the computation around it depend on them.
-  static untrack(fn) { Reactive_.within(null, Reactive_.owner, fn) }
+  static untrack(of R)(fn as Fn() as R) as R { Reactive_.within(null, Reactive_.owner, fn) }
   // root(fn): an ownership scope; fn gets the Fn that disposes everything made in it.
-  static root(fn) {
+  static root(of R)(fn as Fn(Fn) as R) as R {
     var owner = Owner_.new(null)
     var dispose = Fn.new { owner.dispose_() }
     return Reactive_.within(null, owner, Fn.new { fn.arity == 0 ? fn.call() : fn.call(dispose) })
   }
   // onCleanup(fn): runs fn when the scope around it (an effect, a root) is disposed or runs again.
-  static onCleanup(fn) {
+  static onCleanup(fn as Fn) as Null {
     var owner = Reactive_.owner
     if (owner != null) owner.onCleanup_(fn)
   }
   // mapArray(list, map): a keyed list map; an item kept by identity keeps
   // what map made of it, a new one runs map, a removed one's scope is disposed.
-  static mapArray(list, map) { MapArray_.new(list, map).fn }
+  static mapArray(of I, O)(list as Fn() as List(of I), map as Fn(I, Num) as O) as Fn() as List(of O) {
+    return MapArray_.new(list, map).fn
+  }
 
   // A widget property following a signal (or a Fn): `label.bindText(s)`.
   static bind_(widget, source, apply) {
     effect { apply.call(source is Fn ? source.call() : source.value) }
+    return widget
+  }
+
+  // A widget property linked two ways to a cell: `box.linkChecked(todo.done)`.
+  // The cell drives the property; the property's own change event writes
+  // the cell (a set to the value it holds is a no-op, so nothing echoes).
+  static link_(widget, cell, apply, read, subscribe) {
+    if (!(cell is Signal)) Fiber.abort("link takes a Signal (a cell that can be set); a Computed or a Fn cannot be written back.")
+    bind_(widget, cell, apply)
+    subscribe.call(Fn.new {|e| cell.set(read.call()) })
     return widget
   }
 
@@ -203,29 +264,54 @@ class Signal {
     s.get
   }
   untracked_ { _value }
+
+  // Where the host hears a flush begin and end (a generated module sets it:
+  // what the effects push to the page then arrives as one batch).
+  static hostFlush_=(fn) { Reactive_.hostFlush_ = fn }
 }
 
 // A read-only value derived from others (the value computed returns).
-class Computed {
-  construct new_(fn) {
+class Computed(of T) {
+  construct new_(fn as Fn() as T, label) {
     _fn = fn
+    _label = label
     _observers = []
     _dirty = true
+    _evaluating = false
     _tracker = Tracker_.new(null)
     _tracker.target_ = this
   }
+  label_ { _label == null ? "a formula" : _label }
   // ReadSignal.get(): the value, worked out again if what it read changed.
-  get {
+  get as T {
     Reactive_.track(this)
     if (_dirty) {
+      if (_evaluating) Fiber.abort(cycle_())
+      _evaluating = true
+      Reactive_.evaluating_.add(this)
       _tracker.untrackAll_()
       _tracker.reset_()
-      _value = Reactive_.within(this, _tracker, _fn)
+      var fiber = Fiber.new { _value = Reactive_.within(this, _tracker, _fn) }
+      fiber.try()
+      Reactive_.evaluating_.removeAt(-1)
+      _evaluating = false
+      if (fiber.error != null) Fiber.abort(fiber.error)
       _dirty = false
     }
     return _value
   }
-  value { get }
+  // The formulas from this one back round to itself, by label.
+  cycle_() {
+    var names = []
+    var from = false
+    for (c in Reactive_.evaluating_) {
+      if (Object.same(c, this)) from = true
+      if (from) names.add(c.label_)
+    }
+    names.add(label_)
+    return "CycleError: %(names.join(" → "))"
+  }
+  value as T { get }
   depend_(node) { _tracker.depend_(node) }
   stale_() {
     if (_dirty) return
@@ -237,7 +323,7 @@ class Computed {
     var i = _observers.indexOf(o)
     if (i >= 0) _observers.removeAt(i)
   }
-  toString { "Computed(%(get))" }
+  toString as String { "Computed(%(get))" }
 }
 
 class MapArray_ {

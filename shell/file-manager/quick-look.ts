@@ -1,3 +1,4 @@
+import { Color } from "../../sdk/std/color.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
@@ -211,8 +212,8 @@ async function buildShell(tk: Engine): Promise<Shell> {
 
   const panel = new Box()
     .flexCol()
-    .bg(bgWindow())
-    .color(fg())
+    .background(bgWindow())
+    .foreground(fg())
     .w(viewportWidth(80))
     .maxW(720)
     .maxH("78vh")
@@ -233,8 +234,8 @@ async function buildShell(tk: Engine): Promise<Shell> {
     accent: 1,
   });
 
-  const title = new Box().size(18).color(fg()).ellipsis().lineHeight(1.1);
-  const sub = new Box().size(13).color(fg(0.6)).ellipsis().lineHeight(1.1);
+  const title = new Box().size(18).foreground(fg()).ellipsis().lineHeight(1.1);
+  const sub = new Box().size(13).foreground(fg(0.6)).ellipsis().lineHeight(1.1);
   const titleWrap = new Box().flexCol().minW(0).grow(1);
   titleWrap.children([title, sub]);
 
@@ -245,7 +246,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
     .padY(10)
     .flexNone()
     .borderBottom(accent(0.4))
-    .bg(accent(0.08));
+    .background(accent(0.08));
   header.children([glyphBox, titleWrap]);
 
   // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
@@ -353,7 +354,7 @@ function setBodyContent(s: Shell, widget: QlBodyWidget) {
 
 function buildLoadingPlaceholder(tk: Engine) {
   const { Box, fg } = tk;
-  return new Box().align("center").color(fg(0.4)).p(32).size(24).text("…");
+  return new Box().align("center").foreground(fg(0.4)).p(32).size(24).text("…");
 }
 
 function buildErrorWidget(err: unknown, tk: Engine) {
@@ -361,13 +362,13 @@ function buildErrorWidget(err: unknown, tk: Engine) {
   const msg = (err as { message?: string } | null | undefined)?.message || String(err);
   return new Box()
     .p(12)
-    .color(danger())
+    .foreground(danger())
     .text("Preview unavailable: " + msg);
 }
 
 function buildEmptyBox(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  return new Box().align("center").color(fg(0.5)).p(32).italic().text(text);
+  return new Box().align("center").foreground(fg(0.5)).p(32).italic().text(text);
 }
 
 function buildDocBox(tk: Engine, text: string) {
@@ -376,14 +377,14 @@ function buildDocBox(tk: Engine, text: string) {
     .preWrap()
     .wordBreak("break-word")
     .lineHeight(1.4)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .maxH("60vh")
     .text(text);
 }
 
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  return new Box().alignSelf("end").size(13).color(fg(0.55)).mono().text(text);
+  return new Box().alignSelf("end").size(13).foreground(fg(0.55)).mono().text(text);
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
@@ -480,7 +481,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     const glyph = new Glyph(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
-  const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");
+  const desc = new Box().size(18).foreground(fg(0.9)).maxW("60ch");
   desc.wordBreak("break-word");
   desc.text(det.description);
   wrap.child(desc);
@@ -503,7 +504,7 @@ function renderNoPreview(tk: Engine) {
     .flexRow()
     .justify("center")
     .minH(120)
-    .color(fg(0.45))
+    .foreground(fg(0.45))
     .size(18)
     .italic()
     .text("No preview");
@@ -583,7 +584,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       pre.lineHeight(1.45);
       pre.mono();
       pre.size(14);
-      pre.color(fg(0.92));
+      pre.foreground(fg(0.92));
       pre.maxH("60vh");
       pre.overflow("auto");
       pre.w("100%");
@@ -601,8 +602,8 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     // src= load if the fetch fails.
     frame.w({ unit: "percent", value: 100 });
     frame.h({ unit: "percent", value: 100 });
-    frame.border({ token: "accent", opacity: 0.3 });
-    frame.bg({ rgb: [255, 255, 255], opacity: 1 });
+    frame.border(Color.accent.withOpacity(0.3));
+    frame.background(Color.rgb(255, 255, 255));
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -625,7 +626,7 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
     wrap.text("Cannot list " + entry.path + ": " + (err as Error).message);
     return wrap;
   }
-  const count = new Box().size(24).color(fg(0.8));
+  const count = new Box().size(24).foreground(fg(0.8));
   count.text(entries.length + " item" + (entries.length === 1 ? "" : "s"));
   wrap.child(count);
   return wrap;

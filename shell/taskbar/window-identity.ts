@@ -1,4 +1,5 @@
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 export function taskButtonIdentity(win: Window): string {
   return String(win.id);
@@ -11,11 +12,11 @@ export function taskButtonIdentity(win: Window): string {
  * switcher is just a different chrome for the same set of leads.
  */
 export function isTaskbarLead(win: Window): boolean {
-  const state = win.frameState();
-  if (!win.showsInTaskbar()) return false;
-  if (state.closed || !win.isOnCurrentWorkspace()) return false;
-  const group = win.group();
-  return !group || win.isGroupLead();
+  const state = windowSystem(win).frameState();
+  if (!windowSystem(win).showsInTaskbar()) return false;
+  if (state.closed || !windowSystem(win).isOnCurrentWorkspace()) return false;
+  const group = windowSystem(win).group();
+  return !group || windowSystem(win).isGroupLead();
 }
 
 /**
@@ -29,5 +30,5 @@ export function isTaskbarLead(win: Window): boolean {
  * an instant minimize.
  */
 export function taskButtonControlId(win: Window): string {
-  return `yore-task-button-${win.frameId()}`;
+  return `yore-task-button-${windowSystem(win).frameId()}`;
 }

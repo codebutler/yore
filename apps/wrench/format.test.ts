@@ -22,7 +22,7 @@ function three(): FormDoc {
     ["b", 150, 40, 80, 20],
     ["c", 300, 100, 60, 40],
   ] as const) {
-    doc = addControl(doc, "button", { rect: { x, y, width, height }, id }).doc;
+    doc = addControl(doc, "Button", { rect: { x, y, width, height }, id }).doc;
   }
   return doc;
 }
@@ -71,7 +71,7 @@ describe("Format commands", () => {
       [100, 30],
       [100, 30],
     ]);
-    const odd = addControl(blankForm(), "button", {
+    const odd = addControl(blankForm(), "Button", {
       rect: { x: 13, y: 27, width: 84, height: 26 },
       id: "o",
     }).doc;

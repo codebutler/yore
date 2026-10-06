@@ -3,7 +3,7 @@
 //
 // We register on both pointermove and pointerdown so the value stays
 // current even during drags (where mousemove may be suppressed via
-// preventDefault — see canvas-grid.js's pointermove note) and right
+// preventDefault) and right
 // up through click handlers.
 
 import { onGlobalPointerPosition } from "../../../platform/input.ts";
@@ -29,6 +29,15 @@ export function installCursorTracker(): () => void {
   return dispose;
 }
 
-export function cursorPosition() {
+/** Where the pointer is on the desktop, in pixels from its top left. */
+export interface CursorPosition {
+  /** Across, in desktop pixels. */
+  readonly x: number;
+  /** Down, in desktop pixels. */
+  readonly y: number;
+}
+
+/** Where the pointer is now, in desktop pixels. */
+export function cursorPosition(): CursorPosition {
   return { x, y };
 }

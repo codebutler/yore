@@ -18,9 +18,10 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../sdk/platform/renderer/dom/compositor.ts";
+import { Color } from "../../sdk/std/color.ts";
 import {
   closeEffect,
   fxEnabled,
@@ -28,16 +29,14 @@ import {
   setFxEnabled,
   type CloseEffect,
   type FxName,
-  ACCENT_SWATCHES,
+  accentSwatches,
   accentId,
   setAccent,
-  type AccentId,
-} from "../../sdk/system/appearance.ts";
-import { applyCyberFx } from "../../shell/cyber-fx/index.ts";
-import {
+  effectsAvailable,
   snapEnabled,
   setSnapEnabled,
-} from "../../sdk/system/windows/internal/window-snap-prefs.ts";
+  type AccentId,
+} from "../../sdk/system/appearance.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },
@@ -68,12 +67,12 @@ function accentPicker(current: Signal<AccentId>): Box {
     .radioGroup()
     .ariaLabel("Accent color");
 
-  for (const opt of ACCENT_SWATCHES) {
+  for (const opt of accentSwatches()) {
     const on = computed(() => current.get() === opt.id);
-    const swatchColor = rgb(...opt.rgb);
+    const swatchColor = Color.hex(opt.color);
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
-    // thin white inset via border — StyleRefinement has no box-shadow.
+    // thin white inset via border — Style has no inset shadow.
     const swatch = new GhostButton()
       .w(28)
       .h(28)
@@ -84,14 +83,15 @@ function accentPicker(current: Signal<AccentId>): Box {
       .items("center")
       .justify("center")
       .rounded(999)
-      .bg(transparent())
+      .background(transparent())
       .cursor("pointer")
       .tooltip(opt.label)
       .ariaLabel(opt.label)
       .radioControl()
       .bindCheckedState(on)
-      .focusStyle((style) => style.outline(swatchColor, 2, 1))
-      .selected(on, (style) => style.bg(swatchColor))
+      .focusStyle(new Style().outline(swatchColor, 2, 1))
+      .bindSelected(on)
+      .selectedStyle(new Style().background(swatchColor))
       .onClick(() => {
         setAccent(opt.id);
         current.set(opt.id);
@@ -102,9 +102,10 @@ function accentPicker(current: Signal<AccentId>): Box {
           .h(22)
           .flexNone()
           .rounded(999)
-          .bg(swatchColor)
+          .background(swatchColor)
           .border(transparent())
-          .selected(on, (style) => style.border(rgb(255, 255, 255))),
+          .bindSelected(on)
+          .selectedStyle(new Style().border(rgb(255, 255, 255))),
       );
 
     row.child(
@@ -135,7 +136,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   // hostsEnabled() is fixed for the page lifetime (flag + nested-canvas
   // probe at first paint). Snap + fx + accent prefs can change from the
   // console or another tab — refresh() re-reads them.
-  const canFx = hostsEnabled();
+  const canFx = effectsAvailable();
   const fx = signal(FX_ROWS.map((r) => fxEnabled(r.id)));
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
@@ -165,7 +166,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
 
   const fxBoxes = FX_ROWS.map((row, i) =>
     new Checkbox(row.label)
-      .disabled(!canFx)
+      .enabled(canFx)
       .bindChecked(computed(() => !!fx.get()[i]))
       .onChange((on) => {
         setFxEnabled(row.id, on);
@@ -177,7 +178,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
 
   const closeSelect = new Select(CLOSE_OPTIONS)
     .w(150)
-    .disabled(!canFx)
+    .enabled(canFx)
     .bindValue(close)
     .onChange((raw) => {
       const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
@@ -198,7 +199,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(4)
-    .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Theme"))
+    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Theme"))
     .child(
       (() => {
         const colorRow = new FormRow("Color", accentPicker(accent), {
@@ -207,7 +208,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
           align: "start",
           labelAlign: "left",
         });
-        colorRow.labelWidget.size(14).color(fg(0.85)).mT(8);
+        colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
         return colorRow;
       })(),
     );
@@ -220,7 +221,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Window effects"))
+    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Window effects"))
     .children(canFx ? [] : [unsupportedNote])
     .children(fxBoxes)
     .child(closeRow);
@@ -233,10 +234,9 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       setFxEnabled("cyber", on);
       cyber.set(on);
       close.set(closeEffect());
-      applyCyberFx();
     });
   const cyberSoundBox = new Checkbox("UI sounds")
-    .bindDisabled(computed(() => !cyber.get()))
+    .bindEnabled(computed(() => cyber.get()))
     .bindChecked(cyberSnd)
     .onChange((on) => {
       setFxEnabled("cyberSounds", on);
@@ -250,7 +250,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
+    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
     .child(cyberBox)
     .child(cyberSoundBox);
 
@@ -267,7 +267,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .m(0)
     .flexCol()
     .gap(8)
-    .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text("Window placement"))
+    .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text("Window placement"))
     .child(snapBox)
     .child(
       new Label()
@@ -286,7 +286,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .size(16)
     .minW(480)
     .maxW(480)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .child(theme)
     .child(effects)
     .child(cyberSet)

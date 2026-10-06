@@ -22,6 +22,7 @@ import {
   inputColor as bgInput,
   foregroundColor as fg,
   viewportWidth,
+  Style,
 } from "../gui/toolkit.ts";
 import { computed, signal } from "../std/signal.ts";
 
@@ -99,7 +100,7 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .size(12)
     .uppercase()
     .letterSpacing(0.04)
-    .color(fg(0.6));
+    .foreground(fg(0.6));
   const input = new Input()
     .type("search")
     .placeholder("cat, heart, gear…")
@@ -109,11 +110,11 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .padX(8)
     .size(14)
     .border(accent(0.35))
-    .bg(bgInput())
-    .color(fg());
+    .background(bgInput())
+    .foreground(fg());
   const grid = new Grid(6)
     .gap(4)
-    .bg(accent(0.15))
+    .background(accent(0.15))
     .border(accent(0.4))
     .p(4)
     .scrollY()
@@ -123,7 +124,7 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .text("No matches.")
     .codeFont()
     .size(12)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .align("center")
     .p(12)
     .hidden(true);
@@ -149,18 +150,16 @@ export async function openClipartPicker(parent: DialogParent = null) {
       .minW(0)
       .aspectRatio(1)
       .p(4)
-      .bg(bgInput())
+      .background(bgInput())
       .border(accent(0.35))
       .flexRow()
       .justify("center")
       .clip()
       .tooltip(item.title)
       .child(img)
-      .hover((button) => button.bg(accent(0.08)).border(accent(0.6)))
-      .selected(
-        computed(() => selectedId.get() === item.id),
-        (button) => button.bg(accent(0.18)).border(accent()),
-      )
+      .hover(new Style().background(accent(0.08)).border(accent(0.6)))
+      .bindSelected(computed(() => selectedId.get() === item.id))
+      .selectedStyle(new Style().background(accent(0.18)).border(accent()))
       .onClick(() => selectTile(item.id))
       .onDoubleClick(() => {
         selectTile(item.id);

@@ -3,6 +3,7 @@
 // The program-facing seam returns serialized markup and a closed vector scene
 // for previews. SVG elements and DOM traversal remain private to this module.
 
+import { Color } from "../../../std/color.ts";
 import type { VectorCanvasNode, VectorCanvasState } from "../vector-canvas-contract.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -537,12 +538,17 @@ function svgNodeToVector(node: SVGElement): VectorCanvasNode | null {
     .filter((child): child is VectorCanvasNode => child !== null);
   const fill = attr("fill");
   const stroke = attr("stroke");
+  const fillColor = fill ? Color.parse(fill) : null;
+  const strokeColor = stroke ? Color.parse(stroke) : null;
   const paint =
-    fill && !fill.startsWith("url(") ? { type: "solid" as const, color: fill } : undefined;
-  const outline =
-    stroke && !stroke.startsWith("url(")
-      ? { color: stroke, width: numberAttr("stroke-width", 1) }
-      : undefined;
+    fill === "none"
+      ? { type: "none" as const }
+      : fillColor
+        ? { type: "solid" as const, color: fillColor }
+        : undefined;
+  const outline = strokeColor
+    ? { color: strokeColor, width: numberAttr("stroke-width", 1) }
+    : undefined;
   const base = { ...(paint ? { paint } : {}), ...(outline ? { stroke: outline } : {}) };
   switch (node.localName) {
     case "g":

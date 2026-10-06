@@ -76,14 +76,22 @@ describe("anchors", () => {
 
 describe("sizing", () => {
   test("Row/Column props, with defaults for anything missing", () => {
-    expect(flowOf("row", { spacing: 4, padding: 2, justify: "end", align: "center" })).toEqual({
+    expect(flowOf("row", { gap: 4, padding: 2, justify: "end", items: "start" })).toEqual({
       direction: "row",
       gap: 4,
       padding: 2,
       justify: "end",
+      align: "start",
+    });
+    // A toolkit Row's own defaults; a value it does not know is its default.
+    expect(flowOf("column", {})).toEqual({
+      direction: "column",
+      gap: 0,
+      padding: 0,
+      justify: "start",
       align: "center",
     });
-    expect(flowOf("column", { align: "stretch" }).align).toBe("start");
+    expect(flowOf("column", { items: "sideways" }).align).toBe("center");
   });
   test("each axis is Fixed unless it says Hug or Fill", () => {
     expect(modesOf({})).toEqual({ width: "fixed", height: "fixed" });

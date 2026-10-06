@@ -232,3 +232,57 @@ test("explicit empty-prefix completion starts at the caret and typed completion 
   expect(editorCompletion("  Cons", 6, scope, false)?.from).toBe(2);
   expect(editorCompletion("  Cons", 6, scope, true)?.from).toBe(2);
 });
+
+test("context values complete inside strings and acceptance uses the supplied text atomically", () => {
+  const context = {
+    line: 1,
+    col: 8,
+    inString: true,
+    exclusive: true,
+    options: [{ label: "left", apply: "left", kind: "value" as const }],
+  };
+  expect(editorCompletion('align("le', 9, null, false, context)?.from).toBe(7);
+  expect(editorCompletion('align("le\n', 10, null, false, context)).toBeNull();
+  const codeState = new CodeEditor().contextCompletions({
+    ...context,
+    inString: false,
+    col: 1,
+    options: [{ label: "title", apply: '"title": ', kind: "key" }],
+  }).state.content.codeEditor!;
+  const session = new TextEditingSession("");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "text", text: "ti" });
+  expect(apply({ type: "completion", action: "accept" }).document).toBe('"title": ');
+  expect(apply({ type: "command", action: { type: "undo" } }).document).toBe("ti");
+  session.dispose();
+});
+
+test("fluent setter calls resolve the returned completion type", () => {
+  const scope = {
+    symbols: [
+      {
+        name: "b",
+        kind: "object" as const,
+        members: [{ name: "text", kind: "property" as const, type: "String", callType: "Button" }],
+      },
+    ],
+    types: [{ name: "Button", members: [{ name: "enabled", kind: "property" as const }] }],
+  };
+  const source = 'b.text("OK").';
+  expect(editorCompletion(source, source.length, scope, false)?.options.map((o) => o.name)).toEqual(
+    ["enabled"],
+  );
+});
+
+test("an exclusive context at a different place does not suppress ordinary scope completion", () => {
+  const context = {
+    line: 2,
+    col: 1,
+    inString: true,
+    exclusive: true,
+    options: [{ label: "left", kind: "value" as const }],
+  };
+  expect(
+    editorCompletion("Con", 3, scope, false, context)?.options.map((option) => option.name),
+  ).toEqual(["Console"]);
+});

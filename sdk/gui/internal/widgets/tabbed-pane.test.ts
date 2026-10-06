@@ -14,21 +14,22 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
       { value: "pages", label: "Pages" },
       { value: "find", label: "Find" },
     ],
-    current,
     { variant: "subtle" },
   )
+    .bindValue(current)
+    .onChange((value) => current.set(value))
     .pane("pages", pages)
     .pane("find", find)
     .onChange((value) => changes.push(value));
 
-  expect(tabs.state.paint.recipe).toBe("tabs-subtle");
-  expect(tabs.state.semantics.role).toBe("tablist");
+  expect(tabs.strip.state.paint.recipe).toBe("tabs-subtle");
+  expect(tabs.strip.state.semantics.role).toBe("tablist");
   expect(pages.isHidden()).toBe(false);
   expect(find.isHidden()).toBe(true);
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
-  const findTab = tabs.childNodes[1];
+  const findTab = tabs.strip.childNodes[1];
   renderer.emit({
     type: "press",
     id: findTab.id,
@@ -47,22 +48,22 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
   mounted.dispose();
 });
 
-test("TabbedPane hosts its panes; the strip keeps only its tabs", () => {
+test("TabbedPane is one widget: its strip, then its pages", () => {
   const current = signal<"pages" | "find">("pages");
   const pages = new Box();
   const find = new Box();
-  const tabs = new TabbedPane(
-    [
-      { value: "pages", label: "Pages" },
-      { value: "find", label: "Find" },
-    ],
-    current,
-  )
+  const tabs = new TabbedPane([
+    { value: "pages", label: "Pages" },
+    { value: "find", label: "Find" },
+  ])
+    .bindValue(current)
+    .onChange((value) => current.set(value))
     .pane("pages", pages)
     .pane("find", find);
 
   expect(tabs.panes.childNodes).toEqual([pages, find]);
-  expect(tabs.childNodes).toHaveLength(2);
+  expect(tabs.childNodes).toEqual([tabs.strip, tabs.panes]);
+  expect(tabs.strip.childNodes).toHaveLength(2);
   expect(tabs.panes.state.layout).toMatchObject({
     mode: "column",
     grow: 1,
@@ -72,44 +73,59 @@ test("TabbedPane hosts its panes; the strip keeps only its tabs", () => {
   expect(tabs.panes.flexRow().state.layout.mode).toBe("row");
 });
 
-test("TabbedPane defaults to connected tabs; its panes carry the frame", () => {
+test("TabbedPane defaults to the flat strip; its panes are unframed", () => {
+  const current = signal<"a" | "b">("a");
+  const plain = new TabbedPane([{ value: "a", label: "A" }])
+    .bindValue(current)
+    .onChange((value) => current.set(value));
+  expect(plain.strip.state.paint.recipe).toBe("tabs");
+  expect(plain.panes.state.paint.recipe).toBe("plain");
+});
+
+test("connected TabbedPane is opt-in; its panes carry the frame", () => {
   const current = signal<"a" | "b">("a");
   const connected = new TabbedPane(
     [
       { value: "a", label: "A" },
       { value: "b", label: "B" },
     ],
-    current,
-  );
-  expect(connected.state.paint.recipe).toBe("tabs-connected");
-  expect(connected.childNodes.map((tab) => tab.state.paint.recipe)).toEqual([
+    { variant: "connected" },
+  )
+    .bindValue(current)
+    .onChange((value) => current.set(value));
+  expect(connected.strip.state.paint.recipe).toBe("tabs-connected");
+  expect(connected.strip.childNodes.map((tab) => tab.state.paint.recipe)).toEqual([
     "tab-connected",
     "tab-connected",
   ]);
   expect(connected.panes.state.paint.recipe).toBe("tab-panel");
 
-  const subtle = new TabbedPane([{ value: "a", label: "A" }], current, { variant: "subtle" });
+  const subtle = new TabbedPane([{ value: "a", label: "A" }], { variant: "subtle" })
+    .bindValue(current)
+    .onChange((value) => current.set(value));
   expect(subtle.panes.state.paint.recipe).toBe("plain");
-  const strip = new TabbedPane([{ value: "a", label: "A" }], current, { variant: "strip" });
-  expect(strip.state.paint.recipe).toBe("tabs");
+  const strip = new TabbedPane([{ value: "a", label: "A" }], { variant: "strip" })
+    .bindValue(current)
+    .onChange((value) => current.set(value));
+  expect(strip.strip.state.paint.recipe).toBe("tabs");
   expect(strip.panes.state.paint.recipe).toBe("plain");
 });
 
 test("a tab strip is one Tab stop and the arrow keys move the selection", () => {
   const current = signal<"a" | "b" | "c">("a");
   const changes: string[] = [];
-  const tabs = new TabbedPane(
-    [
-      { value: "a", label: "A" },
-      { value: "b", label: "B" },
-      { value: "c", label: "C" },
-    ],
-    current,
-  ).onChange((value) => changes.push(value));
+  const tabs = new TabbedPane([
+    { value: "a", label: "A" },
+    { value: "b", label: "B" },
+    { value: "c", label: "C" },
+  ])
+    .bindValue(current)
+    .onChange((value) => current.set(value))
+    .onChange((value) => changes.push(value));
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
-  const [a, b, c] = tabs.childNodes;
-  const stops = () => tabs.childNodes.map((tab) => tab.state.semantics.tabIndex);
+  const [a, b, c] = tabs.strip.childNodes;
+  const stops = () => tabs.strip.childNodes.map((tab) => tab.state.semantics.tabIndex);
   expect(stops()).toEqual([0, -1, -1]);
 
   const key = (id: typeof a.id, name: string) =>

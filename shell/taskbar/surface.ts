@@ -15,7 +15,7 @@ export function createTaskbarSurface(): Surface {
     .flexRow()
     .items("stretch")
     .boxBorder()
-    .bg(windowColor())
+    .background(windowColor())
     .repeatingLinearGradient(0, [
       { color: transparentColor(), position: px(0) },
       { color: transparentColor(), position: px(1) },
@@ -24,7 +24,7 @@ export function createTaskbarSurface(): Surface {
     ])
     .uiFont()
     .letterSpacing(0.05)
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .size(15);
 }
 
@@ -36,6 +36,6 @@ export class StartMenuSurface extends Surface {
       .font('"VT323", monospace')
       .size(15)
       .letterSpacing(0.03)
-      .color(foregroundColor(0.9));
+      .foreground(foregroundColor(0.9));
   }
 }

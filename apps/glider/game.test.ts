@@ -1,17 +1,18 @@
 import { expect, test } from "bun:test";
 import { createGame, renderGame } from "./game.ts";
+import { SPRITES } from "./sprites.ts";
 
-test("Glider renders room state as closed scene primitives", () => {
+test("Glider pictures the room's moving parts by sprite name", () => {
   const game = createGame();
-  const scene = renderGame(game, 512, 342, false);
+  const picture = renderGame(game, 512, 342);
 
-  expect(scene.length).toBeGreaterThan(0);
-  expect(scene[0]).toMatchObject({ type: "rectangle", origin: [0, 0], size: [512, 342] });
-  expect(scene.some((primitive) => primitive.type === "rectangle")).toBe(true);
-  expect(scene.every((primitive) => typeof primitive.type === "string")).toBe(true);
+  expect(picture).toMatchObject({ width: 512, height: 342, fade: 0 });
+  expect(picture.sprites.some(([name]) => name === "plane")).toBe(true);
+  expect(picture.sprites.every(([name]) => SPRITES[name] !== undefined)).toBe(true);
+  expect(JSON.parse(JSON.stringify(picture))).toEqual(picture);
 });
 
-test("Glider retains dither, facing, vents, and hazard animation values", () => {
+test("Glider retains facing, vents, and hazard animation values", () => {
   const game = createGame();
   game.nowMs = 600;
   game.balloonUntil = 1000;
@@ -26,12 +27,22 @@ test("Glider retains dither, facing, vents, and hazard animation values", () => 
     { kind: "drip", x: 180, y: 22, _dropY: 90 },
     { kind: "outlet", x: 500, y: 140, dir: -1, _active: true, _sparkFrame: 1 },
   ];
-  const scene = renderGame(game, 512, 342, false);
-  const groups = scene.filter((primitive) => primitive.type === "group");
-  const interior = scene.find(
-    (primitive) => primitive.type === "rectangle" && primitive.dither !== undefined,
+  const { sprites, dots } = renderGame(game, 512, 342);
+  const names = sprites.map(([name]) => name);
+  expect(names).toEqual(
+    expect.arrayContaining(["vent", "battery", "candleBody", "candleFlame1", "droplet", "outlet"]),
   );
-  expect(interior).toBeDefined();
-  expect(groups.some((primitive) => primitive.transform?.scale?.[0] === -1)).toBe(true);
-  expect(scene.filter((primitive) => primitive.type === "rectangle").length).toBeGreaterThan(10);
+  expect(names).toContain("sparkTip");
+  expect(sprites.find(([name]) => name === "plane")?.[3]).toBe(true);
+  // Side vent slats, the vent's lift arrows, the outlet's sparks, the balloon.
+  expect(dots.length).toBeGreaterThan(10);
+});
+
+test("a room cross-fade fades out and back in", () => {
+  const game = createGame();
+  game.phase = "transitioning";
+  game.transT = 50;
+  expect(renderGame(game, 512, 342).fade).toBeCloseTo(0.5);
+  game.transT = 100;
+  expect(renderGame(game, 512, 342).fade).toBeCloseTo(1);
 });

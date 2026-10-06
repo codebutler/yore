@@ -10,7 +10,7 @@ import {
   type CodeEditorCollaboration,
 } from "../../sdk/platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
-import { joinSession } from "../../sdk/net/yorelink.ts";
+import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { currentIdentity, publicIdentity as loadIdentity } from "../../sdk/system/identity.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";

@@ -11,9 +11,11 @@ function hexPaint(hex: string, opacity: number): RgbColor {
  * The retained paint for a `Color` value (sdk/std/color.ts). A theme colour
  * stays its token and an adaptive colour stays a light/dark pair, so the
  * renderer resolves the current accent and mode each time it paints.
- * `opacity` scales every half. The toolkit exposes it as `colorPaint`.
+ * The colour's own opacity, times `opacity`, scales every half. The toolkit
+ * exposes it as `colorPaint`.
  */
-export function colorThemeValue(color: Color, opacity = 1): ThemeColor {
+export function colorThemeValue(color: Color, scale = 1): ThemeColor {
+  const opacity = color.opacity * scale;
   switch (color.token) {
     case "":
       return color.light === color.dark

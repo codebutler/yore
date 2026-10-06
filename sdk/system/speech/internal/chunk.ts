@@ -30,11 +30,19 @@ function splitLongSentence(sentence: string, maxLen: number, out: string[]) {
 }
 
 /**
- * @param {string} text
- * @param {number} [maxLen]
- * @returns {string[]} non-empty trimmed chunks, in reading order
+ * `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+ *
+ * A voice renders a whole piece before it says a word, so a long document is
+ * spoken piece by piece. A sentence longer than `maxLen` (280 when none)
+ * splits between words. The pieces are trimmed and none is empty.
+ *
+ * @example
+ * ```wren
+ * import "system/speech" for Speech
+ * System.print(Speech.splitIntoChunks("One. Two.\n\nThree.")) //> [One. Two., Three.]
+ * ```
  */
-export function splitSpeechChunks(text: string, maxLen: number = DEFAULT_MAX): string[] {
+export function splitIntoChunks(text: string, maxLen: number = DEFAULT_MAX): string[] {
   const out = [];
   const paragraphs = String(text)
     .split(/\n\s*\n/)

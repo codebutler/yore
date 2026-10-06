@@ -67,7 +67,7 @@ export function create(context: AppFactoryContext) {
       const musicButton = new ToolButton()
         .icon("music")
         .tooltip("Music (M)")
-        .bindActive(value.musicActive)
+        .bindPressed(value.musicActive)
         .onClick(() => {
           music.toggle();
           syncMusic();
@@ -79,7 +79,12 @@ export function create(context: AppFactoryContext) {
       value.level = new Span("LEVEL 1");
       statusbar.child(value.score).child(value.lines).child(value.level);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./tetris-worker.ts", import.meta.url),
+      });
       value.game = null;
       value.musicSyncId = setInterval(syncMusic, 500);
       syncMusic();

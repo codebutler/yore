@@ -1,0 +1,56 @@
+// What Atlas's map engine (map-canvas.ts) sends its map worker
+// (map-worker.ts): one draw of the map as a list of steps, in screen pixels.
+// The page keeps the datasets, the projection and the tile streaming; this
+// carries only what one view of them looks like. Plain JSON, so it crosses
+// to the worker as a message. Pure.
+
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+
+/** The map's inks, theme colours the worker resolves. */
+export type MapInk = "land" | "water" | "road" | "ink" | "route";
+
+/** One step of a map draw. Points are flat x, y lists in screen pixels. */
+export type MapStep =
+  /** The whole canvas, filled. */
+  | { readonly op: "fill"; readonly ink: MapInk }
+  /** Polygons (even-odd), outlined in the border ink and filled when `fill` is given. */
+  | {
+      readonly op: "rings";
+      readonly rings: number[][];
+      readonly fill: MapInk | null;
+      readonly width: number;
+    }
+  /** A polyline, round caps and joins; a road's pieces are separate lines. */
+  | {
+      readonly op: "line";
+      readonly lines: number[][];
+      readonly ink: MapInk;
+      readonly width: number;
+    }
+  /** Cities in view, biggest first: x, y, capital, name. The worker labels
+   *  as many as fit, up to `budget`, without overlap. */
+  | {
+      readonly op: "cities";
+      readonly cities: [number, number, boolean, string][];
+      readonly budget: number;
+    }
+  /** Pushpins: x, y, label. */
+  | { readonly op: "pins"; readonly pins: [number, number, string][] }
+  /** The route's start (A) and end (B), x y each. */
+  | { readonly op: "endpoints"; readonly points: [number, number][] };
+
+export type MapFrame = { readonly steps: MapStep[] };
+
+/** Whether a message is a `MapFrame`. */
+export function isMapFrame(data: JsonValue): data is MapFrame {
+  if (typeof data !== "object" || data === null || !("steps" in data)) return false;
+  return Array.isArray((data as { readonly [key: string]: JsonValue })["steps"]);
+}
+
+/** Whether two label boxes, x y width height, overlap. */
+export function boxesOverlap(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+): boolean {
+  return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+}

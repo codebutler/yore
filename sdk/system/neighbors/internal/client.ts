@@ -10,7 +10,7 @@
 
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import { YoreError } from "../../../std/errors.ts";
 import {
   KIND_LIST,

@@ -7,15 +7,15 @@ import {
   Box,
   StatusBar,
   DataTable,
-  TabbedPane,
+  Tabs,
   signal,
-  bindWidget,
   Button,
   Icon,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import {
@@ -24,21 +24,21 @@ import {
   schemeRows,
   catalogFooter,
   type CatalogAppRow,
-  type FileTypeRow,
-  type SchemeRow,
 } from "./catalog.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export function buildCatalogTab(): Box {
   const sub = signal("apps");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "apps", label: "Apps" },
       { value: "types", label: "File types" },
       { value: "schemes", label: "URL schemes" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const body = bindWidget(() => {
     if (sub.get() === "apps") return buildAppsSub();
@@ -54,54 +54,40 @@ export function buildCatalogTab(): Box {
   return new Box().flexCol().fill().minH(0).child(subTabs).child(body).child(footer);
 }
 
-function buildAppsSub(): DataTable<CatalogAppRow> {
-  return new DataTable<CatalogAppRow>()
+function buildAppsSub(): DataTable {
+  return new DataTable()
     .persist("internals.catalog.apps")
     .columns([
-      {
-        id: "icon",
-        header: "",
-        accessor: () => "",
-        sortable: false,
-        resizable: false,
-        width: 32,
-        cell: (r) =>
+      { id: "icon", header: "", sortable: false, resizable: false, width: 32 },
+      { id: "id", header: "ID", sortable: true, width: 160 },
+      { id: "label", header: "Label", sortable: true, width: 160 },
+      { id: "kind", header: "Kind", sortable: true, width: 90 },
+      { id: "cat", header: "Category", sortable: true, width: 110 },
+      { id: "opens", header: "Opens", sortable: true, width: 140 },
+      { id: "schemes", header: "Schemes", sortable: true, width: 140 },
+    ])
+    .data(
+      catalogAppRows().map((r) => ({
+        id: r.id,
+        cells: [
           // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
           r.icon
             ? new Icon(r.icon.replace(/^px-/, ""))
                 .size(18)
                 .mR(8)
                 .lineAlign("middle")
-                .color(fg(0.85))
+                .foreground(fg(0.85))
             : "",
-      },
-      {
-        id: "id",
-        header: "ID",
-        accessor: (r) => r.id,
-        sortable: true,
-        width: 160,
-        cell: launchCell,
-      },
-      { id: "label", header: "Label", accessor: (r) => r.label || "", sortable: true, width: 160 },
-      { id: "kind", header: "Kind", accessor: (r) => r.kind || "", sortable: true, width: 90 },
-      {
-        id: "cat",
-        header: "Category",
-        accessor: (r) => r.category || "",
-        sortable: true,
-        width: 110,
-      },
-      { id: "opens", header: "Opens", accessor: (r) => r.opensStr, sortable: true, width: 140 },
-      {
-        id: "schemes",
-        header: "Schemes",
-        accessor: (r) => r.schemesStr,
-        sortable: true,
-        width: 140,
-      },
-    ])
-    .data(catalogAppRows());
+          launchCell(r),
+          r.label || "",
+          r.kind || "",
+          r.category || "",
+          r.opensStr,
+          r.schemesStr,
+        ],
+        sortKeys: ["", r.id],
+      })),
+    );
 }
 
 // .mon-apps-launch — the classic link-styled launch button (chromeless,
@@ -110,35 +96,35 @@ function launchCell(r: CatalogAppRow): Widget {
   return new Button(r.id)
     .minW(0)
     .p(0)
-    .borderNone()
-    .bg(transparent())
+    .noBorder()
+    .background(transparent())
     .size(15)
-    .color(accent(0.95))
-    .underline(accent(0.4))
-    .hover((style) => style.bg(transparent()).underline(accent(0.95)))
-    .active((style) => style.bg(transparent()))
+    .foreground(accent(0.95))
+    .underline(true, accent(0.4))
+    .hover(new Style().background(transparent()).underline(accent(0.95)))
+    .active(new Style().background(transparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));
 }
 
-function buildTypesSub(): DataTable<FileTypeRow> {
-  return new DataTable<FileTypeRow>()
+function buildTypesSub(): DataTable {
+  return new DataTable()
     .persist("internals.catalog.types")
     .columns([
-      { id: "type", header: "Type", accessor: (r) => r.type, sortable: true, width: 140 },
-      { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
-      { id: "others", header: "Also opens", accessor: (r) => r.others, sortable: true, width: 240 },
+      { id: "type", header: "Type", sortable: true, width: 140 },
+      { id: "handler", header: "Handler", sortable: true, width: 180 },
+      { id: "others", header: "Also opens", sortable: true, width: 240 },
     ])
-    .data(fileTypeRows());
+    .data(fileTypeRows().map((r, i) => ({ id: String(i), cells: [r.type, r.handler, r.others] })));
 }
 
-function buildSchemesSub(): DataTable<SchemeRow> {
-  return new DataTable<SchemeRow>()
+function buildSchemesSub(): DataTable {
+  return new DataTable()
     .persist("internals.catalog.schemes")
     .columns([
-      { id: "scheme", header: "Scheme", accessor: (r) => r.scheme, sortable: true, width: 140 },
-      { id: "handler", header: "Handler", accessor: (r) => r.handler, sortable: true, width: 180 },
-      { id: "source", header: "Source", accessor: (r) => r.source, sortable: true, width: 120 },
+      { id: "scheme", header: "Scheme", sortable: true, width: 140 },
+      { id: "handler", header: "Handler", sortable: true, width: 180 },
+      { id: "source", header: "Source", sortable: true, width: 120 },
     ])
-    .data(schemeRows());
+    .data(schemeRows().map((r, i) => ({ id: String(i), cells: [r.scheme, r.handler, r.source] })));
 }

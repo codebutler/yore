@@ -1,0 +1,34 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.iso",
+    "bytes": 70451200,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "promotion": "https://github.com/codebutler/pc/actions/runs/37379681786",
+  "fresh": {
+    "bytes": 70451200,
+    "fetchNative": true,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb",
+    "url": "http://127.0.0.1:8845/?user=PickerFresh&saver=0&welcome=0&mocknet=1",
+    "version": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "upgrade": {
+    "bytes": 70451200,
+    "fetchNative": true,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb",
+    "url": "http://127.0.0.1:8845/?user=PickerUpgrade2&saver=0&welcome=0&mocknet=1",
+    "version": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "upgradeFrom": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b",
+  "checks": [
+    "Fresh navigation opened the ordinary installer.",
+    "Existing old disc produced the ordinary Update available offer.",
+    "Both installed discs match the promoted SHA256 and size.",
+    "Both profiles rendered the native date editors and multilingual fixture.",
+    "No fetch or latest-pointer override was active during either installation.",
+    "The upgraded engine rendered again after a normal page reload."
+  ],
+  "limitations": [
+    "An earlier profile that booted the old engine before reloading became unresponsive after finishing the update; even a second agent-browser connection could not inspect it. A clean profile seeded only with the old installed disc passed the same normal update flow. The cause of the first unresponsive tab was not established."
+  ]
+}

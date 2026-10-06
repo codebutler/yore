@@ -3,13 +3,11 @@ import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-de
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
-import { domFontFamily } from "./dom-fonts.ts";
+import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
-import { coreFontStackNames } from "../../font-assets.ts";
-import { themeChannelVar } from "./theme-channel.ts";
+import { isBoldWeight } from "../../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import { schemeAt } from "./computed-color.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -41,17 +39,12 @@ import {
 } from "../widget-defaults.ts";
 
 import type {
-  CanvasSceneState,
-  CanvasPrimitive,
-  CanvasFill,
   CameraSourceAction,
   CodeEditorAction,
   ContentState,
   ControlState,
   EngineSurfaceAction,
   FlashConsoleAction,
-  HtmlDocumentPopover,
-  HtmlDocumentResource,
   Insets,
   InteractionState,
   LayoutState,
@@ -75,7 +68,6 @@ import type {
   HostFocusRequest,
   HostFocusRequestResult,
   RenderSnapshot,
-  RgbColor,
   SemanticsState,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
@@ -99,7 +91,6 @@ import { EngineSurface } from "./engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
-import { validateCanvasSceneState } from "../canvas-surface-contract.ts";
 import { CameraSource } from "../../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { DomSheetSurface } from "./sheet-surface.ts";
@@ -108,8 +99,8 @@ import { DomSlideSurface } from "./slide-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../../vendors/flash.ts";
-import { createPdfPageHost } from "../../vendors/pdfjs.ts";
-import type { PdfViewerSurface } from "../pdf-viewer-contract.ts";
+import { createPdfViewer, type PdfViewer } from "../../vendors/pdfjs.ts";
+import { PDF_PAGES_DEFAULT, type PdfThumbnailsState } from "../pdf-viewer-contract.ts";
 import { isDesktopBackgroundTarget } from "../../input.ts";
 import { eventInText, wordAtPoint } from "./dom.ts";
 import { tabDbg } from "../../tab-routing-debug.ts";
@@ -145,7 +136,6 @@ import {
   validateGridAutoFillSnapshot,
 } from "../layout-contract.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
-import { hostsEnabled, invalidateHostedDescendant } from "./compositor.ts";
 import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
@@ -185,11 +175,6 @@ interface Attachment {
   windowBody: HTMLElement | null;
   windowContent: HTMLElement | null;
   surfaceBackdropRestore: string | undefined;
-  readonly documentRoot: ShadowRoot | null;
-  documentStyles: string | null;
-  documentResources: readonly HtmlDocumentResource[];
-  documentPopover: HtmlDocumentPopover | null;
-  documentPopoverElement: HTMLElement | null;
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
@@ -205,7 +190,7 @@ interface Attachment {
   cameraSource: CameraSource | null;
   wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
-  pdfViewerSurface: PdfViewerSurface | null;
+  pdfViewer: PdfViewer | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
    *  host element or control element is itself the focusable peer. */
@@ -484,6 +469,13 @@ function statusHeaderRecipeCss(): string {
 
 const RETAINED_CSS =
   STYLED_TEXT_CSS +
+  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
+  // bold cut is the glyph doubled one pixel to the right. The face travels
+  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
+  // font role is; an explicit text shadow (inline) still wins.
+  `
+[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
+` +
   `
 [hidden] { display:none !important; }
 [data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
@@ -1265,8 +1257,6 @@ function elementFor(
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
     case "web-view":
       return document.createElement("iframe");
-    case "html-document":
-      return document.createElement("div");
     case "rich-text-editor":
     case "code-editor":
       return document.createElement("div");
@@ -1356,93 +1346,6 @@ function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
 }
 
-function rgbColor(value: RgbColor): string {
-  const [red, green, blue] = value.rgb;
-  return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
-}
-
-/** A color the 2D canvas API can parse — never a `var(...)` expression.
- *
- * Theme tokens are read off the canvas's computed style. A canvas that is
- * detached or sits in a `display: none` subtree computes EMPTY custom
- * properties, and under permanent hosts such a canvas can still get a `paint`
- * (a window closing, a minimized window). The old fallback returned the raw
- * `rgb(var(--c-accent) / 0.1)`: `fillStyle` ignores an unparseable string, but
- * `CanvasGradient.addColorStop` THROWS on one, which blue-screened the desktop
- * (seen closing Chopper, whose scene uses accent gradients). Fall back to the
- * document root's tokens, and to transparent rather than to a string the
- * canvas cannot parse. */
-function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
-  if ("rgb" in value) return rgbColor(value);
-  if ("light" in value)
-    return resolvedCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
-  const styles = getComputedStyle(element);
-  const token = (name: string): string =>
-    styles.getPropertyValue(name).trim() ||
-    getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
-  if ("opacity" in value) {
-    const channels = token(themeChannelVar(value.token));
-    return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
-  }
-  if ("token" in value) {
-    if (value.token === "inherit") return styles.color || "transparent";
-    return token(`--bg-${value.token}`) || "transparent";
-  }
-  const probe = element.ownerDocument.createElement("span");
-  probe.style.color = color(value);
-  element.ownerDocument.body.appendChild(probe);
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  return resolved;
-}
-
-const CANVAS_DITHER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-] as const;
-const canvasDitherCache = new Map<string, CanvasPattern>();
-type Canvas2dContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-const offscreenCanvases = new WeakMap<
-  HTMLCanvasElement,
-  { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }
->();
-
-function canvasDither(
-  context: Canvas2dContext,
-  foreground: ThemeColor,
-  density: number,
-  surface: ThemeColor,
-  resolveColor: (value: ThemeColor) => string,
-): CanvasPattern | null {
-  const coverage = Math.max(0, Math.min(1, density));
-  const key = `${resolveColor(foreground)}|${coverage}|${resolveColor(surface)}`;
-  const cached = canvasDitherCache.get(key);
-  if (cached) return cached;
-  const tile = document.createElement("canvas");
-  tile.width = 4;
-  tile.height = 4;
-  const tileContext = tile.getContext("2d");
-  if (!tileContext) return null;
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
-      tileContext.fillStyle =
-        CANVAS_DITHER[y][x] / 16 < coverage ? resolveColor(foreground) : resolveColor(surface);
-      tileContext.fillRect(x, y, 1, 1);
-    }
-  }
-  const pattern = context.createPattern(tile, "repeat");
-  if (pattern) canvasDitherCache.set(key, pattern);
-  return pattern;
-}
-
-function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
-  return coreFontStackNames(family ?? "ui");
-}
-
-const hostedScenes = new WeakMap<HTMLCanvasElement, CanvasSceneState | undefined>();
-
 function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
@@ -1456,374 +1359,6 @@ function observedBoxSize(
     width: element.clientWidth || element.getBoundingClientRect().width,
     height: element.clientHeight || element.getBoundingClientRect().height,
   };
-}
-
-function adoptHostedSceneCanvas(element: HTMLCanvasElement): boolean {
-  if (!hostsEnabled()) return false;
-  if (!element.hasAttribute("layoutsubtree")) {
-    element.setAttribute("layoutsubtree", "");
-    (element as HTMLCanvasElement & { onpaint: (() => void) | null }).onpaint = () => {
-      const scene = hostedScenes.get(element);
-      paintCanvasScene(element, scene);
-    };
-  }
-  return true;
-}
-
-function drawCanvas(
-  element: HTMLCanvasElement,
-  scene: CanvasSceneState | undefined,
-  syncCssSize = false,
-): void {
-  hostedScenes.set(element, scene);
-  // App scenes (not the desktop #grid) live inside yore-win-host. A nested
-  // layoutsubtree canvas paints in `onpaint` so the parent host can composite
-  // its bitmap; 2d writes alone stay invisible under permanent hosts.
-  const hosted = Boolean(scene && !syncCssSize && adoptHostedSceneCanvas(element));
-  prepareCanvasSurface(element, scene, syncCssSize);
-  paintCanvasScene(element, scene);
-  if (hosted) {
-    (element as HTMLCanvasElement & { requestPaint?: () => void }).requestPaint?.();
-  }
-  invalidateHostedDescendant(element);
-}
-
-function prepareCanvasSurface(
-  element: HTMLCanvasElement,
-  scene: CanvasSceneState | undefined,
-  syncCssSize: boolean,
-): { width: number; height: number; scale: number } | null {
-  if (!scene) return null;
-  const width = Math.max(1, Math.floor(scene.width));
-  const height = Math.max(1, Math.floor(scene.height));
-  const scale = scene.resolution === "device" ? Math.max(1, globalThis.devicePixelRatio || 1) : 1;
-  const backingWidth = Math.max(1, Math.round(width * scale));
-  const backingHeight = Math.max(1, Math.round(height * scale));
-  if (element.width !== backingWidth) element.width = backingWidth;
-  if (element.height !== backingHeight) element.height = backingHeight;
-  element.style.display = "block";
-  // Shell canvases own their CSS viewport. App Canvas widgets already have
-  // layout (grow / explicit width) — stamping scene CSS here locks the
-  // default 300×150 backing over flex stretch, so a sunburst cannot fill its
-  // pane.
-  if (syncCssSize) {
-    element.style.width = `${width}px`;
-    element.style.height = `${height}px`;
-  }
-  element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
-  return { width, height, scale };
-}
-
-function paintCanvasScene(element: HTMLCanvasElement, scene: CanvasSceneState | undefined): void {
-  const visibleContext = element.getContext("2d");
-  if (!visibleContext) return;
-  if (!scene) {
-    visibleContext.setTransform(1, 0, 0, 1, 0, 0);
-    visibleContext.clearRect(0, 0, element.width, element.height);
-    return;
-  }
-  const prepared = prepareCanvasSurface(element, scene, false);
-  if (!prepared) return;
-  const { width, height, scale } = prepared;
-  const backingWidth = Math.max(1, Math.round(width * scale));
-  const backingHeight = Math.max(1, Math.round(height * scale));
-  let context: Canvas2dContext = visibleContext;
-  let offscreen: OffscreenCanvas | null = null;
-  // Permanent window hosts snapshot the live canvas bitmap. Offscreen blits
-  // are invisible to drawElementImage, so hosted scenes paint in-place.
-  if (!hostsEnabled() && typeof OffscreenCanvas !== "undefined") {
-    let surface = offscreenCanvases.get(element);
-    if (!surface) {
-      const canvas = new OffscreenCanvas(backingWidth, backingHeight);
-      const surfaceContext = canvas.getContext("2d");
-      if (surfaceContext) {
-        surface = { canvas, context: surfaceContext };
-        offscreenCanvases.set(element, surface);
-      }
-    }
-    if (surface) {
-      if (surface.canvas.width !== backingWidth) surface.canvas.width = backingWidth;
-      if (surface.canvas.height !== backingHeight) surface.canvas.height = backingHeight;
-      context = surface.context;
-      offscreen = surface.canvas;
-    }
-  }
-  context.setTransform(scale, 0, 0, scale, 0, 0);
-  context.clearRect(0, 0, width, height);
-  const colorCache = new Map<ThemeColor, string>();
-  const resolveColor = (value: ThemeColor) => {
-    const cached = colorCache.get(value);
-    if (cached) return cached;
-    const resolved = resolvedCanvasColor(element, value);
-    colorCache.set(value, resolved);
-    return resolved;
-  };
-  for (const primitive of scene.primitives) {
-    drawCanvasPrimitive(context, primitive, resolveColor, (value) =>
-      resolveCanvasFill(context, value, resolveColor),
-    );
-  }
-  if (offscreen) {
-    visibleContext.setTransform(1, 0, 0, 1, 0, 0);
-    visibleContext.clearRect(0, 0, backingWidth, backingHeight);
-    visibleContext.drawImage(offscreen, 0, 0);
-  }
-}
-
-/** Render a semantic scene into the shell's background canvas. The canvas node
- * is resolved inside the DOM renderer; callers submit only scene values. */
-export function renderCanvasScene(targetId: string, scene: CanvasSceneState): void {
-  const element = document.getElementById(targetId);
-  // Shell canvases use the scene's dimensions as their viewport-sized layout
-  // contract. App Canvas widgets keep the default path above, where explicit
-  // widget layout remains authoritative instead of being overwritten here.
-  if (element instanceof HTMLCanvasElement) drawCanvas(element, scene, true);
-}
-
-/** Measure semantic canvas text for shell animations that need collision or
- * layout geometry before submitting their scene. */
-export function measureCanvasText(targetId: string, text: string, size: number): number {
-  const element = document.getElementById(targetId);
-  if (!(element instanceof HTMLCanvasElement)) return text.length * size * 0.6;
-  const context = element.getContext("2d");
-  if (!context) return text.length * size * 0.6;
-  context.font = `${size}px system-ui, sans-serif`;
-  return context.measureText(text).width;
-}
-
-function drawCanvasPrimitive(
-  context: Canvas2dContext,
-  primitive: CanvasPrimitive,
-  resolveColor: (value: ThemeColor) => string,
-  resolveFill: (value: CanvasFill) => string | CanvasGradient,
-): void {
-  context.save();
-  if ("shadow" in primitive && primitive.shadow) {
-    context.shadowColor = resolveColor(primitive.shadow.color);
-    context.shadowBlur = primitive.shadow.blur;
-    context.shadowOffsetX = primitive.shadow.offset?.[0] ?? 0;
-    context.shadowOffsetY = primitive.shadow.offset?.[1] ?? 0;
-  }
-  drawCanvasPrimitiveBody(context, primitive, resolveColor, resolveFill);
-  context.restore();
-}
-
-function drawCanvasPrimitiveBody(
-  context: Canvas2dContext,
-  primitive: CanvasPrimitive,
-  resolveColor: (value: ThemeColor) => string,
-  resolveFill: (value: CanvasFill) => string | CanvasGradient,
-): void {
-  if (primitive.type === "group") {
-    context.save();
-    if (primitive.opacity !== undefined) context.globalAlpha *= primitive.opacity;
-    if (primitive.transform?.translate) context.translate(...primitive.transform.translate);
-    if (primitive.transform?.scale) context.scale(...primitive.transform.scale);
-    if (primitive.transform?.rotate !== undefined) context.rotate(primitive.transform.rotate);
-    if (primitive.clip) {
-      context.beginPath();
-      context.rect(...primitive.clip.origin, ...primitive.clip.size);
-      context.clip();
-    }
-    for (const child of primitive.children)
-      drawCanvasPrimitive(context, child, resolveColor, resolveFill);
-    context.restore();
-    return;
-  }
-  if (primitive.type === "image") {
-    const image = new Image();
-    image.src = primitive.image.src;
-    context.save();
-    if (primitive.opacity !== undefined) context.globalAlpha = primitive.opacity;
-    if (primitive.pixelated !== undefined) context.imageSmoothingEnabled = !primitive.pixelated;
-    if (primitive.source && primitive.size)
-      context.drawImage(image, ...primitive.source, ...primitive.origin, ...primitive.size);
-    else if (primitive.size) context.drawImage(image, ...primitive.origin, ...primitive.size);
-    else context.drawImage(image, ...primitive.origin);
-    context.restore();
-    return;
-  }
-  if (primitive.type === "pixels") {
-    context.putImageData(
-      new ImageData(
-        new Uint8ClampedArray(primitive.pixels.data),
-        primitive.pixels.width,
-        primitive.pixels.height,
-      ),
-      ...primitive.origin,
-    );
-    return;
-  }
-  context.beginPath();
-  if (primitive.type === "line") {
-    context.lineCap = primitive.cap ?? "butt";
-    context.lineWidth = primitive.width ?? 1;
-    context.strokeStyle = resolveColor(primitive.color);
-    context.moveTo(...primitive.from);
-    context.lineTo(...primitive.to);
-    context.stroke();
-    return;
-  }
-  if (primitive.type === "rectangle") {
-    context.fillStyle =
-      primitive.dither && !("type" in primitive.fill)
-        ? canvasDither(
-            context,
-            primitive.fill,
-            primitive.dither.density,
-            primitive.dither.surface,
-            resolveColor,
-          ) || resolveFill(primitive.fill)
-        : resolveFill(primitive.fill);
-    context.fillRect(...primitive.origin, ...primitive.size);
-    if (primitive.stroke) {
-      const strokeWidth = primitive.strokeWidth ?? 1;
-      context.lineWidth = strokeWidth;
-      context.strokeStyle = resolveColor(primitive.stroke);
-      context.strokeRect(
-        primitive.origin[0] + strokeWidth / 2,
-        primitive.origin[1] + strokeWidth / 2,
-        primitive.size[0],
-        primitive.size[1],
-      );
-    }
-    return;
-  }
-  if (primitive.type === "circle") {
-    context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill();
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "ellipse") {
-    context.ellipse(
-      ...primitive.center,
-      primitive.radius[0],
-      primitive.radius[1],
-      primitive.rotation ?? 0,
-      0,
-      Math.PI * 2,
-    );
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill();
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "sector") {
-    const halfTurn = Math.PI / 2;
-    context.arc(
-      ...primitive.center,
-      primitive.outerRadius,
-      primitive.startAngle - halfTurn,
-      primitive.endAngle - halfTurn,
-    );
-    context.arc(
-      ...primitive.center,
-      primitive.innerRadius,
-      primitive.endAngle - halfTurn,
-      primitive.startAngle - halfTurn,
-      true,
-    );
-    context.closePath();
-    context.fillStyle =
-      (primitive.dither &&
-        !("type" in primitive.fill) &&
-        canvasDither(
-          context,
-          primitive.fill,
-          primitive.dither.density,
-          primitive.dither.surface,
-          resolveColor,
-        )) ||
-      resolveFill(primitive.fill);
-    context.globalAlpha = primitive.fillOpacity ?? 1;
-    context.fill();
-    context.globalAlpha = 1;
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "path") {
-    if (primitive.cap) context.lineCap = primitive.cap;
-    if (primitive.join) context.lineJoin = primitive.join;
-    for (const command of primitive.commands) {
-      if (command.type === "move") context.moveTo(...command.to);
-      else if (command.type === "line") context.lineTo(...command.to);
-      else if (command.type === "quadratic")
-        context.quadraticCurveTo(...command.control, ...command.to);
-      else if (command.type === "cubic")
-        context.bezierCurveTo(...command.control1, ...command.control2, ...command.to);
-      else if (command.type === "arc")
-        context.arc(
-          ...command.center,
-          command.radius,
-          command.startAngle,
-          command.endAngle,
-          command.anticlockwise,
-        );
-      else context.closePath();
-    }
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill(primitive.fillRule ?? "nonzero");
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  context.font = `${primitive.weight ?? "normal"} ${primitive.size}px ${canvasFont(primitive.family)}`;
-  context.textAlign = primitive.align ?? "left";
-  context.textBaseline = primitive.baseline ?? "alphabetic";
-  context.fillStyle = resolveColor(primitive.color);
-  context.fillText(primitive.text, ...primitive.at);
-}
-
-function resolveCanvasFill(
-  context: Canvas2dContext,
-  value: CanvasFill,
-  resolveColor: (value: ThemeColor) => string,
-): string | CanvasGradient {
-  if (!("type" in value)) return resolveColor(value);
-  if (value.type === "linear-gradient") {
-    const gradient = context.createLinearGradient(...value.from, ...value.to);
-    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-    return gradient;
-  }
-  if (value.type === "conic-gradient") {
-    const gradient = context.createConicGradient(value.angle, ...value.center);
-    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-    return gradient;
-  }
-  const [radiusX, radiusY] = value.radius;
-  const gradient = context.createRadialGradient(
-    value.center[0],
-    value.center[1],
-    0,
-    value.center[0],
-    value.center[1],
-    Math.max(radiusX, radiusY),
-  );
-  for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-  return gradient;
 }
 
 function linearGradient(value: PaintState["linearGradient"]): string | undefined {
@@ -1940,9 +1475,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             ? "grid"
             : mode === "contents"
               ? "contents"
-              : changes.inline
-                ? "inline-block"
-                : "block",
+              : mode === "flow"
+                ? // A block formatting context: it contains its floats.
+                  changes.inline
+                  ? "inline-block"
+                  : "flow-root"
+                : changes.inline
+                  ? "inline-block"
+                  : "block",
     );
     setStyle(
       style,
@@ -1952,6 +1492,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     if (mode === "stack") setStyle(style, "position", "relative");
   }
   if ("position" in changes) setStyle(style, "position", changes.position);
+  if ("float" in changes) setStyle(style, "float", changes.float);
+  if ("clear" in changes) setStyle(style, "clear", changes.clear);
   if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
   const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
     ["top", "top"],
@@ -2429,6 +1971,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(style, "font-family", domFontFamily(typography?.family));
+    setFauxBoldFace(style, typography?.family);
     setStyle(
       style,
       "font-size",
@@ -2443,6 +1986,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-weight",
       typography?.weight === "medium" ? "500" : typography?.weight?.toString(),
     );
+    element.toggleAttribute("data-yore-bold", isBoldWeight(typography?.weight));
     setStyle(
       style,
       "line-height",
@@ -2793,32 +2337,6 @@ function applyContent(
     if ("webReferrerPolicy" in changes)
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
-  if (attachment.documentRoot) {
-    if ("htmlStyles" in changes) attachment.documentStyles = changes.htmlStyles ?? null;
-    if ("htmlStyles" in changes) {
-      const styles = [attachment.documentStyles].filter((css): css is string => css !== null);
-      attachment.documentRoot.adoptedStyleSheets = styles.map((css) => {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(css);
-        return sheet;
-      });
-    }
-    if ("htmlResources" in changes) {
-      attachment.documentResources = changes.htmlResources ?? [];
-    }
-    if ("htmlPopover" in changes) {
-      attachment.documentPopover = changes.htmlPopover ?? null;
-    }
-    const documentChanged = "htmlDocument" in changes;
-    if (documentChanged) {
-      attachment.documentRoot.innerHTML = changes.htmlDocument ?? "";
-    }
-    if (documentChanged || "htmlResources" in changes) applyDocumentResources(attachment);
-    if (documentChanged || "htmlPopover" in changes) applyDocumentPopover(attachment);
-  }
-  if ("htmlMobile" in changes && kind === "html-document") {
-    element.toggleAttribute("mobile", changes.htmlMobile ?? false);
-  }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
@@ -2845,12 +2363,6 @@ function applyContent(
     );
     attachment.canvasSurface.update(changes.canvasSurface);
   }
-  if ("canvasScene" in changes && element instanceof HTMLCanvasElement) {
-    const profile = attachment.canvasSurface?.profile;
-    if (!profile) throw new Error("retained canvas scene requires an initial surface profile");
-    validateCanvasSceneState(profile, changes.canvasScene);
-    perfPhase("canvas-scene", () => drawCanvas(element, changes.canvasScene));
-  }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   } else if (attachment.codeEditor) attachment.codeEditor.refresh();
@@ -2875,58 +2387,9 @@ function applyContent(
   ) {
     attachment.assistantCharacter.update(changes.assistantCharacter);
   }
-}
-
-function applyDocumentResources(attachment: Attachment): void {
-  const root = attachment.documentRoot;
-  if (!root) return;
-  const resources = new Map(
-    attachment.documentResources.map((resource) => [resource.key, resource] as const),
-  );
-  for (const element of root.querySelectorAll<HTMLElement>("[data-yore-resource]")) {
-    const key = element.getAttribute("data-yore-resource");
-    const resource = key === null ? undefined : resources.get(key);
-    if (!resource) {
-      element.removeAttribute("data-yore-resource-state");
-      if (element instanceof HTMLImageElement) element.removeAttribute("src");
-      continue;
-    }
-    element.setAttribute("data-yore-resource-state", resource.state);
-    if (!(element instanceof HTMLImageElement)) continue;
-    if (resource.state === "ready" && resource.source !== undefined) {
-      element.src = resource.source;
-    } else {
-      element.removeAttribute("src");
-    }
-  }
-}
-
-function applyDocumentPopover(attachment: Attachment): void {
-  attachment.documentPopoverElement?.remove();
-  attachment.documentPopoverElement = null;
-  const root = attachment.documentRoot;
-  const popover = attachment.documentPopover;
-  if (!root || !popover) return;
-
-  const element = document.createElement("div");
-  element.dataset.yoreHtmlPopover = "";
-  element.innerHTML = popover.html;
-  const viewportWidth = window.innerWidth;
-  const rightmost = Math.max(8, viewportWidth - popover.width - 12);
-  const left = Math.max(8, Math.min(popover.x, rightmost));
-  element.style.position = "fixed";
-  element.style.zIndex = "50";
-  element.style.left = `${left}px`;
-  element.style.top = `${popover.y + 14}px`;
-  element.style.width = `${popover.width}px`;
-  element.style.maxHeight = "260px";
-  element.style.overflowY = "auto";
-  element.style.padding = "10px 12px";
-  element.style.background = "var(--bg-window)";
-  element.style.border = "1px solid rgb(var(--c-fg) / 0.4)";
-  element.style.boxShadow = "2px 2px 0 rgb(var(--c-fg) / 0.25)";
-  root.append(element);
-  attachment.documentPopoverElement = element;
+  if (changes.pdfPages && attachment.pdfViewer) attachment.pdfViewer.update(changes.pdfPages);
+  if (changes.pdfThumbnails && attachment.kind === "pdf-thumbnails")
+    setPdfThumbnails(attachment, changes.pdfThumbnails);
 }
 
 function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
@@ -2983,8 +2446,13 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "name", changes.group);
   if ("selected" in changes && element instanceof HTMLOptionElement)
     element.selected = changes.selected ?? false;
-  if ("enabled" in changes && "disabled" in element)
-    (element as HTMLButtonElement).disabled = changes.enabled === false;
+  if ("enabled" in changes) {
+    if ("disabled" in element) (element as HTMLButtonElement).disabled = changes.enabled === false;
+    // An element with no native disabled state (a box, a list) is disabled
+    // the way the Skia renderer's hit test treats it: nothing in it takes
+    // pointer, focus or keys.
+    else setInert(attachment.element, "disabled", changes.enabled === false);
+  }
   if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
   if ("required" in changes && input) input.required = changes.required ?? false;
   if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
@@ -3019,6 +2487,17 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "max", changes.max?.toString());
 }
 
+/** Why a subtree is inert: the semantic flag, a disabled element with no
+ *  native disabled state, or both. */
+const inertReasons = new WeakMap<HTMLElement, { semantic: boolean; disabled: boolean }>();
+
+function setInert(subtree: HTMLElement, reason: "semantic" | "disabled", on: boolean): void {
+  const reasons = inertReasons.get(subtree) ?? { semantic: false, disabled: false };
+  reasons[reason] = on;
+  inertReasons.set(subtree, reasons);
+  subtree.inert = reasons.semantic || reasons.disabled;
+}
+
 function applySemantics(
   element: HTMLElement,
   changes: Partial<SemanticsState>,
@@ -3027,9 +2506,7 @@ function applySemantics(
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
   if ("inert" in changes)
-    perfPhase("inert-native", () => {
-      subtree.inert = changes.inert ?? false;
-    });
+    perfPhase("inert-native", () => setInert(subtree, "semantic", changes.inert ?? false));
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }
@@ -3064,6 +2541,12 @@ function applySemantics(
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("hidden" in changes) setAttribute(element, "aria-hidden", changes.hidden?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
+  if ("accessKey" in changes)
+    setAttribute(
+      element,
+      "aria-keyshortcuts",
+      changes.accessKey ? `Alt+${changes.accessKey.toUpperCase()}` : undefined,
+    );
 }
 
 function applyInteractions(
@@ -3086,7 +2569,13 @@ function applyInteractions(
         if (width > 0 && height > 0)
           tree.events({ type: "resize", id: attachment.id, width, height });
       };
-      emit();
+      // The first sample waits for a microtask, not this call: this runs
+      // inside the toolkit's flush, and a resize handler that claims a
+      // surface and then commands it (a painting Canvas handing its surface
+      // to a worker) needs its own patch applied first, which a nested flush
+      // cannot do. Emitting here broke every desktop toy game whose host
+      // measured its new layer (G5).
+      queueMicrotask(emit);
       requestAnimationFrame(emit);
     } else tree.resizeObserver.unobserve(attachment.element);
   }
@@ -3293,8 +2782,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     surface?.shadow || snapshot.kind === "window-body"
       ? element.attachShadow({ mode: "open" })
       : null;
-  const documentRoot =
-    snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,
@@ -3311,11 +2798,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     windowBody: null,
     windowContent: null,
     surfaceBackdropRestore: undefined,
-    documentRoot,
-    documentStyles: null,
-    documentResources: [],
-    documentPopover: null,
-    documentPopoverElement: null,
     richText: null,
     richTextProfile: null,
     codeEditor: null,
@@ -3331,7 +2813,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     cameraSource: null,
     wasm4Console: null,
     flashConsole: null,
-    pdfViewerSurface: null,
+    pdfViewer: null,
     capabilityFocus: null,
     autoGrowRows: null,
     capabilityDisposers: [],
@@ -3580,6 +3062,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           url,
         });
       },
+      onBusy: (engine, holder) => {
+        tree.events({ type: "engine-surface-busy", id: attachment.id, engine, holder });
+      },
     });
     attachment.engineSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -3666,6 +3151,31 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     attachment.wasm4Console = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
+  if (snapshot.kind === "pdf-pages") {
+    const id = attachment.id;
+    const viewer = createPdfViewer(
+      attachment.element,
+      snapshot.state.content.pdfPages ?? PDF_PAGES_DEFAULT,
+      {
+        load: (document) => void tree.events({ type: "pdf-load", id, document }),
+        loadError: (error) => void tree.events({ type: "pdf-load-error", id, error }),
+        password: (request) => void tree.events({ type: "pdf-password", id, request }),
+        page: (page) => void tree.events({ type: "pdf-page", id, page }),
+        zoom: (zoom) => void tree.events({ type: "pdf-zoom", id, zoom }),
+        find: (results) => void tree.events({ type: "pdf-find", id, results }),
+      },
+    );
+    attachment.pdfViewer = viewer;
+    pdfViewers.set(id, viewer);
+    connectPdfThumbnails(id);
+    attachment.capabilityDisposers.push(() => {
+      if (pdfViewers.get(id) === viewer) pdfViewers.delete(id);
+      viewer.dispose();
+    });
+  }
+  if (snapshot.kind === "pdf-thumbnails") {
+    setPdfThumbnails(attachment, snapshot.state.content.pdfThumbnails ?? { pages: null });
+  }
   if (snapshot.kind === "flash-console") {
     const surface = createFlashConsoleSurface(attachment.element, {
       onOpenFileRequested: () => {
@@ -3691,7 +3201,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
     if (!state) throw new Error("retained canvas requires initial surface state");
-    validateCanvasSceneState(state.profile, snapshot.state.content.canvasScene);
     const surface = new DomCanvasSurface(
       attachment.element,
       state,
@@ -3822,6 +3331,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
+    const initialHtml = snapshot.state.content.richTextHtml;
+    if (initialHtml) surface.setHtml(initialHtml);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {
@@ -4125,23 +3636,37 @@ function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction)
   surface.command(action);
 }
 
-function pdfViewerSurfaceCommand(
-  tree: DomTree,
-  pages: Attachment,
-  thumbnailsId: WidgetId,
-): PdfViewerSurface {
-  if (pages.kind !== "pdf-pages") {
-    throw new Error("PDF viewer surface command requires a PDF pages widget");
+// A PdfThumbnails shows the pages of the PdfPages it names, in whichever
+// window either is: realizations are found by widget id, and the pair
+// connects when the second of them attaches.
+const pdfViewers = new Map<WidgetId, PdfViewer>();
+const pdfThumbnailHosts = new Map<
+  WidgetId,
+  { readonly host: HTMLElement; pages: WidgetId | null }
+>();
+
+function connectPdfThumbnails(pagesId: WidgetId): void {
+  const viewer = pdfViewers.get(pagesId);
+  if (!viewer) return;
+  for (const thumbnails of pdfThumbnailHosts.values())
+    if (thumbnails.pages === pagesId) viewer.attachThumbnails(thumbnails.host);
+}
+
+function setPdfThumbnails(attachment: Attachment, state: PdfThumbnailsState): void {
+  const entry = pdfThumbnailHosts.get(attachment.id);
+  if (entry) {
+    if (entry.pages === state.pages) return;
+    if (entry.pages !== null) pdfViewers.get(entry.pages)?.attachThumbnails(null);
+    entry.pages = state.pages;
+  } else {
+    pdfThumbnailHosts.set(attachment.id, { host: attachment.element, pages: state.pages });
+    attachment.capabilityDisposers.push(() => {
+      const current = pdfThumbnailHosts.get(attachment.id);
+      pdfThumbnailHosts.delete(attachment.id);
+      if (current?.pages != null) pdfViewers.get(current.pages)?.attachThumbnails(null);
+    });
   }
-  if (pages.pdfViewerSurface) return pages.pdfViewerSurface;
-  const thumbnails = attachment(tree, thumbnailsId);
-  if (thumbnails.kind !== "pdf-thumbnails") {
-    throw new Error("PDF viewer surface command requires a PDF thumbnails widget");
-  }
-  const surface = createPdfPageHost(pages.element, thumbnails.element);
-  pages.pdfViewerSurface = surface;
-  pages.capabilityDisposers.push(() => surface.disconnectObservers());
-  return surface;
+  if (state.pages !== null) connectPdfThumbnails(state.pages);
 }
 
 function richTextCommand(
@@ -4218,7 +3743,7 @@ function richTextCommand(
         result: {
           type: "format-state",
           value: {
-            active: new Set(action.commands.filter((command) => state.active.has(command))),
+            active: action.commands.filter((command) => state.active.has(command)),
             block: state.block,
           },
         },
@@ -4561,34 +4086,6 @@ function installEventRouting(
       event.stopPropagation();
       return;
     }
-    const popoverTarget = interactionAttachment(tree, event, "htmlPopoverDismiss");
-    if (
-      popoverTarget?.documentPopoverElement &&
-      !event.composedPath().includes(popoverTarget.documentPopoverElement)
-    ) {
-      respond(event, tree.events({ type: "html-popover-dismiss", id: popoverTarget.id }));
-    }
-    const intentTarget = interactionAttachment(tree, event, "htmlIntent");
-    if (intentTarget) {
-      for (const value of event.composedPath()) {
-        if (!(value instanceof Element)) continue;
-        if (value === intentTarget.element) break;
-        for (const attribute of value.attributes) {
-          if (!attribute.name.startsWith("data-") || attribute.name.startsWith("data-yore-")) {
-            continue;
-          }
-          respond(
-            event,
-            tree.events({
-              type: "html-intent",
-              id: intentTarget.id,
-              intent: { name: attribute.name.slice(5), value: attribute.value },
-            }),
-          );
-          return;
-        }
-      }
-    }
     // A link in styled text (dom-styled-text.ts) is never a navigation: it
     // reports the owning widget's link event, handled or not.
     const runLink = event
@@ -4771,7 +4268,7 @@ function installEventRouting(
     // The browser has selected the word by now; read it from the shadow
     // root that holds the text when the point lookup cannot see into it.
     const holder = event.composedPath().find((value) => value instanceof Node) as Node | undefined;
-    const rootSelection = (target.documentRoot ?? holder?.getRootNode()) as ShadowRoot & {
+    const rootSelection = holder?.getRootNode() as ShadowRoot & {
       getSelection?: () => Selection | null;
     };
     const word =
@@ -5641,11 +5138,6 @@ export class DomWidgetRenderer
             tree.reducedMotion = this.preferences!.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
-            // A canvas scene resolves its theme colours when it paints, so a
-            // light/dark or accent flip repaints every scene in the tree.
-            for (const { element } of tree.attachments.values())
-              if (element instanceof HTMLCanvasElement && hostedScenes.get(element))
-                drawCanvas(element, hostedScenes.get(element));
           }),
         );
       }
@@ -6489,11 +5981,10 @@ export class DomWidgetRenderer
       case "flash-console":
         flashConsoleCommand(current, command.action);
         return { type: "none" };
-      case "pdf-viewer-surface":
-        return {
-          type: "pdf-viewer-surface",
-          surface: pdfViewerSurfaceCommand(tree, current, command.thumbnailsId),
-        };
+      case "pdf-pages":
+        if (!current.pdfViewer) throw new Error("PDF pages command requires a PDF capability");
+        current.pdfViewer.command(command.action);
+        return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

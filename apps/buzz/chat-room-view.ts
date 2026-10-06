@@ -5,6 +5,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Invite / Kick. Messages, members, and topic are signals owned by store.ts.
 
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -17,22 +18,20 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  Color,
-  colorPaint,
   windowColor as bgWindow,
   signal,
   type Signal,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
-import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
-import { createComposer } from "./buzz-window.ts";
+import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
-import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { DEFAULT_MESSAGE_COLOR } from "../../sdk/net/chat/message.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
@@ -67,29 +66,23 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
+  // The service's room (set once Buzz has joined it).
+  const isOp = (pubkey: string) => convo.room?.isOp(pubkey) ?? false;
 
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal(Color.hex("#000000"));
-
-  function currentStyle(): Body["style"] {
-    const s: Body["style"] = {};
-    if (bold.get()) s.bold = true;
-    if (italic.get()) s.italic = true;
-    if (underline.get()) s.underline = true;
-    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
-    return s;
-  }
+  const color = signal(DEFAULT_MESSAGE_COLOR);
+  const format = (): ComposerFormat => ({
+    bold: bold.get(),
+    italic: italic.get(),
+    underline: underline.get(),
+    color: color.get(),
+  });
 
   const composer = createComposer({
     onSend: () => doSend(),
-    format: () => ({
-      bold: bold.get(),
-      italic: italic.get(),
-      underline: underline.get(),
-      color: color.get(),
-    }),
+    format,
     onColor: (v) => color.set(v),
     mentionCandidates: (frag) => {
       const q = frag.toLowerCase();
@@ -105,24 +98,24 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const text = composer.getText().trim();
     if (!text) return;
     composer.clear();
-    // sendChatMessage carries the composer's format; store.roomSend handles the
-    // /me + script transform/alias path. Style is applied by rooms.js on echo.
-    void currentStyle();
-    await store.roomSend(slug, text);
+    // The composer's style rides the signed room line exactly as an IM's does;
+    // store.roomSend handles the /me + script transform/alias path.
+    await store.roomSend(slug, text, composer.messageStyle());
   }
 
-  function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
+  function memberMenuItems(pubkey: string, _screenName?: string): Menu[] {
     const id = currentIdentity();
     if (!id) return [];
     const isSelf = pubkey === id.pubkey;
-    const canKick = !isSelf && isOwnerOrOpOf(slug, id.pubkey);
-    const items: MenuItem[] = [
-      { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
-      { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
+    const canKick = !isSelf && isOp(id.pubkey);
+    const items: Menu[] = [
+      new Menu("Send IM").onClick(() => cb.onOpenIm(pubkey)),
+      new Menu("Get Info").onClick(() => cb.onOpenGetInfo(pubkey)),
     ];
     if (!isSelf)
-      items.push({ label: "Send Chat Invitation", action: () => cb.onSendInvite(pubkey) });
-    if (canKick) items.push({ label: "Kick from room", action: () => kickFromRoom(slug, pubkey) });
+      items.push(new Menu("Send Chat Invitation").onClick(() => cb.onSendInvite(pubkey)));
+    if (canKick)
+      items.push(new Menu("Kick from room").onClick(() => void convo.room?.kick(pubkey)));
     return items;
   }
 
@@ -137,9 +130,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
-          .color(accent(0.95))
+          .foreground(accent(0.95))
           .text("@" + tok.name);
-        if (tok.self) m.bg(accent(0.18)).color(fg(1)).padX(3).rounded(2);
+        if (tok.self) m.background(accent(0.18)).foreground(fg(1)).padX(3).rounded(2);
         span.child(m);
       } else {
         span.child(new Span().text(tok.text));
@@ -156,15 +149,15 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .flexRow()
         .size(12)
         .italic()
-        .color(fg(0.5))
-        .child(new Span().color(accent(0.4)).text(" — "))
+        .foreground(fg(0.5))
+        .child(new Span().foreground(accent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(accent(0.4)).text(" — "));
+        .child(new Span().foreground(accent(0.4)).text(" — "));
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
     const row = new Box().marginY(2).wrapAnywhere();
-    if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
+    if (mentionsMe) row.background(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
       const av = new Img().w(16).h(16).inlineFlex().lineAlign(-0.2).mR(4);
@@ -177,7 +170,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       row.child(
         new Span()
           .italic()
-          .color(fg(0.8))
+          .foreground(fg(0.8))
           .mR(6)
           .child(bodyRun(`* ${m.screenName || "someone"} ${m.body.text || ""}`, mySelf)),
       );
@@ -185,29 +178,23 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       const who = new Span()
         .letterSpacing(0.03)
         .mR(6)
-        .color(m.fromSelf ? accent(1) : fg(0.85))
+        .foreground(m.fromSelf ? accent(1) : fg(0.85))
         .text((m.screenName || "(unknown)") + ":");
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
         who.onRightClick((e) => {
-          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName), desktopEnvironment());
+          openContextMenu(
+            e.x,
+            e.y,
+            new Menu().replaceItems(memberMenuItems(pk, m.screenName)),
+            desktopEnvironment(),
+          );
         });
       }
       row.child(who);
-      const tx = bodyRun(m.body.text || "", mySelf);
-      const st = m.body.style;
-      if (st) {
-        if (st.bold) tx.weight(700);
-        if (st.italic) tx.italic();
-        if (st.underline) tx.underline();
-        // A peer's colour text: a theme colour paints in this reader's theme;
-        // anything unreadable is ignored rather than trusted.
-        const color = st.color ? Color.parse(st.color) : null;
-        if (color) tx.color(colorPaint(color));
-      }
-      row.child(tx);
+      row.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
     }
-    row.child(new Span().size(11).color(fg(0.4)).mL(6).text(clockLabel(m.ts)));
+    row.child(new Span().size(11).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)));
     return row;
   }
 
@@ -217,10 +204,10 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg(bgWindow())
+    .background(bgWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
@@ -236,8 +223,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       .padY(2)
       .minW(22)
       .border(accent(0.3))
-      .bg(bgButton())
-      .color(fg(0.8))
+      .background(bgButton())
+      .foreground(fg(0.8))
       .child(new Icon(glyph))
       .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
@@ -251,7 +238,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .padY(2)
     .minW(22)
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -260,7 +247,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .inlineFlex()
     .items("center")
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -273,7 +260,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .flexNone()
     .borderTop(accent(0.2))
     .borderBottom(accent(0.2))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -293,7 +280,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : color.get())),
     );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
@@ -302,7 +289,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(textarea)
     .child(sendBtn);
 
@@ -328,8 +315,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       .padX(8)
       .padY(2)
       .size(13)
-      .color(fg(0.85))
-      .hover((s) => s.bg(accent(0.1)))
+      .foreground(fg(0.85))
+      .hover(new Style().background(accent(0.1)))
       .child(av.flexNone())
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
@@ -340,11 +327,16 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
           .ellipsis()
           .text(m.screenName || "(unknown)"),
       );
-    if (isOwnerOrOpOf(slug, m.pubkey)) {
-      row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
+    if (isOp(m.pubkey)) {
+      row.child(new Icon("shield").size(12).foreground(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => {
-      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().replaceItems(memberMenuItems(m.pubkey, m.screenName)),
+        desktopEnvironment(),
+      );
     });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
@@ -358,7 +350,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .flexCol()
     .minW(0)
     .minH(0)
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(
       new Box()
         .flexRow()
@@ -371,7 +363,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .size(12)
         .uppercase()
         .letterSpacing(0.08)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .borderBottom(accent(0.2))
         .child(new Span().text("In Room")),
     )
@@ -395,23 +387,23 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .padX(8)
     .padY(2)
     .border(accent(0.3))
-    .bg(bgButton())
-    .color(fg(0.8))
+    .background(bgButton())
+    .foreground(fg(0.8))
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
-      if (!id || !isOwnerOrOpOf(slug, id.pubkey)) {
+      if (!id || !isOp(id.pubkey)) {
         await alertDialog("Only the room owner or an op can set the topic.", { parent: cx.window });
         return;
       }
-      const cur = roomTopic(slug) || "";
+      const cur = convo.room?.topic ?? "";
       const next = await promptDialog("Set room topic:", {
         parent: cx.window,
         title: "Topic",
         defaultValue: cur,
         trim: false,
       });
-      if (next !== null) await setTopic(slug, next);
+      if (next !== null) await convo.room?.setTopic(next);
     });
 
   const head = new Box()
@@ -422,7 +414,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .padY(6)
     .flexNone()
     .borderBottom(accent(0.3))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(
       new Span()
         .grow()
@@ -430,7 +422,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .ellipsis()
         .size(13)
         .italic()
-        .color(fg(0.55))
+        .foreground(fg(0.55))
         .bindText(computed(() => (convo.topic.get() ? '"' + convo.topic.get() + '"' : ""))),
     )
     .child(topicBtn);

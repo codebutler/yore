@@ -7,7 +7,7 @@
 // propagation assertion below goes dead and fails.
 
 import { test, expect } from "bun:test";
-import { signal, computed, effect, root, onCleanup, untrack, mapArray } from "./signal.ts";
+import { signal, computed, effect, root, onCleanup, untrack, mapArray, batch } from "./signal.ts";
 
 test("signal: get returns current value; set replaces it", () => {
   const s = signal(1);
@@ -223,4 +223,29 @@ test("mapArray: a RECREATED object rebuilds its row (the store identity rule)", 
   expect(h.latest()[0]).not.toBe(rowBefore);
 
   h.dispose();
+});
+
+test("batch: effects run once after the block, never between its sets", () => {
+  const first = signal("Ada");
+  const last = signal("Lovelace");
+  const seen: string[] = [];
+  effect(() => {
+    seen.push(`${first.get()} ${last.get()}`);
+  });
+  batch(() => {
+    first.set("Grace");
+    last.set("Hopper");
+  });
+  expect(seen).toEqual(["Ada Lovelace", "Grace Hopper"]);
+});
+
+test("labels: computed and effect take an optional name and behave the same", () => {
+  const n = signal(1);
+  const double = computed(() => n.get() * 2, "double");
+  const seen: number[] = [];
+  effect(() => {
+    seen.push(double.get());
+  }, "watch");
+  n.set(4);
+  expect(seen).toEqual([2, 8]);
 });

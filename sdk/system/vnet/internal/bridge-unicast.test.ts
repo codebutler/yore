@@ -22,13 +22,7 @@ const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 
 let createStack;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 /** Minimal ethernet frame: dst[6] src[6] ethertype[2] + payload. */

@@ -33,6 +33,19 @@
  * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
  * ```
  *
+ * @example
+ * ```ts
+ * import { exists, readText, writeText } from "../../sdk/system/files.ts";
+ * const path = "/Home/Documents/hello.txt";
+ * if (await exists(path)) console.log(await readText(path));
+ * try {
+ *   await readText("/Home/Documents/missing.txt");
+ * } catch (error) {
+ *   console.log(String(error)); // ENOENT: /Home/Documents/missing.txt
+ * }
+ * await writeText(path, "Hello from the VFS");
+ * ```
+ *
  * @wren-service
  */
 
@@ -45,7 +58,7 @@ import type {
   SessionParticipant,
   VersionListRow,
   VersionRow,
-} from "./files/internal/user-fs.ts";
+} from "./files/internal/file-records.ts";
 import type { FileWatch, WatchOptions } from "./files/internal/file-watch.ts";
 import type { OpenWriteOpts, FileWriter } from "./files/internal/open-write.ts";
 import type { FileSession } from "./files/internal/file-session.ts";
@@ -67,7 +80,7 @@ export type {
   UserRecord,
   VersionListRow,
   VersionRow,
-} from "./files/internal/user-fs.ts";
+} from "./files/internal/file-records.ts";
 
 /** One change under a watched folder, as `Files.watch` reports it. */
 export interface FileChange {
@@ -172,6 +185,15 @@ export { FileWatch, type WatchOptions } from "./files/internal/file-watch.ts";
  * System.print(w.active) //> false
  * ```
  *
+ * @example
+ * ```ts
+ * import { watch } from "../../sdk/system/files.ts";
+ * const lifetime = new AbortController(); // abort it when your app quits
+ * watch("/Home/Documents", (change) => console.log("changed", change.path), {
+ *   signal: lifetime.signal,
+ * });
+ * ```
+ *
  * @wren-callback fn cancel
  */
 export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): FileWatch {
@@ -190,6 +212,14 @@ export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {
  * //> hello.txt
  * //> todo.txt
  * ```
+ *
+ * @example
+ * ```ts
+ * import { list } from "../../sdk/system/files.ts";
+ * for (const entry of await list("/Home/Documents")) {
+ *   console.log(entry.type === "folder" ? `${entry.name}/` : entry.name);
+ * }
+ * ```
  */
 export async function list(path: string): Promise<FileEntry[]> {
   return fileOperation("list")(path);
@@ -204,6 +234,13 @@ export async function list(path: string): Promise<FileEntry[]> {
  * var e = Files.stat("/Home/Documents/hello.txt")
  * System.print(e.type) //> note
  * System.print(Files.stat("/Home/nowhere")) //> null
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { stat } from "../../sdk/system/files.ts";
+ * const entry = await stat("/Home/Documents/hello.txt");
+ * console.log(entry?.type ?? "missing"); // "note"
  * ```
  */
 export async function stat(path: string): Promise<FileEntry | null> {
@@ -233,9 +270,16 @@ export function isUserReadOnly(path: string): boolean {
  * import "system/files" for Files
  * System.print(Files.exists("/Home/Documents")) //> true
  * ```
+ *
+ * @example
+ * ```ts
+ * import { exists, mkdir } from "../../sdk/system/files.ts";
+ * const letters = "/Home/Documents/Letters";
+ * if (!(await exists(letters))) await mkdir(letters);
+ * ```
  */
 export async function exists(path: string): Promise<boolean> {
-  return (await stat(path).catch(() => null)) !== null;
+  return fileOperation("exists")(path);
 }
 
 // True iff `path` can be written to (i.e. some backend mount covers it).
@@ -403,6 +447,13 @@ export interface PatchOptions extends WriteOptions {
  * var f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
  * ```
+ *
+ * @example
+ * ```ts
+ * import { appFolderIcon, mkdir } from "../../sdk/system/files.ts";
+ * await mkdir("/Home/Documents/Letters");
+ * await mkdir("/Home/Documents/Recipes", { icon: appFolderIcon("px-book-open") });
+ * ```
  */
 export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntry> {
   return fileOperation("mkdir")(path, opts);
@@ -506,9 +557,16 @@ export async function readBlob(path: string): Promise<Blob> {
  * //> - water the plants
  * //> - feed the cat
  * ```
+ *
+ * @example
+ * ```ts
+ * import { readText } from "../../sdk/system/files.ts";
+ * const todo = await readText("/Home/Documents/todo.txt");
+ * for (const line of todo.split("\n")) console.log(`- ${line}`);
+ * ```
  */
 export async function readText(path: string): Promise<string> {
-  return (await readBlob(path)).text();
+  return fileOperation("readText")(path);
 }
 
 /**
@@ -523,13 +581,20 @@ export async function readText(path: string): Promise<string> {
  * var saved = Files.writeText("/Home/Documents/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
+ *
+ * @example
+ * ```ts
+ * import { writeText } from "../../sdk/system/files.ts";
+ * const saved = await writeText("/Home/Documents/log.txt", "ran");
+ * console.log(saved.path); // "/Home/Documents/log.txt"
+ * ```
  */
 export async function writeText(
   path: string,
   text: string,
   opts?: WriteOptions,
 ): Promise<FileEntry> {
-  return write(path, { type: "txt", creator: "script", body: text }, opts);
+  return fileOperation("writeText")(path, text, opts);
 }
 
 /**
@@ -547,48 +612,9 @@ export async function writeBlob(
   bytes: Uint8Array,
   opts?: WriteOptions,
 ): Promise<FileEntry> {
-  const mime = mimeForPath(path);
-  return write(
-    path,
-    {
-      type: "file",
-      creator: "script",
-      blob: new Blob([bytes.slice()], { type: mime }),
-      mime,
-      size: bytes.byteLength,
-    },
-    opts,
-  );
+  return fileOperation("writeBlob")(path, bytes, opts);
 }
 
-const MIME_BY_EXT: Readonly<Record<string, string>> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  mid: "audio/midi",
-  midi: "audio/midi",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  pdf: "application/pdf",
-  txt: "text/plain",
-};
-
-function mimeForPath(path: string): string {
-  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-  return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
-}
-
-// Read a named alternate stream from a record's `forks` bag (see the
-// header of user-fs.js — e.g. the classic Mac resource fork at
-// forks.rsrc). Returns the Blob, or null when the record has no such
-// fork. Generic: the VFS knows only "named byte streams"; what a given
-// fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.js).
 /**
  * The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
  */
@@ -654,6 +680,12 @@ export async function patchById<R extends FileRecord>(
   return fileOperation("patchById")(id, partial, opts);
 }
 
+/** A new name, a new parent folder, or both. */
+export interface RenameOptions {
+  name?: string;
+  parentId?: string | null;
+}
+
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
 export async function removeById(id: string) {
   return fileOperation("removeById")(id);
@@ -673,7 +705,7 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId }: { name?: string; parentId?: string | null } = {},
+  { name, parentId }: RenameOptions = {},
 ): Promise<FileEntry> {
   return fileOperation("renameById")(id, { name, parentId });
 }
@@ -931,6 +963,13 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * import "system/files" for Files
  * var t = Files.moveToTrash("/Home/Documents/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { moveToTrash, restoreFromTrash } from "../../sdk/system/files.ts";
+ * const inTrash = await moveToTrash("/Home/Documents/todo.txt");
+ * await restoreFromTrash(inTrash); // back where it was
  * ```
  */
 export async function moveToTrash(path: string): Promise<string> {

@@ -1,3 +1,4 @@
+import { readAudioAsset } from "../../sdk/system/audio/backends.ts";
 // Hybrid backend: two FluidSynth instances playing the same MIDI in lockstep,
 // with channels split between them. The "main" synth (GeneralUser-GS) plays
 // every channel except identified vocal channels; the "cat" synth (Meowsic-Cat)
@@ -242,15 +243,27 @@ async function loadSynth(
   // Must create the node (and thus open the worklet message port) before
   // any other synth method — including loadSFont.
   const node = synth.createAudioNode(audioCtx);
-  node.connect(destination);
-  const resp = await fetch(sfUrl);
-  if (!resp.ok) throw new Error("SoundFont fetch failed: " + resp.status + " " + sfUrl);
-  const buf = await resp.arrayBuffer();
-  await synth.loadSFont(buf);
-  return { synth, node };
+  try {
+    node.connect(destination);
+    const buf = await readAudioAsset(sfUrl);
+    await synth.loadSFont(buf);
+    return { synth, node };
+  } catch (error) {
+    const errors = [error];
+    for (const release of [() => node.disconnect(), () => synth.close()]) {
+      try {
+        release();
+      } catch (cleanup) {
+        errors.push(cleanup);
+      }
+    }
+    if (errors.length > 1) throw new AggregateError(errors, "Synth initialization rollback failed");
+    throw error;
+  }
 }
 
 export class HybridBackend {
+  constructor(private readonly override: (file: string) => Set<number> | null = manualOverride) {}
   main: SynthPair | null = null;
   cat: SynthPair | null = null;
   currentMidi: ParsedMidi | null = null;
@@ -269,32 +282,45 @@ export class HybridBackend {
     await loadRuntimeBundle(JS_SYNTH_URL);
     await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
     await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
-    [this.main, this.cat] = await Promise.all([
+    const results = await Promise.allSettled([
       loadSynth(audioCtx, destination, MAIN_SF_URL),
       loadSynth(audioCtx, destination, CAT_SF_URL),
     ]);
+    this.main = results[0].status === "fulfilled" ? results[0].value : null;
+    this.cat = results[1].status === "fulfilled" ? results[1].value : null;
+    const errors = results.filter((r) => r.status === "rejected").map((r) => r.reason);
+    if (errors.length) {
+      try {
+        this.dispose();
+      } catch (cleanup) {
+        errors.push(cleanup);
+      }
+      throw new AggregateError(errors, "Hybrid initialization failed");
+    }
   }
 
   dispose() {
-    for (const s of [this.main, this.cat]) {
-      if (!s) continue;
-      try {
-        s.synth.stopPlayer();
-      } catch {}
-      try {
-        s.synth.resetPlayer();
-      } catch {}
-      try {
-        s.node.disconnect();
-      } catch {}
-      try {
-        s.synth.close();
-      } catch {}
-    }
+    const owners = [this.main, this.cat];
     this.main = null;
     this.cat = null;
     this.currentMidi = null;
     this.playing = false;
+    const errors: unknown[] = [];
+    for (const owner of owners) {
+      if (!owner) continue;
+      for (const release of [
+        () => owner.synth.stopPlayer(),
+        () => owner.node.disconnect(),
+        () => owner.synth.close(),
+      ]) {
+        try {
+          release();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "Hybrid disposal failed");
   }
 
   isReady() {
@@ -316,7 +342,7 @@ export class HybridBackend {
     if (!this.main || !this.cat) return;
     // Honour an explicit per-song override if the user has set one via
     // window.__setCatChannels; otherwise auto-detect.
-    const override = manualOverride(file);
+    const override = this.override(file);
     if (override) {
       this.vocalChannels = override;
       console.log(

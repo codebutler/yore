@@ -31,6 +31,10 @@
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import type { WindowCloseEffect } from "../../../platform/renderer/window-effects-contract.ts";
+import { emit } from "../../bus.ts";
+
+/** Emitted with `{ name, on }` after an effect is switched (Cyber FX follows it). */
+export const TOPIC_FX_CHANGED = "yore.appearance.fx";
 
 export type FxName = "wobbly" | "genie" | "cyber" | "cyberSounds";
 export type CloseEffect = WindowCloseEffect;
@@ -63,9 +67,11 @@ export function fxEnabled(name: FxName): boolean {
   return DEFAULTS[name];
 }
 
+/** Turns the effect `name` on or off (remembered); it answers the setting it stored. */
 export function setFxEnabled(name: FxName, on: boolean): boolean {
   const v = !!on;
   writeLocalStorage(KEY_PREFIX + name, v ? "1" : "0");
+  emit(TOPIC_FX_CHANGED, { name, on: v });
   return v;
 }
 
@@ -98,6 +104,7 @@ export function closeEffect(): CloseEffect {
   return cyberFx() ? "wipe" : DEFAULT_CLOSE;
 }
 
+/** Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`. */
 export function setCloseEffect(style: CloseEffect): CloseEffect {
   const v = isCloseEffect(style) ? style : DEFAULT_CLOSE;
   writeLocalStorage(CLOSE_KEY, v);

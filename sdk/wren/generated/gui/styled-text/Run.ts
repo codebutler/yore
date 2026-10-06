@@ -89,5 +89,10 @@ export const Run = defineClass("Run", {
       t.handle(self),
       "Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.",
     ),
+    hover: method(
+      { style: t.handle(self) },
+      t.handle(self),
+      "How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).",
+    ),
   },
 });

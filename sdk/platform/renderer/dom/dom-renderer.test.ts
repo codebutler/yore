@@ -4,7 +4,6 @@ import {
   buttonRecipeCss,
   claimPreservedSubtree,
   capabilityFocusRequestResult,
-  renderCanvasScene,
   scrollbarWidthStyleValue,
   windowControlTag,
   windowFrameTag,
@@ -55,48 +54,4 @@ test("thin scrollbars leave the classic WebKit skin authoritative", () => {
   expect(scrollbarWidthStyleValue("auto")).toBe("auto");
   expect(scrollbarWidthStyleValue("none")).toBe("none");
   expect(scrollbarWidthStyleValue(undefined)).toBeUndefined();
-});
-
-test("shell canvas scenes keep their CSS viewport size in sync", () => {
-  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const canvasDescriptor = Object.getOwnPropertyDescriptor(globalThis, "HTMLCanvasElement");
-  const context = {
-    setTransform() {},
-    clearRect() {},
-  };
-  class FakeCanvas {
-    width = 1280;
-    height = 640;
-    style = { display: "", width: "1280px", height: "640px", imageRendering: "" };
-    getContext() {
-      return context;
-    }
-  }
-  const canvas = new FakeCanvas();
-  Object.defineProperty(globalThis, "HTMLCanvasElement", {
-    configurable: true,
-    value: FakeCanvas,
-  });
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: { getElementById: () => canvas },
-  });
-
-  try {
-    renderCanvasScene("grid", {
-      width: 900,
-      height: 700,
-      resolution: "device",
-      primitives: [],
-    });
-    expect(canvas.style.width).toBe("900px");
-    expect(canvas.style.height).toBe("700px");
-    expect(canvas.width).toBe(900);
-    expect(canvas.height).toBe(700);
-  } finally {
-    if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);
-    else Reflect.deleteProperty(globalThis, "document");
-    if (canvasDescriptor) Object.defineProperty(globalThis, "HTMLCanvasElement", canvasDescriptor);
-    else Reflect.deleteProperty(globalThis, "HTMLCanvasElement");
-  }
 });

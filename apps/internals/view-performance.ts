@@ -3,7 +3,9 @@
 // spark bar-chart + a numeric strip. Sampling (rAF loop, PerformanceObserver
 // longtask entries, performance.memory) lives in sys-driver.ts — none of
 // those resolve under the no-DOM gate's webworker lib — so this file only
-// receives plain sample objects and draws them via the Canvas widget.
+// receives plain sample objects and draws them via the Canvas widget. The
+// meters are nothing but flat bars and tick lines, so each is rasterized
+// (`rasterizeRects`) and blitted: no scene, no drawing thread.
 
 import {
   Box,
@@ -18,11 +20,13 @@ import {
   fr,
   px,
   rgbColor,
-  type CanvasPrimitive,
+  effect,
   type ReadSignal,
 } from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { rasterizeRects, type PixelRect } from "../../sdk/std/pixel.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
@@ -146,26 +150,22 @@ interface PerfPanel {
 }
 function buildPanel(
   title: string,
-  meter: { get(): readonly CanvasPrimitive[] },
-  sparkScene: ReadSignal<readonly CanvasPrimitive[]>,
+  meter: ReadSignal<readonly PixelRect[]>,
+  sparkScene: ReadSignal<readonly PixelRect[]>,
 ): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
-  const vmeter = new Canvas("scene")
-    .w(72)
-    .h(96)
-    .boxBorder()
-    .bg(accent(0.06))
-    .border(accent(0.2))
-    .backing(72, 96)
-    .bindScene(meter);
-  const spark = new Canvas("scene")
-    .wFull()
-    .h(96)
-    .boxBorder()
-    .bg(accent(0.06))
-    .border(accent(0.2))
-    .backing(320, 96)
-    .bindScene(sparkScene);
+  const vmeter = blitted(
+    new Canvas().w(72).h(96).boxBorder().background(accent(0.06)).border(accent(0.2)),
+    72,
+    96,
+    meter,
+  );
+  const spark = blitted(
+    new Canvas().wFull().h(96).boxBorder().background(accent(0.06)).border(accent(0.2)),
+    320,
+    96,
+    sparkScene,
+  );
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box()
     .gridTracks([px(72), fr(1)])
@@ -174,9 +174,37 @@ function buildPanel(
     .child(vmeter)
     .child(spark);
   // .mon-perf-stats
-  const stats = new Label().size(14).tabularNums().color(fg(0.9));
+  const stats = new Label().size(14).tabularNums().foreground(fg(0.9));
   const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
+}
+
+/** Shows `rects` on `canvas` (a `width`×`height` backing), again whenever
+ *  they change. A blit needs a mounted surface; onResize fires once the
+ *  canvas is laid out, which only happens after mount. */
+function blitted(
+  canvas: Canvas,
+  width: number,
+  height: number,
+  rects: ReadSignal<readonly PixelRect[]>,
+): Canvas {
+  canvas.backing(width, height);
+  let mounted = false;
+  let shown: readonly PixelRect[] = [];
+  const paint = () => {
+    if (mounted) blitCanvasPixels(canvas, rasterizeRects(width, height, shown), 0, 0);
+  };
+  canvas.onResize(() => {
+    mounted = true;
+    paint();
+  });
+  canvas.own(
+    effect(() => {
+      shown = rects.get();
+      paint();
+    }),
+  );
+  return canvas;
 }
 
 function cpuColor(ft: number) {
@@ -199,29 +227,18 @@ function drawVMeter(
   h: number,
   pct: number,
   color: ReturnType<typeof cpuColor>,
-): readonly CanvasPrimitive[] {
-  const primitives: CanvasPrimitive[] = [];
+): readonly PixelRect[] {
+  const rects: PixelRect[] = [];
   const bh = Math.max(0, Math.min(1, pct)) * h;
-  if (bh > 0)
-    primitives.push({ type: "rectangle", origin: [2, h - bh], size: [w - 4, bh], fill: color });
-  if (bh > 2)
-    primitives.push({
-      type: "rectangle",
-      origin: [2, h - bh],
-      size: [w - 4, 2],
-      fill: { ...color, opacity: 1 },
-    });
-  // Tick lines at 25/50/75% — Task Manager style (classic color kept).
+  if (bh > 0) rects.push({ x: 2, y: h - bh, width: w - 4, height: bh, color });
+  if (bh > 2) rects.push({ x: 2, y: h - bh, width: w - 4, height: 2, color: color.withOpacity(1) });
+  // Tick lines at 25/50/75% — Task Manager style (classic color kept): a
+  // 1px line centred on y, as a canvas strokes one.
   for (const r of [0.25, 0.5, 0.75]) {
     const y = h - r * h;
-    primitives.push({
-      type: "line",
-      from: [0, y],
-      to: [w, y],
-      color: rgbColor(255, 255, 255, 0.15),
-    });
+    rects.push({ x: 0, y: y - 0.5, width: w, height: 1, color: rgbColor(255, 255, 255, 0.15) });
   }
-  return primitives;
+  return rects;
 }
 
 function drawSpark(
@@ -231,11 +248,11 @@ function drawSpark(
   buf: (s: Sample) => Float32Array,
   valueToPct: (v: number) => number,
   colorFor: (v: number) => ReturnType<typeof cpuColor>,
-): readonly CanvasPrimitive[] {
-  const primitives: CanvasPrimitive[] = [];
+): readonly PixelRect[] {
+  const rects: PixelRect[] = [];
   const arr = buf(s);
   const n = Math.min(FRAME_BUF, s.frameCount);
-  if (n === 0) return primitives;
+  if (n === 0) return rects;
   const barW = w / FRAME_BUF;
   for (let i = 0; i < n; i++) {
     const idx = (s.frameIdx - n + i + FRAME_BUF) % FRAME_BUF;
@@ -244,21 +261,9 @@ function drawSpark(
     const bh = Math.max(0, Math.min(1, r)) * h;
     const color = colorFor(v);
     const bw = Math.max(1, barW - 0.5);
-    if (bh > 0)
-      primitives.push({
-        type: "rectangle",
-        origin: [i * barW, h - bh],
-        size: [bw, bh],
-        fill: color,
-      });
-    if (bh > 1) {
-      primitives.push({
-        type: "rectangle",
-        origin: [i * barW, h - bh],
-        size: [bw, 1],
-        fill: { ...color, opacity: 1 },
-      });
-    }
+    if (bh > 0) rects.push({ x: i * barW, y: h - bh, width: bw, height: bh, color });
+    if (bh > 1)
+      rects.push({ x: i * barW, y: h - bh, width: bw, height: 1, color: color.withOpacity(1) });
   }
-  return primitives;
+  return rects;
 }

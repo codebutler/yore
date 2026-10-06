@@ -28,6 +28,17 @@
  * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
  * ```
  *
+ * @example
+ * ```ts
+ * import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
+ * // `parent: window` makes it a sheet on your window, not a screen modal.
+ * const name = await promptDialog("What's your name?", {
+ *   defaultValue: "Ada",
+ *   parent: window,
+ * });
+ * if (name !== null) await alertDialog(`Hello, ${name}!`, { parent: window });
+ * ```
+ *
  * @wren-service
  */
 
@@ -65,6 +76,7 @@ import {
   openDialog,
   type DialogParent,
 } from "./dialog/internal/open-dialog.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 export { CustomDialog, customDialog } from "./dialog/internal/open-dialog.ts";
 export type {
   DialogExtraButton,
@@ -97,6 +109,12 @@ export interface MessageDialogOptions {
  * Dialog.alert("Disk full.", {"title": "Error"})
  * ```
  *
+ * @example
+ * ```ts
+ * import { alertDialog } from "../../sdk/system/dialog.ts";
+ * await alertDialog("Disk full.", { title: "Error", parent: window });
+ * ```
+ *
  * @wren-name alert
  */
 export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
@@ -118,6 +136,13 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
  * ```wren
  * import "system/dialog" for Dialog
  * if (Dialog.confirm("Delete the draft?")) System.print("gone")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { confirmDialog } from "../../sdk/system/dialog.ts";
+ * const sure = await confirmDialog("Delete the draft?", { okLabel: "Delete" });
+ * if (sure) console.log("gone");
  * ```
  *
  * @wren-name confirm
@@ -158,6 +183,17 @@ export interface MessageBoxOptions {
  * import "system/dialog" for Dialog
  * var answer = Dialog.show("Save changes?", {"buttons": ["Save", "Don't Save", "Cancel"], "icon": "question"})
  * if (answer == "Save") System.print("saving")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { messageDialog } from "../../sdk/system/dialog.ts";
+ * const answer = await messageDialog("Save changes?", {
+ *   buttons: ["Save", "Don't Save", "Cancel"],
+ *   icon: "question",
+ *   parent: window,
+ * });
+ * if (answer === "Save") console.log("saving");
  * ```
  *
  * @wren-name show
@@ -229,7 +265,9 @@ export async function colorDialog(
   const start = color ?? Color.hex("#000000");
   const parent = opts.parent;
   const environment =
-    parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
+    parent && "requireEnvironment" in parent
+      ? widgetKernel(parent).requireEnvironment()
+      : desktopEnvironment();
   let current = opts.fixed ? Color.hex(resolveColorHex(start, environment)) : start;
   const panel = new ColorPickerPanel({ value: current, environment, fixed: opts.fixed }).onChange(
     (change: ColorChange) => {
@@ -381,6 +419,19 @@ export interface ProgressDialogOptions {
   signal?: AbortSignal;
 }
 
+/** A prompt's title, starting text, labels and owner. */
+export interface PromptOptions {
+  title?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  okLabel?: string;
+  cancelLabel?: string;
+  trim?: boolean;
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
 /**
  * Opens a "please wait" window with a progress bar, which stays until closed.
  *
@@ -394,6 +445,17 @@ export interface ProgressDialogOptions {
  * var p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }
  * p.setProgress(0.5)
  * p.close()
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { progressDialog } from "../../sdk/system/dialog.ts";
+ * const lifetime = new AbortController();
+ * const progress = progressDialog({ title: "Copy", message: "Copying…" }, () =>
+ *   lifetime.abort(),
+ * );
+ * progress.setProgress(0.5);
+ * progress.close();
  * ```
  *
  * @wren-name progress
@@ -519,6 +581,17 @@ export function progressDialog(
 //   const name = await promptDialog('New name:', { defaultValue: current });
 //   if (name == null) return; // cancelled
 //
+/** A date prompt's title, starting date, labels and owner. */
+export interface DatePromptOptions {
+  title?: string;
+  defaultValue?: string;
+  okLabel?: string;
+  cancelLabel?: string;
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
 /**
  * Asks for a line of text; returns what the user typed, or null on Cancel.
  *
@@ -531,21 +604,21 @@ export function progressDialog(
  * if (name != null) System.print(name.count > 0) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { promptDialog } from "../../sdk/system/dialog.ts";
+ * const name = await promptDialog("Name the file:", {
+ *   defaultValue: "Untitled",
+ *   okLabel: "Save",
+ * });
+ * if (name === null) console.log("cancelled");
+ * ```
+ *
  * @wren-name prompt
  */
 export async function promptDialog(
   message: string,
-  opts: {
-    title?: string;
-    defaultValue?: string;
-    placeholder?: string;
-    okLabel?: string;
-    cancelLabel?: string;
-    trim?: boolean;
-    parent?: DialogParent;
-    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
-    signal?: AbortSignal;
-  } = {},
+  opts: PromptOptions = {},
 ): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
@@ -580,16 +653,6 @@ export async function promptDialog(
  * if (due != null && due != "") System.print(due.count) //> 10
  * ```
  */
-export async function promptDate(
-  opts: {
-    title?: string;
-    defaultValue?: string;
-    okLabel?: string;
-    cancelLabel?: string;
-    parent?: DialogParent;
-    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
-    signal?: AbortSignal;
-  } = {},
-): Promise<string | null> {
+export async function promptDate(opts: DatePromptOptions = {}): Promise<string | null> {
   return dateTimeDialog({ ...opts, type: "date", value: opts.defaultValue });
 }

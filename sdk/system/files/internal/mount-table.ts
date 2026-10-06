@@ -4,15 +4,14 @@
 // the system's to do (iso-mount, host-mount, the Linux guest FS), not a
 // program's; programs see mounts through Files.listMounts / Files.unmount.
 
-import { YoreError } from "../../../std/errors.ts";
-import { notifyChange } from "./changes.ts";
+import { fileOperation } from "./files-binding.ts";
 import type {
   SessionInfo,
   SessionParticipant,
   VersionListRow,
   VersionRow,
   WriteCtx,
-} from "./user-fs.ts";
+} from "./file-records.ts";
 
 export type Xattrs = Record<string, unknown>;
 
@@ -28,6 +27,7 @@ export type BackendFs = {
   name?: string;
   readOnly?: boolean;
   init?(): Promise<void>;
+  dispose?(): void | Promise<void>;
   list(sub: string): Promise<Array<object | null>>;
   stat(sub: string): Promise<object | null | undefined>;
   read?(sub: string): Promise<object>;
@@ -73,30 +73,11 @@ export type Mount = {
   removable?: boolean;
 };
 
-/** Every mount, outer to inner (the first that owns a path wins). */
-export const MOUNTS: Mount[] = [];
-
-function normalize(path: string) {
-  if (!path || path === "/") return "/";
-  return path.replace(/\/+$/, "") || "/";
-}
-
-/** Mounts backend `fs` at `path` (a disc, a host folder). Aborts with
- *  EEXIST when a mount already owns the path or sits under it. */
+/** Mount in the selected filesystem; the instance owns the table and notifications. */
 export function mount(
   path: string,
   fs: BackendFs,
-  { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
+  options: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
 ): void {
-  path = normalize(path);
-  const prefix = path === "/" ? "/" : path + "/";
-  const busy = MOUNTS.some(
-    (m) =>
-      path === m.path ||
-      path.startsWith(m.path + "/") ||
-      (m.path !== path && m.path.startsWith(prefix)),
-  );
-  if (busy) throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
-  MOUNTS.push({ path, fs, xattrs, removable });
-  notifyChange(path, { kind: "mount" });
+  fileOperation("mount")(path, fs, options);
 }

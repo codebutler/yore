@@ -48,6 +48,8 @@ import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/in
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -90,7 +92,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
     // element only for input coordinates and focus, never a 2d context.
-    const transfer = host.transferToWorker(240, 136);
+    const transfer = transferCanvasToWorker(host, 240, 136);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -176,7 +178,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           readyResolve();
           break;
         case "frame":
-          host.workerFrameCommitted();
+          commitCanvasWorkerFrame(host);
           break;
         case "console-ready":
           consoleReadyResolve();
@@ -226,7 +228,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       });
     };
 
-    host.onPointerStream({
+    pointerStream(host, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         host.focus();
@@ -263,7 +265,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // keepFocused policy restores focus after window-chrome interaction, so
     // SDL keeps the classic window-wide keyboard behavior without a global
     // native listener.
-    host.onKeyEvent((k) => {
+    host.onKeyStroke((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -274,10 +276,10 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });

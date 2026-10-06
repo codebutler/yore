@@ -42,14 +42,7 @@ interface TestStack {
 let tcpip: { createStack: () => Promise<TestStack> };
 
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  // @ts-expect-error — deleting an optional property for the loader dodge
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
 });
 
 function makeGuest() {

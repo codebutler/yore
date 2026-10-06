@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { PNG } from "pngjs";
 import { inspectPopupTheme, probeTheme } from "./gecko-theme-probe.mjs";
+import { hostAction } from "./gecko-probe-actions.mjs";
 
 const [base, pointerPath, outputPath, scenario = "webgl-first"] = process.argv.slice(2);
 if (!base || !pointerPath || !outputPath || !/^(webgl|webgl2)-first(-nojit)?$/.test(scenario)) {
@@ -132,7 +133,7 @@ async function wheelAt(point, deltaY) {
 function fillHostTextbox(value, name) {
   const args = ["find", "role", "textbox", "click"];
   if (name !== undefined) args.push("--name", name, "--exact");
-  command(args);
+  hostAction(command, args, report);
   command(["press", "Home"]);
   command(["press", "Shift+End"]);
   command(["press", "Backspace"]);

@@ -58,20 +58,18 @@ bun test sdk/platform/media.test.ts apps/amp/amp-model.test.ts
 
 The macOS tests skip without their explicit native environment. This does not
 establish AAC/FLAC/Ogg compatibility, every channel layout, output hot-plug,
-streaming, visualization for recorded audio, or full Amp parity.
+streaming or full Amp parity. [Shared audio analysis](native-audio-analysis.md)
+now covers recorded-file Viz and the tray equalizer.
 
-**The preloaded MIDI library is still unsupported on native.** An actual seeded
-track failed on its relative fetch URL. FluidSynth and Hybrid initialization
-require a browser AudioContext/worklet graph; Soundfont initialization requires
-`document`. Those synthesizers need a separate native integration. Browser MIDI
-remains on its existing backends. Native advancement from an audio file into a
-MIDI entry reaches that explicit unsupported path; it is not successful playback.
+The original audio-file milestone did not support the preloaded MIDI library.
+That follow-up now reuses the existing synths through a Bun worker graph; see
+[native MIDI playback](native-midi.md). Browser keeps its built-in Web Audio.
 The independently tracked vendor CSS/DOM work remains untouched.
 
 To try a recorded file, run `bun run native:desktop` from the checkout with the
 normal verified native dependencies, import a WAV or MP3 into the desktop VFS,
 and open it with Amp. Use Play/Pause, the seek bar, Stop and the shared volume/mute
-controls. The bundled MIDI entries are not a native playback test.
+controls. The bundled MIDI entries have a separate native regression described in that guide.
 
 Two generic rendering gaps encountered by real Amp are covered in this change:
 Skia accepts closed-panel metadata already applied by semantic window policy,

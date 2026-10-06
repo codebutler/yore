@@ -11,6 +11,7 @@
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import {
   getWindowInstance,
@@ -134,11 +135,10 @@ export function create(context: AppFactoryContext) {
     extraMenuItems: (win) => {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        new Menu().separator(),
+        new Menu(entry?.share ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };

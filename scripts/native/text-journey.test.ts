@@ -230,7 +230,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         join(profile, "text-identity.json"),
         JSON.stringify({ id: expected.id, path }),
       );
-      const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+      const { titleMenuItems } = await import("./text-document-menu-test.ts");
       const exportMenu = (await titleMenuItems(win)).find(
         (item) => "label" in item && item.label === "Export",
       );
@@ -303,7 +303,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         desktop.renderer.screenshot(),
       );
     }
-    const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+    const { titleMenuItems } = await import("./text-document-menu-test.ts");
     const exportMenu = (await titleMenuItems(win)).find(
       (item) => "label" in item && item.label === "Export",
     );

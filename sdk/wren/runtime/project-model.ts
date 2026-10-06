@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 7
+//   version: 9
 //   project:
 //     name: Tip Calculator
 //     description: ""
@@ -22,6 +22,13 @@
 //       code: |
 //         class Module1 {
 //         }
+//   userControls:            (F15; left out when there are none)
+//     - id: u_1
+//       control: { name: Rating, width: 160, height: 32, handlers? }
+//       controls: [ … ]
+//       code: |
+//         class Rating is UserControl {
+//         }
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the
@@ -39,8 +46,10 @@
 // rename checks against. Controls and menu items belong to their form (M2):
 // each is a getter on the form's run class, unique on that form only.
 
+import type { TypingLevel } from "../language/types.ts";
 import { findClass, outline, renameFormClass } from "./code-model.ts";
-import { readYaml, writeYaml } from "./project-yaml.ts";
+import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
+import { readYaml, writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {
   FormParseError,
   CLASS_NAME_RE,
@@ -48,16 +57,19 @@ import {
   defaultCode,
   formRecord,
   parseFormRecord,
+  surfaceRecord,
   sameRecord,
   shareForm,
   type FormDoc,
   type ProjectNames,
+  USER_CONTROL_ICONS,
+  userControlIcon,
   validateClassName,
 } from "./form-model.ts";
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 7 as const;
+export const PROJECT_VERSION = 9 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -74,6 +86,435 @@ export interface ProjectInfo {
   readonly startup: string;
   /** The made app's icon (F10): a bare icon name; "" = Wrench's own. */
   readonly icon: string;
+  /** What the made app is to the system (G3): the files it opens, its URL
+   *  scheme, its New ▸ rows, the discs it needs, how it launches. */
+  readonly app: AppSpec;
+  /** How much the code's types are checked (design § 5.3; absent:
+   *  Standard). Only the editor reads it: no level blocks a Run. */
+  readonly typing?: TypingLevel;
+  /** Test annotated parameters and results while the IDE runs the program
+   *  (design § 5.4): a value that does not fit stops it with a TypeError.
+   *  Never in a made app. Absent: off. */
+  readonly checkTypes?: boolean;
+}
+
+/** One New ▸ row a made app adds to the desktop: a file of `type` named
+ *  `defaultName`, which the app then opens. */
+export interface AppCreate {
+  readonly label: string;
+  /** The VFS type code of the file it makes (one the app `opens`). */
+  readonly type: string;
+  readonly defaultName: string;
+}
+
+/** What a made app declares to the system (the registry row's optional
+ *  fields, stamped onto the made app's record by Make App so the desktop
+ *  offers them without loading the runtime). Every field has a default,
+ *  and a project with all of them writes no `app:` block. */
+/** What a made app is to the desktop (G5): an app in windows, or a visual
+ *  that takes the whole desktop — a game over everything, a wallpaper behind
+ *  the windows, a screensaver the idle timer starts. */
+export type AppKind = "app" | "game" | "wallpaper" | "saver";
+
+export const APP_KINDS: readonly AppKind[] = ["app", "game", "wallpaper", "saver"];
+
+export interface AppSpec {
+  /** Project Properties ▸ App ▸ Type. A visual kind shows its startup form
+   *  full-desktop when made (in the IDE it runs in a window like any form). */
+  readonly kind: AppKind;
+  /** A URL scheme it claims besides its own id ("" = none). `<scheme>:rest`
+   *  reaches the program's Program.onUrl. */
+  readonly scheme: string;
+  /** VFS type codes it opens (double-click, Open With): Program.onOpen. */
+  readonly opens: readonly string[];
+  /** File-name extensions (no dot) it opens. */
+  readonly openExts: readonly string[];
+  /** Rows it adds to the desktop's New ▸ menu. */
+  readonly creates: readonly AppCreate[];
+  /** Disc packages it needs (Program.disc mounts one). */
+  readonly packages: readonly string[];
+  /** What launching it while it runs does: raise its windows, or open a new
+   *  copy of its startup form. */
+  readonly launch: "raise" | "new-window";
+  /** Closing its last window leaves it running (its tray icon keeps it). */
+  readonly closeToTray: boolean;
+  /** What other programs may ask it: `Apps.tell(app, verb, args)` runs its
+   *  `Verbs` class's static method of that name. */
+  readonly verbs: readonly AppVerb[];
+  /** Topics it sends with `Bus.emit`: declared, so they are its own and
+   *  other programs find them in the Dictionary. */
+  readonly events: readonly AppEvent[];
+  /** A document app (G7): the form that shows one file per window, and the
+   *  files it makes. null: not a document app. */
+  readonly document: DocumentSpec | null;
+  /** The apps one project registers as when it ships with the desktop (a
+   *  game on the desktop and the same game in a window): each its own id,
+   *  kind and Start-menu place, each started at its own form. Empty: the
+   *  project is one app. The claims above (scheme, file types, New ▸ rows,
+   *  packages, verbs, events) are its first `app` entry's. */
+  readonly entries: readonly AppEntry[];
+}
+
+/** One app a project registers as (`AppSpec.entries`). Which form started
+ *  is how the program knows which one it is running as. */
+export interface AppEntry {
+  /** Its registry id (`snake`, `snake-app`): lowercase letters, digits, -. */
+  readonly id: string;
+  /** Its Start-menu and window label. */
+  readonly label: string;
+  readonly kind: AppKind;
+  /** Where the desktop lists it (`game-beta`, `wallpaper`, …). */
+  readonly category: string;
+  /** The form it starts at (a form id). */
+  readonly startup: string;
+}
+
+/** How a document's file holds its content. */
+export type DocumentContent = "text" | "json";
+
+/** The app's `document` block (Project Properties ▸ App ▸ Document). */
+export interface DocumentSpec {
+  /** The form whose copies are the document windows (its id, as the
+   *  startup object is: a rename leaves it pointing at the same form). */
+  readonly form: string;
+  /** Names the folders (`/Home/Library/<label>/Drafts`,
+   *  `/Home/Documents/<label>`) and the recent-files list. */
+  readonly label: string;
+  /** The VFS record type of its files (the app opens it). */
+  readonly type: string;
+  /** The files' icon (a glyph name, no `px-`); "" for the app's. */
+  readonly icon: string;
+  readonly content: DocumentContent;
+  /** The document menu's YoreLink… row (G7.3): the app's `scheme` is the
+   *  invite's, so it needs one. */
+  readonly share: boolean;
+  /** The document menu's Export ▸ rows (G7.2): format ids, `md`, `html`… */
+  readonly exports: readonly string[];
+}
+
+/** The formats a made document app may export (the document menu's
+ *  catalogue, less PNG: an image answer needs bytes, G7.6). The program's
+ *  `Exports.<format>(value)` answers each as text. */
+export const EXPORT_FORMATS = ["pdf", "md", "txt", "html", "csv", "svg"] as const;
+
+/** Whether exporting `format` needs the program's `Exports.<format>(value)`,
+ *  given the static methods its `Exports` class has. A text document
+ *  exports itself as plain text and Markdown, and any document with text
+ *  (its own, or `Exports.txt`'s) as a PDF of it. */
+export function exportNeedsMethod(
+  content: DocumentContent,
+  format: string,
+  answered: ReadonlySet<string>,
+): boolean {
+  if (answered.has(format)) return false;
+  if (content === "text" && (format === "txt" || format === "md" || format === "pdf")) return false;
+  return !(format === "pdf" && answered.has("txt"));
+}
+
+const FORM_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Why a document block cannot be stored, or null. */
+export function documentSpecProblem(doc: DocumentSpec): string | null {
+  if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
+  if (!doc.label.trim() || /[/\\]/.test(doc.label))
+    return "A document app needs a name for its folders, with no slashes.";
+  if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
+  if (doc.content !== "text" && doc.content !== "json")
+    return `"${doc.content}" is not a kind of content: use text or json.`;
+  for (const e of doc.exports)
+    if (!(EXPORT_FORMATS as readonly string[]).includes(e))
+      return `"${e}" is not an export format: use ${EXPORT_FORMATS.join(", ")}.`;
+  return null;
+}
+
+/** A verb the made app answers. */
+export interface AppVerb {
+  /** Its name: a `Verbs` static method (`newNote`). */
+  readonly name: string;
+  readonly description: string;
+  /** What `args` (a Map) holds. */
+  readonly args: readonly AppParam[];
+  /** What it answers ("void": nothing). */
+  readonly returns: ParamType | "void";
+}
+
+/** A topic the made app sends. */
+export interface AppEvent {
+  /** Its name; the topic is the app's script class, lowercase, dot the name
+   *  (`memopad.saved`). */
+  readonly name: string;
+  readonly description: string;
+  readonly payload: readonly AppParam[];
+}
+
+const NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
+
+export const DEFAULT_APP_SPEC: AppSpec = {
+  kind: "app",
+  scheme: "",
+  opens: [],
+  openExts: [],
+  creates: [],
+  packages: [],
+  launch: "raise",
+  closeToTray: false,
+  verbs: [],
+  events: [],
+  document: null,
+  entries: [],
+};
+
+/** A registry id an entry may have. */
+const APP_ID_RE = /^[a-z][a-z0-9-]*$/;
+
+/** A URL scheme a made app may claim: RFC 3986's shape, lowercase. */
+export const SCHEME_RE = /^[a-z][a-z0-9+.-]*$/;
+/** A VFS type code or a file extension. */
+const TYPE_RE = /^[a-z0-9][a-z0-9._-]*$/i;
+
+/** Why `spec` cannot be stored, or null. */
+export function appSpecProblem(spec: AppSpec): string | null {
+  if (spec.kind !== "app" && spec.document)
+    return "A document app opens its files in windows: its Type must be App.";
+  if (spec.scheme && !SCHEME_RE.test(spec.scheme))
+    return `"${spec.scheme}" is not a URL scheme (a letter, then letters, digits, + . or -).`;
+  for (const t of spec.opens) if (!TYPE_RE.test(t)) return `"${t}" is not a file type.`;
+  for (const e of spec.openExts)
+    if (!TYPE_RE.test(e) || e.startsWith(".")) return `"${e}" is not a file extension.`;
+  for (const c of spec.creates) {
+    if (!c.label.trim()) return "A New ▸ row needs a label.";
+    if (!TYPE_RE.test(c.type)) return `"${c.type}" is not a file type.`;
+    if (!c.defaultName.trim()) return `"${c.label}" needs a file name.`;
+  }
+  for (const p of spec.packages) if (!TYPE_RE.test(p)) return `"${p}" is not a package id.`;
+  if (spec.document) {
+    const problem = documentSpecProblem(spec.document);
+    if (problem) return problem;
+    // A shared document's invite is a link in the app's own scheme, so
+    // opening it opens the app.
+    if (spec.document.share && !spec.scheme)
+      return "A shared document app needs a URL scheme (App ▸ Scheme): its invites open with it.";
+  }
+  const ids = new Set<string>();
+  for (const entry of spec.entries) {
+    if (!APP_ID_RE.test(entry.id))
+      return `"${entry.id}" is not an app id (lowercase letters, digits and -).`;
+    if (ids.has(entry.id)) return `Two entries are registered as "${entry.id}".`;
+    ids.add(entry.id);
+    if (!entry.label.trim()) return `Entry "${entry.id}" needs a label.`;
+    if (!entry.category.trim()) return `Entry "${entry.id}" needs a category.`;
+  }
+  for (const [what, list] of [
+    ["verb", spec.verbs],
+    ["event", spec.events],
+  ] as const) {
+    const seen = new Set<string>();
+    for (const item of list) {
+      if (!NAME_RE.test(item.name))
+        return `"${item.name}" is not ${what === "verb" ? "a verb" : "an event"} name (a lowercase name, like ${what === "verb" ? "newNote" : "saved"}).`;
+      if (seen.has(item.name)) return `Two ${what}s are named "${item.name}".`;
+      seen.add(item.name);
+    }
+  }
+  return null;
+}
+
+/** A list field as Project Properties shows it ("note, txt"). */
+export function joinList(list: readonly string[]): string {
+  return list.join(", ");
+}
+
+/** A list field as typed: commas or spaces between items, blanks dropped,
+ *  each once. */
+export function splitList(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/** File extensions as typed (".txt, md"): splitList, leading dots dropped. */
+export function splitExts(text: string): string[] {
+  return splitList(text.replace(/(^|[\s,])\.+/g, "$1"));
+}
+
+/** Whether two specs say the same thing. */
+export function sameAppSpec(a: AppSpec, b: AppSpec): boolean {
+  return JSON.stringify(appSpecRecord(a)) === JSON.stringify(appSpecRecord(b));
+}
+
+/** The spec as stored: only the fields that differ from the defaults, in
+ *  one order (null when nothing does). */
+export function appSpecRecord(spec: AppSpec): YamlRecord | null {
+  const out: { [key: string]: YamlValue } = {};
+  if (spec.kind !== "app") out.kind = spec.kind;
+  if (spec.scheme) out.scheme = spec.scheme;
+  if (spec.opens.length) out.opens = [...spec.opens];
+  if (spec.openExts.length) out.openExts = [...spec.openExts];
+  if (spec.creates.length)
+    out.creates = spec.creates.map((c) => ({
+      label: c.label,
+      type: c.type,
+      defaultName: c.defaultName,
+    }));
+  if (spec.packages.length) out.packages = [...spec.packages];
+  if (spec.launch !== "raise") out.launch = spec.launch;
+  if (spec.closeToTray) out.closeToTray = true;
+  const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
+  if (spec.verbs.length)
+    out.verbs = spec.verbs.map((v) => ({
+      name: v.name,
+      description: v.description,
+      args: params(v.args),
+      returns: v.returns,
+    }));
+  if (spec.events.length)
+    out.events = spec.events.map((e) => ({
+      name: e.name,
+      description: e.description,
+      payload: params(e.payload),
+    }));
+  if (spec.document) {
+    const d = spec.document;
+    out.document = {
+      form: d.form,
+      label: d.label,
+      type: d.type,
+      ...(d.icon ? { icon: d.icon } : {}),
+      ...(d.content !== "text" ? { content: d.content } : {}),
+      ...(d.share ? { share: true } : {}),
+      ...(d.exports.length ? { exports: [...d.exports] } : {}),
+    };
+  }
+  if (spec.entries.length)
+    out.entries = spec.entries.map((e) => ({
+      id: e.id,
+      label: e.label,
+      kind: e.kind,
+      category: e.category,
+      startup: e.startup,
+    }));
+  return Object.keys(out).length ? out : null;
+}
+
+/** An `app:` block read back (a file's, a Y.Doc's, a made app's record).
+ *  Absent is every default; a malformed field throws. */
+export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
+  if (raw === undefined || raw === null) return DEFAULT_APP_SPEC;
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be a mapping.`);
+  const strings = (key: string): string[] => {
+    const v = raw[key];
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+      throw new FormParseError(`${at}.${key} must be a list of strings.`);
+    return v as string[];
+  };
+  const rawCreates = raw.creates ?? [];
+  if (!Array.isArray(rawCreates)) throw new FormParseError(`${at}.creates must be a list.`);
+  const creates = rawCreates.map((c: unknown, i): AppCreate => {
+    const where = `${at}.creates[${i}]`;
+    if (!isRecord(c)) throw new FormParseError(`${where} must be a mapping.`);
+    return {
+      label: str(c.label, `${where}.label`),
+      type: str(c.type, `${where}.type`),
+      defaultName: str(c.defaultName, `${where}.defaultName`),
+    };
+  });
+  const paramList = (v: unknown, where: string): AppParam[] => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new FormParseError(`${where} must be a list.`);
+    return v.map((p: unknown, i) => {
+      if (!isRecord(p)) throw new FormParseError(`${where}[${i}] must be a mapping.`);
+      const type = p.type ?? "any";
+      if (!(PARAM_TYPES as readonly unknown[]).includes(type))
+        throw new FormParseError(`${where}[${i}].type must be one of ${PARAM_TYPES.join(", ")}.`);
+      return { name: str(p.name, `${where}[${i}].name`), type: type as ParamType };
+    });
+  };
+  const items = <T>(key: string, read: (r: Record<string, unknown>, where: string) => T): T[] => {
+    const v = raw[key];
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new FormParseError(`${at}.${key} must be a list.`);
+    return v.map((r: unknown, i) => {
+      const where = `${at}.${key}[${i}]`;
+      if (!isRecord(r)) throw new FormParseError(`${where} must be a mapping.`);
+      return read(r, where);
+    });
+  };
+  const verbs = items("verbs", (r, where): AppVerb => {
+    const returns = r.returns ?? "void";
+    if (returns !== "void" && !(PARAM_TYPES as readonly unknown[]).includes(returns))
+      throw new FormParseError(`${where}.returns must be void or a type.`);
+    return {
+      name: str(r.name, `${where}.name`),
+      description: r.description === undefined ? "" : str(r.description, `${where}.description`),
+      args: paramList(r.args, `${where}.args`),
+      returns: returns as AppVerb["returns"],
+    };
+  });
+  const events = items(
+    "events",
+    (r, where): AppEvent => ({
+      name: str(r.name, `${where}.name`),
+      description: r.description === undefined ? "" : str(r.description, `${where}.description`),
+      payload: paramList(r.payload, `${where}.payload`),
+    }),
+  );
+  let document: DocumentSpec | null = null;
+  if (raw.document !== undefined && raw.document !== null) {
+    const d = raw.document;
+    const where = `${at}.document`;
+    if (!isRecord(d)) throw new FormParseError(`${where} must be a mapping.`);
+    const exports = d.exports ?? [];
+    if (!Array.isArray(exports) || exports.some((x) => typeof x !== "string"))
+      throw new FormParseError(`${where}.exports must be a list of strings.`);
+    const content = d.content ?? "text";
+    if (content !== "text" && content !== "json")
+      throw new FormParseError(`${where}.content must be text or json.`);
+    document = {
+      form: str(d.form, `${where}.form`),
+      label: str(d.label, `${where}.label`),
+      type: str(d.type, `${where}.type`),
+      icon: d.icon === undefined ? "" : str(d.icon, `${where}.icon`),
+      content,
+      share: d.share === true,
+      exports: [...new Set(exports as string[])],
+    };
+  }
+  const launch = raw.launch ?? "raise";
+  if (launch !== "raise" && launch !== "new-window")
+    throw new FormParseError(`${at}.launch must be raise or new-window.`);
+  const kindOf = (v: unknown, where: string): AppKind => {
+    const k = v ?? "app";
+    if (!APP_KINDS.includes(k as AppKind))
+      throw new FormParseError(`${where} must be one of ${APP_KINDS.join(", ")}.`);
+    return k as AppKind;
+  };
+  const kind = kindOf(raw.kind, `${at}.kind`);
+  const entries = items(
+    "entries",
+    (r, where): AppEntry => ({
+      id: str(r.id, `${where}.id`),
+      label: str(r.label, `${where}.label`),
+      kind: kindOf(r.kind, `${where}.kind`),
+      category: str(r.category, `${where}.category`),
+      startup: str(r.startup, `${where}.startup`),
+    }),
+  );
+  const spec: AppSpec = {
+    kind,
+    scheme: raw.scheme === undefined ? "" : str(raw.scheme, `${at}.scheme`),
+    opens: strings("opens"),
+    openExts: strings("openExts"),
+    creates,
+    packages: strings("packages"),
+    launch,
+    closeToTray: raw.closeToTray === true,
+    verbs,
+    events,
+    document,
+    entries,
+  };
+  const problem = appSpecProblem(spec);
+  if (problem) throw new FormParseError(`${at}: ${problem}`);
+  return spec;
 }
 
 export interface ProjectForm {
@@ -93,6 +534,10 @@ export interface ProjectDoc {
   readonly project: ProjectInfo;
   readonly forms: readonly ProjectForm[];
   readonly modules: readonly ModuleDoc[];
+  /** Its UserControls (F15): each a form whose surface a host form embeds
+   *  as one control. Its `form` spec is the surface: its class name, its
+   *  size and its own events; its controls and code are a form's. */
+  readonly userControls: readonly ProjectForm[];
 }
 
 function randomId(prefix: string): string {
@@ -100,6 +545,59 @@ function randomId(prefix: string): string {
 }
 export const newFormId = () => randomId("f_");
 export const newModuleId = () => randomId("m_");
+export const newUserControlId = () => randomId("u_");
+
+/** A new UserControl's class shell. */
+export function userControlCode(name: string): string {
+  return `class ${name} is UserControl {\n}\n`;
+}
+
+/** The size a new UserControl's surface starts at. */
+export const USER_CONTROL_SIZE = { width: 160, height: 40 } as const;
+
+/** A UserControl as the file writes it: its surface's own `control` spec
+ *  (name, size, the surface's handlers), its controls and its code. It has
+ *  no Text, menus or window switches. In memory it is a FormDoc, so the
+ *  designer edits it with a form's store; those fields keep their defaults. */
+export function userControlRecord(doc: FormDoc): YamlRecord {
+  const { form } = doc;
+  const handlers = form.handlers && Object.keys(form.handlers).length;
+  return {
+    control: {
+      name: form.name,
+      width: form.width,
+      height: form.height,
+      ...(handlers ? { handlers: Object.fromEntries(Object.entries(form.handlers!).sort()) } : {}),
+      ...surfaceRecord(form),
+    },
+    controls: formRecord(doc).controls ?? [],
+    code: doc.code,
+  };
+}
+
+function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormDoc {
+  const spec = raw.control;
+  if (!isRecord(spec)) throw new FormParseError(`${at}control must be an object.`);
+  const name = str(spec.name, `${at}control.name`);
+  return parseFormRecord(
+    {
+      form: {
+        name,
+        width: spec.width ?? USER_CONTROL_SIZE.width,
+        height: spec.height ?? USER_CONTROL_SIZE.height,
+        ...(spec.handlers === undefined ? {} : { handlers: spec.handlers }),
+        ...(spec.exposed === undefined ? {} : { exposed: spec.exposed }),
+        ...(spec.raises === undefined ? {} : { raises: spec.raises }),
+        ...(spec.icon === undefined ? {} : { icon: spec.icon }),
+        ...(spec.slots === undefined ? {} : { slots: spec.slots }),
+      },
+      controls: raw.controls ?? [],
+      code: raw.code ?? userControlCode(name),
+    },
+    at,
+    { userControl: true },
+  );
+}
 
 export function moduleCode(name: string): string {
   return `class ${name} {\n}\n`;
@@ -109,9 +607,47 @@ export function moduleCode(name: string): string {
 export function blankProject(formId = "f_1"): ProjectDoc {
   return {
     version: PROJECT_VERSION,
-    project: { name: "", description: "", startup: formId, icon: "" },
+    project: { name: "", description: "", startup: formId, icon: "", app: DEFAULT_APP_SPEC },
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
+    userControls: [],
+  };
+}
+
+/** A new project with no forms: one module whose `Main.run()` builds its
+ *  window in code, the startup object. */
+export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
+  return {
+    version: PROJECT_VERSION,
+    project: {
+      name: "",
+      description: "",
+      startup: STARTUP_MAIN,
+      icon: "",
+      app: DEFAULT_APP_SPEC,
+    },
+    forms: [],
+    modules: [
+      {
+        id: moduleId,
+        name: MAIN_CLASS,
+        code: [
+          "// The program starts here. It builds its window in code; it runs",
+          "// until the window closes (or Program.end()).",
+          'import "gui/toolkit" for Window, Column, Label',
+          "",
+          "class Main {",
+          "  static run() {",
+          '    Window.new().title("Program").setBodySize(320, 120).children([',
+          '      Column.new().p(16).children([Label.new("Hello from code.")])',
+          "    ]).show()",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ],
+    userControls: [],
   };
 }
 
@@ -119,6 +655,10 @@ export function blankProject(formId = "f_1"): ProjectDoc {
 
 export function formById(p: ProjectDoc, id: string): ProjectForm | undefined {
   return p.forms.find((f) => f.id === id);
+}
+
+export function userControlById(p: ProjectDoc, id: string): ProjectForm | undefined {
+  return p.userControls.find((u) => u.id === id);
 }
 
 export function moduleById(p: ProjectDoc, id: string): ModuleDoc | undefined {
@@ -132,6 +672,8 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
   for (const f of p.forms)
     if (f.id !== owner) out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
+  for (const u of p.userControls)
+    if (u.id !== owner) out.set(u.doc.form.name, `the UserControl ${u.doc.form.name}`);
   return out;
 }
 
@@ -176,6 +718,63 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
     code: defaultCode(name),
   };
   return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };
+}
+
+export function addUserControl(
+  p: ProjectDoc,
+  id = newUserControlId(),
+): { project: ProjectDoc; id: string } {
+  const name = freeName(p, "UserControl");
+  const base = blankForm();
+  // A glyph no other UserControl of the project wears yet.
+  const worn = new Set(p.userControls.map((u) => userControlIcon(u.doc.form)));
+  const icon = USER_CONTROL_ICONS.find((i) => !worn.has(i)) ?? USER_CONTROL_ICONS[0]!;
+  const doc: FormDoc = {
+    ...base,
+    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true, icon },
+    code: userControlCode(name),
+  };
+  return { project: { ...p, userControls: [...p.userControls, { id, doc }] }, id };
+}
+
+/** The UserControls that place `id` on their surfaces, directly or inside
+ *  another, and `id` itself: none of them may be placed on `id`'s surface,
+ *  which would never finish building. */
+export function userControlsPlacing(p: ProjectDoc, id: string): Set<string> {
+  const byName = new Map(p.userControls.map((u) => [u.doc.form.name, u.id]));
+  const placedBy = new Map<string, string[]>();
+  for (const u of p.userControls)
+    for (const c of u.doc.controls) {
+      const placed = byName.get(c.type);
+      if (placed !== undefined) placedBy.set(placed, [...(placedBy.get(placed) ?? []), u.id]);
+    }
+  const out = new Set<string>();
+  const visit = (at: string) => {
+    if (out.has(at)) return;
+    out.add(at);
+    for (const up of placedBy.get(at) ?? []) visit(up);
+  };
+  visit(id);
+  return out;
+}
+
+/** A UserControl that places itself, directly or through others (a hand-edited
+ *  file can say so), or null. A run refuses one. */
+export function selfPlacingUserControl(p: ProjectDoc): ProjectForm | null {
+  for (const u of p.userControls) {
+    const byName = new Map(p.userControls.map((x) => [x.doc.form.name, x.id]));
+    const inside = u.doc.controls.flatMap((c) => byName.get(c.type) ?? []);
+    const placing = userControlsPlacing(p, u.id);
+    if (inside.some((id) => placing.has(id))) return u;
+  }
+  return null;
+}
+
+/** A removed UserControl's placed instances stay on their forms, drawn as
+ *  placeholders (registry.ts placeholderType) until one is back. */
+export function removeUserControl(p: ProjectDoc, id: string): ProjectDoc {
+  const userControls = p.userControls.filter((u) => u.id !== id);
+  return userControls.length === p.userControls.length ? p : { ...p, userControls };
 }
 
 /** Removing the startup form moves the startup to the first form left, or to
@@ -237,7 +836,10 @@ export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): Proje
     next.name === p.project.name &&
     next.description === p.project.description &&
     next.startup === p.project.startup &&
-    next.icon === p.project.icon
+    next.icon === p.project.icon &&
+    (next.typing ?? "standard") === (p.project.typing ?? "standard") &&
+    (next.checkTypes === true) === (p.project.checkTypes === true) &&
+    sameAppSpec(next.app, p.project.app)
   )
     return p;
   return { ...p, project: next };
@@ -264,7 +866,7 @@ export function startupLabel(p: ProjectDoc): string {
 export interface SourceUnit {
   /** A form or module id. */
   readonly id: string;
-  readonly kind: "form" | "module";
+  readonly kind: "form" | "module" | "usercontrol";
   readonly name: string;
   /** The unit's first line in the combined source (1-based). */
   readonly startLine: number;
@@ -292,6 +894,7 @@ export function projectSource(p: ProjectDoc): ProjectSource {
     line += lineCount;
   };
   for (const m of p.modules) add(m.id, "module", m.name, m.code);
+  for (const u of p.userControls) add(u.id, "usercontrol", u.doc.form.name, u.doc.code);
   for (const f of p.forms) add(f.id, "form", f.doc.form.name, f.doc.code);
   return { source: parts.join(""), units };
 }
@@ -320,12 +923,20 @@ export function serializeProject(p: ProjectDoc): string {
       description: p.project.description,
       startup: p.project.startup,
       ...(p.project.icon ? { icon: p.project.icon } : {}),
+      ...(p.project.typing && p.project.typing !== "standard" ? { typing: p.project.typing } : {}),
+      ...(p.project.checkTypes ? { checkTypes: true } : {}),
+      ...withApp(appSpecRecord(p.project.app)),
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
+    ...(p.userControls.length
+      ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
+      : {}),
   };
   return writeYaml(ordered);
 }
+
+const withApp = (app: YamlRecord | null) => (app ? { app } : {});
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -359,6 +970,13 @@ export function parseProject(text: string): ProjectDoc {
   const rawModules = raw.modules ?? [];
   if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
+  const rawUserControls = raw.userControls ?? [];
+  if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
+  const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
+    const at = `userControls[${i}].`;
+    if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
+    return { id: str(entry.id, `${at}id`), doc: parseUserControlRecord(entry, at) };
+  });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`forms[${i}] must be an object.`);
@@ -402,6 +1020,14 @@ export function parseProject(text: string): ProjectDoc {
     claim(ids, m.id, "have the id");
     claim(names, m.name, "are named");
   }
+  for (const u of userControls) {
+    claim(ids, u.id, "have the id");
+    claim(names, u.doc.form.name, "are named");
+    for (const c of u.doc.controls) claim(ids, c.id, "have the id");
+    const own = new Set<string>();
+    for (const c of u.doc.controls)
+      if (c.name) claim(own, c.name, `on ${u.doc.form.name} are named`);
+  }
   const startup = typeof info.startup === "string" ? info.startup : "";
   const project: ProjectInfo = {
     name: typeof info.name === "string" ? info.name : "",
@@ -412,8 +1038,11 @@ export function parseProject(text: string): ProjectDoc {
         ? startup
         : (forms[0]?.id ?? STARTUP_MAIN),
     icon: typeof info.icon === "string" ? info.icon : "",
+    app: parseAppSpec(info.app),
+    ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
+    ...(info.checkTypes === true ? { checkTypes: true } : {}),
   };
-  return { version: PROJECT_VERSION, project, forms, modules };
+  return { version: PROJECT_VERSION, project, forms, modules, userControls };
 }
 
 /**
@@ -438,10 +1067,16 @@ export function projectFromRead(
 
 // ── Structural sharing (see form-model's shareForm) ─────────────────────────
 
+function sameInfo(a: ProjectInfo, b: ProjectInfo): boolean {
+  const { app: aa, ...ra } = a;
+  const { app: ab, ...rb } = b;
+  return sameRecord(ra, rb) && (aa === ab || sameAppSpec(aa, ab));
+}
+
 /** `next` with every part equal to `prev`'s replaced by `prev`'s object;
  *  `prev` itself when nothing changed. */
 export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
-  const project = sameRecord(prev.project, next.project) ? prev.project : next.project;
+  const project = sameInfo(prev.project, next.project) ? prev.project : next.project;
   const oldForms = new Map(prev.forms.map((f) => [f.id, f]));
   const formList = next.forms.map((f) => {
     const was = oldForms.get(f.id);
@@ -462,6 +1097,24 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     moduleList.length === prev.modules.length && moduleList.every((m, i) => m === prev.modules[i])
       ? prev.modules
       : moduleList;
-  if (project === prev.project && forms === prev.forms && modules === prev.modules) return prev;
-  return { ...next, project, forms, modules };
+  const oldUnits = new Map(prev.userControls.map((u) => [u.id, u]));
+  const unitList = next.userControls.map((u) => {
+    const was = oldUnits.get(u.id);
+    if (!was) return u;
+    const doc = shareForm(was.doc, u.doc);
+    return doc === was.doc ? was : { id: u.id, doc };
+  });
+  const userControls =
+    unitList.length === prev.userControls.length &&
+    unitList.every((u, i) => u === prev.userControls[i])
+      ? prev.userControls
+      : unitList;
+  if (
+    project === prev.project &&
+    forms === prev.forms &&
+    modules === prev.modules &&
+    userControls === prev.userControls
+  )
+    return prev;
+  return { ...next, project, forms, modules, userControls };
 }

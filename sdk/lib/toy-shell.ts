@@ -1,5 +1,4 @@
 import type { DesktopObstacleKind } from "../system/wallpaper.ts";
-import { desktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 // Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //
@@ -18,8 +17,8 @@ import { desktopEnvironment } from "../system/environment/internal/ui-environmen
 // #627 Phase 3 §2 — ToyHost v2, DOM-free. This file itself is PROGRAM-layer
 // (composes platform/toolkit APIs — its own source names no DOM type; see
 // scripts/check-toyshell-dom.mjs), not a platform module, and every hand-out
-// it gives a game is opaque: a `CanvasSurface` (draw + size, never the
-// element), `KeySample`s (never `KeyboardEvent`), `PointerStreamOpts`
+// it gives a game is opaque: `paint(frame)` (the game's painter worker
+// draws the frame) and a `ToySurface` (pixel blits, never the element), `KeySample`s (never `KeyboardEvent`), `PointerStreamOpts`
 // callbacks (never `PointerEvent`), plain `Rect`s (no `.el` — no game reads
 // the obstacle as an element). `apps/snake/{app,game}.ts` is the
 // reference consumer; the other 7 toy games port against this contract next.
@@ -31,8 +30,11 @@ import { desktopEnvironment } from "../system/environment/internal/ui-environmen
 //                         toolbar/statusbar instead. Game-over/pause
 //                         modals stay on-canvas in both modes — they're a
 //                         play-area concern, not chrome.
-//   surface              — CanvasSurface: semantic pixels, setBacking(),
-//                         clientBox(), fitBackingToClientBox(), and dpr().
+//   paint(frame)        — posts the game's plain-JSON frame to its painter
+//                         worker (the `painter` the host was made with),
+//                         which draws it with a Painter, and asks for a Paint.
+//   surface             — ToySurface: pixel blits, setBacking() and
+//                         clientRect(), for a game that draws pixels (Turing).
 //                         Never the element or a drawing context.
 //   getWidth()          — playfield width in CSS px
 //   getHeight()         — playfield height in CSS px
@@ -65,9 +67,18 @@ import {
   type KeySample,
   type PointerStreamOpts,
 } from "../platform/renderer/dom/dom.ts";
-import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
-import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
-import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
+import {
+  accentColor,
+  Box,
+  Canvas,
+  foregroundColor,
+  StatusBar,
+  Toolbar,
+  type WindowKeySample,
+} from "../gui/toolkit.ts";
+import { blitCanvasPixels, canvasPainterWorker } from "../gui/canvas-surface.ts";
+import type { JsonValue } from "../std/json-value.ts";
+import { mountDesktopLayer } from "../system/wallpaper/internal/desktop-layer.ts";
 import { prefersDark } from "../gui/color-scheme.ts";
 import { pushHandler } from "../system/keyboard.ts";
 import {
@@ -78,11 +89,14 @@ import {
 } from "../system/wallpaper/internal/desktop-obstacles.ts";
 import type {
   ToyHost,
+  ToySurface,
   ToyShellFrame,
   ObstacleRect,
   MakeWallpaperHostOpts,
   MakeWindowedHostOpts,
 } from "./toy-shell/internal/types.ts";
+import { pointerStream } from "../gui/pointer-stream.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
 // populate the toolbar/statusbar with widgets and pass `area` into
@@ -94,17 +108,40 @@ export function buildToyShell(): ToyShellFrame {
   const statusbar = new StatusBar()
     .gap(12)
     .borderTop(accentColor(0.25))
-    .bg(accentColor(0.05))
-    .color(foregroundColor(0.85));
+    .background(accentColor(0.05))
+    .foreground(foregroundColor(0.85));
   wrapper.child(toolbar).child(area).child(statusbar);
   return { wrapper, toolbar, area, statusbar };
 }
 
-// Shared by both host builders: resize the backing store to the canvas's
-// CSS box × dpr. Returns the box so a caller
-// can cache it (avoids a layout read on every getWidth()/getHeight() call).
-function applyCanvasTransform(surface: CanvasSurface): CanvasBox {
-  return surface.fitBackingToClientBox();
+// A game draws on its host's canvas through its painter worker (`paint`
+// posts a frame and asks for a Paint) or, drawing pixels, through the blits
+// of the surface it is handed (sdk/gui/canvas-surface.ts).
+function surfaceOf(canvas: Canvas): ToySurface {
+  return {
+    blitPixels: (data, x, y, dirty) => blitCanvasPixels(canvas, data, x, y, dirty),
+    setBacking: (width, height) => void canvas.backing(width, height),
+    clientRect: () => canvas.measure(),
+  };
+}
+
+/** The game's painter worker on `canvas`, as the host's `paint`: post the
+ *  frame, ask for a Paint (a frame posted before the surface attaches is
+ *  drawn by the Paint the attach asks for). */
+function painterOf(canvas: Canvas, url: URL | undefined): (frame: JsonValue) => void {
+  if (!url) return () => {};
+  const worker = canvasPainterWorker(canvas, url);
+  return (frame) => {
+    worker.post(frame);
+    canvas.refresh();
+  };
+}
+
+/** The playfield's size in CSS pixels, before any visual transform (a
+ *  window's open animation scales it). */
+function boxOf(canvas: Canvas): { width: number; height: number } {
+  const { width, height } = canvas.measureLayout();
+  return { width, height };
 }
 
 function toObstacle(r: {
@@ -126,38 +163,45 @@ function toObstacle(r: {
 }
 
 // ── Wallpaper host ─────────────────────────────────────────────────────
-// Fullscreen canvas appended to <body>. The canvas itself is
+// Fullscreen canvas on the desktop layer (G5), as a game. The layer is
 // pointer-events:none by default so windows underneath stay draggable —
 // games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
 export function makeWallpaperHost({
   id,
-  profile,
+  kind = "game",
   pointerEvents = "none",
+  painter,
 }: MakeWallpaperHostOpts): ToyHost {
-  const canvas = new Canvas(profile)
+  const canvas = new Canvas()
     .controlId(id + "-canvas")
-    .fixed()
-    .inset()
-    .w("100vw")
-    .h("100vh")
-    .z(10000)
-    .pointerEvents(pointerEvents);
-  const disposeMount = desktopEnvironment().mount(canvas).dispose;
+    .widthSizing("fill")
+    .heightSizing("fill");
+  // Over the desktop on its layer, the pointer left to the windows beneath
+  // unless the game asks for it. Escape is the layer's: it asks the game to
+  // quit (its owner sets requestQuit after building the host).
+  const layer = mountDesktopLayer(canvas, {
+    kind,
+    pointer: pointerEvents,
+    onExit: () => host.requestQuit?.(),
+  });
+  const surface = surfaceOf(canvas);
+  const paint = painterOf(canvas, painter);
 
-  let box = applyCanvasTransform(canvas);
+  let box = boxOf(canvas);
 
   // Cooperative path: stop() → teardown() → retained mount/listeners dispose.
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
-  const onResize = () => {
-    box = applyCanvasTransform(canvas);
+  canvas.onResize(({ id: from, width, height }) => {
+    if (from !== canvas.id) return;
+    box = { width, height };
     for (const fn of resizeCbs) fn();
-  };
-  canvas.onResize(onResize);
+  });
 
   const host: ToyHost = {
-    surface: canvas,
+    surface,
+    paint,
     isWindowed: false,
     getWidth() {
       return box.width;
@@ -200,7 +244,7 @@ export function makeWallpaperHost({
       cleanups.push(off);
       return off;
     },
-    isDark: () => prefersDark(canvas.requireEnvironment()),
+    isDark: () => prefersDark(widgetKernel(canvas).requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },
@@ -212,7 +256,7 @@ export function makeWallpaperHost({
           console.error("[toy-shell] cleanup threw:", e);
         }
       }
-      disposeMount();
+      layer.dispose();
     },
   };
   return host;
@@ -230,30 +274,27 @@ export function makeWindowedHost({
   area,
   win,
   pointerEvents = "auto",
+  painter,
 }: MakeWindowedHostOpts): ToyHost {
-  const canvas = new Canvas("scene")
-    .absolute()
-    .inset()
-    .wFull()
-    .hFull()
-    .pointerEvents(pointerEvents);
+  const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
   area.child(canvas);
+  const surface = surfaceOf(canvas);
+  const paint = painterOf(canvas, painter);
 
-  let box = applyCanvasTransform(canvas);
+  let box = boxOf(canvas);
 
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
-  canvas.onResize(() => {
-    const prevW = box.width,
-      prevH = box.height;
-    box = applyCanvasTransform(canvas);
-    if (box.width !== prevW || box.height !== prevH) {
-      for (const fn of resizeCbs) fn();
-    }
+  canvas.onResize(({ id: from, width, height }) => {
+    if (from !== canvas.id) return;
+    if (width === box.width && height === box.height) return;
+    box = { width, height };
+    for (const fn of resizeCbs) fn();
   });
 
   const host: ToyHost = {
-    surface: canvas,
+    surface,
+    paint,
     isWindowed: true,
     getWidth() {
       return box.width;
@@ -283,8 +324,8 @@ export function makeWindowedHost({
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.
-      const handler = (event: WindowFrameKeyInfo) =>
-        fn({
+      const handler = (event: WindowKeySample) => {
+        const consumed = fn({
           kind: "down",
           key: event.key,
           code: "",
@@ -297,9 +338,11 @@ export function makeWindowedHost({
           meta: event.meta,
           inText: event.inText,
           composing: false,
-          preventDefault() {},
-          consume() {},
+          preventDefault: () => event.preventDefault(),
+          consume: () => event.consume(),
         });
+        if (consumed) event.consume();
+      };
       win.onKey(handler);
       const off = () => win.onKey(null);
       cleanups.push(off);
@@ -308,10 +351,10 @@ export function makeWindowedHost({
     addPointer(opts: PointerStreamOpts): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
-      canvas.onPointerStream(opts);
+      pointerStream(canvas, opts);
       return () => {};
     },
-    isDark: () => prefersDark(canvas.requireEnvironment()),
+    isDark: () => prefersDark(widgetKernel(canvas).requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },

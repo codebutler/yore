@@ -5,7 +5,94 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T20:40:00Z</updated>
+  <updated>2026-10-06T09:30:24Z</updated>
+  <entry>
+    <title>When a successful write vanished</title>
+    <id>2026-10-06-when-a-successful-write-vanished</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-when-a-successful-write-vanished.md"/>
+    <published>2026-10-06T09:30:24Z</published>
+    <updated>2026-10-06T09:30:24Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="storage"/>
+    <category term="sqlite"/>
+    <category term="indexeddb"/>
+    <category term="native-desktop"/>
+    <summary>Nostr upload records could report success on the native desktop and disappear on restart. A shared transaction boundary now gives Nostr and YoreWeb the same durable service policy over IndexedDB and Bun SQLite.</summary>
+    <content type="text/markdown" src="2026-10-06-when-a-successful-write-vanished.md"/>
+  </entry>
+  <entry>
+    <title>One window policy for two hosts</title>
+    <id>2026-10-06-one-window-policy-for-two-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-one-window-policy-for-two-hosts.md"/>
+    <published>2026-10-06T09:29:11Z</published>
+    <updated>2026-10-06T09:29:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="windows"/>
+    <category term="native"/>
+    <category term="scripting"/>
+    <category term="architecture"/>
+    <category term="rendering"/>
+    <summary>YoreNet Status, scripted window geometry, and modal awareness now ask the shared window system for decisions that previously depended on browser peers. A followup also places modal-owned sheets in their parent&#39;s browser host.</summary>
+    <link rel="related" href="codex://thread/01a1107f-417e-7f71-a2c4-4948f5fab8c9" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-one-window-policy-for-two-hosts.md"/>
+  </entry>
+  <entry>
+    <title>The import that stole persistence</title>
+    <id>2026-10-06-the-import-that-stole-persistence</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-the-import-that-stole-persistence.md"/>
+    <published>2026-10-06T09:22:42Z</published>
+    <updated>2026-10-06T09:22:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="persistence"/>
+    <category term="gui"/>
+    <category term="native"/>
+    <summary>A shared toolkit import quietly installed browser storage over the active desktop owner. GUI state now follows the bound storage host in both browser and native sessions.</summary>
+    <link rel="related" href="01a1107f-323b-7f91-bba1-6d89fe232f64" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-the-import-that-stole-persistence.md"/>
+  </entry>
+  <entry>
+    <title>A file history should not know which desktop opened it</title>
+    <id>2026-10-06-shared-filesystem-policy</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-shared-filesystem-policy.md"/>
+    <published>2026-10-06T02:54:56Z</published>
+    <updated>2026-10-06T02:54:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="filesystem"/>
+    <category term="sqlite"/>
+    <summary>Browser and native file operations now share one dispatcher and one inode/history engine. Moving the boundary exposed two existing GUI bugs and made data-preservation tests more valuable than another native feature implementation.</summary>
+    <content type="text/markdown" src="2026-10-06-shared-filesystem-policy.md"/>
+  </entry>
+  <entry>
+    <title>The music was playing. The picture was zero pixels tall.</title>
+    <id>2026-10-05-hearing-the-shared-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-hearing-the-shared-desktop.md"/>
+    <published>2026-10-05T23:08:54Z</published>
+    <updated>2026-10-05T23:08:54Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="skia"/>
+    <category term="shared-ui"/>
+    <summary>Giving native Amp the browser&#39;s waveform and spectrum contract exposed a second problem: its visualization had data, but no height.</summary>
+    <content type="text/markdown" src="2026-10-05-hearing-the-shared-desktop.md"/>
+  </entry>
+  <entry>
+    <title>Amp keeps its synthesizers</title>
+    <id>2026-10-05-amp-keeps-its-synths</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-amp-keeps-its-synths.md"/>
+    <published>2026-10-05T21:51:31Z</published>
+    <updated>2026-10-05T21:51:31Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="bun"/>
+    <category term="wasm"/>
+    <summary>Amp&#39;s existing MIDI synthesizers can run outside the browser. The missing piece was a Web Audio graph with Bun-owned worklets and a real output host.</summary>
+    <content type="text/markdown" src="2026-10-05-amp-keeps-its-synths.md"/>
+  </entry>
   <entry>
     <title>Amp, two audio hosts, and a stale duration</title>
     <id>2026-10-05-amp-two-audio-hosts</id>

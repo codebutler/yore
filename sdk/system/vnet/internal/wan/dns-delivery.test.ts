@@ -38,14 +38,7 @@ const ARP_REQ = hex(
 
 let createStack, createDns;
 beforeAll(async () => {
-  // Same vendored-bundle node-loader dodge as services.test.js / tap-pool.test.js.
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    ({ createStack, createDns } = await import("../../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createStack, createDns } = await import("../../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 /** One's-complement checksum over a byte range (IPv4 header). */

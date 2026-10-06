@@ -55,3 +55,38 @@ test("parse reads everything toString writes", () => {
   expect(Color.parse("#fff/nope")).toBeNull();
   expect(Color.parse("")).toBeNull();
 });
+
+test("opacity: solid colours keep their text; a translucent one round-trips with @", () => {
+  expect(Color.accent.opacity).toBe(1);
+  const forms = [
+    Color.accent,
+    Color.window,
+    Color.hex("#336699"),
+    Color.adaptive("#336699", "#88aadd"),
+    Color.accent.withOpacity(0.12),
+    Color.window.withOpacity(0.5),
+    Color.hex("#336699").withOpacity(0.25),
+    Color.adaptive("#336699", "#88aadd").withOpacity(0.4),
+    Color.transparent,
+  ];
+  const texts = forms.map((c) => c.toString());
+  expect(texts).toEqual([
+    "accent",
+    "window",
+    "#336699",
+    "#336699/#88aadd",
+    "accent@0.12",
+    "window@0.5",
+    "#336699@0.25",
+    "#336699/#88aadd@0.4",
+    "#000000@0",
+  ]);
+  for (const color of forms) expect(Color.parse(color.toString())!.equals(color)).toBe(true);
+  // withOpacity sets, it does not multiply; out-of-range clamps.
+  expect(Color.accent.withOpacity(0.5).withOpacity(0.2).opacity).toBe(0.2);
+  expect(Color.accent.withOpacity(3).opacity).toBe(1);
+  expect(Color.accent.withOpacity(0.5).isTheme).toBe(true);
+  expect(Color.accent.equals(Color.accent.withOpacity(0.5))).toBe(false);
+  for (const bad of ["accent@", "accent@2", "accent@x", "@0.5", "#336699@-1"])
+    expect(Color.parse(bad)).toBeNull();
+});

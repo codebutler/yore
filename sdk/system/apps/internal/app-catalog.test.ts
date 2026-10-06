@@ -57,12 +57,10 @@ test("catalog import does not install ambient environment, storage, listeners, o
     const { recordingEnvironment } = await import("./sdk/gui/test-environment.ts");
     const { desktopEnvironment, installDesktopEnvironment } = await import("./sdk/system/environment/internal/ui-environment.ts");
     const storage = await import("./sdk/platform/renderer/persistent-storage.ts");
+    const { bindTestStorage } = await import("./sdk/platform/storage-test-fixture.ts");
     const host = recordingEnvironment();
     const uninstall = installDesktopEnvironment(host.environment);
-    storage.setPersistentValueStore({
-      read: (key) => key === "catalog-probe" ? "sentinel" : null,
-      write: () => true,
-    });
+    const releaseStorage = bindTestStorage(new Map([["catalog-probe", "sentinel"]]));
     listeners = 0; timeouts = 0; intervals = 0;
     try {
       const { APP_TABLE: APPS } = await import("./shell/app-table.ts");
@@ -73,6 +71,7 @@ test("catalog import does not install ambient environment, storage, listeners, o
       if (listeners || timeouts || intervals)
         throw new Error(JSON.stringify({ listeners, timeouts, intervals }));
     } finally {
+      releaseStorage();
       uninstall();
       host.environment.dispose();
       EventTarget.prototype.addEventListener = originalAdd;

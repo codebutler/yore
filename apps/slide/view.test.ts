@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildSlideView, type SlideViewOpts } from "./view.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "slide-test", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "slide-test");
   root.own(() => mounted.unmount());
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   return root;
 }
 

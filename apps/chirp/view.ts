@@ -9,6 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // chirp-window.ts driver, reached through a TextArea's `.hostEl()`.
 
 import {
+  Menu,
   Bold,
   Box,
   Button,
@@ -24,7 +25,6 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  bindWidget,
   each,
   em,
   accentColor as accent,
@@ -34,11 +34,12 @@ import {
   autoLength,
   percent,
   type MediaPlayer,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
@@ -56,10 +57,15 @@ import {
   search as netSearch,
   deleteNote as netDelete,
 } from "./service/net.ts";
-import { sendDm, listMockDms } from "./service/dm.ts";
 import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
-import { decodeNpubOrHex } from "../../sdk/system/nostr/internal/ensure.ts";
-import { verifyNip05, type Nip05Status } from "../../sdk/system/nostr/internal/nip05.ts";
+import {
+  decodeNpubOrHex,
+  directMessages,
+  sendDm,
+  verifyNip05,
+  type DirectMessage,
+  type Nip05Status,
+} from "../../sdk/system/nostr.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
 import {
   addToList,
@@ -95,6 +101,7 @@ import {
   openChirpSettings,
 } from "./chirp-window.ts";
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const TABS = [
   { value: "following", label: "Following" },
@@ -187,6 +194,17 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const dmPeer = signal<string | null>(null);
   const dmDraft = signal("");
   const dmVersion = signal(0);
+  // The DMs with the peer typed above: re-read (the service answers
+  // asynchronously) whenever the peer or the list changes.
+  const dmList = signal<DirectMessage[]>([]);
+  effect(() => {
+    dmVersion.get();
+    const pk = decodeNpubOrHex(dmPeer.get() || "");
+    directMessages(pk || undefined).then(
+      (list) => dmList.set(list),
+      () => dmList.set([]),
+    );
+  });
   const bookmarksVersion = signal(0);
   const bookmarkIds = signal<string[]>([]);
 
@@ -216,7 +234,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .h(size)
       .flexNone()
       .rounded(999)
-      .bg(fg(0.08))
+      .background(fg(0.08))
       .bindFit(coverSig)
       .bindSrc(srcSig);
     let custom = false;
@@ -252,11 +270,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (start > last) box.child(new Span(str.slice(last, start)));
         if (sigil === "@") {
           const pk = resolveMention(word) || "";
-          const span = new Span("@" + word).color(accent(1));
+          const span = new Span("@" + word).foreground(accent(1));
           if (pk) {
             span
               .cursor("pointer")
-              .hover((s) => s.underline())
+              .hover(new Style().underline())
               .onClick(() => openProfile(pk, word));
           }
           box.child(span);
@@ -264,9 +282,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           const tag = word.toLowerCase();
           box.child(
             new Span("#" + word)
-              .color(accent(1))
+              .foreground(accent(1))
               .cursor("pointer")
-              .hover((s) => s.underline())
+              .hover(new Style().underline())
               .onClick(() => openHashtag(tag)),
           );
         }
@@ -342,8 +360,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padX(4)
       .padY(2)
       .cursor("pointer")
-      .color(fg(0.6))
-      .hover((s) => s.color(fg(0.9)))
+      .foreground(fg(0.6))
+      .hover(new Style().foreground(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
       .child(new Span().tabularNums().bindText(count));
     if (active) btn.bindForeground(active);
@@ -414,14 +432,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             computed(() => String(store.likeCount(id))),
             likeColor,
           ).onClick((e) => {
-            const items: MenuItem[] = REACTION_EMOJIS.map((emoji) => ({
-              label: emoji === "+" ? "+ Like" : emoji,
-              action: async () => {
+            const items: Menu[] = REACTION_EMOJIS.map((emoji) =>
+              new Menu(emoji === "+" ? "+ Like" : emoji).onClick(async () => {
                 if (emoji === "+" && store.likedByMe(id)) return;
                 await netReact(id, target.author, emoji);
-              },
-            }));
-            openMenu({ x: e.left, y: e.bottom, items }, desktopEnvironment());
+              }),
+            );
+            openMenu(
+              { x: e.left, y: e.bottom, menu: new Menu().replaceItems(items) },
+              desktopEnvironment(),
+            );
           }),
         )
         .child(
@@ -435,7 +455,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .padY(2)
               .cursor("pointer")
               .bindForeground(bmColor)
-              .hover((s) => s.color(fg(0.9)))
+              .hover(new Style().foreground(fg(0.9)))
               .child(new Icon("bookmark").w(16).h(16))
               .onClick(async () => {
                 if (bookmarked.get()) {
@@ -602,8 +622,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .inlineFlex()
           .items("center")
           .cursor("pointer")
-          .color(fg(0.6))
-          .hover((s) => s.color(accent(1)))
+          .foreground(fg(0.6))
+          .hover(new Style().foreground(accent(1)))
           .tooltip("Remove attachment")
           .child(new Icon("close").w(14).h(14))
           .onClick(() => clearAttachment()),
@@ -611,8 +631,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .bindVisible(computed(() => pendingMedia.get() != null));
 
     const postBtn = new Button("Chirp")
-      .bindDisabled(
-        computed(() => composeText.get().trim().length === 0 && pendingMedia.get() == null),
+      .bindEnabled(
+        computed(() => !(composeText.get().trim().length === 0 && pendingMedia.get() == null)),
       )
       .onClick(async () => {
         const text = composeText.get().trim();
@@ -646,8 +666,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .inlineFlex()
               .items("center")
               .cursor("pointer")
-              .color(fg(0.6))
-              .hover((s) => s.color(accent(1)))
+              .foreground(fg(0.6))
+              .hover(new Style().foreground(accent(1)))
               .tooltip("Attach image, video, or audio")
               .child(new Icon("image").w(18).h(18))
               .onClick(() => attachMediaFromPicker()),
@@ -780,7 +800,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
     row.child(
-      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
+      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).foreground(accent(1))),
     );
     const body = new Box().grow().minW(0);
     const line = new Box()
@@ -859,8 +879,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .gap(5)
             .maxW("100%")
             .cursor("pointer")
-            .color(accent(1))
-            .hover((s) => s.underline())
+            .foreground(accent(1))
+            .hover(new Style().underline())
             .child(new Icon("link").w(14).h(14))
             .child(new Span(linkLabel(url)).ellipsis())
             .onClick(() => openExternal(url)),
@@ -927,22 +947,24 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
     const lists = await getLists();
-    const items: MenuItem[] = lists.map((l) => ({
-      label: l.name,
-      indicator: "check",
-      current: l.members.some((mm) => mm.pubkey === pk),
-      keepOpen: true,
-      action: async () => {
-        const fresh = (await getLists()).find((x2) => x2.id === l.id);
-        if (fresh && fresh.members.some((mm) => mm.pubkey === pk)) await removeFromList(l.id, pk);
-        else await addToList(l.id, pk, name);
-      },
-    }));
-    if (items.length) items.push({ separator: true });
-    items.push({
-      label: "New List…",
-      icon: new Icon("plus"),
-      action: async () => {
+    const items: Menu[] = lists.map((l) => {
+      // keepOpen: the check follows the pick in the open menu.
+      const item: Menu = new Menu(l.name)
+        .indicator("check")
+        .checked(l.members.some((mm) => mm.pubkey === pk))
+        .keepOpen()
+        .onClick(async () => {
+          const fresh = (await getLists()).find((x2) => x2.id === l.id);
+          const member = !!fresh?.members.some((mm) => mm.pubkey === pk);
+          if (member) await removeFromList(l.id, pk);
+          else await addToList(l.id, pk, name);
+          item.checked(!member);
+        });
+      return item;
+    });
+    if (items.length) items.push(new Menu().separator());
+    items.push(
+      new Menu("New List…").icon("plus").onClick(async () => {
         const listName = await promptDialog("Name the new list:", {
           parent: cx.window,
           title: "New List",
@@ -950,9 +972,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (listName == null || !listName.trim()) return;
         const rec = await createList(listName);
         await addToList(rec.id, pk, name);
-      },
-    });
-    openMenu({ x, y, items }, desktopEnvironment());
+      }),
+    );
+    openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
   }
 
   // ---- Thread view ----------------------------------------------------------
@@ -975,7 +997,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     replyTA = ta;
     onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
     const btn = new Button("Reply")
-      .bindDisabled(computed(() => replyText.get().trim().length === 0))
+      .bindEnabled(computed(() => replyText.get().trim().length !== 0))
       .onClick(async () => {
         const root = threadRoot.get();
         const text = replyText.get().trim();
@@ -1166,7 +1188,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(10)
       .borderBottom(fg(0.1))
       .cursor("pointer")
-      .hover((s) => s.bg(fg(0.06)))
+      .hover(new Style().background(fg(0.06)))
       .child(new Bold(list.name))
       .child(
         new Span(`${n} ${n === 1 ? "member" : "members"}`)
@@ -1231,8 +1253,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .cursor("pointer")
-            .color(fg(0.5))
-            .hover((s) => s.color(accent(1)))
+            .foreground(fg(0.5))
+            .hover(new Style().foreground(accent(1)))
             .tooltip("Remove from list")
             .child(new Icon("close").w(12).h(12))
             .onClick(async () => {
@@ -1263,8 +1285,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .cursor("pointer")
-            .color(fg(0.6))
-            .hover((s) => s.color(accent(1)))
+            .foreground(fg(0.6))
+            .hover(new Style().foreground(accent(1)))
             .tooltip("List options")
             .child(new Icon("more-h").w(18).h(18))
             .onClick((e) => openListMenu(e.left, e.bottom)),
@@ -1285,36 +1307,28 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       {
         x,
         y,
-        items: [
-          {
-            label: "Rename list…",
-            icon: new Icon("edit"),
-            action: async () => {
-              const list = (await getLists()).find((l) => l.id === id);
-              const name = await promptDialog("Rename list:", {
-                parent: cx.window,
-                title: "Rename List",
-                defaultValue: list ? list.name : "",
-              });
-              if (name != null && name.trim()) await renameList(id, name);
-            },
-          },
-          {
-            label: "Delete list",
-            icon: new Icon("trash"),
-            action: async () => {
-              const list = (await getLists()).find((l) => l.id === id);
-              const ok = await confirmDialog(
-                `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
-                { parent: cx.window, title: "Delete List", okLabel: "Delete" },
-              );
-              if (!ok) return;
-              await deleteList(id);
-              openListId.set(null);
-              showTopLevel("lists");
-            },
-          },
-        ],
+        menu: new Menu().replaceItems([
+          new Menu("Rename list…").icon("edit").onClick(async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const name = await promptDialog("Rename list:", {
+              parent: cx.window,
+              title: "Rename List",
+              defaultValue: list ? list.name : "",
+            });
+            if (name != null && name.trim()) await renameList(id, name);
+          }),
+          new Menu("Delete list").icon("trash").onClick(async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const ok = await confirmDialog(
+              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+              { parent: cx.window, title: "Delete List", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await deleteList(id);
+            openListId.set(null);
+            showTopLevel("lists");
+          }),
+        ]),
       },
       desktopEnvironment(),
     );
@@ -1348,7 +1362,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       )
       .child(
         new Button("Send DM")
-          .bindDisabled(computed(() => !dmPeer.get() || !dmDraft.get().trim()))
+          .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
           .onClick(async () => {
             const raw = dmPeer.get() || "";
             const pk = decodeNpubOrHex(raw);
@@ -1369,15 +1383,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .gap(6)
           .child(
             each(
-              computed(() => {
-                dmVersion.get();
-                const pk = decodeNpubOrHex(dmPeer.get() || "");
-                try {
-                  return listMockDms(pk || undefined);
-                } catch {
-                  return [];
-                }
-              }),
+              dmList,
               (m) =>
                 new Box()
                   .flexCol()
@@ -1426,7 +1432,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .m(4)
       .border(fg(0.25))
       .cursor("pointer")
-      .hover((s) => s.bg(fg(0.07)))
+      .hover(new Style().background(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
       .child(new Span("Back"))
       .onClick(() => onClick());
@@ -1512,9 +1518,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(threadView);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow());
+  root.flexCol().fill().background(bgWindow());
   root
-    .child(new Tabs(TABS, tabSel))
+    .child(new Tabs(TABS).bindValue(tabSel).onChange((value) => tabSel.set(value)))
     .child(body)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
@@ -1522,7 +1528,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).
   effect(() => {
     const n = store.unread();
-    const vis = cx.window.visible.get();
+    const vis = cx.window.isShowing();
     if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { attention: n > 0 && !vis });
   });
 

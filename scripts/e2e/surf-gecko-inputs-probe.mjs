@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { hostAction } from "./gecko-probe-actions.mjs";
 const [base, pointerPath, output, mode] = process.argv.slice(2);
 if (!base || !pointerPath || !output) throw new Error("Expected BASE POINTER OUT [baseline]");
 const out = resolve(output);
@@ -64,16 +65,16 @@ function clickGuest(selector) {
   command(["mouse", "up"]);
 }
 function hostClick(name) {
-  command(["find", "role", "button", "click", "--name", name, "--exact"]);
+  hostAction(command, ["find", "role", "button", "click", "--name", name, "--exact"], report);
 }
-async function dialog(text) {
+async function dialog(text, present = true) {
   const end = Date.now() + 10000;
   while (Date.now() < end) {
     const s = command(["snapshot"]);
-    if (s.toLowerCase().includes(text.toLowerCase())) return s;
+    if (s.toLowerCase().includes(text.toLowerCase()) === present) return s;
     await new Promise((done) => setTimeout(done, 250));
   }
-  throw new Error(`Picker did not open: ${text}`);
+  throw new Error(`Picker did not ${present ? "open" : "close"}: ${text}`);
 }
 const shot = (name) => command(["screenshot", join(out, `${name}.png`)]);
 const events = (id) => guest(`pickerEvents.filter(event=>event.id===${JSON.stringify(id)})`);
@@ -119,7 +120,7 @@ try {
   );
   if (mode !== "baseline") {
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     shot("date-picker");
     check(
       "date constraints disable out-of-step calendar days",
@@ -130,17 +131,17 @@ try {
     await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
     formEvents("date commits native trusted events", "date");
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     hostClick("Cancel");
     check("cancel preserves date", guest("document.querySelector('#date').value") === "2026-10-07");
     clickGuest("#pick-time");
-    await dialog("Choose Time");
+    await dialog('textbox "Time"');
     command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
     hostClick("OK");
     await until(guestSource("document.querySelector('#time').value==='10:15'"));
     formEvents("time commits native trusted events", "time");
     clickGuest("#pick-datetime");
-    await dialog("Choose Date");
+    await dialog('textbox "Date and time"');
     command([
       "find",
       "role",
@@ -240,7 +241,7 @@ try {
     command(["set", "media", "dark"]);
     evaluate("document.documentElement.setAttribute('data-accent','purple');true");
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     shot("date-picker-dark-purple");
     evaluate("document.documentElement.setAttribute('data-accent','green');true");
     shot("date-picker-dark-green");
@@ -252,10 +253,13 @@ try {
     await dialog("Hex color");
     evaluate("void geckoProbeEngine.load('about:blank');true");
     await until(guestSource("location.href==='about:blank'"));
-    check(
-      "navigation dismisses the native picker without a late value",
-      !command(["snapshot"]).includes("Hex color"),
-    );
+    // Cancellation is synchronous, but a composited sheet finishes its exit
+    // animation asynchronously. Observe its disappearance rather than racing it.
+    const closingStarted = Date.now();
+    await dialog("Hex color", false);
+    check("navigation dismisses the native picker without a late value", true, {
+      afterNavigationMs: Date.now() - closingStarted,
+    });
     report.fontSamples = [];
     // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
     // actual system fallback faces for the same text and generic family.

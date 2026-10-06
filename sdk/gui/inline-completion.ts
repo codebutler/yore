@@ -23,8 +23,9 @@ import { Box } from "./internal/widgets/box.ts";
 import type { Input } from "./internal/widgets/input.ts";
 import type { TextArea } from "./internal/widgets/text-area.ts";
 import type { Widget } from "./internal/widgets/widget.ts";
-import { openListbox, type ListboxHandle } from "./internal/widgets/listbox.ts";
+import { openListbox, type Listbox } from "./internal/widgets/listbox.ts";
 import type { Dispose } from "../std/signal.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -64,7 +65,7 @@ export function attachInlineCompletion<T>(
         .padY(4)
         .text(opts.trigger + label(item)));
 
-  let listbox: ListboxHandle<T> | null = null;
+  let listbox: Listbox | null = null;
   let items: T[] = [];
   let highlightIndex = -1;
   let attached = true;
@@ -107,22 +108,21 @@ export function attachInlineCompletion<T>(
     items = candidates;
     highlightIndex = -1;
     if (!listbox) {
-      const handle = openListbox<T>(
-        {
-          anchor: () => widget.rect(),
-          placement: "bottom-start",
-          renderRow,
-          onActivate: (item) => accept(item),
-          onDismiss: () => {
-            if (listbox === handle) reset();
-          },
-        },
-        widget.requireEnvironment(),
-      );
+      const handle = openListbox(
+        { anchor: widget, placement: "bottom-start" },
+        widgetKernel(widget).requireEnvironment(),
+      )
+        .onActivate(({ index }) => {
+          const item = items[index];
+          if (item !== undefined) accept(item);
+        })
+        .onDismiss(() => {
+          if (listbox === handle) reset();
+        });
       listbox = handle;
     }
-    listbox.setItems(candidates);
-    listbox.setHighlight(-1);
+    listbox.rows(candidates.map(renderRow));
+    listbox.highlight(-1);
   }
 
   function onInput(): void {
@@ -143,11 +143,11 @@ export function attachInlineCompletion<T>(
     if (key.key === "ArrowDown") {
       key.preventDefault();
       highlightIndex = Math.min(highlightIndex + 1, items.length - 1);
-      listbox.setHighlight(highlightIndex);
+      listbox.highlight(highlightIndex);
     } else if (key.key === "ArrowUp") {
       key.preventDefault();
       highlightIndex = Math.max(highlightIndex - 1, 0);
-      listbox.setHighlight(highlightIndex);
+      listbox.highlight(highlightIndex);
     } else if (key.key === "Enter" && highlightIndex >= 0) {
       key.preventDefault();
       accept(items[highlightIndex]);
@@ -161,10 +161,12 @@ export function attachInlineCompletion<T>(
     // pointerdown+preventDefault accept handler) lands first.
     if (!attached) return;
     cancelPendingBlur();
-    cancelBlur = widget.requireEnvironment().services.scheduler.delay(150, () => {
-      cancelBlur = null;
-      if (attached) destroy();
-    });
+    cancelBlur = widgetKernel(widget)
+      .requireEnvironment()
+      .services.scheduler.delay(150, () => {
+        cancelBlur = null;
+        if (attached) destroy();
+      });
   });
 
   widget.onFocus(cancelPendingBlur);

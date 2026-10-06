@@ -430,8 +430,8 @@ export function createCanvasUiEnvironment(
         throw new Error(
           "This canvas host supports one root; use a desktop host for multiple roots",
         );
-      const mount = root.mount(renderer, target, owner);
-      root.setInputRouteLead(true);
+      const mount = root._mountAsRoot(renderer, target, owner);
+      root._selectInputLead(true);
       invalidate();
       return mount;
     },

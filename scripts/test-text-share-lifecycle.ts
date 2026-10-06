@@ -9,7 +9,7 @@ const left = Promise.withResolvers<void>();
 const leaving = Promise.withResolvers<void>();
 const order: string[] = [];
 let joinFailure: Error | null = null;
-mock.module("../sdk/net/yorelink.ts", () => ({
+mock.module("../sdk/net/yorelink/doc.ts", () => ({
   joinSession: async (options: { ydoc: { on(event: string, callback: () => void): void } }) => {
     options.ydoc.on("destroy", () => order.push("destroy"));
     joined.resolve();

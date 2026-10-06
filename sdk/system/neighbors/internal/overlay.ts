@@ -1,6 +1,6 @@
 // Live Trystero wiring for the generic YoreNet raw-IPv6 packet transport.
 
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import { findGuestPortByIp6 } from "../../vnet.ts";
 import { createOverlayTransport } from "../../vnet/internal/overlay/transport.ts";
 import { getReachPolicy } from "../../vnet/internal/reach-policy.ts";

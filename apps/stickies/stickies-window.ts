@@ -21,10 +21,9 @@ import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
-import { type ThemeColor, type Window } from "../../sdk/gui/toolkit.ts";
+import { Color, type Window } from "../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
-import { applyStickyPin } from "./pin-policy.ts";
 
 // The paper look rides the shared structural paper frame. One typed retained
 // appearance carries the selected color and concrete palette per Window; the
@@ -38,7 +37,7 @@ import { applyStickyPin } from "./pin-policy.ts";
 
 function applyPaperProps(win: Window): void {
   const dark = prefersDarkMode();
-  const pal = paperPalette(win.paperColorId(), dark);
+  const pal = paperPalette(win.paperColorId() ?? undefined, dark);
   win.setPaperAppearance({
     colorId: win.paperColorId() ?? null,
     palette: {
@@ -61,8 +60,9 @@ export function wireDarkModeSync(): Dispose {
 
 /** The current-scheme paper fill for a color id — the context menu's
  *  swatch chips (resolved at menu-open time; menus are transient). */
-export function paperSwatch(colorId: string): ThemeColor {
-  return paperPalette(colorId, prefersDarkMode()).paper;
+export function paperSwatch(colorId: string): Color {
+  const [red, green, blue] = paperPalette(colorId, prefersDarkMode()).paper.rgb;
+  return Color.rgb(red, green, blue);
 }
 
 export interface Geom {
@@ -131,7 +131,7 @@ export function isPinned(winEl: Window): boolean {
 }
 
 export function applyPinned(winEl: Window, pinned: boolean): void {
-  applyStickyPin(winEl, pinned);
+  winEl.setPinned(pinned);
   winEl.activate();
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
@@ -191,17 +191,21 @@ export interface StickyWindowHandlers {
 // Returns an unwire function.
 export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHandlers): () => void {
   // The platform window's context-menu operation is the vocabulary for a single
-  // contextmenu-with-coordinates read (see atlas/chopper) — it delivers a
+  // contextmenu-with-coordinates read (see atlas) — it delivers a
   // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
   // and registers exactly the one `contextmenu` listener the pre-port file
-  // had (unlike `onPointerStream`, which also wires pointerdown/move/up/cancel).
-  const unlistenContextMenu = winEl.onContextMenu((p) => {
-    if (!handlers.canOpenMenu()) return;
+  // had (unlike `pointerStream`, which also wires pointerdown/move/up/cancel).
+  // The window's events last as long as the window; unwiring stops hearing them.
+  let wired = true;
+  winEl.onContextMenu((p) => {
+    if (!wired || !handlers.canOpenMenu()) return;
     p.preventDefault();
     handlers.onContextMenu(p.clientX, p.clientY);
   });
 
-  const unlistenGeom = winEl.onGeometryChange(() => handlers.onGeomChange());
+  winEl.onGeometryChange(() => {
+    if (wired) handlers.onGeomChange();
+  });
 
   let wasActive = winEl.isActive();
   const offWindowsChanged = busOn(TOPIC_WINDOWS_CHANGED, () => {
@@ -212,8 +216,7 @@ export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHand
   });
 
   return () => {
-    unlistenContextMenu();
-    unlistenGeom();
+    wired = false;
     offWindowsChanged();
   };
 }

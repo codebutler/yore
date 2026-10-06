@@ -3,7 +3,16 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addChangeListener, installChangeBroadcast, invalidate, notifyChange } from "./changes.ts";
+import { invalidate } from "./changes.ts";
+import {
+  installBrowserFileBroadcast as installChangeBroadcast,
+  browserFileSystem,
+} from "./browser-file-operations.ts";
+const notifyChange = browserFileSystem.invalidate;
+const addChangeListener = (path: string, fn: (event: unknown) => void) => {
+  const watch = browserFileSystem.watch(path, fn);
+  return () => watch.cancel();
+};
 import { bindFileSystem } from "./files-binding.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 import { createNativeVfs } from "./native-vfs.ts";

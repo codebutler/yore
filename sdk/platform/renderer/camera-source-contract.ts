@@ -2,9 +2,13 @@
 // MediaStream objects never cross this seam; callers receive only a drawable
 // frame capability with live dimensions.
 
+/** What a camera is asked for. */
 export interface CameraConstraints {
+  /** The width wanted, in pixels (the camera picks the nearest it has). */
   readonly idealWidth?: number;
+  /** The height wanted, in pixels. */
   readonly idealHeight?: number;
+  /** The microphone too. */
   readonly audio?: boolean;
 }
 

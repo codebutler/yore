@@ -1,0 +1,35 @@
+{
+  "scope": "Real two-peer discovery before Gecko installation or startup",
+  "attempts": [
+    {
+      "session": "yorenet-d1932bba62f1-76163",
+      "checks": [],
+      "errors": [
+        "Error: Timed out waiting for document state"
+      ],
+      "samples": {}
+    },
+    {
+      "session": "yorenet-d1932bba62f1-80912",
+      "checks": [],
+      "errors": [
+        "Error: Timed out waiting for document state"
+      ],
+      "samples": {}
+    },
+    {
+      "session": "yorenet-d1932bba62f1-90764",
+      "checks": [],
+      "errors": [
+        "Error: Timed out waiting for document state"
+      ],
+      "samples": {}
+    }
+  ],
+  "observations": [
+    "Both peers reached online state and web readiness, with distinct identities.",
+    "Neither peer discovered the other in yore-netweb before the 90-second timeout.",
+    "Browser console reported relay failures from wss://relay.artio.inf.unibe.ch/.",
+    "The exact candidate passes 30 local YoreNet document and form checks; this does not verify real peer transport."
+  ]
+}

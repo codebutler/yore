@@ -14,6 +14,7 @@
 // nothing else. Times are per frame, median of the frame loop.
 
 import { createVM } from "../../sdk/wren/index.ts";
+import { registerSurface } from "../../sdk/platform/drawing/surfaces.ts";
 
 const N = Number(process.argv[2] ?? 2000);
 const FRAMES = 30;
@@ -82,6 +83,59 @@ const scripts = {
     }
     Host.call("scene", parts.join("\\n"))`,
 };
+
+// The route G4 took (2026-09-26): no scene at all. The program draws each
+// primitive through its Painter, answered in the VM's own thread by a
+// synchronous LocalHost_.local call (wren_host.c's fn_local). Here the
+// surface is a no-op backend in this thread, so the number is the binding's
+// own cost per call (the Wren call, Ensure, the slot marshal, the adapter);
+// CanvasKit's draw is on top of it (measured in the browser: ~3 µs a call
+// all told with a reused Paint).
+{
+  const noop = () => {};
+  const backend = {
+    clear: noop,
+    drawRect: noop,
+    drawCircle: noop,
+    drawLine: noop,
+    drawText: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+  };
+  registerSurface(1, { begin: () => backend });
+  const vm = await createVM({
+    stdlib: true,
+    write: (s) => process.stdout.write(s),
+    onError: (...e) => console.error(...e),
+  });
+  const frames = [];
+  const fresh = [];
+  for (let f = 0; f < FRAMES; f++) {
+    const painter = `Painter.fromMap_({"width": 400, "height": 300, "density": 1, "surface": 1, "frame": ${f + 1}})`;
+    let t = performance.now();
+    await vm.interpret(`import "gui/drawing" for Painter, Paint
+import "std/color" for Color
+Fn.new {
+  var p = ${painter}
+  var paint = Paint.new().color(Color.accent)
+  for (i in 0...${N}) p.drawCircle(i, i, 3, paint)
+}.call()`);
+    frames.push(performance.now() - t);
+    t = performance.now();
+    await vm.interpret(`Fn.new {
+  var p = ${painter}
+  for (i in 0...${N}) p.drawCircle(i, i, 3, Paint.new().color(Color.accent))
+}.call()`);
+    fresh.push(performance.now() - t);
+  }
+  vm.dispose();
+  console.log(
+    `main  painter  N=${N} frame(median)=${med(frames).toFixed(2)}ms (${((med(frames) / N) * 1000).toFixed(2)} µs a call; a fresh Paint each call: ${((med(fresh) / N) * 1000).toFixed(2)} µs)`,
+  );
+}
 
 for (const thread of ["worker"]) {
   for (const [name, body] of Object.entries(scripts)) {

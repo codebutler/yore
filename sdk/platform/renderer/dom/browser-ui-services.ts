@@ -52,6 +52,16 @@ export function createBrowserUiServices(
   });
   dark.addEventListener("change", preferencesChanged);
   motion.addEventListener("change", preferencesChanged);
+  // The pointer's last place, for a menu popped up at the pointer.
+  let pointerAt: { x: number; y: number } | null = null;
+  const pointerMoved = (event: Event) => {
+    const e = event as PointerEvent;
+    pointerAt = { x: e.clientX, y: e.clientY };
+  };
+  const pointerTarget = wholeDocument ? view : target;
+  pointerTarget.addEventListener("pointermove", pointerMoved, true);
+  pointerTarget.addEventListener("pointerdown", pointerMoved, true);
+
   return {
     services: {
       textInput: true,
@@ -107,6 +117,7 @@ export function createBrowserUiServices(
         },
       },
       links: { open: (href) => openLink(href) },
+      pointer: { read: () => pointerAt },
       fonts: {
         ready: async (families) => {
           assertLive();
@@ -136,6 +147,8 @@ export function createBrowserUiServices(
       attempt(() => scale.removeEventListener("change", scaleChanged));
       attempt(() => dark.removeEventListener("change", preferencesChanged));
       attempt(() => motion.removeEventListener("change", preferencesChanged));
+      attempt(() => pointerTarget.removeEventListener("pointermove", pointerMoved, true));
+      attempt(() => pointerTarget.removeEventListener("pointerdown", pointerMoved, true));
       geometryListeners.clear();
       preferenceListeners.clear();
       if (failures.length === 1) throw failures[0];

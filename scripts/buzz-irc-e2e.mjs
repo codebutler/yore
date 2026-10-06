@@ -115,8 +115,8 @@ async function main() {
     await svc.ensureBuzzService("app");
     await sleep(500);
 
-    const rooms = await import("/apps/buzz/rooms.ts");
-    await rooms.joinRoom("cyberpals");
+    const chat = await import("/sdk/net/chat.ts");
+    const room = await chat.join("cyberpals");
     await sleep(300);
 
     const { handleIrcConnection } = await import("/sdk/system/chat-proxy/internal/irc/session.ts");
@@ -154,8 +154,8 @@ async function main() {
     fake.push("PRIVMSG #cyberpals :hello-from-mac");
     await sleep(1200);
 
-    const members = rooms.roomMembers("cyberpals").map((m) => m.screenName);
-    const storage = await import("/apps/buzz/storage.ts");
+    const members = room.members().map((m) => m.screenName);
+    const storage = await import("/sdk/net/chat/store.ts");
     const msgs = await storage.messagesFor("room:cyberpals", { limit: 50 });
     const hello = msgs.find((x) => x.body?.text === "hello-from-mac");
     if (!hello) {
@@ -206,7 +206,7 @@ async function main() {
     if (rosterAfterQuit.includes("mac")) {
       throw new Error("mac still online after IRC close: " + JSON.stringify(rosterAfterQuit));
     }
-    const membersAfterQuit = rooms.roomMembers("cyberpals").map((m) => m.screenName);
+    const membersAfterQuit = room.members().map((m) => m.screenName);
     if (membersAfterQuit.includes("mac")) {
       throw new Error("mac still in room after IRC close: " + JSON.stringify(membersAfterQuit));
     }

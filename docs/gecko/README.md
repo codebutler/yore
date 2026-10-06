@@ -14,31 +14,288 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37354706224](https://github.com/codebutler/pc/actions/runs/37354706224)
-published the verified Puter/theme candidate on 2026-10-05. The live ISO is
-`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`
-(48,300,032 bytes), with wrapper `19cd3225dc31a3b12178ab05ddfb39b477d24d1a`
+[Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
+published the verified IPv6 image on 2026-10-06 UTC. The live ISO is
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes), with wrapper `0d638b2c2b142c86a2e3955f70abf0575f80d1ef`
 and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1412) records the two-peer
-checks and normal installer verification. Disc 8's exact pointer is preserved
-under `history/795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3.json`
-for rollback through the same workflow. Earlier candidate sections below retain
-their pre-promotion state as historical evidence.
+[Release evidence](https://github.com/codebutler/pc/pull/1426) includes the exact
+[pointer](./candidate-0d638b2.json), local and independent-publisher IPv6 checks,
+and all 148 passing browser regressions. A fresh profile downloaded the exact
+image through the normal installer and rendered a literal-IPv6 page with its
+heading, paragraph, table, and themed form input.
 
-Post-promotion checks used the ordinary installer with no pointer override:
-both a fresh profile and an existing disc-8 installation received the live
-48,300,032-byte ISO and matched its SHA256. Surf's normal launch offered
-**Update available**, completed the upgrade, and rendered the starter YoreNet
-page with the released engine. Surf now uses Gecko as its only browser engine;
-the start and connection screens are native YoreUI widgets. There is no engine
-toggle or iframe fallback. The package still installs on first navigation.
+The previous native-picker/font image remains available for rollback at
+`history/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.json`.
+The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
+[installer report](./candidate-616ead7-installers.json) retain their historical
+results, including the separate discovery and startup investigations.
+
+Surf uses Gecko as its only browser engine; the start and connection screens
+are native YoreUI widgets. The package installs on first navigation.
+Earlier candidate sections below retain their pre-promotion state as history.
+
+## IPv6 socket release
+
+The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects
+WasmFS endpoint storage, enables native IPv6 in NSPR's Emscripten build, and
+removes the obsolete IPv6-disable preference. DNS keeps its synthetic address
+mapping. The first candidate, `c1ce7fa`, is rejected: it corrected WasmFS but
+still failed at NSPR's IPv6-to-IPv4 emulation layer.
+
+The corrected [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37397727673)
+and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
+produce [candidate `0d638b2`](./candidate-0d638b2.json),
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes). Puter remains pinned to `f08e4aa`.
+This image is now the live channel described above.
+
+The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
+and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).
+Both full magic DNS forms and literal IPv6 URLs render the publisher's page,
+load its fonts, follow relative links and submit GET forms. The peer run uses
+real WebRTC and virtual TCP between separate browser profiles on one host;
+it does not establish cross-NAT behavior.
+
+[Other regressions](./candidate-0d638b2-regressions.json) pass 57 browser/WebGL/theme
+and same-page upgrade checks, 33 picker/font checks, 30 YoreNet document checks,
+and ordinary external HTTPS. The wrapper passes 28 unit/native-sanitizer tests,
+six actual WasmFS socket cases, and twelve blocking/nonblocking NSPR cases.
+See [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge)
+for the baseline, rejected candidate, native tracing, and probe commands.
+The host-side follow-up fixes friendly HTTP hostname routing and the discovery
+probe cleanup race; see [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge).
+
+## Host follow-ups and reload verification
+
+The host now awaits discovery-probe cleanup and routes friendly HTTP names
+through the server roster, checking their full key against the destination
+IPv6 identity. The normal-preflight, independent-publisher probe passes
+[20 checks](./host-followups.json); no engine rebuild is needed.
+
+The earlier startup stall was reproduced during repeated desktop reloads with
+agent-browser 0.36.0. The page heartbeat stayed responsive, no Gecko worker
+had started, and module/plain-JavaScript/cross-origin fetches all stalled.
+The server answered directly in about 1 ms. Both Chrome 154.0.8037.57 and
+154.0.8037.98 reproduced it; ten module-only reloads without Gecko passed.
+Terminating the old workers before reload did not prevent it. Detaching the
+automation debugger released the blocked requests and the unchanged page
+finished starting Gecko without a reload.
+
+The repository now pins agent-browser 0.38.2, whose maintained release includes
+CDP transport fixes. The same upgrade and six subsequent desktop/Gecko reloads
+passed [all seven starts](./host-reloads.json) with no detach/reconnect or
+product workaround. This establishes the
+fix for the reproduced automation stall; it is not proof about every possible
+user-reported freeze. The probe saves heartbeat, worker and completed-module
+observations alongside screenshots for any recurrence:
+
+```sh
+node scripts/e2e/surf-gecko-reload-probe.mjs \
+  http://127.0.0.1:8845 docs/gecko/candidate-19cd322.json \
+  docs/gecko/candidate-0d638b2.json /tmp/gecko-reload
+```
+
+The first pointer seeds an older installed disc. After a full reload clears
+all provisioning overrides, the normal update UI fetches the live channel.
+The probe verifies the installed hash and native fetch path after six more
+reloads. This is a live-channel test: the expected pointer must identify the
+image currently published, and its version must differ from the old pointer.
+
+## Canvas frame commits
+
+Surf's Gecko canvas can have current pixels while the desktop still displays an
+older window snapshot. With HTML-in-canvas enabled, worker-owned OffscreenCanvas
+presents must explicitly invalidate their compositing host. Resizing happens to
+refresh that snapshot, masking the missing commit signal.
+
+The [repaint baseline](./repaint-baseline.json) against shipped `0d638b2` reproduced stale typing,
+textarea selection, document selection and a checkbox. Typed text differed from
+the actual engine canvas by 801 pixels, textarea selection by 6,102 and document
+selection by 4,800. One explicit host invalidation reduced the typed-text
+difference to zero without resizing. With the outer compositor disabled, the
+same shipped engine passed [all 11 checks](./repaint-direct-control.json) with zero pixel differences.
+
+[Wrapper PR #7](https://github.com/codebutler/firefox-wasm/pull/7) adds an optional
+`onFrame` callback after a GPU present or software pixel upload. GPU subscribers
+continue receiving commits beyond the historical 600-present startup cap;
+directly displayed canvases retain that cap. The renderer subscribes only when
+compositing is active and routes commits through `invalidateHostedDescendant`.
+Disposal suppresses late callbacks. There is no host polling or synthetic resize.
+The wrapper change requires a rebuilt disc; passing an option to the shipped
+wrapper alone does not enable it.
+
+The pixel probe uses actual mouse/keyboard input and compares desktop screenshots
+with the engine canvas. It checks focus, typing, textarea and document selection,
+a checkbox, autonomous animation after 600 presents, and unchanged viewport size
+and resize count:
+
+```sh
+node scripts/e2e/surf-gecko-repaint-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-repaint
+```
+
+Use `GECKO_PROBE_COMPOSITOR=0` for the direct-presentation control, or append
+`baseline` to reproduce the stale pixels and one-invalidation repair on the old
+disc. `GECKO_PROBE_ISO_URL` selects a local exact candidate image. The default
+probe explicitly enables Chromium's `CanvasDrawElement` feature and verifies
+that the requested renderer is active. Before opening Surf, persistent debug
+flags `yore.gecko.presentDebug=1`, `yore.gecko.chromeDebug=1`, and
+`yore.canvas.hostDebug=2` trace renderer presents, received frame commits, and
+the host invalidation/paint path respectively.
+
+The [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37464207840)
+produces [candidate `dbc43e5`](./candidate-dbc43e5.json), ISO
+`36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6`.
+Its [composited pixel report](./candidate-dbc43e5-repaint.json) passes all 13
+checks: every sampled region has zero pixel differences, notifications continue
+through present 799, and no resize occurs. The
+[direct-presentation control](./candidate-dbc43e5-direct.json) passes all 11 checks
+with zero pixel differences. These runs install the exact public disc from
+[packaging run 37468178565](https://github.com/codebutler/pc/actions/runs/37468178565),
+whose download and packaged binary hashes were independently verified. The
+initial local ISO had a different container hash but identical full provenance
+and engine-file hashes; the published image was tested separately.
+
+Two earlier direct-control attempts reset to `about:blank` before loading Surf:
+the probe's inherited launch arguments replaced its opening command's flags.
+An independent CLI reproduction changed the launch hash and reset the tab when
+given an empty arguments environment. The probes now keep the same launch
+arguments on every command, including lifecycle checks that expose `gc()`.
+The published runs above use that corrected harness.
+
+The browser and picker probes also wait up to five seconds for their normal guarded
+host-control clicks to succeed. With compositing enabled, the prompt appeared in
+the accessibility snapshot before the driver considered it hit-testable; two
+earlier runs stopped after 31 passing checks with an occlusion rejection. The
+retained browser showed the prompt correctly, and the same guarded click later
+succeeded. The wait records its retries and never bypasses occlusion or forces
+focus, painting, or resizing. Reopening the date picker exposed the same actionability
+race. The picker probe also observes the end of the existing asynchronous sheet
+exit animation after navigation, instead of asserting disappearance from one
+immediate snapshot. Earlier attempts are retained in the regression report.
+The pixel probe does not use these helpers.
+
+The YoreNet probe's former CSS-only resize changed its window DOM to 880×740
+while the actual compositing host remained 760×520. A submitter-override click
+therefore landed below the visible window and looked like a navigation timeout.
+The probe now drags the real resize handle, verifies that the window and host
+sizes agree, records click rectangles, and rejects clicks outside the visible
+host. This isolates those two repaint-candidate timeouts; it does not establish
+the cause of the older navigation failures recorded under lifetime cleanup.
+
+One [earlier local lifecycle attempt](./candidate-dbc43e5-lifecycle-first-attempt.json)
+stopped at the bounded heap-collection check after closing one of two audio-playing
+windows. Workers, sockets, audio, queues and module references were released.
+An unchanged repeat and the [published-disc run](./candidate-dbc43e5-lifecycle.json)
+both passed all 79 checks with compositing enabled; those passing repeats do not
+explain the earlier missed collection. The [broader published-disc matrix](./candidate-dbc43e5-regressions.json)
+passes 246 checks: WebGL 1/2 first with and without JIT, live themes and same-page
+disc upgrade, native pickers/fonts, magic DNS/literal IPv6, and YoreNet documents.
+Together with the pixel and lifecycle runs, the published image passes 349
+browser checks. The candidate is not live.
+
+## Engine lifetime cleanup
+
+The shipped `0d638b2` wrapper leaves its Wasm runtime running after Surf closes:
+the [lifecycle baseline](./cleanup-baseline.json) counted 39 live engine workers
+both before and after closing the window. Its audio context also remained
+running after close. Its module and worker-script URL remained reachable as
+well. This is separate from the automation reload stall described above.
+
+[The cleanup wrapper](https://github.com/codebutler/firefox-wasm/pull/6) gives
+each engine a terminal disposal hook, available even while initialization is
+pending. It terminates pthreads and the main-thread mailbox wait, closes
+transport and media resources, removes input listeners, cancels paint callbacks
+and commands, and revokes its worker-script URL. Clock and audio state belong
+to each runtime. Late native prompt and picker replies cannot write into the
+terminated heap. Pending filesystem-provider operations cancel on disposal;
+their late replies cannot allocate, write results, or wake stopped threads.
+
+Surf retains the starting engine so a window closed during boot can destroy
+it. Closing also aborts host dialogs and releases network callbacks, including
+ones whose connection has not completed. Persistent tracing is available with
+`localStorage["yore.gecko.lifecycleDebug"] = "1"` before opening Surf.
+
+This is a terminal stop, not graceful XPCOM shutdown: pending profile writes
+are not guaranteed to flush. Native pthread storage is not manually freed
+while worker termination may still be in progress; the complete runtime becomes
+eligible for collection after its producers and external references are gone.
+The imported factory and immutable bundle assets remain in the page's module
+cache; disposal releases the resources owned by each engine instance.
+
+Candidate [`8b45a0c`](./candidate-8b45a0c.json) is rejected. It terminates the
+workers, but its GL cleanup assumes an array where the pthread build uses an
+object table. The resulting exception interrupts URL cleanup and can trigger
+the desktop error screen. Build `bb56954` fixes that error, but repeated reopen
+retains the third engine's heap. A Chromium heap snapshot identifies this path:
+`initialize` allocation-site feedback → object shape → Emscripten export getter
+→ runtime context → shared heap. Dictionary-backed module options fix that
+retention while keeping the Object methods required by the pthread loader.
+
+Final source `7f6cd97` has a successful
+[optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37452169520)
+and [packaging run](https://github.com/codebutler/pc/actions/runs/37455415812).
+The [published candidate](./candidate-7f6cd97.json) is
+`ef5535814ba1d250d9474b0d80635b971d07774b8f15c553005086b8b3446788`
+(70,516,736 bytes). It passes all
+[79 lifecycle checks](./candidate-7f6cd97-lifecycle.json), including collection
+of every closed instance's current shared heap. The final published-disc
+[regression matrix](./candidate-7f6cd97-regressions.json) passes 246 checks:
+WebGL/WebGL2 with and without JIT, live themes, same-page upgrade, native
+pickers/fonts, IPv6/magic DNS, YoreNet documents, and external HTTPS.
+
+Earlier untraced YoreNet runs timed out during navigation: twice with the
+candidate and once with the shipped engine on the updated host. Three
+shipped-engine/unchanged-main controls and a cleanup-engine/unchanged-main
+control passed, as did traced and final untraced replays on the updated host.
+The cause remains unisolated. The record preserves those failures and controls;
+the passing replay does not establish that the intermittent navigation issue
+is fixed. The live channel is unchanged.
+
+The repeatable probe uses a packaged engine and real window teardown:
+
+```sh
+node scripts/e2e/surf-gecko-lifecycle-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-lifecycle
+```
+
+The YoreNet probe accepts `GECKO_PROBE_CHROME_TRACE=1` to enable the existing
+host transport/navigation log. Use `GECKO_PROBE_CHROME_TRACE=buffer` to capture
+transport events in `transport.json` without printing every location poll.
+On failure it captures the guest document,
+engine/queue state, console, and screenshot before closing the browser.
+
+For a locally built disc, set `GECKO_PROBE_ISO_URL` to its served URL; the
+installer still verifies the supplied pointer's hash and size.
+
+It covers repeated reopen, closing one of two windows with active audio,
+closing during Wasm fetch, pending connection/prompt/file-picker cancellation,
+a filesystem provider that never replies, failed startup, and recovery.
+It counts workers by their engine-specific script URL and uses a
+weak reference plus Chromium's exposed test GC to check shared-heap collection.
+Pass `baseline` as a final argument to record the shipped leak without
+asserting cleanup. Reports and screenshots stay in the chosen output directory.
+Set `GECKO_PROBE_KEEP_BROWSER=1` to preserve a failing session for diagnostics;
+the report records its session name. The pinned agent-browser has no heap
+snapshot command (`heap` returns `Unknown command: heap`), so the retention
+diagnosis used a local CDP HeapProfiler snapshot of its isolated session.
+Navigation, interaction, screenshots, and state checks still use agent-browser.
 
 ## Native input picker refresh
 
-The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are
-awaiting their [native candidate build](https://github.com/codebutler/firefox-wasm/actions/runs/37366862598)
-and runtime verification.
-The live channel still uses the Puter/theme image above.
+The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.
+Their first native candidate compiled, but runtime verification rejected it:
+the date actor moved to a `moz-src:///` URL, the response used an `nsIVariant`
+getter unavailable to JavaScript, and bitmap Noto Color Emoji crashed WebRender.
+[Runtime corrections](https://github.com/codebutler/firefox-wasm/pull/4) use the
+correct actor URL, a scriptable response string, and Noto COLRv1 vector emoji.
+They also select Gecko's native color-picker component and register the app
+shell in windowless mode so the startup service and upload-history lookup work.
+The [replacement build](https://github.com/codebutler/firefox-wasm/actions/runs/37375596679)
+and [immutable packaging](https://github.com/codebutler/pc/actions/runs/37378675982)
+succeeded. The unmodified optimized image passed the runtime checks above and
+is now live; the runtime-correction PR is merged.
 
 The follow-up adds an `onPicker(request, { signal })` embedding callback.
 Privileged components implement `nsIFilePicker` and `nsIColorPicker`; date/time
@@ -62,7 +319,7 @@ worker. Uploads are currently buffered in full rather than streamed.
 The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
 by source revision and SHA-256. Full CJK complements the Japanese
 subsets; other faces add Arabic, Hebrew, Indic and Southeast Asian scripts,
-Armenian, Georgian, Ethiopic, math, symbols, and emoji. Missing or corrupted font
+Armenian, Georgian, Ethiopic, math, symbols, and vector color emoji. Missing or corrupted font
 downloads fail the build. No font is downloaded by a guest webpage at runtime.
 
 `scripts/e2e/surf-gecko-inputs-probe.mjs` captures the shipped baseline and checks

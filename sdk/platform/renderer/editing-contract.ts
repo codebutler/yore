@@ -39,6 +39,7 @@ import type {
 } from "../../gui/internal/text-collaboration.ts";
 
 export type EditingInput =
+  | { readonly type: "accept-inlay"; readonly document: string; readonly hint: EditorInlineHint }
   | {
       readonly type: "go-to-line";
       readonly session?: EditingSessionId;

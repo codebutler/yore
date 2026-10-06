@@ -103,6 +103,8 @@ import {
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
 // makes them the Wine app's icons in the process registry.
@@ -111,17 +113,20 @@ let nextTrayDriver = 1;
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
 function keepForBrowser(e: {
-  keyCode?: number;
+  keyCode: number;
   key: string;
-  modifiers: { meta: boolean; ctrl: boolean; alt: boolean; shift: boolean };
+  meta: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
 }): boolean {
-  const vk = e.keyCode ?? 0;
-  if (e.modifiers.meta) return true;
+  const vk = e.keyCode;
+  if (e.meta) return true;
   if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12
-  if (e.modifiers.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
-  if (e.modifiers.ctrl && e.modifiers.shift && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
-  if (e.modifiers.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
-  if (e.modifiers.alt && vk === 115) return true; // Alt+F4
+  if (e.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
+  if (e.ctrl && e.shift && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
+  if (e.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
+  if (e.alt && vk === 115) return true; // Alt+F4
   return false;
 }
 
@@ -234,7 +239,7 @@ export function createWineWorkerDriver(
   let unsubHostCache: vfs.FileWatch | null = null;
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
-  const uplinkStreams = new Map<number, SocketModule.HostSocket | null>();
+  const uplinkStreams = new Map<number, SocketModule.Connection | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
   const trayPrefix = `wine:${nextTrayDriver++}:`;
   const trayIds = new Set<string>();
@@ -246,28 +251,27 @@ export function createWineWorkerDriver(
       live.add(id);
       const sendMouse = (msg: number, x: number, y: number): void =>
         post({ type: "tray-mouse", key: icon.key, msg, x, y });
-      tray.add({
+      tray.add({ id, label: icon.tip || exeName, icon: icon.rgba ? null : "px-wine" });
+      tray.setPixels(
         id,
-        label: icon.tip || exeName,
-        pixels: icon.rgba
-          ? { width: icon.width, height: icon.height, data: new Uint8ClampedArray(icon.rgba) }
-          : null,
-        icon: icon.rgba ? null : "px-wine",
-        // Win98's shell reports the button transitions a click is made of;
-        // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
-        onClick: (sample) => {
-          if (sample.clickCount >= 2) {
-            sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
-            sendMouse(0x0202, sample.x, sample.y);
-            return;
-          }
-          sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
-          sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
-        },
-        onContextMenu: (sample) => {
-          sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
-          sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
-        },
+        icon.width,
+        icon.height,
+        icon.rgba ? new Uint8Array(icon.rgba) : new Uint8Array(),
+      );
+      // Win98's shell reports the button transitions a click is made of;
+      // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
+      tray.onClick(id, (sample) => {
+        if (sample.clickCount >= 2) {
+          sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
+          sendMouse(0x0202, sample.x, sample.y);
+          return;
+        }
+        sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
+        sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
+      });
+      tray.onContextMenu(id, (sample) => {
+        sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
+        sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
       });
       trayIds.add(id);
     }
@@ -368,7 +372,7 @@ export function createWineWorkerDriver(
   // after); the worker resizes the OffscreenCanvas itself on geometry changes,
   // main only ever adjusts the CSS box from then on.
   function makeViewCanvas(view: ShellView): Canvas {
-    const canvas = new Canvas("worker")
+    const canvas = new Canvas()
       .absolute()
       .left(0)
       .top(0)
@@ -387,7 +391,7 @@ export function createWineWorkerDriver(
   }
 
   function transferCanvas(view: ShellView, canvas: Canvas): void {
-    const transfer = canvas.transferToWorker(view.lastW, view.lastH);
+    const transfer = transferCanvasToWorker(canvas, view.lastW, view.lastH);
     if (!worker) throw new Error("Wine worker is not running");
     postCanvasToWorker(worker, transfer, {
       type: "canvas",
@@ -567,9 +571,9 @@ export function createWineWorkerDriver(
     const window = view.window;
     if (!window) return;
     stopRestoreWatch(view);
-    let wasMin = window.frameState().minimized;
+    let wasMin = window.isMinimized();
     const off = busOn(TOPIC_WINDOWS_CHANGED, () => {
-      const isMin = window.frameState().minimized;
+      const isMin = window.isMinimized();
       // .minimized present → absent while we still consider it minimized = the
       // user restored it from the taskbar. Ask the guest to un-minimize.
       if (wasMin && !isMin && view.minimized) {
@@ -597,7 +601,7 @@ export function createWineWorkerDriver(
     // Disconnect first: restoreWindow() removes .minimized, which would
     // otherwise trip the observer into a redundant restore-request.
     stopRestoreWatch(view);
-    if (view.window?.frameState().minimized) restoreWindow(view.window);
+    if (view.window?.isMinimized()) restoreWindow(view.window);
   }
 
   function destroyView(view: ShellView): void {
@@ -627,11 +631,7 @@ export function createWineWorkerDriver(
     }
     views.delete(view.hwnd);
     const survivor = [...views.values()].find(
-      (v) =>
-        v.window &&
-        !v.window.frameState().closed &&
-        !v.minimized &&
-        !v.window.frameState().minimized,
+      (v) => v.window && !v.window.isClosed() && !v.minimized && !v.window.isMinimized(),
     );
     if (survivor?.window) {
       bringToFront(survivor.window);
@@ -688,7 +688,7 @@ export function createWineWorkerDriver(
           abs: true,
         };
       }
-      const rect = cv.clientRect();
+      const rect = cv.measure();
       return {
         x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
         y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
@@ -728,7 +728,7 @@ export function createWineWorkerDriver(
       },
     });
 
-    cv.onPointerStream({
+    pointerStream(cv, {
       onDown: (e) => {
         cv.focus();
         mouse("down", e); // worker applies modal blocking + guest z-raise
@@ -750,9 +750,9 @@ export function createWineWorkerDriver(
       });
       return { type: "prevent-default" };
     });
-    cv.onKeyEvent((e) => {
-      const vk = e.keyCode ?? 0;
-      const mods = { shift: e.modifiers.shift, ctrl: e.modifiers.ctrl, alt: e.modifiers.alt };
+    cv.onKeyStroke((e) => {
+      const vk = e.keyCode;
+      const mods = { shift: e.shift, ctrl: e.ctrl, alt: e.alt };
       if (e.kind === "up") {
         post({ type: "input", hwnd, kind: "keyup", vk, mods });
         if (!keepForBrowser(e)) return { type: "prevent-default" };
@@ -764,7 +764,7 @@ export function createWineWorkerDriver(
       // it only to a thread that translates (TranslateMessage), so a program
       // that runs ToAsciiEx on WM_KEYDOWN itself (PuTTY) sees each key once.
       const ch =
-        !e.modifiers.ctrl && !e.modifiers.alt && !e.modifiers.meta && e.key.length === 1
+        !e.ctrl && !e.alt && !e.meta && e.key.length === 1
           ? e.key.charCodeAt(0)
           : e.key === "Enter"
             ? 13
@@ -788,15 +788,11 @@ export function createWineWorkerDriver(
 
   function createDropdownFloat(): CanvasWorkerTransfer {
     const host = new Surface({ shadow: false }).fixed().inset(0).z(800).pointerEvents("none");
-    const canvas = new Canvas("worker")
-      .absolute()
-      .pixelated()
-      .pointerEvents("auto")
-      .display("none");
+    const canvas = new Canvas().absolute().pixelated().pointerEvents("auto").display("none");
     host.child(canvas).open(desktopEnvironment());
 
     const local = (p: PointerSample): { x: number; y: number } => {
-      const rect = canvas.clientRect();
+      const rect = canvas.measure();
       const d = dropdown!;
       return {
         x: Math.round(((p.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
@@ -814,7 +810,7 @@ export function createWineWorkerDriver(
       p.preventDefault();
       post({ type: "input", hwnd: 0, kind: "up", ...local(p), button: p.button });
     };
-    canvas.onPointerStream({ onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
+    pointerStream(canvas, { onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
     dropdown = {
       host,
       canvas,
@@ -822,7 +818,7 @@ export function createWineWorkerDriver(
       h: 1,
       unwire: () => {},
     };
-    return canvas.transferToWorker(1, 1);
+    return transferCanvasToWorker(canvas, 1, 1);
   }
 
   function onDropdown(m: DropdownMessage): void {
@@ -840,7 +836,7 @@ export function createWineWorkerDriver(
     // dx/dy are the dropdown anchor's offset from the OWNER view's canvas
     // origin in guest px — map through that canvas's client rect at ITS
     // device→css scale (rect ÷ tracked lastW; canvas.width is stale).
-    const rect = view.canvas.clientRect();
+    const rect = view.canvas.measure();
     const scale = rect.width / Math.max(1, view.lastW);
     d.w = m.w ?? d.w;
     d.h = m.h ?? d.h;
@@ -1133,9 +1129,11 @@ export function createWineWorkerDriver(
         views.set(m.to, v);
         break;
       }
-      case "view-frame":
-        views.get(m.hwnd)?.canvas?.workerFrameCommitted();
+      case "view-frame": {
+        const canvas = views.get(m.hwnd)?.canvas;
+        if (canvas) commitCanvasWorkerFrame(canvas);
         break;
+      }
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;
@@ -1379,7 +1377,7 @@ export function createWineWorkerDriver(
         uplinkStreams.set(m.id, null);
         vnetSeam ??= import("../../sdk/net/socket.ts");
         void vnetSeam
-          .then(({ hostConnect }) => hostConnect(m.host, m.port))
+          .then(({ connect }) => connect(m.host, m.port))
           .then(
             (stream) => {
               if (!uplinkStreams.has(m.id) || tornDown) {
@@ -1387,11 +1385,12 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
-              stream.onData = (bytes) => reply("data", bytes.slice());
-              stream.onClose = (error) => {
-                if (!uplinkStreams.delete(m.id)) return;
+              stream.onData(({ bytes }) => reply("data", bytes.slice()));
+              stream.onClose(({ error }) => {
+                // A close of our own (uplink-close, teardown) is not news to the guest.
+                if (tornDown || !uplinkStreams.delete(m.id)) return;
                 reply(error ? "error" : "end");
-              };
+              });
               reply("open");
             },
             (err: unknown) => {

@@ -18,5 +18,5 @@ test("Show Desktop is built on semantic windows and typed motion", () => {
   }
   expect(source).toContain("listSemanticWindows");
   expect(source).toContain("win.moveTo(left, top, FLOAT_MS)");
-  expect(source).toContain("win.onFramePointerEvent(");
+  expect(source).toContain("windowSystem(win).onFramePointerEvent(");
 });

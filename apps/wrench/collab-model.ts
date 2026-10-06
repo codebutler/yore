@@ -19,6 +19,9 @@
 //                  code:     Y.Text  the form's Wren module }
 //   moduleOrder Y.Array  module ids
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
+//   userControlOrder Y.Array  UserControl ids (F15). A UserControl is a
+//                  form entry in `forms` like any other, with kind
+//                  "usercontrol": its surface's spec, controls and code.
 //
 // Every field is its own map key, so two peers changing DIFFERENT things
 // merge — one moves button1 while the other sets its Text, both stick.
@@ -46,7 +49,7 @@ import {
   tokenSplices,
 } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { renameFormClass } from "../../sdk/wren/runtime/code-model.ts";
-import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
+import { builtinControlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { nameKeys } from "../../sdk/wren/runtime/controls/types.ts";
 import {
   absoluteRect,
@@ -62,6 +65,9 @@ import {
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,
+  appSpecRecord,
+  parseAppSpec,
+  sameAppSpec,
   type ModuleDoc,
   type ProjectDoc,
   type ProjectForm,
@@ -102,6 +108,7 @@ interface Roots {
   forms: Y.Map<Field>;
   moduleOrder: Y.Array<string>;
   modules: Y.Map<Field>;
+  userControlOrder: Y.Array<string>;
 }
 
 function roots(ydoc: Y.Doc): Roots {
@@ -111,6 +118,7 @@ function roots(ydoc: Y.Doc): Roots {
     forms: ydoc.getMap<Field>("forms"),
     moduleOrder: ydoc.getArray<string>("moduleOrder"),
     modules: ydoc.getMap<Field>("modules"),
+    userControlOrder: ydoc.getArray<string>("userControlOrder"),
   };
 }
 
@@ -165,9 +173,25 @@ export function codeText(ydoc: Y.Doc, unit: string): Y.Text | null {
   return code instanceof Y.Text ? code : null;
 }
 
+/** The form entries that are UserControls (F15). */
+const USER_CONTROL = "usercontrol";
+const isUserControl = (r: Roots, id: string) => r.forms.get(id)?.get("kind") === USER_CONTROL;
+
 export function formIds(ydoc: Y.Doc): string[] {
   const r = roots(ydoc);
-  return orderedIds(r.formOrder, [...r.forms.keys()]);
+  return orderedIds(
+    r.formOrder,
+    [...r.forms.keys()].filter((id) => !isUserControl(r, id)),
+  );
+}
+
+/** The UserControls' ids, in their order. */
+export function userControlIds(ydoc: Y.Doc): string[] {
+  const r = roots(ydoc);
+  return orderedIds(
+    r.userControlOrder,
+    [...r.forms.keys()].filter((id) => isUserControl(r, id)),
+  );
 }
 
 // ── Write ───────────────────────────────────────────────────────────────────
@@ -253,7 +277,7 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
 
 /** Whole-token splices; `tight` trims each to the characters that differ.
  *  An app edit replaces whole identifiers, so two peers renaming the same
- *  handler at once merge as a clean concatenation (`ok_Clickcancel_Click`)
+ *  form at once merge as a clean concatenation (`class OkCancel is Form`)
  *  that repairRenames can recognise. A repair deletes only the characters it
  *  must, so two peers making the same repair delete the same items. */
 function writeCode(text: Y.Text, next: string, tight = false): void {
@@ -356,8 +380,8 @@ function writeForm(
 /** Which origin a write from `prev` to `next` carries. */
 export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
   if (!prev) return ORIGIN_SEED;
-  const before = new Map(prev.forms.map((f) => [f.id, f.doc]));
-  const structural = next.forms.some((f) => {
+  const before = new Map([...prev.forms, ...prev.userControls].map((f) => [f.id, f.doc]));
+  const structural = [...next.forms, ...next.userControls].some((f) => {
     const was = before.get(f.id);
     return (
       was !== undefined &&
@@ -368,6 +392,7 @@ export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
   const project =
     prev.project !== next.project ||
     !sameIds(prev.forms, next.forms) ||
+    !sameIds(prev.userControls, next.userControls) ||
     !sameIds(prev.modules, next.modules) ||
     next.modules.some((m) => prev.modules.find((p) => p.id === m.id)?.name !== m.name);
   return project ? ORIGIN_PROJECT : ORIGIN_CODE;
@@ -391,6 +416,9 @@ export function writeProject(
     if (!prev || prev.project !== next.project)
       for (const key of ["name", "description", "startup", "icon"] as const)
         if (!prev || prev.project[key] !== next.project[key]) r.info.set(key, next.project[key]);
+    // The app block is one value (last writer wins), as its text.
+    if (!prev || !sameAppSpec(prev.project.app, next.project.app))
+      r.info.set("app", JSON.stringify(appSpecRecord(next.project.app)));
 
     const forms = new Map((prev?.forms ?? []).map((f) => [f.id, f.doc]));
     for (const f of next.forms) {
@@ -405,6 +433,22 @@ export function writeProject(
       writeOrder(
         r.formOrder,
         next.forms.map((f) => f.id),
+      );
+
+    // UserControls are form entries marked as such (F15).
+    const units = new Map((prev?.userControls ?? []).map((u) => [u.id, u.doc]));
+    for (const u of next.userControls) {
+      if (!r.forms.has(u.id)) {
+        newForm(r.forms, u.id).set("kind", USER_CONTROL);
+        writeForm(ydoc, u.id, undefined, u.doc, tight);
+      } else if (units.get(u.id) !== u.doc) writeForm(ydoc, u.id, units.get(u.id), u.doc, tight);
+      units.delete(u.id);
+    }
+    for (const gone of units.keys()) r.forms.delete(gone);
+    if (!prev || !sameIds(prev.userControls, next.userControls))
+      writeOrder(
+        r.userControlOrder,
+        next.userControls.map((u) => u.id),
       );
 
     const modules = new Map((prev?.modules ?? []).map((m) => [m.id, m]));
@@ -452,7 +496,7 @@ function readControl(id: string, cy: Field): Record<string, unknown> {
   return { id, ...unflatten(cy) };
 }
 
-function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
+function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null {
   const t = formTypes(ydoc, id);
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
@@ -466,6 +510,7 @@ function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
       code: t.code.toString(),
     },
     `forms[${id}].`,
+    { userControl },
   );
 }
 
@@ -481,6 +526,11 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     if (doc) forms.push({ id, doc });
   }
   if (!forms.length) return null;
+  const userControls: ProjectForm[] = [];
+  for (const id of userControlIds(ydoc)) {
+    const doc = readForm(ydoc, id, true);
+    if (doc) userControls.push({ id, doc });
+  }
   const modules: ModuleDoc[] = orderedIds(r.moduleOrder, [...r.modules.keys()]).flatMap((id) => {
     const my = r.modules.get(id)!;
     const name = my.get("name");
@@ -498,10 +548,13 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     name: text("name"),
     description: text("description"),
     startup:
-      startup === STARTUP_MAIN || forms.some((f) => f.id === startup) ? startup : forms[0]!.id,
+      startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
+        ? startup
+        : (forms[0]?.id ?? STARTUP_MAIN),
     icon: text("icon"),
+    app: parseAppSpec(text("app") ? JSON.parse(text("app")) : null),
   };
-  return { version: PROJECT_VERSION, project, forms, modules };
+  return { version: PROJECT_VERSION, project, forms, modules, userControls };
 }
 
 // ── Merge repairs ───────────────────────────────────────────────────────────
@@ -510,14 +563,15 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
 // write it, so no two peers race to write different answers.
 
 /**
- * Two peers renamed the same control (or form, or module) at once. The name
- * is one field — last writer wins, and both peers agree which. But each
- * rename also rewrote the handler names in the code, and those token
- * rewrites both land: `button1_Click` renamed to ok by one peer and cancel
- * by the other merges as `ok_Clickcancel_Click`. The peer whose name LOST
- * sees its name change from L (its own) to W, and it alone knows L — so it
- * takes its own rewrite back out, leaving `cancel_Click`. Deleting the same
- * characters is idempotent in Yjs, so even two peers doing it converge.
+ * Two peers renamed the same form (or module) at once. The name is one
+ * field — last writer wins, and both peers agree which. But each rename also
+ * rewrote the class line in the code, and those token rewrites both land:
+ * `class Form1` renamed to Ok by one peer and Cancel by the other merges as
+ * `class OkCancel`. The peer whose name LOST sees its name change from L
+ * (its own) to W, and it alone knows L — so it takes its own rewrite back
+ * out, leaving `class Cancel`. Deleting the same characters is idempotent
+ * in Yjs, so even two peers doing it converge. (A control's rename writes
+ * no code: its handlers are methods whose names mean nothing.)
  */
 export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
   let changed = false;
@@ -532,11 +586,6 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     if (!was) return f;
     const pairs: Array<[string, string]> = [];
     if (was.form.name !== f.doc.form.name) pairs.push([was.form.name, f.doc.form.name]);
-    const names = new Map([...was.controls, ...was.menus].map((c) => [c.id, c.name]));
-    for (const c of [...f.doc.controls, ...f.doc.menus]) {
-      const old = names.get(c.id);
-      if (old && old !== c.name) pairs.push([old, c.name]);
-    }
     if (!pairs.length) return f;
     const code = renames(pairs, f.doc.code);
     return code === f.doc.code ? f : { id: f.id, doc: { ...f.doc, code } };
@@ -550,29 +599,14 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
   return changed ? { ...after, forms, modules } : after;
 }
 
-/** One peer's `lost` rename concatenated with the winner's `won`, in any
- *  handler name (`<name>_<Event>`) or class line (`class <Name>`). */
+/** One peer's `lost` rename concatenated with the winner's `won` in a class
+ *  line (`class <Name>`). */
 function fixConcatenations(code: string, lost: string, won: string): string {
   const tokens = codeTokens(code);
   let hit = false;
   let prevWord = "";
   const out = tokens.map((t) => {
-    let fixed = t;
-    if (prevWord === "class" && (t === lost + won || t === won + lost)) fixed = won;
-    else {
-      for (const [first, second] of [
-        [lost, won],
-        [won, lost],
-      ] as const) {
-        if (!t.startsWith(first + "_")) continue;
-        const rest = t.slice(first.length + 1);
-        // rest = "<Event><second>_<Event>"
-        const at = rest.indexOf(second + "_");
-        if (at <= 0) continue;
-        const event = rest.slice(0, at);
-        if (rest.slice(at + second.length + 1) === event) fixed = `${won}_${event}`;
-      }
-    }
+    const fixed = prevWord === "class" && (t === lost + won || t === won + lost) ? won : t;
     if (fixed !== t) hit = true;
     if (!/^\s+$/.test(t)) prevWord = t;
     return fixed;
@@ -710,8 +744,9 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
  *  starts as the name; follow the rename while it still is. */
 function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };
-  const kind = CONTROL_TYPES.find((t) => t.type === c.type);
-  for (const key of kind ? nameKeys(kind.desc) : []) if (props[key] === c.name) props[key] = name;
+  // A UserControl's instance stores only what its host set: no name keys.
+  const kind = builtinControlType(c.type);
+  for (const key of kind ? nameKeys(kind) : []) if (props[key] === c.name) props[key] = name;
   return props;
 }
 

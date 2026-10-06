@@ -1,109 +1,66 @@
-// Shared send pipeline for Mail. Originally lived inside compose.js#send,
-// which was UI-coupled (read fields from DOM, juggled draft-window
-// state). Extracted here so other apps (currently Calendar's invite/RSVP
-// flow) can hand off "deliver this envelope" without dragging in a
-// compose window.
-//
-// sendEnvelope({to, subject, body, kind?, extras?}) returns the stored
-// outbox entry id. The envelope is built, signed, written to Outbox,
-// and a retry kick fires so the net layer attempts delivery as soon as
-// the recipient is reachable.
-//
-// `kind` is a routing tag preserved on the envelope (e.g.
-// 'calendar-invite'). Mail's storage and p2p layer pass unknown fields
-// through untouched (see protocol.js#SIGNED_FIELDS); kind itself is
-// NOT signed, so any integrity-sensitive payload must go in `body`
-// (which is signed).
+// YorePost, the desktop's mail: a mailbox of folders under /Home/Library/Mail
+// and a transport that delivers signed letters peer to peer over YoreNet.
+// The Mail app is one program on it; Calendar sends its invites through it;
+// a Wren program reaches the same service (`import "system/mail" for Mail`).
+// The store, the wire protocol and the transport are under mail/internal/.
+// Stored messages are flat envelopes carrying the transport's own fields
+// (sig, attempts); programs see `MailItem`s of typed `MailEnvelope`s.
 
-import { emit as busEmit } from "./bus.ts";
+/**
+ * The user's mailbox: read the folders, write drafts, and send signed letters to other desktops.
+ *
+ * A mail address is a public key (`Identity.me().pubkey`). A letter is
+ * signed with the user's key and queued in the Outbox; it is delivered
+ * when the recipient's desktop is on YoreNet, then moves to Sent. The
+ * first time a program sends, the user is asked whether it may send mail
+ * as them (Always, Once or Never).
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * var inbox = Mail.list("Inbox")
+ * System.print(inbox is List) //> true
+ * ```
+ *
+ * @wren-service
+ */
+
+import { emit as busEmit, on as busOn } from "./bus.ts";
 import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "./identity/internal/keys.ts";
-import { signEnvelope, newMsgId } from "./mail/internal/protocol.ts";
-import { writeMessage } from "./mail/internal/store.ts";
-import { retryAllPending, TOPIC_OUTBOX } from "./mail/internal/net.ts";
-
-// sendEnvelope({ to, subject, body, kind?, extras? })
-// → { id, msgId } once queued. Does NOT wait for delivery.
-/** @param {{ to: string, subject?: string, body?: string, kind?: string, extras?: object }} envelope */
-export async function sendEnvelope({
-  to,
-  subject = "",
-  body = "",
-  kind,
-  extras,
-}: {
-  to: string;
-  subject?: string;
-  body?: string;
-  kind?: string;
-  extras?: object;
-}) {
-  if (typeof to !== "string" || !/^[0-9a-f]{64}$/i.test(to)) {
-    throw new Error("sendEnvelope: `to` must be a 64-char hex pubkey");
-  }
-  await loadIdentity();
-  const me = currentIdentity();
-  const envelope: {
-    v: number;
-    msgId: string;
-    from: string;
-    fromName: string;
-    to: string;
-    toName: string;
-    subject: string;
-    body: string;
-    sentAt: number;
-    attempts: number;
-    lastAttemptAt: number;
-    kind?: string;
-    sig?: string;
-    [key: string]: unknown;
-  } = {
-    v: 1,
-    msgId: newMsgId(),
-    from: me.signingPubkey,
-    fromName: me.screenName || "",
-    to,
-    toName: "",
-    subject: String(subject || ""),
-    body: String(body || ""),
-    sentAt: Date.now(),
-    attempts: 0,
-    lastAttemptAt: 0,
-  };
-  if (kind) envelope.kind = kind;
-  if (extras && typeof extras === "object") Object.assign(envelope, extras);
-  envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
-  const { id } = await writeMessage("Outbox", envelope);
-  busEmit(TOPIC_OUTBOX);
-  retryAllPending().catch((e) => console.error("[mail] retry from sendEnvelope:", e));
-  return { id, msgId: envelope.msgId };
-}
-
-// Also for programs, from the implementation:
-export {
-  TOPIC_OUTBOX,
-  TOPIC_RECEIVED,
-  TOPIC_ROSTER,
-  TOPIC_SENT,
-  getKnownPeers,
-  registerKnownPeer,
-  retryAllPending,
-  start,
-} from "./mail/internal/net.ts";
-export { newMsgId, signEnvelope, signEnvelopeAsMe } from "./mail/internal/protocol.ts";
-export type { SignedMailEnvelope } from "./mail/internal/protocol.ts";
-export {
+import type { Program } from "./program/internal/program.ts";
+import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { signEnvelope, newMsgId as mintMsgId } from "./mail/internal/protocol.ts";
+import {
   ensureAllFolders,
   listFolder,
-  markRead,
+  markRead as storeMarkRead,
+  moveMessage,
   readEnvelope,
   seedDefaultsIfNeeded,
   updateEnvelope,
   writeMessage,
 } from "./mail/internal/store.ts";
+import {
+  getKnownPeers,
+  registerKnownPeer,
+  retryAllPending,
+  start as startTransport,
+  TOPIC_OUTBOX,
+  TOPIC_RECEIVED,
+  TOPIC_ROSTER,
+  TOPIC_SENT,
+} from "./mail/internal/net.ts";
+import {
+  isMailPubkey,
+  publicEnvelope,
+  type MailFolder,
+  type MailItem,
+  type StoredEnvelope,
+} from "./mail/internal/mail-model.ts";
+
 export {
   forwardBody,
   forwardSubject,
@@ -114,4 +71,307 @@ export {
   replySubject,
   shortPub,
 } from "./mail/internal/mail-model.ts";
-export type { MailEnvelope, MailItem } from "./mail/internal/mail-model.ts";
+export type { MailEnvelope, MailFolder, MailItem } from "./mail/internal/mail-model.ts";
+
+/** A letter being written: what a draft holds and what `send` sends. */
+export interface MailDraft {
+  /** The recipient's public key (a draft may not have one yet). */
+  readonly to?: string;
+  /** The recipient's name, as the sender knows it. */
+  readonly toName?: string;
+  /** The subject line. */
+  readonly subject?: string;
+  /** The body text. */
+  readonly body?: string;
+  /** Its id; a new one when absent (a draft keeps its id through the send). */
+  readonly msgId?: string;
+  /** What it is, for the program that will read it (Calendar's "calendar-invite"). */
+  readonly kind?: string;
+}
+
+/** How to send. */
+export interface SendOptions {
+  /** The draft this letter was written in: sending moves it to the Outbox instead of writing a copy. */
+  readonly draftId?: string;
+  /** The program asking. A Wren program's call supplies its own; the
+   *  desktop's own code passes none and is not asked about. */
+  readonly program?: Program;
+}
+
+/** A letter queued for delivery. */
+export interface SentMail {
+  /** Its id in the mailbox (now in the Outbox). */
+  readonly id: string;
+  /** The letter's own id. */
+  readonly msgId: string;
+}
+
+/** A desktop this one knows a mail address for. */
+export interface MailPeer {
+  /** Its mail address (public key). */
+  readonly pubkey: string;
+  /** Its screen name when last seen. */
+  readonly screenName: string;
+  /** When it was last seen, in milliseconds since 1970. */
+  readonly lastSeen: number;
+}
+
+/** What changed in the mailbox. */
+export interface MailChange {
+  /** `received`: a letter arrived in the Inbox. `sent`: one was delivered
+   *  and moved to Sent. `outbox`: the Outbox changed. `peers`: a desktop
+   *  came or went. */
+  readonly kind: "received" | "sent" | "outbox" | "peers";
+  /** The letter that arrived (`received` only). */
+  readonly item: MailItem | null;
+  /** The delivered letter's id (`sent` only). */
+  readonly msgId: string | null;
+}
+
+/** How long a watch lasts. */
+export interface MailWatchOptions {
+  /** Cancels the watch when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+}
+
+/** Folders exist and the welcome letter is in, once per session. */
+let readyP: Promise<void> | null = null;
+function ready(): Promise<void> {
+  return (readyP ||= (async () => {
+    const me = await loadIdentity();
+    await ensureAllFolders();
+    await seedDefaultsIfNeeded({ pubkey: me.signingPubkey, screenName: me.screenName });
+  })().catch((e: unknown) => {
+    readyP = null;
+    throw e;
+  }));
+}
+
+function item(id: string, envelope: StoredEnvelope): MailItem {
+  return { id, envelope: publicEnvelope(envelope) };
+}
+
+/**
+ * The messages in `folder`, newest first.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * for (m in Mail.list("Inbox")) System.print("%(m.envelope.fromName): %(m.envelope.subject)")
+ * ```
+ */
+export async function list(folder: MailFolder): Promise<MailItem[]> {
+  await ready();
+  return (await listFolder(folder)).map((m) => item(m.id, m.envelope));
+}
+
+/** The message with mailbox id `id`, or null when there is none. */
+export async function read(id: string): Promise<MailItem | null> {
+  await ready();
+  const envelope = await readEnvelope(id).catch(() => null);
+  return envelope?.msgId ? item(id, envelope) : null;
+}
+
+/** Marks the message `id` read (a message already read keeps its first time). */
+export async function markRead(id: string): Promise<void> {
+  await storeMarkRead(id);
+}
+
+/**
+ * Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * var id = Mail.saveDraft({"subject": "Lunch?", "body": "Noon at the usual place."})
+ * System.print(Mail.read(id).envelope.subject) //> Lunch?
+ * ```
+ */
+export async function saveDraft(draft: MailDraft, id?: string): Promise<string> {
+  await ready();
+  const me = currentIdentity();
+  const envelope: StoredEnvelope = {
+    v: 1,
+    msgId: draft.msgId || mintMsgId(),
+    from: me.signingPubkey,
+    fromName: me.screenName || "",
+    to: draft.to || "",
+    toName: draft.toName || "",
+    subject: draft.subject || "",
+    body: draft.body || "",
+    sentAt: Date.now(),
+    ...(draft.kind ? { kind: draft.kind } : {}),
+  };
+  if (id && (await updateEnvelope(id, envelope))) return id;
+  return (await writeMessage("Drafts", envelope)).id;
+}
+
+/**
+ * Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+ *
+ * Brings the mail transport online if it is not (YoreNet connects first).
+ * Returns once the letter is queued, not when it arrives: `watch` hears
+ * `sent` when it does. A program is asked once whether it may send mail
+ * as the user; a refusal is a `PERMISSION_DENIED` error.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * import "system/identity" for Identity
+ * var sent = Mail.send({"to": Identity.me().pubkey, "subject": "Note to self", "body": "Buy milk."})
+ * System.print(sent.msgId.count) //> 36
+ * ```
+ */
+export async function send(letter: MailDraft, options: SendOptions = {}): Promise<SentMail> {
+  const to = (letter.to || "").trim();
+  if (!isMailPubkey(to)) throw new Error("Mail.send: `to` must be a 64-digit hex public key.");
+  await checkProgramMay(options.program, "mail");
+  await ready();
+  const me = currentIdentity();
+  const envelope: StoredEnvelope = {
+    v: 1,
+    msgId: letter.msgId || mintMsgId(),
+    from: me.signingPubkey,
+    fromName: me.screenName || "",
+    to,
+    toName: letter.toName || "",
+    subject: letter.subject || "",
+    body: letter.body || "",
+    sentAt: Date.now(),
+    attempts: 0,
+    lastAttemptAt: 0,
+    ...(letter.kind ? { kind: letter.kind } : {}),
+  };
+  envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
+  let id: string;
+  if (options.draftId && (await updateEnvelope(options.draftId, envelope))) {
+    await moveMessage(options.draftId, "Outbox");
+    id = options.draftId;
+  } else {
+    id = (await writeMessage("Outbox", envelope)).id;
+  }
+  busEmit(TOPIC_OUTBOX);
+  void connect()
+    .then(() => retryAllPending())
+    .catch((e: unknown) => console.error("[mail] deliver after send:", e));
+  return { id, msgId: envelope.msgId! };
+}
+
+/**
+ * Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
+ *
+ * YoreNet connects first when it is not online. `send` does this itself;
+ * a program that only reads calls it to receive.
+ */
+export async function connect(): Promise<void> {
+  await ready();
+  await startTransport();
+}
+
+/** The desktops this one knows a mail address for, from YoreNet and from letters seen. */
+export function peers(): MailPeer[] {
+  return getKnownPeers().map((p) => ({
+    pubkey: p.pubkey,
+    screenName: p.screenName || "",
+    lastSeen: p.lastSeen || 0,
+  }));
+}
+
+/**
+ * Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
+ *
+ * An address already known keeps its entry unchanged: renaming a contact is
+ * the address book's job, not a letter's or a program's.
+ */
+export function addPeer(pubkey: string, screenName = ""): MailPeer {
+  const known = peers().find((p) => p.pubkey === pubkey);
+  if (known) return known;
+  registerKnownPeer(pubkey, screenName);
+  return peers().find((p) => p.pubkey === pubkey) ?? { pubkey, screenName, lastSeen: 0 };
+}
+
+/**
+ * A new letter id (a random UUID).
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * System.print(Mail.newMsgId().count) //> 36
+ * ```
+ */
+export function newMsgId(): string {
+  return mintMsgId();
+}
+
+let makeWatch: (fn: (change: MailChange) => void, signal?: AbortSignal) => MailWatch;
+
+/**
+ * A watch on the mailbox that `watch` made: `cancel` stops it.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * var w = Mail.watch {|c| System.print(c.kind) }
+ * w.cancel()
+ * System.print(w.active) //> false
+ * ```
+ */
+export class MailWatch {
+  readonly #offs: (() => unknown)[];
+  #active = true;
+
+  static {
+    makeWatch = (fn, signal) => new MailWatch(fn, signal);
+  }
+
+  private constructor(fn: (change: MailChange) => void, signal?: AbortSignal) {
+    const tell = (change: MailChange) => {
+      if (this.#active) fn(change);
+    };
+    this.#offs = [
+      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope }) =>
+        tell({
+          kind: "received",
+          item: p?.id && p.envelope ? item(p.id, p.envelope) : null,
+          msgId: null,
+        }),
+      ),
+      busOn(TOPIC_SENT, (p: { msgId?: string }) =>
+        tell({ kind: "sent", item: null, msgId: p?.msgId ?? null }),
+      ),
+      busOn(TOPIC_OUTBOX, () => tell({ kind: "outbox", item: null, msgId: null })),
+      busOn(TOPIC_ROSTER, () => tell({ kind: "peers", item: null, msgId: null })),
+    ];
+    if (signal?.aborted) this.cancel();
+    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+  }
+
+  /** Whether it still watches. */
+  get active(): boolean {
+    return this.#active;
+  }
+
+  /** Stops watching. */
+  cancel(): void {
+    if (!this.#active) return;
+    this.#active = false;
+    for (const off of this.#offs) off();
+  }
+}
+
+/**
+ * Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * Mail.watch {|c|
+ *   if (c.kind == "received") System.print("New mail: " + c.item.envelope.subject)
+ * }
+ * ```
+ *
+ * @wren-callback fn cancel
+ */
+export function watch(fn: (change: MailChange) => void, options: MailWatchOptions = {}): MailWatch {
+  return makeWatch(fn, options.signal);
+}

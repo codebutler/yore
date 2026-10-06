@@ -723,7 +723,10 @@ move into a new UserControl, along with the handler code that refers only to
 them, which becomes the component's class. You pick which of their
 properties the component exposes. The selection is replaced by one instance
 of the component, as one undo step. A UserControl is always visual (no
-invisible controls).
+invisible controls). **Slice plan and decisions (2026-09-30):**
+[2026-09-30-wrench-f15.md](./2026-09-30-wrench-f15.md) — a UserControl is
+a form whose surface is embedded instead of windowed; the command becomes
+Make UserControl; the component tray moves to F16.
 
 **F16 — Data binding and document view** (rewritten 2026-09-23; code and
 bindings, no Data control).

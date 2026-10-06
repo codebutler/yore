@@ -1,4 +1,5 @@
-import type { MenuHandle } from "../../menu.ts";
+import { Style } from "../style.ts";
+import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
 import { signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
@@ -7,26 +8,39 @@ import { CodeEditor } from "./code-editor.ts";
 import { Span } from "./span.ts";
 import { VirtualList } from "./virtual-list.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
+/** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
+/** One line of a console's transcript. */
 export interface ConsoleEntry {
+  /** What the line is: `stdout`, `result`, `error`, `input` or `info`. */
   readonly kind: ConsoleEntryKind;
+  /** The line's text. */
   readonly text: string;
   /** An app-defined target (an error's source line, say). A linked entry is
    *  clickable, and `onLinkActivate` reports the entry back. */
   readonly link?: string;
 }
+/** A line the user entered at the prompt. */
 export interface ConsoleSubmission {
+  /** The text entered. */
   readonly line: string;
 }
+/** A console's prompt: its placeholder and the language it edits. */
+export interface ConsolePrompt {
+  /** Shown while the prompt is empty. */
+  readonly placeholder?: string;
+  /** The prompt editor's language (its highlighting and completion). */
+  readonly language?: CodeEditorLanguage;
+}
+
 export interface ConsoleOptions {
-  /** A read-only print sink has no prompt, history keys, or focus target.
+  /** null: a read-only print sink, with no prompt, history keys or focus target.
    *  The prompt is a one-line `CodeEditor` command line in `language`:
    *  Enter submits, Shift+Enter breaks the line, Up/Down on the first/last
-   *  line walk the history. It never wraps and grows to `PROMPT_MAX_ROWS`. */
-  readonly prompt?:
-    | false
-    | { readonly placeholder?: string; readonly language?: CodeEditorLanguage };
+   *  line walk the history. It never wraps and grows to six lines. */
+  readonly prompt?: ConsolePrompt | null;
   /** Code uses the monospace face; transcript uses the desktop UI face. */
   readonly appearance?: "code" | "transcript";
   /** Omit to retain the whole session, as both original consumers did. */
@@ -36,21 +50,31 @@ export interface ConsoleOptions {
 const BATCH_SIZE = 128;
 const VIRTUAL_THRESHOLD = 256;
 const ROW_ESTIMATE = 19.5;
-/** The prompt's line box (13px at line-height 1.5) and its padding, from the
- *  code editor's command-line face; it grows with its lines up to this many,
- *  then scrolls. */
-const PROMPT_LINE = 19.5;
-const PROMPT_PAD = 6 + 2; // + the 1px border, top and bottom
-const PROMPT_MAX_ROWS = 6;
 
-/** An output transcript and optional command line. Evaluation, continuation
+/**
+ * An output transcript and an optional command line. Evaluation, continuation
  * parsing, and persistence belong to the caller. The command line is a code
- * editor, so Tab indents (and accepts an open completion), as in any. */
+ * editor, so Tab indents (and accepts an open completion), as in any.
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for Console
+ * var out = Console.new({"prompt": null})
+ * out.appendEntries({"kind": "stdout", "text": "Hello"})
+ * ```
+ *
+ * @wren-control icon=terminal size=320x120 min=80x40 event=Submit
+ * @wren-category Content
+ */
 export class Console extends Box {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
   #pendingIndex = 0;
-  readonly #source = signal<readonly ConsoleEntry[]>([]);
+  /** The transcript's row keys, in order (a virtual list's keys). */
+  readonly #source = signal<readonly string[]>([]);
+  readonly #ids = new WeakMap<ConsoleEntry, string>();
+  #byId = new Map<string, ConsoleEntry>();
+  #nextId = 0;
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
   readonly #promptLabel = new Span(">");
@@ -59,7 +83,7 @@ export class Console extends Box {
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
   readonly #options: ConsoleOptions;
-  #virtual: VirtualList<ConsoleEntry> | null = null;
+  #virtual: VirtualList | null = null;
   #history: string[] = [];
   #recordHistory = true;
   #copyMenu: MenuHandle | null = null;
@@ -78,53 +102,52 @@ export class Console extends Box {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** A transcript with a prompt, unless `prompt` is null (a print sink). */
   constructor(options: ConsoleOptions = {}) {
     super();
     this.#options = options;
     const transcript = options.appearance === "transcript";
     this.#padY = transcript ? 6 : 8;
     this.flexCol().grow().minH(0).clip();
-    this.#output
-      .grow()
-      .minH(0)
-      .scrollY()
-      .selectable()
-      .padX(transcript ? 8 : 10)
-      .padY(this.#padY)
-      .size(transcript ? 15 : 13)
-      .lineHeight(transcript ? 1.3 : 1.5)
-      .preWrap()
-      .wordBreak("break-word")
-      .color(foregroundColor())
-      .semantics({ label: "Console output" });
-    if (transcript) this.#output.bg(inputColor());
+    widgetKernel(
+      this.#output
+        .grow()
+        .minH(0)
+        .scrollY()
+        .selectable()
+        .padX(transcript ? 8 : 10)
+        .padY(this.#padY)
+        .size(transcript ? 15 : 13)
+        .lineHeight(transcript ? 1.3 : 1.5)
+        .preWrap()
+        .wordBreak("break-word")
+        .foreground(foregroundColor()),
+    ).semantics({ label: "Console output" });
+    if (transcript) this.#output.background(inputColor());
     else this.#output.codeFont();
     this.#observeScroll(this.#output);
-    this.#output.onContextPress(({ clientX, clientY }) => {
+    widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {
       void this.#openCopyMenu(clientX, clientY);
       return { type: "consume" };
     });
     this.child(this.#output);
-    const promptOptions = options.prompt === false ? null : (options.prompt ?? {});
+    const promptOptions = options.prompt === null ? null : (options.prompt ?? {});
     const prompt = promptOptions ? new CodeEditor() : null;
     this.#prompt = prompt;
     if (prompt && promptOptions) {
       prompt
         .language(promptOptions.language ?? null)
+        // The command line's own face and height (CodeEditor.commandLine).
         .commandLine()
         .placeholder(promptOptions.placeholder ?? "Enter a command…")
         .grow()
         .minW(0)
-        .h(this.#promptHeight(1))
-        // The text field's face it replaced: a thin accent border.
-        .border(accentColor(0.4))
-        .focusStyle((s) => s.outline(accentColor(0.6), 1, -1))
         .onSubmit((line) => this.#submit(line))
         .onHistoryStep((direction) => this.#recall(direction))
         .onChange((text) => this.#setPromptText(text, false));
     }
     if (this.#prompt) {
-      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).color(accentColor());
+      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).foreground(accentColor());
       this.child(
         new Box()
           .flexRow()
@@ -134,7 +157,7 @@ export class Console extends Box {
           .padX(10)
           .padB(6)
           .borderTop(foregroundColor(0.12), 1, "dashed")
-          .bg(foregroundColor(0.03))
+          .background(foregroundColor(0.03))
           .children([this.#promptLabel, this.#prompt]),
       );
     }
@@ -146,6 +169,7 @@ export class Console extends Box {
     });
   }
 
+  /** Adds a line, or several, to the transcript (shown in batches, so a flood of output does not stall the desktop). */
   appendEntries(entry: ConsoleEntry | readonly ConsoleEntry[]): this {
     for (const item of "kind" in entry ? [entry] : entry) {
       this.#pending.push(
@@ -171,44 +195,45 @@ export class Console extends Box {
 
   async #openCopyMenu(x: number, y: number): Promise<void> {
     const { openContextMenu } = await import("../../menu.ts");
+    const { Menu } = await import("../menu-tree.ts");
     if (this.lifecycle !== "mounted") return;
     this.#copyMenu?.close();
     this.#copyMenu = openContextMenu(
       x,
       y,
-      [
-        {
-          label: "Copy All Output",
-          action: () => {
-            this.copyOutput();
-          },
-        },
-      ],
+      new Menu().add(new Menu("Copy All Output").onClick(() => void this.copyOutput())),
       this.requireEnvironment(),
     );
   }
 
+  /**
+   * The user entered a line at the prompt.
+   *
+   * @wren-design
+   */
   onSubmit(handler: (event: ConsoleSubmission) => void): this {
     this.#subscribers.push(handler);
     return this;
   }
 
-  /** A busy evaluator can still receive/echo submissions without saving them. */
   /** A linked entry (`ConsoleEntry.link`) was clicked. */
   onLinkActivate(handler: (entry: ConsoleEntry) => void): this {
     this.#linkSubscribers.push(handler);
     return this;
   }
 
+  /** Whether entered lines join the history (a busy evaluator can still receive and echo submissions without saving them). */
   recordHistory(enabled: boolean): this {
     this.#recordHistory = enabled;
     return this;
   }
 
+  /** The lines entered so far, oldest first (what Up recalls). */
   getHistory(): readonly string[] {
     return Object.freeze([...this.#history]);
   }
 
+  /** Replaces the history (a saved session's, say). */
   setHistory(history: readonly string[]): this {
     this.#history = [...history];
     this.#cursor = this.#history.length;
@@ -216,6 +241,7 @@ export class Console extends Box {
     return this;
   }
 
+  /** The history changed: a line was entered, or it was replaced. */
   onHistoryChange(handler: (history: readonly string[]) => void): this {
     this.#historySubscribers.push(handler);
     return this;
@@ -235,16 +261,21 @@ export class Console extends Box {
     return this.#prompt;
   }
 
+  /** Puts the keyboard in the prompt. */
   focusPrompt(): this {
     if (this.#prompt) this.afterMount(() => this.#prompt?.focus());
     return this;
   }
 
+  /** Marks the prompt as continuing an unfinished entry (it shows … instead of >). */
   continuation(value: boolean): this {
-    this.#promptLabel.text(value ? "…" : ">").color(value ? foregroundColor(0.45) : accentColor());
+    this.#promptLabel
+      .text(value ? "…" : ">")
+      .foreground(value ? foregroundColor(0.45) : accentColor());
     return this;
   }
 
+  /** Empties the transcript. */
   clear(): this {
     clearTimeout(this.#timer);
     clearTimeout(this.#followTimer);
@@ -277,18 +308,13 @@ export class Console extends Box {
     }
   }
 
-  /** Record the prompt's text and size it to its lines; `replace` also puts
-   *  the text in the editor (a recall, a submit's clear). */
+  /** Record the prompt's text; `replace` also puts the text in the editor
+   *  (a recall, a submit's clear). The editor sizes itself to its lines. */
   #setPromptText(text: string, replace: boolean): void {
     const prompt = this.#prompt!;
     this.#promptText = text;
     if (replace) prompt.setValue(text);
-    prompt.h(this.#promptHeight(text.split("\n").length));
     for (const handler of this.#promptSubscribers) handler(text, replace);
-  }
-
-  #promptHeight(lines: number): number {
-    return Math.ceil(Math.min(Math.max(1, lines), PROMPT_MAX_ROWS) * PROMPT_LINE + PROMPT_PAD);
   }
 
   /** Up on the prompt's first line / Down on its last: the history entry
@@ -340,7 +366,23 @@ export class Console extends Box {
     return result.type === "scrolled" && result.moved;
   }
 
-  #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
+  /** Hand the virtual list the transcript's keys. */
+  #publish(): void {
+    const byId = new Map<string, ConsoleEntry>();
+    const keys = this.#entries.map((entry) => {
+      let id = this.#ids.get(entry);
+      if (id === undefined) {
+        id = String(this.#nextId++);
+        this.#ids.set(entry, id);
+      }
+      byId.set(id, entry);
+      return id;
+    });
+    this.#byId = byId;
+    this.#source.set(keys);
+  }
+
+  #observeScroll(output: Box | VirtualList): void {
     // Per scroller. The padded output box must not overwrite the virtual list.
     let viewportHeight = 0;
     let contentHeight = 0;
@@ -348,14 +390,14 @@ export class Console extends Box {
       if (id !== output.id) return;
       viewportHeight = height;
     });
-    output.onWheelEvent((event) => {
+    widgetKernel(output).onWheelEvent((event) => {
       if (event.deltaY < 0) this.#releaseFollow();
     });
-    output.onKeyEvent((event) => {
+    widgetKernel(output).onKeyEvent((event) => {
       if (event.kind === "down" && ["PageUp", "Home", "ArrowUp"].includes(event.key))
         this.#releaseFollow();
     });
-    output.onScrollEvent(({ id, top, height }) => {
+    widgetKernel(output).onScrollEvent(({ id, top, height }) => {
       if (id !== output.id || (this.#virtual && output === this.#output)) return;
       // Only a near-bottom sample can be the follow echo. PageUp's own
       // movement arrives first; clearing the echo there makes the later
@@ -375,14 +417,14 @@ export class Console extends Box {
   #line(entry: ConsoleEntry): Box {
     const line = new Box().text(entry.text).selectable().flexNone();
     const transcript = this.#options.appearance === "transcript";
-    if (entry.kind === "input") line.color(accentColor());
-    else if (entry.kind === "error") line.color(transcript ? accentColor() : warningColor());
-    else if (entry.kind === "info") line.color(foregroundColor(0.55)).italic();
-    else line.color(foregroundColor(transcript ? 0.9 : 0.95));
+    if (entry.kind === "input") line.foreground(accentColor());
+    else if (entry.kind === "error") line.foreground(transcript ? accentColor() : warningColor());
+    else if (entry.kind === "info") line.foreground(foregroundColor(0.55)).italic();
+    else line.foreground(foregroundColor(transcript ? 0.9 : 0.95));
     if (entry.link !== undefined) {
       line
         .cursor("pointer")
-        .hover((s) => s.underline())
+        .hover(new Style().underline())
         .onClick(() => {
           for (const fn of this.#linkSubscribers) fn(entry);
         });
@@ -416,11 +458,16 @@ export class Console extends Box {
       }
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const stale = this.#output.childNodes.slice();
-        this.#virtual = new VirtualList(
-          this.#source,
-          { estimateSize: ROW_ESTIMATE, measureRows: true },
-          (entry) => this.#line(entry.get()),
-        )
+        const virtual: VirtualList = new VirtualList({
+          estimateSize: ROW_ESTIMATE,
+          measureRows: true,
+        })
+          .bindKeys(this.#source)
+          .onRowNeeded(({ key }) => {
+            const entry = this.#byId.get(key);
+            if (entry) virtual.setRow(key, this.#line(entry));
+          });
+        this.#virtual = virtual
           .grow()
           .minH(0)
           .selectable()
@@ -428,14 +475,14 @@ export class Console extends Box {
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
-        this.#source.set([...this.#entries]);
+        this.#publish();
         if (!this.#stick) {
           // The scroll sample describes the transcript before this batch. Counting
           // the new lines makes the fractional fallback jump forward.
           const laidOut = this.#entries.length - batch.length;
           this.#virtual.restoreTop(this.#visibleIndex(laidOut), this.#rowHeights);
         }
-      } else if (this.#virtual) this.#source.set([...this.#entries]);
+      } else if (this.#virtual) this.#publish();
       else if (dropped) {
         const stale = this.#output.childNodes.slice();
         this.#output.replaceChildren(this.#entries.map((entry) => this.#line(entry)));

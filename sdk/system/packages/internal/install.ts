@@ -1,0 +1,548 @@
+// Disc package installer. ensureDisc(pkgId) is the only seam apps call:
+// it resolves the registry entry, and if the .iso isn't already in
+// /Home/Library/Discs/ it runs the Setup wizard (fetch → verify → write →
+// mount), otherwise it re-mounts instantly. The pure orchestration lives
+// in installCore() with injected deps so it unit-tests headless; ensureDisc
+// wires the real VFS / iso-mount / installer-app deps via dynamic import.
+
+import type * as VfsModule from "../../files.ts";
+import type { PackageEntry } from "./registry.ts";
+
+/** The user cancelled an install (a script sees `CANCELLED: …`). */
+export class CancelError extends Error {
+  pkgId: string;
+  readonly code = "CANCELLED";
+  constructor(pkgId: string) {
+    super(`Install cancelled: ${pkgId}`);
+    this.name = "CancelError";
+    this.pkgId = pkgId;
+  }
+}
+
+// Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
+// buffer stays bounded; the Blob parts themselves are disk-backed.
+const COALESCE_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Stream a download into a **Blob**, NOT a single Uint8Array. A disc package can
+ * be several GB, and a contiguous `new Uint8Array(total)` over ~2 GB throws
+ * "RangeError: Array buffer allocation failed" (it exceeds the engine's max
+ * ArrayBuffer length) — which broke installing/updating any disc > 2 GB. A Blob
+ * is disk-backed and has no such cap, and the rest of the pipeline (sha256
+ * verify, VFS store, iso mount) all work slice-by-slice off it, so the whole
+ * file is never held in memory at once.
+ * @param {typeof fetch} fetchImpl
+ * @param {string} url
+ * @param {{ signal?: AbortSignal, onProgress?: (loaded:number, total:number)=>void }} [opts]
+ * @returns {Promise<Blob>}
+ */
+export async function downloadStream(
+  fetchImpl: typeof fetch,
+  url: string,
+  {
+    signal,
+    onProgress,
+  }: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {},
+): Promise<Blob> {
+  const resp = await fetchImpl(url, { signal });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.body) throw new Error("Response has no body");
+  const total = Number(resp.headers.get("content-length")) || 0;
+  const reader = resp.body.getReader();
+  /** @type {Blob[]} */
+  const parts: Blob[] = []; // disk-backed Blob segments — cheap to hold
+  /** @type {Uint8Array[]} */
+  let pending: Uint8Array<ArrayBuffer>[] = []; // chunks since the last coalesce
+  let pendingBytes = 0;
+  let loaded = 0;
+  const flush = () => {
+    if (pending.length) {
+      parts.push(new Blob(pending));
+      pending = [];
+      pendingBytes = 0;
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    pending.push(value);
+    pendingBytes += value.length;
+    loaded += value.length;
+    if (pendingBytes >= COALESCE_BYTES) flush();
+    onProgress?.(loaded, total);
+  }
+  flush();
+  return new Blob(parts);
+}
+
+const DISCS_DIR = "/Home/Library/Discs";
+
+// A VFS record for an installed disc's .iso — only the fields this module
+// actually reads/writes (the real userFS record carries many more; a stat/
+// write dependency only needs to satisfy this shape structurally).
+export interface DiscRecord {
+  id: string;
+  path: string;
+  pkgVersion?: number | string;
+  size?: number;
+  sha256?: string;
+  origName?: string;
+  name?: string;
+}
+
+// The record shape `write()` is called with to persist a downloaded disc.
+export interface DiscWriteRecord {
+  type: "file";
+  blob: Blob;
+  mime: string;
+  size: number;
+  kind: string;
+  origName?: string;
+  icon: string;
+  pkgVersion: number | string;
+  versioning: boolean;
+}
+
+// One row of the NSIS-style "Choose Components" checklist.
+export interface ComponentSpec {
+  pkgId: string;
+  title: string;
+  optional: boolean;
+  state: "missing" | "current" | "stale";
+  totalBytes: number;
+}
+
+// The controller apps/installer/index.js's installerUI() returns — drives
+// the Setup wizard's Welcome/Components/progress/Finish pages. Injected so
+// this module unit-tests headless with a fake.
+export interface InstallerUI {
+  begin(opts: {
+    title: string;
+    totalBytes: number;
+    isUpdate?: boolean;
+  }): Promise<{ signal: AbortSignal }>;
+  progress(loaded: number): void;
+  /** Switch the progress page into the post-download install phase
+   *  (indeterminate bar while verify/write/mount run). Optional so older
+   *  fakes / callers without a UI still type-check. */
+  beginInstalling?(): void;
+  fail(message: string): Promise<unknown>;
+  chooseComponents(opts: {
+    appTitle: string;
+    components: ComponentSpec[];
+  }): Promise<string[] | null>;
+  finish(opts?: { isUpdate?: boolean }): Promise<void>;
+  close?(): void;
+}
+
+export interface InstallDeps {
+  stat: (p: string) => Promise<DiscRecord | null>;
+  mkdirp: (p: string) => Promise<void>;
+  write: (p: string, rec: DiscWriteRecord) => Promise<DiscRecord>;
+  mountIso: (rec: DiscRecord, opts: { base: string }) => Promise<string>;
+  verify: (blob: Blob, sha: string) => Promise<boolean>;
+  ui: InstallerUI;
+  fetchImpl?: typeof fetch;
+  unmountExisting?: (id: string) => unknown;
+}
+
+// The fetch → verify → write → mount sequence for one package. On failure it
+// shows the error page and cancels (no Retry). No Welcome/Finish chrome —
+// begin() shows Welcome only on its first call (the controller's `welcomed`
+// latch), and the caller owns the
+// single Finish, so this is reused for both a single install and each
+// component of a multi-package install.
+/**
+ * @param {PackageEntry} entry
+ * @param {InstallDeps} deps
+ * @param {boolean} isUpdate
+ * @returns {Promise<string>}
+ */
+async function runInstall(
+  entry: PackageEntry,
+  deps: InstallDeps,
+  isUpdate: boolean,
+): Promise<string> {
+  const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
+  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+  const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  try {
+    const blob = await downloadStream(fetchImpl, entry.url!, {
+      signal,
+      onProgress: (loaded) => ui.progress(loaded),
+    });
+    // Download is done — the bar would otherwise sit at 100% for the whole
+    // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
+    // take tens of seconds). Flip to the indeterminate "Installing" phase.
+    ui.beginInstalling?.();
+    // verify() (and everything below) works slice-by-slice off the disk-backed
+    // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
+    if (!(await verify(blob, entry.sha256!))) throw new Error("Checksum mismatch");
+    await mkdirp(DISCS_DIR);
+    const rec = await write(isoPath, {
+      type: "file",
+      blob,
+      mime: "application/x-iso9660-image",
+      size: blob.size,
+      kind: "disc",
+      origName: entry.isoName,
+      icon: "px-cd",
+      pkgVersion: entry.version,
+      versioning: false,
+    });
+    return await mountIso(rec, { base: "/Discs" });
+  } catch (err) {
+    const e = err as { name?: string; message?: string } | null;
+    if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
+    // fail() shows the error page and resolves once the user dismisses it
+    // (Cancel) — there is no Retry, so a failure always ends the install.
+    await ui.fail(String((e && e.message) || err));
+    throw new CancelError(entry.pkgId);
+  }
+}
+
+/**
+ * Install (or re-mount) a single package, driving the Choose Components →
+ * progress → Finish wizard. Re-mounts instantly if the current version is
+ * already present; a stale version goes straight to the update flow.
+ * @param {PackageEntry} entry
+ * @param {InstallDeps} deps
+ * @returns {Promise<string>}
+ */
+export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
+  const { stat, mountIso, ui, unmountExisting } = deps;
+  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+
+  // Generic pre-install hook (#401): a registry row may veto the install
+  // before any wizard/fetch (linux: the engine-ABI guard). Throws propagate
+  // to the caller (ensureDisc / the Add/Remove panel) with the hook's error.
+  if (entry.preflight) await entry.preflight(entry);
+
+  // Whether this run replaces an already-installed older version — drives
+  // the wizard's Install→Update wording throughout.
+  let isUpdate = false;
+
+  const existing = await stat(isoPath);
+  if (existing) {
+    if (existing.pkgVersion === entry.version) {
+      return mountIso(existing, { base: "/Discs" });
+    }
+    // Stale version: go straight to the update flow. No separate Update/Keep
+    // confirmation screen — the Choose Components page below shows the disc as
+    // "Update available" and Next starts the download.
+    isUpdate = true;
+    // Drop any stale session mount before re-downloading, since mountIso dedups
+    // by source id and would otherwise return the old blob.
+    await unmountExisting?.(existing.id);
+  }
+
+  // Always show the Choose Components page, even for this lone disc — the
+  // install should be a deliberate, confirmed choice. The single component is
+  // required, so the wizard renders it pre-checked and locked (it can't be
+  // unchecked); the user proceeds with Next or backs out with Cancel.
+  // chooseComponents also latches the wizard's Welcome page, so runInstall's
+  // begin() goes straight to the progress page.
+  const selected = await ui.chooseComponents({
+    appTitle: entry.title,
+    components: [
+      {
+        pkgId: entry.pkgId,
+        title: entry.title,
+        optional: false,
+        state: isUpdate ? "stale" : "missing",
+        totalBytes: entry.bytes,
+      },
+    ],
+  });
+  if (!selected || !selected.includes(entry.pkgId)) throw new CancelError(entry.pkgId);
+
+  // Mount happens inside runInstall before finish() so the Finish screen
+  // truthfully reflects a mounted disc (finish() may block on the click).
+  const mountPath = await runInstall(entry, deps, isUpdate);
+  await ui.finish({ isUpdate });
+  return mountPath;
+}
+
+export interface ComponentPlan {
+  entry: PackageEntry;
+  optional: boolean;
+  state: "missing" | "current" | "stale";
+  existing: DiscRecord | null;
+}
+
+// Per-package install state for an app's declared components: missing (no
+// .iso), current (installed at the registry version), or stale (older).
+/**
+ * @param {ComponentPlan['entry'][]} entries  resolved package entries
+ * @param {{ optional?: boolean }[]} flags     parallel optional flags
+ * @param {(p:string)=>Promise<DiscRecord|null>} stat
+ * @returns {Promise<ComponentPlan[]>}
+ */
+export async function planComponents(
+  entries: ComponentPlan["entry"][],
+  flags: { optional?: boolean }[],
+  stat: (p: string) => Promise<DiscRecord | null>,
+): Promise<ComponentPlan[]> {
+  const out = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const existing = await stat(`${DISCS_DIR}/${entry.isoName}`);
+    const state = !existing
+      ? "missing"
+      : existing.pkgVersion === entry.version
+        ? "current"
+        : ("stale" as ComponentPlan["state"]);
+    out.push({ entry, optional: !!flags[i]?.optional, state, existing });
+  }
+  return out;
+}
+
+/**
+ * Drive the multi-package "Choose Components" wizard for one app: show the
+ * component checklist, then install each selected-and-needed component
+ * sequentially, with a single Finish at the end. Returns a map of pkgId →
+ * mounted /Discs path for every component that ends up mounted.
+ *
+ * Required, already-current components are mounted silently and not offered
+ * for toggling; missing/stale ones are checkboxes the user can pick.
+ * @param {{ appTitle: string, appId: string, components: ComponentPlan[] }} plan
+ * @param {InstallDeps} deps
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function installAppCore(
+  plan: { appTitle: string; appId: string; components: ComponentPlan[] },
+  deps: InstallDeps,
+): Promise<Record<string, string>> {
+  const { mountIso, ui, unmountExisting } = deps;
+  const { appTitle, appId, components } = plan;
+
+  const selected = await ui.chooseComponents({
+    appTitle,
+    components: components.map((c) => ({
+      pkgId: c.entry.pkgId,
+      title: c.entry.title,
+      optional: c.optional,
+      state: c.state,
+      totalBytes: c.entry.bytes,
+    })),
+  });
+  if (!selected || !selected.length) throw new CancelError(appId);
+  const picked = new Set(selected);
+
+  // Generic pre-install hook (#401): veto BEFORE any component downloads so
+  // a multi-component install never half-completes past a failed guard.
+  for (const c of components) {
+    if (picked.has(c.entry.pkgId) && c.state !== "current" && c.entry.preflight) {
+      await c.entry.preflight(c.entry);
+    }
+  }
+
+  /** @type {Record<string, string>} */
+  const out: Record<string, string> = {};
+  let installedAny = false;
+  for (const c of components) {
+    if (!picked.has(c.entry.pkgId)) continue;
+    if (c.state === "current") {
+      // Already installed at the right version — just (re)mount it. state is
+      // only ever "current" when planComponents found a real stat() record.
+      out[c.entry.pkgId] = await mountIso(c.existing!, { base: "/Discs" });
+      continue;
+    }
+    const isUpdate = c.state === "stale";
+    // Likewise "stale" only happens off a real existing record.
+    if (isUpdate) await unmountExisting?.(c.existing!.id);
+    out[c.entry.pkgId] = await runInstall(c.entry, deps, isUpdate);
+    installedAny = true;
+  }
+  // Only show the Finish page when something was actually fetched; an
+  // all-already-current selection just closes.
+  if (installedAny) await ui.finish({});
+  else ui.close?.();
+  return out;
+}
+
+/** @type {Map<string, Promise<string>>} */
+const inflight: Map<string, Promise<string>> = new Map();
+
+/** Recursive mkdir over the VFS, ignoring already-existing segments. */
+function makeMkdirp(vfs: typeof VfsModule) {
+  return async (dir: string) => {
+    const parts = dir.split("/").filter(Boolean);
+    let cur = "";
+    for (const p of parts) {
+      cur += "/" + p;
+      if (!(await vfs.stat(cur))) {
+        await vfs.mkdir(cur, cur === dir ? { icon: { base: "px-folder" } } : undefined);
+      }
+    }
+  };
+}
+
+/**
+ * Ensure the disc for `pkgId` is installed and mounted; returns its
+ * /Discs/<volume> path. Runs the Setup wizard only when a fetch is needed.
+ * Concurrent calls for the same pkgId share one in-flight promise.
+ * @param {string} pkgId
+ * @returns {Promise<string>}
+ */
+export function ensureDisc(pkgId: string): Promise<string> {
+  if (inflight.has(pkgId)) return inflight.get(pkgId) as Promise<string>;
+  const work = (async () => {
+    const { resolvePackageEntry } = await import("./channel.ts");
+    const { deps } = await wireDeps();
+    // Channel packages (omnia) resolve their live version/digest from
+    // latest.json on R2; non-channel rows pass through unchanged (#297).
+    const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    return installCore(entry, deps);
+  })();
+  inflight.set(pkgId, work);
+  return work.finally(() => inflight.delete(pkgId));
+}
+
+/** @type {Map<string, Promise<string|void>>} */
+const inflightFiles: Map<string, Promise<string | void>> = new Map();
+
+/**
+ * Ensure a package of ANY kind is installed. Dispatches on the registry
+ * row's `kind`: iso packages go through {@link ensureDisc} (install +
+ * mount, resolving to the /Discs path); "files" packages (Butler's LLM
+ * models) run the per-file installer into the Cache API and resolve to
+ * nothing — after it resolves, the consumer's own loader (WebLLM) finds
+ * every artifact already cached. Concurrent calls per pkgId share one
+ * in-flight promise.
+ * @param {string} pkgId
+ * @returns {Promise<string|void>}
+ */
+export function ensurePackage(pkgId: string): Promise<string | void> {
+  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<string | void>;
+  const work = (async () => {
+    const { getPackage } = await import("./registry.ts");
+    const entry = getPackage(pkgId);
+    if (entry.kind !== "files") return ensureDisc(pkgId);
+    if (!entry.manifest) throw new Error(`files package without manifest: ${pkgId}`);
+    const manifest = (await entry.manifest()).default;
+    const { installFilesCore } = await import("./files-install.ts");
+    const { verifyBlob } = await import("./verify.ts");
+    const { cacheFileStore } = await import("./file-store.ts");
+    const { loadAppModule } = await import("../../apps.ts");
+    const installer = await loadAppModule("installer");
+    await installFilesCore(entry, manifest, {
+      store: cacheFileStore(),
+      verify: verifyBlob,
+      ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
+    });
+  })();
+  inflightFiles.set(pkgId, work);
+  return work.finally(() => inflightFiles.delete(pkgId));
+}
+
+// Build the real (VFS / iso-mount / installer-app) deps for installCore /
+// installAppCore. Kept lazy so install.js stays importable headless — the
+// unit tests inject fakes and never reach this.
+async function wireDeps() {
+  const { verifyBlob } = await import("./verify.ts");
+  const vfs = await import("../../files.ts");
+  const { mountIso, ejectBySourceId } = await import("../../files/internal/iso-mount.ts");
+  const { loadAppModule } = await import("../../apps.ts");
+  const installer = await loadAppModule("installer");
+  const deps: InstallDeps = {
+    // The vfs module's stat/write return the optional-field FileEntry;
+    // installed-disc records satisfy DiscRecord's required fields.
+    stat: vfs.stat as InstallDeps["stat"],
+    mkdirp: await makeMkdirp(vfs),
+    write: vfs.write as InstallDeps["write"],
+    mountIso,
+    verify: verifyBlob,
+    ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
+    unmountExisting: ejectBySourceId,
+  };
+  return { deps };
+}
+
+/** @type {Map<string, Promise<Record<string, string>>>} */
+const inflightApps: Map<string, Promise<Record<string, string>>> = new Map();
+
+/**
+ * Ensure every disc an app declares (via its `packages` manifest field) is
+ * installed and mounted. A single required component delegates to the plain
+ * single-package wizard (no Choose-Components detour — the Omnia path);
+ * otherwise the NSIS-style component checklist runs. Returns pkgId → path.
+ * @param {string} appId
+ * @returns {Promise<Record<string, string>>}
+ */
+export function ensureApp(appId: string): Promise<Record<string, string>> {
+  if (inflightApps.has(appId)) {
+    return inflightApps.get(appId) as Promise<Record<string, string>>;
+  }
+  const work = (async () => {
+    const { resolvePackageEntry } = await import("./channel.ts");
+    const { appPackages, APPS } = await import("../../apps.ts");
+    const specs = appPackages(appId);
+    if (!specs.length) return {};
+
+    // Fast path: one required component behaves exactly like ensureDisc, which
+    // now shows a single-row Choose Components page of its own (installCore) —
+    // so this still surfaces the component checklist, just built for one disc.
+    if (specs.length === 1 && !specs[0].optional) {
+      const path = await ensureDisc(specs[0].id);
+      return { [specs[0].id]: path };
+    }
+
+    const { deps } = await wireDeps();
+    const entries = await Promise.all(
+      specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
+    );
+    const components = await planComponents(entries, specs, deps.stat);
+    return installAppCore(
+      {
+        appTitle: (APPS as Record<string, { label?: string }>)[appId]?.label || appId,
+        appId,
+        components,
+      },
+      deps,
+    );
+  })();
+  inflightApps.set(appId, work);
+  return work.finally(() => inflightApps.delete(appId));
+}
+
+/** @type {Map<string, Promise<Blob>>} */
+const inflightBlob: Map<string, Promise<Blob>> = new Map();
+
+/**
+ * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
+ * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
+ * → persist under /Home/Library/Discs, with the version/update check + offline
+ * re-use), then returns the installed file as a **Blob**. The disc is never
+ * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
+ * persisted path, which we read.
+ *
+ * Returns the disk-backed Blob, NOT one contiguous ArrayBuffer: a package can be
+ * several GB, and `blob.arrayBuffer()` over ~2 GB throws "RangeError: Array
+ * buffer allocation failed" (it exceeds the engine's max ArrayBuffer length) —
+ * the same wall #396 eliminated for the mount path (#398). The caller reads
+ * slice-by-slice via `Blob.slice(...).arrayBuffer()`, mirroring how the iso-fs
+ * backend serves bytes lazily, so the whole file is never held in memory at once.
+ *
+ * Used by the Linux app for its base-system squashfs: the guest kernel mounts the
+ * raw image off a virtio-blk device, so pc only needs the bytes, not a VFS mount.
+ * Concurrent calls for the same pkgId share one in-flight promise.
+ * @param {string} pkgId
+ * @returns {Promise<Blob>}
+ */
+export function ensurePackageBlob(pkgId: string): Promise<Blob> {
+  if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
+  const work = (async () => {
+    const { resolvePackageEntry } = await import("./channel.ts");
+    const vfs = await import("../../files.ts");
+    const { deps } = await wireDeps();
+    const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    const path = `${DISCS_DIR}/${entry.isoName}`;
+    // Identity "mount": no /Discs volume — return the persisted path so
+    // installCore resolves; we then read the bytes for the guest's virtio-blk.
+    await installCore(entry, { ...deps, mountIso: async () => path });
+    return await vfs.readBlob(path);
+  })();
+  inflightBlob.set(pkgId, work);
+  return work.finally(() => inflightBlob.delete(pkgId));
+}

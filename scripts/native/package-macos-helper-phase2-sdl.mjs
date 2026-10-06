@@ -225,7 +225,10 @@ const canvasKitPatchSha256 = sha256(
   await readFile(resolve(repository, "vendor/canvaskit/patches/css-line-height.patch")),
 );
 assert.equal(canvasKitGlueSha256, canvasKitManifest.sha256["canvaskit.cjs"]);
-assert.equal(canvasKitPatchSha256, canvasKitManifest.patchSha256);
+assert.equal(
+  canvasKitPatchSha256,
+  canvasKitManifest.patches?.["css-line-height.patch"] ?? canvasKitManifest.patchSha256,
+);
 const evidence = {
   schema: 1,
   classification: "unsigned-local-helper-phase2-sdl-bundle",

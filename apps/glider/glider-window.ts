@@ -21,9 +21,9 @@
 import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../sdk/gui/toolkit.ts";
-import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const W = 512;
 const H = 342;
@@ -56,12 +56,14 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .relative()
     .w(W)
     .h(H)
-    .bg(rgb(0, 0, 0));
+    .background(rgb(0, 0, 0));
   container.child(stage);
-  const canvasEl = new Canvas("scene").w(W).h(H).pixelated().bg(hex("#fff"));
+  const canvasEl = new Canvas().w(W).h(H).pixelated().background(hex("#fff"));
   stage.child(canvasEl);
-  canvasEl.setBacking(W, H);
-  // Rendering is retained by game.ts; no native canvas capability crosses this driver.
+  canvasEl.backing(W, H);
+  // The playfield draws in its painter worker (playfield-worker.ts), at the
+  // 512×342 backing pixels: each frame posts game.ts's picture of it.
+  const painter = canvasPainterWorker(canvasEl, new URL("./playfield-worker.ts", import.meta.url));
 
   const overlay = new Box()
     .absolute()
@@ -71,9 +73,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(rgb(255, 255, 255))
+    .foreground(rgb(255, 255, 255))
     .textShadow(rgb(0, 0, 0, 0.8), 0, 0, 6)
-    .bg(rgb(0, 0, 0, 0.55))
+    .background(rgb(0, 0, 0, 0.55))
     .align("center")
     .cursor("pointer")
     .display("none")
@@ -109,7 +111,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
         new Label()
           .text(sub ?? "")
           .size(18)
-          .color(rgb(255, 255, 255, 0.8)),
+          .foreground(rgb(255, 255, 255, 0.8)),
       )
       .display("flex")
       .pulse(1600);
@@ -192,7 +194,8 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    canvasEl.scene(renderGame(game, W, H, prefersDark(container.requireEnvironment())), W, H);
+    painter.post(renderGame(game, W, H));
+    canvasEl.refresh();
     syncHud();
   }
 

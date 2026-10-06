@@ -984,7 +984,12 @@ gpuTest(
       expect(editor.getSelection()).toEqual({ line: 3, col: 2 });
       await tick();
       const bracketCaret = editor.caretBounds()!;
-      expect(bracketCaret.top).toBeCloseTo(editor.measure().top + 4 + 2 * bracketCaret.height, 3);
+      // commandLine() adds a frame on main; caret geometry starts at the
+      // editor content box, inside that border.
+      expect(bracketCaret.top).toBeCloseTo(
+        editor.measure().top + 1 + 4 + 2 * bracketCaret.height,
+        3,
+      );
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.bracket-jump.png`, await capture());
       lineKey("\\", { ...modifiers, meta: true, shift: true });
@@ -1067,7 +1072,10 @@ gpuTest(
       win.setGeometry({ height: 600 });
       await tick();
       const resizedCaret = editor.caretBounds()!;
-      expect(resizedCaret.top).toBeCloseTo(editor.measure().top + 4 + 19 * resizedCaret.height, 3);
+      expect(resizedCaret.top).toBeCloseTo(
+        editor.measure().top + 1 + 4 + 19 * resizedCaret.height,
+        3,
+      );
       win.setGeometry({ height: 300 });
       await tick();
       const pendingCommentSource =
@@ -1469,7 +1477,26 @@ gpuTest(
       expect(editor.history()).toEqual(historyBeforeInvalid);
       editor.undo();
       expect(editor.getValue()).toBe("a\r\nb");
-      editor.doc("abc אב\nג xyz");
+      editor
+        .doc("n")
+        .language(null)
+        .lineNumbers(false)
+        .inlayHints([{ line: 1, col: 2, label: " as Num", kind: "type", insert: " as Num" }])
+        .setSelection({ line: 1, col: 1 });
+      await tick();
+      const hintSurface = activeTree.editor(editor.id);
+      const hintX =
+        hintSurface.box.left + 6 + hintSurface.text.measure("n", hintSurface.style).width + 4;
+      const hintY = hintSurface.box.top + 4 + editor.caretBounds()!.height / 2;
+      for (let click = 0; click < 2; click++) {
+        hintSurface.pointer("down", hintX, hintY, false);
+        hintSurface.pointer("up", hintX, hintY, false);
+      }
+      await tick();
+      expect(editor.getValue()).toBe("n as Num");
+      editor.undo();
+      expect(editor.getValue()).toBe("n");
+      editor.inlayHints([]).doc("abc אב\nג xyz");
       lineKey("ArrowRight", modifiers);
       mount.dispose();
       expect(host.host.renderer.editingAccessibility()).toBeNull();

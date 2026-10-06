@@ -31,13 +31,7 @@ const dec = new TextDecoder();
 // and bun's fetch supports file:// URLs. Browser behavior is untouched.
 let createStack;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 /** Collect one reply (possibly chunked) from a reader until `pred` says done. */

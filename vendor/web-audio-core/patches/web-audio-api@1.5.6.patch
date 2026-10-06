@@ -1,0 +1,32 @@
+diff --git a/src/AudioWorklet.js b/src/AudioWorklet.js
+index cac988590da02c52511d4e33a8c63ef74c2e983c..afbb673cd8f39ec2e88143f88fcea65e1d7b84bd 100644
+--- a/src/AudioWorklet.js
++++ b/src/AudioWorklet.js
+@@ -138,7 +138,7 @@ class AudioWorkletNode extends AudioNode {
+ 
+     // wire entangled message ports: node ↔ processor
+     // Port must be available during processor constructor (via _pendingPort)
+-    let channel = new MessageChannel()
++    let channel = context._createMessageChannel ? context._createMessageChannel() : new MessageChannel()
+     this.#nodePort = channel.port1
+     this.#procPort = channel.port2
+ 
+@@ -314,7 +314,7 @@ class AudioWorklet {
+   // worklets must not require MessageChannel (absent in minimal runtimes)
+   #wirePort() {
+     if (this.#port) return
+-    let channel = new MessageChannel()
++    let channel = this.#context._createMessageChannel ? this.#context._createMessageChannel() : new MessageChannel()
+     this.#port = channel.port1
+     this.#scope.port = channel.port2
+   }
+@@ -344,7 +344,8 @@ class AudioWorklet {
+         sampleRate: ctx.sampleRate,
+         port: scope.port,
+       }
+-      evaluateWorkletModule(code, scopeObj)
++      if (ctx._evaluateWorkletModule) ctx._evaluateWorkletModule(code, scopeObj)
++      else evaluateWorkletModule(code, scopeObj)
+     })
+     this.#loadedModules.set(moduleOrSetup, loading)
+     return loading

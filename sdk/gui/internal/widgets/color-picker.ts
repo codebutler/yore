@@ -6,11 +6,13 @@
 // preview/commit/cancel all live in `./color-picker-panel.ts` — read that
 // header first; this file is only the affordance around it.
 
+import type { Bounds } from "../floating-layer.ts";
+import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { COLOR_PICKER_TRIGGER, ColorPickerPanel, type ColorChange } from "./color-picker-panel.ts";
 import { Button } from "./button.ts";
-import { accentColor, colorPaint, foregroundColor } from "./widget.ts";
+import { accentColor, foregroundColor } from "./widget.ts";
 
 const TRIGGER_WIDTH = COLOR_PICKER_TRIGGER.width;
 const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
@@ -18,10 +20,23 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
 /**
  * The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
  *
- * A drop-in for the native swatch it replaces — give it the same `w`/`h` the
- * old `<input type="color">` had and it occupies the same box. Every report
+ * A drop-in for the browser's native colour field it replaced — give it the
+ * same `w`/`h` that field had and it occupies the same box. Every report
  * arrives through `onChange`; callers that only want the final value filter on
  * `phase === "commit"`.
+ *
+ * @example
+ * ```wren
+ * import "gui/values" for ColorPicker
+ * import "std/color" for Color
+ * var ink = ColorPicker.new(Color.accent)
+ * ink.onChange {|e|
+ *   if (e.phase == "commit") System.print(e.value)
+ * }
+ * ```
+ *
+ * @wren-control icon=colors-swatch size=30x22 min=16x16 omit=text,font,foreground event=Change
+ * @wren-category Values
  */
 export class ColorPicker extends Button {
   readonly #value = signal(Color.hex("#000000"));
@@ -34,6 +49,7 @@ export class ColorPicker extends Button {
    *  and so the popover's dismiss does not cancel a panel already disposed. */
   #closing = false;
 
+  /** A swatch showing `value` (black by default). */
   constructor(value: Color = Color.hex("#000000")) {
     super("ghost-button");
     this.#value.set(value);
@@ -48,11 +64,11 @@ export class ColorPicker extends Button {
       .cursor("pointer")
       .tooltip("Color")
       .semantics({ role: "button", expanded: false, label: "Color" })
-      .hover((style) => style.border(accentColor(0.75)))
-      .focusStyle((style) => style.outline(accentColor(0.6), 1, 1));
+      .hover(new Style().border(accentColor(0.75)))
+      .focusStyle(new Style().outline(accentColor(0.6), 1, 1));
     // Painted from the value itself, so a theme colour follows the accent and
     // mode, and an adaptive one shows the half for the current mode.
-    this.own(effect(() => this.bg(colorPaint(this.#value.get()))));
+    this.own(effect(() => this.paintBackground(this.#value.get())));
     this.onClick((sample) => {
       void this.toggle(sample.bounds);
     });
@@ -70,14 +86,21 @@ export class ColorPicker extends Button {
     return this;
   }
 
+  /** Follows a signal with the colour the swatch shows (`value`). */
   bindValue(source: ReadSignal<Color>): this {
     return this.own(effect(() => this.value(source.get())));
   }
 
+  /** The colour the swatch shows. */
   getValue(): Color {
     return this.#value.get();
   }
 
+  /**
+   * A colour was previewed, committed or cancelled in the open panel.
+   *
+   * @wren-design
+   */
   onChange(handler: (change: ColorChange) => void): this {
     this.#onChange = handler;
     return this;
@@ -92,20 +115,18 @@ export class ColorPicker extends Button {
     return this;
   }
 
+  /** Whether its panel is open. */
   isOpen(): boolean {
     return this.#panel !== null;
   }
 
+  /** Closes its panel (as a cancel, when one is open). */
   close(): void {
     this.#finish(true);
   }
 
-  async toggle(anchor?: {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  }): Promise<void> {
+  /** Opens its panel, or closes it when open (under `anchor`, or the swatch). */
+  async toggle(anchor?: Bounds): Promise<void> {
     if (this.#panel) {
       this.close();
       return;
@@ -113,7 +134,8 @@ export class ColorPicker extends Button {
     await this.open(anchor);
   }
 
-  async open(anchor?: { left: number; top: number; right: number; bottom: number }): Promise<void> {
+  /** Opens its panel under `anchor` (the swatch by default). */
+  async open(anchor?: Bounds): Promise<void> {
     if (this.#panel || this.state.control.enabled === false) return;
     const generation = ++this.#generation;
     const environment = this.requireEnvironment();
@@ -138,25 +160,24 @@ export class ColorPicker extends Button {
       {
         anchor: anchor ?? this.measure(),
         content: panel,
-        anchorId: this.id,
+        trigger: this,
         placement: "bottom-start",
         // The `menu` band, not the popover default: a colour swatch lives in
         // dialogs (Slide's Shape editor) and docked panels alike, and the
         // picker must paint over both — the same reasoning that puts
         // `openMenu` above the dialog host.
         band: "menu",
-        onDismiss: () => {
-          // Escape and an outside press both land here. `#finish` cancels
-          // before it closes the popover, and that close re-enters here —
-          // the panel is already settled, so dismissing must not cancel a
-          // second time, and must not dispose the panel before the report.
-          if (this.#closing) return;
-          if (!panel.settled) panel.cancel();
-          if (generation === this.#generation) this.#release(true);
-        },
       },
       environment,
-    );
+    ).onDismiss(() => {
+      // Escape and an outside press both land here. `#finish` cancels
+      // before it closes the popover, and that close re-enters here —
+      // the panel is already settled, so dismissing must not cancel a
+      // second time, and must not dispose the panel before the report.
+      if (this.#closing) return;
+      if (!panel.settled) panel.cancel();
+      if (generation === this.#generation) this.#release(true);
+    });
     if (generation !== this.#generation) {
       handle.close();
       return;

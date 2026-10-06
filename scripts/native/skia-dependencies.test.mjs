@@ -112,7 +112,7 @@ describe("pinned native Skia dependencies", () => {
       readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
     );
     expect(native.commit).toBe(browser.sourceCommit);
-    expect(native.patch.sha256).toBe(browser.patchSha256);
+    expect(native.patch.sha256).toBe(browser.patches["css-line-height.patch"]);
     verifyBytes(
       readFileSync(join(repository, native.patch.path)),
       native.patch.sha256,

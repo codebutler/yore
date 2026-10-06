@@ -15,13 +15,12 @@ import {
   NavGroup,
   EngineSurface,
   Span,
-  Form,
+  FieldGroup,
   Sidebar,
   Throbber,
   EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -30,7 +29,6 @@ import {
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
@@ -47,6 +45,7 @@ import {
   resolveSurfUrl,
   type ServerInfo,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Sidebar visibility and drag width both persist on the splitter's own
 // `persistKey`, so they are global across Surf's windows (it is multi-
@@ -142,13 +141,13 @@ function surfView(
     .inset(0)
     .overflow("auto")
     .p(32)
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(
       new Box()
         .flexCol()
         .gap(12)
         .maxW(640)
-        .color(fg(0.85))
+        .foreground(fg(0.85))
         .child(messageHeading)
         .child(messageBody),
     );
@@ -236,9 +235,8 @@ function surfView(
     return {
       id: value,
       label: new Span(label).ellipsis().maxW(percent(100)),
-      // Server rows stack name-over-host (classic flex-direction override on
-      // the light-DOM host element).
-      configure: (w) => void w.flexCol().items("start").gap(0),
+      // Server rows stack name-over-host.
+      stacked: true,
     };
   }
 
@@ -268,14 +266,15 @@ function surfView(
               .padY(4)
               .padX(12)
               .size(12)
-              .color(fg(0.5))
+              .foreground(fg(0.5))
               .align("left")
           : undefined,
     });
 
-    return new Sidebar(groups, activeValue, {
-      onChange: (value) => void navigate("yore://" + value + "/"),
-    })
+    return new Sidebar(groups)
+      .bindValue(activeValue)
+      .onChange((value) => activeValue.set(value))
+      .onChange((value) => void navigate("yore://" + value + "/"))
       .wFull()
       .h(percent(100));
   });
@@ -287,11 +286,14 @@ function surfView(
     return servers().filter((s) => !s.isSelf).length;
   });
 
-  const toggleBtn = new StatusToggle(sidebarShown, {
+  const toggleBtn = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  }).mR(6);
+  })
+    .bindPressed(sidebarShown)
+    .onToggle((on) => sidebarShown.set(on))
+    .mR(6);
 
   // ── Loading ─────────────────────────────────────────────────────────
 
@@ -428,7 +430,7 @@ function surfView(
   }
 
   // The engine starts parked and boots only when an address is opened.
-  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(cx.window) })
+  const engineView = new EngineSurface("gecko")
     .absolute()
     .inset(0)
     .onStatus((msg) => {
@@ -442,9 +444,7 @@ function surfView(
         setLabel(cur?.hostname || cur?.url || "Surf");
       }
     })
-    .onLocation((info, kind) => {
-      recordEngineLocation(info, kind);
-    })
+    .onLocation(({ location, change }) => recordEngineLocation(location, change))
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
@@ -464,15 +464,15 @@ function surfView(
   // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
-  const navGroup = new NavGroup({
-    variant: "icon",
-    back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
-  });
+  const navGroup = new NavGroup({ variant: "icon" })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => void goBack())
+    .onForward(() => void goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void reload());
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
-  const urlForm = new Form()
+  const urlForm = new FieldGroup()
     .grow()
     .flexRow()
     .items("stretch")
@@ -483,8 +483,8 @@ function surfView(
   const throbber = new Throbber("globe")
     .flexNone()
     .padX(10)
-    .color(accent(0.85))
-    .bg(accent(0.1))
+    .foreground(accent(0.85))
+    .background(accent(0.1))
     .borderLeft(accent(0.4))
     .borderBottom(accent(0.3))
     .boxBorder()
@@ -530,7 +530,10 @@ function surfView(
     defaultPx: 168,
     min: 120,
     max: 360,
-  }).bindShowA(sidebarShown, { persist: true, legacyKey: SIDEBAR_SHOWN_KEY });
+    persistShown: true,
+  });
+  sidebarShown.set(content.storedShown("a", SIDEBAR_SHOWN_KEY) ?? sidebarShown.get());
+  content.bindShowA(sidebarShown);
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

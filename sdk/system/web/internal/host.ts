@@ -31,7 +31,7 @@ import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderWebDocument } from "../document.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */

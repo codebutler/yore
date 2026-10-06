@@ -20,7 +20,8 @@ test("the actual Mail tray producer reaches the shared desktop and its real runt
     import { createDesktopAppRuntime } from "./sdk/system/apps/internal/desktop-runtime-composition.ts";
     import { createSemanticWindowMounts, environmentDesktopWindowComposition } from "./sdk/system/windows/internal/semantic-window-mounts.ts";
     import { bindAppRuntime, listRunningProcesses } from "./sdk/system/apps.ts";
-    import { trayIcons, has } from "./sdk/system/tray.ts";
+    import { has } from "./sdk/system/tray.ts";
+    import { trayIcons } from "./sdk/system/tray/internal/model.ts";
     import { createMailTray } from "./apps/mail/tray.ts";
     import { APP_TABLE } from "./shell/app-table.ts";
     import { desktopSessionFixture } from "./shell/desktop-session-fixture.test.ts";

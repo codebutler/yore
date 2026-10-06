@@ -8,13 +8,13 @@ import {
   NIP,
   contactsFromNote,
 } from "./nip.ts";
-import type { NostrNote } from "../../../sdk/system/nostr/internal/ensure.ts";
+import type { NostrNote } from "../../../sdk/system/nostr.ts";
 
 function note(over: Partial<NostrNote> & { kind: number }): NostrNote {
   return {
     id: "a".repeat(64),
     pubkey: "b".repeat(64),
-    created_at: 1700000000,
+    createdAt: 1700000000,
     tags: [],
     content: "",
     sig: "c".repeat(64),

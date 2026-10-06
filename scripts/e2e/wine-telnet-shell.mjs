@@ -54,7 +54,11 @@ const prep = await page.evaluate(async () => {
   const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
   const { saveWanPrefs } = await import("/sdk/system/vnet/wan/config.ts");
   const vnet = await import("/sdk/system/vnet.ts");
-  const sockets = await import("/sdk/net/socket.ts");
+  const sockets = {
+    // The stack itself: these probes test it, below the program-facing Socket.
+    ...(await import("/sdk/system/vnet.ts")),
+    ...(await import("/sdk/system/vnet/internal/services.ts")),
+  };
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();

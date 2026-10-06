@@ -9,9 +9,16 @@ import {
   FRAME_INACTIVE_PAINT,
   WINDOW_BODY_VIEWPORT_LAYOUT,
 } from "./frame-defaults.ts";
-import { RetainedScene } from "./retained-scene.ts";
+import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import {
+  clearedTop,
+  floatInsets,
+  wrapBands,
+  type PlacedFloat,
+  type WrapBand,
+} from "./float-wrap.ts";
 import {
   ICON_LAYOUT_DEFAULTS,
   resolveWidgetStyle,
@@ -42,6 +49,9 @@ export interface SceneLayoutEnvironment {
     style: TypographyState,
     width?: number,
     styled?: StyledTextState | null,
+    /** Text beside a float in a `flow` container: the bands its lines
+     *  wrap around (float-wrap.ts). */
+    wrap?: readonly WrapBand[] | null,
   ) => { width: number; height: number };
   /** Native shaping contributions, with the same purity contract as measureText. */
   readonly intrinsicText?: (
@@ -78,6 +88,9 @@ export interface LaidOutNode {
   readonly text: string | null;
   /** Styled ranges over `text`, when the widget's text is styled. */
   readonly styledText: StyledTextState | null;
+  /** The bands the text wraps around, when it sits beside a float in a
+   *  `flow` container: paint and hit tests lay it out the same way. */
+  readonly textWrap?: readonly WrapBand[];
   readonly hovered: boolean;
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
@@ -114,6 +127,9 @@ export class SceneLayout {
     { inputs: unknown; callback: MeasureCallback; intrinsicMinimum?: number }
   >();
   #windowBodyViewportRects = new Map<WidgetId, Rect>();
+  /** Each `flow` container's lowest float bottom, from the last pass: its
+   *  height must reach it (floats are out of Yoga's flow). */
+  #floatBottoms = new Map<WidgetId, number>();
   #output = new Map<WidgetId, LaidOutNode>();
   #disposed = false;
 
@@ -233,8 +249,11 @@ export class SceneLayout {
     let previousViewports = this.#windowBodyViewportRects;
     // Calculated lengths require a containing block. Recalculate until the
     // resulting boxes stabilize; never quietly accept a still-changing layout.
+    let previousFloatBottoms = this.#floatBottoms;
     for (let pass = 0; pass < 8; pass++) {
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
+      // `flow` containers met so far this pass: where their flow has got to.
+      const flows = new Map<WidgetId, FlowCursor>();
       const hiddenSubtree = new Set<WidgetId>();
       for (const id of order) {
         const node = scene.get(id);
@@ -440,12 +459,24 @@ export class SceneLayout {
             height: rootLength(resolved.layout.height, "y"),
           };
         }
+        const textWrap = this.#placeInFlow(
+          id,
+          node,
+          resolved,
+          flows,
+          previous,
+          previousFloatBottoms,
+          environment,
+          { ...metrics, fontSize },
+          text,
+          paint,
+        );
         const lead =
           node.kind === "checkbox" || node.kind === "radio"
             ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
             : 0;
         const styled = node.state.content.styledText ?? null;
-        const textInputs = ["text", text, paint.typography, lead, styled];
+        const textInputs = ["text", text, paint.typography, lead, styled, textWrap ?? null];
         let intrinsicMinimum: number | undefined;
         if (
           text !== null &&
@@ -490,6 +521,7 @@ export class SceneLayout {
           paint,
           text,
           styledText: text === null ? null : (node.state.content.styledText ?? null),
+          ...(textWrap ? { textWrap } : {}),
           hovered: interaction?.hovered ?? false,
           focusVisible: interaction?.focusVisible ?? false,
           frameCollapsed: environment.frameCollapsed ?? false,
@@ -583,6 +615,7 @@ export class SceneLayout {
                 paint.typography!,
                 width === undefined ? undefined : Math.max(0, width - lead),
                 styled,
+                textWrap ?? null,
               );
               return {
                 width: measured.width + lead,
@@ -599,6 +632,9 @@ export class SceneLayout {
           box.measure(null);
         }
       }
+      const floatBottoms = new Map<WidgetId, number>();
+      for (const [id, flow] of flows)
+        if (flow.floatBottom > 0) floatBottoms.set(id, flow.floatBottom);
       const rootBox = this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!;
       const rootStyle = styles.get(scene.rootId)!.layout;
       // Surface roots share ordinary absolute/fixed layout with descendants.
@@ -631,7 +667,10 @@ export class SceneLayout {
       const next = new Map<WidgetId, LaidOutNode>();
       const viewportRects = new Map<WidgetId, Rect>();
       let stable =
-        previous.size === order.length && previousViewports.size === this.#windowBodyViewports.size;
+        previous.size === order.length &&
+        previousViewports.size === this.#windowBodyViewports.size &&
+        // A float that moved or grew changes its container's floor next pass.
+        plainEqual([...floatBottoms], [...previousFloatBottoms]);
       for (const id of order) {
         const node = scene.get(id);
         const local = this.#boxes.get(id)!.bounds();
@@ -834,13 +873,161 @@ export class SceneLayout {
       }
       previous = next;
       previousViewports = viewportRects;
+      previousFloatBottoms = floatBottoms;
       if (stable) {
         this.#output = next;
         this.#windowBodyViewportRects = viewportRects;
+        this.#floatBottoms = floatBottoms;
         return;
       }
     }
     throw new Error("Scene layout did not converge after eight passes");
+  }
+
+  /**
+   * A `flow` container's children, in order (float-wrap.ts). Yoga lays a
+   * flow out as a column; this walks it alongside, one child at a time, in
+   * the SAME pass — a float becomes absolutely positioned where the flow has
+   * got to, text beside a float is measured with the bands it wraps around
+   * (so its height is exact now, not a pass later), and any other box beside
+   * a float gets margins that keep it clear of it. Only the heights of
+   * floats and non-text boxes come from the previous pass, so a long run of
+   * paragraphs beside one float settles in a couple of passes.
+   *
+   * Margins are summed, not collapsed (Yoga's column): `flow` asks for one
+   * margin per gap. Returns the text's bands when it wraps.
+   */
+  #placeInFlow(
+    id: WidgetId,
+    node: SceneNode,
+    resolved: { layout: LayoutState },
+    flows: Map<WidgetId, FlowCursor>,
+    previous: ReadonlyMap<WidgetId, LaidOutNode>,
+    previousFloatBottoms: ReadonlyMap<WidgetId, number>,
+    environment: SceneLayoutEnvironment,
+    metrics: LayoutMetrics,
+    text: string | null,
+    paint: PaintState,
+  ): WrapBand[] | undefined {
+    let textWrap: WrapBand[] | undefined;
+    const own = resolved.layout;
+    const flow = node.parent === null ? undefined : flows.get(node.parent);
+    const before = previous.get(id);
+    if (flow && !own.hidden && own.position !== "absolute" && own.position !== "fixed") {
+      const side = (edge: "top" | "right" | "bottom" | "left") => {
+        const length =
+          edge === "left" ? own.marginLeft : edge === "right" ? own.marginRight : undefined;
+        if (length) return length.unit === "auto" ? 0 : resolveLayoutLength(length, metrics, "x");
+        return own.margin?.[edge] ?? 0;
+      };
+      const [mT, mR, mB, mL] = [side("top"), side("right"), side("bottom"), side("left")];
+      if (own.float) {
+        const top = clearedTop(flow.y, own.clear, flow.floats);
+        const width = before ? before.rect.width + mL + mR : 0;
+        const height = before ? before.rect.height + mT + mB : 0;
+        flow.floats.push({ side: own.float, top, bottom: top + height, width });
+        flow.floatBottom = Math.max(flow.floatBottom, top + height);
+        // Yoga's absolute insets are from the padding box: add the padding
+        // to reach the content edge.
+        const inset = {
+          unit: "px" as const,
+          value: own.float === "left" ? flow.padLeft : flow.padRight,
+        };
+        resolved.layout = {
+          ...own,
+          position: "absolute",
+          inset: undefined,
+          top: { unit: "px", value: flow.padTop + top },
+          bottom: undefined,
+          left: own.float === "left" ? inset : undefined,
+          right: own.float === "right" ? inset : undefined,
+        };
+      } else {
+        const top = clearedTop(flow.y + mT, own.clear, flow.floats);
+        const margin = { top: top - flow.y, right: mR, bottom: mB, left: mL };
+        const leaf =
+          text !== null &&
+          node.children.length === 0 &&
+          own.mode !== "row" &&
+          own.mode !== "column" &&
+          node.kind !== "checkbox" &&
+          node.kind !== "radio";
+        const parentBefore = previous.get(node.parent!);
+        let height: number;
+        if (leaf) {
+          // The text's content box, relative to the container's content box.
+          const box =
+            before && parentBefore
+              ? {
+                  left: before.contentRect.left - parentBefore.contentRect.left,
+                  top: before.contentRect.top - before.rect.top,
+                  width: before.contentRect.width,
+                  extra: before.rect.height - before.contentRect.height,
+                }
+              : { left: mL, top: 0, width: Math.max(0, flow.width - mL - mR), extra: 0 };
+          const bands = wrapBands(flow.floats, top + box.top, box.left, box.width, flow.width);
+          if (bands.length) textWrap = bands;
+          const styled = node.state.content.styledText ?? null;
+          height =
+            environment.measureText(text, paint.typography!, box.width, styled, textWrap ?? null)
+              .height + box.extra;
+        } else {
+          // A box beside a float is narrowed to the room left, for its whole
+          // height (a block formatting context beside a CSS float).
+          height = before?.rect.height ?? 0;
+          const reach = floatInsets(
+            flow.floats,
+            top,
+            top + Math.max(height, 1),
+            0,
+            flow.width,
+            flow.width,
+          );
+          margin.left = Math.max(mL, reach.left);
+          margin.right = Math.max(mR, reach.right);
+        }
+        if (margin.top !== mT || margin.left !== mL || margin.right !== mR)
+          resolved.layout = {
+            ...resolved.layout,
+            margin,
+            marginLeft: undefined,
+            marginRight: undefined,
+          };
+        flow.y = top + height + mB;
+      }
+    }
+    const layout = resolved.layout;
+    if (layout.mode === "flow") {
+      const padding = (edge: "top" | "right" | "left") =>
+        (edge === "top"
+          ? layout.paddingTop
+          : edge === "right"
+            ? layout.paddingRight
+            : layout.paddingLeft) ??
+        layout.padding?.[edge] ??
+        0;
+      flows.set(id, {
+        y: 0,
+        floats: [],
+        floatBottom: 0,
+        width: before?.contentRect.width ?? metrics.containingWidth,
+        padTop: padding("top"),
+        padRight: padding("right"),
+        padLeft: padding("left"),
+      });
+      // Floats are out of Yoga's flow: the box must still reach below them.
+      const bottom = previousFloatBottoms.get(id);
+      if (bottom !== undefined && before) {
+        const frame =
+          layout.boxSizing === "content-box" ? 0 : before.rect.height - before.contentRect.height;
+        const floor = bottom + frame;
+        const min = layout.minHeight;
+        const current = min?.unit === "px" ? min.value : min === undefined ? 0 : null;
+        if (current !== null && floor > current)
+          resolved.layout = { ...layout, minHeight: { unit: "px", value: floor } };
+      }
+    }
+    return textWrap;
   }
 
   dispose(): void {
@@ -856,9 +1043,24 @@ export class SceneLayout {
     this.#attached.clear();
     this.#measures.clear();
     this.#windowBodyViewportRects.clear();
+    this.#floatBottoms.clear();
     this.#output.clear();
     this.#disposed = true;
   }
+}
+
+/** Where a `flow` container's walk has got to within one layout pass. */
+interface FlowCursor {
+  /** The top of the next in-flow child's margin box, from the content top. */
+  y: number;
+  readonly floats: PlacedFloat[];
+  /** The lowest float's margin-box bottom. */
+  floatBottom: number;
+  /** The content box's width (last pass's). */
+  readonly width: number;
+  readonly padTop: number;
+  readonly padRight: number;
+  readonly padLeft: number;
 }
 
 function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {

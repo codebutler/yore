@@ -18,7 +18,9 @@ import {
   inputColor as input,
   transparentColor as transparent,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 const MAX_COMPLETIONS = 8;
 
@@ -74,7 +76,7 @@ function initializePathBar(
   let offEdit: (() => void) | null = null;
   let fieldWidget: Input | null = null;
   let scrollWidget: Box | null = null;
-  let listbox: Listbox<Completion> | null = null;
+  let listbox: Listbox | null = null;
   let completions: Completion[] = [];
   let highlightIndex = -1;
   let completionToken = 0;
@@ -87,7 +89,7 @@ function initializePathBar(
     .flexNone()
     .boxBorder()
     .border(accent(0.35))
-    .bg(accent(0.06));
+    .background(accent(0.06));
   root.child(navBox);
 
   const crumbsBox = new Box()
@@ -102,7 +104,7 @@ function initializePathBar(
     .padY(4)
     .boxBorder()
     .border(accent(0.35))
-    .bg(accent(0.06));
+    .background(accent(0.06));
   root.child(crumbsBox);
 
   let navButtons: GhostButton[] = [];
@@ -119,15 +121,15 @@ function initializePathBar(
       .w(28)
       .padX(0)
       .padY(0)
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .noBorder()
-      .hover((style) => style.bg(accent(0.12)))
-      .active((style) => style.bg(accent(0.12)))
+      .hover(new Style().background(accent(0.12)))
+      .active(new Style().background(accent(0.12)))
       .ariaLabel(label)
       .tooltip(label)
       .child(new Icon(icon).w(16).h(16));
     if (!first) button.borderLeft(accent(0.35));
-    if (disabled) button.disabled().opacity(0.4).cursor("default");
+    if (disabled) button.enabled(false).opacity(0.4).cursor("default");
     else if (activate) button.onClick(() => activate());
     return button;
   }
@@ -151,7 +153,7 @@ function initializePathBar(
     current.close();
   }
 
-  function dismissCompletions(handle: Listbox<Completion>): void {
+  function dismissCompletions(handle: Listbox): void {
     if (listbox !== handle) return;
     listbox = null;
     completions = [];
@@ -181,23 +183,21 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      let handle: Listbox<Completion>;
-      handle = new Listbox<Completion>({
-        anchor: fieldWidget,
-        matchWidth: true,
-        renderRow: completionRow,
-        onActivate: (item) => acceptCompletion(item),
-        onHover: (_item, index) => {
+      const handle: Listbox = new Listbox({ anchor: fieldWidget, matchWidth: true })
+        .onActivate(({ index }) => {
+          const item = completions[index];
+          if (item) acceptCompletion(item);
+        })
+        .onHover(({ index }) => {
           if (highlightIndex === index) return;
           highlightIndex = index;
           listbox?.highlight(index);
-        },
-        onDismiss: () => dismissCompletions(handle),
-      });
+        })
+        .onDismiss(() => dismissCompletions(handle));
       listbox = handle;
       root.child(handle);
     }
-    listbox.setItems(completions).highlight(highlightIndex);
+    listbox.rows(completions.map(completionRow)).highlight(highlightIndex);
   }
 
   async function updateCompletions(): Promise<void> {
@@ -305,16 +305,16 @@ function initializePathBar(
       .padX(0)
       .padY(0)
       .noBorder()
-      .color(editMode ? accent() : accent(0.6))
+      .foreground(editMode ? accent() : accent(0.6))
       .opacity(editMode ? 1 : 0)
-      .hover((style) => style.bg(accent(0.15)))
-      .active((style) => style.bg(accent(0.15)))
+      .hover(new Style().background(accent(0.15)))
+      .active(new Style().background(accent(0.15)))
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
       .onClick(() => (editMode ? exitEdit() : enterEdit()))
       .child(new Icon("text-box").w(15).h(15));
-    if (!editMode) button.parentHover((style) => style.opacity(1));
+    if (!editMode) button.parentHover(new Style().opacity(1));
     return button;
   }
 
@@ -335,12 +335,7 @@ function initializePathBar(
   function renderCrumbs(): void {
     disposeCrumbWidgets();
 
-    const scroll = new Box()
-      .growAuto()
-      .minW(0)
-      .flexRow()
-      .items("center")
-      .gap(2)
+    const scroll = widgetKernel(new Box().growAuto().minW(0).flexRow().items("center").gap(2))
       .layout({ overflowX: "auto", overflowY: "hidden" })
       .thinScrollbar();
     crumbsBox.child(scroll);
@@ -348,7 +343,7 @@ function initializePathBar(
     scrollWidget = scroll;
 
     if (editMode) {
-      crumbsBox.bg(input());
+      crumbsBox.background(input());
       const field = new Input({ bare: true })
         .growAuto()
         .wFull()
@@ -359,9 +354,9 @@ function initializePathBar(
         .m(0)
         .padX(0)
         .padY(0)
-        .bg(transparent())
-        .color(fg(0.95))
-        .focusStyle((style) => style.outline(transparent(), 0))
+        .background(transparent())
+        .foreground(fg(0.95))
+        .focusStyle(new Style().outline(transparent(), 0))
         .spellcheck(false)
         .autocapitalize("none")
         .autocomplete("off")
@@ -386,7 +381,7 @@ function initializePathBar(
       return;
     }
 
-    crumbsBox.bg(accent(0.06));
+    crumbsBox.background(accent(0.06));
     const segments = splitPath(currentPath);
     const rootButton = new GhostButton()
       .text("/")
@@ -396,9 +391,9 @@ function initializePathBar(
       .padX(4)
       .padY(1)
       .lineHeight("normal")
-      .color(accent(0.95))
-      .hover((style) => style.underline());
-    if (segments.length === 0) rootButton.disabled().color(fg(0.95)).cursor("default");
+      .foreground(accent(0.95))
+      .hover(new Style().underline());
+    if (segments.length === 0) rootButton.enabled(false).foreground(fg(0.95)).cursor("default");
     else rootButton.onClick(() => onNavigate("/"));
     scroll.child(rootButton);
     crumbWidgets.push(rootButton);
@@ -406,7 +401,7 @@ function initializePathBar(
     let accumulated = "";
     segments.forEach((segment, index) => {
       if (index > 0) {
-        const separator = new Span("/").flexNone().color(fg(0.45)).padX(1);
+        const separator = new Span("/").flexNone().foreground(fg(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);
       }
@@ -419,10 +414,10 @@ function initializePathBar(
         .padX(4)
         .padY(1)
         .lineHeight("normal")
-        .color(accent(0.95))
-        .hover((style) => style.underline());
+        .foreground(accent(0.95))
+        .hover(new Style().underline());
       if (index === segments.length - 1) {
-        button.disabled().color(fg(0.95)).cursor("default");
+        button.enabled(false).foreground(fg(0.95)).cursor("default");
       } else {
         const target = accumulated;
         button.onClick(() => onNavigate(target));

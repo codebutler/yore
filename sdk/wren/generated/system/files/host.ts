@@ -54,7 +54,7 @@ export const membersFileSession = (o: M.FileSession): ClassImpl<typeof D.FileSes
     },
     methods: {
       checkpoint: async (a, _c) => {
-        const r = await o.checkpoint(((r) => ({ ...compact(r) }))(a.opts));
+        const r = await o.checkpoint(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts));
         return nul(r);
       },
       addParticipants: async (a, _c) => {
@@ -76,7 +76,10 @@ export const bindings: readonly ServiceBinding[] = [
       M.unmount(a.path);
     },
     isEjectable: (a, _c) => M.isEjectable(a.path),
-    listMounts: (_a, _c) => M.listMounts(),
+    listMounts: (_a, _c) => {
+      const r = M.listMounts();
+      return [...r];
+    },
     watch: (a, c) => {
       const r = M.watch(
         a.prefix,
@@ -111,7 +114,10 @@ export const bindings: readonly ServiceBinding[] = [
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
     openWrite: async (a, _c) => {
-      const r = await M.openWrite(a.path, ((r) => ({ ...compact(r) }))(a.opts));
+      const r = await M.openWrite(
+        a.path,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      );
       return wrapFileWriter.wrap(r);
     },
     storageQuotaShortfall: async (a, _c) => {
@@ -121,10 +127,13 @@ export const bindings: readonly ServiceBinding[] = [
     mkdir: async (a, _c) =>
       await M.mkdir(
         a.path,
-        ((r) => ({
-          ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r?.icon),
-        }))(a.opts),
+        ((r) =>
+          r == null
+            ? undefined
+            : {
+                ...compact(r),
+                icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+              })(a.opts),
       ),
     patch: async (a, c) =>
       await M.patch(
@@ -187,7 +196,8 @@ export const bindings: readonly ServiceBinding[] = [
     removeById: async (a, _c) => {
       await M.removeById(a.id);
     },
-    renameById: async (a, _c) => await M.renameById(a.id, ((r) => ({ ...compact(r) }))(a.options)),
+    renameById: async (a, _c) =>
+      await M.renameById(a.id, ((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
     listVersionsById: async (a, _c) => {
       const r = await M.listVersionsById(a.id);
       return r.map((x) => x);
@@ -209,11 +219,17 @@ export const bindings: readonly ServiceBinding[] = [
       await M.deleteVersionById(a.id, a.vid);
     },
     checkpointById: async (a, _c) => {
-      const r = await M.checkpointById(a.id, ((r) => ({ ...compact(r) }))(a.opts));
+      const r = await M.checkpointById(
+        a.id,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      );
       return nul(r);
     },
     checkpoint: async (a, _c) => {
-      const r = await M.checkpoint(a.path, ((r) => ({ ...compact(r) }))(a.opts));
+      const r = await M.checkpoint(
+        a.path,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      );
       return nul(r);
     },
     labelVersionById: async (a, _c) => await M.labelVersionById(a.id, a.vid, a.label),
@@ -260,10 +276,13 @@ export const bindings: readonly ServiceBinding[] = [
       await M.mkAlias(
         a.path,
         a.target,
-        ((r) => ({
-          ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r?.icon),
-        }))(a.extra),
+        ((r) =>
+          r == null
+            ? undefined
+            : {
+                ...compact(r),
+                icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+              })(a.extra),
       ),
     resolveAlias: async (a, _c) => {
       const r = await M.resolveAlias(a.path, opt(a.limit));

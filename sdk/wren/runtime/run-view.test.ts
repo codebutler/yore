@@ -2,9 +2,11 @@
 // child's Left/Top/Width/Height follow the rectangle the toolkit measured.
 
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { addControl, blankForm } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
+import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
 
 class LayoutRenderer extends RecordingRenderer {
   readonly rects = new Map<number, { left: number; top: number; width: number; height: number }>();
@@ -25,16 +27,16 @@ class LayoutRenderer extends RecordingRenderer {
 
 function flowForm() {
   let doc = blankForm();
-  doc = addControl(doc, "row", {
+  doc = addControl(doc, "Row", {
     rect: { x: 10, y: 10, width: 200, height: 40 },
     id: "c_row",
   }).doc;
-  doc = addControl(doc, "button", {
+  doc = addControl(doc, "Button", {
     rect: { x: 0, y: 0, width: 40, height: 24 },
     id: "c_btn",
     parent: "c_row",
   }).doc;
-  doc = addControl(doc, "label", {
+  doc = addControl(doc, "Label", {
     rect: { x: 8, y: 80, width: 60, height: 16 },
     id: "c_lbl",
   }).doc;
@@ -43,20 +45,21 @@ function flowForm() {
 
 describe("run view flow", () => {
   test("spacing and justify update the flow box, and a child takes its measured rectangle", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
+    // A Row is the flow box its controls go in.
     const rowHost = view.form.childNodes[0]!;
-    const layer = rowHost.childNodes[1]!;
+    const layer = rowHost;
     const buttonHost = layer.childNodes[0]!;
-    expect(layer.state.layout.gap).toBe(6);
+    expect(layer.state.layout.gap).toBe(0);
     expect(layer.state.layout.justify).toBe("start");
 
     const row = view.controls.get("c_row")!;
-    row.instance.set("spacing", 20);
+    row.instance.set("gap", 20);
     row.instance.set("justify", "end");
-    row.instance.set("align", "center");
+    row.instance.set("items", "center");
     view.setFlow("c_row");
     expect(layer.state.layout.gap).toBe(20);
     expect(layer.state.layout.justify).toBe("end");
@@ -84,12 +87,12 @@ describe("run view flow", () => {
   });
 
   test("a resize of the form adopts the laid-out rectangles before Form_Resize", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
     const rowHost = view.form.childNodes[0]!;
-    const buttonHost = rowHost.childNodes[1]!.childNodes[0]!;
+    const buttonHost = rowHost.childNodes[0]!;
     renderer.rects.set(buttonHost.id, { left: 16, top: 14, width: 120, height: 28 });
     renderer.rects.set(rowHost.id, { left: 0, top: 0, width: 200, height: 40 });
     const seen: string[] = [];
@@ -100,5 +103,188 @@ describe("run view flow", () => {
     expect(seen).toEqual(["120"]);
     expect(view.controls.get("c_btn")!.rect).toEqual({ x: 16, y: 14, width: 120, height: 28 });
     mounted.dispose();
+  });
+});
+
+describe("run view placement", () => {
+  test("each control is its own widget, placed on the form at its rectangle", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
+    const label = view.controls.get("c_lbl")!;
+    expect(label.instance.widget.parent).toBe(view.form);
+    expect(label.instance.widget.getLeft()).toBe(8);
+    expect(label.instance.widget.getTop()).toBe(80);
+    expect(label.instance.widget.getWidth()).toBe(60);
+    // A Row's controls flow in the Row itself.
+    const row = view.controls.get("c_row")!;
+    const button = view.controls.get("c_btn")!;
+    expect(button.instance.widget.parent).toBe(row.instance.widget);
+  });
+
+  test("a control's resize does not resize the form (resize bubbles)", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
+    const renderer = new LayoutRenderer();
+    const content = view.form.parent!.parent!;
+    const mounted = content.mount(renderer, "test");
+    const resized: string[] = [];
+    view.onFormResize((w, h) => resized.push(`${w}x${h}`));
+    const label = view.controls.get("c_lbl")!;
+    renderer.emit({ type: "resize", id: label.instance.widget.id, width: 60, height: 16 });
+    expect(resized).toEqual([]);
+    expect(view.form.state.layout.width).toEqual({ unit: "px", value: flowForm().form.width });
+    renderer.emit({ type: "resize", id: content.id, width: 500, height: 300 });
+    expect(resized).toEqual(["500x300"]);
+    mounted.dispose();
+  });
+});
+
+describe("run view slots and own flow", () => {
+  function slotForm() {
+    let doc = blankForm();
+    doc = addControl(doc, "SplitView", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "c_split",
+    }).doc;
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_a",
+      parent: "c_split",
+    }).doc;
+    doc = addControl(doc, "Label", {
+      rect: { x: 8, y: 8, width: 60, height: 16 },
+      id: "c_b",
+      parent: "c_split",
+      slot: "b",
+    }).doc;
+    doc = addControl(doc, "Toolbar", {
+      rect: { x: 0, y: 200, width: 300, height: 30 },
+      id: "c_bar",
+    }).doc;
+    doc = addControl(doc, "ToolButton", {
+      rect: { x: 0, y: 0, width: 24, height: 22 },
+      id: "c_tool",
+      parent: "c_bar",
+    }).doc;
+    return doc;
+  }
+
+  test("a control goes in its slot's container; the first slot by default", () => {
+    const doc = slotForm();
+    expect(doc.controls.find((c) => c.id === "c_a")!.slot).toBe("a");
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const split = view.controls.get("c_split")!.instance;
+    expect(view.controls.get("c_a")!.instance.widget.parent).toBe(split.slot!("a"));
+    expect(view.controls.get("c_b")!.instance.widget.parent).toBe(split.slot!("b"));
+    expect(split.slot!("a")!.parent).toBe(split.widget);
+  });
+
+  test("a Toolbar's controls flow in the Toolbar, which keeps its own layout", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, slotForm());
+    const bar = view.controls.get("c_bar")!.instance.widget;
+    expect(view.controls.get("c_tool")!.instance.widget.parent).toBe(bar);
+    expect(view.controls.get("c_tool")!.instance.widget.state.layout.position).toBe("relative");
+    // No Row/Column gap or padding written over the Toolbar's own.
+    expect(bar.state.layout.gap).toBeUndefined();
+  });
+
+  test("a control in a slot anchors to the slot's size as its layout reports it", () => {
+    let doc = slotForm();
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_b" ? { ...c, props: { ...c.props, anchor: "top right" } } : c,
+      ),
+    };
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const renderer = new LayoutRenderer();
+    const content = view.form.parent!.parent!;
+    const mounted = content.mount(renderer, "test");
+    const pane = view.controls.get("c_split")!.instance.slot!("b")!;
+    renderer.emit({ type: "resize", id: pane.id, width: 150, height: 200 });
+    renderer.emit({ type: "resize", id: pane.id, width: 200, height: 200 });
+    expect(view.controls.get("c_b")!.rect.x).toBe(58);
+    mounted.dispose();
+  });
+});
+
+describe("run view keyed slots (TabbedPane pages)", () => {
+  test("a control goes in the page of its tab; an unknown tab is the first", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "TabbedPane", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "c_tabs",
+    }).doc;
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_tabs" ? { ...c, props: { ...c.props, tabLabels: "One\nTwo" } } : c,
+      ),
+    };
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_two",
+      parent: "c_tabs",
+      slot: "Two",
+    }).doc;
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_one",
+      parent: "c_tabs",
+      slot: "Gone",
+    }).doc;
+    expect(doc.controls.find((c) => c.id === "c_one")!.slot).toBe("One");
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const tabs = view.controls.get("c_tabs")!.instance;
+    const two = tabs.slot!("Two")!;
+    expect(view.controls.get("c_two")!.instance.widget.parent).toBe(two);
+    expect(view.controls.get("c_one")!.instance.widget.parent).toBe(tabs.slot!("One"));
+    // Only the selected tab's page shows.
+    expect(two.isVisible()).toBe(false);
+    expect(tabs.slot!("One")!.isVisible()).toBe(true);
+  });
+});
+
+describe("run view: containers built in code", () => {
+  test("a SplitView or ListDetail made in code takes controls in its panes; a TabbedPane in its pages", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, blankForm());
+    const spec = (id: string, type: string) => ({
+      id,
+      type,
+      name: "",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 60,
+      tabIndex: 0,
+      props: {},
+    });
+    const made = (id: string, type: string, widget: Widget) => ({
+      spec: spec(id, type),
+      instance: BUILTIN_CONTROLS.type(type).adopt(widget),
+      rect: { x: 0, y: 0, width: 100, height: 60 },
+    });
+    const split = new SplitView();
+    view.addControl(made("s", "SplitView", split), null);
+    const first = new Button("first");
+    const second = new Button("second");
+    view.addControl(made("b1", "Button", first), "s");
+    view.addControl(made("b2", "Button", second), "s", "b");
+    expect(first.parent).toBe(split.paneA);
+    expect(second.parent).toBe(split.paneB);
+
+    const md = new ListDetail();
+    view.addControl(made("m", "ListDetail", md), null);
+    const inDetail = new Button("detail");
+    view.addControl(made("b4", "Button", inDetail), "m", "detail");
+    expect(inDetail.parent).toBe(md.detail);
+
+    const tabs = new TabbedPane([
+      { value: "One", label: "One" },
+      { value: "Two", label: "Two" },
+    ]);
+    view.addControl(made("t", "TabbedPane", tabs), null);
+    const third = new Button("third");
+    view.addControl(made("b3", "Button", third), "t", "Two");
+    expect(third.parent?.parent).toBe(tabs.panes);
+    expect(third.parent?.isVisible()).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { Color } from "../../std/color.ts";
+import { Style } from "../../gui/internal/style.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -7,6 +9,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { WidgetEvent } from "./types.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -76,7 +79,7 @@ test("outside presses identify non-interactive content and semantic ancestors", 
   try {
     const sibling = new Column().w(20).h(20).controlId("yore-context-menu-forged");
     app.root.child(sibling);
-    app.child.onOutsidePress((event) => {
+    app.child.onOutsidePressEvent((event) => {
       outside.push(event);
     });
     app.root.flush();
@@ -99,7 +102,7 @@ test("generic presses retain disabled physical geometry and revalidate after poi
   const app = fixture();
   let presses = 0;
   try {
-    app.root.onPress(() => presses++);
+    app.root.onPressEvent(() => presses++);
     app.child.control({ enabled: false });
     app.root.flush();
 
@@ -162,11 +165,11 @@ test("passive hover and parent-hover follow physical presentation ancestry witho
   const app = fixture();
   let moves = 0;
   const passive = app.child
-    .hover((style) => style.bg({ token: "accent", opacity: 0.31 }))
-    .parentHover((style) => style.opacity(0.44));
+    .hover(new Style().background(Color.accent.withOpacity(0.31)))
+    .parentHover(new Style().opacity(0.44));
   const sibling = new Column().w(20).h(20);
   try {
-    app.root.hover((style) => style.bg({ token: "accent", opacity: 0.29 }));
+    app.root.hover(new Style().background(Color.accent.withOpacity(0.29)));
     app.root.child(sibling).flush();
 
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 51 });
@@ -219,7 +222,7 @@ test("stationary pointer presentation follows reparenting and hidden topology", 
   const oldParent = app.root;
   const newParent = new Column().w(100).h(40);
   try {
-    app.child.hover((style) => style.bg({ token: "accent", opacity: 0.32 }));
+    app.child.hover(new Style().background(Color.accent.withOpacity(0.32)));
     oldParent.child(newParent).flush();
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 61 });
     expect(app.tree.presentationPath).toEqual([app.child.id, oldParent.id]);
@@ -249,16 +252,16 @@ test("focus-within follows accepted focus through same-tree reparent and retirem
   const first = new Column()
     .w(40)
     .h(40)
-    .focusWithin((style) => style.bg({ token: "accent", opacity: 0.41 }));
+    .focusWithin(new Style().background(Color.accent.withOpacity(0.41)));
   const second = new Column()
     .w(40)
     .h(40)
-    .focusWithin((style) => style.bg({ token: "accent", opacity: 0.42 }));
+    .focusWithin(new Style().background(Color.accent.withOpacity(0.42)));
   try {
     app.root.remove(app.child);
     app.root.children([first, second]);
     first.child(
-      app.child.tabIndex(0).focusWithin((style) => style.bg({ token: "accent", opacity: 0.43 })),
+      app.child.tabIndex(0).focusWithin(new Style().background(Color.accent.withOpacity(0.43))),
     );
     app.root.flush();
     expect(
@@ -326,7 +329,7 @@ test("a reentrant outside-press pointer observation supersedes the older hover",
     const sibling = new Column().w(20).h(20);
     app.root.child(sibling);
     app.child.onPointer(() => {});
-    app.child.onOutsidePress(() => {
+    app.child.onOutsidePressEvent(() => {
       app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 42 });
     });
     app.root.flush();
@@ -349,12 +352,12 @@ test("outside-press removal invalidates the captured physical press path", () =>
     const sibling = new Column()
       .w(20)
       .h(20)
-      .onOutsidePress(() => {
+      .onOutsidePressEvent(() => {
         app.root.remove(app.child);
         app.root.flush();
       });
     app.root.child(sibling);
-    app.child.onPress(() => presses++);
+    app.child.onPressEvent(() => presses++);
     app.root.flush();
 
     expect(() =>
@@ -393,11 +396,11 @@ test("a non-interactive foreground box blocks a covered button until pointer pas
 test("outside-press teardown stops further callbacks and pointer delivery", () => {
   const app = fixture();
   const calls: string[] = [];
-  app.root.onOutsidePress(() => {
+  app.root.onOutsidePressEvent(() => {
     calls.push("root");
     app.mounted.dispose();
   });
-  app.child.onOutsidePress(() => {
+  app.child.onOutsidePressEvent(() => {
     calls.push("child");
   });
   try {
@@ -863,11 +866,11 @@ test("Space arms a button until keyup and cancels on focus, disabling, and consu
     expect(presses).toBe(1);
     button.focus();
     app.renderer.keySample(app.tree, down);
-    button.disabled(true);
+    button.enabled(false);
     app.root.flush();
     app.renderer.keySample(app.tree, up);
     expect(presses).toBe(1);
-    button.disabled(false);
+    button.enabled(true);
     app.root.flush();
     button.focus();
     app.renderer.keySample(app.tree, down);
@@ -890,7 +893,7 @@ test("captured Button ineligibility emits one semantic cancel", () => {
   app.root.child(button).flush();
   try {
     app.renderer.pointer(app.tree, { type: "down", x: 5, y: 25, pointerId: 12 });
-    button.disabled().flush();
+    button.enabled(false).flush();
     expect(phases).toEqual(["down", "cancel"]);
   } finally {
     app.dispose();
@@ -1013,10 +1016,10 @@ test("secondary context press follows down before up through the shared context 
       if (event.phase === "down" || event.phase === "up") order.push(event.phase);
       return { type: "prevent-default" };
     });
-    app.child.onPress(() => {
+    widgetKernel(app.child).onPressEvent(() => {
       order.push("press");
     });
-    app.root.onContextPress((event) => {
+    widgetKernel(app.root).onContextPressEvent((event) => {
       order.push("capture");
       contexts.push(event);
     }, "capture");
@@ -1027,7 +1030,7 @@ test("secondary context press follows down before up through the shared context 
       expect(event.bounds).toEqual(app.tree.visualRect(app.child.id));
       expect(event.modifiers).toEqual(keys);
     });
-    app.root.onContextPress(() => {
+    widgetKernel(app.root).onContextPressEvent(() => {
       order.push("bubble");
     });
     app.root.flush();

@@ -1,5 +1,6 @@
 import { activityProp } from "./activity.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import type { Dispose } from "../../../std/signal.ts";
 
 /** The existing game-window observer, explicitly owned by a desktop session. */
@@ -21,7 +22,7 @@ export function installGameActivityObserver({
   // count: there's no window for them, and they're a different "mode".
   function detectGame(): { id: string; label: string } | null {
     for (const win of listSemanticWindows()) {
-      const state = win.frameState();
+      const state = windowSystem(win).frameState();
       if (state.minimized || state.closed) continue;
       const id = win.app();
       if (!id) continue;

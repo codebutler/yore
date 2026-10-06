@@ -1,8 +1,7 @@
-// Pure, browser-free helpers for the Viewer app — zoom math, page-input
-// parsing, and search match-finding over already-extracted page text.
-// Kept dependency-light (no pdf.js / DOM imports) so it unit-tests under
-// `bun test`; everything that touches pdf.js or the DOM lives in
-// pdf-engine.js / render-engine.ts. Typed port of the classic viewer-util.js.
+// Pure, browser-free helpers for the Viewer app — zoom math and page-input
+// parsing. Dependency-light so it unit-tests under `bun test`; the document
+// itself is the PdfPages widget's (sdk/gui), and finding text is
+// sdk/std/occurrences.ts.
 
 export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 10;
@@ -40,59 +39,7 @@ export function parsePageInput(raw: string, numPages: number): number | null {
   return Math.min(numPages, Math.max(1, n));
 }
 
-// All (case-insensitive) occurrence start-indices of `query` in `text`.
-// Non-overlapping, left-to-right — the same order the DOM highlighter
-// walks the rendered text layer, so the k-th hit lines up across both.
-export function findMatches(text: string, query: string): number[] {
-  const out: number[] = [];
-  if (!text || !query) return out;
-  const hay = text.toLowerCase();
-  const needle = query.toLowerCase();
-  let i = hay.indexOf(needle);
-  while (i !== -1) {
-    out.push(i);
-    i = hay.indexOf(needle, i + needle.length);
-  }
-  return out;
-}
-
-export interface Snippet {
-  before: string;
-  match: string;
-  after: string;
-}
-
-// A short before/match/after window around a match, for the results list.
-// Collapses runs of whitespace and adds ellipses when the context is cut.
-export function snippet(text: string, at: number, len: number, ctx = 32): Snippet {
-  const clean = (s: string) => s.replace(/\s+/g, " ");
-  const beforeRaw = text.slice(Math.max(0, at - ctx), at);
-  const matchRaw = text.slice(at, at + len);
-  const afterRaw = text.slice(at + len, at + len + ctx);
-  return {
-    before: (at - ctx > 0 ? "…" : "") + clean(beforeRaw),
-    match: clean(matchRaw),
-    after: clean(afterRaw) + (at + len + ctx < text.length ? "…" : ""),
-  };
-}
-
 // Format the zoom label shown in the toolbar / status bar.
 export function formatZoom(scale: number): string {
   return Math.round(scale * 100) + "%";
-}
-
-// ── Toolkit-facing session types (render-engine.ts writes, view.ts reads) ──
-
-export type FitMode = "width" | "page" | null;
-
-export interface OutlineNode {
-  id: string;
-  label: string;
-  children?: OutlineNode[];
-}
-
-export interface SearchMatch {
-  page: number;
-  occ: number;
-  snip: Snippet;
 }

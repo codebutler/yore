@@ -57,6 +57,7 @@ export function createTcpTransport(connect: ConnectFn) {
       dbg("transport", JSON.stringify({ transport, stream, host, port, event, detail }));
     let sock: GeckoHostSocket | null = null;
     let closed = false;
+    let callbacks: TcpTransportHandlers | null = handlers;
     const pending: Uint8Array[] = [];
 
     trace("connect");
@@ -76,7 +77,7 @@ export function createTcpTransport(connect: ConnectFn) {
           if (closed) return;
           trace("receive", bytes.byteLength);
           try {
-            handlers.onData(bytes);
+            callbacks?.onData(bytes);
             trace("delivered", bytes.byteLength);
           } catch (error) {
             trace("delivery error", String(error));
@@ -88,10 +89,15 @@ export function createTcpTransport(connect: ConnectFn) {
           trace("remote close", { error });
           closed = true;
           sock = null;
-          if (error) handlers.onError(ECONNREFUSED);
-          else handlers.onEof();
+          s.onData = s.onClose = null;
+          pending.length = 0;
+          const terminal = callbacks;
+          callbacks = null;
+          if (error) terminal?.onError(ECONNREFUSED);
+          else terminal?.onEof();
         };
-        handlers.onConnected();
+        callbacks?.onConnected();
+        if (closed) return;
         trace("ready delivered");
         // Flush anything the engine sent before the connect settled.
         for (const chunk of pending) {
@@ -108,7 +114,20 @@ export function createTcpTransport(connect: ConnectFn) {
         trace("connect error", String(error));
         if (closed) return;
         closed = true;
-        handlers.onError(ECONNREFUSED);
+        pending.length = 0;
+        const terminal = callbacks;
+        callbacks = null;
+        const failedSocket = sock;
+        sock = null;
+        if (failedSocket) {
+          failedSocket.onData = failedSocket.onClose = null;
+          try {
+            failedSocket.close();
+          } catch {
+            /* ignore */
+          }
+        }
+        terminal?.onError(ECONNREFUSED);
       });
 
     return {
@@ -130,10 +149,16 @@ export function createTcpTransport(connect: ConnectFn) {
         trace("local close");
         closed = true;
         pending.length = 0;
+        // A pending hostConnect may outlive this engine. Release callbacks now
+        // so its continuation cannot retain the terminated Wasm runtime.
+        callbacks = null;
         const s = sock;
         sock = null;
         try {
-          s?.close();
+          if (s) {
+            s.onData = s.onClose = null;
+            s.close();
+          }
         } catch {
           /* ignore */
         }

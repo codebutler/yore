@@ -40,6 +40,8 @@ import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 function makeCanvasPixels(width: number, height: number): CanvasPixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
@@ -365,7 +367,7 @@ export function createRootlessCompositor(
       const { x, y } = toGuest(p);
       pushInput(IN_UP, x, y, 0);
     };
-    cv.onPointerStream({
+    pointerStream(cv, {
       onMove: (p) => {
         if (!active) return;
         const { x, y } = toGuest(p);
@@ -414,9 +416,9 @@ export function createRootlessCompositor(
   // ── window lifecycle ───────────────────────────────────────────────────
 
   function disposeMirror(window: Window): void {
-    // Publish terminal visibility before releasing the retained tree, so
-    // shell observers and renderers see the same closed state as normal Quit.
-    window.applyFrameState({ closed: true, visible: false, active: false });
+    // Publish the hide before releasing the retained tree, so shell
+    // observers and renderers see the window go as on a normal Quit.
+    window.setVisibility(false);
     window.dispose();
   }
 
@@ -467,9 +469,9 @@ export function createRootlessCompositor(
         const frame = buildExecutorView(window);
         {
           frame.host.clip();
-          const canvas = new Canvas("blit");
+          const canvas = new Canvas();
           frame.host.child(canvas);
-          canvas.setBacking(w, h);
+          canvas.backing(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
           canvas.noDrag();
@@ -641,7 +643,7 @@ export function createRootlessCompositor(
     db = Math.max(dt, Math.min(db, view.h));
     if (dr > dl && db > dt) {
       convertRect(B, buf, rowBytes, dl, dt, view.image, dl, dt, dr - dl, db - dt);
-      view.canvas.blitPixels(view.image, 0, 0, [dl, dt, dr - dl, db - dt]);
+      blitCanvasPixels(view.canvas, view.image, 0, 0, [dl, dt, dr - dl, db - dt]);
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
@@ -728,9 +730,9 @@ export function createRootlessCompositor(
         st.window = window;
         const frame = buildExecutorView(window);
         {
-          const canvas = new Canvas("blit");
+          const canvas = new Canvas();
           frame.host.child(canvas);
-          canvas.setBacking(w, h);
+          canvas.backing(w, h);
           canvas.noDrag();
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
@@ -810,7 +812,7 @@ export function createRootlessCompositor(
     if (!buf || !rowBytes) return;
     const bpp = U[tableW + H_BPP] | 0;
     convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
-    strip.canvas.blitPixels(strip.image, 0, 0);
+    blitCanvasPixels(strip.canvas, strip.image, 0, 0);
   }
 
   // Focus gating (the Classic behavior): THIS instance's Platinum bar is
@@ -870,7 +872,7 @@ export function createRootlessCompositor(
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    host.onPointerStream({
+    pointerStream(host, {
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),
@@ -917,8 +919,8 @@ export function createRootlessCompositor(
       let c = overlay.canvases[i];
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
         if (c) c.canvas.dispose();
-        const canvas = new Canvas("blit");
-        canvas.setBacking(w, h);
+        const canvas = new Canvas();
+        canvas.backing(w, h);
         canvas.absolute().left(l).top(t).w(w).h(h);
         overlay.host.child(canvas);
         c = { canvas, l, t, w, h };
@@ -926,7 +928,7 @@ export function createRootlessCompositor(
       }
       const img = makeCanvasPixels(c.w, c.h);
       convertScreenRect(B, buf, rowBytes, bpp, c.l, c.t, img, 0, 0, c.w, c.h);
-      c.canvas.blitPixels(img, 0, 0);
+      blitCanvasPixels(c.canvas, img, 0, 0);
     }
     while (overlay.canvases.length > menuCount) {
       overlay.canvases.pop()?.canvas.dispose();
@@ -937,7 +939,13 @@ export function createRootlessCompositor(
 
   function applyGuestCursor(widget: Surface | Canvas): void {
     if (guestCursor.type === "named") widget.cursor(guestCursor.value);
-    else widget.cursorImage(guestCursor.image, guestCursor.hotspot, "default");
+    else
+      widget.cursorImage(
+        guestCursor.image,
+        guestCursor.hotspot[0],
+        guestCursor.hotspot[1],
+        "default",
+      );
   }
 
   function applyCursor(next: GuestCursor): void {
@@ -1029,7 +1037,7 @@ export function createRootlessCompositor(
       if (rootlessDebug) console.log(`[executor-rootless] resize menubar ${screenW}x${mbarH}`);
       strip.w = screenW;
       strip.h = mbarH;
-      strip.canvas.setBacking(screenW, mbarH);
+      strip.canvas.backing(screenW, mbarH);
       strip.canvas.w(screenW).h(mbarH);
       strip.image = makeCanvasPixels(screenW, mbarH);
       strip.window.setBodySize(screenW, mbarH);
@@ -1109,7 +1117,7 @@ export function createRootlessCompositor(
       if (w !== view.w || h !== view.h) {
         view.w = w;
         view.h = h;
-        view.canvas.setBacking(w, h);
+        view.canvas.backing(w, h);
         view.canvas.w(w).h(h);
         view.image = makeCanvasPixels(w, h);
         view.lastDirtySeq = 0; // force full reblit

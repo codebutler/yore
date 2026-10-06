@@ -4,7 +4,9 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { createSemanticGroupScope } from "../../gui/internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Progress } from "../../gui/internal/widgets/progress.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
@@ -229,11 +231,11 @@ test("multi-root host composes authored z, preserves mount options, and clears r
   const lower = new Box()
     .w(8)
     .h(8)
-    .bg({ rgb: [255, 0, 0], opacity: 1 });
+    .background(rgbColor(255, 0, 0));
   const upper = new Box()
     .w(8)
     .h(8)
-    .bg({ rgb: [0, 0, 255], opacity: 1 });
+    .background(rgbColor(0, 0, 255));
   const scope = createSemanticGroupScope();
   const lowerMount = current.host.environment.mount(lower, {
     semanticGroupScope: scope,
@@ -322,7 +324,7 @@ test("desktop Skia broker owns one semantic route across roots and rejects direc
   let firstPresses = 0;
   let firstShortcuts = 0;
   let secondShortcuts = 0;
-  firstButton.onPress(() => {
+  widgetKernel(firstButton).onPressEvent(() => {
     firstPresses++;
   });
   let disposed = false;
@@ -577,7 +579,7 @@ test("drawing-time root replacement aborts the stale frame and schedules the rep
       new Box()
         .w(12)
         .h(8)
-        .bg({ rgb: [30, 60, 90], opacity: 1 }),
+        .background(rgbColor(30, 60, 90)),
     );
   };
   try {
@@ -699,7 +701,7 @@ test("frame replacement publishes one authoritative geometry and rejects overflo
   const root = new Box()
     .w({ unit: "viewport-width", value: 100 })
     .h({ unit: "viewport-height", value: 100 })
-    .bg({ rgb: [12, 34, 56], opacity: 1 });
+    .background(rgbColor(12, 34, 56));
   const mount = current.host.environment.mount(root);
   const tree = current.host.renderer.tree(root.id);
   const publications: Array<{ width: number; height: number; scale: number }> = [];
@@ -756,7 +758,7 @@ test("frame receipts identify the exact post-draw target and stale after replace
     new Box()
       .w(12)
       .h(8)
-      .bg({ rgb: [70, 80, 90], opacity: 1 }),
+      .background(rgbColor(70, 80, 90)),
   );
   const next = frameFixture();
   try {
@@ -789,12 +791,12 @@ test("two roots continue on a replacement target without a second lifecycle owne
     new Box()
       .w(6)
       .h(8)
-      .bg({ rgb: [120, 20, 30], opacity: 1 }),
+      .background(rgbColor(120, 20, 30)),
   );
   const rightRoot = new Box()
     .w(6)
     .h(8)
-    .bg({ rgb: [20, 30, 120], opacity: 1 });
+    .background(rgbColor(20, 30, 120));
   const right = current.host.environment.mount(rightRoot);
   current.host.renderer.command(current.host.renderer.tree(rightRoot.id), {
     type: "window-frame",
@@ -994,7 +996,7 @@ test("actual extent mismatch and allocation failure preserve the live target and
   const root = new Box()
     .w(12)
     .h(8)
-    .bg({ rgb: [11, 22, 33], opacity: 1 });
+    .background(rgbColor(11, 22, 33));
   current.host.environment.mount(root);
   current.scheduler.advance(0);
   const before = pixel(current.surface, 1);
@@ -1321,7 +1323,7 @@ test("frame-local acquisition paints fresh surfaces and releases exact receipts 
     const root = new Box()
       .w(12)
       .h(8)
-      .bg({ rgb: [12, 34, 56], opacity: 1 });
+      .background(rgbColor(12, 34, 56));
     current.host.environment.mount(root);
     current.host.inputRoots.snapshot().roots[0].measure();
     expect(current.events).toEqual([]);

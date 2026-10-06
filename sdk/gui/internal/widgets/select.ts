@@ -1,6 +1,7 @@
 // Retained Select widget (#950).
 
-import type { MenuHandle, MenuItem } from "../../menu.ts";
+import { Style } from "../style.ts";
+import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
@@ -10,6 +11,9 @@ import { percent, accentColor, foregroundColor } from "./widget.ts";
 
 /**
  * A drop-down list: the user picks one of its options.
+ *
+ * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
+ * @wren-category Lists
  */
 export class Select extends Box {
   readonly #entries = signal<readonly SelectEntry[]>([]);
@@ -37,7 +41,8 @@ export class Select extends Box {
       .noPointer()
       .opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
-      .selected(this.#open, (style) => style.outline(accentColor(0.6), 1, -1))
+      .bindSelected(this.#open)
+      .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))
       .onKeyEvent((event) => {
         if (
@@ -73,17 +78,30 @@ export class Select extends Box {
       .mT(-5.5)
       .w(11)
       .h(11)
-      .color(foregroundColor(0.55))
+      .foreground(foregroundColor(0.55))
       .opacity(1)
       .name("chevron-down");
     return this;
   }
 
-  /** Show the disclosure chevron only while `value` holds. A dense inspector
-   *  (PropertyGrid) shows it on the row the user is on and nowhere else. */
-  bindCaretVisible(value: ReadSignal<boolean>): this {
-    this.#caret.bindVisible(value);
+  /**
+   * Shows the disclosure chevron (true, the default) or hides it. A dense
+   * inspector (PropertyGrid) shows it on the row the user is on and nowhere
+   * else.
+   */
+  caretVisible(on: boolean): this {
+    this.#caret.hidden(!on);
     return this;
+  }
+
+  /** Whether the disclosure chevron shows. */
+  isCaretVisible(): boolean {
+    return !this.#caret.isHidden();
+  }
+
+  /** Follows a signal with whether the disclosure chevron shows. */
+  bindCaretVisible(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.caretVisible(value.get())));
   }
 
   /** Preserve controls whose historical dropdown used the context-menu presentation. */
@@ -122,7 +140,11 @@ export class Select extends Box {
     return this.own(effect(() => this.value(value.get())));
   }
 
-  /** The user picked an option: its value. */
+  /**
+   * The user picked an option: its value.
+   *
+   * @wren-design
+   */
   onChange(handler: (value: string) => void): this {
     this.#changeHandlers.push(handler);
     return this;
@@ -133,19 +155,16 @@ export class Select extends Box {
     return this.#value.get();
   }
 
-  /** Greys the list out so the user cannot change it (or, given false, enables it again). */
-  disabled(value = true): this {
-    this.#disabled = value;
-    if (value) this.#close();
-    return this.semantics({ disabled: value, focusable: !value, tabIndex: value ? -1 : 0 })
-      .opacity(value ? 0.55 : 1)
-      .cursor(value ? "default" : "pointer")
-      .pointerEvents(value ? "none" : "auto");
-  }
-
-  /** Follows a signal with whether the list is greyed out. */
-  bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.disabled(value.get())));
+  /** Lets the user change the pick (or, given false, greys the list out). */
+  override enabled(value = true): this {
+    this.#disabled = !value;
+    if (!value) this.#close();
+    return super
+      .enabled(value)
+      .semantics({ disabled: !value, focusable: value, tabIndex: value ? 0 : -1 })
+      .opacity(value ? 1 : 0.55)
+      .cursor(value ? "pointer" : "default")
+      .pointerEvents(value ? "auto" : "none");
   }
 
   #close(): void {
@@ -169,7 +188,7 @@ export class Select extends Box {
     const request = ++this.#request;
     this.#open.set(true);
     this.semantics({ expanded: true });
-    void import("../../menu.ts").then(({ openMenu }) => {
+    void import("../menu-engine.ts").then(({ openMenu }) => {
       if (request !== this.#request || !this.#open.get()) return;
       const items: MenuItem[] = entries.map((entry) =>
         isSelectOption(entry)

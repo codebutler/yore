@@ -25,8 +25,9 @@ import {
   windowColor as bgWindow,
   percent,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, effect } from "../../sdk/std/signal.ts";
+import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
@@ -51,10 +52,10 @@ function crumbButton(label: string, icon: string | null, onClick: () => void): G
     .lineHeight(18 / 14)
     .rounded(4)
     .border(transparent())
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .minW(0)
     .cursor("pointer")
-    .hover((w) => w.bg(fg(0.08)))
+    .hover(new Style().background(fg(0.08)))
     .onClick(onClick);
   if (icon) b.child(new Icon(icon).w(14).h(14));
   b.child(new Span(label));
@@ -75,9 +76,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   });
   const sep = new ToolbarSeparator();
   const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
-  extractBtn.bindDisabled(computed(() => !store.canExtract.get()));
-  viewBtn.bindDisabled(computed(() => !store.canView.get()));
-  upBtn.bindDisabled(computed(() => !store.canGoUp.get()));
+  extractBtn.bindEnabled(computed(() => store.canExtract.get()));
+  viewBtn.bindEnabled(computed(() => store.canView.get()));
+  upBtn.bindEnabled(computed(() => store.canGoUp.get()));
 
   const toolbar = new Toolbar()
     .child(openBtn)
@@ -134,7 +135,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       .flexNone()
       .borderTop(fg(0.15))
       .borderBottom(fg(0.15))
-      .bg(bgInput()),
+      .background(bgInput()),
   );
 
   // ── Entry table ──────────────────────────────────────────────────
@@ -150,68 +151,59 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       : new Image(spec.fileImg, "").w(16).h(16).inlineFlex();
   }
 
-  const table = new DataTable<ArcRow>()
+  const rowId = (r: ArcRow): string => `${r.kind}:${r.name}`;
+  const rowsById = new Map<string, ArcRow>();
+  // Rebuilt when the listing, the selection or a decoded icon changes (the
+  // Name cell's glyph upgrades from a type glyph to the classic-Mac icon).
+  const tableRows = computed(() => {
+    const sel = store.selected.get();
+    store.iconVersion.get();
+    rowsById.clear();
+    return store.rows.get().map((r) => {
+      rowsById.set(rowId(r), r);
+      const type =
+        r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type;
+      return {
+        id: rowId(r),
+        cells: [
+          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
+          r.kind === "up" ? "" : formatSize(r.size || 0),
+          type,
+          r.kind === "file" ? formatDate(r.mtime) : "",
+        ],
+        sortKeys: [
+          r.name,
+          r.kind === "up" ? -1 : r.size || 0,
+          type,
+          r.kind === "file" ? r.mtime || 0 : 0,
+        ],
+        selected: !!sel && r.kind === sel.kind && r.name === sel.name,
+      };
+    });
+  });
+
+  const table = new DataTable()
     .persist("archiver.list")
     .columns([
-      {
-        id: "name",
-        header: "Name",
-        accessor: (r) => r.name,
-        sortable: true,
-        width: 300,
-        cell: (r) =>
-          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
-      },
-      {
-        id: "size",
-        header: "Size",
-        accessor: (r) => (r.kind === "up" ? -1 : r.size || 0),
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => (r.kind === "up" ? "" : formatSize(r.size || 0)),
-      },
-      {
-        id: "type",
-        header: "Type",
-        accessor: (r) =>
-          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type,
-        sortable: true,
-        width: 110,
-      },
-      {
-        id: "modified",
-        header: "Modified",
-        accessor: (r) => (r.kind === "file" ? r.mtime || 0 : 0),
-        sortable: true,
-        width: 140,
-        cell: (r) => (r.kind === "file" ? formatDate(r.mtime) : ""),
-      },
+      { id: "name", header: "Name", sortable: true, width: 300 },
+      { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+      { id: "type", header: "Type", sortable: true, width: 110 },
+      { id: "modified", header: "Modified", sortable: true, width: 140 },
     ])
-    .bindData(store.rows)
-    .rowClass((r) => {
-      const sel = store.selected.get();
-      return sel && r.kind === sel.kind && r.name === sel.name ? "is-selected" : null;
-    })
-    .onRowClick((r) => {
-      if (r.kind === "up") return;
+    .bindData(tableRows)
+    .rowSelection()
+    .onRowClick(({ id }) => {
+      const r = rowsById.get(id);
+      if (!r || r.kind === "up") return;
       store.selectRow(r);
     })
-    .onRowDblClick((r) => {
+    .onRowDblClick((id) => {
+      const r = rowsById.get(id);
+      if (!r) return;
       if (r.kind === "up") store.goUp();
       else if (r.kind === "folder") store.navigate([...store.crumbs.get(), r.name]);
       else void store.openView(r.entry);
     });
-  // The row-click handler above updates `selected`, but changing selection
-  // alone doesn't re-run the table's internal render (only `.data`/`.refresh`
-  // do) — re-assert the `.is-selected` class whenever it moves. `iconVersion`
-  // bumps as real classic-Mac icons finish decoding; refresh re-runs the cells
-  // so `rowIcon` swaps the placeholder glyph for the decoded { fileImg }.
-  effect(() => {
-    store.selected.get();
-    store.iconVersion.get();
-    table.refresh();
-  });
 
   const emptyState = new Box()
     .flexCol()
@@ -219,7 +211,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .justify("center")
     .gap(6)
     .grow()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .align("center")
     .p(24)
     .child(new Icon("archive").w(48).h(48).opacity(0.5))
@@ -248,9 +240,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .padY(2)
     .rounded(4)
     .border(fg(0.25))
-    .bg(bgButton())
-    .color(fg(0.9))
-    .hover((b) => b.bg(fg(0.08)))
+    .background(bgButton())
+    .foreground(fg(0.9))
+    .hover(new Style().background(fg(0.08)))
     .child(new Icon("external-link").w(14).h(14))
     .child(new Span("Close"))
     .onClick(() => store.closePreview());
@@ -263,7 +255,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .padY(5)
     .flexNone()
     .borderBottom(fg(0.15))
-    .bg(bgInput())
+    .background(bgInput())
     .child(previewName)
     .child(closeBtn);
 
@@ -308,11 +300,11 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .preWrap()
     .wordBreak("break-word")
     .size(15)
-    .color(fg(0.92));
+    .foreground(fg(0.92));
   textPre.bindVisible(computed(() => store.preview.get().kind === "text"));
   textPre.bindText(computed(() => store.preview.get().text));
 
-  const unsupported = new Box().flexCol().items("center").color(fg(0.6)).align("center");
+  const unsupported = new Box().flexCol().items("center").foreground(fg(0.6)).align("center");
   unsupported.child(new Label().text("No preview for this file type.")).child(
     new Label()
       .size(12)
@@ -343,7 +335,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .inset(0)
     .z(5)
     .flexCol()
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(previewBar)
     .child(previewBody);
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));

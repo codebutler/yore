@@ -22,11 +22,12 @@ import {
   successColor as success,
   warningColor as warn,
   autoLength,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   networkState,
-  peerStatsProp,
+  peerStats,
   ensureOnline,
   disconnect,
   getRelayCount,
@@ -34,7 +35,7 @@ import {
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
-import { saveComputerName } from "./sharing-store.ts";
+import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 
 export interface StatusViewHandle {
   widget: Box;
@@ -50,7 +51,7 @@ export interface StatusViewHandle {
 export function buildStatusView(): StatusViewHandle {
   // ── fabric state (live, bus-fed) ──
   const fabricState = signal(networkState.get());
-  const stats = signal(peerStatsProp.get());
+  const stats = signal(peerStats.get());
   const relayCount = signal(getRelayCount());
   onCleanup(
     networkState.on((next) => {
@@ -59,7 +60,7 @@ export function buildStatusView(): StatusViewHandle {
     }),
   );
   onCleanup(
-    peerStatsProp.on((next) => {
+    peerStats.on((next) => {
       stats.set(next);
       relayCount.set(getRelayCount());
     }),
@@ -134,14 +135,16 @@ export function buildStatusView(): StatusViewHandle {
     .h(autoLength())
     .padY(4)
     .padX(6)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .maxLen(64)
     .spellcheck(false)
     .autocomplete("off")
     // base.css `input:focus` also paints an inset outline (accent .6, offset
     // -1) that the classic sheet's `outline: none` (lower specificity) never
     // suppressed — restore it over the Input default's `outline: none`.
-    .focusStyle((s) => s.border(accent(0.7)).bg(accent(0.12)).outline(accent(0.6), 1, -1))
+    .focusStyle(
+      new Style().border(accent(0.7)).background(accent(0.12)).outline(accent(0.6), 1, -1),
+    )
     .onEnter(() => void saveHostname());
 
   async function saveHostname(): Promise<void> {
@@ -170,13 +173,14 @@ export function buildStatusView(): StatusViewHandle {
   function copyText(text: string, btn: Button): void {
     if (!text) return;
     btn.writeClipboard(text);
-    btn.text("Copied!").disabled(true);
-    setTimeout(() => btn.text("Copy").disabled(false), 1200);
+    btn.text("Copied!").enabled(false);
+    setTimeout(() => btn.text("Copy").enabled(true), 1200);
   }
 
   // ── shared little builders ──
 
-  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
+  const hint = (text: string) =>
+    new Span().size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
 
@@ -194,10 +198,10 @@ export function buildStatusView(): StatusViewHandle {
     .items("center")
     .padX(14)
     .padY(12)
-    .bg(accent(0.08))
+    .background(accent(0.08))
     .borderBottom(accent(0.25))
     .child(
-      new Dot(11).bindColor(dotColor).bindShadows(
+      new Dot(11).bindLight(dotColor).bindShadows(
         computed(() =>
           online.get()
             ? [
@@ -213,7 +217,7 @@ export function buildStatusView(): StatusViewHandle {
         .flexCol()
         .gap(1)
         .child(new Bold().size(18).letterSpacing(0.04).text("YoreNet Fabric"))
-        .child(new Span().size(14).color(fg(0.6)).bindText(stateLabel)),
+        .child(new Span().size(14).foreground(fg(0.6)).bindText(stateLabel)),
     )
     .child(new Spacer())
     .child(connectBtn);
@@ -264,7 +268,7 @@ export function buildStatusView(): StatusViewHandle {
     .text("Copy")
     .tint()
     .nowrap()
-    .bindDisabled(computed(() => !npub.get().startsWith("npub")))
+    .bindEnabled(computed(() => npub.get().startsWith("npub")))
     .onClick(() => void copyText(npub.get(), copyNpubBtn));
 
   const identityPanel = new Panel("This desktop's identity")
@@ -282,10 +286,10 @@ export function buildStatusView(): StatusViewHandle {
             .size(14)
             .lineHeight(1.4)
             .wordBreak("break-all")
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .bindText(computed(() => npub.get() || "loading…")),
         )
-        .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
+        .child(new Badge().text("mock").background(warn(0.3)).mT(2).bindVisible(npubMock))
         .child(copyNpubBtn.flexNone()),
     )
     .child(

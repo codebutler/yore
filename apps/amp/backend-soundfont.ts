@@ -11,7 +11,7 @@
 // needed by the UMD `Soundfont.instrument()` call and drum synth remain inside
 // this renderer boundary, so the app module never names a native audio type.
 
-import { loadRuntimeBundle } from "../../sdk/platform/vendors/runtime-bundle.ts";
+import { loadSampleRuntime } from "../../sdk/system/audio/backends.ts";
 import {
   ensureAudio,
   getAudioCtx,
@@ -208,7 +208,7 @@ export class SoundfontBackend {
   async init() {
     ensureAudio();
     this.destination = getMasterGain();
-    await loadRuntimeBundle(SOUNDFONT_PLAYER_URL);
+    await loadSampleRuntime(SOUNDFONT_PLAYER_URL);
   }
 
   _trackInstrumentName(track: SfTrack) {
@@ -228,7 +228,8 @@ export class SoundfontBackend {
       destination: this.destination,
     }).catch((e: unknown) => {
       console.warn("Failed to load instrument:", name, e instanceof Error ? e.message : e);
-      return null;
+      this.instruments.delete(name);
+      throw e;
     });
     this.instruments.set(name, promise);
     const inst = await promise;

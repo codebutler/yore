@@ -29,6 +29,7 @@ import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
 import type { DesktopWindowRegistration, DesktopWindowSystem } from "./desktop-window-system.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
 type WindowIdentity = WindowHandle | Window;
@@ -197,7 +198,7 @@ export function bringToFront(
   if (!semanticWindow) return null;
   const registration = system.registration(semanticWindow);
   if (!registration?.current()) return null;
-  if (revealHook && semanticWindow.frameState().offDesktop) revealHook(semanticWindow);
+  if (revealHook && frameSystem(semanticWindow).frameState().offDesktop) revealHook(semanticWindow);
   if (!registration.current()) return null;
   return system.bringToFront(semanticWindow);
 }
@@ -231,11 +232,13 @@ export function notifyWindowDeactivated(value: WindowIdentity): void {
   if (semanticWindow) desktopWindowSystem().notifyDeactivated(semanticWindow);
 }
 export function clampToViewport(
-  frame: WindowHandle,
+  value: WindowIdentity,
   left: number,
   top: number,
 ): { left: number; top: number } {
-  const width = frame.offsetSize().width || frame.frame().width || 200,
+  const semanticWindow = semanticOf(value);
+  if (!semanticWindow) throw new Error("Window has no semantic identity");
+  const width = semanticWindow.frame().width || 200,
     wa = workingArea();
   return {
     left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
@@ -246,8 +249,8 @@ function clampAllWindows(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
     if (
-      m.frameState().minimized ||
-      m.frameState().maximized ||
+      frameSystem(m).frameState().minimized ||
+      frameSystem(m).frameState().maximized ||
       windowAnimationState(m).snapRegion !== null
     )
       continue;
@@ -260,9 +263,9 @@ function clampAllWindows(): void {
 function reapplyMaximized(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
-    if (m.frameState().minimized) continue;
+    if (frameSystem(m).frameState().minimized) continue;
     const frame = semanticWindowHandle(m);
-    if (m.frameState().maximized) {
+    if (frameSystem(m).frameState().maximized) {
       m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
       if (!isMobile()) frame?.applyHeight(wa.height);
     }
@@ -284,38 +287,35 @@ export function bindWindowFrame(
 ): void {
   const registration = registerWindow(frame, windowSystem);
   frame.onDisconnect(() => unregisterRegistration(frame, registration));
-  semanticWindow.onFrameEvent((event) => {
+  frameSystem(semanticWindow).onFrameEvent((event) => {
     if (event.type === "geometry-settled") frame.emitGeomSettled();
   });
 }
 
 /** Gesture decoration and constraints are shared by every window host. */
 export function bindWindowGestures(semanticWindow: Window): void {
-  semanticWindow.setDragClamp((left, top) => {
-    const width = semanticWindow.frame().width || 200;
-    const wa = workingArea();
-    return {
-      left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
-      top: Math.max(wa.top, Math.min(wa.bottom - 14, top)),
-    };
-  });
-  semanticWindow.setSnapToGrid(snapEnabled);
+  frameSystem(semanticWindow).setDragClamp((left, top) =>
+    clampToViewport(semanticWindow, left, top),
+  );
+  frameSystem(semanticWindow).setSnapToGrid(snapEnabled);
   let wobble: WindowWobbleGesture | null = null;
   semanticWindow.own(() => {
     wobble?.cancel();
     wobble = null;
   });
-  semanticWindow.onFrameEvent((event: WindowFrameEvent) => {
+  frameSystem(semanticWindow).onFrameEvent((event: WindowFrameEvent) => {
     if (event.type === "drag-start" && fxEnabled("wobbly")) {
       wobble?.cancel();
       wobble = windowEffects().wobble(
-        (dragCompanions?.(semanticWindow) ?? [semanticWindow]).map((member) => member.frameId()),
+        (dragCompanions?.(semanticWindow) ?? [semanticWindow]).map((member) =>
+          frameSystem(member).frameId(),
+        ),
         event.gesture.pointer,
       );
     }
     if (event.type === "resize-start" && fxEnabled("wobbly")) {
       wobble?.cancel();
-      wobble = windowEffects().wobble([semanticWindow.frameId()], null);
+      wobble = windowEffects().wobble([frameSystem(semanticWindow).frameId()], null);
     }
     if (event.type === "drag-end" || event.type === "resize-end") {
       const current = wobble;
@@ -332,8 +332,8 @@ export function setWindowGeom(
 ): void {
   const m = desktopWindowSystem()
     .windows()
-    .find((x) => x.name() === title && (group == null || x.group() === group));
-  if (!m || m.frameState().maximized) return;
+    .find((x) => x.name() === title && (group == null || frameSystem(x).group() === group));
+  if (!m || frameSystem(m).frameState().maximized) return;
   m.setGeometry(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
 }
 export function getWindowsInGroup(group: string, { includeDetached = false } = {}): WindowHandle[] {
@@ -350,9 +350,9 @@ export function seedWindowSize(
 ): void {
   const m = desktopWindowSystem()
     .windows()
-    .find((x) => x.name() === title && (group == null || x.group() === group));
+    .find((x) => x.name() === title && (group == null || frameSystem(x).group() === group));
   if (!m) return;
-  const f = m.authoredGeometry();
+  const f = frameSystem(m).authoredGeometry();
   if (!f) return;
   m.setGeometry({
     ...(opts.width != null && f.width === null ? { width: snap(opts.width) } : {}),
@@ -378,7 +378,7 @@ export function init(): () => void {
     layout();
   });
   const first = listSemanticWindows().find(
-    (win) => !win.frameState().minimized && !win.frameState().pinned,
+    (win) => !frameSystem(win).frameState().minimized && !frameSystem(win).frameState().pinned,
   );
   if (first) desktopWindowSystem().bringToFront(first);
   return stopResize;

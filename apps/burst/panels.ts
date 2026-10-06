@@ -41,17 +41,16 @@ import {
   type PropertyValues,
   type Widget,
   signal,
-  bindWidget,
   accentColor,
   foregroundColor,
   accentColor as accent,
   foregroundColor as fg,
   Color,
-  colorPaint,
   inputColor as input,
   transparentColor as transparent,
   buttonColor as bgButton,
   type SelectOption,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   clampDocSize,
@@ -76,6 +75,7 @@ import type {
   BurstStroke,
   BurstStyle,
 } from "./burst-types.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 export type {
   BurstDoc,
   BurstEffect,
@@ -301,7 +301,7 @@ function iconButton(glyph: string, title: string, onClick: () => void): IconButt
     .padY(0)
     .rounded(0)
     .iconSize(14)
-    .hover((s) => s.bg(foregroundColor(0.1)))
+    .hover(new Style().background(foregroundColor(0.1)))
     .onClick(() => {
       onClick();
       return { type: "consume" };
@@ -340,7 +340,9 @@ function alignName(where: string): string {
 function boolButton(label: string, onClick: () => void): Button {
   return new Button(label)
     .minW(0)
-    .layout({ grow: 1, shrink: 1, basis: calculatedLength(percent(50), "subtract", px(3)) })
+    .grow()
+    .shrink()
+    .w(calculatedLength(percent(50), "subtract", px(3)))
     .onClick(onClick);
 }
 
@@ -694,16 +696,11 @@ function buildStylesSection(
       .w(12)
       .h(12)
       .border(foregroundColor(0.3))
-      .bg(swatchColor ? colorPaint(swatchColor) : transparent());
-    const chip = new GhostButton()
-      .inlineFlex()
-      .gap(4)
-      .padX(6)
-      .padY(2)
-      .border(foregroundColor(0.25))
-      .bg(input())
-      .cursor("pointer")
-      .when(obj.styleRef === st.name, (b) => b.border(accentColor(0.8)).bg(accentColor(0.15)))
+      .background(swatchColor ?? transparent());
+    const chip = new GhostButton().inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
+    if (obj.styleRef === st.name) chip.border(accentColor(0.8)).background(accentColor(0.15));
+    else chip.border(foregroundColor(0.25)).background(input());
+    chip
       .child(swatch)
       .child(new Span(st.name))
       .onClick(() => cb.applyStyle(st));
@@ -779,11 +776,11 @@ function buildLayers(
       .padX(6)
       .padY(2)
       .cursor("pointer")
-      .when(layer.id === activeLayerId, (b) => b.bg(accent(0.18)))
       .child(vis)
       .child(lock)
       .child(name)
       .onClick(() => cb.activateLayer(layer.id));
+    if (layer.id === activeLayerId) head.background(accent(0.18));
     container.child(head);
 
     for (const o of [...layer.objects].reverse()) {
@@ -794,10 +791,10 @@ function buildLayers(
         .padB(1)
         .padL(30)
         .cursor("pointer")
-        .hover((b) => b.bg(fg(0.06)))
-        .when(isSelected, (b) => b.bg(accent(0.2)))
+        .hover(new Style().background(fg(0.06)))
         .text(o.name || o.kind)
         .onClick(() => cb.onSelect(o.id));
+      if (isSelected) objRow.background(accent(0.2));
       container.child(objRow);
     }
   }
@@ -891,7 +888,13 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
 
   const props = new Box().flexCol().grow().minH(0).child(grid);
-  const layers = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(layersBody);
+  const layers = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .scrollY()
+    .background(bgButton())
+    .child(layersBody);
 
   return {
     props,

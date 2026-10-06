@@ -569,3 +569,29 @@ and the test failed before booting its guest. The probe now waits for the actual
 desktop Start button before opening its retained surface. The existing audio
 E2E passes locally with non-silent PCM reaching the bridge; the audio assertions
 and guest deadlines are unchanged.
+
+### Merging without losing the editor that grew alongside it
+
+By the time the code-editor PR was ready for integration, main had gained a live
+menu tree, typed Wren, TypeScript examples and context-sensitive suggestions.
+Deleting the old browser adapter was no longer enough: its newer behaviors had to
+move into the shared session too. Type hints now carry their insertion text through
+both renderers, but the session checks the current document and hint before making
+an undoable change. Rendering a stale label must never grant permission to edit a
+new document.
+
+The native file journeys found the more surprising conflict. The new menu tree
+invoked handlers but threw away their returned promises. Open appeared complete
+before the selected document existed, and Export appeared complete before its file
+was written. Retaining asynchronous completion in the host menu projection restored
+the existing document contract. The test also waits for all handlers before returning
+the original failure object. The UI abstraction changed; its ownership obligations
+still applied.
+
+The integrated Metal editing and persistence journeys pass, as does Text's
+controlled speech-retirement test. Local full-suite timing remains an explicit
+caveat: the two Wren worker-startup budgets also fail on a clean checkout of current
+main, and a Help-example timeout passes in isolation. Those are recorded failures,
+not a reason to raise a budget or label the local suite green. The code editor can
+be reviewed separately from the rich-text work, with both its evidence and its
+remaining limits visible.

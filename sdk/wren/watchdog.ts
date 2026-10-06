@@ -14,6 +14,11 @@
 // while it computes. Ending the run goes the other way, through the shared
 // control block's ABORT word, which the VM's interrupt hook polls
 // (vendor/wren/wren_host.c).
+//
+// `localStorage["yore.wren.watchdogDebug"]="1"` traces every transition
+// (watchdog-debug.ts).
+
+import { wallMs, wdbg } from "./watchdog-debug.ts";
 
 export type WatchdogTimers = {
   setTimeout(fn: () => void, ms: number): unknown;
@@ -59,18 +64,29 @@ export function createWatchdog(opts: {
 
   const computing = () => busy > 0 && parkedCalls === 0 && !paused;
 
+  const state = () => `busy=${busy} parked=${parkedCalls} paused=${paused} expired=${expired}`;
+
   function stopClock() {
-    if (timer !== null) timers.clearTimeout(timer);
+    if (timer !== null) {
+      timers.clearTimeout(timer);
+      wdbg("clock stopped", state());
+    }
     timer = null;
   }
 
   function startClock() {
     stopClock();
     if (disposed || expired || !computing()) return;
+    const armed = wallMs();
+    wdbg(`clock armed (${opts.budgetMs} ms)`, state());
     timer = timers.setTimeout(() => {
       timer = null;
-      if (disposed || !computing()) return;
+      if (disposed || !computing()) {
+        wdbg("clock fired while idle", state());
+        return;
+      }
       expired = true;
+      wdbg(`NOT RESPONDING after ${(wallMs() - armed).toFixed(1)} ms`, state());
       opts.onNotResponding();
     }, opts.budgetMs);
   }
@@ -80,6 +96,7 @@ export function createWatchdog(opts: {
     stopClock();
     if (expired) {
       expired = false;
+      wdbg("responding", state());
       opts.onResponding();
     }
   }
@@ -87,23 +104,28 @@ export function createWatchdog(opts: {
   return {
     interpretStarted() {
       busy++;
+      wdbg("interpret started", state());
       if (busy === 1) startClock();
     },
     interpretSettled() {
       busy = Math.max(0, busy - 1);
+      wdbg("interpret settled", state());
       yielded();
       startClock();
     },
     parked() {
       parkedCalls++;
+      wdbg("parked", state());
       yielded();
     },
     unparked() {
       parkedCalls = Math.max(0, parkedCalls - 1);
+      wdbg("unparked", state());
       startClock();
     },
     debugPaused(value) {
       paused = value;
+      wdbg(value ? "debug paused" : "debug resumed", state());
       if (value) yielded();
       else startClock();
     },

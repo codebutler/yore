@@ -69,9 +69,10 @@ import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
 import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { MenuItem } from "../../sdk/gui/menu.ts";
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -110,8 +111,8 @@ type IconSpec = {
   isTrashItself: boolean;
 };
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 // ── Built-in icon positions ──────────────────────────────────────────
@@ -317,11 +318,15 @@ function createDesktop() {
       savedPos: positions["yore-pc"] || null,
       open: () => openFileEntry({ type: "folder", path: "/" }),
       contextMenu: (cx: number, cy: number) =>
-        openContextMenu(cx, cy, [
-          { label: "Open", action: () => openFileEntry({ type: "folder", path: "/" }) },
-          { separator: true },
-          { label: "About", action: () => showAboutPC() },
-        ]),
+        openContextMenu(
+          cx,
+          cy,
+          new Menu().replaceItems([
+            new Menu("Open").onClick(() => void openFileEntry({ type: "folder", path: "/" })),
+            new Menu().separator(),
+            new Menu("About").onClick(() => void showAboutPC()),
+          ]),
+        ),
       persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("yore-pc", { x, y }),
       onTrash: null,
       isTrashItself: false,
@@ -342,11 +347,17 @@ function createDesktop() {
       fixed: true,
       open: () => openFileEntry({ type: "folder", path: "/Home/Trash" }),
       contextMenu: (cx: number, cy: number) =>
-        openContextMenu(cx, cy, [
-          { label: "Open", action: () => openFileEntry({ type: "folder", path: "/Home/Trash" }) },
-          { separator: true },
-          { label: "Empty Trash", action: () => emptyTrash(), disabled: isEmpty },
-        ]),
+        openContextMenu(
+          cx,
+          cy,
+          new Menu().replaceItems([
+            new Menu("Open").onClick(
+              () => void openFileEntry({ type: "folder", path: "/Home/Trash" }),
+            ),
+            new Menu().separator(),
+            new Menu("Empty Trash").enabled(!isEmpty).onClick(() => void emptyTrash()),
+          ]),
+        ),
       onAcceptDrop: (srcPath: string) =>
         vfsMoveToTrash(srcPath).catch((err: unknown) => {
           // Read-only source (e.g. /Home/Library/Cards/Address Book —
@@ -580,7 +591,7 @@ function createDesktop() {
           if (isTextInput(e)) return false;
           // Presentation flag, not the focus-history handle: a desktop click
           // strips `.active` while history may still name the last window.
-          if (listSemanticWindows().some((w) => w.frameState().active)) return false;
+          if (listSemanticWindows().some((w) => windowSystem(w).frameState().active)) return false;
           // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
           // desktop's handler, behind the same no-active-window / no-game /
           // no-text-input guards as the rest of the desktop keys — so a `?`

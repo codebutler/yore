@@ -19,6 +19,7 @@ import {
   signal,
   type ReadSignal,
   type Signal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
@@ -31,10 +32,10 @@ export function monBtn(label: string): Button {
     .padX(10)
     .padY(2)
     .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)));
+    .background(accent(0.08))
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.22)))
+    .active(new Style().background(accent(0.34)));
 }
 
 /** .mon-btn-kill — the red destructive variant (margin-left 4px like the
@@ -42,10 +43,10 @@ export function monBtn(label: string): Button {
 export function monKillBtn(label: string): Button {
   return monBtn(label)
     .border(danger(0.7))
-    .bg(danger(0.12))
-    .color(danger(0.95))
-    .hover((s) => s.bg(danger(0.25)))
-    .active((s) => s.bg(danger(0.4)));
+    .background(danger(0.12))
+    .foreground(danger(0.95))
+    .hover(new Style().background(danger(0.25)))
+    .active(new Style().background(danger(0.4)));
 }
 
 /** .mon-iconbtn — a 24×24 bordered icon button (Pause/Clear). `active`
@@ -67,15 +68,17 @@ export function monIconBtn(
     .flexNone()
     .size(14)
     .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)))
+    .background(accent(0.08))
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.22)))
+    .active(new Style().background(accent(0.34)))
     .tooltip(tip)
     .child(new Icon(iconName))
     .onClick(onClick);
   if (active) {
-    btn.selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
+    btn
+      .bindSelected(active)
+      .selectedStyle(new Style().background(accent(0.28)).border(accent(0.85)));
   }
   return btn;
 }
@@ -101,13 +104,14 @@ export function monToggleIconBtn(
     .flexNone()
     .size(14)
     .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)))
+    .background(accent(0.08))
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.22)))
+    .active(new Style().background(accent(0.34)))
     .child(glyph)
     .onClick(onClick)
-    .selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
+    .bindSelected(active)
+    .selectedStyle(new Style().background(accent(0.28)).border(accent(0.85)));
   btn.own(effect(() => void btn.tooltip(tip.get())));
   return btn;
 }
@@ -127,7 +131,12 @@ export function monFilterInput(placeholder: string, value: Signal<string>): Sear
   // whole sub-tab to the filter signal — rebuilding it (and dropping the
   // field's focus) on every keystroke.
   const raw = signal(untrack(() => value.get()));
-  const field = new SearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
+  const field = new SearchField({ placeholder })
+    .bindValue(raw)
+    .onInput((value) => raw.set(value))
+    .grow()
+    .minW(80)
+    .spellcheck(false);
   field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
   return field;
 }
@@ -142,8 +151,9 @@ export function monSelectableRow(on: ReadSignal<boolean>, pick: () => void): Box
     .padX(8)
     .cursor("pointer")
     .borderBottom(accent(0.12), 1, "dotted")
-    .hover((s) => s.bg(accent(0.08)))
-    .selected(on, (s) => s.bg(accent(0.18)))
+    .hover(new Style().background(accent(0.08)))
+    .bindSelected(on)
+    .selectedStyle(new Style().background(accent(0.18)))
     .onClick(pick);
 }
 
@@ -156,7 +166,7 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .scroll()
     .padY(8)
     .padX(10)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.25))
     .size(12)
     .lineHeight(1.35)

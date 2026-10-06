@@ -54,3 +54,24 @@ test("IME presentation maps labels and anchors without transferring replaced sem
   expect(cancelled.inlayHints[0].offset).toBe(4);
   expect(cancelled.syntax).toMatchObject([{ start: 0, end: 3 }]);
 });
+
+test("writable inlay hints insert one undoable edit and reject stale or read-only requests", () => {
+  const codeState = new CodeEditor().inlayHints([
+    { line: 1, col: 6, label: " as Num", kind: "type", insert: " as Num" },
+  ]).state.content.codeEditor!;
+  const session = new TextEditingSession("var n = 1");
+  const apply = (input: EditingInput, readOnly = false) =>
+    session.apply({ input }, readOnly, { codeState });
+  const view = apply({ type: "read" });
+  const input: EditingInput = {
+    type: "accept-inlay",
+    document: view.document,
+    hint: view.inlayHints[0],
+  };
+  expect(apply(input, true).document).toBe("var n = 1");
+  expect(apply(input).document).toBe("var n as Num = 1");
+  expect(apply(input).handled).toBe(false);
+  expect(apply({ type: "command", action: { type: "undo" } }).document).toBe("var n = 1");
+  expect(apply({ ...input, hint: { ...input.hint, insert: " malicious" } }).handled).toBe(false);
+  session.dispose();
+});

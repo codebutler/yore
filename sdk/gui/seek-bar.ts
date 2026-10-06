@@ -21,6 +21,7 @@
 // modifiers, so the bar renders identically in light DOM or a window body
 // without a stylesheet/adoption path.
 
+import { Style } from "./internal/style.ts";
 import { Box, accentColor as accent, type DragSample } from "./toolkit.ts";
 
 export class SeekBar extends Box {
@@ -41,7 +42,7 @@ export class SeekBar extends Box {
     this.relative()
       .h(12)
       .border(accent(0.4))
-      .bg(accent(0.04))
+      .paintBackground(accent(0.04))
       .cursor("pointer")
       .touchAction("none")
       .boxBorder();
@@ -60,14 +61,14 @@ export class SeekBar extends Box {
       .left(0)
       .bottom(0)
       .w("0%")
-      .bg(accent(0.45))
+      .background(accent(0.45))
       .noPointer();
-    this.fillElement.parentHover((style) => style.bg(accent(0.55)));
+    this.fillElement.parentHover(new Style().background(accent(0.55)));
     this.child(this.fillElement).onDrag((event) => {
       if (event.phase === "start") {
         if (this.max <= 0) return { type: "ignored" };
         this.scrubbing = true;
-        this.bg(accent(0.08));
+        this.paintBackground(accent(0.08));
         onScrubStart?.();
         this.updateFromDrag(event);
         onScrub?.(this.value);
@@ -80,7 +81,7 @@ export class SeekBar extends Box {
         return { type: "prevent-default" };
       }
       this.scrubbing = false;
-      this.bg(accent(0.04));
+      this.paintBackground(accent(0.04));
       onScrubEnd?.(this.value);
       return { type: "consume" };
     });

@@ -6,23 +6,7 @@
 // drag / wall bounce) and basic plane render. Rooms, hazards, pickups,
 // transitions get layered on in subsequent commits.
 
-import {
-  PLANE,
-  PLANE_W,
-  PLANE_H,
-  VENT,
-  CANDLE_BODY,
-  CANDLE_FLAME,
-  OUTLET,
-  SPARK_TIP,
-  DRIP_HEAD,
-  DROPLET,
-  SPLASH,
-  CLOCK,
-  BATTERY,
-  BALLOON,
-  RUBBERBAND,
-} from "./sprites.ts";
+import { PLANE_W, PLANE_H, SPRITES } from "./sprites.ts";
 import {
   ventHitbox,
   rectsOverlap,
@@ -38,7 +22,6 @@ import {
   pickupHitbox,
 } from "./entities.ts";
 import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 // ── Types ──────────────────────────────────────────────────────────
 // One shared shape for the game state — every step/render helper takes
@@ -115,7 +98,6 @@ export interface GliderState {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-type SpriteGrid = readonly (readonly number[])[];
 
 // ── Tuning ─────────────────────────────────────────────────────────
 
@@ -450,55 +432,34 @@ function respawnAfterDeath(
 
 // ── Render ─────────────────────────────────────────────────────────
 
-export function renderGame(g: GliderState, W: number, H: number, dark: boolean): CanvasPrimitive[] {
-  const fg = dark ? "#fff" : "#000";
-  const bg = dark ? "#000" : "#fff";
-  const c = (v: string, a = 1) =>
-    rgbColor(v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, a);
-  const primitives: CanvasPrimitive[] = [
-    { type: "rectangle", origin: [0, 0], size: [W, H], fill: c(bg) },
-    {
-      type: "rectangle",
-      origin: [WALL_W, CEIL_Y],
-      size: [W - WALL_W * 2, FLOOR_Y - CEIL_Y],
-      fill: c(fg),
-      dither: { density: 0.0625, surface: c(bg) },
-    },
-    { type: "rectangle", origin: [0, 0], size: [W, CEIL_Y], fill: c(fg) },
-    { type: "rectangle", origin: [0, FLOOR_Y], size: [W, H - FLOOR_Y], fill: c(fg) },
-    { type: "rectangle", origin: [0, 0], size: [WALL_W, H], fill: c(fg) },
-    { type: "rectangle", origin: [W - WALL_W, 0], size: [WALL_W, H], fill: c(fg) },
-    { type: "line", from: [WALL_W, CEIL_Y + 18], to: [W - WALL_W, CEIL_Y + 18], color: c(fg) },
-  ];
-  const addSprite = (grid: SpriteGrid, x: number, y: number, flip = false) => {
-    const children: CanvasPrimitive[] = [];
-    for (let r = 0; r < grid.length; r++)
-      for (let col = 0; col < grid[r].length; col++)
-        if (grid[r][col])
-          children.push({ type: "rectangle", origin: [col, r], size: [1, 1], fill: c(fg) });
-    primitives.push({
-      type: "group",
-      children,
-      transform: {
-        translate: [flip ? Math.floor(x) + grid[0].length : Math.floor(x), Math.floor(y)],
-        scale: [flip ? -1 : 1, 1],
-      },
-    });
-  };
+/** A frame of the game as the playfield worker (playfield-worker.ts) draws
+ *  it: the room's walls are fixed, so a picture is what moves on them —
+ *  sprites by name (`SPRITES`), single dots, and the room cross-fade. Plain
+ *  JSON, so it crosses to the worker as a message. */
+export type GliderPicture = {
+  readonly width: number;
+  readonly height: number;
+  /** Sprites: name, x, y, mirrored. */
+  readonly sprites: [string, number, number, boolean][];
+  /** Filled rectangles, x y width height. */
+  readonly dots: [number, number, number, number][];
+  /** How far the room has faded out (0: not at all), in a cross-fade. */
+  readonly fade: number;
+};
+
+export function renderGame(g: GliderState, W: number, H: number): GliderPicture {
+  const sprites: [string, number, number, boolean][] = [];
+  const dots: [number, number, number, number][] = [];
+  const addSprite = (name: string, x: number, y: number, flip = false) =>
+    sprites.push([name, Math.floor(x), Math.floor(y), flip]);
   for (const v of g.room?.vents || []) {
     if (v.side === "left" || v.side === "right") {
-      for (let i = 0; i < v.w; i += 2)
-        primitives.push({
-          type: "rectangle",
-          origin: [Math.floor(v.x), Math.floor(v.y + i)],
-          size: [4, 1],
-          fill: c(fg),
-        });
+      for (let i = 0; i < v.w; i += 2) dots.push([Math.floor(v.x), Math.floor(v.y + i), 4, 1]);
       continue;
     }
-    const tileW = VENT[0].length;
+    const tileW = SPRITES["vent"]![0]!.length;
     const tiles = Math.max(1, Math.ceil(v.w / tileW));
-    for (let i = 0; i < tiles; i++) addSprite(VENT, v.x + i * tileW, v.y);
+    for (let i = 0; i < tiles; i++) addSprite("vent", v.x + i * tileW, v.y);
     const cx = v.x + v.w / 2;
     const phase = Math.floor(g.nowMs / 200) % 3;
     for (let k = 0; k < 3; k++) {
@@ -511,73 +472,44 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
         [1, 1],
         [2, 0],
       ] as const)
-        primitives.push({
-          type: "rectangle",
-          origin: [Math.floor(cx + dx), Math.floor(y + dy)],
-          size: [1, 1],
-          fill: c(fg),
-        });
+        dots.push([Math.floor(cx + dx), Math.floor(y + dy), 1, 1]);
     }
   }
   for (const p of g.room?.pickups || [])
     if (!p.taken)
       addSprite(
-        p.kind === "battery" ? BATTERY : p.kind === "balloon" ? BALLOON : RUBBERBAND,
+        p.kind === "battery" ? "battery" : p.kind === "balloon" ? "balloon" : "rubberband",
         p.x,
         p.y,
       );
   for (const h of g.room?.hazards || []) {
     if (h.kind === "candle") {
-      addSprite(CANDLE_BODY, h.x - 2, h.y - 7);
-      addSprite(CANDLE_FLAME[h._frame || 0], h.x - 2, h.y - 11);
+      addSprite("candleBody", h.x - 2, h.y - 7);
+      addSprite(`candleFlame${h._frame || 0}`, h.x - 2, h.y - 11);
     } else if (h.kind === "clock") {
-      addSprite(CLOCK, h.x, h.y - 10);
+      addSprite("clock", h.x, h.y - 10);
     } else if (h.kind === "drip") {
-      addSprite(DRIP_HEAD, h.x - 2, h.y);
-      if (h._dropY != null) addSprite(DROPLET, h.x - 1, h._dropY);
-      else if (h._splashing) addSprite(SPLASH[h._splashFrame || 0], h.x - 2, FLOOR_Y - 2);
+      addSprite("dripHead", h.x - 2, h.y);
+      if (h._dropY != null) addSprite("droplet", h.x - 1, h._dropY);
+      else if (h._splashing) addSprite(`splash${h._splashFrame || 0}`, h.x - 2, FLOOR_Y - 2);
     } else {
-      addSprite(OUTLET, h.x, h.y - 5);
+      addSprite("outlet", h.x, h.y - 5);
       if (h._active) {
         const y = h.y + 4;
         const len = OUTLET_SPARK_LEN;
         const startX = (h.dir ?? 0) > 0 ? h.x + 8 : h.x - len;
         for (let i = 0; i < len; i += 2) {
           const offY = ((h._sparkFrame || 0) + i) & 1 ? -1 : 1;
-          primitives.push({
-            type: "rectangle",
-            origin: [Math.floor(startX + i), Math.floor(y + offY)],
-            size: [1, 1],
-            fill: c(fg),
-          });
+          dots.push([Math.floor(startX + i), Math.floor(y + offY), 1, 1]);
         }
         const tipX = (h.dir ?? 0) > 0 ? startX + len - 3 : startX;
-        addSprite(SPARK_TIP, tipX, y - 1);
+        addSprite("sparkTip", tipX, y - 1);
       }
     }
   }
-  addSprite(PLANE, g.plane.x, g.plane.y, g.plane.facing < 0);
-  if (g.nowMs < g.balloonUntil)
-    primitives.push({
-      type: "rectangle",
-      origin: [g.plane.x + PLANE_W / 2, g.plane.y - 4],
-      size: [2, 2],
-      fill: c(fg),
-    });
-  if (g.phase === "transitioning")
-    primitives.push({
-      type: "rectangle",
-      origin: [0, 0],
-      size: [W, H],
-      fill: c(
-        bg,
-        Math.min(
-          1,
-          g.transT / TRANSITION_MS < 0.5
-            ? (g.transT / TRANSITION_MS) * 2
-            : (1 - g.transT / TRANSITION_MS) * 2,
-        ),
-      ),
-    });
-  return primitives;
+  addSprite("plane", g.plane.x, g.plane.y, g.plane.facing < 0);
+  if (g.nowMs < g.balloonUntil) dots.push([g.plane.x + PLANE_W / 2, g.plane.y - 4, 2, 2]);
+  const t = g.transT / TRANSITION_MS;
+  const fade = g.phase === "transitioning" ? Math.min(1, t < 0.5 ? t * 2 : (1 - t) * 2) : 0;
+  return { width: W, height: H, sprites, dots, fade };
 }

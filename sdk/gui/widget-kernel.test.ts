@@ -303,7 +303,7 @@ describe("widget kernel", () => {
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
       .semantics({ checked: false })
-      .onPress(() => observations.push(`press:${checkbox.state.control.checked}`))
+      .onPressEvent(() => observations.push(`press:${checkbox.state.control.checked}`))
       .onChangeEvent((event) => observations.push(`change:${event.checked}`));
     const renderer = new RecordingRenderer();
     const mounted = checkbox.mount(renderer, "check");
@@ -358,7 +358,7 @@ describe("widget kernel", () => {
     let changes = 0;
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false })
-      .onPress(() => {
+      .onPressEvent(() => {
         if (throws) throw new Error("press failed");
       })
       .onChangeEvent(() => {
@@ -381,7 +381,7 @@ describe("widget kernel", () => {
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
       .onPointerEvent((event) => (event.phase === "up" ? pointerResponse : undefined))
-      .onPress(() => pressResponse);
+      .onPressEvent(() => pressResponse);
     const renderer = new RecordingRenderer();
     const mounted = checkbox.mount(renderer, "check");
     const inputs = renderer.mounts[0].inputs;
@@ -482,7 +482,7 @@ describe("widget kernel", () => {
     });
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
-      .onPress(() => ({ type: "stop-propagation" }))
+      .onPressEvent(() => ({ type: "stop-propagation" }))
       .onChangeEvent(() => ({ type: "prevent-default" }));
     const mounted = checkbox.mount(renderer, "native-check");
     const inputs = renderer.mounts[0].inputs;
@@ -1404,8 +1404,8 @@ describe("widget kernel", () => {
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("row").onPress(() => calls.push("root"));
-    const checkbox = new WidgetNode("checkbox").onPress(() => {
+    const root = new WidgetNode("row").onPressEvent(() => calls.push("root"));
+    const checkbox = new WidgetNode("checkbox").onPressEvent(() => {
       calls.push("checkbox");
       return { type: "stop-propagation" };
     });
@@ -1431,11 +1431,11 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const owner = new WidgetNode("column")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("first");
         owner.control({ enabled: false });
       })
-      .onPress(() => calls.push("stale same-node"));
+      .onPressEvent(() => calls.push("stale same-node"));
     const leaf = new WidgetNode("span");
     owner.append(leaf);
     root.append(owner).mount(renderer, "desktop");
@@ -1467,13 +1467,13 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const button = new WidgetNode("button")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("first");
         button.dispose();
         return { type: "prevent-default" };
       })
-      .onPress(() => calls.push("stale target handler"));
-    root.onPress(() => calls.push("stale ancestor"));
+      .onPressEvent(() => calls.push("stale target handler"));
+    root.onPressEvent(() => calls.push("stale ancestor"));
     root.append(button).mount(renderer, "desktop");
 
     const response = renderer.emit({
@@ -1496,13 +1496,13 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const left = new WidgetNode("column")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("move");
         right.append(button);
       }, "capture")
-      .onPress(() => calls.push("stale capture"), "capture");
+      .onPressEvent(() => calls.push("stale capture"), "capture");
     const right = new WidgetNode("column");
-    const button = new WidgetNode("button").onPress(() => calls.push("stale target"));
+    const button = new WidgetNode("button").onPressEvent(() => calls.push("stale target"));
     root.append(left).append(right);
     left.append(button);
     root.mount(renderer, "desktop");
@@ -1726,7 +1726,7 @@ describe("widget kernel", () => {
   test("ignores callbacks from an old mount after the same root is remounted", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("button").onPress(() => calls.push("press"));
+    const root = new WidgetNode("button").onPressEvent(() => calls.push("press"));
     const first = root.mount(renderer, "first");
     const oldTree = renderer.mounts[0];
     first.unmount();
@@ -1812,7 +1812,7 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const button = new WidgetNode("button")
       .onKeyEvent(() => calls.push("key"))
-      .onPress(() => calls.push("press"));
+      .onPressEvent(() => calls.push("press"));
     const renderer = new RecordingRenderer();
     const mounted = button.mount(renderer, "desktop");
     const input = {
@@ -1947,7 +1947,7 @@ describe("widget kernel", () => {
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
     });
-    const button = new WidgetNode("button").onPress(() => pressResponse);
+    const button = new WidgetNode("button").onPressEvent(() => pressResponse);
     const mounted = button.mount(renderer, "desktop");
     const native = (operation: number) => ({
       type: "button-native-activation" as const,
@@ -2009,7 +2009,7 @@ describe("widget kernel", () => {
           throw new Error("pointerup failed");
         }
       })
-      .onPress(() => presses++);
+      .onPressEvent(() => presses++);
     const mounted = button.mount(renderer, "desktop");
     const pointer = (operation: number, phase: "down" | "up") => ({
       type: "button-pointer" as const,
@@ -2052,7 +2052,7 @@ describe("widget kernel", () => {
     const root = new WidgetNode("row");
     const left = new WidgetNode("column");
     let presses = 0;
-    const button = new WidgetNode("button").onPress(() => {
+    const button = new WidgetNode("button").onPressEvent(() => {
       presses++;
       if (presses === 1) {
         left.remove(button);
@@ -2102,7 +2102,7 @@ describe("widget kernel", () => {
     });
     const root = new WidgetNode("column");
     const status = new WidgetNode("column");
-    const button = new WidgetNode("button").onPress(() => {
+    const button = new WidgetNode("button").onPressEvent(() => {
       status.append(new WidgetNode("label"));
     });
     root.append(button).append(status);
@@ -2725,11 +2725,13 @@ describe("widget kernel", () => {
     const pressChecked: boolean[] = [];
     const first = new WidgetNode("radio").control({ group: "g", checked: true });
     const third = new WidgetNode("radio").control({ group: "g", checked: false });
-    const second = new WidgetNode("radio").control({ group: "g", checked: false }).onPress(() => {
-      pressChecked.push(second.state.control.checked ?? false);
-      if (mode === "prevent") return { type: "prevent-default" };
-      third.control({ checked: true });
-    });
+    const second = new WidgetNode("radio")
+      .control({ group: "g", checked: false })
+      .onPressEvent(() => {
+        pressChecked.push(second.state.control.checked ?? false);
+        if (mode === "prevent") return { type: "prevent-default" };
+        third.control({ checked: true });
+      });
     const renderer = new RecordingRenderer();
     renderer.focusOutcome = "confirmed";
     const mounted = new WidgetNode("column")
@@ -2818,7 +2820,7 @@ describe("widget kernel", () => {
     let presses = 0;
     const focus: boolean[] = [];
     const button = new WidgetNode("button")
-      .onPress(() => presses++)
+      .onPressEvent(() => presses++)
       .onFocusEvent(({ focused }) => focus.push(focused));
     const left = new WidgetNode("column").append(button);
     const right = new WidgetNode("column");

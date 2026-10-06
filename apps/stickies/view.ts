@@ -42,7 +42,7 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     // fg-tinted wash, not raw black: the sticky paper flips DARK in dark
     // mode (--sticky-paper, style.css), so the banner tint must flip with
     // the theme to stay visible on the dark paper.
-    .bg(fg(0.08))
+    .background(fg(0.08))
     .borderBottom(fg(0.2))
     .size(13)
     .lineHeight(1.2)

@@ -1,9 +1,4 @@
-import type {
-  CanvasSceneState,
-  CanvasSurfaceAction,
-  CanvasSurfaceProfile,
-  CanvasSurfaceState,
-} from "./types.ts";
+import type { CanvasSurfaceAction, CanvasSurfaceProfile, CanvasSurfaceState } from "./types.ts";
 
 /** A backing generation was published successfully, but retiring its previous
  * generation failed. Callers must keep the committed dimensions/ownership and
@@ -22,19 +17,29 @@ export class CanvasBackingCommittedError extends Error {
 }
 
 const COMMON_ACTIONS = new Set<CanvasSurfaceAction["type"]>([
-  "client-box",
-  "measure-text",
   "request-pointer-lock",
   "exit-pointer-lock",
 ]);
 
 const PROFILE_ACTIONS = {
-  scene: new Set<CanvasSurfaceAction["type"]>(["fit-backing"]),
-  blit: new Set<CanvasSurfaceAction["type"]>([
-    "set-backing",
-    "fit-backing",
-    "blit-image",
+  // A canvas not claimed yet answers only the common actions; claiming one
+  // of the profiles below is a surface-state update first.
+  unclaimed: new Set<CanvasSurfaceAction["type"]>([]),
+  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-image", "blit-pixels"]),
+  pixel: new Set<CanvasSurfaceAction["type"]>([
+    "pixel-resize",
+    "pixel-clear",
+    "pixel-fill",
+    "pixel-stamp-line",
+    "pixel-stroke-rect",
+    "pixel-stroke-ellipse",
+    "pixel-flood-fill",
+    "pixel-pick-color",
+    "pixel-read",
+    "pixel-overlay",
+    "pixel-snapshot",
     "blit-pixels",
+    "blit-image",
   ]),
   skia: new Set<CanvasSurfaceAction["type"]>(["set-backing", "borrow-skia-surface"]),
   worker: new Set<CanvasSurfaceAction["type"]>(["transfer-to-worker", "worker-frame-committed"]),
@@ -45,6 +50,7 @@ const PROFILE_ACTIONS = {
     "camera-overlay",
     "camera-snapshot",
     "camera-mask",
+    "camera-text",
     "blit-pixels",
   ]),
 } as const satisfies Record<CanvasSurfaceProfile, ReadonlySet<CanvasSurfaceAction["type"]>>;
@@ -71,21 +77,4 @@ export function validateCanvasSurfaceAction(
 ): void {
   if (COMMON_ACTIONS.has(action.type) || PROFILE_ACTIONS[profile].has(action.type)) return;
   throw new Error(`Canvas: ${profile} surface does not support ${action.type}`);
-}
-
-export function validateCanvasSceneState(
-  profile: CanvasSurfaceProfile,
-  scene: CanvasSceneState | undefined,
-): void {
-  if (scene === undefined) return;
-  if (profile !== "scene" && profile !== "camera")
-    throw new Error(`Canvas: ${profile} surface cannot retain a scene`);
-  if (
-    !positiveInteger(scene.width) ||
-    !positiveInteger(scene.height) ||
-    (scene.resolution !== undefined &&
-      scene.resolution !== "fixed" &&
-      scene.resolution !== "device")
-  )
-    throw new Error("Canvas: invalid retained scene geometry");
 }

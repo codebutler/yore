@@ -63,9 +63,14 @@ lookup, and never hand-builds a completion list.
   Descriptions are the authored `docs/wren/{core,desktop}/*.md` pages. Load
   it once with `loadWrenLibrary(fetchText, APPS)` (an injected fetch —
   nothing loads at import) and pass `library: () => signal.get()`; queries
-  before it lands answer from the program alone. `CORE_RETURNS` is the one
-  table of core return classes (the VM source has no types): extend it when
-  a chain through a core member should keep typing.
+  before it lands answer from the program alone. **Types come from
+  annotations** (`language/declared.ts`, keyed by Wren signature so each
+  overload keeps its own): the core's from `sdk/wren/typing/core.wren`, a
+  body-less declaration file the VM never compiles (the members, names and
+  docs still come from the VM's source; `typing/core.test.ts` fails when a
+  head names a member or superclass the VM does not have), and a library
+  module written in Wren from its own source (`std/signal`'s `Signal(of
+  T)`). To type a core member, annotate its head in `core.wren`.
 - **The provider** (`types.ts` `LanguageProvider`) is what an app adds.
   Every method but `units` is optional, and the service calls them on every
   query (cheap reads of current state — no invalidation):
@@ -77,9 +82,9 @@ lookup, and never hand-builds a completion list.
     references, rename and `problems()` leave it out (Scribe's Console,
     Wrench's Immediate window).
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
-    Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
-    objectModel }` so Open in Help lands in your model's page, `superclass`
-    for inheritance (`KeyEvent is Event`), and `returns` on members whose
+    `Forms`; Slide's Card/Button). Give each `help: { wrenClass }` so Open in
+    Help lands on the class's page (Help places it: a core class, the API
+    Reference, or App Classes), `superclass` for inheritance (`Button is Widget`), and `returns` on members whose
     class is known (a `text` property → `String`) so chains keep typing. A
     member with no `definition` goes to the class's generated declaration.
   - `classMembers(className)` — members the runtime adds to a USER class.
@@ -89,9 +94,30 @@ lookup, and never hand-builds a completion list.
   - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
     card or button a script belongs to). Bare lowercase names then resolve
     to its members, exactly as inside a class body.
-  - `handlers(unit)` — methods the runtime calls by name (`Names_DblClick`,
-    a Slide `mouseUp`), with `paramTypes` so a declared handler's
-    parameters are typed (`e` in `Text1_KeyDown(e)` is a KeyEvent).
+  - An `imported` unit (`{ module, library }`) is a module of another
+    project the program imports (a Wrench library, F12): its classes are
+    `origin: "project"` — built from source like the program's (hover
+    "Declared in", Go to Definition into the unit, return inference), but
+    another module's, so `not-imported`, Add Import and completion's import
+    edit treat them like a desktop class, and rename refuses them. The unit
+    gets no diagnostics, references or problems. Wrench's provider makes
+    one per library module (`libraryUnits`) and marks resolver problems on
+    the import line (`library-import`); `apps/wrench/library-watch.ts`
+    re-resolves when the imports or a library file change.
+  - An app's own Wren module (`import "buzz" for Chat`) comes from its
+    manifest's `wrenModule` thunk, served to its VMs through `createVM`'s
+    `modules` and read by the library into `WrenLibrary.modules` — a
+    namespace of its own, so a class there may share a library class's
+    name (Buzz's `Chat`, net/chat's): a program means the module's class
+    only where it imports it from that module (`appImports`).
+  - `handlers(unit)` — the unit's event SLOTS: each object's events
+    (`object`, `event`, `own` for the unit's own object — Wrench's form),
+    the method the program wires to it (`method`, null for none) and the
+    handler parameter's type as a stub writes it (`sample`:
+    `PressSample(of Button)`). The wiring is the only thing that makes a
+    method a handler (T3, design § 10 ruling 2): nothing reads a method's
+    name, and a handler's `e` is typed by its annotation
+    (`addContact(e as PressSample(of Button))`), like any parameter.
 - **Definitions** are a union: `source` (a unit, line, col), `declaration`
   (a class with no user source — open `service.declaration(className)`, a
   read-only "metadata as source" Wren text with doc comments, whose unit id
@@ -104,7 +130,8 @@ lookup, and never hand-builds a completion list.
   a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
   code-editor-completion.ts`). Test a provider through that same function.
 - **UI wiring** is shared too: `wireCodeLanguage(editor, { service, unit,
-  window, goTo, openHelp, values?, moreMenuItems? })` (`sdk/wren/language/
+  window, goTo, openHelp, values?, moreMenuItems? })` (`moreMenuItems` gives
+  fresh `Menu` items) (`sdk/wren/language/
   editor.ts`) hooks a `CodeEditor`'s hover, F12, right-click and completion
   to the service for one unit. The app supplies only where a `Definition`
   goes (`goTo`) and how Help opens; `values` lets a debugger's break-mode
@@ -120,24 +147,135 @@ lookup, and never hand-builds a completion list.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
   hover, definition and scope as `[wren-lang]`; Wrench's tab wiring traces
   under `yore.wrench.navDebug` (`[wrench-nav]`).
-- **Types (slice 3):** a `TypeRef` may carry an `element` (`List<Control>`,
-  `Map<Contact>`, `Range<Num>`): a descriptor's `t.list(of)` return, a list
-  or map literal's first item, and an empty list's first `name.add(x)`
-  (`__all = []` … `__all.add(Contact.new(…))`, found in the class or the
-  local's scope). A subscript is a `[]` chain step (`chainParts`,
-  `completionChain`; hover expressions and completion chains keep
-  `list[0]`), and a completion type names its `element` key. A `for`
-  variable is its sequence's element (`LocalName.iterates`); a block
-  parameter is what the callee passes it (`LocalName.block` → the member's
-  `LangParam.blockParams`, from a descriptor's `t.fn({…})` or an event's
-  args; core Sequence methods use `ELEMENT_BLOCKS`); a user METHOD is typed
-  only when it plainly constructs its result (`constructedReturn`: `return
-  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timers.every`'s
-  block gets no argument (`t.fn({})`), so `{|t| … }` is untyped by design.
-- **Known gaps:** a method's other results, a record's fields by string
-  (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe,
-  and generics beyond one element level are untyped; chains through them
-  stop. Completion offers the members of a typed chain, never of an
+- **Types** are the type model's `Type` (`sdk/wren/typing/`, T5c): a class
+  with type arguments, a union, a literal, a record, a block, a type
+  parameter, `Any`. What the resolver asks of one is `sdk/wren/typing/ops.ts`:
+  `receiverClasses` (Null dropped; a refinement is its class — `Int` is
+  Num, `FilePath` String; a union's alternatives),
+  `subscriptElement`/`iterated` (through the ancestors: a
+  `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
+  `asSeenFrom` (a member's declared type with the owner's type parameters
+  replaced by the receiver's arguments: a `PressSample(of Button)`'s
+  `source` is a Button) and `label` — the annotation notation itself
+  (`typing/print.ts`), less arguments that say nothing (T7). The service's `TypeEnv` reads
+  `LangClass.typeParams`/`superclassType` (user classes from the outline,
+  generated classes via `classDeclOf`). A union's members are those every
+  alternative has; its completion type is keyed by its label.
+- **Only what is certain is typed** (§ 3.8, T5b): an annotation; a literal;
+  a list or map literal whose every item is certain and of one class; a
+  `var` never assigned again; a constructor call; a member's declared type
+  (a binding's, an annotation, or an override's, § 3.9); a loop variable
+  from its sequence; a block parameter from what the callee passes. A
+  field is its declaration line only; a method's or getter's body is never
+  read. `Timers.every`'s block gets no argument (`t.fn({})`), so `{|t| … }`
+  is untyped by design.
+- **A generic's arguments come from the call** (§ 3.4, T6,
+  `typing/infer.ts` `unify`/`close`): a constructor's class arguments and a
+  generic method's own from each argument's certain type, then a trailing
+  one-line block's body (`Signal.new(0)` is `Signal(of Num)`,
+  `Signal.computed { n.value.count }` `Computed(of Num)`, `xs.map {|x|
+  x.name }` `Sequence(of String)`). A block's parameters come from the
+  declared `Fn(…)` the callee takes, seen from the receiver, with the
+  method's parameters from the call's other arguments (`reduce(0) {|sum, x|
+  … }`). Two disagreeing answers or an `Any` bind nothing, and what is left
+  open is its bound or `Any` — a class whose arguments are all `Any` is the
+  bare class (`ops.ts` `known`), so a bare `Map`'s entries are `MapEntry`.
+  A generic given nothing stays bare (`Stack.new()` is `Stack`). The call
+  sites ride the chain walk (`CallSite`: the argument list's and block's
+  token spans).
+- **One notation (T7):** everything the editor shows is written as a
+  program would write it. Hover reads `(variable) words as List(of
+  String)` (a class object stays `: class Button`), signature help and a
+  member's hover print its head (`language/heads.ts` `memberHead`:
+  `find(name as String) as Contact or Null`, `map(of U)(transformation as
+  Fn(T) as U) as Sequence(of U)`), a binding's `typed` line and
+  `docs/wren/SIGNATURES.md` use the same printer (a parameter without its
+  `or Null`: the shorter arity is the absence), and a declaration tab is
+  real annotated Wren (`class List(of T) is Sequence(of T) {`, every
+  overload its own head). `parameterSpans` reads those labels bracket- and
+  quote-aware, skipping a method's `(of U)`.
+- **Narrowing (T8, § 5.2)** is `language/narrowing.ts`, pure: a guard
+  table per analysis (`guardTable`, cached by `UnitScopes`) of REGIONS where
+  one name is narrowed — `if (x == null) return|break|continue|Fiber.abort`
+  (also `x == null || …`, and a `{…}` body with an exit of its own) for
+  the rest of the block, `if (x != null)` / `if (x is Button)` (and `… &&
+  …`) inside, the else of `if (x == null)`, and `x != null && …`, `x ==
+  null || …`, `x == null ? a : …`, `x != null ? … : b`. An assignment
+  inside the region ends it. `resolveHead` applies it at each use of a
+  local or parameter, AFTER the memoized `localType` (one answer per
+  declaration); a module variable never narrows (any method may assign it).
+- **Checking (T8a):** `possibly-null` (info) is a member sent to a local or
+  parameter whose type says `or Null` explicitly, with no guard before it
+  and not a name Null answers (`toString`, `type`, `is`); never a module
+  variable or field, which nothing can prove non-null. Its fix inserts
+  `if (x == null) return` above a statement in a member body.
+  `type-mismatch` (warning) checks call arguments (the one overload the
+  count picks, a receiver of one class), `var x as T = v`, `x = v` and
+  `_f = v` against their annotations (the DECLARED type, never a narrowed
+  one), and `return v` in an annotated member (not inside a block
+  literal). It settles only what it can: a lone literal token is checked
+  as that literal, a String or Num of unknown value fits a union of their
+  literals, and Null is possibly-null's (Standard). Fixes: `.toString`
+  where a String is wanted and a Num or Bool given, and Change the
+  annotation.
+- **Levels (T8b, § 5.3):** `createWrenLanguageService({ typing })` →
+  Standard (default), Strict (type-mismatch an error, possibly-null a
+  warning, and `untyped` reported: a method's parameter, a field, a public
+  method's result, each with Add annotation…), Off (no type rules;
+  completion and hover unchanged). Scribe and Slide read the desktop's
+  `wrenEditorPrefs().typing` (`yore.wren.typeChecking`); a Wrench project
+  carries `project.typing` (written only when not Standard, set with
+  `setInfo`, so one undo step). Every Wren editor's Code menu has Type
+  Checking ▸ Standard/Strict/Off over `wireCodeLanguage({ typing })`
+  (default the desktop's). `not-callable` (warning, every level but Off):
+  a block declaring more parameters than the callee's `Fn(…)` passes —
+  Wren would fail the call — fixed by keeping the first ones.
+- **Records (T9a, § 3.5):** `record Contact { name as String, phone as
+  String or Null }` in any unit makes `as Contact` a record type — held
+  by NAME in signatures (`shallowRecord`, so a unit's cached classes depend
+  only on which record names exist), its fields read from the declaration
+  where used (`recordFields`; a field whose type may be null is optional).
+  A class of the same name wins. `c["name"]` is the field's type (the
+  chain walk and `chainParts` keep a plain string key as `[]"name"`); any
+  other key gives nothing. `unknown-key` (a string subscript, or a key of
+  a map literal where a record is expected — an annotated var,
+  assignment, return, or argument, a binding's `t.record` options
+  included — with did you mean) and `missing-key` (a required key a map
+  literal lacks; Add fills a placeholder by type) are type rules (Strict
+  makes unknown-key an error). Keys complete inside `c["…"]` and in a map
+  argument (named records' fields filled in, `filledRecords`). **Convert
+  map to record** turns `var contact = {"name": "Ada"}` into a `record
+  Contact { … }` above the statement (above its class, inside one) and
+  annotates the var. Generic records' arguments are not applied yet.
+- **The bindings' records (T9b):** every record a binding takes or gives
+  is NAMED — its TypeScript interface or alias, a named union's alias, an
+  in-place event sample's event class — and generation fails on an
+  anonymous object type, a record named like a handle class or a reserved
+  type, and one name with two shapes. So give a new option bag an exported
+  interface (an `Omit`/`Partial` parameter an alias of its own). A record
+  named like a VALUE class is its twin (fields equal; the value may carry
+  more optional ones): a value passes where the record is taken, and class
+  `X` fits the record `X` (`assign.ts`). The library's `records` map lets
+  an annotation name one with no import; hover shows its keys and Go to
+  Definition opens its `record` declaration. `build:wren-bindings` writes
+  `docs/wren/declarations/<module>.wren` (records, then classes with typed
+  heads — the declaration tab's printer, `language/declaration-source.ts`)
+  and `--check`s them; `sdk/wren/declarations.test.ts` parses them back and
+  holds every type to the descriptors.
+- **Run-time checks (T11, § 5.4):** `createVM({ checkAnnotations: true })`
+  turns on the fork's `WrenConfiguration.checkAnnotations`: annotated
+  method parameters are tested on entry and annotated results at each
+  return, and a mismatch aborts the fiber with `TypeError: expected String
+  for 'who', got Num`. Only classes in scope where the method compiles are
+  tested (`List(of T)` as List, `A or B`); literals, `Any`, records, type
+  parameters, refinements, later classes and block parameters are not.
+  Wrench turns it on for an IDE run when `project.checkTypes` is set
+  (Project Properties ▸ Check types while running in Wrench), never in a
+  made app.
+- **Known gaps:** a binding's record fields by string when the binding
+  returns a Map rather than a record (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe, and a block on several
+  lines (its result is its `return`, which is not read); chains through
+  them stop. Completion offers the members of a typed chain, never of an
   untyped one.
 
 ## Signature help and document highlight (slice 2)
@@ -156,7 +294,7 @@ lookup, and never hand-builds a completion list.
 - **Document highlight** is `service.documentHighlights(unit, at)` →
   `SymbolIndex.highlights`: the occurrence under the caret, then that one
   unit's occurrences with the same key (plus `send:` namesakes when the
-  member is unique, plus handler prefixes), kinds `declaration`, `write`
+  member is unique), kinds `declaration`, `write`
   (followed by `=`) or `read`. Only that unit's index is brought up to
   date, so a caret move costs microseconds and an edit one unit's re-index.
 - **UI** (`wireCodeLanguage`): a typed `(` or `,` asks; while shown, every
@@ -194,17 +332,21 @@ index alone brought up to date) and the resolver.
   `classMembers` entry hides — they are the run class's and win, and
   `ownMembers` lists them first), `missing-import` (a module that is not
   importable, or a name it lacks), `not-imported` (a library class used
-  with no `import` bringing it in — see "Imports" below), and
-  `unreachable-handler` — Wrench's, through the provider hook
-  `LanguageProvider.diagnostics(unit)` (`unreachableHandlers` in
-  `wrench-runtime/prelude.ts`). Compile errors stay the checker's;
+  with no `import` bringing it in — see "Imports" below; a class named in
+  an annotation is a use), `missing-handler` (a slot wired to a method the
+  `handlerClass` does not declare), `private-member` (a member a provider
+  marks `private` — a UserControl's controls — sent from outside its own
+  class; completion offers it only inside, F15 Decision 6) and
+  `handler-mismatch` (a wired method
+  with more than one parameter, or whose parameter's annotated class the
+  slot's `sample` is not — an unannotated or union parameter is not
+  checked). Compile errors stay the checker's;
   `compileErrorSpan` (`sdk/wren/diagnostics.ts`) turns `Error at 'tok'` into
   a column.
-- **A false positive is worse than a miss.** Types come from a STRICT query
-  (`strict` in service.ts): a variable or field assigned more than once, a
-  list or map literal's first item, what is `add`ed to a list and any
-  expression the chain walk does not wholly read give no type, so nothing is
-  reported through them. A receiver whose class has an ancestor the service
+- **A false positive is worse than a miss.** Every query is certain (above):
+  a variable assigned more than once and any expression the chain walk
+  does not wholly read give no type, so nothing is reported through them,
+  and a receiver that is not ONE class (a union) is never checked. A receiver whose class has an ancestor the service
   does not know is never checked (`membersOf` → null), nor is a name any
   DESCENDANT declares on the instance side (`definedBelow`: a `Control` may
   be a Button; `this` in a base class may be a subclass). Arity skips
@@ -248,16 +390,20 @@ index alone brought up to date) and the resolver.
   wrong-arity → remove/add parentheses, add missing arguments (named after
   the parameters); unused-variable → remove it when its value is pure, else
   keep the value as a statement (never drop a call); hidden-member → Rename.
-  The provider adds its own through `LanguageProvider.codeActions(unit,
-  diagnostic)` (Wrench: `unreachableHandlerFixes`). Refactorings: **Extract
+  missing-handler → Write the method (typed, with the imports its type
+  needs: `sdk/wren/language/type-imports.ts`); handler-mismatch → change
+  the annotation to the slot's `sample`. The provider adds its own through
+  `LanguageProvider.codeActions(unit, diagnostic)`. Refactorings: **Extract
   Method** (whole statements or one expression inside a member; outer
   locals it reads become parameters, one declared-inside local used after
   is returned; refuses `return`, `super`, a `break`/`continue` leaving it,
   an assignment to an outer local, two results; top-level code becomes a
   `Fn` declared where the code was), **Generate Event Handler** (on an
-  object with provider handlers not yet declared, into
-  `provider.handlerClass(unit)`, via `sdk/wren/members.ts` — Wrench's code
-  model uses the same `ensureMember`), **Add Import** (a class an
+  object's name, or the `handlerClass`'s name for `own` slots: an unwired
+  slot is `NEW_HANDLER_COMMAND`, the app's to wire and write — Wrench's
+  view runs it through its double-click path; a wired slot whose method is
+  not written gets the method, via `sdk/wren/members.ts`'s `ensureMember`
+  and `handlerParams`), **Add Import** (a class an
   importable module defines — `IMPORTABLE_MODULES` in `sdk/wren/reference.ts`:
   every generated module, `random`/`meta`, the hand-written library
   modules — and no import brings in).
@@ -379,10 +525,9 @@ applied by the service.
   parameter) are `send:<name>` occurrences: counted as references of — and
   renamed with — the one program member with that name when no other class
   (program, provider or library) answers it; otherwise listed as left alone.
-- **Handlers:** a provider's `LangHandler.object` links a declared
-  `names_DblClick` to `names`: Find References lists it, a rename of the
-  object renames its prefix everywhere the method is used, and renaming the
-  handler itself is refused (rename the object).
+- **Handlers are methods** (T3): renamed and referenced like any method.
+  Renaming a control renames none of them; renaming a wired method carries
+  its wiring along (Wrench's `refactor.ts` designer half, `repointHandlers`).
 - **Provider rules:** `LanguageProvider.checkRename(symbol, name | null)`
   speaks first (M2's control/form/module name rules in Wrench's
   `wrenchRenameRule`); `null` asks whether a provider symbol is renamable at
@@ -449,10 +594,46 @@ Afterwards run `bun test sdk/wren apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
 
+## Type annotations (fork grammar, T1)
+
+The fork's compiler parses optional type annotations and erases them
+(`docs/superpowers/plans/2026-09-29-wren-type-hints.md`, codebutler/wren#11):
+`as` after a parameter, a signature (return), `var`, a `for` variable, a
+block parameter or a `_field`/`__field` line in a class body; types `A or B`,
+`List(of T)`, `Fn(T) as U`, `"literal"`, `1` (a number literal, codebutler/wren#12), `(T)`; type parameters `(of T, V as
+Bound)` after a class's, a record's or a method's name (`map(of U)(fn)`); and
+`record Name { field as Type }`. An annotated program compiles to exactly the
+unannotated one, debug information included (the fork's
+`test/api/annotations` compares whole `ObjFn` trees). `of`, `or`, `record`
+and `Fn` stay ordinary names outside a type.
+
+pc reads the grammar (T2) without consuming types yet: `sdk/wren/outline.ts`
+has `typeEnd`/`TypeSpan` (the one token-level type reader), and outlines
+typed `parameters` (`params` stays the names), `returns`, `typeParams` on
+members, classes and records, a class's `superclassType` and declared
+`fields`, and top-level `records`. `scopes.ts` keeps each local's and
+field's `annotation` as written and lists `typeWords` (`of`/`or`/`record`
+and a record's field names), which the symbol index skips like attributes,
+so no rule reads them as names. `reference.ts` reads annotated heads by
+their names, inlay type hints skip annotated names, and the CodeMirror
+tokenizer colours the contextual words.
+
+Every annotation is a type (T5a): a parameter, a method's or getter's
+result, a `var`, a field's declaration line, a block parameter and a loop
+variable. An annotation answers before anything is inferred, and before
+the strict query's reassignment check, so an annotated `var` assigned
+again keeps its type in diagnostics and hints. An unannotated override
+takes the overridden member's (same name, side and arity) parameter and
+result types (§ 3.9). An annotation's type is exactly its parse, with the
+class's and the member's type parameters in scope (`types` above).
+Declared types are in the symbol index's world signature, so editing one
+re-indexes the units that depend on it.
+
 ## Imports — nothing but the core is in scope
 
 A Wren program sees only Wren's core, the bootstrap (`Ensure`, `Error`,
-`ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed plumbing such as
+`ArgumentError`, `Runtime`, `Droplet` — a droplet's `class Main is
+Droplet`, required, decision 10.10; plus `Host` and `_`-suffixed plumbing such as
 the JSON engine `JSON_`), and what it imports. Every other Desktop Library
 class — `JSON` included (`import "std/json" for JSON`, sdk/std/json.wren) — is
 reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
@@ -474,7 +655,15 @@ classes not yet imported and adds the import line when one is accepted
 (`CodeEditorCompletionSymbol.additionalEdits`); a use without an import is
 the `not-imported` diagnostic, whose quick fix adds it; Add Import is on the
 right-click menu. The import helpers are `sdk/wren/language/imports.ts`.
-Help's generated pages open with the import line. `Runtime.modules` lists
+Help's API Reference pages open with the import line, in Wren or
+TypeScript (the reader's choice): every public module is one page that
+documents both languages, built from the TypeScript source and the
+generator's IR by `scripts/help-reference.ts` (see `apps/help/reference.ts`).
+A member only one language has is shown with a note, never dropped;
+`apps/help/reference.test.ts` fails when a generated Wren signature is
+missing from the catalog. A TypeScript module whose Wren face is hand-written
+(`sdk/std/signal.ts` ↔ `signal.wren`) is joined through `HAND_WRITTEN_TWINS`
+in `sdk/wren/reference.ts`. `Runtime.modules` lists
 what a program may import.
 
 ## Wren mirrors the TypeScript tree
@@ -495,7 +684,8 @@ There is no module table and no module tag: `wrenModulePath` in
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
 else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
-exists for a brand the basename cannot spell, and no module uses it. Both are
+exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` and
+`yorelink.ts` → `YoreLink` are the modules that use it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
@@ -579,7 +769,23 @@ non-public in TypeScript itself:
    one-line description (required: a member without one fails generation),
    then prose, then `@example` fences with ```` ```wren ```` (run by
    `apps/help/wren-examples.test.ts`: `//>` expected output). Examples
-   `import` what they use.
+   `import` what they use. Give the most-used members a TypeScript example
+   too, as a SEPARATE `@example` tag with a ```` ```ts ```` fence: Help's
+   API Reference shows each reader the examples in their language (the
+   other language's, captioned "In Wren:" / "In TypeScript:", only where a
+   member has none of its own — `examplesFor` in
+   `apps/help/reference-catalog.ts`), and the generator drops ```` ```ts ````
+   examples from the Wren docs, so they never reach the generated tree or
+   SIGNATURES.md. `apps/help/ts-examples.test.ts` compiles every
+   ```` ```ts ```` fence in `sdk/{std,gui,system,net,lib}` (internal files
+   included) in one program, with the apps' no-DOM options
+   (`tsconfig.nodom.json`). The convention: an example is a module of its
+   own placed as an app file would be, so it imports from
+   `"../../sdk/<area>/<file>.ts"` (the line Help prints); top-level `await`
+   is fine; `window` is in scope as the app's own `Window` (a view's
+   `cx.window`) for examples that need one — a dialog's `parent`, a key
+   handler; anything else it makes or `declare`s itself. A failure names
+   the source file, line and member.
 3. Type it properly. `unknown`/`any` is refused; tighten the signature
    (a `JsonValue` from `sdk/std/json-value.ts` is any script value). Use a tag
    only for what the types cannot say. `bun scripts/build-wren-bindings.mjs
@@ -625,12 +831,39 @@ or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
 is subscribed LAZILY, the first time a script gives a block (subscribing
 some hooks changes a widget: a press handler makes it the press target).
 Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
-a heading's `1 | 2 | … | 6`); a named union of object types (`Length`,
-`ThemeColor`) is ONE value class (`variant()`); arrays and classes are
+a heading's `1 | 2 | … | 6`); a named union of object types a member
+TAKES is a record of every variant's fields (a Map literal: PropertyGrid's
+specs, Select's entries; the variants' literal kinds an enum, the adapter
+casts to the union), and one a member RETURNS (`Length`, `ThemeColor`) — or
+that contains itself, or says `@wren-value` — is ONE value class
+(`variant()`); a Map's values may be any scalars (`string | number |
+boolean`); arrays and classes are
 alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so
 `Dialog.custom({"body": column})` works.
+
+**Bus properties (G6b).** An exported `BusProperty<T>` (`sdk/system/bus.ts`'s
+`property(topic, initial)`) of a `@wren-service` module is a read-only static
+property of the service (`YoreNet.networkState`, `Presence.buddies`) plus a
+static `on<Name>Change {|e| … }` whose sample is a generated
+`<Name>ChangeEvent` (`e.value`, `e.previous`); the block hears every change
+after it is given (not the property's immediate bootstrap call) until the
+program ends. TypeScript keeps the property object itself (`.get()`,
+`.on()`), so both languages share one source of truth.
+
+**Toolkit modules.** The toolkit is several Wren modules, so a program
+compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
+Style, Menu and the Common, Text, Layout, Values and Pictures groups), and
+the Toolbox's Bars, Status and Lists groups are `gui/bars`, `gui/status`
+and `gui/lists`. A group is a public file (`sdk/gui/lists.ts`) that
+re-exports its widgets; `toolkit.ts` re-exports it (`export *`), so
+TypeScript imports are unchanged, and the generator gives a class re-exported
+from another public module to that module. A handle or value whose module
+the program never imported (a Wrench form's `listBox1`) loads its module on
+arrival: the bootstrap's `ClassModules_` maps every generated class to its
+module. A new family that would push a module past the 6000-line budget
+(`bindings.test.ts`) gets a module of its own the same way.
 
 **Signals, bindings, lists, windows (G1.2).** `std/signal`
 (`sdk/std/signal.wren`, a library module like `json.wren`) is the reactive
@@ -655,13 +888,19 @@ system installs (`sdk/gui/internal/window-presenter.ts` →
 `sdk/system/windows/mount.ts`), as a window of the calling program (its
 `Caller` window's app: Scribe passes its own window).
 
-**Not generated yet: `sdk/wren/gen/g1-deferred.ts`.** G1 generates every
-toolkit widget's whole public API slice by slice; what a slice has not
-reached is listed there (`Name`, `Class.member`, `*` globs), not tagged.
-An entry that matches nothing is a generation error, so the list only
-shrinks; a deferred class drops out of any union that names it (so
-`Widget.text` widens to runs when `Run` leaves the list). G1's last slice
-deletes the file.
+**Not generated: `sdk/wren/gen/not-generated.ts`.** G1 generated every
+toolkit widget's whole public API. What the bindings still leave out of a
+service module is listed there, each entry (`Name`, `Class.member`, `*`
+globs) with its reason, in one of two categories: `AFTER_RELEASE` (work
+scheduled for later — Slide's authoring surfaces) and `TS_ONLY` (a member
+Wren cannot have by design: a handler whose answer is due while the browser
+event is still running, a live Yjs binding, transferred buffers). Help's API
+Reference shows the reason on the Wren page. An entry that matches nothing
+is a generation error, and `not-generated.test.ts` pins both lists, so adding
+an entry is a review question. The module form of `TS_ONLY` is a public
+module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
+`sdk/gui/environment.ts`, `sdk/gui/pointer-stream.ts`): what a Wren program
+gets another way.
 
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`
@@ -679,15 +918,17 @@ sees. An error with a string `.code` reads `CODE: message`.
 | Tag | On | Meaning |
 |---|---|---|
 | `@wren-service [Name]` | module | The opt-in; `Name` only overrides the basename rule. |
+| `@wren-thread vm` | module | Answered in the VM's own thread (the program's worker) through the synchronous `LocalHost_.local`, not by the page: for pure or thread-owned APIs a program calls many times a frame (`gui/drawing`, `std/color`, `std/font`). No caller context, no events. See `docs/wren-workers.md` § VM-thread modules. |
 | `@wren-hidden [param \| reason…]` | class, member, field | Approved exceptions only (see "One public API" above); one word hides that optional parameter. |
 | `@wren-name [param] Name` | class, member, field | The Wren spelling (`publicIdentity` → `me`, `LocalDate` → `Date`). |
 | `@wren-value` / `@wren-handle` | class | Force how instances cross. |
-| `@wren-type [param=]expr` | member, field | Last resort wire type (`text`, `list(num)`, `optional(path)`…). |
+| `@wren-type [param =] Type` | member, field | Last resort type, in the annotation notation (`Printable`, `List(of Num) or Null`, `"left" or "right"`, `Map(of String, Int)`, a generated class): the one way types are written (T7). |
 | `@wren-int [param]`, `@wren-text [param]` | member, field | Refine a number to an integer, a string to "any value's text". |
 | `@wren-callback param once\|held\|<member>` | member | Block lifetime: after one call, until the handle is released, or until `<member>` is called on the result. |
 | `@wren-instance`, `@wren-static` | member | Pair a function with its first parameter's class, or keep it static. |
-| `@wren-reads`, `@wren-event`, `@wren-nowait`, `@wren-local` | member | Widget/service refinements (plan § 5.4). |
-| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5); `@wren-category` is the control's Toolbox group. |
+| `@wren-reads`, `@wren-event`, `@wren-nowait` | member | Widget/service refinements (plan § 5.4). |
+| `@wren-local` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded, and the embedder that ran the handler reads the internal `<name>Called_` after it returns (a worker VM cannot reply to an event synchronously). It leaves an interface a value. |
+| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size, `@wren-category` its Toolbox group. `@wren-container` (placed) / `@wren-container flow row\|column` (a Row/Column: its rows lay children out) / `… own` (the widget lays them out itself: Toolbar, StatusBar). `@wren-slot <param> <name> [Label]` on a constructor's Widget parameter or a one-widget fluent setter (SplitView's `a`/`b`, ListDetail's `list`/`detail`, Artboard's `surface`): a named child container the designer fills with a fresh Box; a form control's `slot` names it (`ControlSpec.slot`, its container's first by default), and the instance answers `slot(name)` (G2). A KEYED slot, `@wren-slot <widgetParam> <keyParam>=<listRow> [Label]` on a method of a key and a widget (TabbedPane's `pane(value, widget)`, `@wren-slot widget value=tabLabels Page`), is one slot per value of that list row: `slotNames(spec)` reads them, and the instance makes each page the first time it is asked for. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
 
 **Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,
@@ -699,8 +940,10 @@ are not bindings: they call generated classes through imports like any
 program.
 
 **Descriptors below the generator.** The DSL the generated files use lives
-in `sdk/wren/bindings/`; Wrench's object model (`sdk/wren/runtime/model/`)
-still authors descriptors in it by hand until G1 generates the widgets.
+in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:
+Wrench's controls, forms and menus are the generated toolkit classes, and
+Help documents them in the API Reference (there is no Wrench Object Model
+section).
 
 **The vocabulary** (`t.*`, `sdk/wren/bindings/types.ts`): `string int num bool
 any void bytes path`, `text` (any value, the host gets its text: a
@@ -712,6 +955,12 @@ survives), `value(ValueDesc)` (plain data, a class on the Wren side),
 Wren classes — handles of different classes count), `optional(x)` (trailing
 params become shorter arity overloads; the host sees null), `default(x, v)`.
 `classRef("Menu")` names a class inside its own descriptor (`Menu.add(item)`).
+`follows(of)` is any value on the wire that the editor types as a std/signal
+`Signal(of X) or Computed(of X) or Fn() as X` (a generated `bind<X>(signal)`
+follows what its setter takes; `each(items)` a `List(of T)`); a method's
+`typeParams` option (`[{ name: "T" }]`) makes it generic (`each(of T)`: its
+`t.typeParam("T", t.any)` params are bound at a call from what it is given,
+so `list.each(names) {|name| … }` types `name`).
 `defineService` (methods, static `props`, `constants`), `defineClass`
 (props/methods/events → `on<Event>(fn)`, `constructors`), `defineValue`
 (fields and `fieldDocs`, `extends`, host `statics`, VM `constructors`,
@@ -748,16 +997,20 @@ name). `designRows`/`designProps` (`sdk/wren/bindings/model.ts`) read it;
 Wrench's `control()` derives a control type's rows, defaults and Events rows
 from it, so a Properties row cannot disagree with the setter's checks.
 
-**Add a Wrench control:** declare its class on `Control` or `VisualControl`
-(`sdk/wren/runtime/model/control.ts`: shared prop groups, event groups,
-`made(type)` for `new()`) beside its `build`, and hand both to `control()`
-(`controls/types.ts`); register it in `CONTROL_TYPES`. `build` returns a
-`ControlInstance<typeof Desc>`: its stored values, and `members` for the
-class's own host methods and any prop its values do not answer (typed
-against the descriptor). Everything else — the Wren class, the host side
-(`control-host.ts`, shared by runtime.ts and test-run.ts), the Properties and
-Events rows, completions, Help's Wrench Object Model page, SIGNATURES.md and
-the round trip (`controls/descriptors.test.ts`) — follows.
+**Every public widget is a Wrench control (G1.5, opt-out).** A public
+(non-`internal/`) `Widget` subclass with a public constructor that is not a
+window is a Toolbox control with no step: its `@wren-control` tag gives its
+Toolbox facts — `icon=<a px- glyph, unique in the Toolbox> size=WxH` (both
+required: the generator fails the build without them), `min=`, `rows=`,
+`omit=`, `event=` — `@wren-category` its group (else "General"),
+`@wren-container` whether it holds others, and `@wren-design`/
+`@wren-default` its Properties and Events rows. The generic
+`widgetControlType` builds it from `generated/designer/<Widget>.ts`, found
+in the toolkit by name; `TOOLBOX_ORDER` (registry.ts) only orders the
+classic controls first, the rest follow by group and name. A widget that
+must not be a control (system-owned) moves under `internal/`.
+`widget-control.test.ts` is the gate: every placeable generated widget is
+in the Toolbox, each glyph unique.
 
 **Rules the lint enforces** (`sdk/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params
@@ -765,8 +1018,8 @@ lowerCamel with no trailing `_` or reserved word (an internal member's name
 ends in `_`; a VM method may be an operator), every member described in one
 line, a VM member has a body (a settable VM prop a setter), a class
 constructor has a body, design options match the enum, constants UPPER_SNAKE
-or lowerCamel, optionals trail, at most one `t.bytes` per member and
-never nested, enums of two or more, no two members with one Wren signature.
+or lowerCamel, optionals trail, at most one whole `t.bytes` parameter per
+member, enums of two or more, no two members with one Wren signature.
 
 **`sdk/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
@@ -778,11 +1031,18 @@ produces none, the pins have stopped working.
 `Ensure` (same messages as the hand-written stdlib; a setter's names its
 prop); the wire arg is a Map by
 param name to `<module>.<Class>.<member>` (a hand-authored descriptor
-without a module: `<lowercased class>.<member>`); a `t.bytes` member rides
-`Host.callBin`; generated frames are library frames. Test doubles use
+without a module: `<lowercased class>.<member>`); a member with a whole
+`t.bytes` parameter or return rides `Host.callBin`, and bytes anywhere else
+(a value's or record's field, a block's parameter — a Room's byte message)
+cross the JSON wire as text, one character per byte, and reach the script as
+a String of those bytes like a whole bytes return (`Refs_.bytes` /
+`byteText`); generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
 never a hand-written `"ns.member"` JSON handler.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,
-numbered, when the stdlib is assembled. `bun scripts/report-wren-binding-coverage.mjs`
-prints which toolkit widgets Wren can reach (informational).
+numbered, when the stdlib is assembled. `bun run report:wrench-coverage`
+(`scripts/report-wrench-app-coverage.mjs`) prints how many of the 64
+in-scope apps (docs/superpowers/plans/2026-09-23-wrench-coverage-track.md)
+could be rebuilt as Wrench projects today, against the checked-in ledger
+`docs/wrench/app-coverage.json` — informational only, never a gate.
 

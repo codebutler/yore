@@ -72,7 +72,9 @@ export const Apps = defineService("Apps", {
         id: t.string,
         verb: t.string,
         args: t.optional(t.any),
-        options: t.optional(t.record({ timeout: t.optional(t.num), window: t.optional(t.string) })),
+        options: t.optional(
+          t.record({ timeout: t.optional(t.num), window: t.optional(t.string) }, "TellOptions"),
+        ),
       },
       t.any,
       "Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.",

@@ -78,14 +78,14 @@ function workspace(initial: ProjectDoc, open: readonly string[] = []) {
 }
 
 describe("the designer's renames go through the engine", () => {
-  test("(Name) on a control: its handlers and every use follow; one undo restores all", () => {
+  test("(Name) on a control: every use follows, its handlers keep their names; one undo restores all", () => {
     const { project, linked, codeOf } = workspace(addressBook);
     const book = project.storeOf("f_book")!;
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
-    expect(codeOf("f_book")).toContain("people.items = Contacts.all");
-    expect(codeOf("f_book")).toContain("people_DblClick()");
+    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("namesItemDoubleClick(e as");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);
     expect(book.history.timeline().steps.at(-1)?.label).toBe("Rename names → people");
 
@@ -94,7 +94,7 @@ describe("the designer's renames go through the engine", () => {
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
-    expect(codeOf("f_book")).toContain("people_DblClick()");
+    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
     // M2's rules still refuse, and nothing changes.
     expect(book.renameObject("c_names", "status")).toBe(
       "There is already a control named status on Book.",
@@ -106,20 +106,23 @@ describe("the designer's renames go through the engine", () => {
     const card = project.storeOf("f_card")!;
     card.selection.set(["c_name"]);
     expect(card.editProperty({ key: "name", value: "fullName", phase: "commit" })).toBeNull();
-    expect(codeOf("f_card")).toContain("fullName.text = arg");
+    expect(codeOf("f_card")).toContain('fullName.value = arg["contact"]["name"]');
     expect(codeOf("f_card")).not.toContain("nameText");
 
-    // A menu item used by code: its Click handler and uses follow its Name.
+    // A menu item used by code: its uses follow its Name; its handler is a
+    // method whose name stays.
     const id = card.addMenu(null, 0)!;
     const item = card.doc.get().menus.find((m) => m.id === id)!.name;
     card.setCode(
       codeOf("f_card").replace(
-        "cancelButton_Click() { close() }",
-        `cancelButton_Click() { close() }\n  ${item}_Click(e) { ${item}.checked = true }`,
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }`,
       ),
     );
+    expect(card.setMenuProp(id, "handler", "picked")).toBeNull();
     expect(card.setMenuProp(id, "name", "fileOpen")).toBeNull();
-    expect(codeOf("f_card")).toContain("fileOpen_Click(e) { fileOpen.checked = true }");
+    expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
+    expect(card.doc.get().menus.find((m) => m.id === id)!.handler).toBe("picked");
   });
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {
@@ -154,7 +157,7 @@ describe("F2 in a Code tab", () => {
     expect(plan.ok).toBe(true);
     expect(refactor.apply(plan)).toBeNull();
     expect(codeOf("f_book")).toContain("Contacts.everyone.map");
-    expect(codeOf("m_contacts")).toContain("static everyone {");
+    expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
     // The open editor holds the step; the closed module follows it.
     const h = editors.get("f_book")!.h;
     expect(h.timeline().steps.at(-1)?.label).toBe("Rename all → everyone");
@@ -162,7 +165,7 @@ describe("F2 in a Code tab", () => {
     expect(codeOf("f_book")).toBe(book);
     expect(codeOf("m_contacts")).toBe(contacts);
     linked.wrap(h).redo();
-    expect(codeOf("m_contacts")).toContain("static everyone {");
+    expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
   });
 
   test("a renamed method assigned as a shared handler repoints its Events rows", async () => {
@@ -209,8 +212,7 @@ describe("two peers (YoreLink)", () => {
         .doc.get()
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("people");
-    expect(peerCode("f_book")).toContain("people_DblClick()");
-    expect(peerCode("f_book")).toContain("people.items");
+    expect(peerCode("f_book")).toContain("people.options");
 
     host.linked.wrap(book.history).undo();
     expect(
@@ -220,7 +222,166 @@ describe("two peers (YoreLink)", () => {
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
-    expect(peerCode("f_book")).toContain("names_DblClick()");
+    expect(peerCode("f_book")).toContain("names.options");
     expect(peer.serialize()).toBe(host.project.serialize());
+  });
+});
+
+describe("UserControls (F15.2)", () => {
+  test("renaming one retypes every placed instance; one undo restores all", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project, linked, codeOf } = workspace(starRating);
+    const rating = project.storeOf("u_rating")!;
+    const form = project.storeOf("f_1")!;
+    expect(rating.renameObject("", "Stars")).toBeNull();
+    expect(rating.doc.get().form.name).toBe("Stars");
+    expect(codeOf("u_rating")).toMatch(/^class Stars is UserControl/m);
+    const types = () => form.doc.get().controls.map((c) => c.type);
+    expect(types()).toEqual(["Label", "Stars", "Label", "Stars", "Label"]);
+    // Its event classes are named after it: the form's handler follows.
+    expect(codeOf("f_1")).toContain("ratingChanged(e as StarsChangedEvent)");
+    expect(project.project.get().userControls[0]!.doc.form.name).toBe("Stars");
+
+    linked.wrap(rating.history).undo();
+    expect(rating.doc.get().form.name).toBe("Rating");
+    expect(types()).toEqual(["Label", "Rating", "Label", "Rating", "Label"]);
+    expect(codeOf("f_1")).toContain("ratingChanged(e as RatingChangedEvent)");
+    expect(codeOf("u_rating")).toMatch(/^class Rating is UserControl/m);
+  });
+
+  test("add and remove: a design tab, a store, and the instances left as placeholders", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const id = project.addUserControl();
+    expect(project.userControls.get().map((u) => u.id)).toEqual(["u_rating", id]);
+    expect(project.activeTab.get()).toBe(`design:${id}`);
+    expect(project.activeForm.get()).toBe(id);
+    expect(project.storeOf(id)!.doc.get().form).toMatchObject({
+      name: "UserControl1",
+      width: 160,
+      height: 40,
+      userControl: true,
+    });
+    // Its own rows: a name and a size, and its lifecycle.
+    const keys = project
+      .storeOf(id)!
+      .sections.get()
+      .flatMap((s) => s.specs?.map((p) => p.key) ?? []);
+    expect(keys).toEqual([
+      "name",
+      "exposed",
+      "height",
+      "icon",
+      "raises",
+      "slots",
+      "width",
+      "on:Load",
+      "on:Unload",
+    ]);
+    // A surface may be smaller than a form.
+    project.storeOf(id)!.resizeForm(40, 20);
+    expect(project.project.get().userControls[1]!.doc.form).toMatchObject({
+      width: 40,
+      height: 20,
+    });
+
+    expect(project.removeUserControl("u_rating")).toBeNull();
+    expect(project.project.get().userControls.map((u) => u.id)).toEqual([id]);
+    expect(project.tabs.get().some((t) => t.unit === "u_rating")).toBe(false);
+    expect(
+      project.project.get().forms[0]!.doc.controls.filter((c) => c.type === "Rating").length,
+    ).toBe(2);
+  });
+
+  test("the Toolbox places one at its surface's size, named after it", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const form = project.storeOf("f_1")!;
+    form.armCreate("Rating");
+    form.applyChange({
+      type: "create",
+      token: "Rating",
+      x: 10,
+      y: 100,
+      width: 0,
+      height: 0,
+      dragged: false,
+    });
+    expect(form.doc.get().controls.at(-1)).toMatchObject({
+      type: "Rating",
+      name: "rating1",
+      width: 200,
+      height: 40,
+    });
+    // Its rows are the form's say over it: name, place, size, Tab order.
+    const keys = form.sections.get().flatMap((sec) => sec.specs?.map((p) => p.key) ?? []);
+    for (const key of ["name", "left", "top", "width", "height", "tabIndex"])
+      expect(keys).toContain(key);
+  });
+
+  test("an edit to a form keeps the project's control registry", async () => {
+    const { projectControls } = await import("../../sdk/wren/runtime/controls/project-controls.ts");
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const before = projectControls(project.project.get());
+    project.storeOf("f_1")!.resizeForm(320, 160);
+    expect(project.project.get().forms[0]!.doc.form.width).toBe(320);
+    expect(projectControls(project.project.get())).toBe(before);
+    // An edit to the UserControl makes a new one (its image changed).
+    project.storeOf("u_rating")!.resizeForm(220, 40);
+    expect(projectControls(project.project.get())).not.toBe(before);
+  });
+
+  test("the surface's Exposed and Raises rows edit its public face, refusing what cannot be", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const rating = project.storeOf("u_rating")!;
+    rating.selection.set([]);
+    expect(rating.values.get().exposed).toBe("color = score.foreground");
+    expect(rating.values.get().raises).toBe("Changed(value: num)");
+    expect(
+      rating.editProperty({
+        key: "exposed",
+        value: "color = score.foreground\nlabel = score.text",
+        phase: "commit",
+      }),
+    ).toBeNull();
+    expect(rating.doc.get().form.exposed?.at(-1)).toEqual({
+      name: "label",
+      control: "c_score",
+      prop: "text",
+    });
+    // A placed one gets the row at once.
+    const form = project.storeOf("f_1")!;
+    form.selection.set(["c_rating1"]);
+    expect(form.sections.get().flatMap((s) => s.specs?.map((p) => p.key) ?? [])).toContain("label");
+    for (const [text, why] of [
+      ["star1 = score.text", "name of one of its controls"],
+      ["x = nothing.text", "no control named nothing"],
+      ["x = score.bogus", "no property bogus"],
+      ["value = score.text", "its code declares"],
+    ] as const)
+      expect(rating.editProperty({ key: "exposed", value: text, phase: "commit" })).toContain(why);
+    expect(rating.editProperty({ key: "raises", value: "changed", phase: "commit" })).toContain(
+      "capital",
+    );
+    expect(
+      rating.editProperty({
+        key: "raises",
+        value: "Changed(value: num)\nCleared",
+        phase: "commit",
+      }),
+    ).toBeNull();
+    expect(rating.doc.get().form.raises?.map((e) => e.name)).toEqual(["Changed", "Cleared"]);
   });
 });

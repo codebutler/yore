@@ -5,19 +5,42 @@ import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { autoLength } from "./widget.ts";
 
+/** How a form row lays out its label and controls. */
+export interface FormRowOptions {
+  /** The label's width in pixels (64 by default), or "auto". */
+  readonly labelWidth?: number | "auto";
+  /** The gap between the label and the controls (8 by default). */
+  readonly gap?: number;
+  /** Where the label and controls sit across the row. */
+  readonly align?: "center" | "start";
+  /** "between" pushes the controls to the row's end. */
+  readonly justify?: "between";
+  /** The label's text alignment ("right" by default). */
+  readonly labelAlign?: "left" | "right";
+}
+
+/**
+ * A form row: a fixed-width, right-aligned label beside one or more controls.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for FormRow, Input
+ * var row = FormRow.new("Name", Input.new())
+ * ```
+ *
+ * @wren-control icon=align-left size=240x28 min=40x16 event=Click
+ * @wren-category Layout
+ * @wren-container
+ */
 export class FormRow extends Box {
+  /** The row's label, for styling it. */
   readonly labelWidget: Label;
 
+  /** Makes a row of `labelText` beside the control (or controls). */
   constructor(
-    labelText: string,
-    control: WidgetNode | readonly WidgetNode[],
-    opts: {
-      labelWidth?: number | "auto";
-      gap?: number;
-      align?: "center" | "start";
-      justify?: "between";
-      labelAlign?: "left" | "right";
-    } = {},
+    labelText = "Label",
+    control: WidgetNode | readonly WidgetNode[] = [],
+    opts: FormRowOptions = {},
   ) {
     super();
     this.flexRow().gap(opts.gap ?? 8);

@@ -1568,6 +1568,13 @@ export class CodeEditorSurface {
             const label = document.createElement("span");
             label.dataset.editorOffset = String(start);
             label.textContent = hint.label;
+            if (hint.insert !== undefined)
+              label.addEventListener("dblclick", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                this.#apply({ type: "accept-inlay", document: view.document, hint });
+                this.#input.focus({ preventScroll: true });
+              });
             Object.assign(label.style, {
               opacity: "0.6",
               background: "rgb(var(--c-accent) / .12)",

@@ -42,7 +42,7 @@ export function create(context: AppFactoryContext) {
         setRoom: (text) => view.setRoom(text),
         setLives: (text) => view.setLives(text),
         setScore: (text) => view.setScore(text),
-        isActive: () => window.visible.get(),
+        isActive: () => window.isShowing(),
       });
       return view;
     },

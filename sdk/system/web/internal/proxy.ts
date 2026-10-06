@@ -1,6 +1,6 @@
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
-// Loads without opening Server/Surf windows. DNS labels carry the full key;
-// the display name prefix is ignored.
+// Loads without opening Server/Surf windows. Key-bearing DNS labels are
+// self-describing; friendly HTTP hosts resolve against the live server roster.
 //
 // One wildcard lwIP listener reaches this handler on the gateway and identity
 // addresses. The local endpoint and Host header select the requested identity.
@@ -58,14 +58,35 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
 }
 
 /** Host names a peer we can serve on this connection (yore6 must match dest). */
-function routablePeerKey(hostHeader: string | undefined, destAddr: string): string | null {
+async function routablePeerKey(
+  hostHeader: string | undefined,
+  destAddr: string,
+): Promise<string | null> {
   if (hostLooksLikeAddress(hostHeader)) return null;
   const key = peerKeyFromHost(hostHeader);
-  if (!key) return null;
-  if (destAddr && isYore6Address(destAddr)) {
-    if (!matches(IDENTITY_YORE, key, destAddr)) return null;
+  const matchesDestination = (candidate: string) =>
+    !isYore6Address(destAddr) || matches(IDENTITY_YORE, candidate, destAddr);
+  // Never reinterpret a key-bearing Host as a friendly name after a mismatch.
+  if (key) return matchesDestination(key) ? key : null;
+
+  // hostResolve also accepts discovered computer names. Their HTTP Host must
+  // select the same full identity as DNS, including on the receiving peer.
+  // Keep unknown names on the directory path, and reject an ambiguous name
+  // on the IPv4 gateway rather than arbitrarily choosing a publisher.
+  const host = stripHostPort(hostHeader ?? "");
+  try {
+    const nw = await loadNetWeb();
+    const keys = new Set(
+      (nw.getServers() as DirectoryServer[])
+        .filter(
+          (server) => server.hostname.toLowerCase() === host && matchesDestination(server.pubkey),
+        )
+        .map((server) => server.pubkey),
+    );
+    return keys.size === 1 ? [...keys][0]! : null;
+  } catch {
+    return null;
   }
-  return key;
 }
 
 // Test seam: overrides getIdentitySync()'s pubkey so the self-divert path is
@@ -217,7 +238,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 
   const key =
-    routablePeerKey(req.headers.host, conn.destAddr) ??
+    (await routablePeerKey(req.headers.host, conn.destAddr)) ??
     // Address-literal requests to our OWN yore6 /128 self-divert instead of
     // showing the directory (a name-keyed Host that mismatched the dest
     // still gets the directory — routablePeerKey handled that above).

@@ -1,16 +1,12 @@
-// Surf's Gecko policy bundle. This module supplies the platform capability
-// with VFS/package/network/dialog services without exposing native surfaces to
-// the application view or the renderer.
+// The desktop's Gecko services: the disc, the virtual network, prompts and the
+// context menu a Gecko EngineSurface needs. The shell installs them for every
+// surface at boot (sdk/gui/internal/engine-services.ts); no program supplies
+// them. Only light modules load with the shell: the disc, the network stack
+// and the prompt chrome are imported the first time a surface asks for them.
 
-import { handlePicker } from "./pickers.ts";
-import { ensureDisc } from "../../system/packages.ts";
-import { readBlob, readURL } from "../../system/files.ts";
-import { enable, hostResolve, isEnabled } from "../../system/vnet.ts";
-import { hostConnect } from "../../net/socket.ts";
-import { listProxyDnsZones } from "../../system/vnet/internal/proxy/index.ts";
-import { ensureGuestServices } from "../../system/vnet/internal/guest-services.ts";
+import { listProxyDnsZones } from "../../system/vnet/internal/proxy/registry.ts";
 import { pushHandler } from "../../system/keyboard.ts";
-import { handlePrompt, showContextMenuAt, type GeckoPromptReq } from "./chrome.ts";
+import type { GeckoPromptReq } from "./chrome.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import type {
   GeckoPromptReply,
@@ -19,9 +15,13 @@ import type {
   GeckoSurfaceController,
 } from "../../platform/renderer/engine-surface-contract.ts";
 
-export function createGeckoController(parent: Window | null): GeckoSurfaceController {
+export function createGeckoController(owner: () => Window | null): GeckoSurfaceController {
   return {
     async resources() {
+      const [{ ensureDisc }, { readBlob, readURL }] = await Promise.all([
+        import("../../system/packages.ts"),
+        import("../../system/files.ts"),
+      ]);
       const mount = await ensureDisc("gecko");
       const disc = JSON.parse(await (await readBlob(`${mount}/disc.json`)).text()) as {
         wasm: string;
@@ -33,26 +33,33 @@ export function createGeckoController(parent: Window | null): GeckoSurfaceContro
         compressed: disc.compressed,
       };
     },
-    connect: (host, port) => hostConnect(host, port),
+    connect: async (host, port) => (await import("../../system/vnet.ts")).hostConnect(host, port),
     zones: () => listProxyDnsZones(),
     async warmGateway() {
       try {
+        const { ensureGuestServices } =
+          await import("../../system/vnet/internal/guest-services.ts");
         await ensureGuestServices();
       } catch {
         // Best effort; the first Necko dial can still retry.
       }
       try {
+        const { enable, hostResolve, isEnabled } = await import("../../system/vnet.ts");
         if (!isEnabled()) await enable({ persist: false });
         await hostResolve(`local.${listProxyDnsZones()[0] || "yore.internal"}`);
       } catch {
         // Best effort; the first Necko dial can still retry.
       }
     },
-    onPicker: (request, signal) => handlePicker(request, parent, signal),
-    onPrompt: (request): Promise<GeckoPromptReply> =>
-      handlePrompt(request as GeckoPromptReq, parent),
-    onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) =>
-      showContextMenuAt(request.info, actions, request.point),
+    onPicker: async (request, signal) =>
+      (await import("./pickers.ts")).handlePicker(request, owner(), signal),
+    onPrompt: async (request, signal): Promise<GeckoPromptReply> =>
+      (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner(), signal),
+    onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) => {
+      void import("./chrome.ts").then((chrome) =>
+        chrome.showContextMenuAt(request.info, actions, request.point),
+      );
+    },
     keyboardHandler: (name, handler) => pushHandler(name, (event) => handler({ key: event.key })),
   };
 }

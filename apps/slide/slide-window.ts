@@ -6,6 +6,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { formatShortcut, standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
+  Menu,
   Box,
   Button,
   Color,
@@ -23,7 +24,7 @@ import {
   nudgeDesignItems,
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
@@ -33,6 +34,7 @@ import { customDialog } from "../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wrenEditorPrefs } from "../../sdk/wren/language/editor-prefs.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import { referencesPopover } from "../../sdk/wren/language/refactor-view.ts";
 import { problemsSummary } from "../../sdk/wren/language/problems-view.ts";
@@ -74,6 +76,7 @@ import {
 import type { SlideViewHandle } from "./view.ts";
 import { decodeImage } from "../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface SlideWin extends DocWin {}
 
@@ -133,7 +136,7 @@ export interface SlideDriver {
   deleteCard(): void;
   /** New / Duplicate / Delete Card as menu rows — the titlebar menu's Card
    *  submenu (the card's right-click menu shows the same rows). */
-  cardMenuItems(): MenuItem[];
+  cardMenuItems(): Menu[];
   prev(): void;
   next(): void;
   setTool(tool: string): void;
@@ -203,51 +206,46 @@ export function jumpMenuItems(
     assignBackground: (bgId: string) => void;
     setTransition: (id: string) => void;
   },
-): MenuItem[] {
-  const items: MenuItem[] = stack.cards.map((card, index) => {
+): Menu[] {
+  const items: Menu[] = stack.cards.map((card, index) => {
     const firstText = card.objects.find((object) => object.kind === "text" && object.content);
     const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
-    return {
-      label: `Card ${index + 1}${hint}`,
-      indicator: "radio" as const,
-      current: index === stack.current,
-      action: () => commands.goto(index),
-    };
+    return new Menu(`Card ${index + 1}${hint}`)
+      .indicator("radio")
+      .checked(index === stack.current)
+      .onClick(() => commands.goto(index));
   });
   if (stack.backgrounds.length > 1) {
     const currentCard = stack.cards[stack.current];
-    const backgroundItems: MenuItem[] = stack.backgrounds.map((background, index) => {
+    const backgroundItems = stack.backgrounds.map((background, index) => {
       const count = stack.cards.filter((card) => card.bgId === background.id).length;
-      return {
-        label: `Background ${index + 1} (${count} card${count === 1 ? "" : "s"})`,
-        indicator: "radio" as const,
-        current: background.id === currentCard?.bgId,
-        disabled: !editable(),
-        action: () => {
+      return new Menu(`Background ${index + 1} (${count} card${count === 1 ? "" : "s"})`)
+        .indicator("radio")
+        .checked(background.id === currentCard?.bgId)
+        .enabled(editable())
+        .onClick(() => {
           if (!editable()) return;
           commands.assignBackground(background.id);
-        },
-      };
+        });
     });
-    items.push({ separator: true });
-    items.push({ label: `Background of Card ${stack.current + 1}`, items: backgroundItems });
+    items.push(new Menu().separator());
+    items.push(new Menu(`Background of Card ${stack.current + 1}`).replaceItems(backgroundItems));
   }
   const currentCard = stack.cards[stack.current];
-  const transitionItems: MenuItem[] = TRANSITIONS.map((transition) => ({
-    label: transition.label,
-    indicator: "radio" as const,
-    current: (currentCard?.transition || "none") === transition.id,
-    disabled: !editable(),
-    action: () => {
-      if (!editable()) return;
-      commands.setTransition(transition.id);
-    },
-  }));
-  items.push({ separator: true });
-  items.push({
-    label: `Transition entering Card ${stack.current + 1}`,
-    items: transitionItems,
-  });
+  const transitionItems = TRANSITIONS.map((transition) =>
+    new Menu(transition.label)
+      .indicator("radio")
+      .checked((currentCard?.transition || "none") === transition.id)
+      .enabled(editable())
+      .onClick(() => {
+        if (!editable()) return;
+        commands.setTransition(transition.id);
+      }),
+  );
+  items.push(new Menu().separator());
+  items.push(
+    new Menu(`Transition entering Card ${stack.current + 1}`).replaceItems(transitionItems),
+  );
   return items;
 }
 
@@ -563,12 +561,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
         if (!done) return;
         event.preventDefault();
-        return true;
+        event.consume();
+        return;
       }
       if (command.type === "duplicate-card") {
         duplicateCard();
         event.preventDefault();
-        return true;
+        event.consume();
+        return;
       }
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const target = layerOf(entry, layer);
@@ -615,7 +615,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         }
       }
       changed(label);
-      return true;
+      event.consume();
     });
     author.onPaintChange((layer, paint) => {
       if (!authorEditable) return;
@@ -705,20 +705,22 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       {
         x: bounds.left,
         y: bounds.bottom,
-        items: jumpMenuItems(stack, () => authorEditable, {
-          goto: (index) => gotoCard(index),
-          assignBackground: (bgId) => {
-            assignBg(stack, stack.current, bgId);
-            labelNext("Assign Background");
-            gotoCard(stack.current);
-          },
-          setTransition: (id) => {
-            if (!currentCard) return;
-            currentCard.transition = id;
-            labelNext("Set Transition");
-            scheduleSave();
-          },
-        }),
+        menu: new Menu().replaceItems(
+          jumpMenuItems(stack, () => authorEditable, {
+            goto: (index) => gotoCard(index),
+            assignBackground: (bgId) => {
+              assignBg(stack, stack.current, bgId);
+              labelNext("Assign Background");
+              gotoCard(stack.current);
+            },
+            setTransition: (id) => {
+              if (!currentCard) return;
+              currentCard.transition = id;
+              labelNext("Set Transition");
+              scheduleSave();
+            },
+          }),
+        ),
       },
       desktopEnvironment(),
     );
@@ -752,21 +754,17 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
-  function cardMenuItems(): MenuItem[] {
+  function cardMenuItems(): Menu[] {
     const editable = !!entry.stack && authorEditable && !entry.playState && !presentationActive;
     return [
-      { label: "New Card", disabled: !editable, action: () => newCard() },
-      {
-        label: "Duplicate Card",
-        shortcut: formatShortcut("mod+d"),
-        disabled: !editable,
-        action: () => duplicateCard(),
-      },
-      {
-        label: "Delete Card",
-        disabled: !editable || (entry.stack?.cards.length ?? 0) <= 1,
-        action: () => deleteCard(),
-      },
+      new Menu("New Card").enabled(editable).onClick(() => newCard()),
+      new Menu("Duplicate Card")
+        .shortcutHint(formatShortcut("mod+d"))
+        .enabled(editable)
+        .onClick(() => duplicateCard()),
+      new Menu("Delete Card")
+        .enabled(editable && (entry.stack?.cards.length ?? 0) > 1)
+        .onClick(() => void deleteCard()),
     ];
   }
   // The card's right-click menu: undo/redo and the card commands, which are
@@ -779,22 +777,18 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       {
         x: sample.x,
         y: sample.y,
-        items: [
-          {
-            label: "Undo",
-            shortcut: standardShortcut("undo"),
-            disabled: !canHistory || !history.canUndo(),
-            action: () => history?.undo(),
-          },
-          {
-            label: "Redo",
-            shortcut: standardShortcut("redo"),
-            disabled: !canHistory || !history.canRedo(),
-            action: () => history?.redo(),
-          },
-          { separator: true },
+        menu: new Menu().replaceItems([
+          new Menu("Undo")
+            .shortcutHint(standardShortcut("undo"))
+            .enabled(canHistory && history.canUndo())
+            .onClick(() => void history?.undo()),
+          new Menu("Redo")
+            .shortcutHint(standardShortcut("redo"))
+            .enabled(canHistory && history.canRedo())
+            .onClick(() => void history?.redo()),
+          new Menu().separator(),
           ...cardMenuItems(),
-        ],
+        ]),
       },
       desktopEnvironment(),
     );
@@ -1011,6 +1005,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     // shared Wren language service, over what a button script can name
     // (script-language.ts). A library class opens in a declaration window.
     const language = createWrenLanguageService({
+      typing: () => wrenEditorPrefs().typing.get(),
       library: () => wrenLibrary().get(),
       provider: slideScriptProvider(() => scriptSource.get()),
     });
@@ -1036,7 +1031,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         if (!box) return;
         referencesPopover({
           anchor: box,
-          environment: entry.win.requireEnvironment(),
+          environment: environmentOf(entry.win),
           result,
           unitLabel: () => "this script",
           reveal(ref, focus) {
@@ -1090,7 +1085,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .children([
           new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
             .size(12)
-            .color(fg(0.55))
+            .foreground(fg(0.55))
             .ellipsis()
             .minW(0)
             .grow(),
@@ -1098,7 +1093,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
             .bindText(computed(() => problemsSummary(code.problems.get())))
             .bindVisible(computed(() => code.problems.get().length > 0))
             .size(12)
-            .color(fg(0.75))
+            .foreground(fg(0.75))
             .flexNone()
             .ariaLabel("Problems"),
         ]),

@@ -11,7 +11,7 @@
 
 import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { WallsFrame } from "./walls-frame.ts";
 
 const CELL = 10;
 const BALL_R = 6;
@@ -410,224 +410,61 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     updateBalls(dt);
   }
 
+  /** Row runs of cells holding `kind`, as col, row, length triples. */
+  function runsOf(kind: number) {
+    const runs: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      let runStart = -1;
+      for (let c = 0; c < cols; c++) {
+        const is = permanent[r * cols + c] === kind;
+        if (is && runStart < 0) runStart = c;
+        else if (!is && runStart >= 0) {
+          runs.push(runStart, r, c - runStart);
+          runStart = -1;
+        }
+      }
+      if (runStart >= 0) runs.push(runStart, r, cols - runStart);
+    }
+    return runs;
+  }
+
   function render() {
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const dark = host.isDark();
-    const accent = dark ? rgbColor(220, 240, 255) : rgbColor(20, 50, 120);
-    const accentDim = dark ? rgbColor(220, 240, 255, 0.55) : rgbColor(20, 50, 120, 0.55);
-    const capturedFill = dark ? rgbColor(140, 195, 255, 0.18) : rgbColor(40, 70, 140, 0.12);
-    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
-    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
-    const text = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
-    const primitives: CanvasPrimitive[] = [];
-
-    primitives.push({
-      type: "rectangle",
-      origin: [0, 0],
-      size: [W, H],
-      fill: dark ? rgbColor(0, 0, 0, 0) : rgbColor(255, 255, 255, 0),
-    });
-
-    for (let r = 0; r < rows; r++) {
-      let runStart = -1;
-      for (let c = 0; c < cols; c++) {
-        const v = permanent[r * cols + c];
-        const isCap = v === CELL_CAPTURED;
-        if (isCap && runStart < 0) runStart = c;
-        else if (!isCap && runStart >= 0) {
-          primitives.push({
-            type: "rectangle",
-            origin: [runStart * CELL, r * CELL],
-            size: [(c - runStart) * CELL, CELL],
-            fill: capturedFill,
-          });
-          runStart = -1;
-        }
-      }
-      if (runStart >= 0)
-        primitives.push({
-          type: "rectangle",
-          origin: [runStart * CELL, r * CELL],
-          size: [(cols - runStart) * CELL, CELL],
-          fill: capturedFill,
-        });
-    }
-
-    for (let r = 0; r < rows; r++) {
-      let runStart = -1;
-      for (let c = 0; c < cols; c++) {
-        const v = permanent[r * cols + c];
-        const isWall = v === CELL_WALL;
-        if (isWall && runStart < 0) runStart = c;
-        else if (!isWall && runStart >= 0) {
-          primitives.push({
-            type: "rectangle",
-            origin: [runStart * CELL, r * CELL],
-            size: [(c - runStart) * CELL, CELL],
-            fill: accent,
-          });
-          runStart = -1;
-        }
-      }
-      if (runStart >= 0)
-        primitives.push({
-          type: "rectangle",
-          origin: [runStart * CELL, r * CELL],
-          size: [(cols - runStart) * CELL, CELL],
-          fill: accent,
-        });
-    }
-
+    const balls: number[] = [];
+    for (const b of game.balls) balls.push(b.x, b.y);
+    let wall: number[] = [];
     if (game.wall) {
       const wr = wallRect(game.wall);
-      primitives.push({
-        type: "rectangle",
-        origin: [wr.left, wr.top],
-        size: [wr.right - wr.left, wr.bottom - wr.top],
-        fill: accentDim,
-      });
-      if (!game.wall.end1Locked) {
-        primitives.push({
-          type: "rectangle",
-          origin: [wr.left, wr.top],
-          size: [CELL, CELL],
-          fill: accent,
-        });
-      }
-      if (!game.wall.end2Locked) {
-        primitives.push({
-          type: "rectangle",
-          origin: [
-            game.wall.dir === "v" ? wr.left : wr.right - CELL,
-            game.wall.dir === "v" ? wr.bottom - CELL : wr.top,
-          ],
-          size: [CELL, CELL],
-          fill: accent,
-        });
-      }
+      wall = [
+        wr.left,
+        wr.top,
+        wr.right,
+        wr.bottom,
+        game.wall.dir === "v" ? 1 : 0,
+        game.wall.end1Locked ? 1 : 0,
+        game.wall.end2Locked ? 1 : 0,
+      ];
     }
-
-    for (const b of game.balls) {
-      primitives.push({ type: "circle", center: [b.x, b.y], radius: BALL_R, fill: accent });
-    }
-
-    if (game.phase === "play" && !game.wall) {
-      if (game.direction === "v") {
-        primitives.push({
-          type: "line",
-          from: [mouseX, mouseY - 14],
-          to: [mouseX, mouseY + 14],
-          color: accentDim,
-          width: 2,
-        });
-      } else {
-        primitives.push({
-          type: "line",
-          from: [mouseX - 14, mouseY],
-          to: [mouseX + 14, mouseY],
-          color: accentDim,
-          width: 2,
-        });
-      }
-    }
-
-    // HUD panel: wallpaper mode only. Windowed mode uses yore-statusbar
-    // populated via publishState() — the coverage % is pushed when it
-    // actually changes (see update()), not every frame.
-    if (!host.isWindowed) {
-      const pct = Math.floor(game.coverage * 100);
-      const dirGlyph = game.direction === "v" ? "↕" : "↔";
-      const hudText = `WALLS · LV ${game.level} · ${pct}%/${Math.floor(TARGET_PCT * 100)}% · LIVES ${game.lives} · DIR ${dirGlyph} (space)`;
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [460, 36],
-        fill: panelBg,
-        stroke: panelBorder,
-      });
-      primitives.push({
-        type: "text",
-        at: [32, 38],
-        text: hudText,
-        color: text,
-        size: 20,
-        family: "display",
-        align: "left",
-        baseline: "middle",
-      });
-    }
-
-    if (game.phase === "gameover") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: "GAME OVER",
-        color: text,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: "Score: " + game.score,
-        color: text,
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Click to restart  ·  ESC to quit",
-        color: text,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    } else if (game.phase === "levelclear") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: "LEVEL " + game.level + " CLEARED",
-        color: text,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: Math.floor(game.coverage * 100) + "% captured  ·  Score " + game.score,
-        color: text,
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Click for next level  ·  ESC to quit",
-        color: text,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const frame: WallsFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      cell: CELL,
+      ballRadius: BALL_R,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      captured: runsOf(CELL_CAPTURED),
+      walls: runsOf(CELL_WALL),
+      wall,
+      balls,
+      cursor: game.phase === "play" && !game.wall ? [mouseX, mouseY] : null,
+      direction: game.direction,
+      phase: game.phase,
+      level: game.level,
+      lives: game.lives,
+      score: game.score,
+      coveragePct: Math.floor(game.coverage * 100),
+      targetPct: Math.floor(TARGET_PCT * 100),
+    };
+    host.paint(frame);
   }
 
   function loop(now: number) {

@@ -19,6 +19,12 @@ import type { IdentityRecord } from "../../sdk/system/identity/internal/identity
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
+import type {
+  ServiceDatabaseName,
+  ServiceStorageHost,
+  ServiceStorageTransaction,
+  ServiceStoreName,
+} from "../../sdk/platform/service-storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 
@@ -269,6 +275,118 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
       listeners.clear();
       sessionValues.clear();
       database.close();
+    },
+  };
+}
+
+/** One profile-owned database for service records. The contract keeps the
+ * Nostr and YoreWeb policies above this adapter; SQLite only supplies atomic
+ * transactions and structured values. */
+export function createNativeServiceStorage(
+  directory: string,
+): ServiceStorageHost & { dispose(): Promise<void> } {
+  const database = new Database(resolve(directory, "yore-service-storage.sqlite3"), {
+    create: true,
+  });
+  try {
+    database.exec(
+      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS service_records (database_name TEXT NOT NULL, store_name TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY(database_name, store_name, key))",
+    );
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+  const allowed: Record<ServiceDatabaseName, readonly ServiceStoreName[]> = {
+    nostr: ["uploads"],
+    web: ["kv", "kv-versions"],
+  };
+  const get = database.query<{ value: Uint8Array }, [string, string, string]>(
+    "SELECT value FROM service_records WHERE database_name=? AND store_name=? AND key=?",
+  );
+  const put = database.query(
+    "INSERT INTO service_records(database_name, store_name, key, value) VALUES(?,?,?,?) ON CONFLICT(database_name,store_name,key) DO UPDATE SET value=excluded.value",
+  );
+  const remove = database.query(
+    "DELETE FROM service_records WHERE database_name=? AND store_name=? AND key=?",
+  );
+  const clear = database.query(
+    "DELETE FROM service_records WHERE database_name=? AND store_name=?",
+  );
+  const entries = database.query<{ key: string; value: Uint8Array }, [string, string]>(
+    "SELECT key,value FROM service_records WHERE database_name=? AND store_name=? ORDER BY key",
+  );
+  let disposed = false;
+  let queue: Promise<unknown> = Promise.resolve();
+  let closing: Promise<void> | null = null;
+  return {
+    transaction<T>(
+      name: ServiceDatabaseName,
+      stores: readonly ServiceStoreName[],
+      mode: "readonly" | "readwrite",
+      operation: (transaction: ServiceStorageTransaction) => Promise<T>,
+    ): Promise<T> {
+      if (disposed) return Promise.reject(new Error("Native service storage disposed"));
+      if (!stores.length || stores.some((store) => !allowed[name].includes(store)))
+        return Promise.reject(new TypeError(`Invalid ${name} service store`));
+      const work = queue.then(async () => {
+        database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
+        let admitting = true;
+        const access = (store: ServiceStoreName, write = false) => {
+          if (!admitting) throw new Error("Service transaction has ended");
+          if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
+          if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
+        };
+        const api: ServiceStorageTransaction = {
+          async get(store, key) {
+            access(store);
+            const row = get.get(name, store, key);
+            if (!row) return null;
+            const value = deserialize(row.value);
+            return value === undefined ? null : value;
+          },
+          async put(store, key, value) {
+            access(store, true);
+            put.run(name, store, key, serialize(value));
+          },
+          async delete(store, key) {
+            access(store, true);
+            remove.run(name, store, key);
+          },
+          async clear(store) {
+            access(store, true);
+            clear.run(name, store);
+          },
+          async entries(store) {
+            access(store);
+            return entries.all(name, store).map((row) => [row.key, deserialize(row.value)]);
+          },
+        };
+        try {
+          const result = await operation(api);
+          admitting = false;
+          database.exec("COMMIT");
+          return result;
+        } catch (error) {
+          admitting = false;
+          try {
+            database.exec("ROLLBACK");
+          } catch (rollbackError) {
+            throw new AggregateError(
+              [error, rollbackError],
+              "Service transaction and rollback failed",
+            );
+          }
+          throw error;
+        }
+      });
+      queue = work.catch(() => {});
+      return work;
+    },
+    dispose(): Promise<void> {
+      if (closing) return closing;
+      disposed = true;
+      closing = queue.then(() => database.close());
+      return closing;
     },
   };
 }
@@ -635,6 +753,10 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => storage.dispose());
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
+    const serviceStorage = createNativeServiceStorage(options.profile);
+    cleanups.push(() => serviceStorage.dispose());
+    const { bindServiceStorageHost } = await import("../../sdk/platform/service-storage-host.ts");
+    cleanups.push(bindServiceStorageHost(serviceStorage));
     const identity = createNativeIdentity(options.profile);
     cleanups.push(() => identity.dispose());
     const { bindIdentityPersistence } =
@@ -647,11 +769,19 @@ export async function startNativeDesktop(options: {
         import("../../sdk/system/files/internal/vfs-instance.ts"),
         import("../../sdk/system/files/internal/files-binding.ts"),
       ]);
-    const files = createNativeVfs({ rootDirectory: options.profile, catalog: APP_TABLE });
+    const { currentIdentity } = await import("../../sdk/system/identity.ts");
+    const files = createNativeVfs({
+      rootDirectory: options.profile,
+      catalog: APP_TABLE,
+      participants: () => {
+        const me = currentIdentity();
+        return me ? [{ name: me.screenName || "You", pubkey: me.pubkey }] : [];
+      },
+    });
     cleanups.push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
-    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate }));
+    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createNativePreferences>;
     const renderer = await createNativeRenderer({
       trace: options.trace,
@@ -691,7 +821,44 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/media.ts"),
     ]);
     cleanups.push(bindAudioMedia(nativeAudioMedia(audio, checkoutAssets(repository))));
-    const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
+    const [{ bindAudioTasks }, { nativeAudioTasks }, { bindAudioAssets }, { nativeAudioAssets }] =
+      await Promise.all([
+        import("../../sdk/platform/audio-task.ts"),
+        import("../../sdk/platform/native/audio/tasks.ts"),
+        import("../../sdk/platform/audio-assets.ts"),
+        import("../../sdk/platform/native/audio/assets.ts"),
+      ]);
+    const repositoryUrl = new URL(
+      "file://" + repository.replace(/\/+$/, "").split("/").map(encodeURIComponent).join("/") + "/",
+    ).href;
+    const audioTasks = nativeAudioTasks(audio, repositoryUrl);
+    cleanups.push(() => audioTasks.dispose());
+    cleanups.push(bindAudioTasks(audioTasks.create));
+    const bundleReader = nativeAudioAssets(repositoryUrl);
+    cleanups.push(bindAudioAssets(bundleReader));
+    const { bindRuntimeBundles } = await import("../../sdk/platform/vendors/runtime-bundle.ts");
+    const runtimeBundles = new Map<string, Promise<void>>();
+    cleanups.push(
+      bindRuntimeBundles((url) => {
+        let pending = runtimeBundles.get(url);
+        if (!pending) {
+          pending = bundleReader(url).then((bytes) => {
+            new Function(
+              "window",
+              "process",
+              "require",
+              "module",
+              "exports",
+              new TextDecoder().decode(bytes),
+            ).call(globalThis, globalThis);
+          });
+          runtimeBundles.set(url, pending);
+        }
+        return pending;
+      }),
+    );
+
+    const { restoreAudioPreferences } = await import("../../sdk/system/audio/internal/volume.ts");
     restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
       await Promise.all([

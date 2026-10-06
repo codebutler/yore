@@ -3629,3 +3629,62 @@ Cut/Paste on the document perform zero service calls, Copy remains available,
 and the search field accepts Paste while the document stays unchanged. The
 complete native editor suite passes 247 assertions. This separates effective
 field editability from the document's read-only flag.
+
+## Code-editor merge integration — 2026-10-06
+
+The user authorized merging code-editor PR #1400 before the separate rich-text
+stack. Integrated main `ce730cbcb421305920913e3fb743508dec6baae9`, preserving its
+private widget capabilities, live Menu API, Wren type annotations, TypeScript
+language, context completions, insertable type hints and floating paragraph wraps.
+The retired mounted CodeMirror adapter remains retired; the shared session now
+consumes those newer completion/hint contracts in both DOM and Skia projections.
+No incidental changes were made to `sdk/platform/vendors/`.
+
+Context suggestions accept app-provided insertion text and retain ordinary scope
+completion outside their active position. Fluent setter calls resolve their return
+type. Writable hints validate the current document and annotation before creating
+one undoable edit; read-only or stale requests cannot mutate it. TypeScript uses
+the already-vendored JavaScript parser's TypeScript dialect. Wren's `record`, `of`
+and `or` styling follows the contextual rules added on main.
+
+The new live Menu projection had discarded asynchronous action return values.
+Native Open, Duplicate and Export journeys caught the regression: selected files
+were not mounted and exports were not written when their action appeared complete.
+The host menu action now retains and awaits handler promises; document actions
+return their actual work. A test covers pending handlers and exact failure identity.
+The native tests use the new live menu projection, not the removed title-menu API.
+Text speech verification likewise uses main's Voice properties with a test-side
+proxy that preserves the actual voice receiver.
+
+Validation on this integration tree:
+
+- Focused syntax/completion/annotation/menu tests: 39 passed, 381 assertions.
+- Native Metal editor plus real file/draft journeys: 3 passed, 261 assertions;
+  native Text Speak/close/quit: 1 passed, 10 parent assertions. The fresh library
+  was built with the repository recipe at
+  `/private/tmp/yore-text-merge-native/libyore-skia.dylib` against the existing
+  verified Skia and SDL caches. Native input is programmatic, not physical HID
+  or human IME/VoiceOver acceptance.
+- Complete pinned-agent-browser screenshots compare the same Wren document
+  against known-good `e4fe5a3bb`; the document window was aligned at (120,80).
+  Syntax, layout and status counts match. Browser keyboard insertion persisted
+  to the real file and Undo restored the original source.
+- Lint, format and typecheck passed. The full local suite recorded 9,712 passed,
+  45 conditional skips and 3 failures: two existing Wren worker boot budgets
+  and a Help-example timeout. The latter passes in isolation (21 tests,
+  43 assertions). These results are not a green full-suite claim.
+- An isolated current-main checkout with the same installed dependencies recorded
+  9,434 passed, 35 skips and 3 failures: the same two worker boot budgets plus
+  semantic-token timing. Main's full-run prelude worker median was 139.8 ms
+  against 100 ms; importing all bindings was 271.3 ms against 100 ms. Its isolated
+  boot tests also fail. No budget, timeout, test runner parallelism or CI flag
+  was changed. Local visibility indexing brought forward from the rich stack
+  preserves declaration order and scope boundaries (2 tests, 1,074 assertions).
+
+The master epic stays open. Rich text/Page, physical input/accessibility acceptance,
+remaining large-document work, native WebRTC collaboration and the previously
+recorded locked-console presentation limitation remain separate outstanding work.
+
+A final native hint check double-clicks the shaped type-hint glyphs, verifies the
+inserted annotation and undoes it (editor test: 249 assertions). This is native
+geometry plus synthetic pointer input, not a physical mouse acceptance claim.

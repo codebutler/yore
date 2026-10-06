@@ -1,0 +1,77 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.iso",
+    "bytes": 70451200,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "peerMode": false,
+  "checks": [
+    {
+      "name": "raw IPv6 HTTP reaches the publisher",
+      "ok": true,
+      "detail": {
+        "page": true,
+        "publisher": true,
+        "status": "HTTP/1.1 200 OK"
+      }
+    },
+    {
+      "name": "named: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://PUBLISHER-NAMED-DNS/ipv6-probe/?case=named",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": []
+      }
+    },
+    {
+      "name": "named: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "named: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "named: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://PUBLISHER-KEY-DNS/ipv6-probe/?case=keyed",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": []
+      }
+    },
+    {
+      "name": "keyed: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "keyed: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: renders within deadline",
+      "ok": false,
+      "detail": "Error: Timed out waiting for page or peer"
+    }
+  ],
+  "errors": [
+    "ipv6: renders within deadline"
+  ],
+  "raw": {
+    "page": true,
+    "publisher": true,
+    "status": "HTTP/1.1 200 OK"
+  },
+  "redaction": "Generated test publisher identity, hostname, and network addresses omitted. Original reports remain local; assertions and image identity are unchanged."
+}

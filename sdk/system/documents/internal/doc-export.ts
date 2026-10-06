@@ -25,8 +25,9 @@ import { pickPath } from "../../dialog/internal/file-picker.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
 import type { DocWin, DocumentCfg } from "../../documents.ts";
-import type { MenuItem } from "../../../gui/menu.ts";
+import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
@@ -58,7 +59,7 @@ function stripExt(name: string) {
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
 async function currentPath(win: DocWin): Promise<string | null> {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (typeof id !== "string" || id.length === 0) return null;
   try {
     return await vfsPathFor(id);
@@ -77,23 +78,18 @@ function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
 // Build the title-menu entry for this window: a single "Export to X…"
 // item when only one format is offered, otherwise an "Export" submenu.
 // Returns null for windows whose app didn't opt in.
-export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): MenuItem | null {
+export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu | null {
   const ids = formatIds(documentCfg, win);
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0];
-    return {
-      label: `Export to ${FORMAT_META[id].label}…`,
-      action: () => runExport(win, documentCfg, id),
-    };
+    return new Menu(`Export to ${FORMAT_META[id].label}…`).onClick(() =>
+      runExport(win, documentCfg, id),
+    );
   }
-  return {
-    label: "Export",
-    items: ids.map((id) => ({
-      label: FORMAT_META[id].label,
-      action: () => runExport(win, documentCfg, id),
-    })),
-  };
+  return new Menu("Export").replaceItems(
+    ids.map((id) => new Menu(FORMAT_META[id].label).onClick(() => runExport(win, documentCfg, id))),
+  );
 }
 
 // Produce the payload, ask the user where to put it, then write it into

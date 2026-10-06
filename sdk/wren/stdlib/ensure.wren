@@ -29,7 +29,8 @@ class ArgumentError is Error {
 class Ensure {
   static argumentError(msg) { ArgumentError.new(msg).raise() }
 
-  static map(v, name) { type(v, Map, name ) }
+  // A generated value is its fields: it may stand where a Map is taken.
+  static map(v, name) { v is Value_ ? v : type(v, Map, name) }
   static list(v, name) { type(v, List, name ) }
   static num(v, name) { type(v, Num, name) }
   static string(v, name) { type(v, String, name) }

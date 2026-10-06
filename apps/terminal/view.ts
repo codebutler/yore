@@ -8,13 +8,15 @@
 
 import {
   DocumentTabs,
+  computed,
   GhostButton,
   Icon,
   foregroundColor,
   windowColor,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
-import type { TerminalStore, TerminalTab } from "./store.ts";
+import type { TerminalStore } from "./store.ts";
 
 export interface MenuBounds {
   left: number;
@@ -40,7 +42,7 @@ export interface TerminalViewOpts {
 
 export interface TerminalViewHandle {
   root: Window;
-  tabs: DocumentTabs<TerminalTab>;
+  tabs: DocumentTabs;
 }
 
 export function buildTerminalView(
@@ -54,9 +56,9 @@ export function buildTerminalView(
     .inlineFlex()
     .justify("center")
     .borderLeft(foregroundColor(0.1))
-    .color(foregroundColor(0.6))
+    .foreground(foregroundColor(0.6))
     .cursor("pointer")
-    .hover((s) => s.color(foregroundColor()).bg(foregroundColor(0.08)))
+    .hover(new Style().foreground(foregroundColor()).background(foregroundColor(0.08)))
     .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
@@ -65,11 +67,22 @@ export function buildTerminalView(
   // The tab well: strip + hosted panes. The driver supplies each pane through
   // `content()` and re-fits on `onActivate` (both wired in terminal-window.ts,
   // which owns pane lifetime).
-  const tabs = new DocumentTabs<TerminalTab>()
+  const tabs = new DocumentTabs()
     .grow()
     .minH(0)
-    .bindTabs(store.tabs)
-    .bindActive(store.activeId)
+    // The strip takes plain records; each row follows its tab's live title.
+    .bindTabs(
+      computed(() =>
+        store.tabs.get().map((tab) => ({
+          id: tab.id,
+          title: tab.title.get(),
+          icon: tab.icon,
+          tooltip: tab.tooltip,
+        })),
+      ),
+    )
+    .bindActiveTab(store.activeId)
+    .onActivate((id) => store.activeId.set(id))
     .onClose((id) => opts.onCloseTab(id))
     .onReorder((srcId, targetId, after) => store.reorderTab(srcId, targetId, after))
     .onAdopt((srcId, targetId, after) => {
@@ -77,10 +90,11 @@ export function buildTerminalView(
       // or the tab lands in a still-inactive (dimmed, unfocused) window.
       window.activate();
       opts.onAdoptTab(srcId, targetId, after);
-    }, TAB_DRAG_MIME)
+    })
+    .dragMime(TAB_DRAG_MIME)
     .trailing(newBtn);
 
   const root = window;
-  root.flexCol().boxBorder().fill().bg(windowColor()).child(tabs);
+  root.flexCol().boxBorder().fill().background(windowColor()).child(tabs);
   return { root, tabs };
 }

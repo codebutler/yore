@@ -19,7 +19,8 @@
 //                            host's pre-share artwork, seeded once at start)
 
 import type { BrushDraft } from "./brush-window.ts";
-import type { CanvasKitSurfaceReceipt, CanvasPixels } from "../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../sdk/gui/toolkit.ts";
+import type { CanvasKitSurfaceReceipt } from "../../sdk/gui/canvas-surface.ts";
 
 type CanvasKit = CanvasKitSurfaceReceipt["kit"];
 type Image = ReturnType<CanvasKitSurfaceReceipt["surface"]["makeImageSnapshot"]>;

@@ -8,7 +8,7 @@
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
 import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { SnakeFrame } from "./snake-frame.ts";
 
 const TICK_MS = 110;
 
@@ -142,114 +142,22 @@ export function createGame(
     draw();
   }
 
+  // The frame its painter worker (snake-worker.ts) draws.
   function draw(showDead = false) {
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const dark = host.isDark();
-    const snakeColor = dark ? rgbColor(140, 195, 255, 0.92) : rgbColor(40, 70, 140, 0.88);
-    const foodColor = rgbColor(255, 82, 82);
-    const headColor = dark ? rgbColor(200, 230, 255) : rgbColor(20, 50, 120);
-    const primitives: CanvasPrimitive[] = [];
-
-    const pulse = 1 + 0.15 * Math.sin(Date.now() / 150);
-    const fs = (CELL - 2) * pulse;
-    if (food) {
-      const fx = food[0] * CELL + (CELL - fs) / 2;
-      const fy = food[1] * CELL + (CELL - fs) / 2;
-      primitives.push({ type: "rectangle", origin: [fx, fy], size: [fs, fs], fill: foodColor });
-    }
-
-    snake.forEach((s, i) => {
-      primitives.push({
-        type: "rectangle",
-        origin: [s[0] * CELL + 1, s[1] * CELL + 1],
-        size: [CELL - 2, CELL - 2],
-        fill: i === 0 ? headColor : snakeColor,
-      });
-    });
-
-    // Score panel is only drawn in wallpaper mode — windowed mode shows
-    // it in the surrounding yore-statusbar instead (see app.ts).
-    if (!host.isWindowed) {
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [180, 36],
-        fill: dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9),
-        stroke: dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [32, 38],
-        text: "SNAKE · SCORE " + score,
-        color: dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9),
-        size: 20,
-        family: "display",
-        baseline: "middle",
-      });
-    }
-
-    if (showDead) {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: "GAME OVER",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: "Score: " + score,
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "SPACE to restart  ·  ESC to quit",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    } else if (paused) {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 10],
-        text: "PAUSED",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 36],
-        text: "SPACE to resume",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const frame: SnakeFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      cell: CELL,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      snake,
+      food,
+      pulse: 1 + 0.15 * Math.sin(Date.now() / 150),
+      score,
+      dead: showDead,
+      paused,
+    };
+    host.paint(frame);
   }
 
   host.registerKeyHandler("snake", (k: KeySample) => {

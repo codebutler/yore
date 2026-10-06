@@ -227,11 +227,11 @@ export function showLogin({
           .w(48)
           .h(48)
           .flexNone()
-          .color(rgb(255, 255, 255));
+          .foreground(rgb(255, 255, 255));
         const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
         const brandSub = new Box().size(13).mT(2).opacity(0.85).text("SloperatingSystem");
         const brand = new Box()
-          .color(rgb(255, 255, 255))
+          .foreground(rgb(255, 255, 255))
           .textShadow(rgb(0, 0, 0, 0.35), 1, 1)
           .child(brandName)
           .child(brandSub);
@@ -339,7 +339,7 @@ export function showLogin({
         const logOn = new Button("OK").dialog({ primary: true });
         const sync = () => {
           nameDisplay.text(input.getValue());
-          logOn.disabled(input.getValue().trim() === "");
+          logOn.enabled(input.getValue().trim() !== "");
         };
         input.onInput(sync);
         sync();
@@ -410,7 +410,7 @@ export function showLogin({
             w.own(() => signal?.removeEventListener("abort", abort));
             off = pushHandler("boot-login", (e) => {
               if (e.key === "Enter") {
-                if (!logOn.isDisabled()) finish(true);
+                if (logOn.isEnabled()) finish(true);
                 return true;
               }
               if (e.key === "Escape" && !required) {
@@ -490,7 +490,7 @@ export function showLogOffDialog() {
         select.value("logoff");
         bodyBox.child(select);
 
-        const desc = new Para().m(0).minH(em(2.4)).size(15).color(fg(0.7));
+        const desc = new Para().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
         bodyBox.child(desc);
 
         const syncDesc = () => {

@@ -32,7 +32,7 @@ import {
   type SlideEntry,
   type SlideWin,
 } from "./slide-window.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
+import type { Menu } from "../../sdk/gui/toolkit.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
 import type { SlideStack } from "./slide-types.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -424,10 +424,10 @@ test("the stack-size handles resize the stack once, on commit, for authors only"
   expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
 });
 
-function rows(items: MenuItem[] | undefined, label: string): MenuItem[] {
-  const row = items?.find((item) => item.label === label);
-  if (!row || !Array.isArray(row.items)) throw new Error(`missing submenu ${label}`);
-  return row.items;
+function rows(items: Menu[], label: string): Menu[] {
+  const row = items.find((item) => item.getText() === label);
+  if (!row) throw new Error(`missing submenu ${label}`);
+  return row.items();
 }
 
 test("a read-only peer can jump cards but not change background or transition", () => {
@@ -444,14 +444,14 @@ test("a read-only peer can jump cards but not change background or transition", 
     setTransition: (id: string) => transitions.push(id),
   };
   const locked = jumpMenuItems(stack, () => editable, commands);
-  locked[1].action?.();
+  locked[1].click();
   expect(gotos).toEqual([1]);
   const backgrounds = rows(locked, "Background of Card 1");
   const entering = rows(locked, "Transition entering Card 1");
-  expect(backgrounds.every((item) => item.disabled)).toBe(true);
-  expect(entering.every((item) => item.disabled)).toBe(true);
-  backgrounds[1].action?.();
-  entering[1].action?.();
+  expect(backgrounds.every((item) => !item.isEnabled())).toBe(true);
+  expect(entering.every((item) => !item.isEnabled())).toBe(true);
+  backgrounds[1].click();
+  entering[1].click();
   expect(assigned).toEqual([]);
   expect(transitions).toEqual([]);
 
@@ -460,16 +460,16 @@ test("a read-only peer can jump cards but not change background or transition", 
   const open = jumpMenuItems(stack, () => editable, commands);
   const openBackgrounds = rows(open, "Background of Card 1");
   const openTransitions = rows(open, "Transition entering Card 1");
-  expect(openBackgrounds[0].disabled).toBe(false);
+  expect(openBackgrounds[0].isEnabled()).toBe(true);
   editable = false;
-  openBackgrounds[1].action?.();
-  openTransitions.find((item) => item.label === "Dissolve")?.action?.();
+  openBackgrounds[1].click();
+  openTransitions.find((item) => item.getText() === "Dissolve")?.click();
   expect(assigned).toEqual([]);
   expect(transitions).toEqual([]);
 
   editable = true;
-  openBackgrounds[1].action?.();
-  openTransitions.find((item) => item.label === "Dissolve")?.action?.();
+  openBackgrounds[1].click();
+  openTransitions.find((item) => item.getText() === "Dissolve")?.click();
   expect(assigned).toEqual(["bg-two"]);
   expect(transitions).toEqual(["dissolve"]);
 });

@@ -18,6 +18,7 @@ import {
   accentColor,
   foregroundColor as fg,
   type TreeNode,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -89,20 +90,19 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .flex("0 0 168px")
     .minH(0)
     .minW(0)
-    .bg(accentColor(0.03))
+    .background(accentColor(0.03))
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
   // #420, picker-family PR-A4: promoted off this hand-rolled recipe once
   // the file picker became a second consumer).
-  const modeToggle = new ViewToggle<FilerViewMode>(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-      { value: "columns", icon: "view-columns", label: "Column view" },
-    ],
-    viewMode,
-  );
+  const modeToggle = new ViewToggle<FilerViewMode>([
+    { value: "list", icon: "bulletlist", label: "List view" },
+    { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    { value: "columns", icon: "view-columns", label: "Column view" },
+  ])
+    .bindValue(viewMode)
+    .onChange((value) => viewMode.set(value));
 
   // Find toggle — matches .yore-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).
@@ -114,9 +114,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .padX(6)
     .padY(1)
     .border(accentColor(0.3))
-    .bg(bgButton())
-    .color(fg())
-    .hover((style) => style.color(fg(0.85)))
+    .background(bgButton())
+    .foreground(fg())
+    .hover(new Style().foreground(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
@@ -138,18 +138,21 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const findScope = new Label()
     .size(14)
     .italic()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
   const findCount = new Label()
     .size(14)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .tabularNums()
     .flexNone()
     .nowrap()
     .bindText(findCountText);
-  const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
+  const findField = new SearchField({ placeholder: "Find" })
+    .bindValue(findQuery)
+    .onInput((value) => findQuery.set(value))
+    .grow();
   // The find band is a standard yore-toolbar strip too (padding/border/tint
   // from the widget), toggled by findVisible.
   const findBar = new Toolbar()
@@ -164,11 +167,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
 
-  const sidebarToggle = new StatusToggle(sidebarVisible, {
+  const sidebarToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  });
+  })
+    .bindPressed(sidebarVisible)
+    .onToggle((on) => sidebarVisible.set(on));
   const statusLabel = new Label().selectable().bindText(statusText);
   const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box().child(statusBar);
@@ -182,15 +187,17 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     persistKey: "filer.sidebar.w",
     min: 80,
     max: 400,
+    persistShown: true,
   });
-  split.bindShowA(sidebarVisible, { persist: true });
+  sidebarVisible.set(split.storedShown("a") ?? sidebarVisible.get());
+  split.bindShowA(sidebarVisible);
 
   const root = window;
   root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.
-  tree.nodes(opts.treeRoots().map(toTreeNode)).expanded(opts.treeExpanded());
+  tree.nodes(opts.treeRoots().map(toTreeNode)).expanded([...opts.treeExpanded()]);
 
   return {
     root,
@@ -221,5 +228,8 @@ export function refreshTreeWidget(
   expanded: Set<string>,
   currentPath: string,
 ): void {
-  tree.nodes(roots.map(toTreeNode)).expanded(expanded).value(currentPath);
+  tree
+    .nodes(roots.map(toTreeNode))
+    .expanded([...expanded])
+    .value(currentPath);
 }

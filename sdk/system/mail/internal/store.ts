@@ -1,4 +1,4 @@
-import { MailEnvelope } from "./mail-model.ts";
+import { StoredEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
@@ -61,7 +61,7 @@ async function uniquePath(path: string) {
   return path;
 }
 
-function recordFor(envelope: MailEnvelope) {
+function recordFor(envelope: StoredEnvelope) {
   return {
     type: "mail",
     creator: "mail",
@@ -69,9 +69,11 @@ function recordFor(envelope: MailEnvelope) {
   };
 }
 
-export function envelopeFromRecord(rec: { body?: string } | null | undefined): MailEnvelope | null {
+export function envelopeFromRecord(
+  rec: { body?: string } | null | undefined,
+): StoredEnvelope | null {
   try {
-    return JSON.parse(rec?.body || "{}") as MailEnvelope;
+    return JSON.parse(rec?.body || "{}") as StoredEnvelope;
   } catch {
     return null;
   }
@@ -102,7 +104,7 @@ export async function listFolder(folder: string) {
   return out;
 }
 
-export async function writeMessage(folder: string, envelope: MailEnvelope) {
+export async function writeMessage(folder: string, envelope: StoredEnvelope) {
   await ensureFolder(folder);
   const name = sanitizeName(envelope.subject);
   const path = await uniquePath(`${folderPath(folder)}/${name}`);
@@ -115,7 +117,7 @@ export async function readEnvelope(id: string) {
   return envelopeFromRecord(rec);
 }
 
-export async function updateEnvelope(id: string, patch: MailEnvelope) {
+export async function updateEnvelope(id: string, patch: StoredEnvelope) {
   const env = await readEnvelope(id);
   if (!env) return null;
   const next = { ...env, ...patch };
@@ -171,7 +173,7 @@ export async function seedDefaultsIfNeeded(identity: {
   try {
     writeLocalStorage(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
-  const envelope: MailEnvelope = {
+  const envelope: StoredEnvelope = {
     msgId: "yore-welcome-" + Date.now(),
     from: undefined,
     fromName: "Yore",

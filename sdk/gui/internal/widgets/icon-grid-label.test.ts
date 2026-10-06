@@ -11,14 +11,14 @@ test("IconGridLabel carries the editable-name semantic kind", () => {
   });
 });
 
-test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
+test("IconGridLabel swaps in a toolkit input and commits on Enter", async () => {
   const renderer = new RecordingRenderer();
   const label = new IconGridLabel("Home");
   const root = new Box().child(label);
   root.mount(renderer, "root");
   const commits: string[] = [];
 
-  label.beginRename({ onCommit: (name) => commits.push(name) });
+  const renamed = label.beginRename().then((name) => name && commits.push(name));
   const input = root.childNodes[0];
   expect(input).toBeInstanceOf(Input);
   (input as Input).editValue("Work", 4, 4);
@@ -35,6 +35,7 @@ test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
 
   expect(root.childNodes).toEqual([label]);
   expect(label.state.content.text).toBe("Work");
+  await renamed;
   expect(commits).toEqual(["Work"]);
 });
 

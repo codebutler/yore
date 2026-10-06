@@ -18,13 +18,19 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { slugifyRoomName } from "./room-name.ts";
+import { slugifyRoomName } from "../../sdk/net/chat.ts";
 
 const dialogTitle = (t: string) =>
-  new Span().size(16).letterSpacing(0.05).color(fg(0.95)).padB(6).borderBottom(accent(0.3)).text(t);
+  new Span()
+    .size(16)
+    .letterSpacing(0.05)
+    .foreground(fg(0.95))
+    .padB(6)
+    .borderBottom(accent(0.3))
+    .text(t);
 
 const fieldLabel = (t: string) =>
-  new Span().size(12).uppercase().letterSpacing(0.05).color(fg(0.55)).text(t);
+  new Span().size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text(t);
 
 export interface PrefsSnapshot {
   screenName: string;
@@ -128,8 +134,8 @@ export function buildAwayView(
       .padX(12)
       .padY(10)
       .border(accent(0.4))
-      .bg(accent(0.08))
-      .color(accent(1))
+      .background(accent(0.08))
+      .foreground(accent(1))
       .placeholder("I am away from my computer right now.");
 
     function refresh(): void {
@@ -147,7 +153,7 @@ export function buildAwayView(
       .child(
         new Span()
           .size(12)
-          .color(fg(0.55))
+          .foreground(fg(0.55))
           .text("people who message you while you're away will see this:"),
       )
       .child(area)
@@ -185,7 +191,7 @@ export function buildGetinfoView(
     const section = (label: string, body: Box | Span) =>
       new Box()
         .flexCol()
-        .child(new Span().size(11).uppercase().letterSpacing(0.06).color(fg(0.5)).text(label))
+        .child(new Span().size(11).uppercase().letterSpacing(0.06).foreground(fg(0.5)).text(label))
         .child(body);
 
     const root = window;
@@ -203,13 +209,13 @@ export function buildGetinfoView(
               .child(
                 new Span()
                   .size(16)
-                  .color(fg(0.95))
+                  .foreground(fg(0.95))
                   .text(opts.screenName || "(unknown)"),
               )
               .child(
                 new Span()
                   .size(12)
-                  .color(fg(0.55))
+                  .foreground(fg(0.55))
                   .text(opts.status ?? "offline"),
               ),
           ),
@@ -219,17 +225,17 @@ export function buildGetinfoView(
           "Profile",
           new Box()
             .size(13)
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .padX(7)
             .padY(5)
             .minH(30)
-            .bg(accent(0.04))
+            .background(accent(0.04))
             .border(accent(0.2))
             .selectable()
             .child(new Span().text(opts.profile || "(no profile)")),
         ),
       )
-      .child(section("Warning Level", new Span().size(18).color(fg(0.85)).bindText(warn)))
+      .child(section("Warning Level", new Span().size(18).foreground(fg(0.85)).bindText(warn)))
       .child(
         section(
           "Pubkey",
@@ -237,10 +243,10 @@ export function buildGetinfoView(
             .size(10)
             .padX(7)
             .padY(5)
-            .bg(accent(0.04))
+            .background(accent(0.04))
             .border(accent(0.2))
             .codeFont()
-            .color(fg(0.75))
+            .foreground(fg(0.75))
             .wrapAnywhere()
             .selectable()
             .child(new Span().text(pubkey)),
@@ -273,7 +279,7 @@ export function buildInviteView(
         new Box()
           .size(13)
           .lineHeight(1.5)
-          .color(fg(0.9))
+          .foreground(fg(0.9))
           .child(new Span().weight(700).text(opts.fromName || "Someone"))
           .child(new Span().text(" has invited you to join "))
           .child(new Span().weight(700).text(roomLabel))

@@ -12,6 +12,7 @@
 // Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
 // "Porting a file-backed document editor").
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -22,7 +23,6 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
-  floatDockPanel,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
@@ -53,7 +53,7 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
-import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../sdk/system/documents.ts";
+import type { DocumentCfg } from "../../sdk/system/documents.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
@@ -162,13 +162,12 @@ export function create() {
     extraMenuItems: (win: BurstWin) => {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       return [
-        { separator: true },
-        { label: "View", items: () => entry?.view.dock.viewMenuItems() ?? [] },
-        { separator: true },
-        {
-          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        new Menu().separator(),
+        new Menu("View").replaceItems(entry?.view.dock.viewMenuItems() ?? []),
+        new Menu().separator(),
+        new Menu(entry?.share ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };
@@ -278,16 +277,15 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
-    view.dock.floatHost(floatDockPanel);
     // History is a dock panel here: the document menu shows it in place.
     setDocumentHistoryHost(win, () => view.dock.show("history"));
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, burstWindowInstanceKey, entry);
-    installAuxiliaryTitleMenu(win, () => [
-      { label: "View", items: () => entry.view.dock.viewMenuItems() },
-    ]);
+    const viewMenu = new Menu("View");
+    viewMenu.onOpen(() => viewMenu.replaceItems(entry.view.dock.viewMenuItems()));
+    win.menu(new Menu().add(viewMenu));
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -390,8 +388,6 @@ export function create() {
         ),
     );
     const mountedWin = win;
-    // Properties and Layers can float in tool windows owned by this one.
-    view.dock.floatHost(floatDockPanel);
     // History is a dock panel here: the document menu shows it in place.
     setDocumentHistoryHost(win, () => view.dock.show("history"));
     if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {

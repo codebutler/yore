@@ -16,13 +16,14 @@ import {
   StatusToggle,
   accentColor as accent,
   rgbColor as rgb,
-  type CanvasPrimitive,
   type DragSample,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { rasterizeRects, type PixelRect } from "../../sdk/std/pixel.ts";
 
 // ── LCD geometry (backing pixels; CSS shows it at 2×) ─────────────
 const CELL = 5; // LCD pixel pitch (4px pixel + 1px gap)
@@ -57,40 +58,33 @@ const ICONS: number[][] = [
 ];
 
 function addIcon(
-  primitives: CanvasPrimitive[],
+  rects: PixelRect[],
   bitmap: number[],
   x0: number,
   y0: number,
   scale: number,
-  fill: ReturnType<typeof rgb>,
+  color: ReturnType<typeof rgb>,
 ): void {
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
       if (bitmap[y] & (0x80 >> x)) {
-        primitives.push({
-          type: "rectangle",
-          origin: [x0 + x * scale, y0 + y * scale],
-          size: [scale, scale],
-          fill,
-        });
+        rects.push({ x: x0 + x * scale, y: y0 + y * scale, width: scale, height: scale, color });
       }
     }
   }
 }
 
-function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
-  const primitives: CanvasPrimitive[] = [
-    { type: "rectangle", origin: [0, 0], size: [BW, BH], fill: LCD_BG },
-  ];
+function lcdScene(frame: TamaFrame | null): readonly PixelRect[] {
+  const rects: PixelRect[] = [{ x: 0, y: 0, width: BW, height: BH, color: LCD_BG }];
 
   // Bezel icons — 2× bitmaps, 4 per band, centered in each cell.
   const iconScale = 2;
   const cellW = LCD_W / 4;
   for (let i = 0; i < 8; i++) {
-    const fill = frame?.icons[i] === 1 ? LCD_ON : ICON_DIM;
+    const color = frame?.icons[i] === 1 ? LCD_ON : ICON_DIM;
     const x = MARGIN + (i % 4) * cellW + (cellW - 8 * iconScale) / 2;
     const y = i < 4 ? MARGIN : BH - MARGIN - BAND_H + 4;
-    addIcon(primitives, ICONS[i], Math.round(x), Math.round(y + 3), iconScale, fill);
+    addIcon(rects, ICONS[i], Math.round(x), Math.round(y + 3), iconScale, color);
   }
 
   // The 32×16 matrix: ghost cells always visible (real LCDs show the
@@ -99,26 +93,45 @@ function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
   for (let y = 0; y < 16; y++) {
     const row = frame?.rows[y] ?? 0;
     for (let x = 0; x < 32; x++) {
-      primitives.push({
-        type: "rectangle",
-        origin: [MARGIN + x * CELL, top + y * CELL],
-        size: [PX, PX],
-        fill: row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST,
+      rects.push({
+        x: MARGIN + x * CELL,
+        y: top + y * CELL,
+        width: PX,
+        height: PX,
+        color: row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST,
       });
     }
   }
-  return primitives;
+  return rects;
 }
 
 function lcdView(store: TamaStore): Canvas {
-  return new Canvas("scene")
+  const canvas = new Canvas()
     .backing(BW, BH)
     .pixelated()
     .w(BW * 2)
     .h(BH * 2)
     .rounded(6)
-    .ariaLabel("Tama LCD")
-    .bindScene(computed(() => lcdScene(store.frame.get())));
+    .ariaLabel("Tama LCD");
+  let mounted = false;
+  let lastFrame: TamaFrame | null = null;
+  const paint = () => {
+    if (!mounted) return;
+    blitCanvasPixels(canvas, rasterizeRects(BW, BH, lcdScene(lastFrame)), 0, 0);
+  };
+  // A blit needs a mounted surface; onResize fires once laid out, which
+  // only happens after mount, so this is the first safe moment.
+  canvas.onResize(() => {
+    mounted = true;
+    paint();
+  });
+  canvas.own(
+    effect(() => {
+      lastFrame = store.frame.get();
+      paint();
+    }),
+  );
+  return canvas;
 }
 
 function deviceButton(store: TamaStore, label: string, btn: 0 | 1 | 2): Button {
@@ -207,7 +220,7 @@ function tamaView(cx: ViewCx): TamaView {
     .gap(12)
     .p(16)
     .rounded(18)
-    .bg(accent(0.08))
+    .background(accent(0.08))
     .border(accent(0.35))
     .child(screen)
     .child(
@@ -236,11 +249,14 @@ function tamaView(cx: ViewCx): TamaView {
             .onClick(() => void store.reset()),
         )
         .child(
-          new StatusToggle(store.muted, {
-            icon: (muted) => (muted ? "volume-x" : "volume-2"),
+          new StatusToggle({
+            icon: "volume-x",
+            offIcon: "volume-2",
             tipOn: "Unmute",
             tipOff: "Mute",
-          }),
+          })
+            .bindPressed(store.muted)
+            .onToggle((on) => store.muted.set(on)),
         ),
     );
 

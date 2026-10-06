@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// Real YoreNet HTTP through Surf's installed Gecko socket bridge.
+// node scripts/e2e/surf-ipv6-probe.mjs BASE POINTER_JSON OUT_DIR
+// YORE_PROBE_PEERS=1 publishes in a separate browser with real WebRTC transport.
+// YORE_PROBE_PREFLIGHT=1 uses normal connectivity probes; default mocknet only
+// bypasses preflight. HTTP responses are never mocked.
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { resolve, join } from "node:path";
+
+const [base, pointerPath, output] = process.argv.slice(2);
+if (!base || !pointerPath || !output)
+  throw Error("Usage: surf-ipv6-probe.mjs BASE POINTER_JSON OUT_DIR");
+const cli = resolve("node_modules/.bin/agent-browser");
+const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "ipv6"], {
+  encoding: "utf8",
+  timeout: 10000,
+});
+if (scope.status !== 0) throw Error(scope.stderr);
+const reader = `${scope.stdout.trim()}-${process.pid}`;
+const peerMode = process.env.YORE_PROBE_PEERS === "1";
+const preflight = process.env.YORE_PROBE_PREFLIGHT === "1";
+const publisher = peerMode ? `${reader}-publisher` : reader;
+const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const report = { image: pointer.image, peerMode, preflight, checks: [], errors: [] };
+mkdirSync(output, { recursive: true });
+function cmd(target, args, input) {
+  const result = spawnSync(cli, ["--session", target, ...args], {
+    input,
+    encoding: "utf8",
+    timeout: 70000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (result.status !== 0) throw Error(result.stderr || result.stdout || String(result.error));
+  return result.stdout.trim();
+}
+function ev(target, source, timeout = 20000) {
+  const result = JSON.parse(
+    cmd(
+      target,
+      ["--json", "eval", "--stdin"],
+      `Promise.race([(${source}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Evaluation timeout')),${timeout}))])`,
+    ),
+  );
+  if (!result.success) throw Error(result.error);
+  return result.data.result;
+}
+function doc(source) {
+  return JSON.parse(
+    ev(reader, `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})`, 5000),
+  );
+}
+function check(name, ok, detail) {
+  report.checks.push({ name, ok: !!ok, detail });
+  if (!ok) report.errors.push(name);
+}
+async function until(fn, timeout = 45000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (fn()) return;
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  throw Error("Timed out waiting for page or peer");
+}
+// The renderer's shadow tree is not addressable by agent-browser screenshot
+// selectors. Read the actual 2D canvas pixels through that same driver for
+// publishable content-only evidence; retain full desktop screenshots locally.
+function captureContent(name) {
+  const png = ev(reader, "geckoProbeEngine.canvas.toDataURL('image/png').split(',')[1]");
+  writeFileSync(join(output, name), Buffer.from(png, "base64"));
+}
+function click(selector) {
+  const rect = doc(
+    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  );
+  const canvas = ev(reader, "geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  cmd(reader, [
+    "mouse",
+    "move",
+    String(Math.round(canvas.x + rect.x + rect.width / 2)),
+    String(Math.round(canvas.y + rect.y + rect.height / 2)),
+  ]);
+  cmd(reader, ["mouse", "down", "left"]);
+  cmd(reader, ["mouse", "up", "left"]);
+}
+try {
+  for (const target of new Set([publisher, reader])) {
+    cmd(target, [
+      "--pin-tab",
+      "open",
+      `${base}/?user=${target}&saver=0&welcome=0${preflight ? "" : "&mocknet=1"}`,
+    ]);
+    await until(() =>
+      ev(
+        target,
+        "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+      ),
+    );
+    if (preflight) ev(target, 'localStorage["yore.network.discoveryDebug"]="1"');
+    ev(target, "import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})");
+  }
+  cmd(reader, ["set", "viewport", "1280", "900"]);
+  const peer = ev(
+    publisher,
+    `(async()=>{
+    const id=await(await import('/sdk/system/web/config.ts')).getWebIdentity();
+    const a=await import('/sdk/system/vnet/internal/yore6-addr.ts');
+    const d=await import('/sdk/system/vnet/internal/proxy/dns.ts');
+    return {...id,ipv6:a.toIpv6(a.IDENTITY_YORE,id.pubkey),named:d.formatProxyNodeUrl({...id,zone:'yore.internal'}),keyed:d.formatProxyNodeUrl({...id,hostname:'',zone:'yore.internal'})};
+  })()`,
+  );
+  report.publisher = peer;
+  const fixture = `# IPv6 socket bridge verified
+
+<p id="publisher" hidden>${peer.pubkey}</p>
+<p>Published through YoreNet HTTP.</p>
+<p id="request">Request: <?= Req.query("case") || "none" ?></p>
+
+| Layer | Result |
+| --- | --- |
+| Markdown | Rendered by publisher |
+| TCP | YoreNet virtual network |
+
+<a id="relative" href="next.md?case=relative">Follow relative link</a>
+<form method="get" action="next.md"><input name="case" value="form"><button id="submit">Submit GET</button></form>
+`;
+  ev(
+    publisher,
+    `(async()=>{
+    const f=await import('/sdk/system/files.ts');
+    const dir='/Home/Library/Web/Public/ipv6-probe';
+    if(!await f.stat(dir))await f.mkdir(dir);
+    for(const name of ['index.md','next.md'])await f.write(dir+'/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});
+    return true;
+  })()`,
+  );
+  if (peerMode) {
+    await until(
+      () =>
+        ev(
+          reader,
+          `import('/sdk/system/web.ts').then(w=>w.getServers().some(s=>!s.isSelf&&s.pubkey===${JSON.stringify(peer.pubkey)}))`,
+        ),
+      90000,
+    );
+    check(
+      "reader has no local fixture",
+      ev(
+        reader,
+        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Web/Public/ipv6-probe/index.md')).then(v=>!v)",
+      ),
+    );
+    report.topology =
+      "Independent browser profiles on one host; actual signaling, WebRTC and virtual TCP. Not a cross-NAT test.";
+  }
+  if (preflight) {
+    for (const target of new Set([publisher, reader])) {
+      const log = cmd(target, ["console"]);
+      const left = log.indexOf("[network-discovery] relay-probe-left");
+      const join = log.indexOf("[network-discovery] room-join");
+      check(
+        `${target === publisher ? "publisher" : "reader"}: probe cleanup precedes application rooms`,
+        left >= 0 && join > left,
+      );
+    }
+  }
+  report.raw = ev(
+    reader,
+    `(async()=>{
+    const socket=await(await import('/sdk/net/socket.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
+    return await new Promise((resolve,reject)=>{
+      let text='';const timer=setTimeout(()=>{socket.close();reject(Error('HTTP timeout'))},10000);
+      socket.onData=bytes=>text+=new TextDecoder().decode(bytes);
+      socket.onClose=error=>{clearTimeout(timer);error?reject(Error('HTTP socket error')):resolve({status:text.split('\\r\\n')[0],page:text.includes('IPv6 socket bridge verified'),publisher:text.includes(${JSON.stringify(peer.pubkey)})})};
+      socket.send(new TextEncoder().encode(${JSON.stringify(`GET /ipv6-probe/ HTTP/1.1\r\nHost: [${peer.ipv6}]\r\nConnection: close\r\n\r\n`)}));
+    });
+  })()`,
+    30000,
+  );
+  check(
+    "raw IPv6 HTTP reaches the publisher",
+    report.raw.status === "HTTP/1.1 200 OK" && report.raw.page && report.raw.publisher,
+    report.raw,
+  );
+  ev(
+    reader,
+    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, isoUrl: process.env.GECKO_PROBE_ISO_URL, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", chromeTrace: true, env: process.env.GECKO_PROBE_MOZ_LOG ? { MOZ_LOG: process.env.GECKO_PROBE_MOZ_LOG } : undefined })}))`,
+    60000,
+  );
+  await until(() => ev(reader, "!!globalThis.geckoProbeEngine?.cmd"));
+  for (const [kind, root] of [
+    ["named", peer.named],
+    ["keyed", peer.keyed],
+    ["ipv6", `http://[${peer.ipv6}]/`],
+    ["friendly", `http://${peer.hostname.toLowerCase()}/`],
+  ]) {
+    const url = `${root}ipv6-probe/?case=${kind}`;
+    ev(
+      reader,
+      `import('/sdk/system/apps.ts').then(a=>a.loadAppModule('surf')).then(m=>m.open({url:${JSON.stringify(url)}})).then(()=>true)`,
+    );
+    try {
+      await until(() =>
+        doc(
+          `document.querySelector('#publisher')?.textContent===${JSON.stringify(peer.pubkey)} && document.querySelector('#request')?.textContent===${JSON.stringify(`Request: ${kind}`)}`,
+        ),
+      );
+      const page = doc(
+        `({href:location.href,h1:document.querySelector('h1')?.textContent,table:!!document.querySelector('table'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family)})`,
+      );
+      check(
+        `${kind}: page, query and original HTTP origin`,
+        page.href === url && page.h1 === "IPv6 socket bridge verified" && page.table,
+        page,
+      );
+      await until(() =>
+        doc("Array.from(document.fonts).some(f=>f.status==='loaded'&&f.family.includes('Cairo'))"),
+      );
+      check(`${kind}: font subresource loads`, true);
+      cmd(reader, ["screenshot", join(output, `${kind}.png`)]);
+      captureContent(`${kind}-content.png`);
+      click("#relative");
+      await until(() =>
+        doc("document.querySelector('#request')?.textContent==='Request: relative'"),
+      );
+      check(
+        `${kind}: relative navigation preserves origin`,
+        doc("location.href") === `${root}ipv6-probe/next.md?case=relative`,
+      );
+      click("#submit");
+      await until(() => doc("document.querySelector('#request')?.textContent==='Request: form'"));
+      check(
+        `${kind}: GET form preserves origin`,
+        doc("location.href") === `${root}ipv6-probe/next.md?case=form`,
+      );
+    } catch (error) {
+      check(`${kind}: renders within deadline`, false, String(error));
+      cmd(reader, ["screenshot", join(output, `${kind}-failure.png`)]);
+      captureContent(`${kind}-failure-content.png`);
+    }
+  }
+} catch (error) {
+  report.errors.push(String(error));
+} finally {
+  try {
+    writeFileSync(join(output, "console.txt"), cmd(reader, ["console"]));
+  } catch {}
+  writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  for (const target of new Set([publisher, reader])) {
+    try {
+      cmd(target, ["close"]);
+    } catch {}
+  }
+}
+console.log(JSON.stringify(report, null, 2));
+if (report.errors.length) process.exitCode = 1;

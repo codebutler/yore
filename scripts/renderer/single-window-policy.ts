@@ -1,5 +1,6 @@
 import type { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import type { WindowFrameIntent } from "../../sdk/platform/renderer/window-frame-contract.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 /** Isolated host policy. Closing hides the retained application; disposal is explicit. */
 export class SingleWindowPolicy {
@@ -10,7 +11,7 @@ export class SingleWindowPolicy {
     readonly window: Window,
     readonly record: (intent: WindowFrameIntent) => void = () => {},
   ) {
-    this.#unsubscribe = window.onFrameEvent((event) => {
+    this.#unsubscribe = windowSystem(window).onFrameEvent((event) => {
       if (event.type !== "intent") return;
       const intent = event.intent;
       this.record(intent);
@@ -36,10 +37,14 @@ export class SingleWindowPolicy {
           }
           break;
         case "collapse":
-          window.toggleCollapse();
+          windowSystem(window).toggleCollapse();
           break;
         case "activate":
-          if (!window.frameState().closed && !window.frameState().minimized) this.setActive(true);
+          if (
+            !windowSystem(window).frameState().closed &&
+            !windowSystem(window).frameState().minimized
+          )
+            this.setActive(true);
           break;
         case "key-handler-changed":
           break;
@@ -50,20 +55,20 @@ export class SingleWindowPolicy {
   }
 
   get state(): { closed: boolean; minimized: boolean } {
-    const state = this.window.frameState();
+    const state = windowSystem(this.window).frameState();
     return { closed: state.closed, minimized: state.minimized };
   }
 
   #syncInputLead(transition: ReturnType<Window["applyFrameState"]>): void {
     if (!transition.current()) return;
     const state = transition.state;
-    this.window.selectInputLead(
+    windowSystem(this.window).selectInputLead(
       state.active && state.visible && !state.minimized && !state.closed && !state.offDesktop,
     );
   }
 
   #applyAndSync(patch: Parameters<Window["applyFrameState"]>[0]): void {
-    const transition = this.window.applyFrameState(patch);
+    const transition = windowSystem(this.window).applyFrameState(patch);
     this.#syncInputLead(transition);
   }
 

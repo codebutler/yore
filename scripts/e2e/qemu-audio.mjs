@@ -56,10 +56,23 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-// A controlled service worker does not mean the shared desktop has mounted.
-// CI can still be loading the module graph here; the retained test surface
-// requires the environment installed by the real desktop bootstrap.
-await page.locator("#yore-start-button").waitFor({ state: "visible", timeout: 20_000 });
+// The service worker can control the page before the shell installs its UI
+// environment. Wait for that dependency before constructing a guest surface.
+const desktopDeadline = Date.now() + 30_000;
+while (true) {
+  const ready = await page.evaluate(async () => {
+    const { desktopEnvironment } =
+      await import("/sdk/system/environment/internal/ui-environment.ts");
+    try {
+      return !!desktopEnvironment();
+    } catch {
+      return false;
+    }
+  });
+  if (ready) break;
+  if (Date.now() >= desktopDeadline) fail("desktop UI did not initialize within 30 seconds");
+  await page.waitForTimeout(100);
+}
 
 // Instrument the qemu audio bridge: wrap the shared AudioContext's
 // createBuffer so every scheduled chunk bumps a tally with its peak amplitude

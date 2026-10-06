@@ -31,7 +31,8 @@ import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
 import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
-import { G1_DEFERRED } from "../sdk/wren/gen/g1-deferred.ts";
+import { emitDesigner, probeDesigner } from "../sdk/wren/gen/designer.ts";
+import { NOT_GENERATED } from "../sdk/wren/gen/not-generated.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -84,7 +85,7 @@ function format(files) {
 let program;
 try {
   program = readProgram(root, findTaggedModules(root), {
-    deferred: option("--root") ? [] : G1_DEFERRED,
+    notGenerated: option("--root") ? [] : NOT_GENERATED,
   });
 } catch (error) {
   if (error instanceof GenerationError) {
@@ -124,7 +125,17 @@ if (flag("--undocumented")) {
   process.exit(0);
 }
 
-const files = format(emitProgram(program));
+// The designer's metadata: the probe builds each @wren-control widget and
+// reads its Properties rows' defaults.
+const designer = await probeDesigner(
+  program,
+  (file) => import(pathToFileURL(join(root, file)).href),
+);
+if (designer.problems.length) {
+  console.error(`Wren binding generation failed:\n  ${designer.problems.join("\n  ")}`);
+  process.exit(1);
+}
+const files = format(new Map([...emitProgram(program), ...emitDesigner(designer.controls)]));
 const existing = listFiles(GENERATED_DIR);
 
 if (check) {
@@ -156,6 +167,15 @@ const { signaturesDocument } = await import(
   pathToFileURL(join(root, "sdk", "wren", "signatures-document.ts")).href
 );
 const markdown = await signaturesDocument();
+// docs/wren/declarations/: each module as body-less annotated Wren (T9b).
+// (A test's --root tree has none.)
+const declarationsModule = option("--root")
+  ? null
+  : await import(pathToFileURL(join(root, "sdk", "wren", "declarations-document.ts")).href);
+const declarations = declarationsModule?.declarationFiles() ?? new Map();
+const existingDeclarations = declarationsModule
+  ? listFiles(declarationsModule.DECLARATIONS_DIR)
+  : [];
 if (check) {
   const current = existsSync(signaturesPath) ? readFileSync(signaturesPath, "utf8") : "";
   if (current !== markdown) {
@@ -164,9 +184,29 @@ if (check) {
     );
     process.exit(1);
   }
+  const stale = [
+    ...[...declarations]
+      .filter(([path, text]) => {
+        const full = join(root, path);
+        return !existsSync(full) || readFileSync(full, "utf8") !== text;
+      })
+      .map(([path]) => `stale ${path}`),
+    ...existingDeclarations.filter((p) => !declarations.has(p)).map((p) => `left over ${p}`),
+  ];
+  if (stale.length) {
+    console.error(
+      `The Wren declaration files are stale; run bun run build:wren-bindings and commit them.\n  ${stale.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
 } else {
   mkdirSync(dirname(signaturesPath), { recursive: true });
   writeFileSync(signaturesPath, markdown);
+  for (const path of existingDeclarations) if (!declarations.has(path)) rmSync(join(root, path));
+  for (const [path, text] of declarations) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
   const count = program.modules.reduce((n, m) => n + m.classes.length + (m.service ? 1 : 0), 0);
   console.log(
     `wren bindings: ${program.modules.length} modules, ${count} classes → ${relative(root, join(root, GENERATED_DIR))}/`,

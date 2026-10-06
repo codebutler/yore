@@ -10,6 +10,7 @@
 // is the same Properties control the rest of Wrench uses.
 
 import {
+  Menu,
   Box,
   PropertyGrid,
   SplitView,
@@ -57,7 +58,7 @@ const SECTIONS: readonly PropertySection[] = [
         label: "(Name)",
         kind: "text",
         description:
-          "The item's name in code: FileOpen.checked = true. Its Click handler is <Name>_Click(event) unless Handler names another method. It follows the text until you rename it.",
+          "The item's name in code: FileOpen.checked = true. It follows the text until you rename it.",
       },
       {
         key: "checked",
@@ -90,7 +91,7 @@ const SECTIONS: readonly PropertySection[] = [
         label: "Handler",
         kind: "text",
         description:
-          "A method on the form that handles Click instead of <Name>_Click — give several items the same one (recent files). event.sender is the item that was picked.",
+          "The method on the form its Click runs (empty: nothing runs). Give several items the same one (recent files): e.source is the item that was picked. View Code writes one when there is none.",
       },
       { key: "tag", label: "Tag", kind: "text", description: "Free text for your code." },
     ],
@@ -111,7 +112,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     return {
       id: m.id,
       label: m.separator ? SEPARATOR_LABEL : m.text || "(no text)",
-      ...(m.separator ? { renamable: false } : {}),
+      ...(m.separator ? { renamable: false, holds: false } : {}),
       ...(m.visible ? {} : { muted: true }),
       ...(node.children.length ? { children: node.children.map(toNode) } : {}),
     };
@@ -155,9 +156,9 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       if (message) opts.onRejected(message);
     })
     // Anything goes anywhere except into a separator (it holds nothing).
-    .sortable((move) => move.parent === null || parents.get().includes(move.parent))
+    .sortable()
     .onReorder((move) => void store.moveMenu(move.id, move.parent, move.index))
-    .onKeys((key, preventDefault) => {
+    .onKeys(({ key, preventDefault }) => {
       const at = current.get();
       if (at && (key === "Delete" || key === "Backspace")) {
         preventDefault();
@@ -172,16 +173,16 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       openContextMenu(
         detail.x,
         detail.y,
-        [
+        new Menu().replaceItems([
           ...(item.separator
             ? []
             : [
-                { label: "View Code", iconName: "script", action: () => opts.viewCode(item.id) },
-                { label: "Add Submenu Item", iconName: "plus", action: addChild },
-                { separator: true },
+                new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
+                new Menu("Add Submenu Item").icon("plus").onClick(addChild),
+                new Menu().separator(),
               ]),
-          { label: "Delete", iconName: "trash", action: () => store.deleteMenus([item.id]) },
-        ],
+          new Menu("Delete").icon("trash").onClick(() => store.deleteMenus([item.id])),
+        ]),
         opts.environment(),
       );
     });
@@ -244,21 +245,23 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       tool("trash", "Delete", () => {
         const at = current.get();
         if (at) store.deleteMenus([at.id]);
-      }).bindDisabled(none),
+      }).bindEnabled(computed(() => !none.get())),
       new ToolbarSeparator(),
-      tool("arrow-up", "Move Up", step("up")).bindDisabled(cannot("up")),
-      tool("arrow-down", "Move Down", step("down")).bindDisabled(cannot("down")),
-      tool("arrow-left", "Outdent (out of its submenu)", step("outdent")).bindDisabled(
-        cannot("outdent"),
+      tool("arrow-up", "Move Up", step("up")).bindEnabled(computed(() => !cannot("up").get())),
+      tool("arrow-down", "Move Down", step("down")).bindEnabled(
+        computed(() => !cannot("down").get()),
       ),
-      tool("arrow-right", "Indent (into the submenu above)", step("indent")).bindDisabled(
-        cannot("indent"),
+      tool("arrow-left", "Outdent (out of its submenu)", step("outdent")).bindEnabled(
+        computed(() => !cannot("outdent").get()),
+      ),
+      tool("arrow-right", "Indent (into the submenu above)", step("indent")).bindEnabled(
+        computed(() => !cannot("indent").get()),
       ),
       new ToolbarSeparator(),
       tool("script", "View Code", () => {
         const at = current.get();
         if (at && !at.separator) opts.viewCode(at.id);
-      }).bindDisabled(computed(() => !current.get() || current.get()!.separator)),
+      }).bindEnabled(computed(() => !(!current.get() || current.get()!.separator))),
     ]);
 
   const split = new SplitView(tree, grid, {

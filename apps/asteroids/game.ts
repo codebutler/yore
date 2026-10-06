@@ -11,8 +11,7 @@ import type {
   ToyGameHandle,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import { onGlobalKeys, onWindowBlur, type KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
-import type { CanvasPathCommand } from "../../sdk/platform/renderer/types.ts";
+import type { AsteroidsFrame } from "./asteroids-frame.ts";
 
 const SHIP_RADIUS = 9;
 const SHIP_THRUST = 220; // px/sec² along facing
@@ -561,305 +560,64 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   }
 
   // ── Rendering ───────────────────────────────────────────────────────
+  // The frame its painter worker (asteroids-worker.ts) draws.
   function render() {
-    const dark = host.isDark();
-    const hex = (v: string, opacity = 1) => {
-      const n = Number.parseInt(v.slice(1), 16);
-      return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity);
-    };
-    const fg = hex("#e2e8f0");
-    const dim = rgbColor(226, 232, 240, 0.55);
-    const accent = hex("#a7f3d0");
-    const ufoColor = hex("#fca5a5");
-    const ufoBulletColor = hex("#fbbf24");
-    const primitives: CanvasPrimitive[] = [
-      { type: "rectangle", origin: [0, 0], size: [W, H], fill: hex(dark ? "#020617" : "#0b1220") },
-    ];
+    const starData: number[] = [];
+    for (const s of stars) starData.push(s.x, s.y, s.s, s.a);
 
-    // Starfield.
-    for (const s of stars) {
-      primitives.push({
-        type: "rectangle",
-        origin: [s.x, s.y],
-        size: [s.s, s.s],
-        fill: { rgb: fg.rgb, opacity: fg.opacity * s.a },
-      });
-    }
+    // Each rock's outline, scaled and rotated, as offsets from its centre.
+    const rocks = asteroids.map((a) => {
+      const cos = Math.cos(a.rot),
+        sin = Math.sin(a.rot);
+      const rock = [a.x, a.y, a.r];
+      for (const [x, y] of a.shape)
+        rock.push(x * a.r * cos - y * a.r * sin, x * a.r * sin + y * a.r * cos);
+      return rock;
+    });
 
-    // Asteroids — draw with cross-edge wrap (4 ghosts) so a rock straddling
-    // an edge stays whole instead of clipping.
-    for (const a of asteroids)
-      drawWrapped(a.x, a.y, a.r, (x, y) => drawAsteroid(primitives, a, x, y, fg));
+    const bulletsXY: number[] = [];
+    for (const b of bullets) bulletsXY.push(b.x, b.y);
+    const ufoBulletsXY: number[] = [];
+    for (const b of ufoBullets) ufoBulletsXY.push(b.x, b.y);
 
-    // Bullets.
-    for (const b of bullets) {
-      primitives.push({ type: "circle", center: [b.x, b.y], radius: 1.8, fill: fg });
-    }
-
-    // UFO bullets.
-    for (const b of ufoBullets) {
-      primitives.push({ type: "circle", center: [b.x, b.y], radius: 2.2, fill: ufoBulletColor });
-    }
-
-    // UFO.
-    if (ufo) {
-      const u = ufo;
-      drawWrapped(u.x, u.y, u.r * 1.4, (x: number, y: number) =>
-        drawUfo(primitives, u, x, y, ufoColor),
-      );
-    }
-
-    // Ship.
+    let shipXYA: number[] | null = null;
+    let flame = -1;
     if (ship && phase !== "gameover" && phase !== "dying") {
-      const sh = ship;
-      const blink = sh.invulMs > 0 && Math.floor(sh.invulMs / 110) % 2 === 0;
+      const blink = ship.invulMs > 0 && Math.floor(ship.invulMs / 110) % 2 === 0;
       if (!blink) {
-        drawWrapped(sh.x, sh.y, SHIP_RADIUS * 1.6, (x: number, y: number) =>
-          drawShip(primitives, sh, x, y, accent, fg),
-        );
+        shipXYA = [ship.x, ship.y, ship.angle];
+        if (ship.thrusting && Math.random() < 0.7) flame = Math.random() * 4;
       }
     }
 
     // Particles — short streaks in the direction of motion.
+    const streaks: number[] = [];
     for (const p of particles) {
       const t = p.ageMs / p.lifeMs;
       const sp = Math.hypot(p.vx, p.vy) || 1;
       const ux = p.vx / sp,
         uy = p.vy / sp;
-      primitives.push({
-        type: "line",
-        from: [p.x, p.y],
-        to: [p.x - ux * p.len, p.y - uy * p.len],
-        color: { rgb: fg.rgb, opacity: fg.opacity * (1 - t) },
-        width: 1,
-      });
+      streaks.push(p.x, p.y, p.x - ux * p.len, p.y - uy * p.len, 1 - t);
     }
-    drawHud(primitives, fg, dim);
 
-    // Overlays.
-    if (phase === "paused" || phase === "gameover") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: rgbColor(2, 6, 23, 0.65),
-      });
-      if (phase === "paused") {
-        primitives.push({
-          type: "text",
-          at: [W / 2, H / 2 - 8],
-          text: "PAUSED",
-          color: fg,
-          size: 42,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [W / 2, H / 2 + 22],
-          text: "Press P to resume",
-          color: fg,
-          size: 18,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-      } else {
-        primitives.push({
-          type: "text",
-          at: [W / 2, H / 2 - 12],
-          text: "GAME OVER",
-          color: fg,
-          size: 42,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [W / 2, H / 2 + 16],
-          text: "Score: " + score,
-          color: fg,
-          size: 22,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [W / 2, H / 2 + 42],
-          text: "Press R to restart",
-          color: fg,
-          size: 16,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-      }
-    }
-    host.surface.scene(primitives, W, H);
-  }
-
-  // Run `draw(x, y)` once at (cx, cy) plus its 4 cardinal wrap-twins so
-  // entities straddling an edge render whole on the opposite side.
-  function drawWrapped(cx: number, cy: number, r: number, draw: (x: number, y: number) => void) {
-    draw(cx, cy);
-    if (cx - r < 0) draw(cx + W, cy);
-    if (cx + r > W) draw(cx - W, cy);
-    if (cy - r < 0) draw(cx, cy + H);
-    if (cy + r > H) draw(cx, cy - H);
-    if (cx - r < 0 && cy - r < 0) draw(cx + W, cy + H);
-    if (cx + r > W && cy - r < 0) draw(cx - W, cy + H);
-    if (cx - r < 0 && cy + r > H) draw(cx + W, cy - H);
-    if (cx + r > W && cy + r > H) draw(cx - W, cy - H);
-  }
-
-  function drawAsteroid(
-    primitives: CanvasPrimitive[],
-    a: Rock,
-    cx: number,
-    cy: number,
-    stroke: ReturnType<typeof rgbColor>,
-  ) {
-    const pts = a.shape;
-    const commands: CanvasPathCommand[] = pts.map(([x, y], i) => {
-      const px = cx + (x * a.r * Math.cos(a.rot) - y * a.r * Math.sin(a.rot));
-      const py = cy + (x * a.r * Math.sin(a.rot) + y * a.r * Math.cos(a.rot));
-      return {
-        type: i === 0 ? ("move" as const) : ("line" as const),
-        to: [px, py] as [number, number],
-      };
-    });
-    commands.push({ type: "close" });
-    primitives.push({ type: "path", commands, stroke, strokeWidth: 1.5 });
-  }
-
-  function drawShip(
-    primitives: CanvasPrimitive[],
-    s: Ship,
-    cx: number,
-    cy: number,
-    thrustColor: ReturnType<typeof rgbColor>,
-    stroke: ReturnType<typeof rgbColor>,
-  ) {
-    const r = SHIP_RADIUS;
-    const transform = (x: number, y: number): [number, number] => [
-      cx + x * Math.cos(s.angle) - y * Math.sin(s.angle),
-      cy + x * Math.sin(s.angle) + y * Math.cos(s.angle),
-    ];
-    const points: [number, number][] = [
-      [r, 0],
-      [-r * 0.8, r * 0.7],
-      [-r * 0.5, 0],
-      [-r * 0.8, -r * 0.7],
-    ].map(([x, y]) => transform(x, y));
-    const shipCommands: CanvasPathCommand[] = points.map((p, i) => ({
-      type: i === 0 ? "move" : "line",
-      to: p,
-    }));
-    shipCommands.push({ type: "close" });
-    primitives.push({
-      type: "path",
-      commands: shipCommands,
-      stroke,
-      strokeWidth: 1.5,
-    });
-    if (s.thrusting && Math.random() < 0.7) {
-      const flame = [
-        transform(-r * 0.5, r * 0.35),
-        transform(-r * 1.2 - Math.random() * 4, 0),
-        transform(-r * 0.5, -r * 0.35),
-      ];
-      primitives.push({
-        type: "path",
-        commands: [
-          { type: "move", to: flame[0] },
-          { type: "line", to: flame[1] },
-          { type: "line", to: flame[2] },
-        ],
-        stroke: thrustColor,
-      });
-    }
-  }
-
-  function drawUfo(
-    primitives: CanvasPrimitive[],
-    u: Ufo,
-    cx: number,
-    cy: number,
-    stroke: ReturnType<typeof rgbColor>,
-  ) {
-    const r = u.r;
-    const path = (points: [number, number][]) => {
-      const commands: CanvasPathCommand[] = points.map((p, i) => ({
-        type: i === 0 ? "move" : "line",
-        to: [cx + p[0], cy + p[1]],
-      }));
-      commands.push({ type: "close" });
-      primitives.push({
-        type: "path",
-        commands,
-        stroke,
-        strokeWidth: 1.5,
-      });
+    const frame: AsteroidsFrame = {
+      width: W,
+      height: H,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      stars: starData,
+      rocks,
+      bullets: bulletsXY,
+      ufoBullets: ufoBulletsXY,
+      ufo: ufo ? [ufo.x, ufo.y, ufo.r] : null,
+      ship: shipXYA,
+      flame,
+      particles: streaks,
+      score,
+      level,
+      phase,
     };
-    path([
-      [-r, 0],
-      [-r * 0.5, r * 0.45],
-      [r * 0.5, r * 0.45],
-      [r, 0],
-    ]);
-    primitives.push({
-      type: "line",
-      from: [cx - r, cy],
-      to: [cx + r, cy],
-      color: stroke,
-      width: 1.5,
-    });
-    path([
-      [-r * 0.55, 0],
-      [-r * 0.3, -r * 0.45],
-      [r * 0.3, -r * 0.45],
-      [r * 0.55, 0],
-    ]);
-  }
-
-  function drawHud(
-    primitives: CanvasPrimitive[],
-    fg: ReturnType<typeof rgbColor>,
-    dim: ReturnType<typeof rgbColor>,
-  ) {
-    if (!host.isWindowed) {
-      primitives.push({
-        type: "text",
-        at: [14, 10],
-        text: String(score).padStart(5, "0"),
-        color: fg,
-        size: 26,
-        family: "display",
-        baseline: "top",
-      });
-      primitives.push({
-        type: "text",
-        at: [W - 14, 14],
-        text: "LEVEL " + level,
-        color: dim,
-        size: 16,
-        family: "display",
-        align: "right",
-        baseline: "top",
-      });
-      primitives.push({
-        type: "text",
-        at: [12, H - 18],
-        text: "← →  rotate    ↑/W  thrust    SPACE  fire    SHIFT  hyperspace    P  pause",
-        color: dim,
-        size: 12,
-        family: "display",
-        baseline: "alphabetic",
-      });
-    }
+    host.paint(frame);
   }
 
   // ── Input ───────────────────────────────────────────────────────────

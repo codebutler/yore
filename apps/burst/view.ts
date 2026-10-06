@@ -27,13 +27,14 @@ import {
   VectorCanvas,
   signal,
   computed,
+  effect,
   accentColor as accent,
   autoLength,
   foregroundColor as fg,
   windowColor as bgWindow,
   type ArtboardResize,
   type ShareStatusInfo,
-  type ToolPaletteTool,
+  type ToolPaletteItem,
   type Widget,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
@@ -41,7 +42,7 @@ import {
 // Tool ids match the classic data-tool values / setTool names. Icons are bare
 // px- names, the same sprites the classic template used. The shortcuts are
 // bound in burst-window.ts's onKey; the palette only shows them.
-const TOOLS: ToolPaletteTool[] = [
+const TOOLS: ToolPaletteItem[] = [
   { id: "select", icon: "cursor", label: "Select", shortcut: "V" },
   { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
   { id: "ellipse", icon: "circle", label: "Ellipse", shortcut: "O" },
@@ -126,35 +127,24 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const docSize = signal({ width: 480, height: 320 });
 
   // ── Tool palette (the Tools panel): the tools, then Place image + Snap ────
-  const toolbox = new ToolPalette({
-    label: "Tools",
-    groups: [
-      TOOLS,
-      [
-        {
-          kind: "action",
-          id: "place",
-          icon: "image",
-          label: "Place image…",
-          onPress: () => opts.onPlace(),
-        },
-        {
-          kind: "toggle",
-          id: "snap",
+  const toolbox = new ToolPalette({ label: "Tools", views: { persistKey: "burst.tools" } })
+    .groups([
+      { items: TOOLS },
+      {
+        items: [
+          { kind: "action", id: "place", icon: "image", label: "Place image…" },
           // Not grid-2x2: that glyph is the palette's Icons view row.
-          icon: "wrench-align-grid",
-          label: "Snap to pixel grid",
-          pressed: snap,
-          onToggle: () => opts.onSnapToggle(),
-        },
-      ],
-    ],
-    value: activeTool,
-    onPick: (tool) => opts.onToolPick(tool),
-    views: { persistKey: "burst.tools" },
-  })
+          { kind: "toggle", id: "snap", icon: "wrench-align-grid", label: "Snap to pixel grid" },
+        ],
+      },
+    ])
+    .bindValue(activeTool)
+    .onPick((tool) => opts.onToolPick(tool))
+    .onAction(() => opts.onPlace())
+    .onToggle(() => opts.onSnapToggle())
     .grow()
     .minH(0);
+  toolbox.own(effect(() => toolbox.toggled("snap", snap.get())));
 
   // ── Symbol-edit banner ────────────────────────────────────────────────────
   const banner = new Box()
@@ -164,7 +154,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .gap(8)
     .padX(8)
     .padY(3)
-    .bg(accent(0.18))
+    .background(accent(0.18))
     .borderBottom(accent(0.5))
     .child(new Label().bindText(editName))
     .child(
@@ -190,9 +180,9 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   canvas.shadow(fg(0.35), 0, 0, 0, 1);
   let resizable = false;
   const artboard = new Artboard()
-    .bg(fg(0.06))
+    .background(fg(0.06))
     .surface(canvas)
-    .bindSize(docSize)
+    .bindSurfaceSize(docSize)
     .onSurfaceResize((change) => opts.onDocResize(change));
 
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
@@ -200,24 +190,29 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       id: "tools",
       title: "Tools",
       minWidth: TOOLS_COLUMN_PX,
-      content: () => new Box().flexCol().grow().minH(0).child(toolbox),
-      menuItems: () => toolbox.viewMenuItems(),
+      content: new Box().flexCol().grow().minH(0).child(toolbox),
+      menu: toolbox.viewMenu(),
     })
-    .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
+    .panel({ id: "props", title: "Properties", minWidth: 150, content: propsHost })
     .panel({
       id: "layers",
       title: "Layers",
       minWidth: 150,
-      content: () => layersHost,
-      headerTools: () => [layerToolsHost],
+      content: layersHost,
+      headerTools: [layerToolsHost],
     })
     .panel({
       id: "history",
       title: "History",
       icon: "clock",
       minWidth: 150,
-      content: () => opts.historyPanel(window),
     })
+    // Built when first shown: it follows the document's versions.
+    .onPanelNeeded((id) => {
+      if (id === "history") dock.panelContent(id, opts.historyPanel(window));
+    })
+    // Properties and Layers can float in tool windows owned by this one.
+    .floating()
     .center(artboard)
     .grow()
     .minW(0)
@@ -233,7 +228,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   statusbar.child(shareStatus).child(dock.panelsButton());
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, dock, statusbar]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([banner, dock, statusbar]);
   return {
     root,
     canvas,
@@ -249,7 +244,12 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setDocResizable: (on) => {
       if (on === resizable) return;
       resizable = on;
-      artboard.resizable(on ? { min: opts.docMin, max: opts.docMax } : false);
+      if (on)
+        artboard.resizable({
+          min: { width: opts.docMin, height: opts.docMin },
+          max: { width: opts.docMax, height: opts.docMax },
+        });
+      else artboard.noResize();
     },
     setDocSize: (width, height) => {
       const current = docSize.get();

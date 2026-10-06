@@ -1,4 +1,4 @@
-import type { UiEnvironment } from "../../ui-environment.ts";
+import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import type { desktopRoot, WindowHandle } from "./window.ts";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./dialog-host.ts";
 import { hostsEnabled, wrapWindow } from "./compositor.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import type { WidgetId, WidgetRenderer } from "../types.ts";
 
 export interface BrowserWindowPresentation {
   readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
@@ -29,16 +30,37 @@ export function createDomWindowRoot(
   presentation: BrowserWindowPresentation & {
     register(win: Window, frame: WindowHandle): void;
     genieEnabled(): boolean;
+    // The window system's half of a Window (its frame identity, geometry and
+    // mount) is not program API; the composition hands it in.
+    mount<TTarget, TTree>(
+      win: Window,
+      renderer: WidgetRenderer<TTarget, TTree>,
+      root: TTarget,
+      environment: UiEnvironment,
+    ): UiMount;
+    frameId(win: Window): WidgetId;
+    zIndex(win: Window): number | null;
   },
 ) {
   const modals = new WeakMap<Window, ModalHost>();
+  // A sheet belongs to its parent's presentation layer. Keep the destination
+  // through nested sheets so a child of a screen modal cannot fall behind the
+  // modal host's body-level stacking context.
+  const modalDestinations = new WeakMap<Window, ModalHost>();
   const frames = new WeakMap<Window, WindowHandle>();
   return {
-    async mountWindow(win: Window, manifest?: { readonly modal?: boolean }) {
+    async mountWindow(
+      win: Window,
+      manifest?: { readonly modal?: boolean; readonly sheet?: Window | null },
+    ) {
       const { DomWidgetRenderer } = await import("./dom-renderer.ts");
       if (environment.disposed) throw new Error("Desktop environment is disposed");
       const modal = manifest?.modal ? createModalHost() : null;
+      const destination =
+        modal ?? (manifest?.sheet && modalDestinations.get(manifest.sheet)) ?? null;
       if (modal) modals.set(win, modal);
+      if (destination) modalDestinations.set(win, destination);
+      win.own(() => modalDestinations.delete(win));
       if (modal)
         win.own(() => {
           modals.delete(win);
@@ -52,14 +74,14 @@ export function createDomWindowRoot(
       );
       const mounted = environment.ownMount(
         win,
-        win.mount(renderer, modal ?? presentation.desktopRoot(), environment),
+        presentation.mount(win, renderer, destination ?? presentation.desktopRoot(), environment),
       );
-      const frame = renderer.applicationWindow(win.frameId());
+      const frame = renderer.applicationWindow(presentation.frameId(win));
       frames.set(win, frame);
       win.own(() => frames.delete(win));
       presentation.register(win, frame);
       frame.onDisconnect(() => mounted.dispose());
-      if (!modal && hostsEnabled()) wrapWindow(frame);
+      if (!destination && hostsEnabled()) wrapWindow(frame);
       return mounted;
     },
     presentWindow(win: Window, request: DomWindowPresentationRequest) {
@@ -90,7 +112,7 @@ export function createDomWindowRoot(
       const owner = request.sheet;
       return attachSheet(frame, parent, {
         onDismiss: request.dismiss,
-        parentZIndex: () => owner.authoredGeometry().zIndex ?? 0,
+        parentZIndex: () => presentation.zIndex(owner) ?? 0,
         genieEnabled: presentation.genieEnabled,
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });

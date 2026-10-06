@@ -20,5 +20,12 @@ export const bindings: readonly ServiceBinding[] = [
     write: async (a, _c) => {
       await M.copyText(a.text);
     },
+    writeImage: async (a, _c) => {
+      await M.copyImage(new Uint8Array(a.png));
+    },
+    readImage: async (_a, _c) => {
+      const r = await M.readSystemClipboardImage();
+      return r == null ? null : r;
+    },
   }),
 ];

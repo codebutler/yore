@@ -18,7 +18,10 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "mines", profile: "scene" });
+    host = ToyShell.makeWallpaperHost({
+      id: "mines",
+      painter: new URL("./mines-worker.ts", import.meta.url),
+    });
     host.requestQuit = stop;
     game = createGame(host);
   }

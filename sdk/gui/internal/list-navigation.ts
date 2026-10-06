@@ -4,6 +4,7 @@
 // index and the renderer only scrolls the chosen row into view.
 
 import type { WidgetNode } from "../widget-kernel.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 export type ListNavigationKey = "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown";
 
@@ -82,7 +83,7 @@ export function listPageSize(viewportHeight: number, rowHeight: number): number 
 export function listViewportHeight(list: WidgetNode): number {
   let height = Infinity;
   for (let node: WidgetNode | null = list; node; node = node.parent) {
-    const overflow = node.state.layout.overflowY;
+    const overflow = widgetKernel(node).state.layout.overflowY;
     if (overflow === "auto" || overflow === "scroll")
       height = Math.min(height, node.measure().height);
   }

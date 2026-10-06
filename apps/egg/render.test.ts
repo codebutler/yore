@@ -1,21 +1,20 @@
 import { expect, test } from "bun:test";
 import { lcdScene } from "./render.ts";
 import { newEggState } from "./state.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
-test("Egg LCD produces bounded closed rectangle primitives", () => {
+const INK = rgbColor(34, 34, 34);
+
+test("Egg LCD produces bounded fixed-colour rectangles", () => {
   const scene = lcdScene(newEggState(0), 0);
 
   expect(scene.length).toBeGreaterThan(0);
-  expect(scene[0]).toMatchObject({ type: "rectangle", origin: [0, 0], size: [6, 6] });
-  for (const primitive of scene) {
-    expect(primitive.type).toBe("rectangle");
-    if (primitive.type !== "rectangle") continue;
-    const [x, y] = primitive.origin;
-    const [width, height] = primitive.size;
-    expect(x).toBeGreaterThanOrEqual(0);
-    expect(y).toBeGreaterThanOrEqual(0);
-    expect(x + width).toBeLessThanOrEqual(48);
-    expect(y + height).toBeLessThanOrEqual(32);
+  expect(scene[0]).toMatchObject({ x: 0, y: 0, width: 6, height: 6 });
+  for (const rect of scene) {
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(48);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(32);
   }
 });
 
@@ -29,16 +28,6 @@ test("Egg LCD keeps the lights-off checkerboard in semantic scene data", () => {
   };
   const scene = lcdScene(state, 0);
 
-  expect(scene).toContainEqual({
-    type: "rectangle",
-    origin: [0, 8],
-    size: [1, 1],
-    fill: { rgb: [34, 34, 34], opacity: 1 },
-  });
-  expect(scene).toContainEqual({
-    type: "rectangle",
-    origin: [47, 23],
-    size: [1, 1],
-    fill: { rgb: [34, 34, 34], opacity: 1 },
-  });
+  expect(scene).toContainEqual({ x: 0, y: 8, width: 1, height: 1, color: INK });
+  expect(scene).toContainEqual({ x: 47, y: 23, width: 1, height: 1, color: INK });
 });

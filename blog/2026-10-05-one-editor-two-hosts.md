@@ -1661,3 +1661,19 @@ independent full-pixel references. All four gates pass on that integration
 (7,217 tests, 61 conditional skips). An earlier run missed two unchanged worker
 boot budgets; those failures remain in the validation record. Automatic
 direction and inline isolation still belong to the document-layout work ahead.
+
+
+Empty paragraphs exposed why the layout cannot become another document model.
+Two empty blocks may share a flat text offset, yet clicking each must put the
+caret in a different place in the saved tree. The native geometry now indexes
+the existing paragraph sources and returns original tree paths. Selection can
+cross the empty block without losing its identity, and pointer hits can travel
+back to the shared editing owner. The CanvasKit and native cases exercise that
+round trip, including retirement; mounting the native Page surface remains the
+next larger integration step.
+
+
+The geometry integration passes its native and CanvasKit checks. Its full suite
+still recorded three failures in unchanged Wren timing checks, although those
+files passed alone. That distinction stays in the validation record: isolated
+success does not erase a failed full gate, and none of the budgets changed.

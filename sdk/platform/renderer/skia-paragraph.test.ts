@@ -1,3 +1,7 @@
+import { richBlockFlow } from "./rich-block-flow.ts";
+import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { wordProcessorPolicy } from "./rich-text-policy.ts";
+import { RichDocumentSource } from "./rich-document-source.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1166,6 +1170,90 @@ test("shared rich shaping matches CSS mixed-run metrics under natural and explic
           shape.dispose();
         }
       }
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("rich document tree geometry preserves empty blocks and selection direction", async () => {
+  const { fonts, text } = makeText();
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const color = kit.BLACK;
+  const root = parseRichHtml(
+    "<p>alpha</p><blockquote><p></p><p>beta</p></blockquote>",
+    wordProcessorPolicy(() => false),
+  ).root;
+  const source = new RichDocumentSource(
+    richBlockFlow(root, () => false),
+    () => false,
+  );
+  const plans = source.paragraphs.map(({ source }) => ({
+    source: source.text,
+    hardBreaks: source.hardBreaks,
+    style: { family: "ui", size: 20 } as const,
+    color,
+    ranges: [],
+    whitespace: "normal" as const,
+    gapBefore: 8,
+    insetLeft: 4,
+    insetRight: 4,
+  }));
+  try {
+    await expect(
+      SkiaRichDocument.prepare(
+        host,
+        plans.slice(1),
+        200,
+        null,
+        new AbortController().signal,
+        source,
+      ),
+    ).rejects.toThrow("do not match");
+    expect(text.resourceCount).toBe(0);
+    const layout = await SkiaRichDocument.prepare(
+      host,
+      plans,
+      200,
+      null,
+      new AbortController().signal,
+      source,
+    );
+    try {
+      const empty = { path: [1, 0], offset: 0 };
+      const box = layout.treeCaret(empty);
+      expect(layout.treeHit(box.left, box.top + box.height / 2)).toEqual(empty);
+      const anchor = { path: [0, 0], offset: 2 },
+        focus = { path: [1, 1, 0], offset: 2 };
+      const rects = layout.treeRanges({ anchor, focus });
+      expect(rects).toEqual(layout.treeRanges({ anchor: focus, focus: anchor }));
+      expect(rects).toContainEqual(box);
+      expect(rects).toEqual(layout.ranges({ block: 0, offset: 2 }, { block: 2, offset: 2 }));
+      expect(layout.treeRanges({ anchor: empty, focus: empty })).toEqual([]);
+      expect(layout.treeCaret({ path: [], offset: 1 }, 1)).toEqual(box);
+      expect(layout.treeCaret({ path: [], offset: 1 }, -1)).toEqual(
+        layout.caret({ block: 0, offset: 5 }),
+      );
+      expect(() => layout.treeCaret({ path: [99], offset: 0 })).toThrow();
+      layout.dispose();
+      const caught = (action: () => unknown) => {
+        try {
+          action();
+        } catch (error) {
+          return error;
+        }
+      };
+      const retired = caught(() => layout.treeCaret(empty));
+      expect(retired).toBeInstanceOf(Error);
+      expect(caught(() => layout.treeHit(0, 0))).toBe(retired);
+      expect(caught(() => layout.treeRanges({ anchor, focus }))).toBe(retired);
+    } finally {
+      layout.dispose();
     }
     expect(text.resourceCount).toBe(0);
   } finally {

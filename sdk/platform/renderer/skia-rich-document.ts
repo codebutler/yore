@@ -7,6 +7,9 @@ import type {
   ParagraphRangeState,
 } from "./skia-paragraph.ts";
 import type { Rect } from "./types.ts";
+import type { RichDocumentSource, RichParagraphPosition } from "./rich-document-source.ts";
+import type { RichTextTreePoint, RichTextTreeSelection } from "./rich-text-contract.ts";
+export type { RichParagraphPosition } from "./rich-document-source.ts";
 
 /** Host-resolved paragraph boxes, in the admitted tree's document order.
  * Gaps/insets are resolved layout values, not CSS margins to collapse here. */
@@ -20,13 +23,6 @@ export interface RichParagraphPlan {
   readonly gapBefore: number;
   readonly insetLeft: number;
   readonly insetRight: number;
-}
-
-/** Paragraph-local authored position. Empty paragraphs retain an identity even
- * when adjacent empty blocks share the same flat text offset. */
-export interface RichParagraphPosition {
-  readonly block: number;
-  readonly offset: number;
 }
 
 interface Block {
@@ -75,6 +71,7 @@ export class SkiaRichDocument {
     readonly width: number,
     readonly height: number,
     private readonly blocks: readonly Block[],
+    private readonly source?: RichDocumentSource,
   ) {}
 
   static async prepare(
@@ -83,10 +80,25 @@ export class SkiaRichDocument {
     width: number,
     paint: StyledParagraphPaint | null,
     signal: AbortSignal,
+    source?: RichDocumentSource,
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
     if (!plans.length) throw new Error("Rich document layout requires an empty paragraph");
+    if (
+      source &&
+      (source.paragraphs.length !== plans.length ||
+        plans.some((plan, index) => {
+          const expected = source.paragraphs[index].source;
+          const breaks = plan.hardBreaks ?? [];
+          return (
+            plan.source !== expected.text ||
+            breaks.length !== expected.hardBreaks.length ||
+            breaks.some((offset, index) => offset !== expected.hardBreaks[index])
+          );
+        }))
+    )
+      throw new Error("Rich layout plans do not match the document source");
     const captured = plans.map((plan) => ({
       ...plan,
       style: {
@@ -137,7 +149,7 @@ export class SkiaRichDocument {
         contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
       }
       if (signal.aborted) throw signal.reason;
-      return new SkiaRichDocument(contentWidth, top, blocks);
+      return new SkiaRichDocument(contentWidth, top, blocks, source);
     } catch (error) {
       release(blocks, [error]);
       throw error;
@@ -199,6 +211,31 @@ export class SkiaRichDocument {
       if (index < to.block) rects.push(this.caret({ block: index, offset: block.end }));
     }
     return rects;
+  }
+
+  #treeSource(): RichDocumentSource {
+    this.#check();
+    if (!this.source) throw new Error("Rich document layout has no tree source");
+    return this.source;
+  }
+
+  treeCaret(point: RichTextTreePoint, affinity: -1 | 1 = 1): Rect {
+    return this.caret(this.#treeSource().position(point, affinity), affinity);
+  }
+
+  treeHit(x: number, y: number, affinity: -1 | 1 = 1): RichTextTreePoint {
+    return this.#treeSource().point(this.hit(x, y, affinity), affinity);
+  }
+
+  treeRanges({ anchor, focus }: RichTextTreeSelection): readonly Rect[] {
+    const source = this.#treeSource();
+    const order = source.compare(anchor, focus);
+    if (!order) return [];
+    const from = source.position(order < 0 ? anchor : focus, 1);
+    const to = source.position(order < 0 ? focus : anchor, -1);
+    // A range entirely between paragraph subtrees contains no painted content.
+    if (from.block > to.block || (from.block === to.block && from.offset > to.offset)) return [];
+    return this.ranges(from, to);
   }
 
   draw(canvas: SkiaCanvas, x: number, y: number, viewport: { top: number; bottom: number }): void {

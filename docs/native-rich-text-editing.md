@@ -3123,3 +3123,34 @@ style-flow integration, all four standard gates pass with 7,217 tests / 61
 conditional skips / 0 failures / 153,855 assertions across 852 files. No worker
 budget, timeout or CI flag changed. Rich layout still needs automatic direction,
 inline bidi isolation, block geometry and native surface mounting.
+
+
+### Tree positions across native paragraph geometry
+
+`RichDocumentSource` indexes the existing block flow and paragraph sources, keeping
+original tree paths and distinct empty-block identities. Structural boundaries
+choose adjacent paragraphs by affinity; comments and atomic-node interiors are
+rejected instead of silently relocating the caret. `SkiaRichDocument` accepts
+that index alongside its detached plans, verifies text and hard-break agreement
+before shaping, and exposes tree caret/hit/selection geometry. It owns no editing
+session, document mutation or history. Retirement still reuses the layout's
+original failure object.
+
+The shared source/CanvasKit suites pass 28 tests / 21,387 assertions. The new
+native tree-geometry case also passes, including reverse selection, empty-block
+hit-testing and disposal. The initial broader native run passed 21 tests but
+hit the unchanged 5-second timeout in async/synchronous geometry comparison
+(5,233 ms) while repository typechecking was active. That failure is retained;
+no timeout or budget was changed. This is a geometry bridge, not a mounted native
+Page surface or physical input acceptance.
+
+
+The subsequent native paragraph run passes all 22 tests / 538 assertions with
+unchanged limits. Lint, formatting and typechecking pass. The complete standard
+suite reports 7,219 pass / 62 conditional skips / 3 failures / 153,904 assertions
+across 853 files. All three failures are unchanged Wren timing checks: semantic
+edit median 47.5 ms versus 42.2 ms cold, prelude worker boot 104.4 ms versus
+100 ms, and all-module worker boot 120.9 ms versus 100 ms. Running those three
+files alone passes 141 tests / 306 assertions; this does not turn the failed
+full gate green. No budgets, timeouts, parallelism settings or CI flags changed.
+Logs: `/private/tmp/yore-rich-tree-geometry-{shared,native,native-repeat,typecheck,lint,format,test,timing-isolated}.log`.

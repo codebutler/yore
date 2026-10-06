@@ -40,9 +40,9 @@ import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts"
 import { appFaceOf } from "./app-face.ts";
 import { currentIdentity } from "../../identity.ts";
 import { groupHistory, type SavedVersionView } from "./version-groups.ts";
-import { activateWindow, workingArea } from "../../windows/internal/index.ts";
+import { workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
-import { semanticWindowHandle } from "../../windows/internal/semantic-window.ts";
+import { desktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -301,8 +301,7 @@ export async function openDocumentHistory(win: Window): Promise<void> {
   if (existing) {
     const tool = await existing;
     if (tool && tool.lifecycle === "mounted") {
-      const handle = semanticWindowHandle(tool);
-      if (handle) activateWindow(handle);
+      desktopWindowSystem().bringToFront(tool);
       return;
     }
   }

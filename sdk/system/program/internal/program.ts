@@ -21,6 +21,10 @@ export interface ProgramSpec {
   readonly app?: string;
   /** End it now: its embedder stops it (its VM is disposed). */
   end(): void;
+  /** Read a file beside the program's project by its relative name (a
+   *  checked one: Program.resource). Absent: it has none (a made app from
+   *  the Droplets folder, a script). */
+  resource?(name: string): Promise<Uint8Array>;
 }
 
 /** One way the desktop launched the program. */

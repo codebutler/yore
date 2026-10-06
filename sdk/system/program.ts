@@ -66,6 +66,60 @@ export function end(program: Program): void {
   programSpec(program).end();
 }
 
+/**
+ * A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+ *
+ * A game keeps its music or pictures in the folder its project is saved
+ * in and reads them here, wherever the project is copied or shipped: in
+ * Wrench that is the project's folder, and an app that ships with the
+ * desktop reads its own folder. `name` is relative (`"music/theme.mid"`);
+ * it cannot leave the folder. A file that is not there aborts with
+ * `NOT_FOUND`; a program with no project folder (a script, a made app from
+ * the Droplets folder) aborts with `NO_RESOURCES`.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * if (false) {
+ *   var song = Program.resource("music/theme.mid")
+ *   System.print(song.bytes.count)
+ * }
+ * ```
+ */
+export async function resource(program: Program, name: string): Promise<Uint8Array> {
+  const checked = checkResourceName(name);
+  const read = programSpec(program).resource;
+  if (!read)
+    throw new YoreError(
+      "This program has no project folder to read resources from.",
+      "NO_RESOURCES",
+    );
+  return read(checked);
+}
+
+/**
+ * A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * System.print(Program.checkResourceName("music/theme.mid")) //> music/theme.mid
+ * ```
+ */
+export function checkResourceName(name: string): string {
+  const parts = String(name).split("/");
+  if (
+    !name ||
+    name.includes("\\") ||
+    parts.some((part) => part === "" || part === "." || part === "..")
+  )
+    throw new YoreError(
+      `"${name}" is not a resource name: give a path inside the project's folder, like "music/theme.mid".`,
+      "BAD_NAME",
+    );
+  return name;
+}
+
 /** Which files the desktop asked the program to open. */
 export interface OpenEvent {
   /** Their paths, in the order they were given. */

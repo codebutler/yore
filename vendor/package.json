@@ -37,7 +37,6 @@
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "ai": "6.0.0",
-    "ghostty-web": "0.4.0-next.14.g6a1a50d",
     "html2canvas": "1.4.1",
     "jspdf": "2.5.2",
     "marked": "18.0.4",
@@ -64,6 +63,6 @@
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch",
     "@bjorn3/browser_wasi_shim@0.4.2": "patches/@bjorn3%2Fbrowser_wasi_shim@0.4.2.patch",
-    "ghostty-web@0.4.0-next.14.g6a1a50d": "patches/ghostty-web@0.4.0-next.14.g6a1a50d.patch"
+    "@dectalk/dectalk@1.0.4": "patches/@dectalk%2Fdectalk@1.0.4.patch"
   }
 }

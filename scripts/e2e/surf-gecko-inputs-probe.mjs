@@ -1,0 +1,301 @@
+#!/usr/bin/env node
+// Native input picker/font checks, using only the pinned agent-browser driver.
+// Usage: node scripts/e2e/surf-gecko-inputs-probe.mjs BASE POINTER OUT [baseline]
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { resolve, join } from "node:path";
+const [base, pointerPath, output, mode] = process.argv.slice(2);
+if (!base || !pointerPath || !output) throw new Error("Expected BASE POINTER OUT [baseline]");
+const out = resolve(output);
+mkdirSync(out, { recursive: true });
+const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
+const cli = resolve("node_modules/.bin/agent-browser");
+const session = `gecko-inputs-eager-${process.pid}`;
+const report = { session, image: pointer.image, checks: [], errors: [] };
+function command(args, input) {
+  const r = spawnSync(cli, ["--session", session, ...args], {
+    input,
+    encoding: "utf8",
+    timeout: 180000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (r.status !== 0) throw new Error(`${args[0]}: ${r.stderr || r.stdout || r.error}`);
+  return r.stdout.trim();
+}
+function evaluate(source) {
+  let value = JSON.parse(command(["--json", "eval", "--stdin"], source));
+  if (value.success === false) throw new Error(JSON.stringify(value));
+  for (let i = 0; i < 4 && value && typeof value === "object"; i++) {
+    if (Object.hasOwn(value, "data")) value = value.data;
+    else if (Object.hasOwn(value, "result")) value = value.result;
+    else break;
+  }
+  return value;
+}
+const guestSource = (source) =>
+  `(async()=>JSON.parse(await geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})))()`;
+const guest = (source) => evaluate(guestSource(source));
+async function until(source, timeout = 10000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const value = evaluate(source);
+    if (value) return value;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(`Timed out: ${source}`);
+}
+function check(name, ok, detail) {
+  report.checks.push({ name, ok: !!ok, detail });
+  if (!ok) report.errors.push(name);
+}
+function clickGuest(selector) {
+  const rect = guest(
+    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  );
+  const host = evaluate("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  command([
+    "mouse",
+    "move",
+    String(Math.round(host.x + rect.x + rect.width / 2)),
+    String(Math.round(host.y + rect.y + rect.height / 2)),
+  ]);
+  command(["mouse", "down"]);
+  command(["mouse", "up"]);
+}
+function hostClick(name) {
+  command(["find", "role", "button", "click", "--name", name, "--exact"]);
+}
+async function dialog(text) {
+  const end = Date.now() + 10000;
+  while (Date.now() < end) {
+    const s = command(["snapshot"]);
+    if (s.toLowerCase().includes(text.toLowerCase())) return s;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error(`Picker did not open: ${text}`);
+}
+const shot = (name) => command(["screenshot", join(out, `${name}.png`)]);
+const events = (id) => guest(`pickerEvents.filter(event=>event.id===${JSON.stringify(id)})`);
+function formEvents(name, id) {
+  const rows = events(id);
+  check(
+    name,
+    rows.length === 2 &&
+      rows[0].type === "input" &&
+      rows[1].type === "change" &&
+      rows.every((r) => r.trusted),
+    rows,
+  );
+}
+try {
+  command(["open", `${base}/?user=GeckoInputs&saver=0&welcome=0&mocknet=1`]);
+  command(["set", "viewport", "1280", "900"]);
+  await until(
+    "!!navigator.serviceWorker.controller && !!document.querySelector('#yore-taskbar,.yore-taskbar')",
+    60000,
+  );
+  evaluate(
+    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture, isoUrl: process.env.GECKO_PROBE_ISO_URL })}))`,
+  );
+  await until(
+    `(async()=>{const e=globalThis.geckoProbeEngine;return e?.canvas.isConnected && !!e.cmd && await e.evalChrome('document.title')==='Gecko picker probe'})()`,
+    120000,
+  );
+  const corner = evaluate(
+    `(()=>{let node=geckoProbeEngine.canvas;while(node){const w=node.closest?.('.yore-window[app="surf"]');if(w){const r=w.getBoundingClientRect();return {x:r.right-3,y:r.bottom-3}}node=node.getRootNode().host}})()`,
+  );
+  command(["mouse", "move", String(corner.x), String(corner.y)]);
+  command(["mouse", "down"]);
+  command(["mouse", "move", String(corner.x), "840"]);
+  command(["mouse", "up"]);
+  await until(guestSource("innerHeight>650"));
+  await until(
+    `(()=>{const c=geckoProbeEngine.canvas,r=c.getBoundingClientRect();return c.getRootNode().elementFromPoint(r.x+10,r.y+10)===c})()`,
+  );
+  shot(mode === "baseline" ? "before-inputs-fonts" : "after-inputs-fonts");
+  report.nativeInputs = guest(
+    `Array.from(document.querySelectorAll('input')).map(i=>({id:i.id,value:i.value,shadow:!!i.openOrClosedShadowRoot?.textContent}))`,
+  );
+  if (mode !== "baseline") {
+    clickGuest("#pick-date");
+    await dialog('textbox "Date"');
+    shot("date-picker");
+    check(
+      "date constraints disable out-of-step calendar days",
+      command(["snapshot", "-i"]).includes('"2026-10-06" [disabled'),
+    );
+    hostClick("2026-10-07");
+    hostClick("OK");
+    await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
+    formEvents("date commits native trusted events", "date");
+    clickGuest("#pick-date");
+    await dialog('textbox "Date"');
+    hostClick("Cancel");
+    check("cancel preserves date", guest("document.querySelector('#date').value") === "2026-10-07");
+    clickGuest("#pick-time");
+    await dialog('textbox "Time"');
+    command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
+    hostClick("OK");
+    await until(guestSource("document.querySelector('#time').value==='10:15'"));
+    formEvents("time commits native trusted events", "time");
+    clickGuest("#pick-datetime");
+    await dialog('textbox "Date and time"');
+    command([
+      "find",
+      "role",
+      "textbox",
+      "fill",
+      "2026-10-09T13:45",
+      "--name",
+      "Date and time",
+      "--exact",
+    ]);
+    hostClick("OK");
+    await until(guestSource("document.querySelector('#datetime').value==='2026-10-09T13:45'"));
+    formEvents("local date/time commits native trusted events", "datetime");
+    clickGuest("#color");
+    await dialog("Color");
+    shot("color-picker");
+    hostClick("Cancel");
+    check(
+      "color cancellation preserves value and emits no changes",
+      guest("document.querySelector('#color').value") === "#336699" && !events("color").length,
+    );
+    clickGuest("#color");
+    await dialog("Hex color");
+    command(["find", "role", "textbox", "fill", "#aa22cc", "--name", "Hex color", "--exact"]);
+    hostClick("OK");
+    await until(guestSource("document.querySelector('#color').value==='#aa22cc'"));
+    formEvents("color commits native trusted events", "color");
+
+    evaluate(`(async()=>{
+      const f=await import('/sdk/system/files.ts');
+      const folder='/Home/Documents/Picker fixtures';
+      if(!await f.stat(folder))await f.mkdir(folder);
+      for(const [name,bytes] of [['one.txt',[99,97,102,195,169]],['two.txt',[]],['zzz.bin',[0,255,128,65]]]) {
+        await f.writeBlob(folder+'/'+name,new Uint8Array(bytes));
+      }
+      globalThis.uploadExpected=await Promise.all(['one.txt','two.txt','zzz.bin'].map(async name=>{
+        const e=await f.stat(folder+'/'+name),b=await f.readBlob(folder+'/'+name);
+        return {name,type:b.type,size:b.size,lastModified:e.modifiedAt,bytes:[...new Uint8Array(await b.arrayBuffer())]};
+      }));
+      return true;
+    })()`);
+    async function browseUploads() {
+      await dialog("Type a path");
+      hostClick("Icon view");
+      const snapshot = command(["snapshot", "-i"]);
+      const row = snapshot.split("\n").find((line) => line.includes('gridcell "Picker fixtures"'));
+      const ref = row?.match(/ref=(e\d+)/)?.[1];
+      if (!ref) throw new Error("Missing fixture folder in file picker");
+      command(["dblclick", `@${ref}`]);
+      await dialog("zzz.bin");
+      hostClick("List view");
+    }
+    clickGuest("#single");
+    await browseUploads();
+    command(["find", "role", "cell", "click", "--name", "zzz.bin", "--exact"]);
+    shot("file-picker-single");
+    hostClick("Choose");
+    await until(guestSource("selectedFiles.single?.length===1"));
+    check(
+      "binary upload retains name, MIME, bytes and lastModified",
+      JSON.stringify(guest("selectedFiles.single[0]")) ===
+        JSON.stringify(evaluate("uploadExpected[2]")),
+      guest("selectedFiles.single"),
+    );
+    formEvents("single upload commits native trusted events", "single");
+    check(
+      "file input exposes a fake path rather than a Yore filesystem path",
+      guest("document.querySelector('#single').value") === "C:\\fakepath\\zzz.bin",
+    );
+    clickGuest("#multiple");
+    await browseUploads();
+    command(["find", "role", "cell", "click", "--name", "one.txt", "--exact"]);
+    command(["press", "Shift+ArrowDown"]);
+    shot("file-picker-multiple");
+    hostClick("Choose");
+    await until(guestSource("selectedFiles.multiple?.length===2"));
+    check(
+      "multiple upload retains both selected files including the empty one",
+      JSON.stringify(guest("selectedFiles.multiple")) ===
+        JSON.stringify(evaluate("uploadExpected.slice(0,2)")),
+      guest("selectedFiles.multiple"),
+    );
+    formEvents("multiple upload commits native trusted events", "multiple");
+    check(
+      "FormData contains the real selected files",
+      guest("new FormData(document.querySelector('form')).getAll('multiple').length") === 2,
+    );
+    clickGuest("#multiple");
+    await dialog("Type a path");
+    hostClick("Cancel");
+    await until(guestSource("pickerEvents.some(e=>e.id==='multiple'&&e.type==='cancel')"));
+    check(
+      "file cancel preserves the previous FileList and emits trusted cancel",
+      guest("document.querySelector('#multiple').files.length===2 && pickerEvents.at(-1).trusted"),
+    );
+
+    command(["set", "media", "dark"]);
+    evaluate("document.documentElement.setAttribute('data-accent','purple');true");
+    clickGuest("#pick-date");
+    await dialog('textbox "Date"');
+    shot("date-picker-dark-purple");
+    evaluate("document.documentElement.setAttribute('data-accent','green');true");
+    shot("date-picker-dark-green");
+    hostClick("Cancel");
+    command(["set", "media", "light"]);
+    evaluate("document.documentElement.setAttribute('data-accent','blue');true");
+    // load() must withdraw a pending native request before queuing navigation.
+    clickGuest("#color");
+    await dialog("Hex color");
+    evaluate("void geckoProbeEngine.load('about:blank');true");
+    await until(guestSource("location.href==='about:blank'"));
+    check(
+      "navigation dismisses the native picker without a late value",
+      !command(["snapshot"]).includes("Hex color"),
+    );
+    report.fontSamples = [];
+    // InspectorUtils is chrome-only. Use an isolated chrome document to inspect
+    // actual system fallback faces for the same text and generic family.
+    evaluate("void geckoProbeEngine.load('chrome://geckoembed/content/select.xhtml');true");
+    await until(guestSource("location.protocol==='chrome:'"));
+    const samples = Array.from(
+      fixture.matchAll(/<span(?: lang="([^"]*)")?(?: dir="[^"]*")?>([^<]+)<\/span>/g),
+      (m) => ({ lang: m[1] || "", text: m[2] }),
+    );
+    report.fontSamples = guest(`(()=>{
+      const samples=${JSON.stringify(samples)};
+      return samples.map(sample=>{
+        const el=document.createElementNS('http://www.w3.org/1999/xhtml','div');
+        el.lang=sample.lang;el.textContent=sample.text;
+        el.style='font:23px sans-serif';document.documentElement.appendChild(el);
+        const range=document.createRange();range.selectNodeContents(el);
+        const faces=InspectorUtils.getUsedFontFaces(range).map(f=>({name:f.name,family:f.CSSFamilyName,fallback:f.fromSystemFallback}));
+        el.remove();return {...sample,faces};
+      });
+    })()`);
+    for (const sample of report.fontSamples) {
+      check(
+        `offline font fallback: ${sample.lang || sample.text}`,
+        ["el", "uk"].includes(sample.lang)
+          ? sample.faces.length > 0
+          : sample.faces.some((face) => face.family.includes("Noto")),
+        sample.faces,
+      );
+    }
+  }
+} catch (error) {
+  report.errors.push(String(error.stack || error));
+} finally {
+  try {
+    writeFileSync(join(out, "console.txt"), command(["console"]));
+  } catch {}
+  try {
+    writeFileSync(join(out, "snapshot.txt"), command(["snapshot"]));
+  } catch {}
+  writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  console.log(JSON.stringify(report, null, 2));
+}
+if (report.errors.length) process.exitCode = 1;

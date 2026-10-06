@@ -1,0 +1,97 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "peerMode": true,
+  "checks": [
+    {
+      "name": "reader has no local fixture",
+      "ok": true
+    },
+    {
+      "name": "raw IPv6 HTTP reaches the publisher",
+      "ok": true,
+      "detail": {
+        "page": true,
+        "publisher": true,
+        "status": "HTTP/1.1 200 OK"
+      }
+    },
+    {
+      "name": "named: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://PUBLISHER-NAMED-DNS/ipv6-probe/?case=named",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "named: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "named: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "named: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://PUBLISHER-KEY-DNS/ipv6-probe/?case=keyed",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "keyed: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "keyed: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: page, query and original HTTP origin",
+      "ok": true,
+      "detail": {
+        "href": "http://[PUBLISHER-IPV6]/ipv6-probe/?case=ipv6",
+        "h1": "IPv6 socket bridge verified",
+        "table": true,
+        "fonts": ["\"Cairo\"", "\"Cairo\"", "\"VT323\"", "\"Workbench\""]
+      }
+    },
+    {
+      "name": "ipv6: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "ipv6: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: GET form preserves origin",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "topology": "Independent browser profiles on one host; actual signaling, WebRTC and virtual TCP. Not a cross-NAT test.",
+  "raw": {
+    "page": true,
+    "publisher": true,
+    "status": "HTTP/1.1 200 OK"
+  },
+  "redaction": "Generated test publisher identity, hostname, and network addresses omitted. Original reports remain local; assertions and image identity are unchanged."
+}

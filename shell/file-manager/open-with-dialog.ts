@@ -142,7 +142,6 @@ export async function openWithDialog(
     body,
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
-    windowClass: "yore-open-with",
     // Sheets onto the folder window the file was opened from; a desktop or URL
     // open passes no parent and this stays a centered screen modal.
   });

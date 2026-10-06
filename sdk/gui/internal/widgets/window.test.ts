@@ -1,3 +1,4 @@
+import { windowGeometryKey } from "../window-frame/geometry-key.ts";
 import { expect, test } from "bun:test";
 import type {
   WindowFrameEvent,
@@ -182,6 +183,44 @@ test("Window paper option selects the closed compact paper chrome", () => {
   });
 });
 
+test("Window group promotion and independent close update shared control visibility", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "member", group: "players" } });
+  const mounted = root.mount(renderer, "desktop");
+  const visibleControls = () =>
+    frameOf(root)
+      .snapshot()
+      .children[0]!.children.filter((child) => !child.state.layout.hidden)
+      .map((child) => child.kind);
+  const change = (appearance: Parameters<Window["appearance"]>[0]) => {
+    renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
+    root.appearance(appearance);
+  };
+  expect(visibleControls()).not.toContain("window-close");
+  change({ independentClose: true });
+  expect(visibleControls()).toContain("window-close");
+  expect(visibleControls()).not.toContain("window-minimize");
+  change({ groupLead: true });
+  expect(visibleControls()).toContain("window-minimize");
+  expect(visibleControls()).toContain("window-maximize");
+  change({ groupLead: false, independentClose: false });
+  expect(visibleControls()).not.toContain("window-close");
+  change({ group: null });
+  expect(visibleControls()).toContain("window-close");
+  expect(visibleControls()).toContain("window-minimize");
+  mounted.dispose();
+  root.dispose();
+
+  const mobile = new Window({ frame: { name: "mobile", group: "players", mobile: true } });
+  const mobileMount = mobile.mount(renderer, "desktop");
+  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(true);
+  renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
+  mobile.appearance({ groupLead: true });
+  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(false);
+  mobileMount.dispose();
+  mobile.dispose();
+});
+
 test("Window routes typed frame commands and events", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });
@@ -279,10 +318,7 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   const root = new Window({ frame: { name: "sticky", sticky: true } });
   const mounted = root.mount(renderer, "desktop");
   const dispose = () => {};
-  renderer.commandResults.push(
-    { type: "window-frame", result: { type: "none" } },
-    { type: "window-frame", result: { type: "dispose", dispose } },
-  );
+  renderer.commandResults.push({ type: "window-frame", result: { type: "dispose", dispose } });
 
   const mutableAppearance = {
     ...paperAppearance,
@@ -295,6 +331,7 @@ test("Window retains an owned paper appearance with explicit reset", () => {
     },
   } satisfies WindowFramePaperAppearance;
   root.setGeometryPersistenceKey("filer:folder").setPaperAppearance(mutableAppearance);
+  expect(windowGeometryKey(root, "default")).toBe("filer:folder");
   expect(root.paperColorId()).toBe("yellow");
   mutableAppearance.palette.paper.rgb[0] = 1;
   expect(frameOf(root).snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
@@ -304,14 +341,14 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   const replay = new RecordingRenderer();
   mounted.unmount();
   const remounted = root.mount(replay, "replay");
+  expect(windowGeometryKey(root, "default")).toBe("filer:folder");
+  root.setGeometryPersistenceKey(null);
+  expect(windowGeometryKey(root, "default")).toBeNull();
   expect(replay.mounts[0].root.state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
   root.setPaperAppearance(undefined);
   expect(root.paperColorId()).toBeNull();
 
-  expect(renderer.commands.map((command) => command.command.type)).toEqual([
-    "set-geometry-persistence-key",
-    "on-context-menu",
-  ]);
+  expect(renderer.commands.map((command) => command.command.type)).toEqual(["on-context-menu"]);
   remounted.dispose();
 });
 
@@ -904,5 +941,20 @@ test("setPinned keeps the taskbar button paired: an unpinned window gets one bac
   win.setPinned(true);
   expect(win.isPinned()).toBe(true);
   expect(windowSystem(win).showsInTaskbar()).toBe(false);
+  mounted.dispose();
+});
+
+test("onActiveChange hears the window stop and start being the active one", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "active-change" } });
+  const heard: boolean[] = [];
+  root.onActiveChange((active) => heard.push(active));
+  const mounted = root.mount(renderer, "desktop");
+  windowSystem(root).applyFrameState({ visible: true, active: true });
+  root.setActive(false);
+  root.setActive(false);
+  root.setActive(true);
+  expect(heard).toEqual([true, false, true]);
+  expect(root.isActive()).toBe(true);
   mounted.dispose();
 });

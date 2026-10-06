@@ -154,7 +154,7 @@ let pickerSeen = false;
 for (let yy = 78; yy <= 118 && !pickerSeen; yy += 8) {
   await page.mouse.click(dlgBox.x + dlgBox.w - 37, dlgBox.y + yy);
   await page.waitForTimeout(300);
-  pickerSeen = await page.evaluate(() => !!document.querySelector(".yore-file-picker-dialog"));
+  pickerSeen = await page.evaluate(() => !!document.querySelector(".yore-dialog-resizable"));
   // A stray hit on Open/Cancel dismisses the dialog — stop early if it died.
   if (!pickerSeen) {
     const alive = await page.evaluate(
@@ -170,7 +170,7 @@ console.log("[e2e] guest Upload button → pc file picker ✓");
 
 // Pick /Home/upload-me.txt: double-click its tile/row inside the picker.
 const picked = await page.evaluate(async () => {
-  const dlg = document.querySelector(".yore-file-picker-dialog");
+  const dlg = document.querySelector(".yore-dialog-resizable");
   const root = dlg?.$root ?? dlg;
   const rows = [...root.querySelectorAll("*")].filter(
     (el) => el.textContent?.trim() === "upload-me.txt" && el.children.length === 0,
@@ -183,7 +183,7 @@ if (!picked) fail("upload-me.txt not visible in the picker (expected at /Home)")
 await page.waitForTimeout(300);
 // Choose button (enabled once a file is selected).
 const chose = await page.evaluate(() => {
-  const dlg = document.querySelector(".yore-file-picker-dialog");
+  const dlg = document.querySelector(".yore-dialog-resizable");
   const root = dlg?.$root ?? dlg;
   const btns = [...root.querySelectorAll("button")];
   const ok = btns.find((b) => /choose|ok|open/i.test(b.textContent || ""));

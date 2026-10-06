@@ -105,7 +105,15 @@ export const bindings: readonly ServiceBinding[] = [
     },
     now: (_a, _c) => M.now(),
     tone: (a, _c) => {
-      M.tone(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
+      M.tone(
+        ((r) =>
+          r == null
+            ? undefined
+            : {
+                ...compact(r),
+                filter: r.filter == null ? undefined : ((r) => ({ ...compact(r) }))(r.filter),
+              })(a.options),
+      );
     },
     spectrum: (_a, _c) => {
       const r = M.spectrum();

@@ -8,7 +8,7 @@
 // Nothing above this file needs to name
 // `Document.pointerLockElement`/`MouseEvent.movementX` directly.
 
-import { type Dispose } from "./dom.ts";
+import { type Dispose } from "./renderer/dom/dom.ts";
 
 /** A pointer-lock capability bound to one element. Construct via
  *  `pointerLock(el)`; the returned handle owns nothing until `request()` is

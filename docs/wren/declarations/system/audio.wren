@@ -22,6 +22,13 @@ record SongOptions {
   loop as Bool or Null
 }
 
+record ToneFilter {
+  type as "lowpass" or "highpass" or "bandpass"
+  freq as Num
+  endFreq as Num or Null
+  q as Num or Null
+}
+
 record ToneOptions {
   freq as Num or Null
   endFreq as Num or Null
@@ -30,6 +37,8 @@ record ToneOptions {
   type as "sine" or "square" or "sawtooth" or "triangle" or "noise" or Null
   decay as Num or Null
   at as Num or Null
+  noise as "white" or "pink" or Null
+  filter as ToneFilter or Null
 }
 
 // The desktop's sound: the master volume every program plays at, mute, and

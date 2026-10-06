@@ -108,16 +108,15 @@ await page.evaluate(async () => {
   const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.show();
-  await surf.open({ url: "about:flags?gecko=1" });
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 await page.waitForTimeout(800);
 
-await page.screenshot({ path: `${OUT}/chrome-about-flags.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/chrome-start.png`, fullPage: true });
 await page.locator('.yore-window[app="surf"]').screenshot({
-  path: `${OUT}/chrome-about-flags-win.png`,
+  path: `${OUT}/chrome-start-win.png`,
 });
-console.log("wrote about:flags shots");
+console.log("wrote Surf start shots");
 
 await page.evaluate(async () => {
   const { loadAppModule } = await import("/sdk/system/apps.ts");

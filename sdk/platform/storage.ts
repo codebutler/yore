@@ -99,13 +99,10 @@ export function clearSessionStorage(): void {
 
 /** Delete every browser database and key/value store for an explicit factory reset. */
 export async function resetBrowserStorage(): Promise<void> {
-  try {
-    await storageHost().resetDatabases();
-  } catch (error) {
-    console.error("resetBrowserStorage: IndexedDB wipe failed", error);
-  }
-  clearLocalStorage();
-  clearSessionStorage();
+  const host = storageHost();
+  await host.resetDatabases();
+  host.local.clear();
+  host.session.clear();
 }
 
 /** Read a stored setting, or `null` when unset / storage is unavailable — the

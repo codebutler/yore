@@ -831,10 +831,10 @@ const SCENES = [
     },
   },
   // Dialogs + the Run dialog are mountWindow windows now (yore-window.yore-dialog
-  // / yore-window.yore-run-dialog), not native <dialog> body floaters.
+  // / yore-window.yore-window[app="run"]), not native <dialog> body floaters.
   {
     name: "sys-run",
-    shoot: ".yore-window.yore-run-dialog",
+    shoot: ".yore-window[app='run']",
     preserveFocus: true,
     reloadBeforeOpen: true,
     open: async () => {
@@ -843,11 +843,11 @@ const SCENES = [
   },
   {
     name: "sys-run-suggestions",
-    shoot: ".yore-window.yore-run-dialog",
+    shoot: ".yore-window[app='run']",
     preserveFocus: true,
     reloadBeforeOpen: true,
     fillAfterOpen: {
-      selector: ".yore-window.yore-run-dialog input",
+      selector: ".yore-window[app='run'] input",
       value: "te",
     },
     waitAfterKey: {
@@ -863,7 +863,7 @@ const SCENES = [
   // its host and the paint gate correctly rejects the shot).
   {
     name: "sys-file-picker",
-    shoot: ".yore-window.yore-file-picker-dialog",
+    shoot: ".yore-window.yore-dialog-resizable",
     open: async () => {
       (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
         title: "Choose a file",

@@ -14,6 +14,8 @@
  * (build.sh's import check allows this one yore import for busybox.wasm). */
 __attribute__((import_module("yore"), import_name("poll_stdin")))
 extern int yore_poll_stdin(void);
+__attribute__((import_module("yore"), import_name("poll_fd")))
+extern int yore_poll_fd(int fd, int timeout);
 
 /* No real poll under WASI (poll_oneoff isn't wired into the shim, so libc
  * poll() fails with ENOSYS — which spams vi and breaks its input loop). vi uses
@@ -28,9 +30,15 @@ extern int yore_poll_stdin(void);
  *     taken as ESC. (The old shim guessed "not readable" from the short timeout
  *     alone, which degraded every arrow to its component keys.) */
 int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
-    int ready = (timeout < 0 || timeout > 100) ? 1 : yore_poll_stdin();
-    for (nfds_t i = 0; i < nfds; i++) fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
-    return ready ? (int)nfds : 0;
+    int count = 0;
+    for (nfds_t i = 0; i < nfds; i++) {
+        int ready = fds[i].fd == 0
+            ? ((timeout < 0 || timeout > 100) ? 1 : yore_poll_stdin())
+            : yore_poll_fd(fds[i].fd, timeout);
+        fds[i].revents = ready ? (fds[i].events & POLLIN) : 0;
+        if (fds[i].revents) count++;
+    }
+    return count;
 }
 
 /* Host bridge: the LIVE tty window size, packed (cols<<16)|rows; 0 when the

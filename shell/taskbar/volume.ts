@@ -32,7 +32,7 @@ import {
   prefersReducedMotion,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
-import { viewport } from "../../sdk/platform/dom.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
 import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 

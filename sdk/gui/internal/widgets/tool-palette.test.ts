@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, signal } from "../../../std/signal.ts";
 import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
@@ -337,17 +337,14 @@ test("without onLock a double-click is just two picks", () => {
 
 // ── Views (a dock-panel palette) ──────────────────────────────────────────
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
+
+let releaseStorage = () => {};
 
 function memoryStore(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
-  setPersistentValueStore({
-    read: (key) => values.get(key) ?? null,
-    write: (key, value) => {
-      values.set(key, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   return values;
 }
 

@@ -473,21 +473,24 @@ export function confirmExButtons(
 export async function handlePrompt(
   req: GeckoPromptReq,
   parent?: Window | null,
+  signal?: AbortSignal,
 ): Promise<GeckoPromptReply> {
+  if (signal?.aborted) return { ok: false };
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog }, { customDialog }, tk] = await Promise.all([
     import("../../system/dialog.ts"),
     import("../../system/dialog.ts"),
     import("../../gui/toolkit.ts"),
   ]);
+  if (signal?.aborted) return { ok: false };
   const title = req.title || undefined;
   const message = req.message || "";
   switch (req.kind) {
     case "alert":
-      await alertDialog(message, { title, parent });
+      await alertDialog(message, { title, parent, signal });
       return { ok: true };
     case "confirm": {
-      const ok = await confirmDialog(message, { title, parent });
+      const ok = await confirmDialog(message, { title, parent, signal });
       return { ok: !!ok };
     }
     case "prompt": {
@@ -496,6 +499,7 @@ export async function handlePrompt(
         defaultValue: req.defaultValue,
         trim: false,
         parent,
+        signal,
       });
       return { ok: value != null, value: value ?? "" };
     }
@@ -510,6 +514,7 @@ export async function handlePrompt(
         cancelLabel: btns.cancelLabel || undefined,
         extraButtons: extra,
         parent,
+        signal,
       }).result();
       if (result === true) return { ok: true, button: 0 };
       if (result === false || result == null) return { ok: false, button: extra.length + 1 };
@@ -525,6 +530,7 @@ export async function handlePrompt(
         title: title || "Authentication",
         body,
         parent,
+        signal,
       }).result();
       if (!ok) return { ok: false };
       return { ok: true, user: user.getValue(), pass: pass.getValue() };

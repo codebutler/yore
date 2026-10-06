@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { Color } from "../../../std/color.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -36,15 +36,12 @@ const seen = (change: ColorChange): Seen => ({
 });
 
 /** A throwaway in-memory store so recents never leak between tests. */
+let releaseStorage = () => {};
+
 function memoryStore(seed: Record<string, string> = {}) {
   const map = new Map(Object.entries(seed));
-  setPersistentValueStore({
-    read: (key) => map.get(key) ?? null,
-    write: (key, value) => {
-      map.set(key, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(map);
   return map;
 }
 
@@ -57,6 +54,8 @@ function panel(value = "#112233") {
   );
   return { widget, changes, environment };
 }
+
+afterEach(() => releaseStorage());
 
 const text = (color: Color) => color.toString();
 

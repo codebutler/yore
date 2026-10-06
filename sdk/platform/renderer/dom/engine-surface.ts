@@ -11,6 +11,7 @@ import {
   holdsSlot,
   type EngineSlotClaim,
 } from "../../engine-slots.ts";
+import { hostsEnabled, invalidateHostedDescendant } from "./compositor.ts";
 import type {
   EngineSurfaceAction,
   EngineSurfaceController,
@@ -33,6 +34,8 @@ export interface EngineSurfaceCallbacks {
 }
 
 export interface EngineSurfaceHandlers {
+  /** Commit actual canvas pixels to a compositing host; absent for direct presentation. */
+  readonly onFrame?: () => void;
   readonly onStatus: (message: string) => void;
   readonly onOverlay: (message: string | null) => void;
   readonly onLocation: (
@@ -212,6 +215,11 @@ export class EngineSurface {
 
   #create(create: typeof createDoomEngine): EngineSurfaceEngine {
     return create(this.#canvas, {
+      onFrame: hostsEnabled()
+        ? () => {
+            if (!this.#disposed) invalidateHostedDescendant(this.#canvas);
+          }
+        : undefined,
       onStatus: (message) => this.callbacks.onStatus(message),
       onOverlay: (message) => {
         if (message == null) {

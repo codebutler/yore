@@ -1,0 +1,272 @@
+{
+  "session": "repaint-d1932bba62f1-36037",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.iso",
+    "bytes": 70516736,
+    "sha256": "36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6"
+  },
+  "baseline": false,
+  "composited": true,
+  "checks": [
+    {
+      "name": "requested compositor path is active",
+      "ok": true,
+      "detail": {
+        "composited": true,
+        "dpr": 1,
+        "screen": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "name": "frame subscription matches presentation mode",
+      "ok": true
+    },
+    {
+      "name": "initial: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "initial",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 18,
+          "lastPresent": 21,
+          "presents": 17,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "focused: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "focused",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 32,
+          "lastPresent": 34,
+          "presents": 30,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "input received the typed text",
+      "ok": true
+    },
+    {
+      "name": "typed: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "typed",
+        "mismatches": 0,
+        "total": 14700,
+        "stats": {
+          "hostPaints": 62,
+          "lastPresent": 67,
+          "presents": 63,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "input-selection: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "input-selection",
+        "mismatches": 0,
+        "total": 21840,
+        "stats": {
+          "hostPaints": 80,
+          "lastPresent": 87,
+          "presents": 83,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "text-selection: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "text-selection",
+        "mismatches": 0,
+        "total": 13725,
+        "stats": {
+          "hostPaints": 110,
+          "lastPresent": 120,
+          "presents": 116,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "checkbox: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "checkbox",
+        "mismatches": 0,
+        "total": 196,
+        "stats": {
+          "hostPaints": 124,
+          "lastPresent": 135,
+          "presents": 131,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "commits continue beyond startup cap",
+      "ok": true,
+      "detail": {
+        "before": {
+          "hostPaints": 567,
+          "lastPresent": 647,
+          "presents": 643,
+          "resizes": 0
+        },
+        "after": {
+          "hostPaints": 654,
+          "lastPresent": 747,
+          "presents": 743,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "autonomous animation repaints without host input",
+      "ok": true,
+      "detail": {
+        "before": {
+          "hostPaints": 567,
+          "lastPresent": 647,
+          "presents": 643,
+          "resizes": 0
+        },
+        "after": {
+          "hostPaints": 654,
+          "lastPresent": 747,
+          "presents": 743,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "animation-stopped: visible pixels match the engine",
+      "ok": true,
+      "detail": {
+        "name": "animation-stopped",
+        "mismatches": 0,
+        "total": 3200,
+        "stats": {
+          "hostPaints": 696,
+          "lastPresent": 799,
+          "presents": 795,
+          "resizes": 0
+        }
+      }
+    },
+    {
+      "name": "no resize was needed",
+      "ok": true
+    }
+  ],
+  "samples": [
+    {
+      "name": "initial",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 18,
+        "lastPresent": 21,
+        "presents": 17,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "focused",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 32,
+        "lastPresent": 34,
+        "presents": 30,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "typed",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 62,
+        "lastPresent": 67,
+        "presents": 63,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "input-selection",
+      "mismatches": 0,
+      "total": 21840,
+      "stats": {
+        "hostPaints": 80,
+        "lastPresent": 87,
+        "presents": 83,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "text-selection",
+      "mismatches": 0,
+      "total": 13725,
+      "stats": {
+        "hostPaints": 110,
+        "lastPresent": 120,
+        "presents": 116,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "checkbox",
+      "mismatches": 0,
+      "total": 196,
+      "stats": {
+        "hostPaints": 124,
+        "lastPresent": 135,
+        "presents": 131,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "animation-stopped",
+      "mismatches": 0,
+      "total": 3200,
+      "stats": {
+        "hostPaints": 696,
+        "lastPresent": 799,
+        "presents": 795,
+        "resizes": 0
+      }
+    }
+  ],
+  "errors": [],
+  "environment": {
+    "composited": true,
+    "dpr": 1,
+    "screen": true,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "startingViewport": {
+    "bottom": 574,
+    "height": 440,
+    "left": 290,
+    "right": 879,
+    "top": 134,
+    "width": 589,
+    "x": 290,
+    "y": 134
+  },
+  "startingResizes": 0
+}

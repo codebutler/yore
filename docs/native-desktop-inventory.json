@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "partial-m0-evidence",
   "baseline": {
-    "commit": "2303e453ca266e32cb71d0a9abc1c5e2ece4f398",
+    "commit": "d80663c2e34c3a15940d0933695b19c74fc1d050",
     "registry": {
       "path": "shell/app-table.ts",
       "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
@@ -2845,7 +2845,7 @@
     "apps/wrench/draft-recovery.ts": "0c8f5652509bea60514074f951243f58ce7496eacd89cef571b3d5aac15c2bf4",
     "apps/wrench/share.ts": "eacd5e4d59090eedba1d8fe9682dcb5ccfa41271abe7549af9ddd53ae17cf5ac",
     "apps/wrench/collab-sync.ts": "8b2ed5e63ccb21b193129c75f64788c241d6e07633fd56937b221eef50f9785f",
-    "apps/wrench/collab-model.ts": "6ed020add5a30bff7cf285fe67308fc9ae7099533bb2c79fcf2600ca77327218",
+    "apps/wrench/collab-model.ts": "0ababb6d564f7e94c5048a3e57ffb2ccd1a4e7a90cbcbb26a59e83691eed8740",
     "apps/wrench/new-project-view.ts": "bbb3e6d759c66e0eefddac42b588235aae1739cf82fec281b56995d69d06f3c8",
     "apps/wrench/new-project.ts": "163e8b4e2434c50be058f364e295b44b3931d061834a76f8fb0ae2fc23c87c0f",
     "apps/wrench/options-view.ts": "1527aba40c1f70999e93366f408257050cace24c5dd32886e4e5820b527211c0",

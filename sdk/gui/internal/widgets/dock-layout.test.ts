@@ -6,7 +6,7 @@ import type {
   WidgetEvent,
   WidgetId,
 } from "../../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import {
@@ -57,19 +57,16 @@ function shape(node: DockTree): unknown {
       : { [node.axis]: node.children.map(shape) };
 }
 
+let releaseStorage = () => {};
+
 function store() {
   const values = new Map<string, string>();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   return values;
 }
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
 
 function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
   const built = { props: 0, layers: 0 };

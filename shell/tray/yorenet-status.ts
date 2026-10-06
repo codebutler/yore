@@ -14,7 +14,7 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { semanticWindowHandle } from "../../sdk/system/windows/internal/semantic-window.ts";
+import { setWindowCloseAction } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
@@ -281,9 +281,7 @@ async function ensureModal() {
     // Route the titlebar × through hideStatusWindow() so it clears
     // userOpenedModal like every other close path (fail toasts reappear once
     // Status is gone).
-    const frame = semanticWindowHandle(win);
-    if (!frame) throw new Error("network status window has no native host peer");
-    frame.setCloseAction(() => hideStatusWindow());
+    setWindowCloseAction(win, () => hideStatusWindow());
     els.connect.onClick(() => ensureOnline().catch(() => {}));
     els.retry.onClick(() => ensureOnline().catch(() => {}));
     els.cancel.onClick(() => cancelConnect());
@@ -327,7 +325,9 @@ export function isStatusRequested() {
  * "open", not "hide something that isn't up yet").
  */
 export function isStatusVisible() {
-  return !!modalWin && !windowSystem(modalWin).frameState().minimized;
+  if (!modalWin) return false;
+  const state = windowSystem(modalWin).frameState();
+  return state.visible && !state.closed && !state.minimized;
 }
 
 // Subscribe once, on first mount — before that there is nothing to render

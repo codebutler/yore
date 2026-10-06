@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { SplitView } from "./split-view.ts";
@@ -51,19 +51,16 @@ function rect(width: number, height = 300): { type: "rect"; rect: Rect } {
   return { type: "rect", rect: { left: 0, top: 0, right: width, bottom: height, width, height } };
 }
 
+let releaseStorage = () => {};
+
 function store() {
   const values = new Map<string, string>();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   return values;
 }
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
 
 test("the divider is a focusable vertical separator between two panes", () => {
   const split = new SplitView(new Box(), new Box(), { defaultPx: 200, min: 150, max: 420 });

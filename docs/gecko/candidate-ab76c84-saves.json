@@ -1,0 +1,312 @@
+{
+  "session": "saves-d1932bba62f1-90678",
+  "mode": "full",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914.iso",
+    "bytes": 70451200,
+    "sha256": "ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914"
+  },
+  "checks": [
+    {
+      "name": "resource filename is suggested",
+      "ok": true
+    },
+    {
+      "name": "text resource saves exact Unicode bytes and filename",
+      "ok": true
+    },
+    {
+      "name": "download attribute supplies filename",
+      "ok": true
+    },
+    {
+      "name": "native binary download preserves bytes",
+      "ok": true
+    },
+    {
+      "name": "zero-byte download is retained",
+      "ok": true
+    },
+    {
+      "name": "large binary download retains every chunk",
+      "ok": true,
+      "detail": {
+        "hash": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+        "size": 8388608
+      }
+    },
+    {
+      "name": "ordinary binary response uses native download handling",
+      "ok": true
+    },
+    {
+      "name": "image save retains SVG bytes",
+      "ok": true
+    },
+    {
+      "name": "page format is explicit",
+      "ok": true
+    },
+    {
+      "name": "page save serializes the current document",
+      "ok": true
+    },
+    {
+      "name": "page links become absolute",
+      "ok": true,
+      "detail": "<!DOCTYPE html>\n<html><head>\n<meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\"><meta charset=\"utf-8\">\n<title>Gecko native save probe</title>\n<style>\n  body { font: 16px sans-serif; margin: 20px; }\n  h1 { font-size: 24px; }\n  a { display: inline-block; margin: 8px 12px 8px 0; }\n  img { display: block; width: 96px; height: 64px; margin-top: 12px; }\n</style>\n</head><body><h1>Native save destinations</h1>\n<p id=\"page-text\">Saved page: café 🌊. Resources retain absolute links.</p>\n<a id=\"binary\" download=\"payload.bin\" href=\"blob:http://local.buzz.internal/37e120d1-d4bf-4f18-b4ec-c4028649cad4\">Download binary</a>\n<a id=\"empty\" download=\"empty.bin\" href=\"blob:http://local.buzz.internal/16a633fe-fe4e-4688-b35f-1e9714ee157d\">Download empty</a>\n<a id=\"large\" download=\"large.bin\" href=\"blob:http://local.buzz.internal/a73db96a-9a85-452c-ae0d-14673104b725\">Download large</a>\n<br>\n<a id=\"text\" href=\"http://local.buzz.internal/Home/Documents/save-source.txt\">Text resource</a>\n<a id=\"attachment\" href=\"http://local.buzz.internal/Home/Documents/save-source.bin\">Binary attachment</a>\n<img id=\"image\" alt=\"Save this blue image\" src=\"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fw"
+    },
+    {
+      "name": "cancel releases host destination",
+      "ok": true
+    },
+    {
+      "name": "declining overwrite retains the original",
+      "ok": true
+    },
+    {
+      "name": "confirmed overwrite replaces the content",
+      "ok": true
+    },
+    {
+      "name": "a real read-only destination reports failure",
+      "ok": true
+    },
+    {
+      "name": "failed write leaves no destination file",
+      "ok": true
+    },
+    {
+      "name": "saving over a folder is rejected without changing it",
+      "ok": true
+    },
+    {
+      "name": "content navigation withdraws its native save request",
+      "ok": true
+    },
+    {
+      "name": "navigation aborts the save chooser",
+      "ok": true
+    },
+    {
+      "name": "saved HTML reopens in a second Surf window",
+      "ok": true
+    },
+    {
+      "name": "two windows keep separate save requests",
+      "ok": true
+    },
+    {
+      "name": "closing the owner withdraws its save chooser",
+      "ok": true
+    },
+    {
+      "name": "closing a saving window leaves its sibling usable",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "phase": "Save Link As… #text",
+  "origins": ["http://127.0.0.1:8845/?user=NativeSave&saver=0&welcome=0&mocknet=1"],
+  "lastOrigin": "http://127.0.0.1:8845/?user=NativeSave&saver=0&welcome=0&mocknet=1",
+  "menuGeometry": [
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Image As…",
+      "rect": {
+        "bottom": 511,
+        "height": 26,
+        "left": 359,
+        "right": 545.484375,
+        "top": 485,
+        "width": 186.484375,
+        "x": 359,
+        "y": 485
+      }
+    },
+    {
+      "label": "Save Page As…",
+      "rect": {
+        "bottom": 377,
+        "height": 26,
+        "left": 586,
+        "right": 706.265625,
+        "top": 351,
+        "width": 120.265625,
+        "x": 586,
+        "y": 351
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 476,
+        "height": 26,
+        "left": 359,
+        "right": 539.46875,
+        "top": 450,
+        "width": 180.46875,
+        "x": 359,
+        "y": 450
+      }
+    },
+    {
+      "label": "Save Link As…",
+      "rect": {
+        "bottom": 506,
+        "height": 26,
+        "left": 389,
+        "right": 569.46875,
+        "top": 480,
+        "width": 180.46875,
+        "x": 389,
+        "y": 480
+      }
+    }
+  ],
+  "hostActionWaits": [
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Cancel", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Replace", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Type a path", "--exact"],
+      "waits": 1
+    },
+    {
+      "args": ["find", "role", "button", "click", "--name", "Save", "--exact"],
+      "waits": 1
+    }
+  ]
+}

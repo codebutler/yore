@@ -86,6 +86,22 @@ content-driven navigation and independent window lifetimes. The first candidate
 `c1bce58` failed helper-app downloads because it read the final target instead
 of the completed `.part` file; it is superseded by `ab76c84`.
 
+The approved [prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-ab76c84)
+and [immutable packaging run](https://github.com/codebutler/pc/actions/runs/37509468125)
+produce [candidate `ab76c84`](candidate-ab76c84.json),
+`ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914`
+(70,451,200 bytes). The downloaded release archive matches the tested archive
+byte for byte, and the public disc passes SHA-256 verification. This candidate
+has not been promoted; the live pointer still selects the redraw release above.
+
+Using the public image URL directly, the exact published disc passed
+[23 save checks](candidate-ab76c84-saves.json),
+[33 picker/font checks](candidate-ab76c84-inputs.json), and
+[13 composited redraw checks](candidate-ab76c84-repaint.json). All seven redraw
+samples matched the rendered surface with zero pixel mismatches and no resizes.
+The save picker was visually checked in light and dark accent themes, including
+the settled read-only error dialog.
+
 ## IPv6 socket release
 
 The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects

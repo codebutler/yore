@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
 import { SkiaRichParagraph } from "../../renderer/skia-rich-paragraph.ts";
 import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
+import { RichParagraphSource } from "../../renderer/rich-paragraph-source.ts";
+import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
+import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -14,6 +17,70 @@ const nativeTest = library ? test : test.skip;
 const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
+
+nativeTest(
+  "native rich tree boundaries preserve forced lines and terminal BR insertion",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const root = parseRichHtml(
+      "<p>a<br>b<br></p><p><br></p>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    const sources = [0, 1].map((index) => new RichParagraphSource(root, [index], () => false));
+    const style = { family: "ui", size: 16 } as const;
+    try {
+      const layout = await SkiaRichDocument.prepare(
+        text,
+        sources.map((source) => ({
+          source: source.text,
+          hardBreaks: source.hardBreaks,
+          whitespace: "normal" as const,
+          style,
+          color: owner.kit.BLACK,
+          ranges: [],
+          gapBefore: 0,
+          insetLeft: 0,
+          insetRight: 0,
+        })),
+        300,
+        null,
+        new AbortController().signal,
+      );
+      const reference = text.editingLayout("a\nb", style, 300);
+      const emptyReference = text.editingLayout("", style, 300);
+      try {
+        const caret = layout.caret({
+          block: 0,
+          offset: sources[0].offset({ path: [0, 2], offset: 1 }),
+        });
+        const expected = reference.caret(3, 1);
+        expect(caret.top).toBe(expected.top);
+        expect(caret.left).toBe(expected.left);
+        const hit = layout.hit(caret.left, caret.top + caret.height / 2);
+        expect(hit).toEqual({ block: 0, offset: 3 });
+        expect(sources[hit.block].point(hit.offset)).toEqual({ path: [0, 2], offset: 1 });
+        const empty = layout.caret({ block: 1, offset: 0 });
+        expect(layout.hit(empty.left, empty.top + empty.height / 2)).toEqual({
+          block: 1,
+          offset: 0,
+        });
+        expect(empty.top).toBe(reference.height + emptyReference.caret(0, 1).top);
+      } finally {
+        layout.dispose();
+        reference.dispose();
+        emptyReference.dispose();
+      }
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
 
 nativeTest(
   "native rich document positions empty blocks and retires partial preparation",

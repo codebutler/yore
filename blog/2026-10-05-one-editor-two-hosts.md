@@ -1519,3 +1519,11 @@ selection includes the empty block's caret, and pointer hits choose a real shape
 block across the gaps. Preparation is detached; if paragraph two fails, paragraph
 one is released and the caller receives the original failure. The native FFI test
 checks that cleanup instead of assuming disposal will happen later.
+
+The tree-to-layout seam exposed why a newline is not enough information. An
+authored newline can collapse to a space, an explicit BR forces a line, and a
+terminal BR can be a placeholder that adds no visible line. Browser measurements
+made that distinction concrete. Native plans now carry explicit break positions,
+and their source relation returns worker tree boundaries. The final painted caret
+maps before the placeholder: choosing its other side would make the next typed
+character jump to a new line despite the pointer appearing beside existing text.

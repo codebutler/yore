@@ -25,9 +25,10 @@ export class SkiaRichParagraph {
     paint: StyledParagraphPaint | null,
     signal: AbortSignal,
     whitespace: "normal" | "pre-wrap" = "normal",
+    hardBreaks: readonly number[] = [],
   ): Promise<SkiaRichParagraph> {
     if (signal.aborted) throw signal.reason;
-    const offsets = new RichTextWhitespace(source, whitespace);
+    const offsets = new RichTextWhitespace(source, whitespace, hardBreaks);
     const projected = ranges.flatMap((range) => {
       // A collapsed space keeps the style of its first authored code unit.
       const start = offsets.toDisplay(range.start, 1);

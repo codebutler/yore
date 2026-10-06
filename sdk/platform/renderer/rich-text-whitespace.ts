@@ -9,14 +9,16 @@ interface Segment {
  * remain UTF-16 document offsets. This is not line wrapping: Skia shapes the
  * projected text, and its geometry is translated through this relation.
  * NBSP and non-ASCII spaces are authored content, never collapsible whitespace.
- * Explicit BR boundaries must be separate paragraph/line inputs. */
+ * Explicit BR positions are supplied separately from authored newline text. */
 export class RichTextWhitespace {
   readonly text: string;
   readonly #segments: readonly Segment[];
+  readonly #terminalBreak: number | null;
 
   constructor(
     readonly source: string,
     readonly mode: "normal" | "pre-wrap" = "normal",
+    hardBreaks: readonly number[] = [],
   ) {
     const segments: Segment[] = [];
     const pieces: string[] = [];
@@ -26,21 +28,45 @@ export class RichTextWhitespace {
       pieces.push(value);
       length += value.length;
     };
-    if (mode === "pre-wrap") append(0, source.length, source);
-    else {
+    let previous = -1;
+    for (const at of hardBreaks) {
+      if (!Number.isSafeInteger(at) || at <= previous || source[at] !== "\n")
+        throw new RangeError("Invalid rich paragraph line break");
+      previous = at;
+    }
+    const line = (start: number, limit: number) => {
+      if (mode === "pre-wrap") {
+        append(start, limit, source.slice(start, limit));
+        return;
+      }
       const whitespace = /[\t\n\f\r ]+/g;
-      let from = 0;
-      for (const match of source.matchAll(whitespace)) {
-        const at = match.index;
+      let from = start;
+      for (const match of source.slice(start, limit).matchAll(whitespace)) {
+        const at = start + match.index;
         if (from < at) append(from, at, source.slice(from, at));
         const end = at + match[0].length;
-        append(at, end, at === 0 || end === source.length ? "" : " ");
+        append(at, end, at === start || end === limit ? "" : " ");
         from = end;
       }
-      if (from < source.length) append(from, source.length, source.slice(from));
+      if (from < limit) append(from, limit, source.slice(from, limit));
+    };
+    let start = 0;
+    let terminalBreak: number | null = null;
+    for (const at of hardBreaks) {
+      line(start, at);
+      const terminal =
+        at === hardBreaks.at(-1) &&
+        (mode === "normal"
+          ? /^[\t\n\f\r ]*$/.test(source.slice(at + 1))
+          : at === source.length - 1);
+      append(at, at + 1, terminal ? "" : "\n");
+      if (terminal) terminalBreak = at;
+      start = at + 1;
     }
+    line(start, source.length);
     this.text = pieces.join("");
     this.#segments = segments;
+    this.#terminalBreak = terminalBreak;
   }
 
   #check(offset: number, length: number): void {
@@ -70,6 +96,10 @@ export class RichTextWhitespace {
    * authored boundary. No source bytes are removed to make geometry agree. */
   toSource(offset: number, affinity: -1 | 1 = 1): number {
     this.#check(offset, this.text.length);
+    // Clicking the final painted caret inserts before a placeholder BR. A
+    // boundary after it would turn a click beside text into a new visual line.
+    if (affinity > 0 && offset === this.text.length && this.#terminalBreak !== null)
+      return this.#terminalBreak;
     let low = 0,
       high = this.#segments.length;
     while (low < high) {

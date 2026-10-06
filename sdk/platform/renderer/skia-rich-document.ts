@@ -12,6 +12,7 @@ export interface RichParagraphPlan {
   readonly color: InputColor;
   readonly ranges: readonly TextRangeState[];
   readonly whitespace: "normal" | "pre-wrap";
+  readonly hardBreaks?: readonly number[];
   readonly gapBefore: number;
   readonly insetLeft: number;
   readonly insetRight: number;
@@ -85,6 +86,7 @@ export class SkiaRichDocument {
     const captured = plans.map((plan) => ({
       ...plan,
       style: { ...plan.style },
+      hardBreaks: [...(plan.hardBreaks ?? [])],
       ranges: plan.ranges.map((range) => ({ ...range, format: { ...range.format } })),
     }));
     for (const plan of captured) {
@@ -110,6 +112,7 @@ export class SkiaRichDocument {
           paint,
           signal,
           plan.whitespace,
+          plan.hardBreaks,
         );
         top += plan.gapBefore;
         blocks.push({ paragraph, left: plan.insetLeft, top, end: plan.source.length });

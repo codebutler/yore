@@ -2756,3 +2756,26 @@ budget and finished with 7,188 passed/47 skips/2 failures. The remaining failure
 were the existing Wren prelude and generated-binding worker boot budgets (206.3 ms
 and 184.8 ms versus 100 ms). This is not a green replacement for the default run.
 Lint, formatting and typecheck pass. No PR is ready on this evidence alone.
+
+### Admitted paragraph source boundaries and explicit breaks
+
+`RichParagraphSource` reuses the existing offset-map vocabulary for an admitted
+paragraph subtree, without inventing block-closing newline bytes. It maps shaped
+source positions back to absolute worker tree paths, preserves distinct empty
+paragraph paths, recognizes injected atomic-object policy and rejects nested
+blocks until document layout decomposes them. Comments and atomic interiors are
+not caret locations. This is a source relation, not another document owner.
+
+Explicit BR offsets now travel with paragraph plans. Browser measurements at a
+20 px line height confirmed that `a<br>b` occupies two lines, while `<br>` and
+`a<br>` occupy one; `a<br><br>` occupies two. Normal whitespace after a terminal
+BR does not create another line, whereas preserved whitespace does. Native
+projection retains those distinctions. A hit at the final painted caret resolves
+before a placeholder BR, so typing does not unexpectedly create a new line.
+
+Focused validation passes: 27 shared/CanvasKit tests (21,453 assertions) and three
+selected native tests (24 assertions; eight unrelated native tests filtered out).
+The native test follows admitted tree → source offsets → shaped document → hit
+→ worker tree boundary, including an empty BR paragraph. These are controlled
+geometry tests, not mounted Page, physical keyboard or IME acceptance. The prior
+full-suite timing failures remain outstanding; no test budget was changed.

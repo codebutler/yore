@@ -1,0 +1,51 @@
+blog/2026-10-06-a-rename-should-not-erase-another-file.md
+  s_556a238fcd6197::t_d4b11b57bfd274 93-125
+docs/directory-file-transfers.md
+  s_556a238fcd6197::t_d77842a0a79c0a 39-41,43,46-62,93-94,114-144
+scripts/native/file-promise.test.mm
+  s_556a238fcd6197::t_d723f9e3e4cde9 62-108
+scripts/native/filer-workflows-gpu.test.ts
+  s_556a238fcd6197::t_95b0cdd6cc9ce5 16,134-151,159,164,174-177
+sdk/gui/toolkit.ts
+  s_556a238fcd6197::t_30b79323e878ce 246
+sdk/platform/native/skia/ffi.ts
+  s_556a238fcd6197::t_fd1d2adea8cdca 1,385,1264-1274,1276-1278
+sdk/platform/native/skia/file-drag.h
+  s_556a238fcd6197::t_553be09d5906da 7
+sdk/platform/native/skia/file-drag.mm
+  s_556a238fcd6197::t_e27773645f6ddb 4-5,9-84,88,95,105-109,111-113,142-143,195-203,209-211
+sdk/platform/native/skia/metal.mm
+  s_556a238fcd6197::t_b6400d70f42ee6 543-565,567
+sdk/platform/renderer/file-transfer-contract.ts
+  s_556a238fcd6197::t_43c0e5cf0d7999 13-19,21
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_556a238fcd6197::t_2dbc241292c6e3 676,680-681,689
+sdk/platform/renderer/types.ts
+  s_556a238fcd6197::t_7546d073de406b 174
+sdk/system/files/internal/directory-export.test.ts
+  s_556a238fcd6197::t_a9ee152bd93cf3 1-170
+sdk/system/files/internal/file-transfer.ts
+  s_556a238fcd6197::t_c7aa6f174c63eb 7,54-92,98,101,104,113-117
+sdk/system/files/internal/transfer-zip-worker.ts
+  s_556a238fcd6197::t_0663982573836b 2,5
+sdk/system/files/internal/transfer-zip.ts
+  s_556a238fcd6197::t_39b7021d5ec8be 2-5,15-40,73,98
+shell/file-manager/external-drop.test.ts
+  s_556a238fcd6197::t_cef6ef117b6485 14-17,25,50-55,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dac1e85419769d67185390317c72d0d560f70ee2",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

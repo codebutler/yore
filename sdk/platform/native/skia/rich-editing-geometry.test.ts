@@ -6,11 +6,167 @@ import { richBlockFlow } from "../../renderer/rich-block-flow.ts";
 import { RichDocumentSource } from "../../renderer/rich-document-source.ts";
 import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
 import { SkiaRichPresentation } from "../../renderer/skia-rich-presentation.ts";
+import { SkiaRichSurface } from "../../renderer/skia-rich-surface.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { createNativeSkia } from "./ffi.ts";
+import { UiEnvironment } from "../../ui-environment.ts";
+import { UiKeyboard } from "../../ui-keyboard.ts";
+import { ManualUiScheduler } from "../../ui-scheduler.ts";
+import { themePalette } from "../../theme-palette.ts";
+import { RecordingRenderer } from "../../../gui/widget-kernel.ts";
+import { RichTextEditor } from "../../../gui/internal/widgets/rich-text-editor.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
+
+nativeTest(
+  "native rich surface paints clipped selection and retains pointer geometry across reflow",
+  async () => {
+    const native = createNativeSkia(library!);
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    const text = new SkiaText(native.kit, singleFaceFontAssets({ ui: face }));
+    const renderer = new RecordingRenderer();
+    const keyboard = new UiKeyboard(),
+      scheduler = new ManualUiScheduler();
+    const environment = new UiEnvironment(
+      {
+        geometry: { read: () => ({ width: 240, height: 80, scale: 1 }), subscribe: () => () => {} },
+        preferences: {
+          read: () => ({
+            palette: themePalette("light"),
+            colorScheme: "light",
+            reducedMotion: true,
+          }),
+          subscribe: () => () => {},
+        },
+        keyboard,
+        scheduler,
+        assets: { read: async () => new Uint8Array() },
+        fonts: { ready: async () => {} },
+        links: { open: () => {} },
+      },
+      (root, owner, options) => root.mount(renderer, "native-rich-surface-test", owner, options),
+      () => {
+        keyboard.dispose();
+        scheduler.dispose();
+      },
+    );
+    const editor = new RichTextEditor("word-processor");
+    environment.mount(editor);
+    let layout!: SkiaRichDocument;
+    let invalidations = 0;
+    const viewport = { left: 20, top: 15, width: 200, height: 45, right: 220, bottom: 60 };
+    const surface = new SkiaRichSurface(
+      native.kit,
+      viewport,
+      (prepare) => renderer.mounts[0].inputs.attachRichEditing!(editor.id, prepare),
+      async (value, width, signal) => {
+        const source = new RichDocumentSource(
+          richBlockFlow(value.root, () => false),
+          () => false,
+        );
+        layout = await SkiaRichDocument.prepare(
+          text,
+          source.paragraphs.map(({ source }) => ({
+            source: source.text,
+            hardBreaks: source.hardBreaks,
+            style: { family: "ui", size: 20 } as const,
+            color: native.kit.BLACK,
+            ranges: [],
+            whitespace: "normal" as const,
+            gapBefore: 8,
+            insetLeft: 4,
+            insetRight: 4,
+          })),
+          width,
+          null,
+          signal,
+          source,
+        );
+        return layout;
+      },
+      () => {
+        invalidations++;
+      },
+    );
+    const raster = native.kit.MakeSurface(240, 80)!;
+    try {
+      const original = "<p>alpha beta gamma</p><p>delta</p><p>last</p>";
+      await surface.open(original);
+      const initialCaret = surface.caret();
+      expect(initialCaret.left).toBe(viewport.left + 4);
+      expect(initialCaret.top).toBeGreaterThanOrEqual(viewport.top);
+      const point = { path: [0, 0], offset: 3 };
+      const local = layout.treeCaret(point);
+      await surface.selectAt(
+        viewport.left + local.left,
+        viewport.top + local.top + local.height / 2,
+        true,
+      );
+      expect(surface.owner.presented!.selection.focus).toEqual(point);
+      expect(surface.owner.presented!.history.undo).toEqual([]);
+      const canvas = raster.getCanvas();
+      canvas.clear(native.kit.WHITE);
+      surface.draw(canvas, native.kit.BLACK, native.kit.Color(255, 0, 0), true);
+      const pixels = canvas.readPixels(0, 0, {
+        width: 240,
+        height: 80,
+        colorType: native.kit.ColorType.RGBA_8888,
+        alphaType: native.kit.AlphaType.Unpremul,
+        colorSpace: native.kit.ColorSpace.SRGB,
+      })!;
+      let red = 0,
+        outside = 0;
+      for (let y = 0; y < 80; y++)
+        for (let x = 0; x < 240; x++) {
+          const offset = (y * 240 + x) * 4;
+          if (pixels[offset] === 255 && pixels[offset + 1] === 0 && pixels[offset + 2] === 0) red++;
+          if (
+            (x < 20 || x >= 220 || y < 15 || y >= 60) &&
+            (pixels[offset] !== 255 || pixels[offset + 1] !== 255 || pixels[offset + 2] !== 255)
+          )
+            outside++;
+        }
+      expect(red).toBeGreaterThan(0);
+      expect(outside).toBe(0);
+      // Input geometry captured before a resize must not select a different row.
+      const stale = surface.selectAt(initialCaret.left, initialCaret.top);
+      const resize = surface.setViewport({ ...viewport, width: 80, right: 100 });
+      void resize.catch(() => {});
+      await expect(stale).rejects.toThrow("geometry is stale");
+      await resize;
+      expect(surface.owner.presented!.current.source).toBe(original);
+      expect(surface.owner.presented!.history.undo).toEqual([]);
+      const caret = surface.caret();
+      expect(caret.left).toBeGreaterThanOrEqual(20);
+      expect(caret.right).toBeLessThanOrEqual(100);
+      expect(invalidations).toBeGreaterThan(2);
+      surface.scrollBy(0, 1000);
+      const last = await surface.selectAt(24, 59);
+      expect(last.selection.focus.path).toEqual([2, 0]);
+      editor.setEditable(false);
+      await surface.owner.refreshPresentation();
+      await expect(surface.owner.input({ type: "insert-text", text: "forbidden" })).rejects.toThrow(
+        "read only",
+      );
+    } finally {
+      environment.dispose();
+      await environment.retirement.settled();
+      await expect(surface.owner.refreshPresentation()).rejects.toThrow("retired");
+      const disposal = surface.dispose();
+      expect(surface.dispose()).toBe(disposal);
+      await disposal;
+      expect(() => surface.caret()).toThrow("retired");
+      raster.dispose();
+      await text.layoutsSettled();
+      text.dispose();
+      expect(native.resources).toBe(0);
+      native.dispose();
+    }
+  },
+);
 
 // Actual Bun editing worker and native Skia shapes, driven by synthetic
 // commands. This is not mounted Page or physical keyboard/IME acceptance.
@@ -23,6 +179,7 @@ nativeTest(
     ).buffer;
     const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: face }));
     let layout: SkiaRichDocument | undefined;
+    let width = 200;
     const presentation = new SkiaRichPresentation(async (value, signal) => {
       const source = new RichDocumentSource(
         richBlockFlow(value.root, () => false),
@@ -41,7 +198,7 @@ nativeTest(
           insetLeft: 4,
           insetRight: 4,
         })),
-        200,
+        width,
         null,
         signal,
         source,
@@ -75,6 +232,15 @@ nativeTest(
       expect(presentation.view?.selection).toEqual(undone.selection);
       const redo = await controller.input({ type: "redo" });
       expect(redo.current.html).toBe(edited.current.html);
+      const wide = layout!;
+      const wideHeight = wide.height;
+      width = 40;
+      const resized = await controller.refreshPresentation();
+      expect(resized).toBe(redo);
+      expect(layout!.height).toBeGreaterThan(wideHeight);
+      expect(presentation.view?.revision).toBe(redo.state.revision);
+      expect(presentation.view?.selection).toEqual(redo.selection);
+      expect(() => wide.treeCaret(redo.selection.focus)).toThrow("retired");
       const retired = layout!;
       const disposal = controller.dispose();
       expect(controller.dispose()).toBe(disposal);

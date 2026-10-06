@@ -1795,3 +1795,17 @@ collapsing into neighboring text. A real Bun worker/native Skia test moves into
 one, types, undoes to the original HTML bytes, redoes and retires every shape.
 That connects the editing and geometry owners in a test; it does not yet make
 the native Page surface available.
+
+Resizing exposed a different distinction: the document can stay exactly the
+same while all its geometry changes. The controller deliberately skipped
+presenting an unchanged revision, so using a selection edit to force reflow
+would have made layout depend on a fake document operation. It now has an
+explicit presentation refresh in the same queue as typing. That refresh owns
+new shapes and retires the old ones without changing source, selection or undo.
+
+The native viewport adapter uses this boundary for clipping, scrolling and
+selection painting. A pointer sample captures its viewport generation as well
+as its document revision; resizing between capture and acceptance rejects it
+instead of moving the caret somewhere unintended. Raster and mounted-owner
+tests cover this path. The adapter still needs the complete document compiler
+and desktop input connection before native Page can be enabled.

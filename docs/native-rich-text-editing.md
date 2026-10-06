@@ -3344,3 +3344,41 @@ repository gate before adding the final conditional integration fixture reports
 The failure is the unchanged all-module Wren worker boot budget: 136.5 ms against
 100 ms. No budgets were relaxed. Logs:
 `/private/tmp/yore-rich-vertical-{lint,format,types,native,full-test}.log`.
+
+### Native viewport adapter and ordered geometry refresh
+
+`RichEditingHost.refreshPresentation()` now admits resize/theme geometry work
+into the existing controller queue without sending a document command. It
+preserves revision, source, selection and undo history. Following input waits
+for preparation and commit; retirement cancels preparation and awaits late work.
+An actual shape failure retains its rejection identity and stops subsequent
+editing, following the controller's existing presentation-failure contract.
+
+`SkiaRichSurface` binds that host to native painting, selection/caret geometry,
+viewport clipping, scrolling and pointer selection. The document compiler is an
+explicit dependency. Width changes await shared refresh; pointer observations
+retain both the presentation and viewport generation, rejecting a resize/scroll
+race instead of selecting a new location. The surface owns no editable buffer,
+history or worker. The toolkit continues to own mounted lifetime and read-only
+admission. It is not yet wired into SkiaTree or enabled in capability admission;
+the full word-processor layout compiler and OS input routing remain required.
+
+Native fixtures use real Skia raster surfaces and the toolkit's mounted rich
+owner, with a recording renderer supplying the test attachment. They verify
+selection pixels, clipping, scrolled hit positions, stale-pointer rejection,
+read-only behavior, host retirement, exact undo and geometry-only resize.
+Two native tests pass 38 assertions; 36 controller/mounted-owner tests pass 202
+assertions. These are synthetic integration tests, not an SDL/Metal Page journey
+or physical HID/IME evidence.
+
+The browser production Page journey still passes all nine typing/save/exact
+undo/redo/close/reopen/identity checks. Complete screenshots of the same document
+against main `cf822fb75` were inspected after aligning window geometry:
+`/private/tmp/yore-rich-surface-{main-browser,browser}.png`. The title, formatting
+controls, document content and status/footer match; the browser caret is focused
+and subject to blink timing. Lint, format:check and typecheck pass. The full suite
+reports 10,071 pass / 67 conditional skips / one unchanged Wren all-module boot
+budget failure / 211,805 assertions (52.80 s). No budgets were changed. Logs:
+`/private/tmp/yore-rich-surface-full-test.log`,
+`/private/tmp/yore-rich-surface-final-{lint,format,types}.log` and
+`/private/tmp/yore-rich-refresh-tests.log`.

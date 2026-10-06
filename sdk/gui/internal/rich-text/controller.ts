@@ -125,6 +125,17 @@ export class RichEditingController {
     });
   }
 
+  /** A host resize needs new geometry for the current revision. Admit it in
+   * the same queue as edits so later typing cannot overtake shape preparation.
+   * No document command or synthetic selection change is sent to the worker. */
+  refreshPresentation(): Promise<RichWorkerSnapshot> {
+    if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
+    return this.#enqueue(async () => {
+      if (!this.#current) throw new Error("Rich refresh requires a presented document");
+      return this.#current;
+    }, true);
+  }
+
   /** Capture the selection that produced an OS clipboard request. Later input
    * cannot retarget it; a superseded revision rejects before extraction. */
   async selectionFragment(baseRevision: number): Promise<RichSelectionFragment> {
@@ -312,7 +323,10 @@ export class RichEditingController {
     return this.#enqueue(operation);
   }
 
-  #enqueue(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {
+  #enqueue(
+    operation: () => Promise<RichWorkerSnapshot>,
+    refresh = false,
+  ): Promise<RichWorkerSnapshot> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
     if (this.#failed) return Promise.reject(this.#failure);
     const run = async () => {
@@ -324,7 +338,7 @@ export class RichEditingController {
       // Read-only queries return new transport objects for the same revision.
       // Reinstalling their identical tree would disturb host selection and
       // retire valid geometry solely because a clipboard read was requested.
-      if (this.#current?.state.revision === snapshot.state.revision) {
+      if (!refresh && this.#current?.state.revision === snapshot.state.revision) {
         this.#current = snapshot;
         return snapshot;
       }

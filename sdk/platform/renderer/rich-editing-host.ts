@@ -62,6 +62,9 @@ export interface RichEditingHost {
     ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
   ): Promise<void>;
   selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot>;
+  /** Rebuild host geometry after resize/theme changes, ordered with editing.
+   * Preserves document revision, selection and history. */
+  refreshPresentation(): Promise<RichWorkerSnapshot>;
   checkpoint<T>(prepare: PrepareRichCheckpoint<T>): Promise<T>;
   flush(): Promise<RichWorkerSnapshot>;
 }

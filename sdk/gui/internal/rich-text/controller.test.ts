@@ -10,6 +10,111 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+test("host refresh preserves revision and history and orders later input behind geometry", async () => {
+  const entered = deferred<void>(),
+    release = deferred<void>();
+  const revisions: number[] = [];
+  const signals: AbortSignal[] = [];
+  let hold = false;
+  const controller = new RichEditingController(
+    () => false,
+    async (value, signal) => {
+      signals.push(signal);
+      if (hold) {
+        hold = false;
+        entered.resolve();
+        await release.promise;
+      }
+      return () => {
+        revisions.push(value.revision);
+      };
+    },
+  );
+  try {
+    await controller.open("<P>original</P>");
+    const before = await controller.input({ type: "insert-text", text: "x" });
+    hold = true;
+    const refresh = controller.refreshPresentation();
+    const later = controller.input({ type: "insert-text", text: "y" });
+    await entered.promise;
+    expect(controller.presented).toBe(before);
+    expect(signals[1].aborted).toBe(false);
+    expect(revisions).toEqual([0, 1]);
+    release.resolve();
+    const refreshed = await refresh;
+    expect(refreshed).toBe(before);
+    expect(refreshed.current.source).toBe(before.current.source);
+    expect(refreshed.history).toEqual(before.history);
+    const after = await later;
+    expect(after.state.revision).toBe(before.state.revision + 1);
+    expect(after.current.html).toBe("<p>xyoriginal</p>");
+    expect(revisions).toEqual([0, 1, 1, 2]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, true, false]);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});
+
+test("failed host refresh preserves exact failure and blocks later editing", async () => {
+  const failure = { resize: "shape failed" };
+  let fail = false;
+  const controller = new RichEditingController(
+    () => false,
+    async () => {
+      if (fail) throw failure;
+      return () => {};
+    },
+  );
+  try {
+    const before = await controller.open("<P>original</P>");
+    fail = true;
+    await expect(controller.refreshPresentation()).rejects.toBe(failure);
+    await expect(controller.input({ type: "insert-text", text: "late" })).rejects.toBe(failure);
+    expect(controller.committed).toBe(before);
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("retirement cancels refresh and waits for its late geometry without committing", async () => {
+  const entered = deferred<void>(),
+    release = deferred<void>();
+  let hold = false,
+    commits = 0;
+  let geometrySignal: AbortSignal | undefined;
+  const controller = new RichEditingController(
+    () => false,
+    async (_value, signal) => {
+      if (hold) {
+        geometrySignal = signal;
+        entered.resolve();
+        await release.promise;
+      }
+      return () => {
+        commits++;
+      };
+    },
+  );
+  await controller.open("original");
+  hold = true;
+  const refresh = controller.refreshPresentation();
+  void refresh.catch(() => {});
+  await entered.promise;
+  let retired = false;
+  const disposal = controller.dispose();
+  void disposal.then(() => {
+    retired = true;
+  });
+  expect(geometrySignal?.aborted).toBe(true);
+  await Promise.resolve();
+  expect(retired).toBe(false);
+  release.resolve();
+  await expect(refresh).rejects.toBe(geometrySignal!.reason);
+  await disposal;
+  expect(commits).toBe(1);
+});
+
 test("flush waits accepted edits and their host commit; later input is a separate checkpoint", async () => {
   const preparing = deferred<void>(),
     release = deferred<void>();

@@ -2,7 +2,11 @@ import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
-import type { RichTextPasteSample, RichTextPasteVerdict } from "../rich-text-contract.ts";
+import type {
+  RichTextInputSample,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+} from "../rich-text-contract.ts";
 
 /** Browser text/IME transport. The textarea holds only the in-flight OS input,
  * never the rich document. Its worker owner supplies history and formatting. */
@@ -37,6 +41,7 @@ export class RichTextInputReceiver {
       granularity: "character" | "word" | "lineboundary" | "documentboundary",
     ) => Promise<unknown>,
     private readonly paste: (sample: RichTextPasteSample) => RichTextPasteVerdict,
+    private readonly notifyInput: (sample: RichTextInputSample) => void,
   ) {
     const input = host.ownerDocument.createElement("textarea");
     this.#input = input;
@@ -311,7 +316,47 @@ export class RichTextInputReceiver {
   }
 
   #send(command: RichEditingInput): void {
-    this.#observe(this.owner.input(command));
+    const sample = this.#inputSample(command);
+    this.#observe(
+      this.owner.input(command).then(() => {
+        // Only acknowledged, presented input reaches application dirty/save hooks.
+        // Provisional composition is not a persistence event.
+        if (sample && !this.#listeners.signal.aborted) this.notifyInput(sample);
+      }),
+    );
+  }
+
+  #inputSample(command: RichEditingInput): RichTextInputSample | null {
+    let inputType: string;
+    let data: string | null = null;
+    switch (command.type) {
+      case "insert-text":
+        inputType = "insertText";
+        data = command.text;
+        break;
+      case "commit-composition":
+        inputType = "insertFromComposition";
+        data = command.text ?? null;
+        break;
+      case "paste":
+        inputType = "insertFromPaste";
+        break;
+      case "break":
+        inputType = command.kind === "paragraph" ? "insertParagraph" : "insertLineBreak";
+        break;
+      case "delete":
+        inputType = command.direction < 0 ? "deleteContentBackward" : "deleteContentForward";
+        break;
+      case "undo":
+        inputType = "historyUndo";
+        break;
+      case "redo":
+        inputType = "historyRedo";
+        break;
+      default:
+        return null;
+    }
+    return { inputType, data, composing: false };
   }
 
   #observe(work: Promise<unknown>): void {

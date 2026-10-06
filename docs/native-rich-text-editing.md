@@ -2259,3 +2259,25 @@ italic run remains within the original bold run, without the supplied script tex
 These use injected ClipboardEvents, not the OS clipboard. All four repository gates
 pass (7,172 tests passed, 45 conditional skips). Production Page still needs shared
 post-edit notifications/history routing before activation; this does not claim cutover.
+
+### Shared input notifications
+
+The existing surface `onInput` subscription now receives shared receiver input after
+its worker operation and host presentation succeed. Typing, deletion, breaks, paste,
+undo/redo and composition commit retain Input Events-style operation labels. Preedit
+and composition cancellation do not emit persistence notifications, nor do rejected
+operations or completions after receiver retirement. Subscribers can be removed and
+are cleared on disposal; no synthetic DOM mutation event is dispatched. These are
+acknowledged input intentions, not a document-difference feed (an accepted no-op may
+still notify). Programmatic worker commands continue to require their caller's own
+save routing.
+
+Ten browser checks pass for asynchronous delivery, visible content at notification,
+composition preedit/commit/cancellation, undo, unsubscription and rejected input with
+exact failure reporting. This connects the surface event contract; Page is still on
+the legacy production adapter, and its snapshot history and programmatic command
+routing remain to be migrated before activation.
+
+Final verification for notification delivery: all four repository gates pass,
+7,172 tests passed / 45 conditional skips. The final-source browser run also passes
+all twelve paste checks and ten existing typing/composition checks.

@@ -281,6 +281,7 @@ export class RichTextSurface {
   } | null = null;
   private sharedOwned = false;
   private sharedInput: RichTextInputReceiver | null = null;
+  private sharedInputHandlers = new Set<(sample: InputSample) => void>();
   private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
   private editable = true;
   private disposed = false;
@@ -338,6 +339,9 @@ export class RichTextSurface {
           return verdict;
         }
         return "default";
+      },
+      (sample) => {
+        for (const handler of this.sharedInputHandlers) handler(sample);
       },
     );
     this.sharedInput.setEditable(this.editable);
@@ -1178,7 +1182,9 @@ export class RichTextSurface {
   }
 
   onInput(fn: (s: InputSample) => void): Dispose {
-    return this.listen(this.editor, "input", (e) => {
+    this.sharedInputHandlers.add(fn);
+    const off = this.listen(this.editor, "input", (e) => {
+      if (this.sharedOwned) return;
       const ie = e as InputEvent;
       fn({
         inputType: typeof ie.inputType === "string" ? ie.inputType : "",
@@ -1186,6 +1192,10 @@ export class RichTextSurface {
         composing: ie.isComposing === true,
       });
     });
+    return () => {
+      this.sharedInputHandlers.delete(fn);
+      off();
+    };
   }
 
   onComposition(fn: (s: CompositionSample) => void): Dispose {
@@ -1385,6 +1395,7 @@ export class RichTextSurface {
   dispose(): void {
     this.disposed = true;
     this.sharedView = null;
+    this.sharedInputHandlers.clear();
     this.sharedPasteHandlers.clear();
     this.sharedInput?.dispose();
     this.sharedInput = null;

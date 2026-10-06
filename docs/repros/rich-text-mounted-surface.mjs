@@ -65,6 +65,31 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "notifications") {
+        const samples = [];
+        const off = surface.onInput(sample => samples.push({ ...sample, text: content.textContent }));
+        const before = (inputType, data = null) => receiver.dispatchEvent(new InputEvent("beforeinput", {inputType,data,bubbles:true,cancelable:true}));
+        const compose = (phase,data) => receiver.dispatchEvent(new CompositionEvent(`composition${phase}`, {data,bubbles:true}));
+        before("insertText", "Y");
+        const deferred = samples.length === 0;
+        await surface.flushSharedInput();
+        const typed = samples.length === 1 && samples[0].inputType === "insertText" && samples[0].data === "Y" && samples[0].text === "XYc";
+        compose("start", ""); compose("update", "仮"); await surface.flushSharedInput();
+        const provisional = samples.length === 1;
+        compose("end", "字"); before("insertText", "字"); await surface.flushSharedInput();
+        const committed = samples.length === 2 && samples[1].inputType === "insertFromComposition" && samples[1].text === "XY字c" && !samples[1].composing;
+        compose("start", ""); compose("update", "消"); compose("end", ""); await surface.flushSharedInput();
+        const cancelled = samples.length === 2;
+        before("historyUndo"); await surface.flushSharedInput();
+        const undo = samples.length === 3 && samples[2].inputType === "historyUndo" && samples[2].text === "XYc";
+        off(); before("insertText", "Z"); await surface.flushSharedInput();
+        const unsubscribed = samples.length === 3;
+        surface.onInput(sample => samples.push(sample));
+        editor.setEditable(false);
+        before("insertText", "blocked");
+        const rejected = await surface.flushSharedInput().then(() => false, error => String(error).includes("read only"));
+        return {deferred,typed,provisional,committed,cancelled,undo,unsubscribed,rejected, rejectedNotNotified:samples.length === 3, exactFailure:failures.length === 1 && String(failures[0]).includes("read only")};
+      }
       if (inputJourney === "paste-failure") {
         const failure = new Error("paste policy rejected");
         const before = await port.flush();

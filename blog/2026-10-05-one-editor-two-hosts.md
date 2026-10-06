@@ -1322,3 +1322,10 @@ shared path now captures clipboard bytes, asks the existing callback, and admits
 its decision through the worker sanitizer. Cancellation leaves the revision alone;
 a thrown policy error remains the same error at the callback and awaited flush.
 That preserves the application policy seam while document editing stays shared.
+
+The application also needs to hear about edits. The worker receiver now reports
+acknowledged input through the existing surface subscription after presentation
+succeeds. Provisional composition stays out of persistence notifications; commit
+produces one event, while cancellation and rejected input produce none. The browser
+probe checks the visible text inside the callback, so a green result requires the
+notification to arrive after the projected edit rather than merely after dispatch.

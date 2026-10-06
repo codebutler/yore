@@ -3400,3 +3400,59 @@ does not yet reproduce that entire context. Do not enable native profile
 admission by assuming all headings inherit Times, nor rewrite document bytes
 to emulate the uppercase display transform. These measurements are native
 compiler requirements; no shared base stylesheet or vendored CSS was changed.
+
+### First native document-profile compilation
+
+`prepareSkiaRichProfile` now supplies the viewport adapter from the shared
+admitted tree rather than test-authored paragraph plans. Its initial supported
+subset is paragraphs/divisions, spans, breaks, bold/italic emphasis, font
+elements and relative-size inline elements. It resolves named fonts in the
+same `SkiaText` provider, foreground colors, inline sizes and line heights, and
+the measured 16px/20px Page padding. Serif fallback is explicitly Times New
+Roman; native monospace uses the bundled mono role, and sans-serif resolves
+Arial. Missing named families remain observable on the layout. Unimplemented
+tags, attributes and styles reject before paragraph allocation; headings,
+lists, decorated blocks, links/decorations and embeds are not yet admitted.
+This compiler does not enable the complete native rich-text capability.
+
+The mounted native test now uses this compiler with Times New Roman, bold,
+italic, a colored 20px span, resizing, selection and scrolling. Browser Page at
+the same 200px content-host width reports paragraph tops 16/37/67 and heights
+21/30/21. Native total content height is the corresponding 104px including
+bottom padding. The real native raster capture is
+`/private/tmp/yore-native-rich-profile.png` (also included as blog media).
+
+The same browser probe showed `<p>first</p><p></p><p>last</p>` has heights
+21/0/21. Native profile layout now collapses the empty block's flow height while
+retaining its structural editing point. Visual-row navigation skips that
+zero-height block; an explicit structural selection can still type into it.
+Typing creates a real line and undo restores the exact original source and
+74px total extent. Explicit BR lines remain distinct from collapsed empty
+blocks. The native surface also applies returned wrap affinity to its caret
+paint and candidate geometry after accepted vertical selection.
+
+The browser's computed `word-break`, `overflow-wrap` and `white-space` are all
+`normal`. Native editing paragraphs otherwise use emergency word breaking.
+The profile now explicitly requests normal breaking and rejects widths below
+min-content until normal overflow layout is implemented; it must not silently
+split authored words. Plain/code editor wrapping is unchanged. A native test
+covers the rejection, resource retirement, ordinary word wrapping and existing
+editor emergency wrapping. Same-revision refresh also invalidates late vertical
+navigation completion, tested through the mounted shared owner.
+
+Native line-edge navigation now uses actual shaped rows, retaining upstream
+affinity at a soft wrap. Paragraph and document edges retain structural points,
+including empty paragraphs. The viewport admits those selections through the
+same owner queue as vertical movement, preserving bytes and undo history.
+Caret affinity installs atomically with its selection revision, before the next
+queued navigation callback. A queued End/Down test verifies that a soft-wrap
+edge does not accidentally skip a row.
+Targeted native/profile/presentation tests pass 33 tests / 696 assertions.
+Lint, format:check and typecheck pass. These are native raster, shared-worker
+and mounted-owner tests; desktop SDL/Metal input and Page file journeys remain
+outstanding. The prior full gate has 10073 passes, 67 conditional skips and one
+failure: Wren all-module boot measured 165.1ms against 100ms. The untouched
+cf822fb75 baseline also fails that same gate at 150.5ms (9735 passes, 46 skips).
+This is baseline evidence, not a passing gate; no budget was changed. Logs are
+`/private/tmp/yore-rich-profile-full-test.log` and
+`/private/tmp/yore-rich-profile-main-full-test.log`.

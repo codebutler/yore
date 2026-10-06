@@ -1,9 +1,15 @@
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
-import type { RichTextTreePresentation } from "./rich-text-contract.ts";
+import type { RichTextTreePoint, RichTextTreePresentation } from "./rich-text-contract.ts";
 import type { SkiaRichDocument } from "./skia-rich-document.ts";
-import { SkiaRichPresentation } from "./skia-rich-presentation.ts";
+import { SkiaRichPresentation, type SkiaRichView } from "./skia-rich-presentation.ts";
 import type { Rect } from "./types.ts";
+
+interface NavigationPlacement {
+  readonly revision: number;
+  readonly geometry: number;
+  readonly affinity: -1 | 1;
+}
 
 /** Native viewport over the toolkit's rich editing owner. Document layout is
  * supplied by the profile compiler; this surface owns only shapes, scrolling
@@ -18,6 +24,8 @@ export class SkiaRichSurface {
   #geometry = 0;
   #opened = false;
   #disposed = false;
+  #affinity: -1 | 1 = 1;
+  #navigation: NavigationPlacement | null = null;
 
   constructor(
     private readonly kit: SkiaApi,
@@ -42,6 +50,12 @@ export class SkiaRichSurface {
       return () => {
         this.#check();
         install();
+        const navigation = this.#navigation;
+        this.#affinity =
+          navigation?.revision === value.revision && navigation.geometry === this.#geometry
+            ? navigation.affinity
+            : 1;
+        this.#navigation = null;
         this.#geometry++;
         this.#revealCaret();
         this.invalidate();
@@ -76,6 +90,7 @@ export class SkiaRichSurface {
     this.#check();
     const next = this.#validated(rect);
     const resized = next.width !== this.#viewport.width;
+    if (resized) this.#affinity = 1;
     this.#viewport = next;
     this.#geometry++;
     if (this.#opened) await (resized ? this.owner.refreshPresentation() : this.owner.flush());
@@ -96,7 +111,7 @@ export class SkiaRichSurface {
   #revealCaret(): void {
     const view = this.#presentation.view;
     if (!view) return;
-    const caret = view.layout.treeCaret(view.selection.focus);
+    const caret = view.layout.treeCaret(view.selection.focus, this.#affinity);
     const x = Math.min(this.#scroll.x, caret.left);
     const y = Math.min(this.#scroll.y, caret.top);
     this.#scroll = {
@@ -130,7 +145,7 @@ export class SkiaRichSurface {
 
   caret(): Rect {
     const view = this.#current();
-    const rect = view.layout.treeCaret(view.selection.focus);
+    const rect = view.layout.treeCaret(view.selection.focus, this.#affinity);
     const left = rect.left + this.#viewport.left - this.#scroll.x;
     const top = rect.top + this.#viewport.top - this.#scroll.y;
     return { ...rect, left, top, right: left + rect.width, bottom: top + rect.height };
@@ -153,6 +168,58 @@ export class SkiaRichSurface {
         throw new Error("Native rich pointer geometry is stale");
       return { anchor: extend ? value.selection.anchor : point, focus: point };
     });
+  }
+
+  /** Native keyboard geometry, serialized behind prior input by the shared
+   * owner. The input adapter retains x/affinity for a run of vertical keys. */
+  async moveVertical(direction: -1 | 1, extend = false, desiredX?: number, affinity?: -1 | 1) {
+    const { snapshot, position } = await this.#navigate(
+      (view, point) =>
+        view.layout.treeVertical(point, direction, desiredX, affinity ?? this.#affinity),
+      extend,
+    );
+    return { snapshot, x: position.x, affinity: position.affinity };
+  }
+
+  async moveBoundary(kind: "line" | "paragraph" | "document", direction: -1 | 1, extend = false) {
+    const { snapshot, position } = await this.#navigate(
+      (view, point) => view.layout.treeBoundary(point, kind, direction, this.#affinity),
+      extend,
+    );
+    return { snapshot, affinity: position.affinity };
+  }
+
+  async #navigate<T extends { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 }>(
+    resolve: (view: SkiaRichView, point: RichTextTreePoint) => T,
+    extend: boolean,
+  ) {
+    this.#check();
+    let position!: T;
+    let pending: NavigationPlacement | null = null;
+    try {
+      const snapshot = await this.owner.selectFromHost(async (value) => {
+        const view = this.#current();
+        if (view.revision !== value.state.revision)
+          throw new Error("Native rich navigation requires the current presentation");
+        const next = resolve(view, value.selection.focus);
+        position = next;
+        // The shared selection transaction advances revision once. Install its
+        // affinity with that presentation, before later queued input reads it.
+        // Resizing/scrolling invalidates the originating geometry; a late
+        // promise completion never writes into a replacement presentation.
+        pending = {
+          revision: value.state.revision + 1,
+          geometry: this.#geometry,
+          affinity: next.affinity,
+        };
+        this.#navigation = pending;
+        return { anchor: extend ? value.selection.anchor : next.point, focus: next.point };
+      });
+      this.#check();
+      return { snapshot, position };
+    } finally {
+      if (this.#navigation === pending) this.#navigation = null;
+    }
   }
 
   draw(
@@ -189,7 +256,7 @@ export class SkiaRichSurface {
         anchor.path.length === focus.path.length &&
         anchor.path.every((part, index) => part === focus.path[index]);
       if (focused && collapsed) {
-        const rect = view.layout.treeCaret(view.selection.focus);
+        const rect = view.layout.treeCaret(view.selection.focus, this.#affinity);
         paint.setColor(caretColor);
         canvas.drawRect(
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),

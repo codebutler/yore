@@ -3,7 +3,15 @@ import type { RichTextTreePresentation } from "./rich-text-contract.ts";
 
 type Layout = Pick<
   SkiaRichDocument,
-  "width" | "height" | "treeCaret" | "treeRanges" | "treeHit" | "draw" | "dispose"
+  | "width"
+  | "height"
+  | "treeCaret"
+  | "treeRanges"
+  | "treeHit"
+  | "treeVertical"
+  | "treeBoundary"
+  | "draw"
+  | "dispose"
 >;
 
 export interface SkiaRichView {

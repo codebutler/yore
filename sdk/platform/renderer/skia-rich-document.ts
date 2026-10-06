@@ -24,6 +24,10 @@ export interface RichParagraphPlan {
   readonly whitespace: "normal" | "pre-wrap";
   readonly hardBreaks?: readonly number[];
   readonly gapBefore: number;
+  readonly gapAfter?: number;
+  /** Empty authored block boxes can have zero flow height while retaining a
+   * structural caret. The host profile distinguishes these from BR lines. */
+  readonly collapseEmpty?: boolean;
   readonly insetLeft: number;
   readonly insetRight: number;
 }
@@ -33,6 +37,7 @@ interface Block {
   readonly left: number;
   readonly top: number;
   readonly end: number;
+  readonly height: number;
 }
 
 function placedRect(
@@ -178,7 +183,7 @@ export class SkiaRichDocument {
     }));
     for (const plan of captured) {
       if (
-        [plan.gapBefore, plan.insetLeft, plan.insetRight].some(
+        [plan.gapBefore, plan.gapAfter ?? 0, plan.insetLeft, plan.insetRight].some(
           (value) => !Number.isFinite(value) || value < 0,
         )
       )
@@ -202,8 +207,9 @@ export class SkiaRichDocument {
           plan.hardBreaks,
         );
         top += plan.gapBefore;
-        blocks.push({ paragraph, left: plan.insetLeft, top, end: plan.source.length });
-        top += paragraph.height;
+        const height = plan.collapseEmpty && !paragraph.offsets.text.length ? 0 : paragraph.height;
+        blocks.push({ paragraph, left: plan.insetLeft, top, end: plan.source.length, height });
+        top += height + (plan.gapAfter ?? 0);
         contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
       }
       if (signal.aborted) throw signal.reason;
@@ -246,7 +252,7 @@ export class SkiaRichDocument {
     let index = Math.max(0, low - 1);
     const current = this.blocks[index],
       next = this.blocks[index + 1];
-    if (next && y > (current.top + current.paragraph.height + next.top) / 2) index++;
+    if (next && y > (current.top + current.height + next.top) / 2) index++;
     const block = this.blocks[index];
     return { block: index, offset: block.paragraph.hit(x - block.left, y - block.top, affinity) };
   }
@@ -266,7 +272,8 @@ export class SkiaRichDocument {
       for (const rect of block.paragraph.ranges(start, end)) rects.push(placedRect(rect, block));
       // Crossing a structural paragraph boundary selects its trailing caret,
       // including empty paragraphs that have no glyph selection rectangle.
-      if (index < to.block) rects.push(this.caret({ block: index, offset: block.end }));
+      if (index < to.block && block.height > 0)
+        rects.push(this.caret({ block: index, offset: block.end }));
     }
     return rects;
   }
@@ -303,7 +310,9 @@ export class SkiaRichDocument {
     let block = this.blocks[index];
     let line = block.paragraph.line(position.offset, affinity) + direction;
     if (line < 0 || line >= block.paragraph.lineCount) {
-      index += direction;
+      do {
+        index += direction;
+      } while (this.blocks[index]?.height === 0);
       if (index < 0 || index >= this.blocks.length)
         return { point: source.point(position, affinity), x, affinity };
       block = this.blocks[index];
@@ -328,11 +337,40 @@ export class SkiaRichDocument {
     return this.ranges(from, to);
   }
 
+  /** Visual line edges use shaping; paragraph/document edges retain structural
+   * positions, including empty paragraphs. No selection is mutated here. */
+  treeBoundary(
+    point: RichTextTreePoint,
+    kind: "line" | "paragraph" | "document",
+    direction: -1 | 1,
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly affinity: -1 | 1 } {
+    const source = this.#treeSource();
+    const position = source.position(point, affinity);
+    if (direction !== -1 && direction !== 1)
+      throw new RangeError("Invalid rich boundary navigation");
+    if (kind === "line") {
+      const paragraph = this.#block(position).paragraph;
+      const hit = paragraph.hitLine(
+        paragraph.line(position.offset, affinity),
+        direction < 0 ? -1 : paragraph.width + 1,
+      );
+      return {
+        point: source.point({ block: position.block, offset: hit.offset }, hit.affinity),
+        affinity: hit.affinity,
+      };
+    }
+    const block =
+      kind === "document" ? (direction < 0 ? 0 : this.blocks.length - 1) : position.block;
+    const offset = direction < 0 ? 0 : this.blocks[block].end;
+    return { point: source.point({ block, offset }, direction), affinity: direction };
+  }
+
   draw(canvas: SkiaCanvas, x: number, y: number, viewport: { top: number; bottom: number }): void {
     this.#check();
     for (const block of this.blocks) {
       if (block.top > viewport.bottom) break;
-      if (block.top + block.paragraph.height >= viewport.top)
+      if (block.height > 0 && block.top + block.height >= viewport.top)
         block.paragraph.draw(canvas, x + block.left, y + block.top);
     }
   }

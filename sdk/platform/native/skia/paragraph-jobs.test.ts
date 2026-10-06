@@ -26,6 +26,34 @@ const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
 
+nativeTest("normal rich wrapping rejects emergency splits without leaking shapes", async () => {
+  const owner = createNativeSkia(library!);
+  const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: face }));
+  const style = { family: "ui", size: 14, lineHeight: 1.5 } as const;
+  try {
+    const baseline = owner.resources;
+    await expect(
+      text.editingLayoutAsync("unbreakable", { ...style, wordBreak: "normal" }, 10),
+    ).rejects.toThrow("normal line-break lowering");
+    expect(owner.resources).toBe(baseline);
+    const editor = await text.editingLayoutAsync("unbreakable", style, 10);
+    expect(editor.getLineMetrics().length).toBeGreaterThan(1);
+    editor.dispose();
+    const paragraph = await text.editingLayoutAsync(
+      "one two three",
+      { ...style, wordBreak: "normal" },
+      55,
+    );
+    expect(paragraph.getLineMetrics().length).toBeGreaterThan(1);
+    paragraph.dispose();
+  } finally {
+    await text.layoutsSettled();
+    text.dispose();
+    expect(owner.resources).toBe(0);
+    owner.dispose();
+  }
+});
+
 nativeTest(
   "native rich vertical navigation visits every soft-wrapped row at trailing affinity",
   async () => {
@@ -64,6 +92,24 @@ nativeTest(
       // without upstream affinity would skip the immediately following row.
       let current = { point: { path: [0, 0], offset: 0 }, x: 1000, affinity: 1 as -1 | 1 };
       const tops: number[] = [layout.treeCaret(current.point).top];
+      const edge = layout.treeBoundary(current.point, "line", 1);
+      expect(edge.point.offset).toBeGreaterThan(0);
+      expect(edge.point.offset).toBeLessThan(source.paragraphs[0].source.text.length);
+      expect(layout.treeCaret(edge.point, edge.affinity).top).toBe(tops[0]);
+      const start = layout.treeBoundary(edge.point, "line", -1, edge.affinity);
+      expect(start.point).toEqual(current.point);
+      expect(layout.treeBoundary(current.point, "paragraph", 1).point).toEqual({
+        path: [0, 0],
+        offset: source.paragraphs[0].source.text.length,
+      });
+      expect(layout.treeBoundary(current.point, "document", 1).point).toEqual({
+        path: [2, 0],
+        offset: 4,
+      });
+      expect(layout.treeBoundary({ path: [1], offset: 0 }, "paragraph", 1).point).toEqual({
+        path: [1],
+        offset: 0,
+      });
       let trailing = 0;
       for (let count = 0; count < 30; count++) {
         const next = layout.treeVertical(current.point, 1, current.x, current.affinity);

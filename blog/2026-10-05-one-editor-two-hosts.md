@@ -1809,3 +1809,31 @@ as its document revision; resizing between capture and acceptance rejects it
 instead of moving the caret somewhere unintended. Raster and mounted-owner
 tests cover this path. The adapter still needs the complete document compiler
 and desktop input connection before native Page can be enabled.
+
+The viewport test now reads real document formatting instead of receiving
+hand-written paragraph plans. Times New Roman, a bold run, an italic run and a
+larger blue span pass through the document compiler and the same native font
+provider that paints them:
+
+![Native Skia paragraph-profile test with serif text, bold and italic runs, and a larger blue span](assets/2026-10-05-one-editor-two-hosts/native-rich-paragraph-profile.png)
+
+This is still an isolated native surface, not the Page application window.
+Unsupported document features reject explicitly while their renderers are
+unfinished. Measuring the browser also caught a less visible difference:
+an authored empty paragraph occupies zero height, whereas a paragraph with a
+line break occupies a line. Native layout now preserves that distinction
+without removing the empty paragraph's editable tree position. Inserting text
+there grows the layout; undo restores both the original bytes and its height.
+
+Narrow widths caught another mismatch: the native editing paragraph splits
+long words, while Page's CSS allows them to overflow. The profile now rejects
+that unsupported overflow case explicitly. Normal overflow layout remains
+work to do; hiding it behind a plausible wrapped screenshot would make the
+caret and selection disagree with the browser document.
+
+Keyboard ordering matters at a soft wrap, where the same text offset belongs
+to the end of one row or the start of the next. End followed immediately by
+Down must see the first key's row affinity. Installing it in a promise
+completion was too late for queued input. The native presentation now installs
+that affinity with the shared selection revision, before the next operation
+can read it; a later refresh cannot be overwritten by an old completion.

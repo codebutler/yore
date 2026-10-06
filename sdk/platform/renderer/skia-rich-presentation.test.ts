@@ -29,6 +29,15 @@ function shape() {
     treeCaret: () => ({ left: 20, top: 0, right: 21, bottom: 20, width: 1, height: 20 }),
     treeRanges: () => [],
     treeHit: () => ({ path: [0, 0], offset: 2 }),
+    treeVertical: (point: RichTextTreePresentation["selection"]["focus"]) => ({
+      point,
+      x: 0,
+      affinity: 1 as const,
+    }),
+    treeBoundary: (point: RichTextTreePresentation["selection"]["focus"]) => ({
+      point,
+      affinity: 1 as const,
+    }),
     draw: () => {},
     dispose: () => {
       releases++;

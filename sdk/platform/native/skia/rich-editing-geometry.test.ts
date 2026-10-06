@@ -7,6 +7,7 @@ import { RichDocumentSource } from "../../renderer/rich-document-source.ts";
 import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
 import { SkiaRichPresentation } from "../../renderer/skia-rich-presentation.ts";
 import { SkiaRichSurface } from "../../renderer/skia-rich-surface.ts";
+import { prepareSkiaRichProfile } from "../../renderer/skia-rich-profile.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { createNativeSkia } from "./ffi.ts";
 import { UiEnvironment } from "../../ui-environment.ts";
@@ -22,7 +23,7 @@ const nativeTest = library ? test : test.skip;
 nativeTest(
   "native rich surface paints clipped selection and retains pointer geometry across reflow",
   async () => {
-    const native = createNativeSkia(library!);
+    const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
     const face = new Uint8Array(
       readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
     ).buffer;
@@ -57,33 +58,38 @@ nativeTest(
     environment.mount(editor);
     let layout!: SkiaRichDocument;
     let invalidations = 0;
+    let afterSelection: (() => Promise<void>) | undefined;
     const viewport = { left: 20, top: 15, width: 200, height: 45, right: 220, bottom: 60 };
     const surface = new SkiaRichSurface(
       native.kit,
       viewport,
-      (prepare) => renderer.mounts[0].inputs.attachRichEditing!(editor.id, prepare),
+      (prepare) => {
+        const host = renderer.mounts[0].inputs.attachRichEditing!(editor.id, prepare);
+        return {
+          ...host,
+          get presented() {
+            return host.presented;
+          },
+          async selectFromHost(resolve) {
+            const snapshot = await host.selectFromHost(resolve);
+            await afterSelection?.();
+            return snapshot;
+          },
+        };
+      },
       async (value, width, signal) => {
-        const source = new RichDocumentSource(
-          richBlockFlow(value.root, () => false),
-          () => false,
-        );
-        layout = await SkiaRichDocument.prepare(
+        layout = await prepareSkiaRichProfile(
           text,
-          source.paragraphs.map(({ source }) => ({
-            source: source.text,
-            hardBreaks: source.hardBreaks,
-            style: { family: "ui", size: 20 } as const,
-            color: native.kit.BLACK,
-            ranges: [],
-            whitespace: "normal" as const,
-            gapBefore: 8,
-            insetLeft: 4,
-            insetRight: 4,
-          })),
+          value.root,
           width,
-          null,
+          {
+            color: (value) =>
+              "rgb" in value ? native.kit.Color(...value.rgb, value.opacity) : native.kit.BLACK,
+            icon: () => {
+              throw new Error("Unexpected profile icon");
+            },
+          },
           signal,
-          source,
         );
         return layout;
       },
@@ -93,10 +99,14 @@ nativeTest(
     );
     const raster = native.kit.MakeSurface(240, 80)!;
     try {
-      const original = "<p>alpha beta gamma</p><p>delta</p><p>last</p>";
+      const original =
+        '<p>alpha <b>beta</b> <em>gamma</em></p><p><span style="color:rgb(10,60,180);font-size:20px">delta</span></p><p>last</p>';
       await surface.open(original);
+      // Profile padding plus 21px / 30px / 21px CSS line boxes. The larger
+      // inline span expands its paragraph without changing adjacent rows.
+      expect(layout.height).toBeCloseTo(16 + 21 + 30 + 21 + 16, 3);
       const initialCaret = surface.caret();
-      expect(initialCaret.left).toBe(viewport.left + 4);
+      expect(initialCaret.left).toBe(viewport.left + 20);
       expect(initialCaret.top).toBeGreaterThanOrEqual(viewport.top);
       const point = { path: [0, 0], offset: 3 };
       const local = layout.treeCaret(point);
@@ -133,15 +143,29 @@ nativeTest(
       expect(outside).toBe(0);
       // Input geometry captured before a resize must not select a different row.
       const stale = surface.selectAt(initialCaret.left, initialCaret.top);
-      const resize = surface.setViewport({ ...viewport, width: 80, right: 100 });
+      const resize = surface.setViewport({ ...viewport, width: 100, right: 120 });
       void resize.catch(() => {});
       await expect(stale).rejects.toThrow("geometry is stale");
       await resize;
       expect(surface.owner.presented!.current.source).toBe(original);
       expect(surface.owner.presented!.history.undo).toEqual([]);
+      await surface.moveBoundary("document", -1);
+      const firstTop = layout.treeCaret({ path: [0, 0], offset: 0 }).top;
+      // Queue both without awaiting: Down must observe the soft-wrap affinity
+      // installed by End, rather than moving from the next row's leading edge.
+      const lineEnd = surface.moveBoundary("line", 1);
+      const nextRow = surface.moveVertical(1);
+      const endReceipt = await lineEnd;
+      const rowReceipt = await nextRow;
+      expect(layout.treeCaret(endReceipt.snapshot.selection.focus, endReceipt.affinity).top).toBe(
+        firstTop,
+      );
+      expect(
+        layout.treeCaret(rowReceipt.snapshot.selection.focus, rowReceipt.affinity).top,
+      ).toBeCloseTo(firstTop + 21, 3);
       const caret = surface.caret();
       expect(caret.left).toBeGreaterThanOrEqual(20);
-      expect(caret.right).toBeLessThanOrEqual(100);
+      expect(caret.right).toBeLessThanOrEqual(120);
       expect(invalidations).toBeGreaterThan(2);
       surface.scrollBy(0, 1000);
       const last = await surface.selectAt(24, 59);
@@ -151,6 +175,47 @@ nativeTest(
       await expect(surface.owner.input({ type: "insert-text", text: "forbidden" })).rejects.toThrow(
         "read only",
       );
+      const up = await surface.moveVertical(-1, true);
+      expect(up.snapshot.selection.anchor).toEqual(last.selection.anchor);
+      expect(up.snapshot.selection.focus.path[0]).toBe(1);
+      const down = await surface.moveVertical(1, false, up.x, up.affinity);
+      expect(down.snapshot.selection.focus.path[0]).toBe(2);
+      expect(down.snapshot.selection.anchor).toEqual(down.snapshot.selection.focus);
+      expect(down.snapshot.current.source).toBe(original);
+      expect(down.snapshot.history.undo).toEqual([]);
+      expect(surface.caret().top).toBeGreaterThanOrEqual(viewport.top);
+      expect(surface.caret().bottom).toBeLessThanOrEqual(viewport.bottom);
+      // A host wrapper may finish after a same-revision reflow. Its late
+      // navigation completion must not overwrite the replacement caret.
+      let refreshedInvalidations = 0;
+      afterSelection = async () => {
+        await surface.owner.refreshPresentation();
+        refreshedInvalidations = invalidations;
+      };
+      await surface.moveVertical(-1);
+      expect(invalidations).toBe(refreshedInvalidations);
+      afterSelection = undefined;
+      const emptySource = "<p>first</p><p></p><p>last</p>";
+      await surface.owner.load(emptySource);
+      expect(layout.height).toBeCloseTo(16 + 21 + 0 + 21 + 16, 3);
+      const visualNext = await surface.moveVertical(1);
+      expect(visualNext.snapshot.selection.focus).toEqual({ path: [2, 0], offset: 0 });
+      const emptyPoint = { path: [1], offset: 0 };
+      await surface.owner.selectFromHost(async () => ({ anchor: emptyPoint, focus: emptyPoint }));
+      editor.setEditable(true);
+      const filled = await surface.owner.input({ type: "insert-text", text: "middle" });
+      expect(filled.current.html).toBe("<p>first</p><p>middle</p><p>last</p>");
+      expect(layout.height).toBeCloseTo(16 + 21 + 21 + 21 + 16, 3);
+      const restored = await surface.owner.input({ type: "undo" });
+      expect(restored.current.source).toBe(emptySource);
+      expect(layout.height).toBeCloseTo(74, 3);
+      const beginning = await surface.moveBoundary("document", -1);
+      expect(beginning.snapshot.selection.focus).toEqual({ path: [0, 0], offset: 0 });
+      const ending = await surface.moveBoundary("document", 1, true);
+      expect(ending.snapshot.selection.anchor).toEqual(beginning.snapshot.selection.focus);
+      expect(ending.snapshot.selection.focus).toEqual({ path: [2, 0], offset: 4 });
+      expect(ending.snapshot.current.source).toBe(emptySource);
+      expect(ending.snapshot.history).toEqual(beginning.snapshot.history);
     } finally {
       environment.dispose();
       await environment.retirement.settled();

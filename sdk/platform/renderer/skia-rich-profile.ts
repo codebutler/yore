@@ -1,0 +1,154 @@
+import type { RichTextTreeNode } from "./rich-text-contract.ts";
+import { RichDocumentSource } from "./rich-document-source.ts";
+import { richStyleFlow, type RichStyleFlow } from "./rich-style-flow.ts";
+import { parseRichFontFamilies } from "./rich-text-families.ts";
+import { parseRichStyle } from "./rich-text-style.ts";
+import { richCssColor } from "./rich-css-color.ts";
+import { richTextColorAttribute } from "./rich-text-color-value.ts";
+import { SkiaRichDocument, type RichParagraphPlan } from "./skia-rich-document.ts";
+import { skiaRichParagraphPlan } from "./skia-rich-plan.ts";
+import type { SkiaText } from "./skia-text.ts";
+import type { StyledParagraphPaint } from "./skia-paragraph.ts";
+
+const html = "http://www.w3.org/1999/xhtml";
+const tags = new Set(["P", "DIV", "SPAN", "BR", "B", "STRONG", "I", "EM", "FONT", "SMALL", "BIG"]);
+const properties = new Set([
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "line-height",
+  "color",
+]);
+const attributes = new Set([
+  "style",
+  "align",
+  "dir",
+  "face",
+  "size",
+  "color",
+  richTextColorAttribute,
+]);
+
+/** This compiler is deliberately not capability admission for the complete
+ * word-processor profile. It realizes its paragraph/inline-font subset while
+ * the block, decoration and object realizations are being added. Validate the
+ * entire tree before allocating shapes: unsupported formatting must never be
+ * silently flattened into plain text. */
+function admit(root: RichTextTreeNode): void {
+  const visit = (node: RichTextTreeNode): void => {
+    if (node.nodeType === 3 || node.nodeType === 8) return;
+    if (node.nodeType !== 11) {
+      if (node.namespace !== html || !tags.has(node.tagName ?? ""))
+        throw new Error(
+          `Native rich document layout is not implemented for ${node.tagName ?? node.nodeType}`,
+        );
+      for (const name of Object.keys(node.attributes))
+        if (!attributes.has(name))
+          throw new Error(`Native rich document attribute is not implemented: ${name}`);
+      for (const declaration of parseRichStyle(node.attributes.style ?? ""))
+        if (declaration.validity !== "invalid" && !properties.has(declaration.property))
+          throw new Error(`Native rich document style is not implemented: ${declaration.property}`);
+    }
+    node.childNodes.forEach(visit);
+  };
+  if (root.nodeType !== 11) throw new Error("Native rich profile requires an admitted fragment");
+  visit(root);
+}
+
+/** Compile native paragraph typography and the measured Page content padding.
+ * The shared worker's tree is the only source; no HTML re-import or alternate
+ * editing buffer is involved. Unsupported profile content rejects explicitly. */
+export async function prepareSkiaRichProfile(
+  text: Pick<SkiaText, "editingLayoutAsync" | "resolveFontFamily" | "fontFamilies">,
+  root: RichTextTreeNode,
+  width: number,
+  paint: StyledParagraphPaint,
+  signal: AbortSignal,
+): Promise<SkiaRichDocument> {
+  if (signal.aborted) throw signal.reason;
+  if (!Number.isFinite(width) || width < 0)
+    throw new RangeError("Invalid native rich profile width");
+  admit(root);
+  const serif = text.resolveFontFamily("Times New Roman");
+  if (!serif) throw new Error("Native rich profile requires its Times New Roman font");
+  const fonts = {
+    named: (name: string) => text.resolveFontFamily(name),
+    generic: (name: string): readonly string[] => {
+      if (name === "serif") return serif;
+      if (name === "monospace" || name === "ui-monospace") return text.fontFamilies("mono");
+      if (name === "sans-serif") {
+        const family = text.resolveFontFamily("Arial");
+        if (family) return family;
+      }
+      throw new Error(`Native rich generic font is not resolved: ${name}`);
+    },
+    fallback: serif,
+  };
+  const families = parseRichFontFamilies('"Times New Roman",Times,serif');
+  const flow = richStyleFlow(
+    root,
+    {
+      families,
+      size: 14,
+      lineHeight: 1.5,
+      weight: 400,
+      style: "normal",
+      foreground: { token: "foreground", opacity: 1 },
+      paragraph: { alignment: "start", direction: "ltr" },
+    },
+    {
+      initialFamilies: parseRichFontFamilies("serif"),
+      monoFamilies: parseRichFontFamilies("monospace"),
+      metrics: () => ({
+        rootSize: 16,
+        absoluteSizes: {
+          "xx-small": 9,
+          "x-small": 10,
+          small: 13,
+          medium: 16,
+          large: 18,
+          "x-large": 24,
+          "xx-large": 32,
+          "xxx-large": 48,
+        },
+      }),
+      foreground: () => ({
+        initial: { token: "foreground", opacity: 1 },
+        link: { token: "accent", opacity: 1 },
+        mark: { token: "foreground", opacity: 1 },
+        css: richCssColor,
+      }),
+    },
+    () => false,
+  );
+  const source = new RichDocumentSource(flow, () => false);
+  const plans: RichParagraphPlan[] = [];
+  const missing = new Set<string>();
+  const visit = (item: RichStyleFlow): void => {
+    if (item.kind === "block") {
+      item.children.forEach(visit);
+      return;
+    }
+    const result = skiaRichParagraphPlan(
+      item,
+      {
+        gapBefore: plans.length ? 0 : 16,
+        insetLeft: 20,
+        insetRight: 20,
+        whitespace: "normal",
+      },
+      fonts,
+      paint,
+    );
+    plans.push({
+      ...result.plan,
+      style: { ...result.plan.style, wordBreak: "normal" },
+      collapseEmpty: item.path.length > 0 && item.source.hardBreaks.length === 0,
+    });
+    result.missingFamilies.forEach((name) => missing.add(name));
+  };
+  visit(flow);
+  plans[plans.length - 1] = { ...plans[plans.length - 1], gapAfter: 16 };
+  return SkiaRichDocument.prepare(text, plans, width, paint, signal, source, [...missing]);
+}

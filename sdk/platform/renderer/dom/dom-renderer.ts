@@ -4154,15 +4154,11 @@ function richTextCommand(
   if (!surface || !profile) throw new Error("rich-text command requires a rich-text attachment");
   switch (action.type) {
     case "checkpoint-html":
-      // This surface currently commits edits synchronously. Capture now, before
-      // yielding, so later input cannot change an already requested checkpoint.
       return {
         type: "rich-text",
         result: {
           type: "string-task",
-          value: Promise.resolve(
-            action.standalone ? surface.getStandaloneHtml() : surface.getHtml(),
-          ),
+          value: surface.checkpointHtml(action.standalone),
         },
       };
     case "checkpoint-nodes":

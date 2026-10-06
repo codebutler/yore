@@ -65,6 +65,29 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "checkpoint") {
+        let value = await port.flush();
+        const original = "<p data-note='authored' >abc</p>";
+        value = await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"receive-document",source:original}});
+        const exact = await surface.checkpointHtml() === original;
+        await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"select-tree",selection:{anchor:{path:[0,0],offset:1},focus:{path:[0,0],offset:1}}}});
+        const firstEdit = port.input({type:"insert-text",text:"X"});
+        const first = surface.checkpointHtml();
+        const secondEdit = port.input({type:"insert-text",text:"Y"});
+        const second = surface.checkpointHtml();
+        const [a,b] = await Promise.all([firstEdit,secondEdit]);
+        const ordered = await first === a.current.source && await second === b.current.source && a.current.source !== b.current.source;
+        await port.input({type:"preedit",text:"仮",start:1,length:0});
+        const provisionalVisible = content.textContent.includes("仮");
+        const excludesPreedit = await surface.checkpointHtml() === b.current.source;
+        await port.input({type:"cancel-composition"});
+        const cancelled = await surface.checkpointHtml() === b.current.source;
+        await port.input({type:"undo"}); await port.input({type:"undo"});
+        const undoExact = await surface.checkpointHtml() === original;
+        surface.dispose();
+        const retired = await surface.checkpointHtml().then(() => false,error => String(error).includes("retired"));
+        return {exact,ordered,provisionalVisible,excludesPreedit,cancelled,undoExact,retired};
+      }
       if (inputJourney === "notifications") {
         const samples = [];
         const off = surface.onInput(sample => samples.push({ ...sample, text: content.textContent }));

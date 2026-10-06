@@ -281,6 +281,7 @@ export class RichTextSurface {
   } | null = null;
   private sharedOwned = false;
   private sharedInput: RichTextInputReceiver | null = null;
+  private sharedOwner: RichEditingHost | null = null;
   private sharedInputHandlers = new Set<(sample: InputSample) => void>();
   private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
   private editable = true;
@@ -344,6 +345,7 @@ export class RichTextSurface {
         for (const handler of this.sharedInputHandlers) handler(sample);
       },
     );
+    this.sharedOwner = owner;
     this.sharedInput.setEditable(this.editable);
     this.refreshSharedCaret();
     let pointer: { id: number; revision: number } | null = null;
@@ -642,6 +644,19 @@ export class RichTextSurface {
     this.assertBrowserOwner();
     if (!this.editor.querySelector("span." + HIT_CLASS)) return this.editor.innerHTML;
     return this.serializeClone(this.editor.cloneNode(true) as HTMLElement);
+  }
+
+  /** Capture the operations accepted before this call. Shared persistence uses
+   * committed source bytes, never the provisional view or host serialization. */
+  async checkpointHtml(standalone = false): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwned) return standalone ? this.getStandaloneHtml() : this.getHtml();
+    if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
+    if (standalone) throw new Error("Shared rich standalone checkpoint is not implemented");
+    const checkpoint = this.sharedOwner.flush();
+    const snapshot = await checkpoint;
+    if (this.disposed) throw this.retiredError;
+    return snapshot.current.source;
   }
 
   private serializeClone(clone: HTMLElement): string {
@@ -1399,6 +1414,7 @@ export class RichTextSurface {
     this.sharedPasteHandlers.clear();
     this.sharedInput?.dispose();
     this.sharedInput = null;
+    this.sharedOwner = null;
     for (const off of this.disposers) off();
     this.disposers.length = 0;
     this.geometryHandlers.clear();

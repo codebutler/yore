@@ -1329,3 +1329,11 @@ succeeds. Provisional composition stays out of persistence notifications; commit
 produces one event, while cancellation and rejected input produce none. The browser
 probe checks the visible text inside the callback, so a green result requires the
 notification to arrive after the projected edit rather than merely after dispatch.
+
+A save now has a concrete route to the shared owner's committed source. The
+checkpoint captures its queue boundary when requested, so later typing belongs to
+a later save. The browser probe deliberately displays an IME preedit while taking
+a checkpoint: the provisional text is visible, but the saved bytes remain committed
+content. Undo also returns the original authored spelling of the markup rather
+than a browser-normalized serialization. Page's existing close/reopen checks still
+pass through the retained command.

@@ -2281,3 +2281,23 @@ routing remain to be migrated before activation.
 Final verification for notification delivery: all four repository gates pass,
 7,172 tests passed / 45 conditional skips. The final-source browser run also passes
 all twelve paste checks and ten existing typing/composition checks.
+
+### Shared source checkpoints through the retained command
+
+The retained `checkpoint-html` command now delegates to the surface checkpoint
+method. In browser-owned mode it still captures synchronous serialized content.
+In shared mode it captures the owner's flush boundary immediately, awaits the
+accepted worker/presentation work, and returns `current.source`. It never serializes
+provisional composition or the displayed DOM. Retired surfaces reject. Shared
+standalone export remains explicitly unsupported until snapshot-based theme-color
+resolution is connected; it does not return provisional view bytes as a fallback.
+
+Seven shared browser checks pass: exact authored bytes, independently ordered save
+boundaries, visible provisional text excluded from the checkpoint, cancellation,
+source-exact undo and retired-surface rejection. Production Page regression probes
+pass all eight save/close/reopen checks and six awaited-load/failure checks. This
+connects the persistence command seam but does not activate the production shared
+editor or complete native realization.
+
+Checkpoint verification gates: lint, formatting, typecheck and the configured test
+suite pass; 7,172 tests passed with 45 conditional skips and zero failures.

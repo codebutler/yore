@@ -2503,3 +2503,27 @@ Key/focus investigation found those production callbacks already use widget host
 routing; no redundant surface-specific keyboard binding was added. All four gates
 pass: 7,176 tests passed, 45 conditional skips, zero failures. Shared production
 activation and native rich realization remain unfinished.
+
+### Awaited context-menu plain-text paste
+
+The retained `pasteText` method now returns a completion receipt. Shared mode uses
+the existing revision-bound replacement transaction with paste-text newline semantics;
+read-only and invalid ranges reject, and empty text leaves source unchanged. Page
+captures document source when constructing its context menu, compares it after the
+clipboard read, awaits insertion, and only then marks dirty/schedules save. A changed
+document rejects the old menu range instead of applying late clipboard content.
+
+Six shared browser checks pass for multiline insertion, source-exact undo, empty
+paste, read-only rejection and unchanged content. Production Page was tested with
+`bindClipboardHost` providers, never the OS clipboard: a held read was invoked once,
+then a changed document survived its late result; a successful read inserted and
+persisted exactly `<p>one<br>two</p>`. Providers were unbound afterward. The menu was
+not listed by the interactive accessibility snapshot; DOM inspection showed its
+actual geometry, and the inspected Paste item was activated with browser mouse input.
+The successful case used an injected contextmenu event. This is browser seam evidence,
+not physical HID or OS clipboard acceptance. The complete screenshot at
+`/private/tmp/yore-menu-paste.png` was inspected for the two lines and Page chrome.
+
+All four gates pass: 7,176 tests passed, 45 conditional skips, zero failures.
+Production shared-editor activation, copy/cut realization and native rich support
+remain unfinished.

@@ -1404,3 +1404,10 @@ holds a link operation before mutation, verifies persistence after release, and
 changes the document under an open dialog to prove the newer content survives.
 Inspection also showed key/focus callbacks already route through the widget host,
 so there was no reason to add a second shortcut binding path.
+
+Context-menu paste held a range across an asynchronous clipboard read without
+checking whether the document had changed. It now captures source with the menu,
+checks it after reading, and awaits insertion before marking the document dirty.
+An isolated clipboard provider let the browser test delay a read without touching
+the OS clipboard: replacing the document first preserved the new content. The
+successful multiline case produced the expected persisted BR markup.

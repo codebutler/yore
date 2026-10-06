@@ -226,8 +226,10 @@ export class RichTextEditor extends Widget {
 
   /** Paste plain text over `range`, line breaks included, leaving the caret
    *  after it. Fires no input event: the caller records the edit. */
-  pasteText(range: RichTextRange, text: string): this {
-    return this.#write({ type: "paste-text", range, text });
+  async pasteText(range: RichTextRange, text: string): Promise<string> {
+    const result = this.#result({ type: "paste-text", range, text });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich paste receipt");
+    return result.value;
   }
 
   selectedEmbed(): RichTextEmbedInfo | null {

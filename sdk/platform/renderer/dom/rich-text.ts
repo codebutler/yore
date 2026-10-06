@@ -1058,7 +1058,31 @@ export class RichTextSurface {
   /** Paste-shaped plain-text insert over `at`: each line break becomes a
    *  `<br>` (a bare `\n` in a text node would render as a space), and the
    *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
-  pasteText(text: string, at: TextRange): void {
+  async pasteText(text: string, at: TextRange): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
+    richReplacementRanges([at], this.length());
+    if (!text) return this.getHtml();
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: {
+          type: "replace",
+          range: { ...at },
+          label: "Paste",
+          content: { type: "paste-text", text },
+        },
+      });
+      if (this.disposed) throw this.retiredError;
+      return result.current.source;
+    }
+    this.pasteBrowserText(text, at);
+    return this.getHtml();
+  }
+
+  private pasteBrowserText(text: string, at: TextRange): void {
     this.assertBrowserOwner();
     const frag = document.createDocumentFragment();
     text

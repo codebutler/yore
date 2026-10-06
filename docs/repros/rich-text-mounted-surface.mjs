@@ -65,6 +65,18 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "menu-paste") {
+        const source="<P><b>abc</b></P>";
+        await surface.loadHtml(source);
+        const receipt=await surface.pasteText("one\r\ntwo",{from:1,to:2});
+        const inserted=receipt === "<p><b>aone<br>twoc</b></p>" && content.querySelectorAll("br").length === 1;
+        await port.input({type:"undo"});
+        const undoExact=surface.getHtml() === source;
+        const empty=await surface.pasteText("",{from:1,to:2}) === source;
+        editor.setEditable(false);surface.setEditable(false);
+        const rejected=await surface.pasteText("wrong",{from:1,to:2}).then(()=>false,error=>String(error).includes("read only"));
+        return {inserted,undoExact,empty,rejected,unchanged:surface.getHtml() === source,noFailures:failures.length === 0};
+      }
       if (inputJourney === "links") {
         const source="<P><b>abc</b></P>";
         await surface.loadHtml(source);

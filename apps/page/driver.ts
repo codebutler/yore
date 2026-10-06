@@ -523,25 +523,39 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   // refused to pages), so it reads the system clipboard's TEXT — Ctrl/⌘+V
   // keeps the rich, sanitized paste. A pasted web link to an internal URL
   // comes back as the internal URL, as the document paste handler does.
-  async function pasteText(at: RichTextRange): Promise<void> {
-    const raw = await readSystemClipboard();
-    if (!active()) return;
-    if (!raw) {
-      notify("Nothing to paste, or the clipboard is not available to Page.", {
-        title: "Page",
-        timeout: 4000,
-      });
-      return;
+  async function pasteText(at: RichTextRange, source: string): Promise<void> {
+    try {
+      const raw = await readSystemClipboard();
+      if (!active()) return;
+      if (surface.getHtml() !== source) {
+        notify("The document changed while paste was pending. Select the paste location again.", {
+          title: "Page",
+          timeout: 5000,
+        });
+        return;
+      }
+      if (!raw) {
+        notify("Nothing to paste, or the clipboard is not available to Page.", {
+          title: "Page",
+          timeout: 4000,
+        });
+        return;
+      }
+      const text = fromExternalLink(raw.trim()) ?? raw;
+      surface.focus();
+      await surface.pasteText(at, text);
+      if (!active()) return;
+      markDocumentEdited(entry.win);
+      scheduleSave("Paste");
+      updateStatus();
+    } catch (error) {
+      console.error("[page] paste failed:", error);
+      if (active()) notify("Could not paste into the document.", { title: "Page", timeout: 5000 });
     }
-    const text = fromExternalLink(raw.trim()) ?? raw;
-    surface.focus();
-    surface.pasteText(at, text);
-    markDocumentEdited(entry.win);
-    scheduleSave("Paste");
-    updateStatus();
   }
 
   function contextMenuItems(request: RichTextContextMenuRequest): MenuItem[] {
+    const source = surface.getHtml();
     const editable = request.editable && entry.writable !== false;
     const selection = request.selection;
     const hasText = !!selection && selection.from !== selection.to;
@@ -590,7 +604,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         shortcut: "Ctrl+V",
         disabled: !editable || !selection,
         action: () => {
-          if (selection) void pasteText(selection);
+          if (selection) void pasteText(selection, source);
         },
       },
       {

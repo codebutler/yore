@@ -951,7 +951,7 @@
         {
           "path": "sdk/system/files/internal/boot.ts",
           "title": "boot",
-          "blurb": "The VFS's boot step: open the user store, then make sure the standard /Home folders exist.",
+          "blurb": "Browser startup uses the same filesystem initialization as native composition.",
           "exports": ["init"]
         },
         {
@@ -963,63 +963,8 @@
         {
           "path": "sdk/system/files/internal/browser-file-operations.ts",
           "title": "browser-file-operations",
-          "blurb": "",
-          "exports": [
-            "unmount",
-            "isEjectable",
-            "listMounts",
-            "watch",
-            "list",
-            "stat",
-            "isUserReadOnly",
-            "exists",
-            "isWritablePath",
-            "isSharedPath",
-            "read",
-            "write",
-            "openWrite",
-            "storageQuotaShortfall",
-            "mkdir",
-            "patch",
-            "rename",
-            "copy",
-            "move",
-            "readBlob",
-            "readText",
-            "writeText",
-            "writeBlob",
-            "readFork",
-            "readURL",
-            "remove",
-            "statById",
-            "readById",
-            "writeById",
-            "patchById",
-            "removeById",
-            "renameById",
-            "listVersionsById",
-            "listVersions",
-            "readVersionById",
-            "restoreVersionById",
-            "deleteVersionById",
-            "checkpointById",
-            "checkpoint",
-            "labelVersionById",
-            "labelVersion",
-            "listSessionsById",
-            "listSessions",
-            "beginSessionById",
-            "beginSession",
-            "pathFor",
-            "mkAlias",
-            "resolveAlias",
-            "TRASH",
-            "uniqueName",
-            "moveToTrash",
-            "restoreFromTrash",
-            "emptyTrash",
-            "appFolderIcon"
-          ]
+          "blurb": "Browser composition.",
+          "exports": ["TRASH", "installBrowserFileBroadcast", "browserFileSystem"]
         },
         {
           "path": "sdk/system/files/internal/browser-files.ts",
@@ -1030,14 +975,14 @@
         {
           "path": "sdk/system/files/internal/changes.ts",
           "title": "changes",
-          "blurb": "The VFS's change listeners: the plumbing under the public watch() (sdk/system/files.ts).",
-          "exports": ["installChangeBroadcast", "addChangeListener", "notifyChange", "invalidate"]
+          "blurb": "Backend observations are routed to the selected instance's shared watch policy.",
+          "exports": ["invalidate"]
         },
         {
           "path": "sdk/system/files/internal/chunk-client.ts",
           "title": "chunk-client",
           "blurb": "Thin async client for the chunk worker (chunk-worker.ts): one lazy module worker per page, request/response by id, st…",
-          "exports": ["encodeStreams"]
+          "exports": ["encodeStreams", "disposeChunkWorker"]
         },
         {
           "path": "sdk/system/files/internal/chunk-codec.ts",
@@ -1099,6 +1044,12 @@
           "title": "file-opener",
           "blurb": "File opener — the single entry point for \"the user wants to open this VFS entry\".",
           "exports": ["candidateAppsFor", "openEntry", "openEntryWith"]
+        },
+        {
+          "path": "sdk/system/files/internal/file-records.ts",
+          "title": "file-records",
+          "blurb": "",
+          "exports": []
         },
         {
           "path": "sdk/system/files/internal/file-session.ts",
@@ -1183,7 +1134,7 @@
           "path": "sdk/system/files/internal/mount-table.ts",
           "title": "mount-table",
           "blurb": "The VFS mount table: every backend mounted into the one namespace, fixed (/Home, /System, …, pushed by files.ts at lo…",
-          "exports": ["MOUNTS", "mount"]
+          "exports": ["mount"]
         },
         {
           "path": "sdk/system/files/internal/mounters.ts",
@@ -1236,13 +1187,13 @@
         {
           "path": "sdk/system/files/internal/user-fs.ts",
           "title": "user-fs",
-          "blurb": "userFS — IndexedDB-backed read/write filesystem.",
+          "blurb": "IndexedDB storage adapter for the shared createUserFs inode/history engine.",
           "exports": ["ROOT_ID", "closeUserFileSystem", "userFS"]
         },
         {
           "path": "sdk/system/files/internal/user-fs-contract.ts",
           "title": "user-fs-contract",
-          "blurb": "",
+          "blurb": "Stable logical root of every user filesystem backend.",
           "exports": ["USER_FS_ROOT_ID", "UserFsTransactionInactiveError"]
         },
         {
@@ -3892,7 +3843,7 @@
         {
           "path": "sdk/system/files/internal/backends/native-sqlite-user-fs.ts",
           "title": "native-sqlite-user-fs",
-          "blurb": "Native-only SQLite storage for the shared userFS inode engine.",
+          "blurb": "",
           "exports": [
             "NATIVE_SQLITE_USER_FS_DATABASE_FILE",
             "NATIVE_SQLITE_USER_FS_SCHEMA_VERSION",
@@ -3900,6 +3851,12 @@
             "createNativeSqliteUserFsStorage",
             "createNativeSqliteUserFs"
           ]
+        },
+        {
+          "path": "sdk/system/files/internal/backends/sqlite-owner.ts",
+          "title": "sqlite-owner",
+          "blurb": "A SQLite lock is released by the OS on process death.",
+          "exports": ["createSqliteOwner"]
         }
       ]
     },
@@ -6099,19 +6056,19 @@
         {
           "path": "sdk/wren/generated/system/files/FileSessionInfo.ts",
           "title": "FileSessionInfo",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/user-fs.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-records.ts.",
           "exports": ["FileSessionInfo"]
         },
         {
           "path": "sdk/wren/generated/system/files/FileVersion.ts",
           "title": "FileVersion",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/user-fs.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-records.ts.",
           "exports": ["FileVersion"]
         },
         {
           "path": "sdk/wren/generated/system/files/FileVersionRecord.ts",
           "title": "FileVersionRecord",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/user-fs.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-records.ts.",
           "exports": ["FileVersionRecord"]
         },
         {
@@ -6154,13 +6111,13 @@
         {
           "path": "sdk/wren/generated/system/files/SessionParticipant.ts",
           "title": "SessionParticipant",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/user-fs.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-records.ts.",
           "exports": ["SessionParticipant"]
         },
         {
           "path": "sdk/wren/generated/system/files/StoredRecord.ts",
           "title": "StoredRecord",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/user-fs.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-records.ts.",
           "exports": ["StoredRecord"]
         }
       ]

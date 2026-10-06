@@ -46,7 +46,7 @@ page.on("console", (m) => {
     console.log(`[page:${m.type()}] ${t}`);
 });
 await page.addInitScript(() => localStorage.setItem("yore.machines.audioDebug", "1"));
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
@@ -56,7 +56,10 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-await page.waitForTimeout(1500);
+// A controlled service worker does not mean the shared desktop has mounted.
+// CI can still be loading the module graph here; the retained test surface
+// requires the environment installed by the real desktop bootstrap.
+await page.locator("#yore-start-button").waitFor({ state: "visible", timeout: 20_000 });
 
 // Instrument the qemu audio bridge: wrap the shared AudioContext's
 // createBuffer so every scheduled chunk bumps a tally with its peak amplitude

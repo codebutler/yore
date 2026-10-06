@@ -561,3 +561,11 @@ text on the clipboard. The prior contents could not be recovered. The revised
 test accounts for its synchronous writes before asserting that read-only
 shortcuts leave the pasteboard unchanged. The host fix blocks document
 Cut/Paste before clipboard access, while allowing Copy and editing in search.
+
+The Text PR's E2E run also exposed a test-startup race in the QEMU audio probe.
+It treated a service-worker controller plus a 1.5-second sleep as proof that the
+desktop environment existed. On the runner, the module graph was still loading
+and the test failed before booting its guest. The probe now waits for the actual
+desktop Start button before opening its retained surface. The existing audio
+E2E passes locally with non-silent PCM reaching the bridge; the audio assertions
+and guest deadlines are unchanged.

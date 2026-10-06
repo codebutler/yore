@@ -11,7 +11,8 @@
 // constant 1) and every other child is a fixed pixel extent. A split with no
 // center below it is a "weight split": sizes are relative weights. The rule
 // is derived from the tree, never stored, so a panel moving across the two
-// kinds cannot leave a stale unit behind.
+// kinds cannot leave a stale unit behind. The rule lives in `split-tree.ts`
+// as `DOCK_SIZE_POLICY`: the center flexes.
 //
 // Auto-hide (roadmap I11, D1). A pinned-away panel leaves the tree for one of
 // the four edge strips (`autoHide`) and slides out over the layout on demand.
@@ -29,25 +30,30 @@
 // No widget, renderer, or storage import belongs here: this module loads
 // headless under `bun test`.
 
+import {
+  SPLIT_SIDES,
+  findPath as splitFindPath,
+  finitePositive,
+  insertBeside as splitInsertBeside,
+  nodeAt as splitNodeAt,
+  normalizeSplit,
+  replaceAt as splitReplaceAt,
+  resizeAt,
+  sameArray,
+  sideAxis,
+  type SplitAxis,
+  type SplitPath,
+  type SplitSide,
+  type SplitSizePolicy,
+} from "./split-tree.ts";
+
 /** An edge of a dock layout. */
-export type DockSide = "left" | "right" | "top" | "bottom";
+export type DockSide = SplitSide;
 /** The direction a split lays its children out: `x` side by side, `y` stacked. */
-export type DockAxis = "x" | "y";
+export type DockAxis = SplitAxis;
 
-export const DOCK_SIDES: readonly DockSide[] = ["left", "right", "top", "bottom"];
+export const DOCK_SIDES: readonly DockSide[] = SPLIT_SIDES;
 const SIDES = DOCK_SIDES;
-
-/** Children side by side (`x`) or stacked (`y`), each with its size. */
-export interface DockSplit {
-  /** What the node is. */
-  readonly kind: "split";
-  /** `x` side by side, `y` stacked. */
-  readonly axis: DockAxis;
-  /** The nodes it lays out. */
-  readonly children: readonly DockTree[];
-  /** One size per child: pixels for a panel beside the center, else a weight. */
-  readonly sizes: readonly number[];
-}
 
 /** Panels tabbed together in one group. */
 export interface DockTabs {
@@ -65,6 +71,23 @@ export interface DockCenter {
   readonly kind: "center";
 }
 
+/** A dock tree's leaves; the split-tree helpers (`split-tree.ts`) work on
+ *  the splits above them. */
+export type DockLeaf = DockTabs | DockCenter;
+/** Children side by side (`x`) or stacked (`y`), each with its size. Named
+ *  here, rather than as `SplitNode<DockLeaf>`, because it is part of the
+ *  arrangement value a Wren program reads (`gui/tools`); it is the same
+ *  shape. */
+export interface DockSplit {
+  /** What the node is. */
+  readonly kind: "split";
+  /** `x` side by side, `y` stacked. */
+  readonly axis: DockAxis;
+  /** The nodes it lays out. */
+  readonly children: readonly DockTree[];
+  /** One size per child: pixels for a panel beside the center, else a weight. */
+  readonly sizes: readonly number[];
+}
 /** One node of a dock arrangement: a split, a tab group, or the center. */
 export type DockTree = DockSplit | DockTabs | DockCenter;
 
@@ -145,7 +168,7 @@ export interface DockLayoutValue {
   readonly floating: readonly DockFloating[];
 }
 
-export type DockPath = readonly number[];
+export type DockPath = SplitPath;
 
 export type DropTarget =
   | { readonly kind: "edge"; readonly side: DockSide }
@@ -155,6 +178,13 @@ export type DropTarget =
 export const DOCK_MIN_PX = 80;
 export const DOCK_DEFAULT_PX = 200;
 const MIN_WEIGHT = 0.05;
+
+/** A split that holds the center sizes in pixels; any other split in weights. */
+export const DOCK_SIZE_POLICY: SplitSizePolicy<DockLeaf> = {
+  flexes: (node) => hasCenter(node),
+  minPx: DOCK_MIN_PX,
+  minWeight: MIN_WEIGHT,
+};
 
 const EMPTY_AUTO_HIDE: DockLayoutValue["autoHide"] = Object.freeze({
   left: Object.freeze([]) as readonly string[],
@@ -221,14 +251,7 @@ function leavesOf(node: DockTree): string[] {
 }
 
 export function nodeAt(root: DockTree, path: DockPath): DockTree | null {
-  let node: DockTree = root;
-  for (const index of path) {
-    if (node.kind !== "split") return null;
-    const next = node.children[index];
-    if (!next) return null;
-    node = next;
-  }
-  return node;
+  return splitNodeAt<DockLeaf>(root, path);
 }
 
 export function pathOfPanel(root: DockTree, panel: string): DockPath | null {
@@ -240,13 +263,7 @@ export function pathOfCenter(root: DockTree): DockPath | null {
 }
 
 function findPath(node: DockTree, match: (node: DockTree) => boolean): DockPath | null {
-  if (match(node)) return [];
-  if (node.kind !== "split") return null;
-  for (let index = 0; index < node.children.length; index++) {
-    const found = findPath(node.children[index]!, match);
-    if (found) return [index, ...found];
-  }
-  return null;
+  return splitFindPath<DockLeaf>(node, match);
 }
 
 /** Docked in the tree (not auto-hidden, not closed). */
@@ -301,14 +318,6 @@ export function groupsIn(root: DockTree): { path: DockPath; group: DockTabs }[] 
 
 // ── Normalize ───────────────────────────────────────────────────────────────
 
-function sameArray<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((item, index) => item === b[index]);
-}
-
-function finitePositive(value: number | undefined, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
 /** Normalize one subtree. `seen` de-duplicates panel ids; `center` records
  *  whether the single center has been kept yet. Returns null for a subtree
  *  that normalizes away (an empty group, a second center). Returns the SAME
@@ -336,43 +345,11 @@ function normalizeTree(
     return { kind: "tabs", panels, active };
   }
 
-  const children: DockTree[] = [];
-  const sizes: number[] = [];
-  node.children.forEach((child, index) => {
-    const next = normalizeTree(child, seen, center);
-    if (!next) return;
-    const slot = node.sizes[index];
-    if (next.kind === "split" && next.axis === node.axis) {
-      // Merge a same-axis child into this split. A center split's sizes are
-      // already in this split's units (pixels, and the flexing branch); a
-      // weight split divides the slot it occupied in proportion.
-      if (hasCenter(next)) {
-        children.push(...next.children);
-        sizes.push(...next.sizes);
-      } else {
-        const total = next.sizes.reduce((sum, size) => sum + finitePositive(size, 1), 0);
-        const extent = finitePositive(slot, 1);
-        next.children.forEach((grandchild, i) => {
-          children.push(grandchild);
-          sizes.push((extent * finitePositive(next.sizes[i], 1)) / total);
-        });
-      }
-      return;
-    }
-    children.push(next);
-    sizes.push(finitePositive(slot, 1));
-  });
-
-  if (!children.length) return null;
-  if (children.length === 1) return children[0]!;
-
-  const centered = children.some(hasCenter);
-  const clamped = sizes.map((size, index) => {
-    if (centered) return hasCenter(children[index]!) ? 1 : Math.max(DOCK_MIN_PX, Math.round(size));
-    return Math.max(MIN_WEIGHT, size);
-  });
-  if (sameArray(children, node.children) && sameArray(clamped, node.sizes)) return node;
-  return { kind: "split", axis: node.axis, children, sizes: clamped };
+  return normalizeSplit<DockLeaf>(
+    node,
+    node.children.map((child) => normalizeTree(child, seen, center)),
+    DOCK_SIZE_POLICY,
+  );
 }
 
 /** Enforce the invariants: exactly one center, no empty groups, no
@@ -434,21 +411,7 @@ export function normalize(value: DockLayoutValue): DockLayoutValue {
 // ── Tree edits (path-copying) ───────────────────────────────────────────────
 
 function replaceAt(root: DockTree, path: DockPath, next: DockTree | null): DockTree | null {
-  if (!path.length) return next;
-  if (root.kind !== "split") return root;
-  const [index, ...rest] = path;
-  const child = root.children[index!];
-  if (!child) return root;
-  const replaced = replaceAt(child, rest, next);
-  if (replaced === child) return root;
-  const children = root.children.slice();
-  const sizes = root.sizes.slice();
-  if (replaced) children[index!] = replaced;
-  else {
-    children.splice(index!, 1);
-    sizes.splice(index!, 1);
-  }
-  return { kind: "split", axis: root.axis, children, sizes };
+  return splitReplaceAt<DockLeaf>(root, path, next);
 }
 
 function withoutPanel(root: DockTree, panel: string): DockTree {
@@ -469,16 +432,9 @@ function withoutPanel(root: DockTree, panel: string): DockTree {
   return replaceAt(root, path, next) ?? CENTER;
 }
 
-const SIDE_AXIS: Record<DockSide, DockAxis> = { left: "x", right: "x", top: "y", bottom: "y" };
-const SIDE_BEFORE: Record<DockSide, boolean> = {
-  left: true,
-  top: true,
-  right: false,
-  bottom: false,
-};
-
 /** Replace the subtree at `path` with a split of `[inserted, subtree]` (or the
- *  reverse). `normalize` then merges it into a same-axis parent. */
+ *  reverse), sized in the units that split will have. `normalize` then merges
+ *  it into a same-axis parent. */
 function insertBeside(
   root: DockTree,
   path: DockPath,
@@ -488,24 +444,18 @@ function insertBeside(
 ): DockTree {
   const target = nodeAt(root, path);
   if (!target) return root;
-  let insertedSize: number;
-  let targetSize: number;
   if (hasCenter(target)) {
-    insertedSize = finitePositive(size.px, DOCK_DEFAULT_PX);
-    targetSize = 1;
-  } else {
-    const share = Math.min(0.9, Math.max(0.1, finitePositive(size.share, 0.5)));
-    insertedSize = share;
-    targetSize = 1 - share;
+    return splitInsertBeside<DockLeaf>(
+      root,
+      path,
+      side,
+      inserted,
+      finitePositive(size.px, DOCK_DEFAULT_PX),
+      1,
+    );
   }
-  const before = SIDE_BEFORE[side];
-  const split: DockSplit = {
-    kind: "split",
-    axis: SIDE_AXIS[side],
-    children: before ? [inserted, target] : [target, inserted],
-    sizes: before ? [insertedSize, targetSize] : [targetSize, insertedSize],
-  };
-  return replaceAt(root, path, split) ?? root;
+  const share = Math.min(0.9, Math.max(0.1, finitePositive(size.share, 0.5)));
+  return splitInsertBeside<DockLeaf>(root, path, side, inserted, share, 1 - share);
 }
 
 /** The smallest subtree containing every listed leaf that still exists. */
@@ -956,10 +906,8 @@ export function resizeSplit(
   path: DockPath,
   sizes: readonly number[],
 ): DockLayoutValue {
-  const split = nodeAt(value.root, path);
-  if (!split || split.kind !== "split" || sizes.length !== split.children.length) return value;
-  if (!sizes.every((size) => Number.isFinite(size) && size > 0)) return value;
-  const root = replaceAt(value.root, path, { ...split, sizes: [...sizes] }) ?? value.root;
+  const root = resizeAt<DockLeaf>(value.root, path, sizes);
+  if (root === value.root) return value;
   return normalize({ ...value, root });
 }
 
@@ -1319,11 +1267,11 @@ export function dropRect(rects: DockHitRects, target: DropTarget): DockRect | nu
     const group = rects.groups.find((entry) => sameArray(entry.path, target.groupPath));
     if (!group) return null;
     if (target.zone === "center") return group.rect;
-    const along = SIDE_AXIS[target.zone] === "x" ? group.rect.width : group.rect.height;
+    const along = sideAxis(target.zone) === "x" ? group.rect.width : group.rect.height;
     return sideStrip(group.rect, target.zone, along / 2);
   }
   const rect = target.kind === "edge" ? rects.bounds : rects.center;
-  const along = SIDE_AXIS[target.side] === "x" ? rect.width : rect.height;
+  const along = sideAxis(target.side) === "x" ? rect.width : rect.height;
   return sideStrip(rect, target.side, Math.min(DOCK_DEFAULT_PX, along / 2));
 }
 

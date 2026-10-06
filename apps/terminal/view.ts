@@ -1,14 +1,13 @@
-// view.ts — the Terminal window as toolkit widgets: one `DocumentTabs` well
-// (the strip of tab rows over the store's reactive tab list, plus the hosted
-// per-tab panes) with a "+" button as its trailing affordance. Because every
-// Terminal window's strip shares one drag mime, a tab can be dragged from one
-// Terminal window straight into another's strip. Zero app CSS — fluent widget
-// styles + token colors only. The driver hosts each semantic terminal pane
-// through the well's `pane()` seam.
+// view.ts — the Terminal window as toolkit widgets: one `DocumentLayout` well
+// (tab groups that split side by side or stacked, over the store's reactive
+// tab list, plus the hosted per-tab panes) with a "+" button at the end of the
+// focused group's strip. Every Terminal window's layout shares the drag key
+// "terminal", so a tab can be dragged into another Terminal window, or off
+// onto the desktop into a new one. Zero app CSS — fluent widget styles + token
+// colors only. The driver hosts each semantic terminal pane through the
+// layout's `pane()` seam.
 
 import {
-  DocumentTabs,
-  computed,
   GhostButton,
   Icon,
   foregroundColor,
@@ -16,24 +15,29 @@ import {
   type Window,
   Style,
 } from "../../sdk/gui/toolkit.ts";
-import type { TerminalStore } from "./store.ts";
+import {
+  DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentWindowHost,
+} from "../../sdk/gui/document-layout.ts";
+import type { TerminalStore, TerminalTab } from "./store.ts";
 
 export interface MenuBounds {
   left: number;
   bottom: number;
 }
 
-/** Shared across every Terminal window's tab strip (rather than the
- *  auto-minted per-strip mime) so a tab dragged out of one window is a legal
- *  drop in another's strip — and still never collides with a VFS/file drag or
- *  another app's reorderable strip. */
-const TAB_DRAG_MIME = "application/x-yore-terminal-tab";
+/** Shared by every Terminal window's layout, so a tab dragged out of one
+ *  window is a legal drop in another's — and in no other app's. */
+const TAB_DRAG_KEY = "terminal";
 
 export interface TerminalViewOpts {
   onCloseTab(id: string): void;
-  /** A tab dragged in from ANOTHER Terminal window landed here (targetId null
-   *  = dropped past the last tab). */
-  onAdoptTab(srcId: string, targetId: string | null, after: boolean): void;
+  /** A tab dragged in from ANOTHER Terminal window landed here: move its
+   *  record (and live session) into this window. The layout places it. */
+  onAdoptTab(request: DocumentAdoptRequest): void;
+  /** Opens a new Terminal window for a tab torn off onto the desktop. */
+  windowHost: DocumentWindowHost;
   /** "+" left-click — open the new-tab provider menu at these bounds. */
   onNewTab(bounds: MenuBounds): void;
   /** "+" right-click — open the persisted defaults menu at these bounds. */
@@ -42,7 +46,7 @@ export interface TerminalViewOpts {
 
 export interface TerminalViewHandle {
   root: Window;
-  tabs: DocumentTabs;
+  tabs: DocumentLayout<TerminalTab>;
 }
 
 export function buildTerminalView(
@@ -64,34 +68,18 @@ export function buildTerminalView(
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
     .onRightClick((e) => opts.onNewTabDefaults({ left: e.left, bottom: e.bottom }));
 
-  // The tab well: strip + hosted panes. The driver supplies each pane through
-  // `content()` and re-fits on `onActivate` (both wired in terminal-window.ts,
-  // which owns pane lifetime).
-  const tabs = new DocumentTabs()
+  // The tab well: groups of strips + hosted panes. The driver supplies each
+  // pane through `pane()` and re-fits on `onActivate` (both wired in
+  // terminal-window.ts, which owns pane lifetime). The layout raises this
+  // window when a tab from another one lands here.
+  const tabs = new DocumentLayout<TerminalTab>({ key: TAB_DRAG_KEY })
     .grow()
     .minH(0)
-    // The strip takes plain records; each row follows its tab's live title.
-    .bindTabs(
-      computed(() =>
-        store.tabs.get().map((tab) => ({
-          id: tab.id,
-          title: tab.title.get(),
-          icon: tab.icon,
-          tooltip: tab.tooltip,
-        })),
-      ),
-    )
-    .bindActiveTab(store.activeId)
-    .onActivate((id) => store.activeId.set(id))
+    .bindTabs(store.tabs)
+    .bindActive(store.activeId)
     .onClose((id) => opts.onCloseTab(id))
-    .onReorder((srcId, targetId, after) => store.reorderTab(srcId, targetId, after))
-    .onAdopt((srcId, targetId, after) => {
-      // Dropping a tab here is an interaction with THIS window — raise it,
-      // or the tab lands in a still-inactive (dimmed, unfocused) window.
-      window.activate();
-      opts.onAdoptTab(srcId, targetId, after);
-    })
-    .dragMime(TAB_DRAG_MIME)
+    .onAdopt((request) => opts.onAdoptTab(request))
+    .windowHost(opts.windowHost)
     .trailing(newBtn);
 
   const root = window;

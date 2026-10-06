@@ -10,16 +10,30 @@ export interface FileDragExport {
   readonly bytes: Uint8Array;
 }
 
+export interface FileDragSnapshot {
+  readonly files: readonly FileDragExport[];
+  /** Portable single-download representation for hosts with one download slot. */
+  readonly download: FileDragExport;
+}
+
 export interface FileDragSource {
   readonly paths: () => readonly string[];
   /** Stable payload identity for movable items that have no filesystem path. */
   readonly itemId?: string;
-  readonly prepareExport?: () => Promise<FileDragExport | null>;
+  readonly prepareExport?: (paths: readonly string[]) => Promise<FileDragSnapshot | null>;
+  readonly onExportError?: (error: unknown) => void;
   readonly onStart?: (paths: readonly string[]) => void;
   readonly onEnd?: () => void;
 }
 
-export interface ExternalDropFile {
+export type ExternalDropFile =
+  | ExternalDropLeaf
+  | {
+      readonly name: string;
+      readonly children: readonly ExternalDropFile[];
+    };
+
+export interface ExternalDropLeaf {
   readonly name: string;
   readonly mime: string;
   readonly bytes: Uint8Array;
@@ -33,6 +47,7 @@ export interface FileDropPoint {
 }
 
 export interface FileDropTarget {
+  readonly onExternalDropError?: (error: unknown) => void;
   readonly accepts?: (paths: readonly string[], itemId?: string) => boolean;
   readonly dropEffect?: "copy" | "move" | "link";
   readonly onDrop: (

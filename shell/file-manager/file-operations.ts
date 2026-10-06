@@ -40,14 +40,24 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
     .then(async () => {
       const entry = await files.stat(path);
       if (!entry) throw new Error(`File no longer exists: ${path}`);
-      if (entry.type === "folder") throw new Error("Duplicating folders is not supported.");
       const parent = path.slice(0, path.lastIndexOf("/")) || "/";
       const basename = path.slice(path.lastIndexOf("/") + 1);
-      const dot = basename.lastIndexOf(".");
+      const dot = entry.type === "folder" ? -1 : basename.lastIndexOf(".");
       const base =
         dot > 0 ? `${basename.slice(0, dot)} copy${basename.slice(dot)}` : `${basename} copy`;
       const name = await files.uniqueName(parent, base);
-      await files.copy(path, `${parent === "/" ? "" : parent}/${name}`);
+      const staging = `${parent === "/" ? "" : parent}/.duplicate-${crypto.randomUUID()}`;
+      const copy = await files.copy(path, staging);
+      try {
+        await files.renameById(copy.id!, { name, overwrite: false });
+      } catch (error) {
+        try {
+          if ((await files.pathFor(copy.id!)) === staging) await files.remove(staging);
+        } catch (cleanup) {
+          throw new AggregateError([error, cleanup], "Duplicate publication and cleanup failed");
+        }
+        throw error;
+      }
     });
   duplicateQueues.set(files, operation);
   void operation

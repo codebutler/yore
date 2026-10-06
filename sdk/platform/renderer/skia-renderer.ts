@@ -8,7 +8,7 @@ import {
 import { SkiaEditorSurface } from "./skia-editor.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
-import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import { windowResizeGeometry, type WindowResizeMetrics } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
@@ -180,7 +180,7 @@ interface SkiaFileDragOwner {
 }
 
 interface SkiaFileDrag {
-  exported?: FileDragExport | null;
+  exported?: FileDragSnapshot | null;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -978,7 +978,7 @@ export class SkiaWidgetRenderer
   readonly #trees = new Map<WidgetId, SkiaTree>();
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
-  exportFile?: (file: FileDragExport) => boolean;
+  exportFile?: (file: FileDragSnapshot) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;

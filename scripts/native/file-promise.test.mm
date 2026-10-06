@@ -35,6 +35,20 @@ int main(int argc, char **argv) { @autoreleasepool {
   assert([[NSFileManager defaultManager] fileExistsAtPath:emptyOutput.path]);
   assert([NSData dataWithContentsOfURL:emptyOutput].length == 0);
 
+  // The production batch owner remains pending until every promised member
+  // has completed, retaining independent immutable snapshots and failures.
+  YoreFileDragPeer *peer = [[YoreFileDragPeer alloc] initWithView:nil];
+  YoreFilePromise *one = [[YoreFilePromise alloc] initWithName:@"first" data:source];
+  YoreFilePromise *two = [[YoreFilePromise alloc] initWithName:@"second" data:[NSData data]];
+  peer.promises = @[one, two];
+  peer.expectsWrite = YES;
+  assert([peer pending]);
+  assert(writePromise(one, [directory URLByAppendingPathComponent:@"first"]) == nil);
+  assert([peer pending]);
+  assert(writePromise(two, [directory URLByAppendingPathComponent:@"second"]) == nil);
+  assert(![peer pending]);
+  [peer detach];
+
   YoreFilePromise *retired = [[YoreFilePromise alloc] initWithName:@"retired" data:source];
   [retired retire];
   assert(writePromise(retired, duplicate) != nil);

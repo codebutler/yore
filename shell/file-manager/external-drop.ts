@@ -17,10 +17,11 @@
 //   video  → type='movie', blob: Blob       (played by Flick)
 //   other  → type='file',  blob: Blob       (object URL in new tab)
 //
-// Directories are skipped — only files land. (DirectoryHandle recursion
-// would be a larger feature.)
+// Directories arrive as value-only trees, including empty folders.
 
-import { write as vfsWrite, uniqueName } from "../../sdk/system/files.ts";
+import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { reportFileOperation } from "./file-operations.ts";
 import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.js";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-core.ts";
@@ -238,9 +239,36 @@ function createImportSession() {
           throw new AggregateError(failures, "External file import cleanup failed");
       }));
     },
-    import(files: File[], destFolder: string): Promise<string[]> {
+    import(
+      files: readonly ExternalDropFile[] | readonly File[],
+      destFolder: string,
+    ): Promise<string[]> {
       if (closing) return Promise.reject(new Error("External file import session has ended"));
-      const imported = importFiles(files, destFolder);
+      const owner = boundFileSystem();
+      const imported = reportFileOperation("Couldn’t import files", async () => {
+        const snapshots = await Promise.allSettled(
+          files.map(async (file) =>
+            file instanceof File
+              ? {
+                  name: file.name,
+                  mime: file.type,
+                  bytes: new Uint8Array(await file.arrayBuffer()),
+                }
+              : file,
+          ),
+        );
+        const failures = snapshots.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (failures.length === 1) throw failures[0];
+        if (failures.length)
+          throw new AggregateError(failures, "Could not snapshot imported files");
+        return importFiles(
+          snapshots.map((result) => (result as PromiseFulfilledResult<ExternalDropFile>).value),
+          destFolder,
+          owner,
+        );
+      });
       imports.add(imported);
       void imported.then(
         () => imports.delete(imported),
@@ -260,24 +288,67 @@ export function importDropFilesInto(files: File[], destFolder: string): Promise<
   return importSession.import(files, destFolder);
 }
 
-async function importFiles(files: File[], destFolder: string) {
-  const paths = [];
-  for (const file of files) {
-    let built;
+function validateEntries(entries: readonly ExternalDropFile[], unique = false): void {
+  const names = new Set<string>();
+  for (const entry of entries) {
+    if (
+      !entry.name ||
+      entry.name === "." ||
+      entry.name === ".." ||
+      entry.name.includes("/") ||
+      entry.name.includes("\\") ||
+      entry.name.includes("\0")
+    )
+      throw new Error(`Invalid dropped filename: ${entry.name}`);
+    if (unique && names.has(entry.name))
+      throw new Error(`Duplicate dropped filename: ${entry.name}`);
+    names.add(entry.name);
+    if ("children" in entry) validateEntries(entry.children, true);
+  }
+}
+
+async function importFiles(
+  entries: readonly ExternalDropFile[],
+  destination: string,
+  files: AppVfs,
+) {
+  validateEntries(entries);
+  const paths: string[] = [];
+  for (const entry of entries) {
+    const staging = `${destination === "/" ? "" : destination}/.import-${crypto.randomUUID()}`;
+    let ownedId: string | undefined;
     try {
-      built = await recordForFile(file);
-    } catch (err) {
-      console.warn("[external-drop] classify failed for", file?.name, err);
-      continue;
-    }
-    const { nameHint, record } = built;
-    const finalName = await uniqueName(destFolder, nameHint);
-    const dst = destFolder === "/" ? "/" + finalName : destFolder + "/" + finalName;
-    try {
-      await vfsWrite(dst, record);
-      paths.push(dst);
-    } catch (err) {
-      console.warn("[external-drop] failed to import", nameHint, err);
+      async function writeEntry(item: ExternalDropFile, path: string): Promise<string> {
+        if ("children" in item) {
+          const folder = await files.mkdir(path);
+          if (path === staging) ownedId = folder.id;
+          for (const child of item.children) await writeEntry(child, `${path}/${child.name}`);
+          return item.name;
+        }
+        const built = await recordForFile(
+          new File([Uint8Array.from(item.bytes)], item.name, { type: item.mime }),
+        );
+        const written = await files.write(path, built.record);
+        if (path === staging) ownedId = written.id;
+        return String(built.nameHint);
+      }
+      const preferred = await writeEntry(entry, staging);
+      const name = await files.uniqueName(destination, preferred);
+      const published = await files.renameById(ownedId!, { name, overwrite: false });
+      paths.push(published.path!);
+    } catch (error) {
+      try {
+        if (ownedId && (await files.pathFor(ownedId)) === staging) await files.remove(staging);
+      } catch (cleanup) {
+        throw new AggregateError(
+          [error, cleanup],
+          `Import failed; cleanup also failed for ${staging}. Imported: ${paths.join(", ") || "none"}`,
+        );
+      }
+      throw new Error(
+        `Could not import ${entry.name}: ${error instanceof Error ? error.message : String(error)}. Imported: ${paths.join(", ") || "none"}`,
+        { cause: error },
+      );
     }
   }
   return paths;
@@ -287,13 +358,5 @@ export function importExternalDropFilesInto(
   files: readonly ExternalDropFile[],
   destFolder: string,
 ): Promise<string[]> {
-  return importDropFilesInto(
-    files.map(
-      (file) =>
-        new File([Uint8Array.from(file.bytes)], file.name, {
-          type: file.mime || "application/octet-stream",
-        }),
-    ),
-    destFolder,
-  );
+  return importSession.import(files, destFolder);
 }

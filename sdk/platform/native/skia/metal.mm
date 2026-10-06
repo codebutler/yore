@@ -531,6 +531,33 @@ YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t name
     }
   });
 }
+YORE_EXPORT int ys_host_files_export(uint32_t h, const uint8_t *metadata, size_t metadataSize,
+                                     const uint8_t *bytes, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      NSData *json = [NSData dataWithBytes:metadata length:metadataSize];
+      id entries = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+      require([entries isKindOfClass:[NSArray class]], "invalid export metadata");
+      NSMutableArray *names = [NSMutableArray array];
+      NSMutableArray *files = [NSMutableArray array];
+      size_t offset = 0;
+      for (id entry in entries) {
+        require([entry isKindOfClass:[NSDictionary class]], "invalid export entry");
+        NSString *name = entry[@"name"];
+        NSNumber *size = entry[@"size"];
+        require([name isKindOfClass:[NSString class]] && [size isKindOfClass:[NSNumber class]], "invalid export fields");
+        double length = size.doubleValue;
+        require(length >= 0 && length <= count - offset && length == (size_t)length, "invalid export span");
+        [names addObject:name];
+        [files addObject:[NSData dataWithBytes:bytes + offset length:(size_t)length]];
+        offset += (size_t)length;
+      }
+      require(offset == count, "unclaimed export bytes");
+      return [host->fileDrag beginFiles:names data:files] ? 1 : 0;
+    }
+  });
+}
 YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);

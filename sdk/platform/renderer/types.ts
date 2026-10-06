@@ -71,7 +71,7 @@ import type {
   TerminalSurfaceState,
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
-import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import type {
   SheetAction,
   SheetCellCommit,
@@ -169,6 +169,7 @@ export type {
 } from "./terminal-surface-contract.ts";
 export type {
   ExternalDropFile,
+  FileDragSnapshot,
   FileDragExport,
   FileDragSource,
   FileDropTarget,
@@ -1794,6 +1795,12 @@ export type WidgetEvent =
     }
   | { readonly type: "file-drop-leave"; readonly id: WidgetId }
   | {
+      readonly type: "file-drop-error";
+      readonly id: WidgetId;
+      readonly error: unknown;
+      readonly targetRevision?: number;
+    }
+  | {
       readonly type: "file-drop";
       readonly id: WidgetId;
       /** Exact toolkit target captured before asynchronous external reads. */
@@ -2276,7 +2283,7 @@ export type WidgetEventResponse =
       readonly type: "file-drag-start";
       readonly paths: readonly string[];
       readonly itemId?: string;
-      readonly export: FileDragExport | null;
+      readonly export: FileDragSnapshot | null;
     }
   | {
       readonly type: "file-drop-over";

@@ -89,7 +89,7 @@ import type {
   TextSelection,
   WidgetId,
   WidgetKind,
-  FileDragExport,
+  FileDragSnapshot,
   FileDragSource,
   FileDropTarget,
   ButtonControlInput,
@@ -139,6 +139,7 @@ export type {
   TextSelection,
   WidgetId,
   WidgetKind,
+  FileDragSnapshot,
   FileDragExport,
   FileDragSource,
   FileDropTarget,
@@ -444,6 +445,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "pdf-page") return "pdfPage";
   if (type === "pdf-zoom") return "pdfZoom";
   if (type === "pdf-find") return "pdfFind";
+  if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
   return type;
@@ -520,7 +522,9 @@ export class WidgetNode {
   #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
-  #fileDragExport: FileDragExport | null = null;
+  #fileDragExport: FileDragSnapshot | null = null;
+  #fileDragPaths: readonly string[] = [];
+  #fileDragFailure: { error: unknown } | null = null;
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
@@ -1298,6 +1302,7 @@ export class WidgetNode {
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragExport = null;
+    this.#fileDragFailure = null;
     this.#fileDragPrepared = false;
     this.#fileDragPreparing = false;
     this.#fileDragGeneration++;
@@ -1940,7 +1945,7 @@ export class WidgetNode {
   ): WidgetEventResponse {
     let response: WidgetEventResponse = { type: "ignored" };
     if (
-      event.type === "file-drop" &&
+      (event.type === "file-drop" || event.type === "file-drop-error") &&
       event.id === this.id &&
       event.targetRevision !== undefined &&
       event.targetRevision !== this.#fileDropRevision
@@ -1958,11 +1963,23 @@ export class WidgetNode {
       if (event.type === "file-drag-prepare") {
         const source = this.#fileDragSource;
         if (source) {
+          const paths = [...source.paths()];
+          if (
+            paths.length !== this.#fileDragPaths.length ||
+            paths.some((path, index) => path !== this.#fileDragPaths[index])
+          ) {
+            this.#fileDragPaths = paths;
+            this.#fileDragExport = null;
+            this.#fileDragFailure = null;
+            this.#fileDragPrepared = false;
+            this.#fileDragPreparing = false;
+            this.#fileDragGeneration++;
+          }
           if (source.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
             const generation = this.#fileDragGeneration;
             this.#fileDragPreparing = true;
             void source
-              .prepareExport()
+              .prepareExport(paths)
               .then(
                 (value) => {
                   if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
@@ -1970,7 +1987,10 @@ export class WidgetNode {
                     this.#fileDragPrepared = true;
                   }
                 },
-                () => undefined,
+                (error) => {
+                  if (this.#fileDragSource === source && this.#fileDragGeneration === generation)
+                    this.#fileDragFailure = { error };
+                },
               )
               .finally(() => {
                 if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
@@ -1995,6 +2015,13 @@ export class WidgetNode {
             this.#fileDragRevision !== revision
           )
             return response;
+          if (this.#fileDragFailure) source.onExportError?.(this.#fileDragFailure.error);
+          if (
+            !isCurrent() ||
+            this.#fileDragSource !== source ||
+            this.#fileDragRevision !== revision
+          )
+            return response;
           source.onStart?.(paths);
           if (
             !isCurrent() ||
@@ -2007,7 +2034,11 @@ export class WidgetNode {
             type: "file-drag-start",
             paths,
             ...(source.itemId ? { itemId: source.itemId } : {}),
-            export: this.#fileDragExport,
+            export:
+              paths.length === this.#fileDragPaths.length &&
+              paths.every((path, index) => path === this.#fileDragPaths[index])
+                ? this.#fileDragExport
+                : null,
           });
         }
       } else if (event.type === "file-drag-end") {
@@ -2016,6 +2047,7 @@ export class WidgetNode {
         this.#fileDragRevision++;
         if (source && this.#fileDragSource === source) {
           this.#fileDragExport = null;
+          this.#fileDragFailure = null;
           this.#fileDragPrepared = false;
           this.#fileDragPreparing = false;
           this.#fileDragGeneration++;
@@ -2037,6 +2069,11 @@ export class WidgetNode {
             ...(event.external ? { targetRevision: this.#fileDropRevision } : {}),
             effect: accepted ? (target.dropEffect ?? "copy") : "none",
           });
+        }
+      } else if (event.type === "file-drop-error") {
+        if (this.#fileDropTarget?.onExternalDropError) {
+          this.#fileDropTarget.onExternalDropError(event.error);
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-leave") {
         this.#fileDropTarget?.onLeave?.();

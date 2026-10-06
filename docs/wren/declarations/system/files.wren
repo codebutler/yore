@@ -143,8 +143,8 @@ class Files {
   // returns it.
   static rename(srcPath as String, dstPath as String) as FileEntry
 
-  // Copies the file at srcPath to dstPath (across volumes too) and returns
-  // the copy.
+  // Copies the file or directory at srcPath to dstPath (across volumes too)
+  // and returns the copy.
   static copy(srcPath as String, dstPath as String) as FileEntry
 
   // Moves the item at srcPath to dstPath within one volume; returns it.

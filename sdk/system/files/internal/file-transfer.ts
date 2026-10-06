@@ -1,8 +1,10 @@
 // Value-only adapters between the VFS and the GUI file-transfer contract.
 // Browser DataTransfer and object-URL details belong to the platform renderer.
 
-import { readBlob, stat } from "../../files.ts";
-import type { FileDragExport } from "../../../gui/toolkit.ts";
+import { boundFileSystem } from "./files-binding.ts";
+import type { AppVfs } from "./vfs-instance.ts";
+import { transferZip } from "./transfer-zip.ts";
+import type { FileDragExport, FileDragSnapshot } from "../../../gui/toolkit.ts";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",
@@ -37,20 +39,79 @@ function downloadName(path: string, mime: string): string {
   return extension ? `${name}.${extension}` : name;
 }
 
-export async function prepareFileDragExport(path: string): Promise<FileDragExport | null> {
-  try {
-    const entry = await stat(path);
-    if (!entry || entry.type === "folder" || entry.type === "alias") return null;
-    const blob = await readBlob(path);
-    if (!blob) return null;
-    const mime = blob.type || "application/octet-stream";
-    return {
-      name: downloadName(path, mime),
-      mime,
-      bytes: new Uint8Array(await blob.arrayBuffer()),
-    };
-  } catch (error) {
-    console.warn("[file-transfer] drag export failed for", path, error);
-    return null;
+export async function prepareFileDragExport(
+  path: string,
+  files: AppVfs = boundFileSystem(),
+): Promise<FileDragExport | null> {
+  const entry = await files.stat(path);
+  if (!entry || entry.type === "folder" || entry.type === "alias") return null;
+  const blob = await files.readBlob(path);
+  if (!blob) throw new Error(`Cannot read export bytes: ${path}`);
+  const mime = blob.type || "application/octet-stream";
+  return { name: downloadName(path, mime), mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
+}
+
+async function snapshotFiles(
+  paths: readonly string[],
+  owner: AppVfs,
+): Promise<FileDragSnapshot | null> {
+  if (!paths.length) return null;
+  const files: FileDragExport[] = [];
+  const names = new Set<string>();
+  for (const path of paths) {
+    const file = await prepareFileDragExport(path, owner);
+    if (!file) return null;
+    let name = file.name;
+    for (let suffix = 2; names.has(name); suffix++) {
+      const dot = file.name.lastIndexOf(".");
+      name =
+        dot > 0
+          ? `${file.name.slice(0, dot)} (${suffix})${file.name.slice(dot)}`
+          : `${file.name} (${suffix})`;
+    }
+    names.add(name);
+    files.push({ ...file, name });
   }
+  return { files, download: files.length === 1 ? files[0] : await transferZip(files) };
+}
+
+function createExportSession() {
+  const pending = new Set<Promise<FileDragSnapshot | null>>();
+  let closing: Promise<void> | null = null;
+  return {
+    get closing() {
+      return closing !== null;
+    },
+    prepare(paths: readonly string[]): Promise<FileDragSnapshot | null> {
+      if (closing) return Promise.reject(new Error("File export session has ended"));
+      const result = snapshotFiles([...paths], boundFileSystem());
+      pending.add(result);
+      void result.then(
+        () => pending.delete(result),
+        () => pending.delete(result),
+      );
+      return result;
+    },
+    dispose(): Promise<void> {
+      return (closing ??= Promise.resolve().then(async () => {
+        const settled = await Promise.allSettled(pending);
+        const errors = settled.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (errors.length === 1) throw errors[0];
+        if (errors.length) throw new AggregateError(errors, "File export cleanup failed");
+      }));
+    },
+  };
+}
+let exportSession = createExportSession();
+export function beginFileExports(): () => Promise<void> {
+  if (exportSession.closing) exportSession = createExportSession();
+  const owned = exportSession;
+  return () => owned.dispose();
+}
+export function prepareFileDragSnapshot(
+  paths: readonly string[],
+): Promise<FileDragSnapshot | null> {
+  return exportSession.prepare(paths);
 }

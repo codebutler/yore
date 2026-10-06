@@ -1115,3 +1115,18 @@ had already completed; awaiting/catching the rejection before asserting, as in
 neighboring worker tests, passes in 30 ms with the same 5-second budget. Gated
 `YORE_RICH_TEST_TRACE` phase logging remains available. This is a capture query,
 not OS clipboard publication or completed cut/paste integration.
+
+### Capture without host reconstruction
+
+The controller exposes `selectionFragment(baseRevision)` through its ordered
+worker queue. A reply at the already installed revision updates confirmed
+transport data without rebuilding the host tree or retiring its geometry/selection
+lifetime. This matters for copy: a read must not reset the selection it is reading.
+Actual edits still prepare/commit a new projection and retire the prior one;
+worker or projection failures keep their existing failure semantics.
+
+The controller regression passes with capture, ordinary read, next edit, stale
+rejection and disposal checks. A real worker/DOM projection probe passes five
+checks: stable nodes, stable selection, live installed signal, captured text,
+and correct next-edit replacement. The rich suite passes 114 tests/1,293
+assertions. Production host input/clipboard wiring remains outstanding.

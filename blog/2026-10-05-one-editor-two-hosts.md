@@ -914,3 +914,9 @@ is queued immediately afterward, and stale requests fail rather than copying a
 replacement selection. The query is read-only and leaves history alone. A test
 runner stall was traced to the asynchronous rejection matcher; awaiting the
 rejection first restored the same assertion without extending its timeout.
+
+Copy preparation should not repaint the document. The controller previously
+prepared a host projection for every worker reply, including reads at the same
+revision. It now keeps the installed projection for those replies. A real-browser
+probe verifies that capture preserves node identity and selection, while the next
+edit still replaces the projection and retires the previous lifetime.

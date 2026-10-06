@@ -1,3 +1,4 @@
+import type { RichSelectionFragment } from "./clipboard.ts";
 import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
 import { RichEditingWorker } from "./worker-client.ts";
 import type { RichEditingInput, RichEditingRequest } from "./session.ts";
@@ -66,6 +67,21 @@ export class RichEditingController {
     return this.#afterOpen(() => this.#worker.apply(request, readOnly));
   }
 
+  /** Capture the selection that produced an OS clipboard request. Later input
+   * cannot retarget it; a superseded revision rejects before extraction. */
+  async selectionFragment(baseRevision: number): Promise<RichSelectionFragment> {
+    const value = await this.apply(
+      {
+        session: this.session,
+        baseRevision,
+        command: { type: "read-selection-fragment" },
+      },
+      true,
+    );
+    if (!value.selectionFragment) throw new Error("Rich worker returned no selection fragment");
+    return value.selectionFragment;
+  }
+
   flush(): Promise<RichWorkerSnapshot> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
     if (this.#failed) return Promise.reject(this.#failure);
@@ -86,6 +102,13 @@ export class RichEditingController {
       const snapshot = await operation();
       this.#committed = snapshot;
       if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      // Read-only queries return new transport objects for the same revision.
+      // Reinstalling their identical tree would disturb host selection and
+      // retire valid geometry solely because a clipboard read was requested.
+      if (this.#current?.state.revision === snapshot.state.revision) {
+        this.#current = snapshot;
+        return snapshot;
+      }
       const projection = new AbortController();
       this.#preparing = projection;
       try {

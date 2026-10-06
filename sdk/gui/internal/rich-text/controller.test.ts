@@ -198,3 +198,51 @@ test("close triggered synchronously by host installation cannot publish a presen
   expect(controller.committed!.current.source).toBe("abc");
   await retirement;
 });
+
+test("selection capture preserves the installed host projection and rejects stale requests", async () => {
+  const signals: AbortSignal[] = [];
+  let installed = 0;
+  const controller = new RichEditingController(
+    () => false,
+    async (_, signal) => {
+      signals.push(signal);
+      return () => {
+        installed++;
+      };
+    },
+  );
+  try {
+    const opened = await controller.open("<b>abcd</b>");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    const signal = signals.at(-1)!;
+    const copied = await controller.selectionFragment(selected.state.revision);
+    expect(copied.offsetText).toBe("bc");
+    expect(installed).toBe(2);
+    expect(signals).toHaveLength(2);
+    expect(signal.aborted).toBe(false);
+    await controller.apply({
+      session: controller.session,
+      baseRevision: selected.state.revision,
+      command: { type: "read" },
+    });
+    expect(installed).toBe(2);
+    const typed = await controller.input({ type: "insert-text", text: "X" });
+    expect(typed.state.text).toBe("aXd");
+    expect(installed).toBe(3);
+    expect(signal.aborted).toBe(true);
+    const failure = await controller
+      .selectionFragment(selected.state.revision)
+      .catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain("stale base revision");
+    expect(installed).toBe(3);
+    expect(copied.offsetText).toBe("bc");
+  } finally {
+    await controller.dispose();
+  }
+  expect(signals.at(-1)!.aborted).toBe(true);
+});

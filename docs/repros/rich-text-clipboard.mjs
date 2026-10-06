@@ -65,3 +65,28 @@ export async function probeRichFragmentQuery() {
       stale: failure.message.includes("stale base revision") };
   } finally { await owner.dispose(); }
 }
+
+export async function probeRichCapturePresentation() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.contentEditable = "true";
+  host.style.position = "fixed"; host.style.left = "-10000px"; document.body.append(host);
+  let commits = 0, installedSignal;
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); installedSignal = signal; commits++; };
+  });
+  try {
+    const opened = await controller.open("<b>abcd</b>");
+    const selected = await controller.apply({ session: controller.session, baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } } });
+    const node = host.firstChild.firstChild, signal = installedSignal;
+    const fragment = await controller.selectionFragment(selected.state.revision);
+    const stableNodes = host.firstChild.firstChild === node;
+    const stableSelection = getSelection().anchorNode === node && getSelection().anchorOffset === 1 && getSelection().focusOffset === 3;
+    const stableLifetime = !signal.aborted && commits === 2;
+    await controller.input({ type: "insert-text", text: "X" });
+    return { stableNodes, stableSelection, stableLifetime, captured: fragment.offsetText === "bc",
+      nextEdit: host.textContent === "aXd" && commits === 3 && signal.aborted };
+  } finally { await controller.dispose(); host.remove(); }
+}

@@ -806,7 +806,8 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
                                        const uint8_t *ellipsis,
                                        size_t en) noexcept {
   return boundary<uint32_t>(0, [&] {
-    require(v && n == 12 * sizeof(double), "invalid paragraph-style record");
+    require(v && (n == 12 * sizeof(double) || n == 13 * sizeof(double)),
+            "invalid paragraph-style record");
     ParagraphStyle style;
     style.setTextStyle(get<Style>(text)->style);
     if (v[0])
@@ -830,6 +831,7 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
     }
     if (std::isfinite(v[11]))
       strut.setCSSLineHeight(v[11]);
+    strut.setCSSMetrics(n == 13 * sizeof(double) && v[12]);
     style.setStrutStyle(strut);
     auto b = std::make_shared<Builder>();
     b->fonts = get<Fonts>(fonts);

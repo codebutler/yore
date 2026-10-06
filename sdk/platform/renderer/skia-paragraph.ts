@@ -243,33 +243,26 @@ export class SkiaParagraphText {
     // axes. Italic stays `fontStyle`'s synthetic oblique: CanvasKit adds that
     // oblique on top of a `slnt` variation too (measured: double slant).
     const fontVariations = [{ axis: "wght", value: numericWeight(style.weight) }];
-    const strutStyle =
-      cssLineHeight === undefined
-        ? undefined
-        : {
-            strutEnabled: true,
-            forceStrutHeight: true,
-            fontFamilies: [...fontFamilies],
-            fontSize: size,
-            fontStyle,
-            heightMultiplier: lineHeight,
-            cssLineHeight,
-          };
-    // Mixed sizes grow their line (CSS inline boxes): the strut becomes a
-    // minimum instead of the one height every line is forced to.
-    if (
-      strutStyle &&
-      pieces?.some((piece) => {
-        const scale = piece.format.scale ?? 1;
-        const height = piece.format.lineHeight;
-        return (
-          scale > 1 ||
-          (height !== undefined &&
-            !(typeof height === "number" && height === style.lineHeight && scale <= 1))
-        );
-      })
-    )
-      Object.assign(strutStyle, { forceStrutHeight: false });
+    // Uniform explicit-height text keeps fixed rows even when individual glyphs
+    // use system fallback. Rich inline boxes with their own metrics can grow
+    // the parent strut; natural parents also retain the CSS metric policy.
+    const mixedMetrics = pieces?.some(
+      ({ format }) =>
+        (format.scale ?? 1) > 1 ||
+        format.lineHeight !== undefined ||
+        format.fontFamilies !== undefined ||
+        (format.family !== undefined && format.family !== style.family),
+    );
+    const strutStyle = {
+      strutEnabled: true,
+      forceStrutHeight: cssLineHeight !== undefined && !mixedMetrics,
+      fontFamilies: [...fontFamilies],
+      fontSize: size,
+      fontStyle,
+      heightMultiplier: lineHeight,
+      cssLineHeight,
+      cssMetrics: true,
+    };
     const decoration =
       (style.underline ? this.kit.UnderlineDecoration : 0) |
       (style.strike ? this.kit.LineThroughDecoration : 0);
@@ -975,8 +968,6 @@ export class SkiaParagraphText {
           : undefined;
     if (runHeight !== undefined && (!Number.isFinite(runHeight) || runHeight < 0))
       throw new Error("Paragraph run line height must be resolved to non-negative pixels");
-    if (runHeight === 0)
-      throw new Error("Zero inline line height is not supported by the paragraph backend");
     const weight = range.weight ?? style.weight;
     const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
     const fontStyle =

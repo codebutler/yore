@@ -961,10 +961,13 @@ nativeTest(
     const owner = createNativeSkia(library!);
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
-    const shape = (lineHeight: number | { unit: "px"; value: number }) =>
+    const shape = (
+      lineHeight: number | { unit: "px"; value: number },
+      parentHeight: number | "normal" = 1.2,
+    ) =>
       text.editingLayoutAsync(
         "word",
-        { family: "ui", size: 20, lineHeight: 1.2 },
+        { family: "ui", size: 20, lineHeight: parentHeight },
         500,
         owner.kit.BLACK,
         {
@@ -990,7 +993,20 @@ nativeTest(
         fixed.dispose();
         multiplied.dispose();
       }
-      await expect(shape(0)).rejects.toThrow("Zero inline line height");
+      const zero = await shape(0);
+      try {
+        expect(zero.height).toBe(24);
+      } finally {
+        zero.dispose();
+      }
+      for (const parent of [1.2, "normal"] as const) {
+        const fractional = await shape({ unit: "px", value: 80.5 }, parent);
+        try {
+          expect(fractional.height).toBe(80.5);
+        } finally {
+          fractional.dispose();
+        }
+      }
       await expect(shape({ unit: "px", value: -1 })).rejects.toThrow("run line height");
       expect(text.resourceCount).toBe(0);
     } finally {
@@ -1001,3 +1017,187 @@ nativeTest(
     expect(owner.resources).toBe(0);
   },
 );
+
+// Expected heights measured in Chromium with the same bundled physical font.
+// Exercises the CSS-metrics source patch directly before shared rich admission.
+nativeTest("CSS metrics preserve natural struts, fractional runs and run-order identity", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const fonts = kit.TypefaceFontProvider.Make();
+  fonts.registerFont(
+    new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ),
+    "probe",
+  );
+  try {
+    for (const normalParent of [false, true]) {
+      const cases: readonly [readonly (number | null)[], number][] = [
+        [[0], normalParent ? 25 : 24],
+        [[80], 80],
+        [[80.5], 80.5],
+        [[160], 160],
+        [[40, null], 50],
+        [[null, 40], 50],
+        [[0, null], 50],
+        [[null, 0], 50],
+      ];
+      for (const [heights, expected] of cases) {
+        const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+          new kit.ParagraphStyle({
+            applyRoundingHack: false,
+            disableHinting: true,
+            textStyle: {
+              fontFamilies: ["probe"],
+              fontSize: 20,
+              heightMultiplier: normalParent ? undefined : 1.2,
+              halfLeading: true,
+            },
+            strutStyle: {
+              strutEnabled: true,
+              forceStrutHeight: false,
+              fontFamilies: ["probe"],
+              fontSize: 20,
+              heightMultiplier: normalParent ? undefined : 1.2,
+              cssLineHeight: normalParent ? undefined : 24,
+              cssMetrics: true,
+            },
+          }),
+          fonts,
+        );
+        try {
+          for (const height of heights) {
+            builder.pushStyle(
+              new kit.TextStyle({
+                fontFamilies: ["probe"],
+                fontSize: 40,
+                heightMultiplier: height === null ? undefined : height / 40,
+                halfLeading: true,
+              }),
+            );
+            builder.addText("word");
+            builder.pop();
+          }
+          builder.addText("\u200b");
+          const paragraph = builder.build();
+          try {
+            paragraph.layout(500);
+            expect(paragraph.getHeight()).toBe(expected);
+          } finally {
+            paragraph.delete();
+          }
+        } finally {
+          builder.delete();
+        }
+      }
+    }
+  } finally {
+    fonts.delete();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest("CSS-metric ellipsis retains paragraph context and retires its shaped run", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const fonts = kit.TypefaceFontProvider.Make();
+  fonts.registerFont(
+    new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ),
+    "probe",
+  );
+  try {
+    for (const heightMultiplier of [undefined, 0, 1.2]) {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({
+          maxLines: 1,
+          ellipsis: "…",
+          textStyle: { fontFamilies: ["probe"], fontSize: 20, heightMultiplier, halfLeading: true },
+          strutStyle: {
+            strutEnabled: true,
+            fontFamilies: ["probe"],
+            fontSize: 20,
+            cssMetrics: true,
+          },
+        }),
+        fonts,
+      );
+      try {
+        builder.addText("a long line that must truncate");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(50);
+          expect(paragraph.getLineMetrics()).toHaveLength(1);
+          expect(paragraph.getHeight()).toBe(25);
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+      }
+    }
+  } finally {
+    fonts.delete();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest("CSS metrics preserve authored placeholder dimensions without font rounding", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const fonts = kit.TypefaceFontProvider.Make();
+  fonts.registerFont(face, "probe");
+  try {
+    for (const size of [20, 20.5, 8.25]) {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({
+          textStyle: { fontFamilies: ["probe"], fontSize: 20 },
+          strutStyle: {
+            strutEnabled: true,
+            fontFamilies: ["probe"],
+            fontSize: 20,
+            cssMetrics: true,
+          },
+        }),
+        fonts,
+      );
+      try {
+        builder.addPlaceholder(
+          size,
+          size,
+          kit.PlaceholderAlignment.Baseline,
+          kit.TextBaseline.Alphabetic,
+          size * 0.875,
+        );
+        builder.addText(" x");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(200);
+          const boxes = paragraph.getRectsForPlaceholders();
+          expect(boxes).toHaveLength(1);
+          const [left, top, right, bottom] = boxes[0]!.rect;
+          // Edges are float32 SkScalars. Bound subtraction error by their
+          // representable precision; a pixel of box growth still fails.
+          for (const [start, end] of [
+            [left!, right!],
+            [top!, bottom!],
+          ]) {
+            const error = (Math.abs(start!) + Math.abs(end!) + size) * 2 ** -23;
+            expect(Math.abs(end! - start! - size)).toBeLessThanOrEqual(error);
+          }
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+      }
+    }
+  } finally {
+    fonts.delete();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});

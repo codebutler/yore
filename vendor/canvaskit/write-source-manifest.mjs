@@ -15,9 +15,9 @@ const sha256 = Object.fromEntries(
   ),
 );
 const expected = {
-  "canvaskit.cjs": "2e6e8dde8e553d4c9e0745103c17eaf996e6184dd7249d08abb9481713a65d1c",
-  "canvaskit.wasm": "ec66764178299662d4c249a3f03cac9db4e660521ef8da7fa06b2084b92fb7da",
-  "canvaskit.d.cts": "4e76bf070bc050035dff52d2301631e56641a3445cb9c2bd66133a3f27096001",
+  "canvaskit.cjs": "0c64420af134e83c401f422e5c867924c8486e1201a70745d884c17f398b9ad3",
+  "canvaskit.wasm": "8dd51953e22ef9824bcd88d5f6c772b483b609c4c5a271b1c8a110107f46588a",
+  "canvaskit.d.cts": "f6dc5fb5d6ceacbb0c64a7a260d1890022f9089e04a9b0fc403bb06a1f4150cf",
   LICENSE: "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
 };
 for (const name of files)
@@ -29,7 +29,7 @@ const recipe = {
   emscripten: "4.0.7",
   image:
     "docker.io/emscripten/emsdk@sha256:8acec700a48dbff5250afc1e3ee545b7c002b689043ee82c277de6481a237fd7",
-  patchSha256: "8261eb69ffadaa5fad628f4008c7aae5a5b083da7b2e0654962099e847582fc8",
+  patchSha256: "377e9462fb011ce68ddb943c14fbeb386c67d25a7d22164b04ad44d0f1c78fbf",
   flags: [
     "release",
     "no_skottie",

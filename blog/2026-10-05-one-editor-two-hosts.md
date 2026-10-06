@@ -1611,26 +1611,39 @@ specified paragraph's whole pixel buffer and caret positions. This verifies the
 path through native shaping and offscreen paint, while window integration and
 the remaining box/decorative layout are still ahead.
 
-Inline line height now travels with each run, preserving a fixed inherited length
-when its font size changes. The positive-height cases match browser geometry and
-queued layouts retain their submitted values. Edge testing also exposed limits
-in the paragraph backend: zero inline height became a natural 50-pixel line where
-Chromium kept the parent's 24-pixel box, and releasing a fixed strut rounded a
-fractional heading height. Zero currently rejects explicitly, and unchanged
-inherited multipliers keep the existing strut behavior. Those backend gaps remain
-work to finish, rather than reasons to relax the geometry tests.
+Inline line height travels with each run, preserving a fixed inherited length
+when its font size changes. That exposed three defects in the pinned paragraph
+backend: explicit zero lost its identity during shaping, fractional line heights
+rounded up, and adjacent natural/explicit runs could merge differently depending
+on their order. Fixing the source let us remove the special zero-height rejection
+and use a CSS minimum strut for mixed inline metrics, including under natural
+parent heights. Uniform explicit-height rows retain their fixed strut so system
+fallback glyphs cannot change the code editor's row height.
 
-Tracing the remaining line-height errors reached the pinned paragraph source.
-The shaping path lost the explicit-zero flag, and mixed lines did not inherit the
-CSS patch's no-rounding policy. A separate native cache copy now carries a
-candidate that also aligns inline-run metrics with the existing CSS strut math.
-The direct probe changes zero from 50 to the expected 24 pixels and preserves an
-80.5-pixel line instead of rounding it to 81. Native regression tests pass; an
-isolated CanvasKit source rebuild is still running before any vendor adoption.
+The rebuilt native and CanvasKit backends now agree with Chromium on sixteen
+same-font cases. Zero-height children keep the parent box, 80.5 pixels stays
+80.5, and reversing adjacent styles leaves the line height unchanged. The shared
+paragraph, styled-text and fallback suites pass 30 tests and 21,360 assertions. The native paragraph suite
+also covers queued ownership and exact retirement; these are shaping and raster
+checks, not physical keyboard or IME acceptance.
 
-The expanded probe found a related order dependency: putting a normal-height run
-after an explicit 1x run could merge them and shrink the line. The style comparison
-omitted the override flag. The native candidate now distinguishes those styles
-and aligns natural metrics with the opted-in CSS policy. Both orders agree with
-Chromium's 50-pixel result using the same bundled font. This extra fix will enter
-the isolated browser tree after its current compile finishes.
+The rebuild itself needed verification. Preserved source timestamps initially
+let Ninja reuse stale objects, and the artifact probe caught the old behavior.
+After recompiling, reviewing synthetic runs exposed a null paragraph owner in
+the ellipsis path. A separate native process reproduced the crash. Carrying the
+owner and height policy into those runs fixed truncation, with three additional
+native/WASM regression cases. Neither defective candidate became a vendored
+artifact.
+
+The full suite caught one more edge: placeholder dimensions had entered the
+font-rounding path, turning a 20-pixel icon into 21 pixels. Placeholder geometry
+now bypasses font rounding; integer and fractional boxes have native and WASM
+regression coverage. The existing icon-paint assertion remains unchanged.
+
+Both hosts now use the same readable source patch and refreshed output pins.
+The repository verifier validates all 21 native archives in an isolated cache;
+the user's original cache is untouched. The four standard gates pass (7,215 tests, 58 conditional skips), as do the
+browser save/reopen journey and seven native editor GPU layout checks. One
+Metal presentation-timestamp check still fails on both the new and known-good
+libraries, so that acceptance remains open. Native Page's document layout and
+mounted editing surface remain unfinished.

@@ -16,7 +16,7 @@ git -C "$SOURCE" diff --quiet
 git -C "$SOURCE" diff --cached --quiet
 (cd "$SOURCE" && GIT_SYNC_DEPS_SKIP_EMSDK=1 python3 tools/git-sync-deps)
 [[ $(git -C "$SOURCE/third_party/externals/emsdk" rev-parse HEAD) == "$EMSDK_COMMIT" ]]
-[[ $(shasum -a 256 "$HERE/patches/css-line-height.patch" | cut -d' ' -f1) == 8261eb69ffadaa5fad628f4008c7aae5a5b083da7b2e0654962099e847582fc8 ]]
+[[ $(shasum -a 256 "$HERE/patches/css-line-height.patch" | cut -d' ' -f1) == 377e9462fb011ce68ddb943c14fbeb386c67d25a7d22164b04ad44d0f1c78fbf ]]
 git -C "$SOURCE" apply --check "$HERE/patches/css-line-height.patch"
 git -C "$SOURCE" apply "$HERE/patches/css-line-height.patch"
 

@@ -56,6 +56,8 @@ export interface SkiaStrutStyle {
   heightMultiplier?: number;
   /** Absolute CSS line box height, including zero. Requires the pinned Skia CSS patch. */
   cssLineHeight?: number;
+  /** CSS font metrics for natural and explicit struts. Requires the CSS-metrics source patch. */
+  cssMetrics?: boolean;
 }
 export interface SkiaParagraphStyle {
   disableHinting?: boolean;

@@ -1110,7 +1110,63 @@ test("rich run line heights distinguish absolute inheritance from multipliers", 
       base.dispose();
     }
     expect(() => shape({ unit: "px", value: -1 })).toThrow("run line height");
-    expect(() => shape(0)).toThrow("Zero inline line height");
+    const zero = shape(0, 2);
+    try {
+      expect(zero.height).toBe(24);
+    } finally {
+      zero.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("shared rich shaping matches CSS mixed-run metrics under natural and explicit parents", () => {
+  const physicalFace = new Uint8Array(
+    readFileSync(new URL("../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: physicalFace }));
+  const text = new SkiaParagraphText(kit, fonts);
+  try {
+    for (const parent of [1.2, "normal"] as const) {
+      const cases: readonly [readonly (number | "normal")[], number][] = [
+        [[0], parent === "normal" ? 25 : 24],
+        [[2], 80],
+        [[2.0125], 80.5],
+        [[4], 160],
+        [[1, "normal"], 50],
+        [["normal", 1], 50],
+        [[0, "normal"], 50],
+        [["normal", 0], 50],
+      ];
+      for (const [heights, expected] of cases) {
+        const value = "word".repeat(heights.length) + "\u200b";
+        const shape = text.editingLayout(
+          value,
+          { family: "ui", size: 20, lineHeight: parent },
+          500,
+          kit.BLACK,
+          {
+            state: {
+              text: value,
+              links: [],
+              ranges: heights.map((lineHeight, index) => ({
+                start: index * 4,
+                end: (index + 1) * 4,
+                format: { scale: 2, lineHeight },
+              })),
+            },
+          },
+        );
+        try {
+          expect(shape.height).toBe(expected);
+        } finally {
+          shape.dispose();
+        }
+      }
+    }
     expect(text.resourceCount).toBe(0);
   } finally {
     text.dispose();

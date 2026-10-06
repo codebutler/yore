@@ -5,6 +5,7 @@ import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 const library = process.argv[2];
 if (!library)
   throw new Error("Usage: bun scripts/native/probe-rich-line-metrics.ts <explicit-dylib>");
+const normalParent = process.argv.includes("--normal-parent");
 const owner = createNativeSkia(library);
 const kit = owner.kit,
   fonts = kit.TypefaceFontProvider.Make();
@@ -20,7 +21,7 @@ const shape = (heights: readonly (number | null)[]) => {
       textStyle: {
         fontFamilies: ["probe"],
         fontSize: 20,
-        heightMultiplier: 1.2,
+        heightMultiplier: normalParent ? undefined : 1.2,
         halfLeading: true,
       },
       strutStyle: {
@@ -28,8 +29,9 @@ const shape = (heights: readonly (number | null)[]) => {
         forceStrutHeight: false,
         fontFamilies: ["probe"],
         fontSize: 20,
-        heightMultiplier: 1.2,
-        cssLineHeight: 24,
+        heightMultiplier: normalParent ? undefined : 1.2,
+        cssLineHeight: normalParent ? undefined : 24,
+        cssMetrics: process.argv.includes("--css-metrics"),
       },
     }),
     fonts,
@@ -70,4 +72,6 @@ try {
   fonts.delete();
   owner.dispose();
 }
-console.log(JSON.stringify({ results, resources: owner.resources }));
+console.log(
+  JSON.stringify({ parent: normalParent ? "normal" : 1.2, results, resources: owner.resources }),
+);

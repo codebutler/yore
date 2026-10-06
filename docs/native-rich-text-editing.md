@@ -3022,3 +3022,73 @@ process completes, synchronize `Run.cpp`, `TextStyle.cpp` and `ParagraphCache.cp
 from the isolated native source into the isolated browser tree and perform an
 incremental rebuild before artifact verification. No shared cache or vendor pin
 has been changed for either candidate revision.
+
+
+The natural-parent probe exposed one more gap: without an explicit numeric
+strut height, 80.5 px still became 81 px. The isolated source candidate now has
+an explicit `cssMetrics` strut policy, included in cache identity, that applies
+CSS font metrics and fractional line geometry to natural struts as well.
+With the same bundled Monaspace font, the candidate reports 25/80/80.5/160 px
+under `normal` and 24/80/80.5/160 px under `1.2`; mixed normal/explicit runs
+report 50 px in both orders. The added native regression covers all 16 cases.
+The candidate FFI/paragraph suite passes 25 tests and 695 assertions, with one
+conditional Metal-window test skipped (GPU tests were not enabled). This is
+actual native paragraph/raster evidence, not physical input or a Page window.
+The native bridge and shared paragraph caller now carry the optional CSS-metrics
+policy; zero inline height is admitted in the working tree. All 17 native
+paragraph tests pass against the isolated candidate (486 assertions), including
+heading typography and awaited jobs. Vendor pins remain unchanged pending the
+final browser artifact build, so this integration is not ready to publish.
+
+
+The incremental browser build initially reused stale object files because the
+source copy preserved older timestamps. The artifact regression caught the
+old order-dependent 40 px result; after recompiling the changed source files,
+all 16 browser-WASM metric cases match Chromium and native. No vendor pin was
+updated from the stale artifact. Reviewing the ellipsis constructor then found
+a null-owner metric lookup introduced by the candidate; a separate native
+process reproduced the crash. Ellipsis/hyphen shaping now carries the paragraph
+owner and height-override identity, and ownerless runs retain default policy.
+The corrected native paragraph suite passes 18 tests / 495 assertions, including
+three truncation styles and resource retirement. The matching browser rebuild
+is pending; these remain working-tree changes, not published completion.
+
+
+The final CanvasKit artifact passes all 19 direct geometry/truncation cases.
+Browser and native vendor manifests now pin the same 13-file source patch;
+loader/WASM/declarations were regenerated rather than hand-edited. The repository
+native dependency recipe validates all 21 archives in the isolated cache. The
+shared CanvasKit paragraph suite passes 23 tests / 21,337 assertions. Standard
+four-gate validation and production-FFI linking are running; native Page remains
+unavailable until document layout and the mounted editing surface are complete.
+
+
+The first standard suite run found two regressions (7,213 pass / 57 conditional
+skips / 2 failures). Fixed explicit-height rows now retain their clamp when no
+inline metric changes exist; a fresh Chromium probe confirms 28 px for all six
+Latin, emoji, CJK and Arabic fallback samples. Placeholder geometry bypasses
+font rounding, preserving the existing 20 px icon assertion. Three additional
+native/WASM cases cover fractional boxes using a bound derived from float32
+edge precision. The refreshed artifact passes 22 direct cases, and all 30 shared
+paragraph/styled-text/fallback tests pass (21,360 assertions). The repository
+recipe again verifies all 21 native archives. A fresh four-gate run is pending.
+
+
+Final paragraph-fix verification: all four standard gates pass, with 7,215 tests
+passed / 58 conditional skips / 0 failures / 153,849 assertions across 852 files.
+The verified production FFI passes 29 selected native tests / 745 assertions;
+one GPU-conditional test is skipped in that run. Enabling actual Metal windows
+passes all seven native editor layout/navigation/retirement tests. The separate
+Metal receipt test reports `presentedAt=0` despite completed submissions, both
+with the new library and the known-good pre-patch library; presentation receipt
+acceptance is unresolved, with no timeout/budget changes or success fallback.
+Chromium's real CanvasKit loader passes all 22 metric/truncation/placeholder
+cases. The production browser Page open/type/save/undo/redo/close/reopen probe
+passes all nine checks. Complete screenshots at 1280×900 were inspected against
+Text revision `71e18e945c09342252f0d6a482b5052b305edcdf`: toolbar rows, document
+text, status bar and frame layout match after aligning the reopened window;
+caret blink and clock time differ. Local captures are
+`/private/tmp/yore-rich-metrics-page-before.png` and
+`/private/tmp/yore-rich-metrics-page-after.png`. No image was uploaded. These are
+automated browser/GPU checks, not physical HID/IME acceptance or native Page
+completion.

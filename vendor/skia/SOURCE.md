@@ -5,7 +5,8 @@ Source: https://skia.googlesource.com/skia.git at
 repository's CanvasKit 0.42.0 build. `manifest.json` pins the native dependencies,
 GN, CSS line-height patch outputs and build arguments. The existing
 `vendor/canvaskit/patches/css-line-height.patch` is verified and applied to this
-exact source. Browser artifacts are unchanged.
+exact source. Browser CanvasKit is rebuilt from the same patch; see
+[the patch notes](../canvaskit/CSS-LINE-HEIGHT-PATCH.md).
 
 The production native binding is `sdk/platform/native/skia/`: a thin C ABI over
 compiled Skia, called by Bun FFI. Ganesh Metal presents directly into the SDL3

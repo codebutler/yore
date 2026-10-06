@@ -1199,6 +1199,7 @@ export function createNativeSkia(
           strut?.fontStyle?.slant?.value ?? 0,
           strut?.heightMultiplier ?? NaN,
           strut?.cssLineHeight ?? NaN,
+          ...(strut?.cssMetrics ? [1] : []),
         ]);
         const names = familyBytes(strut?.fontFamilies),
           ellipsis = encoder.encode(value.ellipsis ?? "");

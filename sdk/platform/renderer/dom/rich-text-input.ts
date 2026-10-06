@@ -12,6 +12,7 @@ export class RichTextInputReceiver {
   readonly #retired = new Error("Rich text input is retired");
   #composing = false;
   #committed: string | null = null;
+  #shiftHeld = false;
   #pending: Promise<void> = Promise.resolve();
   #pendingInputs = 0;
   #lastCaret: { range: Range; collapsed: boolean } | null = null;
@@ -84,6 +85,7 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "keydown",
       (event) => {
+        this.#shiftHeld = event.shiftKey;
         if (event.defaultPrevented || this.#composing || event.isComposing) return;
         if (
           (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
@@ -135,6 +137,39 @@ export class RichTextInputReceiver {
         } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
           event.preventDefault();
           this.#send({ type: "break", kind: event.shiftKey ? "line" : "paragraph" });
+        }
+      },
+      options,
+    );
+    input.addEventListener(
+      "keyup",
+      (event) => {
+        this.#shiftHeld = event.shiftKey;
+      },
+      options,
+    );
+    input.addEventListener(
+      "paste",
+      (event) => {
+        event.preventDefault();
+        // This receiver owns the transfer. A document-level native paste handler
+        // must not also mutate its transient input value or insert a second copy.
+        event.stopPropagation();
+        if (input.readOnly) return;
+        try {
+          if (!event.clipboardData) throw new Error("Rich paste has no clipboard data");
+          const html = this.#shiftHeld ? "" : event.clipboardData.getData("text/html");
+          const text = event.clipboardData.getData("text/plain");
+          if (!html && !text && event.clipboardData.files.length)
+            throw new Error("Rich clipboard file insertion is not implemented");
+          const content = html
+            ? { type: "html" as const, html }
+            : { type: "paste-text" as const, text };
+          // ClipboardEvent data expires with the event. Only the captured bytes
+          // cross the asynchronous worker boundary; OS data is never reread later.
+          this.#send({ type: "paste", content });
+        } catch (error) {
+          this.#observe(Promise.reject(error));
         }
       },
       options,
@@ -209,6 +244,7 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "blur",
       () => {
+        this.#shiftHeld = false;
         if (!this.#composing) return;
         this.#composing = false;
         this.#send({ type: "cancel-composition" });

@@ -1298,3 +1298,12 @@ updates do not pull the viewport back to the caret. A tall-font check also matte
 a glyph larger than the viewport must settle at one edge rather than alternating
 between two impossible visibility requirements. Browser-generated typing on the
 last line now reveals that line with the scrollbar and surrounding layout intact.
+
+Clipboard events revealed another useful distinction. Their bytes are available
+synchronously, while an OS clipboard service may need an asynchronous read. I first
+sent browser paste through the asynchronous transfer path; an immediate next
+keystroke overtook it and correctly triggered a stale-revision error. Captured event
+bytes now enter the ordinary worker input queue, preserving paste-then-type order.
+The asynchronous read path keeps its revision guard. Tests mutate the event payload
+after dispatch, then check rich HTML admission, plain-text line breaks and undo,
+without touching the OS clipboard. Copy/cut publication is still separate work.

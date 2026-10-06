@@ -109,6 +109,7 @@ export class RichEditingSession {
       case "break":
       case "delete":
       case "insert-text":
+      case "paste":
       case "preedit":
       case "commit-composition":
       case "cancel-composition":

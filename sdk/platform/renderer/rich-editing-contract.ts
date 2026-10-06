@@ -87,6 +87,7 @@ export type RichEditingCommand =
   | { readonly type: "undo" | "redo" };
 
 /** Immediate host intentions, interpreted at the caret left by preceding input.
+ * Paste here means bytes already captured synchronously by the host event.
  * Positions and results of asynchronous work must use RichEditingRequest. */
 export type RichEditingInput = Extract<
   RichEditingCommand,
@@ -108,6 +109,7 @@ export type RichEditingInput = Extract<
       | "break"
       | "delete"
       | "insert-text"
+      | "paste"
       | "preedit"
       | "commit-composition"
       | "cancel-composition"

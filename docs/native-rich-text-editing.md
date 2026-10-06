@@ -2187,3 +2187,35 @@ All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures
 153,413 assertions across 843 files. This is the main browser rich viewport;
 production Page activation, remaining navigation/clipboard integration, nested
 content clipping, native Skia realization and physical IME acceptance remain open.
+
+### Browser paste admission
+
+The shared browser receiver now consumes ClipboardEvent paste, captures HTML/plain
+text synchronously, and sends those bytes through the worker's ordinary input
+queue. Rich HTML is preferred; Shift-paste uses plain text with normalized line
+breaks. Read-only receivers do not admit a mutation, and the shared owner also
+checks editability. Empty content leaves the selection/document untouched. File-only
+clipboard insertion remains explicitly unsupported. The receiver consumes the event
+so a document-level native paste handler cannot mutate its transient field or
+insert a second copy. Production application paste policy integration remains part
+of the eventual Page cutover.
+
+The first implementation reused the asynchronous OS-read transfer path. A real
+worker/browser ordering experiment showed why that was wrong for already available
+event bytes: following typing could overtake paste and make its revision stale.
+Captured paste is now an immediate shared intention, like captured typing. Actual
+asynchronous clipboard reads retain the existing revision-guarded transfer contract.
+A mounted worker test proves paste/typing ordering, separate undo steps and read-only
+rejection. The mounted suite passes nine tests and 50 assertions.
+
+Eight browser paste checks pass, including HTML/script admission, rich formatting,
+plain-text newlines, undo, empty input, read-only handling and immediate following
+typing. The event payload is mutated after dispatch to verify the receiver does not
+reread expired clipboard data. The full screenshot at `/private/tmp/yore-rich-paste.png`
+was inspected: admitted italic paste remains inside the original bold run. Existing
+input/projection, twelve scroll checks and fourteen production Page persistence
+checks also pass. These are injected ClipboardEvent tests; the OS clipboard was not
+read or written, and physical paste acceptance is not claimed.
+
+Browser copy/cut still need deferred OS publication and rich fragment serialization;
+native rich clipboard realization and production Page activation remain unfinished.

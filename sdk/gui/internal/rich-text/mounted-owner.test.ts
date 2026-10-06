@@ -375,3 +375,33 @@ test("host selection failure preserves identity and retirement awaits resolution
     await environment.retirement.settled();
   }
 });
+
+test("captured paste bytes retain their input order with immediate following typing", async () => {
+  const { renderer, environment, editor } = setup();
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const opened = await port.open("abc");
+    await port.apply({
+      session: port.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 2 } },
+    });
+    const pasted = port.input({ type: "paste", content: { type: "paste-text", text: "P" } });
+    const typed = port.input({ type: "insert-text", text: "T" });
+    expect((await pasted).current.html).toBe("aPc");
+    expect((await typed).current.html).toBe("aPTc");
+    expect((await port.input({ type: "undo" })).current.html).toBe("aPc");
+    expect((await port.input({ type: "undo" })).current.source).toBe("abc");
+    editor.setEditable(false);
+    expect(
+      String(
+        await port
+          .input({ type: "paste", content: { type: "text", text: "blocked" } })
+          .catch((error) => error),
+      ),
+    ).toContain("read only");
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

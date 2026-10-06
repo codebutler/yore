@@ -65,6 +65,45 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "paste") {
+        const select = async () => {
+          let value = await port.flush();
+          value = await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"receive-document",source:"<p>abc</p>"}});
+          return await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"select-tree",selection:{anchor:{path:[0,0],offset:1},focus:{path:[0,0],offset:2}}}});
+        };
+        const paste = (text, html = "") => {
+          const data = new DataTransfer(); data.setData("text/plain",text); if (html) data.setData("text/html",html);
+          const event = new ClipboardEvent("paste", {clipboardData:data,bubbles:true,cancelable:true});
+          receiver.dispatchEvent(event);
+          data.setData("text/plain", "late clipboard mutation");
+          data.setData("text/html", "<i>late clipboard mutation</i>");
+          return event.defaultPrevented;
+        };
+        await select();
+        const prevented = paste("plain", "<b>Rich</b><script>bad</script>");
+        await surface.flushSharedInput();
+        let value = await port.flush();
+        const rich = value.current.html === "<p>a<b>Rich</b>c</p>";
+        const undo = (await port.input({type:"undo"})).current.source === "<p>abc</p>";
+        await select();
+        receiver.dispatchEvent(new KeyboardEvent("keydown",{key:"v",metaKey:true,shiftKey:true,bubbles:true}));
+        paste("one\r\ntwo", "<b>wrong</b>");
+        receiver.dispatchEvent(new KeyboardEvent("keyup",{key:"Shift",shiftKey:false,bubbles:true}));
+        await surface.flushSharedInput();
+        const plain = (await port.flush()).current.html === "<p>aone<br>twoc</p>";
+        await select();
+        value = await port.flush(); paste(""); await surface.flushSharedInput();
+        const empty = (await port.flush()).state.revision === value.state.revision;
+        paste("P");
+        receiver.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertText",data:"T",bubbles:true,cancelable:true}));
+        await surface.flushSharedInput();
+        const ordered = (await port.flush()).current.html === "<p>aPTc</p>";
+        await select();
+        editor.setEditable(false); surface.setEditable(false);
+        paste("blocked"); await surface.flushSharedInput();
+        const readOnly = (await port.flush()).current.source === "<p>abc</p>";
+        return {prevented,rich,undo,plain,empty,ordered,readOnly,noFailures:failures.length === 0};
+      }
       if (inputJourney === "scroll") {
         Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif" });
         Object.assign(content.style, { height: "80px", overflow: "auto" });

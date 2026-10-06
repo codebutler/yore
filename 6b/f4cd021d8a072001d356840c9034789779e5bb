@@ -1,0 +1,63 @@
+apps/wrench/samples/todo-form.wrench
+  s_ea4ddc08714bed::t_03eca331cc274c 1-141
+  s_ea4ddc08714bed::t_0deb61e04cae9b 142-143
+sdk/wren/runtime/repeater.test.ts
+  s_ea4ddc08714bed::t_071535e7ef49e1 1-187
+  s_ea4ddc08714bed::t_c6a8573648aa5d 188-189
+apps/wrench/language-provider.ts
+  s_ea4ddc08714bed::t_ccfce40bead24c 44-57,527-568,714,724-726,740
+apps/wrench/props.ts
+  s_ea4ddc08714bed::t_46c3fb725813f8 550-551
+apps/wrench/sample-catalog.ts
+  s_ea4ddc08714bed::t_c4fb6db290faf9 212-217
+apps/wrench/samples.test.ts
+  s_ea4ddc08714bed::t_43bcb38fc38b6f 148
+apps/wrench/store.ts
+  s_ea4ddc08714bed::t_da7f42585b49d6 844,846,1749,1757,1792-1806,1808
+apps/wrench/view.ts
+  s_ea4ddc08714bed::t_50470086a7d7c8 1195-1196,1198-1203
+docs/native-desktop-inventory.json
+  s_ea4ddc08714bed::t_261ce4daab0614 83,143,379,1711,1718,1720-2490,2493-2545,2552-2573,2579,2831,2835,2838-2839,2842
+docs/wren/declarations/gui/tools.wren
+  s_ea4ddc08714bed::t_bb95d9c33591a9 71,83
+scripts/check-public-imports.mjs
+  s_ea4ddc08714bed::t_12dd68c6dc8853 58
+sdk/gui/internal/widgets/property-grid.ts
+  s_ea4ddc08714bed::t_fc3a45fd3aea70 140-150,261,805,916-918,1001-1002,1082-1097
+sdk/wren/generated/gui/tools/PropertyGrid.ts
+  s_ea4ddc08714bed::t_3270d85fba016a 69,108,174,213
+sdk/wren/language/actions.ts
+  s_ea4ddc08714bed::t_2bbdc2aff3823e 224,458
+sdk/wren/language/diagnostics.ts
+  s_ea4ddc08714bed::t_6cce27e30fb9ee 187,191-194,200-202,211-226
+sdk/wren/language/types.ts
+  s_ea4ddc08714bed::t_cbd6a3af69488a 189-192,537-542
+sdk/wren/members.ts
+  s_ea4ddc08714bed::t_d8073fd5eda275 28-31
+sdk/wren/runtime/form-model.test.ts
+  s_ea4ddc08714bed::t_be07cee80ca0af 511,669,773
+sdk/wren/runtime/prelude.ts
+  s_ea4ddc08714bed::t_e555636933b1e2 588,870,1481
+sdk/wren/runtime/repeater-model.ts
+  s_ea4ddc08714bed::t_95d01dd117486c 26,30-32,43,63-66,140-143,152-155
+sdk/wren/runtime/runtime.ts
+  s_ea4ddc08714bed::t_d8db035a7e900a 188,202,1149-1267,1271-1272,1600-1605,2122-2126,2974-2976
+sdk/wren/runtime/test-run.ts
+  s_ea4ddc08714bed::t_eecd6f9a4e6d2b 85,255-258,307-310,359-371,377,380,386,389-391,398,401-467,840-842,1203-1213,1221,1541-1542,1544-1551,1555,1586,1656-1668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6bf4cd021d8a072001d356840c9034789779e5bb",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

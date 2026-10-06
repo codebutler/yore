@@ -84,7 +84,8 @@ import {
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
-import type { EventSpec } from "./controls/types.ts";
+import type { EventSpec, PropValue } from "./controls/types.ts";
+import type { DesignRow } from "../bindings/designer.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
 import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
@@ -110,6 +111,9 @@ export interface BootBinding {
   readonly label: string;
   readonly formula: string;
   readonly twoWay: boolean;
+  /** The row's default: what the property shows while the formula's chain
+   *  passes through null (F16 § 5.3), or a two-way row has no cell. */
+  readonly default: PropValue;
 }
 
 /** A form's bindings, from its controls' `binds`: a row whose widget has a
@@ -122,6 +126,25 @@ export function formBindings(controls: readonly PreludeControl[]): BootBinding[]
     controls.filter((c) => !under.has(c.id)),
     (c) => c.name,
   );
+}
+
+/** What a bound row shows while its formula gives null (F16 § 5.3): the
+ *  row's declared default, else the empty value of its kind. */
+function rowFallback(row: DesignRow): PropValue {
+  if (row.default !== null && typeof row.default !== "object") return row.default;
+  switch (row.kind) {
+    case "text":
+    case "multiline":
+      return "";
+    case "number":
+      return 0;
+    case "boolean":
+      return false;
+    case "enum":
+      return row.options?.[0]?.value ?? null;
+    default:
+      return null;
+  }
 }
 
 /** The bound rows of `controls`, labelled by `name(c)`: a row whose widget
@@ -144,6 +167,7 @@ function bindingsOf(
         label: `${name(c)}.${row.label}`,
         formula: bind.formula,
         twoWay: bind.twoWay === true,
+        default: rowFallback(row),
       });
     }
   }
@@ -474,13 +498,32 @@ class WrenchTray_ {
     if (items == null || !items.containsKey(id)) Fiber.abort("The form's components exist once it has loaded.")
     return items[id]
   }
-  // Unload: a Timer is cancelled; the rest are let go with the form.
-  static drop_(form, timers) {
+  // Unload: a Timer is cancelled, a Store disposed (its pending save
+  // written); the rest are let go with the form.
+  static drop_(form, timers, stores) {
     if (__items == null) return
     var items = __items[form.fid_]
     if (items == null) return
     for (id in timers) if (items.containsKey(id)) items[id].cancel()
+    for (id in stores) if (items.containsKey(id)) items[id].dispose()
     __items.remove(form.fid_)
+  }
+  // A Store's history reaches the form window's History panel (F16 § 10.5):
+  // its timeline is posted now and after every change; the panel's undo,
+  // redo and jumpTo come back through historyStep_.
+  static history_(form, id) {
+    var store = own_(form, id)
+    var fid = form.fid_
+    var post = Fn.new { Host.postJSON("wrench.storeHistory", [fid, id, store.history.timeline]) }
+    store.history.subscribe(post)
+    post.call()
+  }
+  static historyStep_(fid, id, op, arg) {
+    var h = own_(WrenchForms_.byId_(fid), id).history
+    if (op == "undo") return h.undo()
+    if (op == "redo") return h.redo()
+    if (op == "jumpTo") h.jumpTo(arg)
+    return null
   }
 }
 // A form's bound rows (F16 § 5): bindings_() runs inside one reactive root
@@ -501,12 +544,44 @@ class WrenchBind_ {
     __roots.remove(form.fid_)
     dispose.call()
   }
-  // A one-way row reads through a cell or computed the formula gives.
-  static read_(v) { (v is Signal || v is Computed) ? v.value : v }
+  // A formula, guarded (F16 § 5.3): a chain that passes through null
+  // (store.selection.value.name with nothing selected) gives null
+  // instead of aborting; any other error is the formula's.
+  static eval_(formula) {
+    var fiber = Fiber.new { formula.call() }
+    var v = fiber.try()
+    if (fiber.error == null) return v
+    var message = fiber.error.toString
+    if (message.startsWith("Null does not implement '")) return null
+    Fiber.abort(fiber.error)
+  }
+  // A one-way row reads through a cell or computed the formula gives; null
+  // (a guarded chain, an empty cell) shows the row's default.
+  static read_(formula, default) {
+    var v = eval_(formula)
+    if (v is Signal || v is Computed) v = v.value
+    return v == null ? default : v
+  }
   // A two-way row needs a cell: what the formula gives must be a Signal.
   static cell_(v, label) {
     if (v is Signal) return v
     Fiber.abort("%(label): the formula is not a cell, so it cannot be written back. Link a Signal (a tray Signal, a record field).")
+  }
+  // A two-way row whose formula is a chain (store.selection.value.name):
+  // an effect follows the chain and links the property to the cell it
+  // lands on now — the link moves when the chain does (Signal.link_ keeps
+  // one link per property) — and while the chain passes through null the
+  // property is unlinked and shows its default.
+  static link_(widget, key, label, formula, link, reset) {
+    Signal.effect(Fn.new {
+      var v = eval_(formula)
+      if (v == null) {
+        Signal.unlink_(widget, key)
+        reset.call(widget)
+        return
+      }
+      link.call(widget, cell_(v, label))
+    }, label)
   }
 }
 // A Repeater's rows (F16 § 6, § 10.2): the VM owns the items and their
@@ -531,6 +606,8 @@ class WrenchRepeat_ {
   // The items a source gives now: a List, or a Signal, Computed or Fn
   // holding one (read inside the effect, so the rows follow it).
   static list_(v, label) {
+    var held = WrenchStore_.items_(v)
+    if (held != null) return list_(held, label)
     if (v is Signal || v is Computed) return list_(v.value, label)
     if (v is Fn) return list_(v.call(), label)
     if (v == null) return []
@@ -785,6 +862,18 @@ export function preludeSource(
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Timer"))
       ? ['import "std/timers" for Timer']
       : []),
+    // A tray Store is lib/store's (F16 § 7): imported when one exists, and
+    // a Repeater's Items reads a Store or Query through WrenchStore_ — the
+    // one class in the prelude that names them, so a project without a
+    // Store never loads the module.
+    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Store"))
+      ? [
+          'import "lib/store" for Store, Query',
+          "class WrenchStore_ {",
+          "  static items_(v) { (v is Store || v is Query) ? v.items : null }",
+          "}",
+        ]
+      : ["class WrenchStore_ {", "  static items_(v) { null }", "}"]),
     // The project's Records (F16 § 3): their classes before anything that
     // names them.
     ...records.map(recordSource),
@@ -828,6 +917,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchTray_",
   "WrenchBind_",
   "WrenchRepeat_",
+  "WrenchStore_",
   "Forms",
   "UserControl",
 ];
@@ -896,9 +986,12 @@ export function bootFormParts(doc: {
  *  a computed over the formula (a cell or computed the formula gives is
  *  read through); a two-way row links the cell. */
 function bindingLine(target: string, b: BootBinding): string {
-  return b.twoWay
-    ? `${target}.link${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}(WrenchBind_.cell_(${b.formula}, ${wrenString(b.label)}))`
-    : `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(${b.formula}) }, ${wrenString(b.label)})`;
+  const label = wrenString(b.label);
+  const fallback = wrenLiteral(b.default);
+  if (!b.twoWay)
+    return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}) }, ${label})`;
+  const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
+  return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} })`;
 }
 
 /** A form's base class: what its `is Form` compiles against at run time. */
@@ -966,10 +1059,15 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
         ([event, method]) =>
           `    WrenchTray_.own_(this, ${wrenString(t.id)}).on${event}(Fn.new {|e| this.${method}(e) })`,
       ),
+      // A Store's history shows in the form window's History panel.
+      ...(t.kind === "Store" ? [`    WrenchTray_.history_(this, ${wrenString(t.id)})`] : []),
     ]),
     "  }",
     `  trayDrop_() { WrenchTray_.drop_(this, [${(form.tray ?? [])
       .filter((t) => t.kind === "Timer")
+      .map((t) => wrenString(t.id))
+      .join(", ")}], [${(form.tray ?? [])
+      .filter((t) => t.kind === "Store")
       .map((t) => wrenString(t.id))
       .join(", ")}]) }`,
     // The bound rows (F16 § 5): bindings_() makes them after tray_() and
@@ -1292,6 +1390,17 @@ export function eventTuple(
 /** One event through its route, on its own form. */
 export function eventSource(formId: string, route: EventRoute, data: EventData): string {
   return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(data)})`;
+}
+
+/** The History panel's undo, redo or jumpTo on a tray Store's history
+ *  (F16 § 10.5): the step runs in the VM, which posts the new timeline. */
+export function storeHistorySource(
+  formId: string,
+  trayId: string,
+  op: "undo" | "redo" | "jumpTo",
+  arg: number | null = null,
+): string {
+  return `WrenchTray_.historyStep_(${wrenString(formId)}, ${wrenString(trayId)}, ${wrenString(op)}, ${wrenLiteral(arg)})`;
 }
 
 /** A click on a form window's close button while the program is idle:

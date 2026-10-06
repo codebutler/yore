@@ -17,6 +17,7 @@ import { constructorsOf, implement, instanceOf, stub, type Instance } from "../b
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
+import { FileWatch } from "../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
@@ -216,6 +217,12 @@ export interface TestRun {
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
+  /** Another program writes a file: `files` takes it and every Files.watch
+   *  over its folder hears a write at the path. */
+  writeFile(path: string, text: string): Promise<void>;
+  /** A tray Store's history as its window's History panel last heard it
+   *  (F16 § 10.5): null until the Store posted one. */
+  storeHistory(formId: string, trayId: string): unknown;
   /** A PictureBox's picture as it last committed it (the PictureCommand[]
    *  its canvas shows), by control name: its drawing is committed a moment
    *  after the last draw call, so this waits for it. */
@@ -613,6 +620,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  /** Files.watch blocks: fired by `writeFile` (an outside write). */
+  const watches: { prefix: string; fn: WrenCallback<{ change: { path: string } }>; active: boolean }[] = [];
+  /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
+  const storeHistories = new Map<string, unknown>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
   /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
   const fileTypes = new Map<string, string>(
@@ -913,6 +924,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return null;
       }),
       "wrench.hostStep": json(() => null),
+      // A tray Store's history timeline (F16 § 10.5): kept per form and tray
+      // item, for a test to read (storeHistory).
+      "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
+        storeHistories.set(`${fid}/${id}`, timeline);
+        return null;
+      }),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
@@ -996,6 +1013,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             files.set(path, text);
             fileTypes.set(path, "txt");
             return { path, id: "v_1", type: "txt", body: text };
+          },
+          // A watch hears what `writeFile` (the test's "another program")
+          // writes under its prefix; the run's own writes are not reported.
+          watch: ({ prefix, fn }) => {
+            const w = { prefix, fn, active: true };
+            watches.push(w);
+            return instanceOf(FileWatch, {
+              props: { active: { get: () => w.active } },
+              methods: { cancel: () => void (w.active = false) },
+            });
           },
           // A record written whole (a made app's own file type), a folder,
           // and a folder's listing: what Sticky Notes uses.
@@ -1490,6 +1517,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     clipboard,
     calls,
+    async writeFile(path, text) {
+      files.set(path, text);
+      fileTypes.set(path, /\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "txt");
+      const folder = path.slice(0, path.lastIndexOf("/")) || "/";
+      for (const w of watches.slice())
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
+          await w.fn({ change: { path } });
+    },
+    storeHistory(formId, trayId) {
+      return storeHistories.get(`${formId}/${trayId}`) ?? null;
+    },
     printed,
     tones,
     audio,

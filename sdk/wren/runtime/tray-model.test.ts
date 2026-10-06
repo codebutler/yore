@@ -101,7 +101,7 @@ describe("the file form", () => {
 
 describe("the catalog", () => {
   test("the intrinsic kinds, then every @wren-tray class with its rows and events", () => {
-    expect(TRAY_KINDS_ALL.map((k) => k.kind)).toEqual(["Signal", "Computed", "Timer"]);
+    expect(TRAY_KINDS_ALL.map((k) => k.kind)).toEqual(["Signal", "Computed", "Store", "Timer"]);
     const timer = TRAY_KINDS_ALL.find((k) => k.kind === "Timer")!;
     expect(timer.icon).toBe("clock");
     expect(timer.rows.map((r) => [r.key, r.kind])).toEqual([

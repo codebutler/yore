@@ -547,6 +547,9 @@ export function wrenchLanguageProvider(
           ? items.args?.[0]
           : items;
       if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
+      // A Store or a Query over one holds its record class.
+      if (held?.kind === "class" && (held.name === "Store" || held.name === "Query") && held.args?.[0])
+        item = held.args[0];
     }
     const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;
     return [
@@ -638,7 +641,13 @@ export function wrenchLanguageProvider(
               ? { kind: "class", name: "Signal", args: [of] }
               : t.kind === "Computed"
                 ? { kind: "class", name: "Computed", args: [of] }
-                : { kind: "class", name: t.kind };
+                : t.kind === "Store"
+                  ? {
+                      kind: "class",
+                      name: "Store",
+                      args: [(t.of && parseTypeText(t.of)) || { kind: "any" }],
+                    }
+                  : { kind: "class", name: t.kind };
           return {
             name: t.name,
             kind: "getter",

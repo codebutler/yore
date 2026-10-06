@@ -64,6 +64,7 @@ describe("the generated base class", () => {
             label: "list.doneBox.Checked",
             formula: "item.done",
             twoWay: true,
+            default: false,
           },
           {
             control: "doneBox",
@@ -71,6 +72,7 @@ describe("the generated base class", () => {
             label: "list.doneBox.Text",
             formula: "item.text",
             twoWay: false,
+            default: "",
           },
         ],
       },
@@ -86,10 +88,10 @@ describe("the generated base class", () => {
     );
     expect(source).toContain("rowBindings_(id, row, item, index) {");
     expect(source).toContain(
-      'row["doneBox"].linkChecked(WrenchBind_.cell_(item.done, "list.doneBox.Checked"))',
+      'WrenchBind_.link_(row["doneBox"], "checked", "list.doneBox.Checked", Fn.new { item.done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false })',
     );
     expect(source).toContain(
-      'row["doneBox"].text = Signal.computed(Fn.new { WrenchBind_.read_(item.text) }, "list.doneBox.Text")',
+      'row["doneBox"].text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { item.text }, "") }, "list.doneBox.Text")',
     );
     expect(source).not.toContain("doneBox { WrenchForms_.own_");
   });

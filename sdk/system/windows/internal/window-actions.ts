@@ -557,6 +557,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     );
   }
 
+  /** Rolls a window up to its titlebar (or, with `collapsed` false, down
+   *  again), as its titlebar's collapse does; nothing when it already is. */
+  function setWindowCollapsed(win: Window, collapsed: boolean): void {
+    if (frameSystem(win).frameState().collapsed !== collapsed) frameSystem(win).toggleCollapse();
+  }
+
   function bindWindowFrameActions(windowView: Window): () => void {
     return frameSystem(windowView).onFrameEvent((event) => {
       if (event.type !== "intent") return;
@@ -596,6 +602,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     minimizeWindow,
     minimizeAllWindows,
     restoreWindow,
+    setWindowCollapsed,
     toggleMaximize,
     maximizeWindow,
     unmaximizeWindow,

@@ -72,6 +72,22 @@ export class RichEditingController {
     return this.#enqueue(() => this.#worker.open(source));
   }
 
+  /** Explicit document replacement, ordered with already accepted editing.
+   * Revision-bound remote work must still use apply with its captured revision. */
+  load(source: string): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => {
+      if (!this.#current) throw new Error("Rich load requires a presented document");
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: this.#current.state.revision,
+          command: { type: "load-document", source },
+        },
+        true,
+      );
+    });
+  }
+
   input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {
     return this.#afterOpen(() => this.#worker.input(command, readOnly));
   }

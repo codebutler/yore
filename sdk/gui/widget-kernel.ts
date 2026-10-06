@@ -4203,6 +4203,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         assertActive();
         return controller.open(source);
       },
+      load: async (source) => {
+        assertActive();
+        return controller.load(source);
+      },
       input: async (command) => {
         assertActive();
         return controller.input(command, node.state.control.readOnly ?? false);

@@ -646,6 +646,19 @@ export class RichTextSurface {
     return this.serializeClone(this.editor.cloneNode(true) as HTMLElement);
   }
 
+  /** Await document admission and its installed presentation. */
+  async loadHtml(source: string): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwned) {
+      this.setHtml(source);
+      return this.getHtml();
+    }
+    if (!this.sharedOwner) throw new Error("Rich load requires a shared owner port");
+    const snapshot = await this.sharedOwner.load(source);
+    if (this.disposed) throw this.retiredError;
+    return snapshot.current.source;
+  }
+
   /** Capture the operations accepted before this call. Shared persistence uses
    * committed source bytes, never the provisional view or host serialization. */
   async checkpointHtml(standalone = false): Promise<string> {

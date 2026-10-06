@@ -541,3 +541,18 @@ test("receiving an empty document clamps to its editable boundary without retain
   expect(owner.input({ type: "undo" }).document.current.source).toBe("<p><b></b></p>");
   owner.dispose();
 });
+
+test("explicit load adopts equivalent source bytes and resets selection and history", () => {
+  const owner = new RichEditingSession("<p>abc</p>", options);
+  apply(owner, { type: "insert-text", text: "X" });
+  const before = owner.snapshot();
+  const source = "<P >Xabc</P>";
+  const loaded = apply(owner, { type: "load-document", source });
+  expect(loaded.document.current.source).toBe(source);
+  expect(loaded.document.current.html).toBe(before.document.current.html);
+  expect(loaded.document.undo).toEqual([]);
+  expect(loaded.document.redo).toEqual([]);
+  expect(loaded.state.selection).toEqual({ anchor: 0, focus: 0 });
+  expect(loaded.state.revision).toBeGreaterThan(before.state.revision);
+  expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+});

@@ -138,6 +138,7 @@ export class RichEditingSession {
       readOnly &&
       command.type !== "read" &&
       command.type !== "receive-document" &&
+      command.type !== "load-document" &&
       command.type !== "read-selection-fragment" &&
       command.type !== "select" &&
       command.type !== "select-tree" &&
@@ -159,6 +160,13 @@ export class RichEditingSession {
     let composition = this.#composition;
     switch (command.type) {
       case "read":
+        break;
+      case "load-document":
+        next = Object.freeze({
+          ...createRichDocument(command.source, this.#options),
+          revision: before.revision + 1,
+        });
+        typingFont = Object.freeze({});
         break;
       case "receive-document":
         next = receiveRichDocument(before, command.source, this.#options);

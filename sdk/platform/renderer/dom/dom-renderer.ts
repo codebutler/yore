@@ -4180,10 +4180,9 @@ function richTextCommand(
       surface.textColor(action.color);
       return { type: "none" };
     case "load-html":
-      surface.setHtml(action.html);
       return {
         type: "rich-text",
-        result: { type: "string-task", value: Promise.resolve(surface.getHtml()) },
+        result: { type: "string-task", value: surface.loadHtml(action.html) },
       };
     case "set-html":
       surface.setHtml(action.html);

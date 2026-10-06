@@ -33,6 +33,7 @@ export type PrepareRichCheckpoint<T> = (
 export interface RichEditingHost {
   readonly session: EditingSessionId;
   open(source: string): Promise<RichWorkerSnapshot>;
+  load(source: string): Promise<RichWorkerSnapshot>;
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;

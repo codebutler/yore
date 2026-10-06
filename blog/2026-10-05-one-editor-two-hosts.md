@@ -1351,3 +1351,11 @@ editor's theme context, resolves those colors, and disappears in a `finally` blo
 A forced color-resolution failure verifies cleanup and preserves the same error.
 Neither the saved source nor the live document is rewritten to manufacture the
 portable HTML; later typing and provisional composition remain outside its capture.
+
+Loading and receiving remote markup looked similar until exact source identity
+made their difference visible. Remote synchronization ignores equivalent markup to
+preserve local history. An explicit load must adopt the supplied bytes even when
+its rendered HTML is equivalent. A separate shared load command now establishes
+that baseline, clears old history, and orders following typing behind presentation.
+The browser checks also reject replacement during composition without losing the
+previous document.

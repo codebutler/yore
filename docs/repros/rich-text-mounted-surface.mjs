@@ -65,6 +65,27 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "load") {
+        const before = port.input({type:"insert-text",text:"discarded"});
+        const source = "<P data-authored='yes' ><B></B></P>";
+        const loading = surface.loadHtml(source);
+        const after = port.input({type:"insert-text",text:"N"});
+        await before;
+        const exact = await loading === source;
+        const typed = (await after).current.html === '<p data-authored="yes"><b>N</b></p>';
+        await port.input({type:"undo"});
+        const undoBaseline = await surface.checkpointHtml() === source;
+        await port.input({type:"undo"});
+        const noOldHistory = await surface.checkpointHtml() === source;
+        editor.setEditable(false); surface.setEditable(false);
+        const readonlyLoad = await surface.loadHtml("<P>readonly</P>") === "<P>readonly</P>" && content.textContent === "readonly";
+        editor.setEditable(true); surface.setEditable(true);
+        await port.input({type:"preedit",text:"仮",start:1,length:0});
+        const rejected = await surface.loadHtml("wrong").then(() => false,error => String(error).includes("composition must finish"));
+        await port.input({type:"cancel-composition"});
+        const preserved = await surface.checkpointHtml() === "<P>readonly</P>";
+        return {exact,typed,undoBaseline,noOldHistory,readonlyLoad,rejected,preserved,noFailures:failures.length === 0};
+      }
       if (inputJourney === "standalone" || inputJourney === "standalone-failure") {
         host.style.setProperty("--c-accent", "12 34 56");
         host.style.colorScheme = "dark";

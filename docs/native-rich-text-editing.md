@@ -2344,3 +2344,27 @@ export or physical IME acceptance; production shared activation remains unfinish
 
 Standalone checkpoint gates: lint, formatting, typecheck and configured tests pass;
 7,173 tests passed, 45 conditional skips, zero failures.
+
+### Explicit shared document loading
+
+The retained awaited `load-html` command now delegates to a surface method backed
+by the shared owner's ordered load operation. It finishes after worker admission
+and presentation and returns exact loaded source. Read-only controls can load a
+baseline, but active composition rejects replacement. Later typing stays behind
+the load in the same queue.
+
+An explicit `load-document` command is separate from `receive-document`: equivalent
+remote markup intentionally preserves local source/history, whereas explicit load
+must adopt the provided bytes, reset history and establish an initial caret. The
+new session regression proves equivalent rendered markup still adopts distinct
+source bytes on load. Revision-bound remote work retains its original apply path;
+the ordered load operation does not make stale remote reads safe.
+
+Eight shared browser checks pass for source identity, ordering, new undo baseline,
+absence of previous history, read-only loading and composition rejection without
+source loss. Six production Page awaited-load/failure checks pass. The session suite
+passes 27 tests / 231 assertions. Production renderer activation and remaining
+command/query routing are still unfinished.
+
+Explicit load gates: lint, format check, typecheck and configured tests pass;
+7,174 tests passed, 45 conditional skips, zero failures.

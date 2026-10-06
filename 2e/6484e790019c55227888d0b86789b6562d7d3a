@@ -1,0 +1,19 @@
+sdk/gui/internal/menu-engine.ts
+  s_c4b48ba8b8282d::t_01e86d505a8c9a 886
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e6484e790019c55227888d0b86789b6562d7d3a",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+scripts/native/desktop-window-presentation.test.ts
+  s_4125679c84b536::t_78e06146631cce 17-18,226-265,267-268,270-271
+  s_4125679c84b536::t_41341067e7b54a 266,269
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_4125679c84b536::t_7a6351592f9e98 114-155
+blog/2026-10-06-one-window-policy-for-two-hosts.md
+  s_4125679c84b536::t_025b538aff50a8 6,10,23-37
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_4125679c84b536::t_edd6a6f030f12b 35-38,41-44,48-49,51
+  s_4125679c84b536::t_d598557fcfba51 52,66,73
+sdk/platform/renderer/dom/dialog-host.test.ts
+  s_4125679c84b536::t_11ea0a666daabc 276-277
+  s_4125679c84b536::t_44e371271d6ce5 278
+sdk/platform/renderer/dom/dialog-host.ts
+  s_4125679c84b536::t_edd6a6f030f12b 526,543-546,551,557,562,566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e2ecd04034e34ea38f909c115b2c3959d3bf6ba",
+  "prompts": {},
+  "sessions": {
+    "s_4125679c84b536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-417e-7f71-a2c4-4948f5fab8c9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4394,6 +4394,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const authored = code?.document ?? widgetKernel(node).state.control.value ?? "";
     let owner = this.#editors.get(id);
     if (!owner || owner.generation !== node._attachmentGeneration) {
+      // A new session for this widget. Its surface may be the same live one
+      // that was attached before (a pane re-parented, or moved to another
+      // window's root with its tab), still holding the replaced session's
+      // token: its request is current input, so it starts the new session.
+      request = { ...request, session: undefined };
       owner?.session.dispose();
       const generation = node._attachmentGeneration;
       owner = {

@@ -28,6 +28,14 @@ export interface RichTextTreeSelection {
   readonly focus: RichTextTreePoint;
 }
 
+/** One worker-confirmed presentation. Hosts retain this revision with geometry
+ * and selection observations; they do not infer it from displayed text. */
+export interface RichTextTreePresentation {
+  readonly root: RichTextTreeNode;
+  readonly selection: RichTextTreeSelection;
+  readonly revision: number;
+}
+
 export type RichTextProfile = "word-processor";
 
 /** Required policy for document, clipboard and remote HTML ingress. */

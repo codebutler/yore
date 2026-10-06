@@ -1,0 +1,200 @@
+import { expect, test } from "bun:test";
+import { RichEditingController } from "./controller.ts";
+import { RichEditingWorker } from "./worker-client.ts";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test("flush waits accepted edits and their host commit; later input is a separate checkpoint", async () => {
+  const preparing = deferred<void>(),
+    release = deferred<void>();
+  const installed: number[] = [],
+    signals: AbortSignal[] = [];
+  const controller = new RichEditingController(
+    () => false,
+    async (value, signal) => {
+      signals.push(signal);
+      if (value.revision === 1) {
+        preparing.resolve();
+        await release.promise;
+      }
+      return () => {
+        installed.push(value.revision);
+      };
+    },
+  );
+  try {
+    await controller.open("<P>x</P>");
+    const first = controller.input({ type: "insert-text", text: "a" });
+    const checkpoint = controller.flush();
+    expect(checkpoint).toBe(first);
+    const second = controller.input({ type: "insert-text", text: "b" });
+    await preparing.promise;
+    expect(controller.committed!.current.html).toBe("<p>ax</p>");
+    expect(controller.presented!.current.source).toBe("<P>x</P>");
+    expect(installed).toEqual([0]);
+    expect(signals[0].aborted).toBe(false);
+    release.resolve();
+    expect((await checkpoint).current.html).toBe("<p>ax</p>");
+    expect((await second).current.html).toBe("<p>abx</p>");
+    expect(installed).toEqual([0, 1, 2]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, false]);
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("failed command retains identity and unchanged state, followed by explicit successful input", async () => {
+  const failure = { kind: "URL policy failure" };
+  const controller = new RichEditingController(
+    () => {
+      throw failure;
+    },
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abc");
+    const failed = controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: {
+        type: "replace",
+        label: "Paste",
+        range: { from: 0, to: 0 },
+        content: { type: "html", html: '<a href="custom:item">x</a>' },
+      },
+    });
+    expect(await failed.catch((error) => error)).toBe(failure);
+    expect(await controller.flush().catch((error) => error)).toBe(failure);
+    expect(controller.presented).toBe(initial);
+    expect((await controller.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("projection failure preserves committed bytes and stops subsequent admission without fake rollback", async () => {
+  const failure = { kind: "host projection failed" };
+  const controller = new RichEditingController(
+    () => false,
+    async (value) => {
+      if (value.revision) throw failure;
+      return () => {};
+    },
+  );
+  try {
+    await controller.open("abc");
+    const first = controller.input({ type: "insert-text", text: "X" });
+    const queued = controller.input({ type: "insert-text", text: "Y" });
+    expect(await first.catch((error) => error)).toBe(failure);
+    expect(await queued.catch((error) => error)).toBe(failure);
+    expect(await controller.flush().catch((error) => error)).toBe(failure);
+    expect(controller.committed!.current.source).toBe("Xabc");
+    expect(controller.presented!.current.source).toBe("abc");
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("dispose cancels preparation, prevents late installation and awaits exact worker retirement", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>(),
+    retired = deferred<void>();
+  let stopped = false,
+    commits = 0,
+    signal!: AbortSignal;
+  const worker = new RichEditingWorker(() => false);
+  const originalDispose = worker.dispose.bind(worker);
+  worker.dispose = async () => {
+    await originalDispose();
+    stopped = true;
+    await retired.promise;
+  };
+  const controller = new RichEditingController(
+    () => false,
+    async (_value, valueSignal) => {
+      signal = valueSignal;
+      started.resolve();
+      await release.promise;
+      return () => {
+        commits++;
+      };
+    },
+    worker,
+  );
+  const opened = controller.open("pending").catch((error) => error);
+  await started.promise;
+  const disposal = controller.dispose();
+  expect(controller.dispose()).toBe(disposal);
+  expect(signal.aborted).toBe(true);
+  let done = false;
+  void disposal.then(() => {
+    done = true;
+  });
+  release.resolve();
+  expect(await opened).toBe(signal.reason);
+  expect(commits).toBe(0);
+  expect(done).toBe(false);
+  expect(stopped).toBe(true);
+  retired.resolve();
+  await disposal;
+  expect(done).toBe(true);
+  expect(
+    await controller.input({ type: "insert-text", text: "late" }).catch((error) => error),
+  ).toBe(signal.reason);
+});
+
+test("retirement failure is reported only after pending host preparation settles", async () => {
+  const entered = deferred<void>(),
+    release = deferred<void>();
+  const failure = { kind: "termination failed" };
+  const worker = new RichEditingWorker(() => false);
+  const originalDispose = worker.dispose.bind(worker);
+  worker.dispose = async () => {
+    await originalDispose();
+    throw failure;
+  };
+  const controller = new RichEditingController(
+    () => false,
+    async () => {
+      entered.resolve();
+      await release.promise;
+      return () => {};
+    },
+    worker,
+  );
+  const open = controller.open("abc").catch((error) => error);
+  await entered.promise;
+  let finished = false;
+  const disposed = controller.dispose().catch((error) => {
+    finished = true;
+    return error;
+  });
+  // Allow termination to settle; host preparation is still an owned obligation.
+  await originalDispose();
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  release.resolve();
+  expect((await open).name).toBe("AbortError");
+  expect(await disposed).toBe(failure);
+});
+
+test("close triggered synchronously by host installation cannot publish a presented snapshot", async () => {
+  let retirement!: Promise<void>;
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {
+      retirement = controller.dispose();
+    },
+  );
+  const error = await controller.open("abc").catch((error) => error);
+  expect(error.name).toBe("AbortError");
+  expect(controller.presented).toBeNull();
+  expect(controller.committed!.current.source).toBe("abc");
+  await retirement;
+});

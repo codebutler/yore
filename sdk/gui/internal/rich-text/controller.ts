@@ -1,0 +1,142 @@
+import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
+import { RichEditingWorker } from "./worker-client.ts";
+import type { RichEditingInput, RichEditingRequest } from "./session.ts";
+import type { RichWorkerSnapshot } from "./worker-contract.ts";
+
+/** Host preparation must not mutate the mounted surface. Its returned commit
+ * runs synchronously after the mounted lifetime is checked again. */
+export type PrepareRichPresentation = (
+  value: RichTextTreePresentation,
+  signal: AbortSignal,
+) => Promise<() => void>;
+
+/** Coordinates the existing rich worker and host projection, without a second
+ * editable document. Accepted operations finish after presentation; flush is a
+ * boundary over the operations accepted before that call. Command failures are
+ * returned unchanged. A projection failure stops admission because the worker
+ * may already have committed an edit the host could not present. */
+export class RichEditingController {
+  readonly #worker: RichEditingWorker;
+  readonly #prepare: PrepareRichPresentation;
+  readonly #lifetime = new AbortController();
+  readonly #disposedError = new DOMException("Rich editing controller disposed", "AbortError");
+  #tail: Promise<RichWorkerSnapshot> | null = null;
+  #preparing: AbortController | null = null;
+  #installed: AbortController | null = null;
+  #current: RichWorkerSnapshot | null = null;
+  #committed: RichWorkerSnapshot | null = null;
+  #failed = false;
+  #failure: unknown;
+  #disposal: Promise<void> | null = null;
+
+  constructor(
+    allowCustomLink: (href: string) => boolean,
+    prepare: PrepareRichPresentation,
+    worker = new RichEditingWorker(allowCustomLink),
+  ) {
+    this.#worker = worker;
+    this.#prepare = prepare;
+  }
+
+  get session() {
+    return this.#worker.session;
+  }
+
+  /** Last installed presentation. It may lag an accepted operation. */
+  get presented(): RichWorkerSnapshot | null {
+    return this.#current;
+  }
+
+  /** Last confirmed worker state, retained even when host preparation fails.
+   * Callers must await flush before treating it as a save/close checkpoint. */
+  get committed(): RichWorkerSnapshot | null {
+    return this.#committed;
+  }
+
+  open(source: string): Promise<RichWorkerSnapshot> {
+    if (this.#tail) return Promise.reject(new Error("Rich controller open already requested"));
+    return this.#enqueue(() => this.#worker.open(source));
+  }
+
+  input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => this.#worker.input(command, readOnly));
+  }
+
+  apply(request: RichEditingRequest, readOnly = false): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => this.#worker.apply(request, readOnly));
+  }
+
+  flush(): Promise<RichWorkerSnapshot> {
+    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#failed) return Promise.reject(this.#failure);
+    return this.#tail ?? Promise.reject(new Error("Rich controller has not been opened"));
+  }
+
+  #afterOpen(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {
+    if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
+    return this.#enqueue(operation);
+  }
+
+  #enqueue(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {
+    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#failed) return Promise.reject(this.#failure);
+    const run = async () => {
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#failed) throw this.#failure;
+      const snapshot = await operation();
+      this.#committed = snapshot;
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      const projection = new AbortController();
+      this.#preparing = projection;
+      try {
+        const commit = await this.#prepare(
+          {
+            root: snapshot.presentation.root,
+            selection: snapshot.selection,
+            revision: snapshot.state.revision,
+          },
+          projection.signal,
+        );
+        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        commit();
+        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        this.#installed?.abort(new DOMException("Rich presentation superseded", "AbortError"));
+        this.#installed = projection;
+        this.#current = snapshot;
+        return snapshot;
+      } catch (error) {
+        if (!this.#lifetime.signal.aborted) {
+          this.#failed = true;
+          this.#failure = error;
+        }
+        projection.abort(error);
+        this.#installed?.abort(error);
+        throw error;
+      } finally {
+        this.#preparing = null;
+      }
+    };
+    // A rejected command leaves the worker unchanged and does not poison later
+    // explicit input. Preparation failures instead latch above. Every caller
+    // receives its own rejection; this catch only orders the following work.
+    const result = this.#tail ? this.#tail.then(run, run) : run();
+    this.#tail = result;
+    void result.catch(() => {});
+    return result;
+  }
+
+  dispose(): Promise<void> {
+    if (this.#disposal) return this.#disposal;
+    this.#lifetime.abort(this.#disposedError);
+    this.#preparing?.abort(this.#disposedError);
+    this.#installed?.abort(this.#disposedError);
+    const work = this.#tail ?? Promise.resolve();
+    const retirement = this.#worker.dispose();
+    this.#disposal = Promise.allSettled([work, retirement]).then((results) => {
+      // Operation failures belong to their returned promises. Retirement is a
+      // separate owned obligation and its exact failure must reach the caller.
+      if (results[1].status === "rejected") throw results[1].reason;
+    });
+    return this.#disposal;
+  }
+}

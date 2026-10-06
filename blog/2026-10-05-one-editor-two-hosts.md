@@ -733,3 +733,12 @@ travels back as structural paths tied to the installed revision. The worker reso
 those paths into logical offsets; stale paths cannot accidentally select different
 text after an edit. Endpoint ownership checks also reject foreign DOM nodes rather
 than silently treating browser mutations as authoritative document state.
+
+An off-thread edit has two completion points: the document can be committed while
+the host is still preparing its display. The new coordinator keeps those facts
+separate and makes a checkpoint await the accepted edits and their presentation.
+If rendering fails, the confirmed bytes remain available, but further editing and
+successful flush are blocked by the original error. It never claims that the
+worker rolled back. Closing cancels every projection and waits for both pending
+host work and worker termination—even when termination itself fails. A reentrant
+close during installation is checked again before publishing a displayed snapshot.

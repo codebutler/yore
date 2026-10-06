@@ -636,3 +636,41 @@ The focused model/session suite passes 673 assertions. All four gates pass:
 6,986 tests, 45 conditional skips, zero failures, 152,373 assertions across 824
 files. Browser evidence is `/private/tmp/yore-rich-selection-feedback-browser.json`;
 it remains programmatic evidence, not physical HID/IME or native Page acceptance.
+
+## Awaited rich document/presentation coordination
+
+`RichEditingController` coordinates the existing worker and a host preparation
+callback. It does not edit a second document. A callback receives a closed tree,
+selection and revision plus a cancellation signal, builds off-surface, and returns
+a synchronous installation step. Each operation resolves after installation;
+`flush()` captures the tail accepted when called, so later input belongs to a new
+checkpoint. Selection/range requests retain their original revision while typing
+remains relative to the preceding worker state. Every command has its own returned
+failure; a subsequent explicit command can proceed after a rejected transaction.
+
+Host failure is different: the worker may already have committed. The controller
+retains that confirmed snapshot, latches the original host error and stops further
+admission instead of pretending to roll back or save successfully. A successfully
+installed projection retires its predecessor's signal. Disposal stops admission,
+cancels preparation/installed projections, and awaits both outstanding work and
+worker termination. Retirement failure remains the exact original value and is
+reported only after host work settles. Synchronous close during installation is
+checked again before publishing the presented snapshot.
+
+Six real-worker tests cover checkpoint ordering, delayed projection, command and
+projection failures, superseded signals, cancellation, delayed/failed retirement,
+and reentrant close. The real Chromium worker/DOM probe
+`docs/repros/rich-text-controller.mjs` passes eight checks: rendered Unicode input,
+echo correlation, predecessor retirement, confirmed bytes before a blocked
+presentation, idempotent close, cancellation identity, no late installation, and
+retirement of every projection. Evidence is
+`/private/tmp/yore-rich-controller-browser.json`.
+
+This coordinator still needs attachment to the retained RichTextEditor command
+and event path. Page's current synchronous reads/writes, history/collaboration
+callbacks, and save/close lifecycle must migrate together. Native realization and
+physical HID/IME acceptance remain unfinished; this diagnostic is not an app
+migration or native acceptance claim.
+
+All four gates pass: 6,992 tests, 45 conditional skips, zero failures;
+152,405 assertions across 825 files. No budget or gate was relaxed.

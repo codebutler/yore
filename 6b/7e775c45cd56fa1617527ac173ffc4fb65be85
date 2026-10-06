@@ -1,0 +1,52 @@
+scripts/e2e/surf-yorenet-probe.mjs
+  s_6e03fa3fb4523e::t_f1f2b1840d616f 20,23,129-131,135,137,394-401
+  s_6e03fa3fb4523e::t_6cee3a65ed315c 132-134
+  s_6e03fa3fb4523e::t_12e21f25ad8acb 385-387
+  s_6e03fa3fb4523e::t_5a83eb2d31d7cf 382-384,388-391
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_f4d754b9123889 631,633-637
+  s_6e03fa3fb4523e::t_220ac9bc4bea8b 638-643
+  s_6e03fa3fb4523e::t_0223a708dee1d3 632
+scripts/e2e/surf-gecko-lifecycle-probe.mjs
+  s_6e03fa3fb4523e::t_1b6d05fa5c22d5 20-25
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_0223a708dee1d3 170,173-174
+  s_6e03fa3fb4523e::t_8641416a4e038a 143-149
+  s_6e03fa3fb4523e::t_220ac9bc4bea8b 150-161
+  s_6e03fa3fb4523e::t_54e445082fcf35 171-172,175
+docs/gecko/candidate-7f6cd97-regressions.json
+  s_6e03fa3fb4523e::t_220ac9bc4bea8b 827,831,914,1062,1068,1086,1102,1134-1147
+  s_6e03fa3fb4523e::t_412dfe53c27526 839
+  s_6e03fa3fb4523e::t_ac6f8279f31f6a 1103-1133,1148-1153
+  s_6e03fa3fb4523e::t_6814fdf2a97d86 1-826,828-830,832-838,840-913,915-1061,1063-1067,1069-1085,1087-1101,1154
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_6d71e4f27848bf 330-332
+docs/gecko/candidate-7f6cd97-lifecycle.json
+  s_a6fa0e0a38c9d4::t_80380fb9ac48bb 1-745
+docs/gecko/candidate-7f6cd97.json
+  s_a6fa0e0a38c9d4::t_4dde0c64bdb76d 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b7e775c45cd56fa1617527ac173ffc4fb65be85",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

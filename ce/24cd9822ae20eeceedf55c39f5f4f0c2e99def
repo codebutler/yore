@@ -1,0 +1,25 @@
+docs/wren/SIGNATURES.md
+  s_a0c7fe6d592be0::t_e1f56744ac729a 4967-4969
+docs/wren/declarations/gui/tools.wren
+  s_a0c7fe6d592be0::t_21b560282337b1 1128,1131,1134
+sdk/gui/internal/widgets/property-grid.ts
+  s_a0c7fe6d592be0::t_5184732c92bcf2 300,302,304
+sdk/wren/generated/gui/tools/PropertyFormulaRequest.ts
+  s_a0c7fe6d592be0::t_54eb659fb26c53 21-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce24cd9822ae20eeceedf55c39f5f4f0c2e99def",
+  "prompts": {},
+  "sessions": {
+    "s_a0c7fe6d592be0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66b80736-e6b8-4b16-8b7b-8db3c8bdd034",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -7,11 +7,14 @@ import type { RichEditingInput } from "../rich-editing-contract.ts";
  * never the rich document. Its worker owner supplies history and formatting. */
 export class RichTextInputReceiver {
   readonly #input: HTMLTextAreaElement;
+  readonly #layer: HTMLDivElement;
   readonly #listeners = new AbortController();
   readonly #retired = new Error("Rich text input is retired");
   #composing = false;
   #committed: string | null = null;
   #pending: Promise<void> = Promise.resolve();
+  #pendingInputs = 0;
+  #lastCaret: { range: Range; collapsed: boolean } | null = null;
   readonly #probes: HTMLElement[];
   readonly #restorePosition: () => void;
   readonly #plane = [
@@ -23,6 +26,7 @@ export class RichTextInputReceiver {
 
   constructor(
     host: HTMLElement,
+    private readonly viewport: HTMLElement,
     private readonly owner: RichEditingHost,
     private readonly failure: (error: unknown) => void,
     private readonly move: (right: boolean, extend: boolean) => Promise<unknown>,
@@ -70,7 +74,11 @@ export class RichTextInputReceiver {
       host.append(probe);
       return probe;
     });
-    host.append(input);
+    const layer = host.ownerDocument.createElement("div");
+    this.#layer = layer;
+    Object.assign(layer.style, { position: "absolute", pointerEvents: "none" });
+    layer.append(input);
+    host.append(layer);
     const options = { signal: this.#listeners.signal };
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
@@ -228,17 +236,35 @@ export class RichTextInputReceiver {
   }
 
   #observe(work: Promise<unknown>): void {
-    // Admission is immediate so worker ordering includes all accepted events.
-    // The receipt retains failures for callers awaiting this input boundary.
-    this.#pending = Promise.all([this.#pending, work]).then(() => {});
+    this.#pendingInputs++;
+    const presented = work.then(() => {
+      // A boundary/no-op input may not rebuild the projection, but still needs
+      // to reveal the caret after the user has manually scrolled away from it.
+      if (!this.#listeners.signal.aborted && this.#lastCaret)
+        this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed, true);
+    });
+    void presented.then(
+      () => {
+        this.#pendingInputs--;
+      },
+      () => {
+        this.#pendingInputs--;
+      },
+    );
+    this.#pending = Promise.all([this.#pending, presented]).then(() => {});
     void this.#pending.catch(() => {});
-    void work.catch(this.failure);
+    void presented.catch(this.failure);
+  }
+
+  get revealPending(): boolean {
+    return this.#pendingInputs > 0;
   }
 
   /** Anchor the OS receiver to the admitted view's caret. The browser paints
    * its own blinking caret; candidate text remains in the shared projection. */
-  presentCaret(range: Range, collapsed: boolean): void {
+  presentCaret(range: Range, collapsed: boolean, reveal = false): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
+    this.#lastCaret = { range, collapsed };
     const bounds = this.#caretBounds(range);
     if (!bounds.height) {
       this.#input.style.caretColor = "transparent";
@@ -259,6 +285,50 @@ export class RichTextInputReceiver {
     ];
     diagonals.sort((a, b) => Math.abs(a[0].x - a[1].x) - Math.abs(b[0].x - b[1].x));
     const [top, bottom] = diagonals[0].sort((a, b) => a.y - b.y);
+    const viewportStyle = getComputedStyle(this.viewport);
+    const clipX = viewportStyle.overflowX !== "visible";
+    const clipY = viewportStyle.overflowY !== "visible";
+    // The viewport and receiver are siblings in the positioned host, so these
+    // coordinates share the measured host plane even under window transforms.
+    const left = this.viewport.offsetLeft + this.viewport.clientLeft;
+    const upper = this.viewport.offsetTop + this.viewport.clientTop;
+    const right = left + this.viewport.clientWidth;
+    const lower = upper + this.viewport.clientHeight;
+    Object.assign(this.#layer.style, {
+      left: `${left}px`,
+      top: `${upper}px`,
+      width: `${this.viewport.clientWidth}px`,
+      height: `${this.viewport.clientHeight}px`,
+      overflowX: clipX ? "clip" : "visible",
+      overflowY: clipY ? "clip" : "visible",
+    });
+    if (reveal && this.#input.matches(":focus")) {
+      const x = this.viewport.scrollLeft,
+        y = this.viewport.scrollTop;
+      if (clipX && viewportStyle.overflowX !== "clip")
+        this.viewport.scrollLeft += top.x < left ? top.x - left : Math.max(0, top.x + 1 - right);
+      if (clipY && viewportStyle.overflowY !== "clip")
+        this.viewport.scrollTop +=
+          top.y < upper || bottom.y - top.y > this.viewport.clientHeight
+            ? top.y - upper
+            : Math.max(0, bottom.y - lower);
+      if (x !== this.viewport.scrollLeft || y !== this.viewport.scrollTop) {
+        this.presentCaret(range, collapsed);
+        return;
+      }
+    }
+    const outside =
+      (clipX && (top.x < left || top.x >= right)) ||
+      (clipY && (bottom.y <= upper || top.y >= lower));
+    const height = bottom.y - top.y;
+    // Keep an invisible receiver within the viewport: an offscreen absolute
+    // element must not enlarge the window's own scrollable overflow area.
+    const x = outside && clipX ? Math.max(left, Math.min(top.x, right - 1)) : top.x;
+    const y = outside && clipY ? Math.max(upper, Math.min(top.y, lower - height)) : top.y;
+    const clipTop = clipY ? Math.max(0, upper - y) : 0;
+    const clipBottom = clipY ? Math.max(0, y + height - lower) : 0;
+    const clipRight = clipX ? Math.max(0, x + 1 - right) : 0;
+    const clipLeft = clipX ? Math.max(0, left - x) : 0;
     const element =
       range.startContainer.nodeType === 1
         ? (range.startContainer as Element)
@@ -266,15 +336,16 @@ export class RichTextInputReceiver {
     if (!element) throw new Error("Rich caret has no style context");
     const style = getComputedStyle(element);
     Object.assign(this.#input.style, {
-      left: `${top.x}px`,
-      top: `${top.y}px`,
+      left: `${x - left}px`,
+      top: `${y - upper}px`,
+      clipPath: `inset(${clipTop}px ${clipRight}px ${clipBottom}px ${clipLeft}px)`,
       height: `${bottom.y - top.y}px`,
       fontFamily: style.fontFamily,
       fontSize: style.fontSize,
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       lineHeight: `${bottom.y - top.y}px`,
-      caretColor: collapsed ? style.color : "transparent",
+      caretColor: collapsed && !outside ? style.color : "transparent",
     });
   }
 
@@ -314,9 +385,11 @@ export class RichTextInputReceiver {
     return this.#composing;
   }
 
-  focus(): void {
+  focus(reveal = true): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#input.focus({ preventScroll: true });
+    if (reveal && this.#lastCaret)
+      this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed, true);
   }
 
   setEditable(editable: boolean): void {
@@ -330,7 +403,8 @@ export class RichTextInputReceiver {
 
   dispose(): void {
     this.#listeners.abort(this.#retired);
-    this.#input.remove();
+    this.#lastCaret = null;
+    this.#layer.remove();
     for (const probe of this.#probes) probe.remove();
     this.#restorePosition();
   }

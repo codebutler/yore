@@ -1289,3 +1289,12 @@ saved placeholder. Browser checks verify that the same DOM children and selectio
 remain afterward, and an injected measurement failure proves cleanup also happens
 on the throwing path. The empty paragraph now has a visible native caret using
 measured font metrics rather than a guessed line height.
+
+A caret also needs to respect its viewport. The first long-document experiment
+painted the receiver hundreds of pixels below an 80-pixel editor. It now lives in
+a clipped layer outside the admitted document, and typing/navigation reveal it by
+scrolling that viewport. Manual scrolling only updates its visibility; remote
+updates do not pull the viewport back to the caret. A tall-font check also matters:
+a glyph larger than the viewport must settle at one edge rather than alternating
+between two impossible visibility requirements. Browser-generated typing on the
+last line now reveals that line with the scrollbar and surrounding layout intact.

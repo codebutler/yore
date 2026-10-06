@@ -2153,3 +2153,37 @@ cases. Scroll clipping/reveal, production retained-window/Page activation, nativ
 Skia rich realization, and physical IME candidate acceptance remain outstanding.
 All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures,
 153,413 assertions across 843 files.
+
+### Browser viewport clipping and caret reveal
+
+The OS input receiver now lives in a layer clipped to the rich surface's viewport.
+It still sits outside the admitted document tree. Carets outside a clipped axis are
+hidden and their invisible receivers kept within the viewport; partially visible
+carets are clipped. The layer prevents even oversized glyphs from enlarging the
+surrounding window's scrollable overflow. Viewport positions use the same measured
+host plane as the receiver, preserving the existing transform behavior.
+
+Accepted browser input and explicit focus reveal the caret through the viewport's
+scroll offsets. Input completion also handles no-op/boundary operations that do not
+rebuild the projection. Scroll/resize refreshes do not reveal, so manually scrolling
+away from the caret remains stable. Direct/remote document presentations do not
+reveal merely because the receiver has focus. Pointer release restores focus without
+first revealing the old selection while its new receipt is still pending. Tall
+lines align their leading edge rather than oscillating between impossible top and
+bottom visibility requirements.
+
+The durable browser probe passes twelve checks covering vertical and horizontal
+clipping/reveal, typing, navigation, partial clipping, manual and remote scroll
+preservation, tall-line stability and containment of outer scrollable overflow.
+Scale/rotation geometry and all empty-document checks also pass. Browser-generated
+`Z` input on the last line produced `line 19Z` and scrolled the viewport to 362 px.
+The complete screenshot with scrollbar hiding disabled was inspected at
+`/private/tmp/yore-rich-scroll-caret.png`. Switching the driver setting restarted
+its first session; that empty capture was discarded and the fixture reopened before
+the recorded capture. Input/projection, failure-cleanup and fourteen production Page
+persistence checks pass.
+
+All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures,
+153,413 assertions across 843 files. This is the main browser rich viewport;
+production Page activation, remaining navigation/clipboard integration, nested
+content clipping, native Skia realization and physical IME acceptance remain open.

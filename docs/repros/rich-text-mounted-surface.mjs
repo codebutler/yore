@@ -65,6 +65,52 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "scroll") {
+        Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif" });
+        Object.assign(content.style, { height: "80px", overflow: "auto" });
+        let value = await port.flush();
+        value = await port.apply({ session: port.session, baseRevision: value.state.revision, command: { type: "receive-document", source: Array.from({length:20}, (_,index) => `<p>line ${index}</p>`).join("") } });
+        value = await port.apply({ session: port.session, baseRevision: value.state.revision, command: { type: "select-tree", selection: { anchor: {path:[19,0],offset:7}, focus: {path:[19,0],offset:7} } } });
+        const hidden = () => getComputedStyle(receiver).caretColor === "rgba(0, 0, 0, 0)";
+        const clipped = hidden() && content.scrollTop === 0;
+        const within = receiver.getBoundingClientRect().bottom <= content.getBoundingClientRect().bottom;
+        receiver.dispatchEvent(new InputEvent("beforeinput", {inputType:"insertText",data:"X",bubbles:true,cancelable:true}));
+        await surface.flushSharedInput();
+        value = await port.flush();
+        const typedRevealed = !hidden() && content.scrollTop > 0 && value.current.html.endsWith("<p>line 19X</p>");
+        const revision = value.state.revision;
+        content.scrollTop = 0; content.dispatchEvent(new Event("scroll"));
+        const manualPreserved = content.scrollTop === 0 && hidden() && (await port.flush()).state.revision === revision;
+        receiver.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft",bubbles:true,cancelable:true}));
+        await surface.flushSharedInput();
+        const navigationRevealed = content.scrollTop > 0 && !hidden();
+        value = await port.flush();
+        await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"select-tree",selection:{anchor:{path:[10,0],offset:3},focus:{path:[10,0],offset:3}}}});
+        const selection = getSelection(), range = document.createRange(); range.setStart(selection.focusNode, selection.focusOffset); range.collapse(true);
+        const naturalTop = range.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+        content.scrollTop = naturalTop + 5; content.dispatchEvent(new Event("scroll"));
+        const partialClip = !hidden() && Math.abs(parseFloat(receiver.style.clipPath.slice(6)) - 5) < 0.1;
+        receiver.blur(); content.scrollTop = 0; content.dispatchEvent(new Event("scroll"));
+        value = await port.flush();
+        await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"receive-document",source:value.current.html+"<p>remote tail</p>"}});
+        const remotePreserved = content.scrollTop === 0;
+        Object.assign(content.style, {width:"120px",whiteSpace:"pre"});
+        value = await port.flush();
+        value = await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"receive-document",source:`<p>${"abcdefghij".repeat(10)}</p>`}});
+        await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"select-tree",selection:{anchor:{path:[0,0],offset:100},focus:{path:[0,0],offset:100}}}});
+        surface.focus();
+        const horizontalRevealed = content.scrollLeft > 0 && !hidden();
+        content.scrollLeft=0; content.dispatchEvent(new Event("scroll"));
+        const horizontalClipped = hidden();
+        content.style.fontSize="120px";
+        receiver.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}));
+        await surface.flushSharedInput();
+        const tallTop = content.scrollTop;
+        content.dispatchEvent(new Event("scroll"));
+        const tallStable = content.scrollTop === tallTop && !hidden();
+        const containedOverflow = host.scrollHeight === host.clientHeight && host.scrollWidth === host.clientWidth;
+        return { clipped, within, typedRevealed, manualPreserved, navigationRevealed, partialClip, remotePreserved, horizontalRevealed, horizontalClipped, tallStable, containedOverflow, noFailures: failures.length === 0 };
+      }
       if (inputJourney === "measurement-failure") {
         const value = await port.flush(), failure = new Error("injected glyph measurement failure");
         const original = Range.prototype.getBoundingClientRect;
@@ -111,7 +157,7 @@ export async function probeMountedRichSurface(inputJourney = false) {
           const expected = range.getBoundingClientRect();
           const line = document.createElement("span");
           Object.assign(line.style, { position: "absolute", left: receiver.style.left, top: receiver.style.top, width: "0", height: receiver.style.height });
-          host.append(line);
+          receiver.parentElement.append(line);
           try {
             const actual = line.getBoundingClientRect();
             geometry.push({ transform, same: Math.abs(actual.left - expected.left) < 0.1 && Math.abs(actual.top - expected.top) < 0.1 && Math.abs(actual.height - expected.height) < 0.1 });

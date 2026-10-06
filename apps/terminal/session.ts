@@ -12,6 +12,7 @@ import {
   loadFile,
   loadCurl,
   loadVim,
+  loadViu,
   loadCaBundle,
   makeWorkerBinRunner,
 } from "../../sdk/system/kernel/internal/wasi/coreutils.ts";
@@ -41,9 +42,10 @@ async function ensureBins(
       loadFile(),
       loadCurl(),
       loadVim(),
+      loadViu(),
       loadCaBundle(),
-    ]).then(([coreutils, busybox, file, curl, vim, caBundle]) => {
-      const packages = [coreutils, busybox, file, curl, vim];
+    ]).then(([coreutils, busybox, file, curl, vim, viu, caBundle]) => {
+      const packages = [coreutils, busybox, file, curl, vim, viu];
       // makeWorkerBinRunner's ctx type (WasiCtx) is narrower than the
       // kernel's generic `(ctx: object) => Promise<number>` wasiRunner
       // signature — the kernel deliberately has no dependency on wasi-
@@ -84,7 +86,11 @@ async function ensureBins(
  * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [opts]
  */
 export async function openSession(
-  opts: { winsize?: { cols: number; rows: number }; cwd?: string } = {},
+  opts: {
+    winsize?: { cols: number; rows: number };
+    cwd?: string;
+    env?: Record<string, string>;
+  } = {},
 ) {
   const kernel = getKernel();
   const adapter = createVfsAdapter(vfs);
@@ -103,7 +109,7 @@ export async function openSession(
     // just for this call site.
     kernel: kernel as unknown as Parameters<typeof createShell>[0]["kernel"],
     vfs: adapter.execHook as unknown as Parameters<typeof createShell>[0]["vfs"],
-    env: { HOME: "/Home", USER: "user" },
+    env: { HOME: "/Home", USER: "user", ...opts.env },
     cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },
     isExternal: (n: string) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),

@@ -25,10 +25,10 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
     if (stage === "cleanup") throw new Error("host cleanup failed");
   } };
 } });
-module("sdk/platform/renderer/dom-styles.ts", { installDomStyles: () => {
+module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
   if (stage === "styles") throw original;
 } });
-module("sdk/platform/window.ts", { desktopRoot: () => {} });
+module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
@@ -46,10 +46,10 @@ module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   if (stage === "cleanup") throw new Error("files cleanup failed");
 } });
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
-assert.deepEqual(calls, stage === "host" ? ["identity", "storage", "files"] : ["identity", "storage", "files", "host"]);
+assert.deepEqual(calls, stage === "host" ? ["identity", "files", "storage"] : ["identity", "files", "storage", "host"]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
-  assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "storage cleanup failed", "files cleanup failed", "host cleanup failed"]);
+  assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "files cleanup failed", "storage cleanup failed", "host cleanup failed"]);
 } else assert.equal(error, original);
 `);
   });
@@ -72,8 +72,8 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
   environment: {}, loadCanvasKit: () => {}, scrollY: () => 0,
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
-module("sdk/platform/renderer/dom-styles.ts", { installDomStyles: () => {} });
-module("sdk/platform/window.ts", { desktopRoot: () => {} });
+module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
+module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
@@ -116,11 +116,11 @@ finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "identity", "identity-done", "storage", "files", "host"
+  "identity", "identity-done", "files", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);
-else assert.deepEqual(error.errors, failures);
+else assert.deepEqual(error.errors, [failures[0],failures[1],failures[3],failures[2],failures[4]]);
 `);
   });
 }
@@ -155,10 +155,10 @@ module("shell/boot.ts", { startDesktop: async () => {
   if (stage === "desktop" || stage === "cleanup") throw original;
   return { dispose: async () => { calls.push("shell-dispose"); } };
 } });
-module("sdk/platform/cursor-paths.ts", { installCursorPaths: () => {} });
+module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
 module("sdk/platform/system-info.ts", { isApplePlatform: () => false });
 module("sdk/gui/shortcuts.ts", { setShortcutPlatform: () => {} });
-module("sdk/platform/renderer/base-styles.ts", { installDocumentBaseSheets: () => {} });
+module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
 module("shell/cyber-fx/index.ts", { armCyberSounds: () => {}, releaseBootOpenCues: () => {} });
 module("sdk/system/urls.ts", { consumeLinkOnBoot: () => {} });
 module("shell/link-opener.ts", { installLinkOpener: () => {} });
@@ -170,7 +170,7 @@ module("shell/boot-session.ts", {
 module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
-module("sdk/platform/renderer/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
 let settled = false;
 const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));

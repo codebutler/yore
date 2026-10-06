@@ -75,3 +75,17 @@ test("currentBackendKey maps backend + soundfont", () => {
   expect(currentBackendKey("soundfont", "")).toBe("soundfont");
   expect(BACKEND_OPTIONS.map((o) => o.key)).toContain("hybrid");
 });
+
+test("library retains audio-file VFS identity alongside seeded MIDI", () => {
+  expect(
+    libraryFromEntries([
+      { type: "music", file: "music/seed.mid", title: "Seed" },
+      { type: "file", kind: "audio", path: "/Home/Music/recording.wav", name: "recording.wav" },
+      { type: "file", path: "/Home/Music/notes.txt", name: "notes.txt" },
+      { type: "music", kind: "audio", path: null, title: "Missing identity" },
+    ]),
+  ).toEqual([
+    { file: "music/seed.mid", title: "Seed" },
+    { kind: "audio", file: "/Home/Music/recording.wav", title: "recording.wav" },
+  ]);
+});

@@ -1,0 +1,56 @@
+{
+  "version": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.iso",
+    "bytes": 70451200,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "provenance": {
+    "schema": 1,
+    "wrapper": {
+      "repository": "https://github.com/codebutler/firefox-wasm",
+      "commit": "616ead7d7f50119f0487f392c1d660dd0a129ad9"
+    },
+    "engine": {
+      "repository": "https://github.com/HeyPuter/firefox",
+      "commit": "f08e4aa189eb02015568aea1085dab77a187c330"
+    },
+    "sources": {
+      "gecko.js/patch-emsdk-wasmfs.mjs": "386783c04ec92e35859d77856eb8700f90dbe5f33e3aa6c89ffd55fa66d949c1",
+      "gecko.js/patch-emsdk-webgl.mjs": "d6e8a920e39ff4359acdf43466fbc540697eba429c4c096c204247073f4d6668",
+      "patches/0000-build-skip-spidermonkey-style-checks.patch": "3c143a9021bd2b40c85df3c4232f951fa0545257b7fa5f839d5e61cd8ff03e05",
+      "patches/0001-wasmjit-lowering-improvements.patch": "97f357f27f7eede794c87b987a19e7636704baa7e03f1b9a7bc0602948a62c9c",
+      "patches/0002-wasmjit-cohort-and-pbl-work.patch": "81e1ea692a6a69af5c9a7979bd24225a72d23cbc3589e7605f33dd6179380205",
+      "patches/0003-wasmjit-storm-and-callback-fixes.patch": "0937db735684b7d96ee8952f59ce74235ddbd34ca48062095c669e3ff5d65fec",
+      "patches/0004-wasmjit-vibey-shape-fold.patch": "c8ab304138505caec3e2023a22a085840f0f43e87abb6a2c56fb6c131748bdbf",
+      "patches/0005-wasmjit-depth-limit-calibration.patch": "060fb267bf8425750f05953efa03aba9636dbca1b6181f6a66608b365596fac1",
+      "patches/0007-wasmjit-depth-suspend.patch": "3748348d278978f61addc2b4aa2304a9b4cfba759d35289d8a97312393efb5b7",
+      "patches/0008-wasmjit-fresh-script-family.patch": "47b5e7cae75cb36379ec70e67cb5f852b629d09d85bda8a8269c4986e69f7b9c",
+      "patches/0009-wasmjit-pbl-deeper-stack.patch": "55503f6ad2b2b877dd741aa60fc03ec7a83d8a9410f084253fb3eba496b5e136",
+      "patches/0010-emscripten-native-stack-quota.patch": "69f91d298cd6237d1a764ec2a26773c48b84cc8299382e73e3cf7421784322c8",
+      "patches/0011-external-texture-swizzle.patch": "f1f9bbd781ea00ee229ac2d718c3ec7423be1964ea22c5fc32b802194d7f5cda",
+      "patches/0012-webgl1-pixel-buffer-state.patch": "9ff616883706e0d1fcd1e5a49f6663fcb388d7d6c235c2d964caf7a53fb5f5ea",
+      "patches/0013-composite-texture-swizzle.patch": "b1de92e7f4a103a7bba50d77ecf2112c56d62dcc445bda226d0630c469af2f67"
+    },
+    "tools": {
+      "emscripten": "6.0.1",
+      "rust": "1.95.0",
+      "pnpm": "9.12.0"
+    },
+    "optimized": true,
+    "build": {
+      "run": "37375596679",
+      "attempt": "1"
+    },
+    "files": {
+      "gecko.js": {
+        "bytes": 35949628,
+        "sha256": "82739a7d190fcaf432c49ea8bace3d8c23f855688970770a536ccb6d482b0698"
+      },
+      "gecko.wasm.zst": {
+        "bytes": 34037853,
+        "sha256": "c62882f3f101bcce3e38f478998d5339f952fa9a32f7adc94d9de17cdfc91992"
+      }
+    }
+  }
+}

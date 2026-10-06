@@ -36,13 +36,6 @@ await page.evaluate(async () => {
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
-await page.evaluate(async () => {
-  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
-  const surf = await loadAppModule("surf");
-  await surf.open({ url: "about:flags?gecko=1" });
-  await new Promise((r) => setTimeout(r, 500));
-});
-
 // Disc install may appear — click through.
 async function clickInstallerNext() {
   const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
@@ -103,7 +96,7 @@ if (!/Example Domain/i.test(title)) {
       sawExample +
       "\n" +
       "  If this agent sandbox cannot reach WISP relays, verify manually on the\n" +
-      "  PR preview with a real browser: about:flags → Enable → https://example.com",
+      "  PR preview with a real browser: open Surf → https://example.com",
   );
   process.exit(2);
 }

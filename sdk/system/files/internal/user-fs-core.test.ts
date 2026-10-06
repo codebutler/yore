@@ -1,3 +1,4 @@
+import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
 import { describe, expect, test } from "bun:test";
 
 import { defineUserFsConformance } from "./user-fs-conformance.test.ts";
@@ -19,6 +20,8 @@ class MemoryStorage implements UserFsStorage {
   #records = new Map<string, UserRecord>();
   #versions = new Map<number, VersionRow>();
   #nextVersion = 1;
+  #states = new Map<string, RecordVersionState>();
+  #sessions = new Map<string, SessionRow>();
   #disposed = false;
 
   async ready() {
@@ -63,12 +66,51 @@ class MemoryStorage implements UserFsStorage {
     this.events.push("transaction:start");
     const records = structuredClone(this.#records);
     const versions = structuredClone(this.#versions);
+    const states = structuredClone(this.#states);
+    const sessions = structuredClone(this.#sessions);
     let nextVersion = this.#nextVersion;
     let active = true;
     const assertActive = () => {
       if (!active) throw new UserFsTransactionInactiveError();
     };
     const read: UserFsReadTransaction = {
+      allSessions: async () => {
+        assertActive();
+        return [...sessions.values()];
+      },
+      ledger: {
+        newId: () => crypto.randomUUID(),
+        getState: async (id) => states.get(id),
+        putState: async (row) => {
+          states.set(row.recordId, structuredClone(row));
+        },
+        addVersion: (row) => write.addVersionSnapshot(row as Omit<VersionRow, "vid">),
+        getVersion: async (vid) => versions.get(vid),
+        putVersion: async (row) => {
+          versions.set(row.vid, structuredClone(row) as VersionRow);
+        },
+        deleteVersion: async (vid) => {
+          versions.delete(vid);
+        },
+        versionMeta: async (id) =>
+          [...versions.values()]
+            .filter((v) => v.recordId === id)
+            .map((v) => ({
+              vid: v.vid,
+              ts: v.ts,
+              size: v.size,
+              session: v.session,
+              label: v.label,
+            })),
+        getSession: async (sid) => sessions.get(sid),
+        putSession: async (row) => {
+          sessions.set(row.sid, structuredClone(row));
+        },
+        deleteSession: async (sid) => {
+          sessions.delete(sid);
+        },
+        sessionsOf: async (id) => [...sessions.values()].filter((s) => s.recordId === id),
+      },
       getRecord: async (id) => {
         assertActive();
         return records.get(id) || null;
@@ -120,6 +162,9 @@ class MemoryStorage implements UserFsStorage {
         versions.delete(vid);
       },
       async purgeVersions(recordId) {
+        states.delete(recordId);
+        for (const [sid, session] of sessions)
+          if (session.recordId === recordId) sessions.delete(sid);
         assertActive();
         for (const [vid, version] of versions) {
           if (version.recordId === recordId) versions.delete(vid);
@@ -134,6 +179,8 @@ class MemoryStorage implements UserFsStorage {
       if (writable) {
         this.#records = records;
         this.#versions = versions;
+        this.#states = states;
+        this.#sessions = sessions;
         this.#nextVersion = nextVersion;
       }
       this.events.push("transaction:commit");
@@ -218,4 +265,30 @@ describe("shared inode engine transaction boundary", () => {
       UserFsTransactionInactiveError,
     );
   });
+});
+
+test("recovery cannot sweep a session admitted after its liveness snapshot", async () => {
+  const storage = new MemoryStorage();
+  let observe: () => Promise<Set<string> | null> = async () => null;
+  const fs = createUserFs({
+    storage: {
+      name: storage.name,
+      ready: () => storage.ready(),
+      prepareInput: (value) => storage.prepareInput(value),
+      read: (operation) => storage.read(operation),
+      write: (operation) => storage.write(operation),
+      dispose: () => storage.dispose(),
+      aliveOwners: () => observe(),
+    },
+  });
+  await fs.init();
+  const file = await fs.write("/race", { type: "file", body: "current" });
+  let opened = "";
+  observe = async () => {
+    opened = (await fs.beginSessionById(file.id, { app: "new-owner" })).sid;
+    return new Set();
+  };
+  await fs.sweepSessions();
+  expect((await fs.getSession(opened))?.endedAt).toBeNull();
+  await fs.dispose();
 });

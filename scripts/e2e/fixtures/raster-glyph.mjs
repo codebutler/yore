@@ -1,5 +1,5 @@
 import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export async function mountBadgeGlyph(shared = false) {
   const host = document.createElement("div");

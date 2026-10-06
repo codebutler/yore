@@ -410,6 +410,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-link") return "terminalLink";
   if (type === "terminal-marks") return "terminalMarks";
   if (type === "terminal-viewport") return "terminalViewport";
+  if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
   if (type === "sheet-selection-change") return "sheetSelectionChange";
   if (type === "sheet-cell-commit") return "sheetCellCommit";
@@ -516,6 +517,7 @@ export class WidgetNode {
    *  done once at the end instead of once per insert and removal. */
   #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
+  #fileDropRevision = 0;
   #fileDragExport: FileDragExport | null = null;
   #fileDragPrepared = false;
   #fileDragPreparing = false;
@@ -1001,6 +1003,13 @@ export class WidgetNode {
     return this.#on("terminal-viewport", handler, phase);
   }
 
+  protected onTerminalSearchEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-search" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-search", handler, phase);
+  }
+
   protected onTerminalKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-key" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1295,6 +1304,7 @@ export class WidgetNode {
 
   protected fileDropTarget(target: FileDropTarget | null): this {
     if (!live(this)) return this;
+    this.#fileDropRevision++;
     this.#fileDropTarget = target;
     return this.interactions({ fileDropTarget: target ? true : undefined });
   }
@@ -1918,6 +1928,13 @@ export class WidgetNode {
     isCurrent: () => boolean = () => true,
   ): WidgetEventResponse {
     let response: WidgetEventResponse = { type: "ignored" };
+    if (
+      event.type === "file-drop" &&
+      event.id === this.id &&
+      event.targetRevision !== undefined &&
+      event.targetRevision !== this.#fileDropRevision
+    )
+      return response;
     const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
     for (const handler of handlers) {
       if (!isCurrent()) return response;
@@ -2006,6 +2023,7 @@ export class WidgetNode {
           response = strongerEventResponse(response, {
             type: "file-drop-over",
             accepted,
+            ...(event.external ? { targetRevision: this.#fileDropRevision } : {}),
             effect: accepted ? (target.dropEffect ?? "copy") : "none",
           });
         }

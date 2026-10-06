@@ -42,55 +42,50 @@ export default {
     try {
       [shim, mod] = await Promise.all([ensureShim(), ensureModule()]);
     } catch (e) {
-      console.warn("[butler] Flite load failed", e);
       shimP = moduleP = null;
-      return null;
+      throw e;
     }
+
+    const { WASI, WASIProcExit, File, OpenFile, PreopenDirectory, ConsoleStdout } = shim;
+    // Fresh CLI run each time: argv + a virtual "." dir flite writes into.
+    const root = new PreopenDirectory(".", new Map());
+    const fds = [
+      new OpenFile(new File([])), // stdin
+      new ConsoleStdout(() => {}), // stdout (flite prints nothing we need)
+      new ConsoleStdout(() => {}), // stderr
+      root,
+    ];
+    const wasi = new WASI(["flite", "-voice", VOICE, ` ${clean} `, "out.wav"], [], fds, {
+      debug: false,
+    });
+    const inst = await WebAssembly.instantiate(mod, {
+      wasi_snapshot_preview1: wasi.wasiImport,
+    });
     try {
-      const { WASI, WASIProcExit, File, OpenFile, PreopenDirectory, ConsoleStdout } = shim;
-      // Fresh CLI run each time: argv + a virtual "." dir flite writes into.
-      const root = new PreopenDirectory(".", new Map());
-      const fds = [
-        new OpenFile(new File([])), // stdin
-        new ConsoleStdout(() => {}), // stdout (flite prints nothing we need)
-        new ConsoleStdout(() => {}), // stderr
-        root,
-      ];
-      const wasi = new WASI(["flite", "-voice", VOICE, ` ${clean} `, "out.wav"], [], fds, {
-        debug: false,
-      });
-      const inst = await WebAssembly.instantiate(mod, {
-        wasi_snapshot_preview1: wasi.wasiImport,
-      });
-      try {
-        // wasi.start() wants a narrower exports shape (memory + _start) than
-        // WebAssembly.Instance's generic index-signature `exports` type
-        // exposes; the compiled flite.wasm genuinely has both (it's a WASI
-        // command build), so this bridges the two real shapes.
-        wasi.start(
-          inst as unknown as { exports: { memory: WebAssembly.Memory; _start: () => unknown } },
-        );
-      } catch (e) {
-        // proc_exit unwinds via WASIProcExit; a non-zero code means failure.
-        if (!(e instanceof WASIProcExit)) throw e;
-        const code = (e as { code?: number }).code;
-        if (code) {
-          console.warn("[butler] Flite exited", code);
-          return null;
-        }
-      }
-      const out = root.dir.contents.get("out.wav");
-      if (!out || !(out instanceof File) || !out.data.length) return null;
-      const d = out.data;
-      // File.data's buffer is typed ArrayBufferLike (ArrayBuffer |
-      // SharedArrayBuffer); it's always a plain ArrayBuffer here — File was
-      // constructed from a fetched Uint8Array, never backed by a SAB.
-      const ab = d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer;
-      const { pcm, sampleRate } = parseWav(ab);
-      return pcm.length ? { pcm, sampleRate } : null;
+      // wasi.start() wants a narrower exports shape (memory + _start) than
+      // WebAssembly.Instance's generic index-signature `exports` type
+      // exposes; the compiled flite.wasm genuinely has both (it's a WASI
+      // command build), so this bridges the two real shapes.
+      wasi.start(
+        inst as unknown as { exports: { memory: WebAssembly.Memory; _start: () => unknown } },
+      );
     } catch (e) {
-      console.warn("[butler] Flite render failed", e);
-      return null;
+      // proc_exit unwinds via WASIProcExit; a non-zero code means failure.
+      if (!(e instanceof WASIProcExit)) throw e;
+      const code = (e as { code?: number }).code;
+      if (code) {
+        throw e;
+      }
     }
+    const out = root.dir.contents.get("out.wav");
+    if (!out || !(out instanceof File) || !out.data.length)
+      throw new Error("Flite produced no WAV output");
+    const d = out.data;
+    // File.data's buffer is typed ArrayBufferLike (ArrayBuffer |
+    // SharedArrayBuffer); it's always a plain ArrayBuffer here — File was
+    // constructed from a fetched Uint8Array, never backed by a SAB.
+    const ab = d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer;
+    const { pcm, sampleRate } = parseWav(ab);
+    return pcm.length ? { pcm, sampleRate } : null;
   },
 };

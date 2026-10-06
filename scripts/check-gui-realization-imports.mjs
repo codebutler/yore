@@ -31,6 +31,7 @@ export function runGuiRealizationImportsGate(
     if (!path.startsWith("sdk/platform/renderer/")) return false;
     const name = path.slice("sdk/platform/renderer/".length);
     return (
+      name.startsWith("dom/") ||
       /^(?:dom|skia|browser)-/.test(name) ||
       /^canvas-(?:presentation|ui-environment)\./.test(name) ||
       /^(?:app|base|shell|toolkit)-styles\./.test(name) ||

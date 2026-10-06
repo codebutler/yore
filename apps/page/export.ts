@@ -5,7 +5,7 @@
 // Markdown writer is a small walker that knows the tag set the Write
 // toolbar produces.
 
-import type { HtmlNode } from "../../sdk/platform/rich-text.ts";
+import type { HtmlNode } from "../../sdk/platform/renderer/dom/rich-text.ts";
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
@@ -40,7 +40,7 @@ export function toMarkdown(nodes: readonly DomWalkNode[]) {
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
 //
-// The walker reads `sdk/platform/rich-text.ts`'s `HtmlNode` — a PLAIN-DATA
+// The walker reads `sdk/platform/renderer/dom/rich-text.ts`'s `HtmlNode` — a PLAIN-DATA
 // read-only view of the editor's content tree, handed over by
 // `RichTextSurface.getNodes()`. No DOM node ever crosses, so the exported
 // seam is genuinely typed and page/index.ts calls it with no cast (it used to

@@ -6,7 +6,7 @@ import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
+import { isNarrowViewport, onNarrowViewportChange } from "./responsive.ts";
 import type {
   createQuickLaunchInstance,
   QuickLaunchDependencies,
@@ -26,8 +26,8 @@ export const quickLaunchDependencies: QuickLaunchDependencies = {
   isMobile,
   isVertical,
   taskbarEdge,
-  mediaConditionMatches,
-  onMediaConditionChange,
+  isNarrowViewport,
+  onNarrowViewportChange,
   onError: (action, error) => console.error(`[quick-launch] ${action} failed:`, error),
 };
 type QuickLaunch = ReturnType<typeof createQuickLaunchInstance>;

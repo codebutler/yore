@@ -1,3 +1,5 @@
+import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
+import { richSelectionPoints } from "./selection.ts";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 import type { RichHtmlNode } from "./html.ts";
@@ -20,6 +22,16 @@ const policy = wordProcessorPolicy((href) => {
   if (verdict !== 1 && verdict !== 2) throw new Error("Rich worker policy reply is invalid");
   return verdict === 2;
 });
+const offsets: OffsetMapOpts = {
+  isEmbed: (node) => {
+    const rich = node as RichHtmlNode;
+    const classes = (rich.attributes.class ?? "").split(/\s+/u);
+    return (
+      (rich.tagName === "svg" && classes.includes("fancytext")) ||
+      (rich.tagName === "IMG" && classes.includes("clipart"))
+    );
+  },
+};
 scope.onmessage = ({ data }) => {
   active = data;
   try {
@@ -27,16 +39,7 @@ scope.onmessage = ({ data }) => {
       if (owner) throw new Error("Rich worker already owns a document");
       owner = new RichEditingSession(data.operation.source, {
         policy,
-        offsets: {
-          isEmbed: (node) => {
-            const rich = node as RichHtmlNode;
-            const classes = (rich.attributes.class ?? "").split(/\s+/u);
-            return (
-              (rich.tagName === "svg" && classes.includes("fancytext")) ||
-              (rich.tagName === "IMG" && classes.includes("clipart"))
-            );
-          },
-        },
+        offsets,
       });
     } else {
       if (!owner) throw new Error("Rich worker has no document");
@@ -56,6 +59,7 @@ scope.onmessage = ({ data }) => {
       ok: true,
       snapshot: {
         state: value.state,
+        selection: richSelectionPoints(value.presentation.root, value.state.selection, offsets),
         current: value.document.current,
         presentation: value.presentation,
         undo: value.document.undo.map((entry) => entry.label),

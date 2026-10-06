@@ -1,3 +1,4 @@
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { createModuleWorker } from "../../../platform/make-worker.ts";
 import {
   beginEditingProtocol,
@@ -103,6 +104,8 @@ export class RichEditingWorker {
                   )
                     throw new Error("Invalid rich worker document");
                 }
+                resolveRichTreePoint(value.presentation.root, value.selection.anchor);
+                resolveRichTreePoint(value.presentation.root, value.selection.focus);
                 if (
                   !Array.isArray(value.undo) ||
                   !Array.isArray(value.redo) ||

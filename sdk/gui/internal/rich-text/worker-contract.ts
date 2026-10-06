@@ -1,9 +1,11 @@
+import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichEditingCommand } from "./session.ts";
 import type { EditingState } from "../editing-session-contract.ts";
 import type { RichDocumentSnapshot } from "./document.ts";
 
 export interface RichWorkerSnapshot {
   readonly state: EditingState;
+  readonly selection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;
   readonly undo: readonly string[];

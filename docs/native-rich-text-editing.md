@@ -554,3 +554,32 @@ All four gates pass: 6,978 tests, 45 conditional skips, 0 failures; 151,756
 assertions across 823 files. Browser-only projection checks are recorded above
 rather than represented as headless DOM unit tests. Retained command routing,
 selection realization, host input and native layout remain unfinished.
+
+## Worker-to-browser selection projection
+
+Worker snapshots now include structural anchor/focus paths computed against the
+same admitted tree and embed-aware offset map as their presentation. Offset
+traversal stays in the worker. The browser projection resolves only those paths
+and applies both endpoints with setBaseAndExtent, retaining direction. Both
+boundaries are validated before changing selection. Abort after installation
+rejects with the original reason, and disconnected nodes cannot receive a
+selection. The client validates returned boundary paths before accepting worker
+results. Collapsed boundaries retain explicit association; the legacy default
+selects the preceding inline leaf. Visual bidi caret affinity still requires
+host-level acceptance beyond structural endpoint tests.
+
+Three model tests cover 399 assertions, including Unicode/block/embed offset
+round trips, empty roots, boundary association and malformed paths. Real-worker
+tests remain green. `docs/repros/rich-text-selection.mjs` exercises worker
+requests through actual mounted shadow-root projections. The first comparison
+incorrectly required every DOM selection to round-trip its logical offset:
+Chromium normalizes offsets inside grapheme clusters and at synthetic block
+newlines. An independently DOMParser-created browser reference confirms all
+139 such normalizations in the matrix; all 214 compatibility checks pass while
+the worker retains the original logical selection. Host input routing must
+correlate projection echoes instead of adopting normalized echoes as new user
+input. That routing remains implementation work.
+
+All four gates pass: 6,981 tests, 45 conditional skips, 0 failures; 152,155
+assertions across 824 files. The browser matrix is programmatic selection
+evidence, not physical keyboard/IME acceptance or native Page realization.

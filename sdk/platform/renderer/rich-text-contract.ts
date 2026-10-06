@@ -17,6 +17,17 @@ export interface RichTextTreeNode extends OffsetNode {
   readonly templateContent?: RichTextTreeNode;
 }
 
+/** Structural boundary in the admitted tree. Paths index childNodes, and an
+ * offset indexes UTF-16 text or a container's children. */
+export interface RichTextTreePoint {
+  readonly path: readonly number[];
+  readonly offset: number;
+}
+export interface RichTextTreeSelection {
+  readonly anchor: RichTextTreePoint;
+  readonly focus: RichTextTreePoint;
+}
+
 export type RichTextProfile = "word-processor";
 
 /** Required policy for document, clipboard and remote HTML ingress. */

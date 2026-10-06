@@ -1,4 +1,9 @@
-import type { RichTextTreeNode } from "../rich-text-contract.ts";
+import { resolveRichTreePoint } from "../rich-text-selection.ts";
+import type {
+  RichTextTreeNode,
+  RichTextTreePoint,
+  RichTextTreeSelection,
+} from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 
@@ -74,6 +79,25 @@ export async function buildRichTextProjection(
       host.replaceChildren(fragment);
       nodes.set(root, host);
       installed = true;
+    },
+    select(selection: Selection, value: RichTextTreeSelection): void {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const point = (value: RichTextTreePoint) => {
+        const source = resolveRichTreePoint(root, value);
+        const node = nodes.get(source);
+        if (!node || !node.isConnected) throw new Error("Rich selection node is not mounted");
+        const length =
+          node.nodeType === 3 || node.nodeType === 8
+            ? (node as CharacterData).length
+            : node.childNodes.length;
+        if (!Number.isInteger(value.offset) || value.offset < 0 || value.offset > length)
+          throw new Error("Rich selection boundary is invalid");
+        return { node, offset: value.offset };
+      };
+      const anchor = point(value.anchor),
+        focus = point(value.focus);
+      selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
     },
     nodeFor: (source: RichTextTreeNode) => nodes.get(source),
   });

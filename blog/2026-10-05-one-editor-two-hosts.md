@@ -706,3 +706,13 @@ view's content. A real Page fixture renders the same headings, emphasis, Unicode
 quote, list, table and vector artwork as the Text revision's existing surface.
 That comparison validates projection; it does not yet switch Page's editing
 authority or claim native Page is ready.
+
+Selection projection exposed another distinction between logical state and
+browser presentation. The worker can request the synthetic newline after a
+paragraph, or a UTF-16 boundary inside an emoji, but Chromium normalizes the
+visible selection. Comparing against an independently parsed browser reference
+confirmed 139 normalizations rather than treating them as offset-map failures.
+The worker now sends structural endpoints; the host resolves those paths without
+rescanning the document and preserves direction. Its eventual input adapter
+must recognize projection echoes so those normalized positions do not silently
+replace the logical selection.

@@ -1548,3 +1548,23 @@ Running it together with `apps/tic80/index.test.ts` reproduces the failures: tha
 file's `toolkitApp` module mock reaches the real catalog imports in the shared
 process. This confirms mock leakage for the catalog failures only; it does not
 classify the other broad-run failures or establish native GPU/input acceptance.
+
+### Enter in multi-paragraph list items
+
+Paragraph Enter now splits a containing LI even when it has additional child
+paragraphs. Content after the caret, including trailing paragraphs, remains in
+its original document order inside the new item. Earlier paragraphs remain in
+the original item. The existing structural split preserves unique IDs and the
+new item's exact insertion caret. Shift+Enter still inserts an inline break.
+
+A browser reference experiment on `<li id="item"><p id="one">abcd</p><p
+id="two">tail</p></li>` at `ab|cd` produced an original item containing `ab`
+and `tail`, followed by a new item containing `cd`; both LI and the split P
+also duplicated IDs. The shared result intentionally preserves text order as
+`ab`, `cd`, `tail`, with each original ID occurring once. This difference must
+remain visible during production parity review rather than copying the browser's
+reordering/identity behavior.
+
+The rich suite passes 170 tests/1,484 assertions. Five browser worker/projection
+checks pass: item content order, unique IDs, new-item caret, typing and exact source
+undo. Native Page and production browser input ownership remain outstanding.

@@ -488,3 +488,29 @@ export async function probeRichListToggle() {
     return { bulleted, numbered, unlisted, selected, restoredState, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichMultiParagraphItem() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<ul><li id="item"><p id="one">abcd</p><p id="two">tail</p></li></ul>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 2, focus: 2 } } });
+    await controller.input({ type: "break", kind: "paragraph" });
+    const items = [...host.querySelectorAll("li")];
+    const order = items.length === 2 && items[0].textContent === "ab" && items[1].textContent === "cdtail";
+    const uniqueIds = ["item", "one", "two"].every(id => host.querySelectorAll(`[id="${id}"]`).length === 1);
+    const caret = getSelection().anchorNode.textContent === "cd" && getSelection().anchorOffset === 0;
+    await controller.input({ type: "insert-text", text: "X" });
+    const typed = host.querySelectorAll("li")[1].firstElementChild.textContent === "Xcd";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { order, uniqueIds, caret, typed, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

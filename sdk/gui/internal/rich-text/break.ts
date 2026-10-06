@@ -80,7 +80,6 @@ export function breakRichDocument(
   if (
     kind === "paragraph" &&
     containingItem?.tagName === "LI" &&
-    containingItem.childNodes.length === 1 &&
     splitBlocks.has(block.tagName ?? "")
   )
     block = containingItem;

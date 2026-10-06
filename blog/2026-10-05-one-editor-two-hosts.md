@@ -1089,3 +1089,10 @@ not a new renderer dependency. Recording their exact source hashes and purpose
 made the inventory checker pass without changing its immutable baseline or
 claiming native Page support. The sharing extraction separately accounts for a
 new type-only edge.
+
+Enter inside a list item with several paragraphs exposed another browser behavior
+we should not copy blindly. Splitting the first paragraph moved the trailing
+paragraph before the new text fragment and duplicated element IDs. The shared
+split keeps document order and unique IDs, then positions the insertion caret
+inside the new item. Tests cover both the first and last paragraph; the browser
+projection journey types after the split and undoes back to the authored source.

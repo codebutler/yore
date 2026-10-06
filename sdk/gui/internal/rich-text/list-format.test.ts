@@ -226,3 +226,27 @@ test("list state handles bare items, nested kinds and mixed selections without m
   expect(richListKind(before.current)).toBeNull();
   expect(owner.snapshot().document).toBe(before);
 });
+
+test("Enter splits a multi-paragraph item in document order with unique IDs", () => {
+  const source = '<ul><li id="item"><p id="one">abcd</p><p id="two">tail</p></li></ul>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 2, 2);
+  const split = owner.input({ type: "break", kind: "paragraph" });
+  expect(split.document.current.html).toBe(
+    '<ul><li id="item"><p id="one">ab</p></li><li><p>cd</p><p id="two">tail</p></li></ul>',
+  );
+  expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(
+    '<ul><li id="item"><p id="one">ab</p></li><li><p>Xcd</p><p id="two">tail</p></li></ul>',
+  );
+  owner.input({ type: "undo" });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("Enter in the last paragraph leaves earlier paragraphs in the original item", () => {
+  const owner = new RichEditingSession("<ol><li><p>first</p><p>tail</p></li></ol>", options);
+  const at = owner.snapshot().state.text.indexOf("tail") + 2;
+  select(owner, at, at);
+  expect(owner.input({ type: "break", kind: "paragraph" }).document.current.html).toBe(
+    "<ol><li><p>first</p><p>ta</p></li><li><p>il</p></li></ol>",
+  );
+});

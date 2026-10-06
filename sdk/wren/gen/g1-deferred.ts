@@ -390,7 +390,6 @@ export const G1_DEFERRED: readonly string[] = [
   "DockLayout",
   "DockPanelFrame",
   "DocumentLayout",
-  "DocumentTabs",
   "Dot",
   "EmptyState",
   "EngineSurface",

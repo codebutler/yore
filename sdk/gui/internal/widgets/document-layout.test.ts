@@ -9,7 +9,7 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
-import type { DocumentTab } from "./document-tabs.ts";
+import type { DocumentTab } from "./document-tab-row.ts";
 import { DocumentLayout } from "./document-layout.ts";
 import { type DocTree } from "../document-layout-model.ts";
 

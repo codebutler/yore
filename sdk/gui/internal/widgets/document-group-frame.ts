@@ -11,8 +11,7 @@ import type { DocRect } from "../document-layout-model.ts";
 import type { MenuHandle } from "../../menu.ts";
 import type { Rect, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
-import { documentTabRow, readTabTitle } from "./document-tab-row.ts";
-import type { DocumentTab } from "./document-tabs.ts";
+import { documentTabRow, readTabTitle, type DocumentTab } from "./document-tab-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import {

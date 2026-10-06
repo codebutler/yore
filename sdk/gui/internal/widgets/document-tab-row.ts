@@ -1,8 +1,7 @@
-// One document tab's row: the recipe DocumentTabs and DocumentLayout's group
-// frames share, so a tab looks and behaves the same in either — icon, title,
-// dirty dot, close button, middle-click close, Enter/Space activation. The
-// caller owns what a drag means (DocumentTabs adds `reorderItem`; a group
-// frame captures the pointer), and every close is a REQUEST.
+// One document tab: its record shape and its row in a DocumentLayout group's
+// strip — icon, title, dirty dot, close button, middle-click close,
+// Enter/Space activation. The group frame owns what a drag means (it captures
+// the pointer), and every close is a REQUEST.
 
 import { computed, effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
@@ -10,8 +9,23 @@ import { Dot } from "./dot.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
-import type { DocumentTab } from "./document-tabs.ts";
 import { ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
+
+/** One tab's value shape. Titles and dirty flags may be signals so a live
+ *  rename (a shell's OSC title, an editor's dirty bit) updates in place
+ *  without replacing the record — identity retention is what keeps the row's
+ *  widgets, and any drag in flight, alive. */
+export interface DocumentTab {
+  readonly id: string;
+  readonly title: string | ReadSignal<string>;
+  /** `px-` icon name (bare names work too, like every Icon consumer). */
+  readonly icon?: string;
+  readonly dirty?: boolean | ReadSignal<boolean>;
+  /** Default true. A non-closable tab shows no close affordance and ignores
+   *  middle-click. */
+  readonly closable?: boolean;
+  readonly tooltip?: string;
+}
 
 export interface DocumentTabRowOptions {
   readonly active: ReadSignal<boolean>;
@@ -117,8 +131,6 @@ function closeButton(close: () => void): GhostButton {
       .hover((style) => style.opacity(1).bg(foregroundColor(0.15)))
       .tabIndex(-1)
       .ariaLabel("Close tab")
-      // Opt out of an HTML5 drag so a press on close never lifts the tab.
-      .noDrag()
       .child(new Icon("close").size(12))
       // pointerdown (not click) so the tab isn't activated first.
       .onPointerPress((event) => {

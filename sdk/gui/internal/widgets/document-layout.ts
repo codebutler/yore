@@ -72,8 +72,7 @@ import {
 import { findPath, isSplit, type SplitPath } from "../split-tree.ts";
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
-import { readTabTitle } from "./document-tab-row.ts";
-import type { DocumentTab } from "./document-tabs.ts";
+import { readTabTitle, type DocumentTab } from "./document-tab-row.ts";
 import { Label } from "./label.ts";
 import { Surface } from "./surface.ts";
 import { Window } from "./window.ts";

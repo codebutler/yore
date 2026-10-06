@@ -236,7 +236,7 @@ export { TableHead } from "./internal/widgets/table-head.ts";
 export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
 export { Tabs } from "./internal/widgets/tabs.ts";
-export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
+export type { DocumentTab } from "./internal/widgets/document-tab-row.ts";
 export {
   DocumentLayout,
   type DocumentAdoptRequest,

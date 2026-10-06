@@ -1352,15 +1352,18 @@ or all-match decoration layer in this change.
 
 An **sdk/gui toolkit app** (`apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
-The chrome is the toolkit's **`DocumentTabs`** widget (`sdk/gui/widgets/
-document-tabs.ts`) in `view.ts` over the reactive tab model in `store.ts`: the
-widget owns the strip AND the panes it hosts, so the app supplies a
-`pane(tab => Widget)` factory and never parents a screen itself. The
+The chrome is the toolkit's **`DocumentLayout`** widget (`sdk/gui/internal/
+widgets/document-layout.ts`) in `view.ts` over the reactive tab model in
+`store.ts`: the widget owns the strips AND the panes it hosts, so the app
+supplies a `pane(tab => Widget)` factory and never parents a screen itself.
+Tabs sit in GROUPS the user can split side by side or stacked (drag a tab to a
+pane's edge band, or the tab menu's Split Right / Split Down); each group's
+strip ends in the "+" button when it has the focus. The
 irreducibly-DOM/WebGL half (renderer screens, WASI sessions, keyboard focus,
 the OSC-133 gutter, the visual bell) lives inside those panes, behind the
-`TerminalSurface` capability. Tabs, the tab list and the panes carry real
-`tab`/`tablist`/`tabpanel` semantics, which the pre-`DocumentTabs` strip did
-not expose at all. Pure metadata + the defaults parser are the bun-tested
+`TerminalSurface` capability. Tabs, the tab lists and the panes carry real
+`tab`/`tablist`/`tabpanel` semantics (each group is a labelled group), which
+the pre-toolkit strip did not expose at all. Pure metadata + the defaults parser are the bun-tested
 `terminal-model.ts`. Per the app model:
 
 - **Manifest** (`manifest.js`): `{ label: "Terminal", kind: "app", category:
@@ -1370,30 +1373,36 @@ not expose at all. Pure metadata + the defaults parser are the bun-tested
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
   terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
-- **Tabs drag within a window and BETWEEN windows.** `DocumentTabs` rides the
-  shared toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
-  `.reorderItem()`) internally; every Terminal window's strip passes the same drag mime
-  (`application/x-yore-terminal-tab`) plus an `onAdopt` handler, so a drop whose
-  drag started in another window is a cross-window MOVE instead of a reorder —
-  dropped on a tab it lands on that half, dropped on the strip's empty space it
-  appends. The move TRANSFERS THE LIVE TAB, it does not re-spawn:
-  `driver.detachTab(id)` hands the LIVE pane back out of the well via
-  `tabs.releaseContent(id)` (the shell session and renderer keep running,
-  scrollback intact — the widget disposes a pane only when its id leaves the
-  list, never when it is merely hidden) and `driver.adoptTab()` re-mounts it
-  in the receiving window, which raises itself (`chrome.activate()`) and focuses
-  the tab. Emptying the source window closes it, browser-style. Tab ids are
-  therefore minted per-store with a window prefix (`w<seq>t<n>`, the prefix
-  handed in from the app's `create()` closure) so an adopted tab can't collide
-  with its new home's ids. Tab NUMBERS are per-window: on adopt, a number the
-  destination already shows is replaced with a fresh one (re-labelling the tab
-  if it was still wearing the number as its fallback title), otherwise
-  `store.reserveNumber` just stops that number being re-issued later. Callbacks
-  that must follow the tab rather than the window are bound accordingly — the
-  OSC title writes through the tab record (not a store lookup) and the keyboard
-  shortcuts are re-bound to the receiving driver — and a tab detached while its
-  shell is still opening finishes wiring in its new home instead of being killed
-  by the donor's continuation (`rec.closed` distinguishes "left" from "closed").
+- **Tabs drag within a window, BETWEEN windows, and OFF onto the desktop.**
+  Every Terminal window's layout shares the drag key `"terminal"`; the
+  toolkit's coordinator (`sdk/gui/internal/document-drag.ts`) finds the
+  frontmost window under the pointer (`sdk/platform/window-stack.ts`, installed
+  by the shell) and, for a drop in another Terminal window, calls that window's
+  `onAdopt({ tab, from })`. The move TRANSFERS THE LIVE TAB, it does not
+  re-spawn: `index.ts` finds the driver that owns the tab, `detachTab(id)`
+  takes its record (and the heavy session/renderer record) out of that store,
+  and `adoptTab()` adds it to the receiving store — while the layouts hand the
+  pane itself across (the source parks it for a microtask, the receiver claims
+  it), so the shell session and renderer keep running with their scrollback.
+  The receiving layout places the tab where it was dropped (a strip position,
+  a join, or a new split) and raises its window. A drop on the bare desktop or
+  another app's window tears the tab off: the layout's `windowHost` opens a
+  fresh Terminal window at the drop point with no first tab and adopts the
+  dragged one. Emptying the source window closes it, browser-style. Tab ids
+  are therefore minted per-store with a window prefix (`w<seq>t<n>`, the
+  prefix handed in from the app's `create()` closure) so an adopted tab can't
+  collide with its new home's ids. Tab NUMBERS are per-window: on adopt, a
+  number the destination already shows is replaced with a fresh one
+  (re-labelling the tab if it was still wearing the number as its fallback
+  title), otherwise `store.reserveNumber` just stops that number being
+  re-issued later. Callbacks that must follow the tab rather than the window
+  are bound accordingly — the OSC title writes through the tab record (not a
+  store lookup) and the keyboard shortcuts are re-bound to the receiving
+  driver — and a tab detached while its shell is still opening finishes wiring
+  in its new home instead of being killed by the donor's continuation
+  (`rec.closed` distinguishes "left" from "closed"). Ctrl+Tab cycles the
+  focused group's strip; closing a tab activates its neighbour in the same
+  group (the layout chooses and writes `activeId`).
 - **A pane refits from its OWN box settling, not from the well's.** Each tab's
   screen carries an `onResize` that fits that tab's `TerminalSurface`
   (`terminal-window.ts`). This is the only cue that is honest about when a

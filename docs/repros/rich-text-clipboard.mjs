@@ -144,3 +144,38 @@ export async function probeRichCut() {
       copied: copied === "bc", cut, undo: restored.current.source === initial.current.source && host.textContent === "abcd" };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichPasteCheckpoint() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => projection.install(host);
+  });
+  let release, started;
+  const hold = new Promise(resolve => { release = resolve; });
+  const reading = new Promise(resolve => { started = resolve; });
+  try {
+    const initial = await controller.open("<P>abcd</P>");
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } } });
+    const paste = controller.pasteSelection(selected.state.revision, async () => {
+      started(); await hold; return { type: "html", html: '<b>X</b><script>bad()</script>' };
+    }, () => true);
+    await reading;
+    let settled = false;
+    const checkpoint = controller.flush(); void checkpoint.then(() => { settled = true; });
+    await Promise.resolve();
+    const waited = !settled && host.textContent === "abcd";
+    release(); await paste;
+    const saved = await checkpoint;
+    const painted = host.innerHTML === "<p>a<b>X</b>d</p>";
+    await controller.input({ type: "insert-text", text: "Y" });
+    const isolated = (await checkpoint).current.html === "<p>a<b>X</b>d</p>";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { waited, painted, isolated, oneUndo: saved.undo.join() === "Paste",
+      exactSource: restored.current.source === initial.current.source };
+  } finally { release(); await controller.dispose(); host.remove(); }
+}

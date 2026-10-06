@@ -934,3 +934,10 @@ read-only while publication is pending, the deletion is rejected rather than
 retargeted. A successful cut is one undo step that restores the original source.
 The browser probe uses an injected writer and checks visible deletion and undo;
 actual platform clipboard wiring is still separate.
+
+Paste now carries its original selection through an asynchronous host read and
+returns to the worker's policy/history path. Testing exposed a checkpoint gap:
+cut and paste accepted before Save could still be waiting on clipboard work when
+the old flush returned. Checkpoints now await those accepted mutations, while
+later input remains outside the captured result. Browser checks verify sanitized
+markup and original-source undo with an injected reader, not the OS clipboard.

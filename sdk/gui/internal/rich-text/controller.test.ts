@@ -470,3 +470,162 @@ test("cut at a collapsed caret neither writes clipboard data nor deletes a chara
     await controller.dispose();
   }
 });
+
+test("paste checkpoints await accepted reads, preserve later input boundaries and undo source", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("<P>abcd</P>");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    const paste = controller.pasteSelection(
+      selected.state.revision,
+      async () => {
+        started.resolve();
+        await release.promise;
+        return { type: "paste-text", text: "X\r\nY" };
+      },
+      () => true,
+    );
+    await started.promise;
+    let settled = false;
+    const checkpoint = controller.flush();
+    void checkpoint.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    release.resolve();
+    await paste;
+    const pasted = await checkpoint;
+    expect(pasted.current.html).toBe("<p>aX<br>Yd</p>");
+    expect(pasted.undo).toEqual(["Paste"]);
+    await controller.input({ type: "insert-text", text: "Z" });
+    expect((await checkpoint).current.html).toBe(pasted.current.html);
+    await controller.input({ type: "undo" });
+    expect((await controller.input({ type: "undo" })).current.source).toBe(initial.current.source);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});
+test("paste preserves reader failure identity and ignores empty data", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abc");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 3 } },
+    });
+    const failure = { kind: "clipboard denied" };
+    expect(
+      await controller
+        .pasteSelection(
+          selected.state.revision,
+          async () => {
+            throw failure;
+          },
+          () => true,
+        )
+        .catch((error) => error),
+    ).toBe(failure);
+    await controller.pasteSelection(
+      selected.state.revision,
+      async () => ({ type: "paste-text", text: "" }),
+      () => true,
+    );
+    expect(controller.committed!.current.source).toBe("abc");
+    expect(controller.committed!.undo).toEqual([]);
+  } finally {
+    await controller.dispose();
+  }
+});
+test("paste rejects intervening input and targets an exact empty table cell", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("<table><tr><td></td><td></td></tr></table>");
+    const point = { path: [0, 0, 0, 1], offset: 0 };
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select-tree", selection: { anchor: point, focus: point } },
+    });
+    await controller.pasteSelection(
+      selected.state.revision,
+      async () => ({ type: "html", html: "<b>X</b><script>bad()</script>" }),
+      () => true,
+    );
+    expect(controller.committed!.current.html).toBe(
+      "<table><tbody><tr><td></td><td><b>X</b></td></tr></tbody></table>",
+    );
+    const pending = controller
+      .pasteSelection(
+        controller.committed!.state.revision,
+        async () => {
+          started.resolve();
+          await release.promise;
+          return { type: "text", text: "late" };
+        },
+        () => true,
+      )
+      .catch((error: Error) => error);
+    await started.promise;
+    const changed = await controller.input({ type: "insert-text", text: "Y" });
+    release.resolve();
+    const failure = await pending;
+    expect((failure as Error).message).toContain("stale base revision");
+    expect(controller.committed!.current.html).toBe(changed.current.html);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});
+test("save checkpoint includes an accepted cut awaiting publication", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abc");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 2 } },
+    });
+    const cut = controller.cutSelection(
+      selected.state.revision,
+      async () => {
+        started.resolve();
+        await release.promise;
+      },
+      () => true,
+    );
+    await started.promise;
+    const checkpoint = controller.flush();
+    release.resolve();
+    await cut;
+    expect((await checkpoint).current.source).toBe("c");
+    expect((await checkpoint).undo).toEqual(["Cut"]);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});

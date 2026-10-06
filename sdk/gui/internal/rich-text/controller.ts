@@ -1,7 +1,7 @@
 import type { RichSelectionFragment } from "./clipboard.ts";
 import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
 import { RichEditingWorker } from "./worker-client.ts";
-import type { RichEditingInput, RichEditingRequest } from "./session.ts";
+import type { RichEditingCommand, RichEditingInput, RichEditingRequest } from "./session.ts";
 import type { RichWorkerSnapshot } from "./worker-contract.ts";
 
 /** Host preparation must not mutate the mounted surface. Its returned commit
@@ -31,6 +31,7 @@ export class RichEditingController {
   #disposal: Promise<void> | null = null;
   readonly #transfers = new Set<Promise<void>>();
   #copyTail: Promise<void> | null = null;
+  readonly #mutations = new Set<Promise<RichWorkerSnapshot>>();
 
   constructor(
     allowCustomLink: (href: string) => boolean,
@@ -111,28 +112,36 @@ export class RichEditingController {
     canEdit?: () => boolean,
   ): Promise<void> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
-    const captured = this.selectionFragment(baseRevision);
+    const captured = this.apply(
+      { session: this.session, baseRevision, command: { type: "read-selection-fragment" } },
+      true,
+    );
     void captured.catch(() => {});
     // Capture immediately, but publish in request order: a slow encoder must
     // not overwrite a newer copy after that newer write has already finished.
-    const transfer = (this.#copyTail ?? Promise.resolve())
+    const work = (this.#copyTail ?? Promise.resolve())
       .catch(() => {})
       .then(async () => {
-        const fragment = await captured;
+        const snapshot = await captured;
+        const fragment = snapshot.selectionFragment;
+        if (!fragment) throw new Error("Rich worker returned no selection fragment");
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
         if (canEdit && !canEdit()) throw new Error("Rich editing document is read only");
-        if (canEdit && !fragment.root.childNodes.length) return;
+        if (canEdit && !fragment.root.childNodes.length) return snapshot;
         await write(fragment, this.#lifetime.signal);
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
         if (canEdit) {
           if (!canEdit()) throw new Error("Rich editing document is read only");
-          await this.apply({
+          return this.apply({
             session: this.session,
             baseRevision: fragment.revision,
             command: { type: "cut-selection" },
           });
         }
+        return snapshot;
       });
+    if (canEdit) this.#trackMutation(work);
+    const transfer = work.then(() => {});
     this.#copyTail = transfer;
     this.#transfers.add(transfer);
     void transfer.then(
@@ -142,10 +151,69 @@ export class RichEditingController {
     return transfer;
   }
 
+  /** Retain the original selection across asynchronous host clipboard reads. */
+  pasteSelection(
+    baseRevision: number,
+    read: (
+      signal: AbortSignal,
+    ) => Promise<Extract<RichEditingCommand, { type: "replace" }>["content"]>,
+    canEdit: () => boolean,
+  ): Promise<void> {
+    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    const work = (async () => {
+      if (!canEdit()) throw new Error("Rich editing document is read only");
+      const captured = await this.apply(
+        { session: this.session, baseRevision, command: { type: "read" } },
+        true,
+      );
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (!canEdit()) throw new Error("Rich editing document is read only");
+      const content = await read(this.#lifetime.signal);
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (!canEdit()) throw new Error("Rich editing document is read only");
+      if (content.type === "html" ? !content.html : !content.text) return captured;
+      const { anchor, focus } = captured.state.selection;
+      return this.apply({
+        session: this.session,
+        baseRevision: captured.state.revision,
+        command: {
+          type: "replace",
+          label: "Paste",
+          content,
+          range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+          ...(anchor === focus ? { caret: captured.selection.focus } : {}),
+        },
+      });
+    })();
+    this.#trackMutation(work);
+    const transfer = work.then(() => {});
+    this.#transfers.add(transfer);
+    void transfer.then(
+      () => this.#transfers.delete(transfer),
+      () => this.#transfers.delete(transfer),
+    );
+    return transfer;
+  }
+
+  #trackMutation(work: Promise<RichWorkerSnapshot>): void {
+    this.#mutations.add(work);
+    void work.then(
+      () => this.#mutations.delete(work),
+      () => this.#mutations.delete(work),
+    );
+  }
+
   flush(): Promise<RichWorkerSnapshot> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
     if (this.#failed) return Promise.reject(this.#failure);
-    return this.#tail ?? Promise.reject(new Error("Rich controller has not been opened"));
+    if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
+    if (!this.#mutations.size) return this.#tail;
+    // Capture this set now. Later input/transfers belong to a later checkpoint.
+    return Promise.all([this.#tail, ...this.#mutations]).then((values) =>
+      values.reduce((latest, value) =>
+        value.state.revision > latest.state.revision ? value : latest,
+      ),
+    );
   }
 
   #afterOpen(operation: () => Promise<RichWorkerSnapshot>): Promise<RichWorkerSnapshot> {

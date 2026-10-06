@@ -1165,3 +1165,25 @@ writer failure, intervening typing, read-only changes and collapsed carets. Six
 browser projection checks pass using an injected writer; no OS clipboard was
 accessed. The rich suite passes 120 tests/1,323 assertions. Platform clipboard
 encoding/wiring and production rich editor ownership are still outstanding.
+
+### Async paste and mutation-aware checkpoints
+
+`pasteSelection` now owns an injected asynchronous reader, retaining the original
+worker revision, directional range and exact structural caret. It rechecks host
+editability and lifetime after reading, then applies through shared replacement
+policy/history with one Paste entry. Raw empty clipboard data is a no-op; read
+failure identity is preserved. Pending reads participate in awaited disposal.
+
+Controller checkpoints now capture pending mutating transfers (cut/paste) as well
+as the accepted input tail. They await those exact promises and select the latest
+confirmed revision among them, without pulling later input into the checkpoint.
+This closes the save-before-paste/cut completion gap in the previous controller.
+Copy-only publication remains independent of document checkpoints.
+
+Four tests cover deferred paste checkpoints, CRLF text conversion, source undo,
+reader failure, empty data, exact empty-cell insertion, HTML sanitization, stale
+input and accepted cut checkpoints. Five browser checks verify delayed paste,
+rendered sanitized markup, one undo, later-input isolation and original-source
+restoration. The rich suite passes 124 tests/1,336 assertions. Readers/writers in
+these tests are injected; platform clipboard and production Page wiring remain
+outstanding, as does full inherited-style clipboard encoding.

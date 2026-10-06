@@ -1,0 +1,253 @@
+sdk/wren/typing/binding.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 35-38,60-62
+apps/wrench/help.md
+  s_a3e416f5011688::t_12dbbc27f7b1b1 469,621-623
+sdk/wren/gen/program.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 1519-1523,1601-1603,1611-1616,1621-1642
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 29
+sdk/wren/gen/emit-ts.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 142,175-176,186,203,206-207,211,388
+  s_a3e416f5011688::t_c74e4de75e2c07 204-205
+sdk/wren/generated/gui/lists/Tree.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 29,37,165
+docs/wren/declarations/gui/toolkit.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 450,456,544,552,560,576,582,592,2083,2094-2097,2109,2127,2204-2207,2481,2499-2502,2573,2581,2614-2617,2999,3005,3019,3027,3483,3489
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 34
+sdk/wren/generated/gui/toolkit/IconButton.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 31
+sdk/wren/runtime/form-model.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 405
+sdk/wren/generated/gui/content/WebView.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 68
+sdk/std/timers.ts
+  s_a3e416f5011688::t_cafc48273ccb89 4-6,11,44-56,59-61,76-77,82-83,85,87,90-91,95-102,106-109,119-120,131,145-150,191-192,199,220-221
+  s_a3e416f5011688::t_c74e4de75e2c07 121-122
+  s_a3e416f5011688::t_62529017b42571 93-94
+sdk/wren/generated/gui/lists/Select.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 40,42-43,50,64,119,128-136,141
+  s_a3e416f5011688::t_c74e4de75e2c07 41
+apps/wrench/samples/todo-code.wrench
+  s_a3e416f5011688::t_197e683c82fe7a 13-15,50-51,57-59,62,64
+sdk/wren/generated/gui/pictures/AssistantCharacter.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 19,25,47
+sdk/wren/bindings/define.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 134-137,163-166,211,236,246,270
+sdk/wren/generated/gui/values/ColorPicker.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 27,35,75
+sdk/wren/generated/gui/content/PdfThumbnails.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 23,31,38,48
+sdk/wren/generated/gui/status/Throbber.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 22,28,38
+sdk/wren/generated/gui/lists/Sidebar.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 58,65,73,84,97,104-112,124
+sdk/wren/generated/gui/pictures/Img.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 27
+sdk/wren/generated/gui/lists/SelectList.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 46
+  s_a3e416f5011688::t_4dcd060feae7d2 50,102,117,143
+sdk/wren/language/service.test.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 52
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 69
+sdk/wren/generated/gui/printer/PrintDocument.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 29
+sdk/wren/generated/gui/tools/PropertyGrid.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 35
+  s_a3e416f5011688::t_4dcd060feae7d2 29,34,36-37,139,285,328
+sdk/wren/generated/gui/lists/ComboBox.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 49,84,91,102,112
+sdk/wren/generated/gui/bars/NavGroup.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 53,57,63,74,95
+sdk/wren/generated/gui/toolkit/SplitView.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 53,57,70,81,92,105
+docs/wren/declarations/gui/engines.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 63,195
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 37
+sdk/wren/generated/gui/toolkit/Column.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 25
+sdk/wren/bindings/types.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 56-58,206-210
+  s_a3e416f5011688::t_38acfdf36133e3 211-212
+sdk/wren/generated/gui/pictures/Image.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 26,42,49,59,83
+  s_a3e416f5011688::t_c74e4de75e2c07 34
+sdk/wren/generated/gui/lists/FileTile.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 58
+sdk/wren/generated/gui/toolkit/CheckControl.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 21,27,36-44,49
+docs/wren/declarations/std/timers.wren
+  s_a3e416f5011688::t_62529017b42571 6-11,17,20,23-30,47-55
+docs/wren/declarations/gui/lists.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 146,562,641,647,710,716,751-754,771,927,935,998,1004,1033-1035
+  s_a3e416f5011688::t_814cbacb6afdd9 1036
+sdk/wren/bindings/signatures.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 145-146
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 35,43,81,120
+sdk/wren/gen/ir.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 26-28,129-138,169-171
+docs/wren/declarations/gui/tools.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 214,226,354,360,368,374,488,629,831,837,847,853,861,1003,1009,1015
+sdk/wren/generated/gui/lists/VirtualList.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 41
+  s_a3e416f5011688::t_4dcd060feae7d2 36,49,62,103
+sdk/wren/generated/gui/pictures/Line.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 41,50,57
+sdk/wren/generated/std/timers/TimerTickEvent.ts
+  s_a3e416f5011688::t_62529017b42571 1-15
+docs/wren/declarations/gui/pictures.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 185,199,559
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 49
+  s_a3e416f5011688::t_4dcd060feae7d2 28,32,44,103-106,116,131,144,157,170,177,184,191,200,209,218,227,234,241,278
+sdk/wren/generated/gui/lists/ListBox.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 50,85,92,103,117
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 41,143
+sdk/wren/language/signature-highlight.test.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 145-146,203
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 28,38,46,59,66,88,130-138,164
+sdk/wren/generated/gui/vector/VectorCanvas.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 140
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 38,45,53,60,71,78-86,94
+apps/wrench/language-provider.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 464-477
+docs/wren/SIGNATURES.md
+  s_a3e416f5011688::t_4dcd060feae7d2 43,45,74,76,85,98,100,109,138,142,246,547,587,1410,1459,1706,1859,1890,1892,1914,1916,1927,1936,1977,1979,2002,2004,2014,2343,2347,2485,2723,2738,2990,2992,3016,3018,3020,3024,3026,3028,3479,3483,3491,3497,3522,3649,3655,3688,3690,3700,3837,3839,3843,3845,4011,4013,4654,4656,4692,4694,4696,4698,4735,4792,4858,4860,4862,4864,4866,4907,4909,4911,5159,5196,5212,5222
+  s_a3e416f5011688::t_62529017b42571 6079-6080,6082,6084,6086-6098
+sdk/wren/generated/gui/lists/FileList.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 44-47,53,61,82
+sdk/wren/generated/gui/lists/DataTable.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 25,33,148
+sdk/wren/generated/std/timers/index.ts
+  s_a3e416f5011688::t_62529017b42571 6-8,10,14
+sdk/wren/generated/gui/card-table/CardTable.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 26,34,219
+sdk/wren/generated/gui/values/Progress.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 26
+  s_a3e416f5011688::t_4dcd060feae7d2 40,44,47-50,68
+sdk/wren/generated/gui/toolkit/GroupBox.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 26
+sdk/wren/generated/gui/content/Slide.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 337,344,351
+sdk/wren/generated/gui/tools/Artboard.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 26
+  s_a3e416f5011688::t_4dcd060feae7d2 25,27-28,42,109
+sdk/wren/generated/gui/toolkit/Row.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 25
+docs/wren/declarations/gui/values.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 27,131,189-192,210
+docs/wren/declarations/gui/content.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 879,996
+docs/wren/declarations/gui/bars.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 128,134,204,210,239-242,276,282,310-313,404,415-417
+  s_a3e416f5011688::t_062adb349c3f62 418
+sdk/wren/bindings/emit-wren.ts
+  s_a3e416f5011688::t_ba7d95a4acb56f 400-402,490-491,550-558,562,564-568,616-617
+  s_a3e416f5011688::t_76098026ff2cfe 890-897
+  s_a3e416f5011688::t_c74e4de75e2c07 600-609
+  s_a3e416f5011688::t_8be027623d99bd 48
+sdk/wren/generated/gui/engines/CameraSource.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 19,44,54
+sdk/wren/generated/gui/pictures/Glyph.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 87
+sdk/wren/generated/gui/status/StatTile.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 27,31-34,41
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 41,81,160,195
+sdk/wren/generated/gui/bars/ToolButton.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 43,58
+sdk/wren/generated/gui/lists/IconGrid.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 23,87,115
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 197,209,230,237,244
+docs/wren/declarations/gui/status.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 30,64
+sdk/wren/generated/gui/bars/LabeledToolButton.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 31-34,40
+sdk/wren/generated/gui/content/PdfPages.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 25,60,85,94,99,142
+sdk/wren/runtime/libraries.ts
+  s_a3e416f5011688::t_835eb97c4478a8 204-205
+sdk/wren/runtime/test-run.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 23,564,575,581
+sdk/wren/generated/gui/pictures/Shape.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 59,70,81,92
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 56,66,75,82,101,108-116,124
+sdk/wren/generated/gui/bars/ViewToggle.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 35,41,48-56,64
+sdk/wren/generated/gui/pictures/PictureBox.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 50,64,71,82,89,96,103
+sdk/wren/generated/gui/tools/DesignSurface.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 33,35-36,40,87,89-90,94,114,146,203,290,312,378
+  s_a3e416f5011688::t_c74e4de75e2c07 34,88,106
+apps/wrench/language-provider.test.ts
+  s_a3e416f5011688::t_12dbbc27f7b1b1 475
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 51,57,118,120-121,143,150,152-153,160,224,247,414,431,613,631,663,669,727,743,932,1353,1388,1451,1464,1717,1723,1732,1745,1777,1796,1805,1814,1821,1828,1970
+  s_a3e416f5011688::t_c74e4de75e2c07 119,126,131,151
+sdk/wren/generated/gui/bars/Tabs.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 50,57,65,72,83,90-98,106
+sdk/wren/generated/gui/tools/ToolPalette.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 57
+  s_a3e416f5011688::t_4dcd060feae7d2 48,52,61,98,111,124,173,206
+sdk/wren/generated/std/timers/Timers.ts
+  s_a3e416f5011688::t_62529017b42571 6,12,16,24,27
+sdk/wren/generated/gui/values/Slider.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 58,72,78,81-84,86-89,93,101-104,112-120,125
+sdk/wren/generated/gui/status/Dot.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 44
+sdk/wren/generated/gui/toolkit/SearchField.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 33,39,57-65,79
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 125,142,187
+sdk/wren/runtime/prelude.ts
+  s_a3e416f5011688::t_26980bc6d02899 502-503,693-694
+  s_a3e416f5011688::t_12dbbc27f7b1b1 1020-1022
+sdk/wren/generated/std/timers/host.ts
+  s_a3e416f5011688::t_62529017b42571 4-10,14,35-41,44,57-58,69,72-74
+  s_a3e416f5011688::t_7e45e3cd3cbe08 75
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 98
+sdk/wren/generated/gui/lists/FolderList.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 38,54
+docs/wren/declarations/gui/card-table.wren
+  s_a3e416f5011688::t_4dcd060feae7d2 106
+sdk/wren/generated/gui/tools/DocumentTabs.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 39,45
+  s_a3e416f5011688::t_4dcd060feae7d2 44,46-47,51,73,102,121,181
+sdk/wren/generated/std/timers/Timer.ts
+  s_a3e416f5011688::t_62529017b42571 1-39
+sdk/wren/language/library.ts
+  s_a3e416f5011688::t_c74e4de75e2c07 308-309
+  s_a3e416f5011688::t_4dcd060feae7d2 11
+  s_a3e416f5011688::t_ba7d95a4acb56f 10,304-307,310-314
+sdk/wren/generated/gui/pictures/Canvas.ts
+  s_a3e416f5011688::t_4dcd060feae7d2 30
+sdk/wren/widgets-vm.test.ts
+  s_a3e416f5011688::t_197e683c82fe7a 138-163,166-167,200-203
+  s_a3e416f5011688::t_bfaea4af5b2adc 168-172,174-186,188-197
+  s_a3e416f5011688::t_835eb97c4478a8 164-165,173,187,198-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e698f5eab037f97ce369833c0f97702bd127935",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

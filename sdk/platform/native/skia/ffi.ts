@@ -349,6 +349,8 @@ export interface NativeTextAccessibility {
   readonly composing: boolean;
 }
 export interface NativeSkiaWindow {
+  /** Opt-in prototype library only. Consumes a completed worker texture token. */
+  importWorkerFrame(token: number): API.SkiaImage;
   textAccessibilityGeometry(
     query:
       | ((
@@ -1254,6 +1256,17 @@ export function createNativeSkia(
       checkGeometryFailure();
     }
     const window: NativeSkiaWindow = {
+      importWorkerFrame(token) {
+        assertWindow();
+        const extension = runtimeDlopen(path, {
+          ys_worker_frame_import: { args: ["u32", "u32"], returns: "u32" },
+        });
+        try {
+          return new Image(allocated(extension.symbols.ys_worker_frame_import(h, token)));
+        } finally {
+          extension.close();
+        }
+      },
       exportFile(name, bytes) {
         assertWindow();
         const encoded = encoder.encode(name);

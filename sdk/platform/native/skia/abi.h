@@ -71,6 +71,7 @@ template <class T> uint32_t put(std::shared_ptr<T> p) {
 struct Surface;
 struct Host : Object {
   virtual GrDirectContext *gpu() = 0;
+  virtual uint64_t gpuDeviceId() = 0;
   virtual void flush(SkSurface *surface) = 0;
   virtual ~Host() = default;
 };

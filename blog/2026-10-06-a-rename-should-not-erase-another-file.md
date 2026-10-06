@@ -123,3 +123,44 @@ verification produced a ZIP that an independent decoder read back exactly.
 Physical Finder dragging remains a separate, deferred check. Aliases and VFS
 resource forks still need a deliberate portable representation; this export is
 ordinary file content, not a backup of every Yore record.
+
+## A teapot crosses the GPU boundary
+
+The next boundary question came from Teapot. A working native desktop did not
+make its browser-owned `OffscreenCanvas` or WebGL context portable. The useful
+experiment was to keep the existing geometry, shaders and drawing calls, run
+them in a Bun worker through ANGLE's Metal backend, and hand the resulting Metal
+texture to the existing Skia compositor.
+
+The first framebuffer import failed. ANGLE exposed its EGL Metal-texture
+extension, but the WebGL-compatible GL context still needed `GL_OES_EGL_image`
+enabled explicitly. Once that was enabled, a worker could render into a private
+Metal texture, finish its GPU work and publish an opaque receipt. Skia borrowed
+the texture with an exact release callback, so closing the worker did not destroy
+a frame still needed by the compositor. There is no per-frame CPU pixel copy.
+The initial version waits for GPU completion on the worker; asynchronous shared-
+event pipelining remains future work.
+
+The next screenshot was blank for a different reason. The teapot rendered in a
+direct GPU frame, but its toolkit canvas measured zero pixels high inside the
+shared window. Tracing the retained ancestors found a 379-pixel body above that
+zero-height canvas. DOM `fill` already meant `100%`; Yoga incorrectly translated
+it to `stretch`. Correcting that backend mapping made the unchanged shared view
+work. This was a renderer contract bug, not a reason to invent native Teapot
+layout.
+
+Browser comparison held the real worker at the same initial frame on both
+revisions. The entire Teapot window was pixel-identical after extracting the
+shared drawing code. Native checks then exercised the same view's orbit handler
+and semantic resize, and the process exited naturally with zero tracked resources.
+One test initially stalled in an asynchronous rejection matcher; awaiting the
+worker response before asserting its error made the lifecycle test complete
+without changing its timeout.
+
+This is deliberately an opt-in prototype. Its ANGLE binaries are an explicitly
+supplied, hash-verified Chromium distribution, not a new production dependency.
+Normal native Teapot admission remains unchanged. Reproducible standalone ANGLE
+packaging, general worker-canvas realization, visibility-aware pacing and broad
+WebGL compatibility still need their own work. The experiment answers the narrow
+question that makes those steps worthwhile: the existing drawing code can reach
+the existing native desktop without taking its pixels through the CPU.

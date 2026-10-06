@@ -17,6 +17,25 @@ const metrics: LayoutMetrics = {
 const px = (value: number) => ({ unit: "px", value }) as const;
 
 describe("retained Yoga layout", () => {
+  test("fill follows DOM percentage sizing along both flex axes", () => {
+    for (const mode of ["row", "column"] as const) {
+      const root = new YogaLayoutBox(),
+        child = new YogaLayoutBox();
+      try {
+        root.update({ mode, width: px(480), height: px(379) }, {}, metrics);
+        child.update({ width: { unit: "fill" }, height: { unit: "fill" } }, {}, metrics);
+        root.children([child]);
+        root.calculate();
+        expect(child.bounds()).toMatchObject({ width: 480, height: 379 });
+        root.update({ mode, width: px(640), height: px(200) }, {}, metrics);
+        root.calculate();
+        expect(child.bounds()).toMatchObject({ width: 640, height: 200 });
+      } finally {
+        root.dispose();
+      }
+    }
+  });
+
   test("public grow composition distributes against the original flex totals", () => {
     const rootWidget = new Box().flexRow().w(540).h(30);
     const childWidgets = [60, 30, 30].map((minimum) =>

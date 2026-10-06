@@ -52,6 +52,7 @@ struct MetalHost : Host {
   double eventClockOffset = 0;
   double lastPresented = 0;
   uint32_t lastPresentedFrame = 0;
+  uint64_t gpuDeviceId() override { return device.registryID; }
   GrDirectContext *gpu() override { return context.get(); }
   void flush(SkSurface *surface) override {
     @autoreleasepool {

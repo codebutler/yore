@@ -221,6 +221,10 @@ const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_files_export: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
@@ -311,6 +315,7 @@ export interface NativeSkiaWindow {
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
+  exportFiles(files: readonly { name: string; bytes: Uint8Array }[]): boolean;
   fileExportPending(): boolean;
   dispose(): void;
 }
@@ -1099,6 +1104,19 @@ export function createNativeSkia(
         assertWindow();
         const encoded = encoder.encode(name);
         return status(s.ys_host_file_export(h, encoded, encoded, bytes, bytes)) === 1;
+      },
+      exportFiles(files) {
+        assertWindow();
+        const metadata = encoder.encode(
+          JSON.stringify(files.map((file) => ({ name: file.name, size: file.bytes.length }))),
+        );
+        const bytes = new Uint8Array(files.reduce((size, file) => size + file.bytes.length, 0));
+        let offset = 0;
+        for (const file of files) {
+          bytes.set(file.bytes, offset);
+          offset += file.bytes.length;
+        }
+        return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
       },
       fileExportPending() {
         assertWindow();

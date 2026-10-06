@@ -66,7 +66,7 @@ import {
 } from "./section-layout.ts";
 import { dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
-import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
+import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
@@ -504,7 +504,7 @@ function createDesktop() {
           position: spec.position!,
           fixed: spec.fixed,
           srcPath: spec.isBuiltin ? null : spec.id,
-          prepareExport: spec.isBuiltin ? undefined : () => prepareFileDragExport(spec.id),
+          prepareExport: spec.isBuiltin ? undefined : (paths) => prepareFileDragSnapshot(paths),
           folderDropPath: spec.folderDropPath,
           onOpen: spec.open,
           onContextMenu: ({ x, y }) => spec.contextMenu(x, y),

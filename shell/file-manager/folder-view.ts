@@ -1,3 +1,4 @@
+import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
 import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
@@ -48,7 +49,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/internal/status.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
-import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
+import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -568,7 +569,11 @@ export function createFolderView(opts: {
         if (!paths.includes(entry.path)) return [entry.path];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const p of paths) {
@@ -601,6 +606,10 @@ export function createFolderView(opts: {
         onDrop: async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
@@ -624,6 +633,10 @@ export function createFolderView(opts: {
       onDrop: async (paths) => {
         for (const path of paths) await dropOnFolder(path, targetPath);
       },
+      onExternalDropError: (error) =>
+        notify(
+          `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onExternalDrop: async (files) => {
         if (files.length) await importExternalDropFilesInto(files, targetPath);
       },
@@ -836,7 +849,11 @@ export function createFolderView(opts: {
         const paths = [...sel];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const path of paths) {
@@ -866,6 +883,10 @@ export function createFolderView(opts: {
         onDrop: async (paths) => {
           for (const path of paths) await dropOnFolder(path, entry.path);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, entry.path);
         },

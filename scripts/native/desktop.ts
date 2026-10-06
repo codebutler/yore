@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { notify } from "../../sdk/system/notify.ts";
 import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
@@ -1016,17 +1017,33 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => router.dispose());
+    let exportActive = false;
+    const reportTransferError = (error: unknown) => {
+      console.error("[native-file-transfer]", error);
+      notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
+    };
     renderer.host.renderer.exportFile = (file) => {
       renderer.window.capture(false);
-      const accepted = renderer.window.exportFile(file.name, file.bytes);
-      if (!accepted) renderer.window.capture(true);
+      let accepted: boolean;
+      try {
+        accepted = renderer.window.exportFiles(file.files);
+      } catch (error) {
+        renderer.window.capture(true);
+        reportTransferError(error);
+        return false;
+      }
+      if (accepted) exportActive = true;
+      if (!accepted) {
+        renderer.window.capture(true);
+        reportTransferError(new Error("The OS could not accept this file export"));
+      }
       return accepted;
     };
     cleanups.push(async () => {
       renderer.host.renderer.exportFile = undefined;
       // AppKit owns an accepted drag/promise until cancellation or the actual
       // write callback finishes. Keep its event pump alive while retiring it.
-      while (renderer.window.fileExportPending()) {
+      while (exportActive && renderer.window.fileExportPending()) {
         renderer.window.poll();
         await Bun.sleep(4);
       }
@@ -1035,7 +1052,7 @@ export async function startNativeDesktop(options: {
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
       accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
       cancel: () => renderer.host.renderer.cancelExternalFileDrag(),
-      onError: (error) => console.error("[native-file-drop]", error),
+      onError: reportTransferError,
     });
     cleanups.push(() => externalDrop.dispose());
     let previous = renderer.window.poll();
@@ -1045,6 +1062,14 @@ export async function startNativeDesktop(options: {
     const pump = () => {
       audio.pump();
       const status = renderer.window.poll();
+      if (exportActive) {
+        try {
+          exportActive = renderer.window.fileExportPending();
+        } catch (error) {
+          exportActive = false;
+          reportTransferError(error);
+        }
+      }
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
       preferences.updateOs(status);

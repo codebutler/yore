@@ -37,13 +37,15 @@ test("list creation stays within table cells", () => {
   );
 });
 
-test("an empty list keeps a typing caret and conversion remains explicit", () => {
+test("an empty list keeps a typing caret through whole-list conversion", () => {
   const owner = new RichEditingSession("", options);
   owner.input({ type: "create-list", kind: "UL" });
   const typed = owner.input({ type: "insert-text", text: "item" });
   expect(typed.document.current.html).toBe("<ul><li><p>item</p></li></ul>");
-  expect(() => owner.input({ type: "create-list", kind: "OL" })).toThrow("list conversion");
-  expect(owner.snapshot().document).toBe(typed.document);
+  expect(owner.input({ type: "create-list", kind: "OL" }).document.current.html).toBe(
+    "<ol><li><p>item</p></li></ol>",
+  );
+  expect(owner.input({ type: "undo" }).document.current.html).toBe(typed.document.current.html);
   owner.input({ type: "undo" });
   expect(owner.input({ type: "undo" }).document.current.source).toBe("");
 });
@@ -69,4 +71,38 @@ test("typing after leaving a paragraph-containing list stays in the new paragrap
   expect(owner.input({ type: "insert-text", text: "outside" }).document.current.html).toBe(
     "<div><p>outside<br></p></div>",
   );
+});
+
+test("whole-list conversion preserves bare items, IDs and source undo", () => {
+  const source =
+    '<OL id="list" class="kept" start="5" reversed><li id="a"><b>one</b></li><li value="2">two</li></OL>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 7, 0);
+  const converted = owner.input({ type: "create-list", kind: "UL" });
+  expect(converted.document.current.html).toBe(
+    '<ul id="list" class="kept"><li id="a"><b>one</b></li><li value="2">two</li></ul>',
+  );
+  expect(converted.state.selection).toEqual({ anchor: 7, focus: 0 });
+  expect(converted.document.undo.length).toBe(1);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("partial list conversion rejects atomically until list splitting is supported", () => {
+  const owner = new RichEditingSession("<ul><li>one</li><li>two</li></ul>", options);
+  select(owner, 1, 2);
+  const before = owner.snapshot();
+  expect(() => owner.input({ type: "create-list", kind: "OL" })).toThrow("list splitting");
+  expect(owner.snapshot().document).toBe(before.document);
+});
+
+test("nested conversion targets original lists even when paragraph normalization changes paths", () => {
+  const source =
+    '<ul id="outer"><li>intro<b>bold</b><ul id="inner"><li>one</li><li>two</li></ul></li></ul>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 0, owner.snapshot().state.text.length);
+  const converted = owner.input({ type: "create-list", kind: "OL" });
+  expect(converted.document.current.html).toBe(
+    '<ol id="outer"><li>intro<b>bold</b><ol id="inner"><li>one</li><li>two</li></ol></li></ol>',
+  );
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
 });

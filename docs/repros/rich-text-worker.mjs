@@ -376,3 +376,27 @@ export async function probeRichListJourney() {
     return { twoItems, caretInside, exited, retainedList, stableHtml: reopened === snapshot.current.html };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichListConversion() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    const source = '<OL id="list" start="5"><li><b>one</b></li><li>two</li></OL>';
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 7, focus: 0 } } });
+    const converted = await controller.input({ type: "create-list", kind: "UL" });
+    const list = host.firstElementChild;
+    const rendered = list.tagName === "UL" && getComputedStyle(list).listStyleType === "disc";
+    const preserved = list.id === "list" && list.querySelectorAll("li").length === 2 && !list.querySelector("p") && !!list.querySelector("b");
+    const noNumbering = !list.hasAttribute("start");
+    const restored = await controller.input({ type: "undo" });
+    return { rendered, preserved, noNumbering, directional: converted.state.selection.anchor === 7 && converted.state.selection.focus === 0,
+      oneUndo: converted.undo.length === 1, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

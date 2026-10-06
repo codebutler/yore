@@ -1443,3 +1443,22 @@ Five browser journey checks pass: two typed list items, caret inside the second
 paragraph, empty-item exit, retained list content, and stable serialized HTML.
 List conversion/removal, indentation and multi-paragraph-item entry behavior
 remain required before production toolbar migration.
+
+### Whole-list type conversion
+
+The shared list command now converts existing lists when all their direct items
+are represented by the selection. Conversion retags the original lists without
+publishing temporary paragraph normalization, preserving bare items, nested
+lists, inline content, IDs and selection. Kind-specific list attributes (start,
+reversed, type) are removed when changing kind; undo retains the complete original
+source. Partial-list conversion and mixed list/non-list extension still reject
+atomically pending splitting/merging. Authored CSS marker overrides are retained
+and remain part of the outstanding list-style behavior work.
+
+Normalization can change child paths before nested lists. Conversion therefore
+matches the existing list preorder (which normalization preserves), rather than
+applying normalized child paths to the original tree. A nested conversion test
+covers this distinction. The rich suite passes 158 tests/1,449 assertions; six
+browser checks verify actual bullet markers, retained bare items/emphasis/ID,
+removed numbering attributes, directional selection, one undo and exact source
+restoration. Production list toolbar wiring remains outstanding.

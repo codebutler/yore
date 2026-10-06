@@ -1047,3 +1047,11 @@ list exit now retain a structural insertion point inside the new paragraph.
 The browser journey creates two items, exits an empty one and continues typing
 outside the list; its HTML reparses unchanged. Conversion, removal and indentation
 remain separate work before the production toolbar can use this owner.
+
+Whole-list conversion now changes the original list containers, preserving bare
+items instead of publishing the temporary paragraphs used to resolve selection.
+That distinction mattered for nested lists: grouping preceding inline siblings
+changes their child paths. Conversion now uses the preserved order of existing
+lists to identify the original containers, and a nested regression proves it
+does not rewrite item contents. Partial selection still needs list splitting;
+it currently rejects rather than converting unselected items.

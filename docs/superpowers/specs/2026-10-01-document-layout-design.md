@@ -16,7 +16,8 @@ windows, and out to new windows:
 - Inside a window, document tabs stay inside their layout. They never join
   side panels, and side panels never join them.
 
-Consumers today are Terminal and Wrench. Both move to the new widget.
+Consumers: Terminal and Wrench move to the new widget; Surf gains tabs on it
+(it has none today — one window per page).
 
 ## Decisions (settled in brainstorming)
 
@@ -33,6 +34,11 @@ Consumers today are Terminal and Wrench. Both move to the new widget.
 | Dock isolation | Fully separate: neither drag shows the other's targets. |
 | Same document twice | No. A tab id lives in exactly one group, in one window. |
 | Non-drag paths | Tab context menu (Split Right, Split Down, Move to New Window, Move to Group ▸) plus layout commands apps bind to keys. |
+| Surf: external opens | A link from another app, a file, or a `yore://` URL opens as a new tab in the most recently used Surf window. A Start-menu launch still opens a new window. Ctrl+T new tab, Ctrl+N new window. |
+| Surf: new-window links | `target=_blank`, the engine's new-window request, middle-click and Ctrl/⌘-click open a background tab right after the current one, in the same group. |
+| Surf: address bar | One per window (toolbar, Back/Forward/Reload, throbber), following the focused group's active tab. |
+| Surf: session | Not restored. A reload starts with no Surf windows; a launch opens one window with one tab. |
+| Surf: Gecko engine | One engine per tab, booted on first need; tabs not on screen are parked (`EngineSurface.park`), so only visible pages run and every tab keeps its live page and history. |
 | Code sharing | The split-tree model operations and the split view (slots and dividers) become shared modules; DockLayout switches onto them. |
 
 ## Architecture
@@ -346,6 +352,44 @@ form's designer.
 - Dock isolation needs no special code: DockLayout's drag only knows dock
   panels, and the document drag only knows registered document layouts.
 
+**Surf** (`apps/surf/`)
+- Split `view.ts`'s `surfView` in two. A new `tab-view.ts` is ONE page: its
+  `createHistory()`, `WebView` frame and lazily created `EngineSurface`, the
+  load/render paths (`load`, `renderMarkdown`, `show*` message pages,
+  `submitPost`, link/form handling, the pending-reload retry), and signals for
+  `title`, `loading`, `canBack`, `canForward`, `current`. It returns the pane
+  widget plus `navigate`/`goBack`/`goForward`/`reload`/`currentUrl` and those
+  signals. `view.ts` keeps the window chrome: the sidebar (it navigates the
+  focused tab), the toolbar/address bar bound to the focused tab's signals
+  (re-binding when focus moves), the status bar, and a `DocumentLayout({ key:
+  "surf" })` holding the tab panes.
+- A tab's title is the page title (falling back to the host name, then "New
+  Tab"); its icon is `globe` while idle and the loading throbber glyph while it
+  loads. The window title is the focused tab's title.
+- `store.ts` gains a per-window tab list (`SurfTab { id, title, dirty: false }`
+  records, ids minted per window) with `openTab(url?, { after?, background? })`,
+  `closeTab(id)`, `moveTab(id, toWindow)`. Each tab's page state stays in its
+  `tab-view` instance, never in the store.
+- `index.ts`: Start-menu `show()` opens a new window with one blank tab;
+  `openUrl`/`openFile` open a tab in `app.active()` (a new window when none);
+  the scripting verbs act on the focused tab of the frontmost window (`open`
+  navigates it, as today). The window host for tear-off opens a full Surf
+  window with no first tab and adopts the dragged one (Terminal's pattern).
+  Closing the last tab closes the window.
+- Keymap: Ctrl/⌘+T new tab, Ctrl/⌘+W close tab, Ctrl/⌘+N new window,
+  Ctrl+Tab / Ctrl+Shift+Tab next/previous tab, plus the layout's group
+  commands. A "+" trailing button opens a new tab.
+- Gecko: each tab owns its `EngineSurface`, created the first time that tab
+  needs the engine. The tab parks it whenever its pane is hidden (not the
+  active tab of its group, or its window minimized) and unparks it when shown,
+  so two visible split pages both run. Closing a tab calls `disposeEngine()`.
+- **WebView link intent (toolkit change).** Today `WebView.onLink(href)` cannot
+  tell a plain click from a middle-click, a Ctrl/⌘-click or a `target=_blank`
+  link. Add `onLinkOpen(({ href, disposition }) => …)` with `disposition:
+  "current" | "new-tab"`, a closed value the renderer derives from the button,
+  modifiers and the link's target; `onLink` stays as the `"current"` case.
+  `EngineSurface.onNewWindow` maps to `"new-tab"` in Surf.
+
 ## Phasing (one PR each, each shippable)
 
 1. **Extract the split core.** `split-tree.ts` + `split-shell.ts`; DockLayout and
@@ -360,6 +404,11 @@ form's designer.
    the same PR, with `releaseContent`/`paneFor` and its HTML5 adopt path.
 4. **Persistence.** Stored value, editor-window restore, Wrench open-tab
    restore.
+5. **Surf tabs.** `tab-view.ts` split, per-window tab list, `DocumentLayout`
+   with tear-off and cross-window moves, the `WebView.onLinkOpen` intent,
+   Gecko engine-per-tab parking, the new open-routing and keymap. Needs
+   Phase 3 only (Surf does not persist), so it can land before or after
+   Phase 4.
 
 ## Testing
 
@@ -377,8 +426,19 @@ form's designer.
   Escape mid-drag, the tab menu and key commands, reload restore (Wrench).
   Confirm a live terminal session and a code editor's caret and scroll survive
   every move.
-- Visual parity: an unsplit layout against `main`'s `DocumentTabs` in both apps
-  (before/after screenshots); DockLayout renders against `main` after phase 1.
+- agent-browser, Surf (with `&mocknet=1` so YoreNet pages load): new tab (key
+  and "+"), a link from Filer opening a tab in the front window, middle-click
+  and `target=_blank` opening a background tab after the current one, two pages
+  split side by side with the address bar following focus, Back/Forward per
+  tab, a tab torn off into a new Surf window and dragged back with its history
+  intact, closing the last tab closing the window. With `yore.surf.gecko` on:
+  two engine pages visible in a split both run; a background tab's engine is
+  parked and resumes with its page.
+- Visual parity: an unsplit layout against `main`'s `DocumentTabs` in Terminal
+  and Wrench (before/after screenshots); DockLayout renders against `main`
+  after phase 1. Surf is new UI (a tab strip above the page): after-only
+  screenshots, plus a check that a single-tab window's toolbar, sidebar and
+  status bar match `main`.
 
 ## Debugging
 
@@ -392,3 +452,6 @@ timeouts, and the final operation.
 - The same document open in two groups.
 - Moving dock panels into the grid or document tabs into the dock.
 - Exposing `DocumentLayout` to Wren.
+- Restoring Surf sessions across reloads.
+- Tabs in the file-backed document editors (Text, Page, Sheet, Brush, Burst)
+  and Scribe.

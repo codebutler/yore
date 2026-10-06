@@ -8,7 +8,7 @@ The engine is built from **ghostty-org/ghostty**, not an npm WASM artifact.
 |---|---|
 | ghostty-org/ghostty upstream | `35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev) |
 | codebutler/ghostty | `637f8efe3a25239a18d2c83f6db3fcfe2f999be5` |
-| codebutler/ghostty-web browser bridge | `14345b54fb0c7e48571a3eb5f0a1da19c008a26c` |
+| codebutler/ghostty-web browser bridge | `1b6e43d0817b2767d21eb22f740cad6e56b33e1e` |
 
 The engine fork enables direct Kitty transfers on freestanding targets and
 bundles Ghostty's Wuffs PNG decoder. The browser bridge is based on the native

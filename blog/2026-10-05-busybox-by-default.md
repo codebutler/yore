@@ -219,3 +219,18 @@ canvas immediately after resizing, before a later frame can conceal the flash.
 It also enables the built-in indicator as a control, proving the check can see
 it. Waiting for a settled screenshot would have missed the timing that made
 this bug visible.
+
+
+## Keeping the cells the same size
+
+The Find toolbar revealed one more geometry mistake: the wrapper stretched the
+text canvas to fill its host. With Find closed, 384 raster pixels were displayed
+at 394 pixels high. Opening Find changed that to 352 displayed at 358. Both were
+stretched, but by different amounts, so the text visibly changed proportions.
+
+The canvas now keeps its native cell dimensions. The unused strip below or
+beside the grid follows the engine's background color, and the scrollbar uses
+the same unscaled row height. The browser regression also caught a 50 ms fit
+lockout that discarded rapid successive size changes; the generic bridge now
+guards only synchronous recursion. Opening and closing Find changes the row
+count while every cell stays 9 by 16 CSS pixels in the measured setup.

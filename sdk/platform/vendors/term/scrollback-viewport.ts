@@ -8,7 +8,7 @@ export class ScrollbackViewport {
   #cellHeight = 0;
 
   constructor(
-    readonly read: () => { top: number; maxTop: number; rows: number },
+    readonly read: () => { top: number; maxTop: number; cellHeight: number },
     readonly scrollTo: (top: number) => void,
   ) {
     this.element.setAttribute("aria-label", "Terminal scrollback");
@@ -34,10 +34,10 @@ export class ScrollbackViewport {
   }
 
   sync(): void {
-    const { top, maxTop, rows } = this.read();
+    const { top, maxTop, cellHeight } = this.read();
     const height = this.element.clientHeight;
-    if (!height || !rows) return; // Keep the viewport while a tab is hidden.
-    this.#cellHeight = height / rows;
+    if (!height || !cellHeight) return; // Keep the viewport while a tab is hidden.
+    this.#cellHeight = cellHeight;
     this.#extent.style.height = `${maxTop * this.#cellHeight}px`;
     const next = Math.max(0, Math.min(maxTop, top)) * this.#cellHeight;
     if (Math.abs(this.element.scrollTop - next) > 0.5) this.element.scrollTop = next;

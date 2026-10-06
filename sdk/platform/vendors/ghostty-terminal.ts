@@ -86,6 +86,7 @@ interface GhosttyTerminal {
   rows: number;
   options: { theme: GhosttyTheme };
   renderer?: GhosttyCanvasRenderer;
+  wasmTerm?: { getColors(): { background: { r: number; g: number; b: number } } };
   buffer?: { active?: GhosttyBuffer };
   onLinkActivate?: (uri: string) => void;
   customWheelEventHandler?: (e: WheelEvent) => boolean;
@@ -121,13 +122,6 @@ function hostCellFit(
     cols: Math.max(2, Math.floor(host.clientWidth / metrics.width)),
     rows: Math.max(1, Math.floor(host.clientHeight / metrics.height)),
   };
-}
-
-function fillHostCanvas(host: HTMLElement | null): void {
-  const canvas = host?.querySelector("canvas");
-  if (!canvas) return;
-  canvas.style.width = "100%";
-  canvas.style.height = "100%";
 }
 
 interface GhosttyTerminalCtor {
@@ -216,6 +210,17 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   let host: HTMLElement | null = null;
   let scrollback: ScrollbackViewport | null = null;
   const offScroll = term.onScroll(() => scrollback?.sync());
+  // Whole-cell fitting leaves a small right/bottom remainder. Paint that space
+  // with the engine's resolved background instead of scaling the text canvas.
+  const syncBackground = () => {
+    const background = term.wasmTerm?.getColors().background;
+    if (!scrollback || !background) return;
+    const color = `rgb(${background.r}, ${background.g}, ${background.b})`;
+    if (scrollback.surface.style.backgroundColor !== color) {
+      scrollback.surface.style.backgroundColor = color;
+    }
+  };
+  const offBackground = term.onRender(syncBackground);
   const originalPropose = fit.proposeDimensions.bind(fit);
   fit.proposeDimensions = () => {
     const fallback = originalPropose();
@@ -298,7 +303,6 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   term.onData((s: string) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
     search.invalidate();
-    fillHostCanvas(host);
     fire(resizeCbs, { cols, rows });
   });
 
@@ -374,7 +378,6 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     } catch {
       /* not yet laid out */
     }
-    fillHostCanvas(host);
     scrollback?.sync();
   };
 
@@ -403,13 +406,18 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       scrollback = new ScrollbackViewport(
         () => {
           const maxTop = term.getScrollbackLength();
-          return { top: maxTop - term.getViewportY(), maxTop, rows: term.rows };
+          return {
+            top: maxTop - term.getViewportY(),
+            maxTop,
+            cellHeight: term.renderer?.getMetrics().height ?? 0,
+          };
         },
         (top) => term.scrollToLine(term.getScrollbackLength() - top),
       );
       el.append(scrollback.element);
       scrollback.layout();
       term.open(scrollback.surface);
+      syncBackground();
       offSelectionDebug = watchSelectionPaint(scrollback.surface, (cb) => term.onRender(cb));
       // Listen only on the terminal surface: native scrollbar clicks must
       // never become DEC mouse reports or terminal selection gestures.
@@ -475,6 +483,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       offSelectionDebug();
       offTheme();
       offScroll.dispose();
+      offBackground.dispose();
       document.removeEventListener("mouseup", onMouseUp, true);
       // Detach host listeners too: closing the window removes it from the
       // DOM AFTER the app disposes us, which fires a blur on the focused

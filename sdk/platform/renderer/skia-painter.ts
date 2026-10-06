@@ -82,6 +82,7 @@ export class SkiaPainter {
   #progressAnimating = false;
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
+  paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
@@ -314,15 +315,15 @@ export class SkiaPainter {
       return;
     }
     const borders = overrides.map((border) => border ?? style.border);
-    for (const border of borders)
-      if (border && border.width > 0 && border.pattern !== "solid")
-        throw new Error("Individual dashed borders are not implemented yet");
+    const patterned = borders.some(
+      (border) => border && border.width > 0 && border.pattern !== "solid",
+    );
     const outer = roundedBox(rect, style, "border");
     const inner = roundedBox(rect, style, "padding");
     const suppressesBaseSide =
       style.border !== undefined &&
       overrides.some((border) => border !== undefined && border.width <= 0);
-    if (!outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
+    if (!patterned && !outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
       if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
       const paint = new this.kit.Paint();
       try {
@@ -412,7 +413,7 @@ export class SkiaPainter {
       if (borders.every((border) => sameBorder(border, borders[0]))) {
         const border = borders[0];
         if (!border || border.width <= 0) return;
-        if (!outer.radii.some((radius) => radius > 0)) {
+        if (border.pattern !== "solid" || !outer.radii.some((radius) => radius > 0)) {
           this.#border(canvas, rect, border, inherited, style.radius);
           return;
         }
@@ -442,7 +443,9 @@ export class SkiaPainter {
           canvas.save();
           try {
             canvas.clipPath(path, this.kit.ClipOp.Intersect, false);
-            if (inner.rect.width > 0 && inner.rect.height > 0)
+            if (border.pattern !== "solid")
+              this.#border(canvas, rect, border, inherited, style.radius);
+            else if (inner.rect.width > 0 && inner.rect.height > 0)
               canvas.drawDRRect(this.#rrect(outer), this.#rrect(inner), paint);
             else canvas.drawRRect(this.#rrect(outer), paint);
           } finally {
@@ -780,6 +783,8 @@ export class SkiaPainter {
               }
             }
           }
+          if (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "mirror")
+            this.paintMirror?.(canvas, id, content);
           const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
@@ -1171,7 +1176,7 @@ export class SkiaPainter {
               foreground,
             );
           }
-          if (item.hovered && node.kind.startsWith("window-")) {
+          if ((item.hovered || item.frameTouchDialog) && node.kind.startsWith("window-")) {
             const rule = FRAME_CONTROL_RULE;
             paint.setColor(
               this.#color(
@@ -1188,7 +1193,7 @@ export class SkiaPainter {
               if (!path) throw new Error("Invalid frame glyph path");
               canvas.save();
               try {
-                const inset = node.kind === "window-close" ? 1 : 2;
+                const inset = node.kind === "window-close" ? (item.frameTouchDialog ? 9 : 1) : 2;
                 const extent = Math.min(rect.width, rect.height) - inset * 2;
                 canvas.translate(
                   rect.left + (rect.width - extent) / 2,
@@ -1226,7 +1231,11 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
-          if (node.kind === "application-window" && !item.frameCollapsed) {
+          if (
+            node.kind === "application-window" &&
+            !item.frameCollapsed &&
+            !node.state.content.windowFrame?.mobile
+          ) {
             const directBodies = node.children
               .map((child) => scene.get(child))
               .filter((child) => child.kind === "window-body" && child.parent === node.id);

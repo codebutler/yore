@@ -1,0 +1,672 @@
+# Gecko refresh and Puter upstream updates
+
+This work updates the community Firefox-in-Wasm port used by Surf. The
+`codebutler/firefox-wasm` repository is a downstream embedding fork; it did
+not originate the Wasm port.
+
+For the shared YoreNet HTML document pipeline, reader themes, navigation,
+and browser verification procedure, see [YoreNet documents in Surf](./yorenet.md).
+
+The [two-peer verification report](./candidate-19cd322-yorenet-peers.json) adds
+98 passing checks for the Puter/theme candidate through real relay discovery
+and WebRTC. Publisher and reader use independent browser profiles and distinct
+identities on one host; this is not a cross-NAT traversal test.
+
+## Live channel
+
+[Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
+published the verified IPv6 image on 2026-10-06 UTC. The live ISO is
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes), with wrapper `0d638b2c2b142c86a2e3955f70abf0575f80d1ef`
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
+[Release evidence](https://github.com/codebutler/pc/pull/1426) includes the exact
+[pointer](./candidate-0d638b2.json), local and independent-publisher IPv6 checks,
+and all 148 passing browser regressions. A fresh profile downloaded the exact
+image through the normal installer and rendered a literal-IPv6 page with its
+heading, paragraph, table, and themed form input.
+
+The previous native-picker/font image remains available for rollback at
+`history/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.json`.
+The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
+[installer report](./candidate-616ead7-installers.json) retain their historical
+results, including the separate discovery and startup investigations.
+
+Surf uses Gecko as its only browser engine; the start and connection screens
+are native YoreUI widgets. The package installs on first navigation.
+Earlier candidate sections below retain their pre-promotion state as history.
+
+## IPv6 socket release
+
+The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects
+WasmFS endpoint storage, enables native IPv6 in NSPR's Emscripten build, and
+removes the obsolete IPv6-disable preference. DNS keeps its synthetic address
+mapping. The first candidate, `c1ce7fa`, is rejected: it corrected WasmFS but
+still failed at NSPR's IPv6-to-IPv4 emulation layer.
+
+The corrected [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37397727673)
+and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
+produce [candidate `0d638b2`](./candidate-0d638b2.json),
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes). Puter remains pinned to `f08e4aa`.
+This image is now the live channel described above.
+
+The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
+and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).
+Both full magic DNS forms and literal IPv6 URLs render the publisher's page,
+load its fonts, follow relative links and submit GET forms. The peer run uses
+real WebRTC and virtual TCP between separate browser profiles on one host;
+it does not establish cross-NAT behavior.
+
+[Other regressions](./candidate-0d638b2-regressions.json) pass 57 browser/WebGL/theme
+and same-page upgrade checks, 33 picker/font checks, 30 YoreNet document checks,
+and ordinary external HTTPS. The wrapper passes 28 unit/native-sanitizer tests,
+six actual WasmFS socket cases, and twelve blocking/nonblocking NSPR cases.
+See [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge)
+for the baseline, rejected candidate, native tracing, and probe commands.
+The host-side follow-up fixes friendly HTTP hostname routing and the discovery
+probe cleanup race; see [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge).
+
+## Host follow-ups and reload verification
+
+The host now awaits discovery-probe cleanup and routes friendly HTTP names
+through the server roster, checking their full key against the destination
+IPv6 identity. The normal-preflight, independent-publisher probe passes
+[20 checks](./host-followups.json); no engine rebuild is needed.
+
+The earlier startup stall was reproduced during repeated desktop reloads with
+agent-browser 0.36.0. The page heartbeat stayed responsive, no Gecko worker
+had started, and module/plain-JavaScript/cross-origin fetches all stalled.
+The server answered directly in about 1 ms. Both Chrome 154.0.8037.57 and
+154.0.8037.98 reproduced it; ten module-only reloads without Gecko passed.
+Terminating the old workers before reload did not prevent it. Detaching the
+automation debugger released the blocked requests and the unchanged page
+finished starting Gecko without a reload.
+
+The repository now pins agent-browser 0.38.2, whose maintained release includes
+CDP transport fixes. The same upgrade and six subsequent desktop/Gecko reloads
+passed [all seven starts](./host-reloads.json) with no detach/reconnect or
+product workaround. This establishes the
+fix for the reproduced automation stall; it is not proof about every possible
+user-reported freeze. The probe saves heartbeat, worker and completed-module
+observations alongside screenshots for any recurrence:
+
+```sh
+node scripts/e2e/surf-gecko-reload-probe.mjs \
+  http://127.0.0.1:8845 docs/gecko/candidate-19cd322.json \
+  docs/gecko/candidate-0d638b2.json /tmp/gecko-reload
+```
+
+The first pointer seeds an older installed disc. After a full reload clears
+all provisioning overrides, the normal update UI fetches the live channel.
+The probe verifies the installed hash and native fetch path after six more
+reloads. This is a live-channel test: the expected pointer must identify the
+image currently published, and its version must differ from the old pointer.
+
+## Native input picker refresh
+
+The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.
+Their first native candidate compiled, but runtime verification rejected it:
+the date actor moved to a `moz-src:///` URL, the response used an `nsIVariant`
+getter unavailable to JavaScript, and bitmap Noto Color Emoji crashed WebRender.
+[Runtime corrections](https://github.com/codebutler/firefox-wasm/pull/4) use the
+correct actor URL, a scriptable response string, and Noto COLRv1 vector emoji.
+They also select Gecko's native color-picker component and register the app
+shell in windowless mode so the startup service and upload-history lookup work.
+The [replacement build](https://github.com/codebutler/firefox-wasm/actions/runs/37375596679)
+and [immutable packaging](https://github.com/codebutler/pc/actions/runs/37378675982)
+succeeded. The unmodified optimized image passed the runtime checks above and
+is now live; the runtime-correction PR is merged.
+
+The follow-up adds an `onPicker(request, { signal })` embedding callback.
+Privileged components implement `nsIFilePicker` and `nsIColorPicker`; date/time
+inputs use Mozilla's date editor actor and a host calendar dialog. Gecko keeps
+activation checks, value validation, `FileList`, form submission, and trusted
+`input`/`change`/`cancel` events. The host returns selections through those native
+interfaces rather than replacing elements or synthesizing content events.
+
+The Yore dialogs inherit the owning window's accent and light/dark environment.
+Dates support `date`, `time`, and `datetime-local`, including minimum, maximum,
+step, clearing, and cancellation. The same calendar now backs `promptDate`.
+File selection supports single and multiple files, including empty/binary
+files, MIME types, timestamps, and HTML `accept` hints. Only selected file bytes
+and base names cross into Gecko; Yore filesystem paths stay in the host.
+Directory upload and native save-picker modes are not implemented.
+
+Navigation and engine destruction abort outstanding requests. Blob reading and
+upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a
+worker. Uploads are currently buffered in full rather than streamed.
+
+The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
+by source revision and SHA-256. Full CJK complements the Japanese
+subsets; other faces add Arabic, Hebrew, Indic and Southeast Asian scripts,
+Armenian, Georgian, Ethiopic, math, symbols, and vector color emoji. Missing or corrupted font
+downloads fail the build. No font is downloaded by a guest webpage at runtime.
+
+`scripts/e2e/surf-gecko-inputs-probe.mjs` captures the shipped baseline and checks
+native picker behavior, selected file bytes, live theme changes, navigation
+cancellation, and actual fallback font faces. The wrapper also tests its picker
+callbacks, cancellation races, and off-thread reply encoding independently.
+
+## Source identities
+
+| Component                                   | Revision                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| Shipped wrapper (disc 8)                    | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
+| Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989`  |
+| Historical first engine build wrapper       | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
+| First compiled candidate wrapper            | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
+| Verified dropdown candidate wrapper                  | `codebutler/firefox-wasm@453416e089de1448d00d159917689d0f4c47084f` |
+| Previous dropdown candidate engine         | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Verified Puter/theme wrapper | `codebutler/firefox-wasm@19cd3225dc31a3b12178ab05ddfb39b477d24d1a` |
+| Puter/theme candidate engine | `HeyPuter/firefox@f08e4aa189eb02015568aea1085dab77a187c330` |
+| Port's Mozilla merge base                   | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4`                         |
+| Mozilla Firefox 157.0 release               | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
+
+The former MercuryWorkshop repositories redirect to HeyPuter. The community
+continuation adds JIT, recursion, stability and build improvements, but still
+pins the same Gecko source revision. Updating the wrapper alone does not
+update Mozilla. The candidate retains Surf's custom TCP transport, popup,
+context menu and new-window hooks; community patches redirecting all new
+windows into the current docshell were excluded.
+
+## Tracking Puter upstream
+
+The update target is **HeyPuter**, the continuation of the MercuryWorkshop
+port. Direct Mozilla rebases are outside the current plan. Track both
+[`HeyPuter/firefox-wasm`](https://github.com/HeyPuter/firefox-wasm) and
+[`HeyPuter/firefox`](https://github.com/HeyPuter/firefox), including newer
+engine commits before the wrapper adopts them.
+
+The October 5 upstream check found:
+
+| Source | Current upstream revision | Downstream action |
+| --- | --- | --- |
+| Puter wrapper `master` | `bc69aaa5e2c5388bcf93a43b975b490bb940f4c0` | Already an ancestor of the merged refresh; no wrapper merge needed |
+| Puter engine `main` | `f08e4aa189eb02015568aea1085dab77a187c330` | Four commits beyond the verified `2e1e835` pin; rebuild and validate |
+
+Puter's wrapper still pins `2e1e835`, so updating to engine `main` goes beyond
+its currently selected wrapper/engine combination. The newer engine adds a
+conditional single-thread scheduler and JIT GC/recursion fixes. Surf keeps
+its existing pthread configuration. The patch replay preserves Puter's GC
+fixes together with the community shared-function JIT, host-calibrated stack
+limits, and suspend-to-interpreter behavior. WebGL source patches apply
+unchanged. See the downstream source repository's `patches/README.md` for the
+conflict resolutions.
+
+The refresh is merged in
+[pc #1398](https://github.com/codebutler/pc/pull/1398) and
+[firefox-wasm #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The previous dropdown artifact remains the before/upgrade reference for the
+Puter and theme candidate below.
+
+The expanded probe passes **36/36** checks on the previous optimized candidate
+with JIT [enabled](puter-sync-baseline-webgl-first.json) and
+[disabled](puter-sync-baseline-webgl-first-nojit.json). This adds 20,000-level
+recursion, 72,000 allocated objects, six same-source functions, and 144 type
+changes to the existing interaction checks. These are baseline results, not
+verification of the new engine.
+
+[The Puter engine update](https://github.com/codebutler/firefox-wasm/pull/2)
+completed engine compilation in [the full build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856)
+before that run was superseded. The successful
+[optimized theme-aware wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+at `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` reused that verified engine cache.
+
+## YoreUI form defaults
+
+Surf supplies Gecko with default control styles from the shared
+`sdk/platform/theme-palette.ts` palette. The selected accent determines borders,
+focus rings, checked states, range/progress fills, tinted surfaces, and native
+selection colors. Accent changes and the host's light/dark preference update
+existing pages and open dropdowns. Each engine owns and disposes its theme
+subscriptions.
+
+The downstream wrapper's `setTheme()` registers content styles at the
+user-agent cascade origin and styles the privileged select document separately.
+Page-authored CSS retains precedence. Native controls remain native DOM
+elements, preserving values, selection, validation, form submission, keyboard
+input, and accessibility. The local VT323 font is passed as a data URL, so the
+guest does not fetch a font through its network connection. Older discs without
+the theme API keep working with their existing defaults.
+
+The form fixture and `GECKO_PROBE_THEME=1` checks cover default and authored
+controls, iframe/shadow content, live light-blue → light-green → dark-purple
+changes, focus/value/selection preservation, an open dropdown changing accent,
+native listbox selection colors, checkbox input, and form submission. Use
+`GECKO_PROBE_THEME=baseline` to capture the old appearance without requiring the
+new API. The checks also inspect the real popup document: default options use
+VT323, while an authored serif font and pink option background survive.
+
+The dropdown arrow belongs on `select::picker-icon`: putting it on the select
+background makes Mozilla disable its author-option styling path. The popup
+font selector must also outrank Mozilla's native `#ContentSelectDropdown >
+menupopup` system-font reset while remaining below inline author styles.
+
+This changes control appearance and preserves existing behavior. It does not
+add the browser UI bridges for date, file, or color pickers; the date editor is
+blank in both the reference and candidate builds.
+
+## Puter and theme candidate verification
+
+[Optimized build 37324148222](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+and [packaging run 37327711100](https://github.com/codebutler/pc/actions/runs/37327711100)
+succeeded. The [candidate release](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-19cd322)
+and [pointer](candidate-19cd322.json) identify wrapper
+`19cd3225dc31a3b12178ab05ddfb39b477d24d1a` and Puter engine
+`f08e4aa189eb02015568aea1085dab77a187c330`. The published ISO is
+48,300,032 bytes, SHA256
+`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`.
+It was downloaded and independently hash-verified before testing.
+
+All **222/222** assertions pass at pc
+`f326789b7d541c6d9eb34538cb2a5d997d3627b2`, with GL and chrome tracing disabled.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| webgl-first | 57/57 | [Report](candidate-19cd322-webgl-first.json) |
+| webgl2-first | 55/55 | [Report](candidate-19cd322-webgl2-first.json) |
+| webgl-first-nojit | 55/55 | [Report](candidate-19cd322-webgl-first-nojit.json) |
+| webgl2-first-nojit | 55/55 | [Report](candidate-19cd322-webgl2-first-nojit.json) |
+
+The first case upgrades the previous optimized dropdown candidate in the same
+page. Each case exercises WebGL readback and displayed colors, native dropdown
+interaction, deep recursion and allocation/type changes, navigation, history,
+dialogs, child windows, and the theme checks above. Allocation churn does not
+establish that a compacting GC ran.
+
+[HTTPS and animation checks](candidate-19cd322-network.json) use the same
+published ISO at pc `31ccb23bc73d376c4e2a348ebcbef783204a2d52`, before the final
+popup-font selector and assertion change. Example.com and the official WebGL
+1/2 demonstrations render through the normal relay. Successive frames differ
+at 1,448/1,420 and 7,567/7,531 pixels respectively within the 21,000-pixel demo
+canvas regions. Before/after controls, popup fonts and author styling, WebGL
+colors, and animated demo screenshots were visually reviewed. Screenshot
+links are attached to [pc #1401](https://github.com/codebutler/pc/pull/1401).
+
+This candidate is verified for review. The live disc-8 channel has not been
+promoted. Existing missing non-Latin glyphs and date/picker UI limitations
+remain outside this update.
+
+## Updating the port again
+
+1. Compare Puter's wrapper and engine tips with the downstream source pins.
+   Merge applicable wrapper changes into `codebutler/firefox-wasm`, preserving
+   Surf's transport and embedding callbacks. Review new-window policy
+   explicitly: Surf owns those windows.
+2. When changing `FIREFOX_REF`, replay the maintained patch series against
+   the selected Puter engine commit. Review overlaps with community patches
+   and verify that the complete series reverses to the pristine new pin.
+   A clean source merge alone does not establish runtime compatibility.
+3. Build a candidate on Linux with full source provenance. Engine cache hits
+   must restore the verified patch series into the fresh source checkout:
+   cached headers contain symlinks to that source. An embedder-only change can
+   reuse the engine; an engine pin or patch change needs a new engine build.
+4. Package and test the exact ISO in Surf in both WebGL creation orders, with
+   JIT enabled and disabled. Compare displayed pixels as well as readback,
+   and exercise input, history, resizing, host chrome, and the TCP transport.
+   Include deep recursion and shared-function allocation/type-change checks
+   when updating the JIT. Allocation churn does not prove compacting GC ran.
+5. Promote that same verified ISO through the serialized channel workflow.
+   Keep its previous pointer as the rollback target.
+
+## Baseline evidence
+
+The live channel at investigation time was disc 8, 38,666,240 bytes, SHA256
+`795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3`.
+Tests ran inside Surf with the installed disc and its real VFS/network bridge,
+using the repository-pinned agent-browser CLI. The detailed WebGL-1-first
+result is saved in [disc-8-baseline.json](disc-8-baseline.json), and the
+opposite order in [disc-8-webgl2-first.json](disc-8-webgl2-first.json).
+
+- WebGL 1 first: the triangle reads back `[255,64,0,255]`, but its displayed
+  screenshot pixel is `[0,64,255,255]`; WebGL 2 context creation returns null.
+- WebGL 2 first: its triangle draws, but GL errors are reported and a later
+  WebGL 1 context cannot be created. Its displayed color is also swapped.
+- Keyboard events and form submission produce the expected `Surf42` value.
+  Driver text insertion does not generate the guest key events; the probe
+  uses individual key presses.
+- Ordinary HTTPS navigation reached `https://example.com/` through the selected
+  internet relay, after the test browser's normal connection prompt. The
+  baseline rendered the page, with missing glyphs in some non-Latin text.
+- The host Go button discarded edits on blur before submission. The pc change
+  preserves the draft until navigation; this is independent of the Gecko disc.
+  The successful Go and resize checks are recorded in
+  [the WebGL-2-first interpreter run](disc-8-webgl2-interpreter.json).
+- A 32 KB UTF-8 JSON response arrives intact through Surf's TCP transport.
+  The hot-loop and recursive-call fixture returns the expected results with
+  JIT enabled and disabled (29 ms and 54 ms respectively in single local runs;
+  these are diagnostic observations, not a general performance benchmark).
+- Dragging the window resize grip updates Gecko from 589×440 to 709×530.
+  [Interpreter-mode evidence](disc-8-interpreter.json) records this check.
+- Keyboard selection and wheel scrolling in both directions pass once the
+  driver targets the canvas and the loading overlay has cleared. The select
+  popup itself is invisible: no popup pixels reach the host canvas. This is
+  covered separately from the successful selection check.
+- Link navigation works, but the windowless browser has no session history
+  (history length stays one), so Back only updates Surf's address bar. The
+  candidate initializes Gecko session history before the first content load.
+- The shipped alert does not appear as a host dialog. The candidate includes
+  and registers its previously excluded prompt bridge, with corrected IDL
+  signatures and main-thread delivery. Host context-menu callbacks also remain absent in
+  the baseline, and `target="_blank"` does not open another Surf window.
+  The candidate proxies embedding callbacks to the browser
+  main thread, where their Module functions are installed.
+  Prompt completion also posts a Gecko event: notifying the result atomic
+  alone cannot wake `SpinEventLoopUntil` on an idle page. The runtime probe
+  leaves the alert open before closing it to exercise that completion path.
+  Surf's prompt adapter disables the generic dialog's default trimming, so
+  browser prompts preserve whitespace. A separate real host-dialog test
+  returned `  Surf prompt café 🌊  ` exactly. The first compiled candidate also
+  returned `  Surf prompt answer  ` unchanged to the guest after a separate
+  real-keyboard check corrected the probe's field-selection shortcut.
+- Initial interpreter-only engine initialization was approximately one second on the
+  local Mac. This excludes installation and first-page network/layout work;
+  it is not a complete navigation performance benchmark. The latest WebGL-2-first
+  run measured 0.91 seconds for initialization and 3.51 seconds until the surface
+  was uncovered, including probe overhead and excluding disc installation.
+
+The candidate scopes Emscripten GL version/extension caches to each context,
+and resets WebRender's shader swizzle when binding an external texture.
+Worker GL tracing also identified two missing GLES-to-WebGL adaptations:
+`enable(GL_PRIMITIVE_RESTART_FIXED_INDEX)` (fixed restart is always enabled in
+WebGL 2), and `GL_TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH` (computed from the
+individual varying names). The source patch handles these explicitly. Texture-upload tracing identified
+null pixel pack/unpack buffer binds on GLES 2, which has no PBO state; an engine
+patch skips those unsupported internal state resets.
+The regression check executes the actual installed Emscripten query
+implementations across both creation orders and checks both adaptations. It
+fails on the pristine toolchain and passes with the patch.
+The [first compiled candidate report](candidate-fa616f3.json) records successful
+WebGL 1/2 context creation, drawing, texture readback and error checks in both
+creation orders. History, idle alert completion, context menus, and target-blank
+windows also pass. Its ISO is 48,365,568 bytes, SHA256
+`d79321e26ebeb35ac3da5e1814b5b0893566b3ac2d65a276127a5469884056f1`.
+The [WebGL-1-first interpreter run](candidate-fa616f3-webgl-first-nojit.json)
+and [WebGL-2-first interpreter run](candidate-fa616f3-webgl2-first-nojit.json)
+also pass the prompt whitespace check with the corrected keyboard driver.
+[HTTPS and animation checks](candidate-fa616f3-network.json) loaded the official
+Khronos WebGL 1/2 demonstrations through Surf's normal internet relay. Both
+canvases visibly animate: two frames differed at 1,447 and 5,583 pixels within
+their respective 140×150 canvas regions. `https://example.com/` also renders;
+some non-Latin glyphs remain missing, as on the baseline. These historical checks used
+the unmodified first candidate. The final repeated checks are below. This
+first candidate was rejected for promotion:
+
+- Displayed red/blue channels remain swapped. Tracing shows correct BGRA
+  texture uploads, but WebRender's final `composite` shader bypasses the port's
+  shader swizzle. A diagnostic shader correction produces the expected orange
+  pixels; patch 0013 applies that correction to the engine source. The final
+  acceptance runs below use the compiled patch with tracing disabled.
+- Replacing disc 8 in the same page aborts because the wrapper reuses the old
+  global JavaScript factory with the new Wasm binary. The corrected wrapper
+  scopes each factory to its bundle and tests concurrent version loads.
+- Native select dropdown pixels remain absent. Surf incorrectly treated the
+  wrapper's decoded popup array as a binary buffer; its callback now has the
+  correct type. Further tracing shows the native HTML select still emits no
+  popup array, so that correction alone does not resolve the dropdown.
+  The pinned `HTMLSelectElement` emits `mozshowdropdown`; Firefox's
+  `SelectChild.sys.mjs` and `SelectParent.sys.mjs` provide the browser UI bridge.
+  The minimal windowless embedding does not install that bridge. This is a
+  pre-existing limitation. The native-select work below resolves it in this refresh.
+
+## Native HTML select support
+
+The windowless embedder now registers a small parent actor around Mozilla's
+existing `SelectParent.sys.mjs` and uses the unchanged `SelectChild.sys.mjs`.
+A packaged privileged chrome document hosts the native XUL menu. This retains
+Gecko's option styling, disabled options/groups, keyboard behavior, mutation
+updates, and ordered `input`/`change` events.
+
+Three windowless assumptions needed explicit integration. Content browsing
+contexts start inactive, which makes `canOpenModalPicker` reject the menu.
+They also lack the in-process browser message manager to which Gecko normally
+forwards select events. The bridge activates the content context and forwards
+trusted select events only for unembedded content contexts. Finally, the popup
+host waits for its chrome document's full load, when the native frame exists.
+Actor destruction closes only its own menu, and queued messages cannot reopen
+a menu after navigation destroys the actor.
+
+Painting flushes the popup's own document and re-queries native frames after
+layout. Pointer and wheel input target that popup's widget. A standalone
+`PuppetWidget` reports a zero screen offset, so input translation uses the
+positioned popup frame bounds instead. Surf captures the popup pointer so the
+desktop cannot steal its release, and constrains the displayed surface to the
+host viewport while mapping input back to the engine's coordinates. The scale
+uses the requested content viewport, not the shared canvas backing dimensions:
+native popup painting briefly changes those to the menu size, which otherwise
+moves the menu between pointer-down and pointer-up.
+
+The probe covers visible menu pixels, pointer selection and event order,
+keyboard commit, Escape/outside cancellation, disabled options and groups,
+live option mutation, long-list scrolling without page scrolling, viewport
+bounds, the final option, and removal while open. Four source-level actor tests
+also cover ordered messages, trusted windowless event delivery, destruction
+while loading, and ownership when a newer actor opens a menu.
+
+## Final dropdown candidate verification
+
+[Optimized build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142)
+succeeded at wrapper `453416e089de1448d00d159917689d0f4c47084f`.
+[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+verified and published the immutable candidate. The
+[candidate pointer](candidate-453416e.json) records its provenance. The ISO is
+48,300,032 bytes, SHA256 `3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d`.
+
+All four cases installed the exact published image with pc
+`caeb7661dcadb9043608f282ea85b696f34bbc3c`, with GL and chrome tracing disabled.
+The image was also downloaded and hash-verified separately. All **138/138**
+assertions pass; the former missing-dropdown failures are resolved.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| webgl-first | 36/36 | [Report](candidate-453416e-webgl-first.json) |
+| webgl2-first | 34/34 | [Report](candidate-453416e-webgl2-first.json) |
+| webgl-first-nojit | 34/34 | [Report](candidate-453416e-webgl-first-nojit.json) |
+| webgl2-first-nojit | 34/34 | [Report](candidate-453416e-webgl2-first-nojit.json) |
+
+The first case boots disc 8, replaces it through the real installer, and starts
+the new engine in the same page. Both WebGL versions draw, read back and display
+correct colors in both creation orders and JIT modes, including textures and
+WebGL 2 instancing without guest GL errors. Native select checks cover pointer
+selection and event order, keyboard commit, Escape/outside cancellation,
+disabled options/groups, live mutations, long-list scrolling without page
+scrolling, viewport bounds, the final option, and removal while open.
+HTTP, resize, forms, navigation, repeated history traversal, idle alerts,
+prompt whitespace, context menus and child windows also pass.
+
+[HTTPS and animation checks](candidate-453416e-network.json) use the same
+published image through Surf's normal relay. The example.com page and official
+WebGL 1/2 demonstrations render; successive screenshots show both demo canvases
+animating. Screenshots were visually inspected and attached to the PR with the
+built-in `gh pr edit --attach` feature.
+
+After merging newer window lifecycle and file-handling changes from `main`,
+the disc-8 upgrade and full WebGL-first integration case passed again: **36/36**
+at pc `30541519cb8944f60311a60d643cbb8efc3f56b7`.
+[Post-merge report](candidate-453416e-merged.json). The only merge conflict was
+the test command; both branches' additional regression suites were retained.
+
+An additional clean diagnostic build of the same source also verified pointer
+selection inside an iframe. Source actor tests cover destruction while the
+chrome document is loading and preserving a newer actor's popup.
+
+## WebGL candidate verification before the select bridge
+
+[Build 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246)
+succeeded at wrapper `3c5a1acad2bc6111aed40a86235621506351d716`, including
+compiled patch 0013. The [candidate pointer](candidate-3c5a1ac.json) records
+all source, patch, toolchain, and binary identities. Its ISO is 48,365,568
+bytes, SHA256 `b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1`.
+
+Those checks ran with pc commit
+`06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6`, with GL and chrome tracing disabled.
+The installer fetched the exact hash-verified ISO from the published candidate
+endpoint. These checks used the published artifact itself.
+
+The earlier local ISO had SHA256
+`061faf58698be676a14f1ca634509f430672fe67a423ac33ce5f563eeda23228`. Its engine
+files and provenance are identical; Linux packaging changed 48 Rock Ridge
+ownership bytes (local UID/GID 501/20, runner 1001/1001). The full runtime
+matrix and network checks were repeated against the published image. Always
+validate the published ISO and promote its existing bytes, rather than
+assuming a local repack will have the same hash.
+
+| Case                                                 | Assertions passed | Report                                              |
+| ---------------------------------------------------- | ----------------: | --------------------------------------------------- |
+| WebGL 1 first, JIT enabled, including disc-8 upgrade |             26/27 | [Report](candidate-3c5a1ac-webgl-first.json)        |
+| WebGL 2 first, JIT enabled                           |             24/25 | [Report](candidate-3c5a1ac-webgl2-first.json)       |
+| WebGL 1 first, interpreter                           |             24/25 | [Report](candidate-3c5a1ac-webgl-first-nojit.json)  |
+| WebGL 2 first, interpreter                           |             24/25 | [Report](candidate-3c5a1ac-webgl2-first-nojit.json) |
+
+These historical runs recorded the same native HTML select popup gap once
+per case. Each probe exited nonzero: 98/102 assertions passed. The subsequent
+select bridge is verified in the final dropdown candidate section above.
+
+Both WebGL versions pass context creation, shader/draw/readback, texture
+framebuffers, and displayed orange pixel checks, in both orders and both JIT
+modes. WebGL 2 instanced drawing also passes, with no guest GL errors. The
+same-page disc upgrade uses the actual installer and proves that a fresh
+engine factory runs the replacement bytes while the old module cache remains.
+
+The same runs pass HTTP UTF-8 response delivery, JavaScript loops/recursion,
+resize, keyboard/form submission, wheel scrolling, Go, links, three repeated
+Back/Forward cycles, idle alert completion, prompt whitespace, context menus,
+and target-blank child loading without replacing its parent. Screenshots were
+captured and inspected locally; full desktop accessibility dumps are omitted
+from committed reports.
+
+[HTTPS and animation evidence](candidate-3c5a1ac-network.json) uses the same
+final bytes with JIT enabled and tracing disabled. Normal Surf navigation
+through the Mercury demo relay loads `https://example.com/`, and the official
+WebGL 1 and WebGL 2 demonstrations both animate. Three frames per demo were
+captured one second apart. Successive frames differ at 1,451/1,432 and
+7,216/7,594 pixels respectively, measured only inside each 140×150 canvas.
+Some non-Latin glyphs remain missing on example.com, as on disc 8.
+
+Two host-side regressions were measured and fixed during verification:
+
+- An asynchronous location poll started before Back could finish after the
+  native location callback, append the old URL, and clear Forward history.
+  Polls now capture a navigation revision and discard stale results. Three
+  unit regressions cover delayed samples, returning to the same URL, and
+  starting a new load; three real Back/Forward cycles pass in every final case.
+- An initial candidate run stalled loading a child window. Transport tracing
+  and a direct connection outside Gecko showed a local TCP timeout. A real
+  stack reproduction failed its fourth connection after abandoning three
+  responses. The host adapter half-closed writes and canceled a readable
+  stream with no TCP cancellation hook. It now calls the underlying full-close
+  operation when available. Twelve canceled responses then passed; a real-stack
+  regression covers eight, and all four final child-window cases pass.
+
+Persistent navigation and transport tracing remains available through
+`localStorage["yore.gecko.chromeDebug"]="1"`, or
+`GECKO_PROBE_CHROME_TRACE=1` when running the probe.
+
+Run a reproducible graphics/input probe against an exact pointer:
+
+```sh
+python3 dev-server.py 8845
+node scripts/e2e/surf-gecko-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-results webgl-first
+```
+
+Repeat with `webgl2-first`, `webgl-first-nojit`, and `webgl2-first-nojit`.
+`GECKO_PROBE_ISO_URL` can serve the same bytes from a local URL; installation
+still verifies the pointer's size and hash. Reports and screenshots go to the
+requested output directory. The pinned agent-browser 0.36 wheel CLI emits
+events at `(0,0)` even after moving the mouse; the harness uses that same
+driver's documented stream input to supply coordinates and confirms that the
+canvas received the event. A failing report exits nonzero, including when
+collecting a baseline. The probe's temporary channel routing and engine hooks
+exist only in the test page. It also covers navigation, resizing, scrolling,
+dialogs, context menus, popup pixels, target-blank windows, and local HTTP
+traffic. Before promotion, the candidate must pass the graphics, update and
+interaction regression checks plus a separate ordinary HTTPS check. Report
+pre-existing limitations explicitly; an absent select dropdown remains a
+failed probe assertion, not a claimed pass.
+Set `GECKO_PROBE_UPGRADE_FROM` to the previous pointer file and
+`GECKO_PROBE_UPGRADE_ISO_URL` to its optional local ISO URL to boot that disc,
+close Surf, replace the installed disc, and test the new engine in the same
+page. This deliberately retains the old module cache.
+
+## Historical Mozilla 157 merge trial
+
+[firefox-157-merge.json](firefox-157-merge.json) records the three-way merge of
+each of the port's 233 changed files against the exact Mozilla release above.
+The trial retrieved the merge-base, port and release contents and ran
+`git merge-file` for each modified file. New files were checked for add/add
+collisions. This is a source merge assessment, not a successful Gecko build.
+
+| Result                              | Files |
+| ----------------------------------- | ----: |
+| Modified files merged cleanly       |   162 |
+| Port-added files without collisions |    35 |
+| Modified files with conflicts       |    30 |
+| Patched paths missing in release    |     6 |
+
+Conflicts include SpiderMonkey's portable baseline interpreter and JIT
+interfaces, WebRender bridge and renderer code, font handling, NSPR networking,
+widget behavior, and vendored Rust checksums. Missing paths include
+`brush_image.glsl`, two ANGLE files, and the old pixman build file. Their port
+changes must be mapped to Mozilla's replacements; dropping them would silently
+remove rendering/build adaptations. The newer community JIT patches must then
+be ported on top and compiled against the changed SpiderMonkey interfaces.
+
+This trial is retained as historical research, not the active update plan.
+A future direct Mozilla rebase would need to resolve these changes by
+subsystem, regenerate affected vendor checksums, then perform a Linux build
+and the Surf runtime matrix. The trial did not reach configure or compilation.
+
+## Candidate build and promotion
+
+Compile Gecko in `codebutler/firefox-wasm` using its Linux build workflow.
+The small pc runners only package artifacts; they are not sized to compile
+Gecko. The source changes are in
+[downstream PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The verified artifact is available in the
+[candidate prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-453416e).
+It is the exact archive from successful
+[build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142),
+SHA256 `ad50c55426f2793abf7963cc24d45c39539bc5f86fe730180b81581d293bf670`.
+The non-versioned candidate tag does not trigger a rolling release.
+[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+verified and published the immutable disc. Its
+[published pointer](https://pc-previews.eric-c6b.workers.dev/packages/gecko/candidates/3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d.json)
+can be passed to the promotion workflow after review. The public ISO was
+downloaded and verified locally, then installed for the final runtime matrix.
+
+The wrapper emits `gecko-provenance.json` containing exact wrapper/engine
+commits, patch hashes, toolchain versions, build identity and binary hashes.
+After a candidate artifact passes verification, attach that exact archive to a
+candidate release in the downstream fork. `Package Gecko candidate disc`
+takes that tag and full wrapper commit, verifies provenance and every packaged
+binary, and uploads a content-addressed ISO plus `candidates/<sha256>.json`.
+It downloads the uploaded image and verifies the complete content again.
+
+Run `Promote Gecko disc` only after validating that exact disc in Surf. Supply
+the candidate hash, the expected current image hash, and the validation report
+URL. The serialized promotion job verifies both images, archives the old
+pointer under `history/<old-sha256>.json`, and replaces `latest.json`. A stale
+expected-current hash stops the promotion. Rollback uses the same workflow
+with `action=rollback` and the previous image hash; historical numeric disc
+versions remain supported. All Gecko channel writers must share this workflow
+and concurrency group.
+
+Ten local release tests pass, including stale-channel rejection, rollback
+identity, and real raw/compressed ISO builds retaining verified files and provenance.
+The current wrapper inlines decompression metadata in its JavaScript bundle;
+the packager preserves a separate metadata file when present but does not
+require one.
+These tests do not substitute for candidate runtime validation.
+
+The pc integration is in [PR #1398](https://github.com/codebutler/pc/pull/1398).
+After merging main, lint, formatting, and typecheck pass. The configured
+CI command, `bun run test`, passes 6,506 tests with 30 skips across 738 files.
+Plain `bun test` shares module mocks and global state across files
+and exposed unrelated test contamination; the isolated run covers those same
+tests successfully.
+
+The initial refresh left the live channel unchanged. The release follow-up
+promoted the Puter/theme candidate described under **Live channel** above.
+The active update target is Puter upstream. The historical verified candidate
+still runs Mozilla 153.0a1; following Puter does not imply a newer Mozilla release.

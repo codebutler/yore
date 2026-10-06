@@ -392,3 +392,30 @@ test("an icon menu button draws the corner caret unless it opts out", () => {
   expect(drawsMenuCaret("tool-button", "menu", false)).toBe(false);
   expect(drawsMenuCaret("tool-button", undefined, true)).toBe(false);
 });
+
+test("toolbar defaults share row layout while preserving authored alignment and visibility", () => {
+  const normal = resolveWidgetStyle({}, { recipe: "toolbar" });
+  expect(normal.layout).toMatchObject({
+    mode: "row",
+    align: "center",
+    gap: 4,
+    minHeight: { unit: "px", value: 30 },
+  });
+  expect(
+    resolveWidgetStyle({ align: "stretch", hidden: true }, { recipe: "toolbar" }).layout,
+  ).toMatchObject({ mode: "row", align: "stretch", hidden: true });
+});
+
+test("ellipsis clips composed content while retaining explicit overflow policy", () => {
+  expect(resolveWidgetStyle({}, { typography: { ellipsis: true } }).layout).toMatchObject({
+    overflowX: "hidden",
+    overflowY: "hidden",
+  });
+  expect(
+    resolveWidgetStyle({ overflowX: "scroll" }, { typography: { ellipsis: true } }).layout
+      .overflowX,
+  ).toBe("scroll");
+  expect(
+    resolveWidgetStyle({}, { typography: { ellipsis: false } }).layout.overflowX,
+  ).toBeUndefined();
+});

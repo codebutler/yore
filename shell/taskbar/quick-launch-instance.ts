@@ -30,8 +30,8 @@ export interface QuickLaunchDependencies {
   isMobile: () => boolean;
   isVertical: (edge: string) => boolean;
   taskbarEdge: ReadSignal<"top" | "bottom" | "left" | "right">;
-  mediaConditionMatches: (query: string) => boolean;
-  onMediaConditionChange: (query: string, callback: (matches: boolean) => void) => Dispose;
+  isNarrowViewport: () => boolean;
+  onNarrowViewportChange: (callback: (matches: boolean) => void) => Dispose;
   onError: (action: string, error: unknown) => void;
 }
 import {
@@ -80,8 +80,8 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     isMobile,
     isVertical,
     taskbarEdge,
-    mediaConditionMatches,
-    onMediaConditionChange,
+    isNarrowViewport,
+    onNarrowViewportChange,
     onError,
   } = dependencies;
   const {
@@ -254,7 +254,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const models = signal<PinModel[]>([]);
     const activeCount = signal(0);
     const bootstrapping = signal(true);
-    const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
+    const narrowViewport = signal(isNarrowViewport());
     let revision = 0;
     let disposed = false;
     let bootstrapFrame: Dispose | null = null;
@@ -523,7 +523,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     });
     views.add(host);
     try {
-      stopMedia = onMediaConditionChange("(max-width: 640px)", (matches) => {
+      stopMedia = onNarrowViewportChange((matches) => {
         if (!disposed && !retired) narrowViewport.set(matches);
       });
       const pinWatch = vfsWatch(PIN_DIR, () => {

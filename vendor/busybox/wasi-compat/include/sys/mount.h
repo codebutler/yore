@@ -1,5 +1,7 @@
 #ifndef _COMPAT_SYS_MOUNT_H
 #define _COMPAT_SYS_MOUNT_H
+#include <sys/ioctl.h>
+#define BLKGETSIZE _IO(0x12,96)
 #define MS_RDONLY 1
 #define MS_REMOUNT 32
 #define MS_BIND 4096

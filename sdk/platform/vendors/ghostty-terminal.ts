@@ -4,21 +4,20 @@
 // the Terminal app and session are renderer-agnostic — only the "+" menu
 // picks which one.
 //
-// vs xterm.js: ghostty-web parses with the same Zig VT engine as native
-// Ghostty (better grapheme/RTL handling, OSC8 links, mouse text selection via
-// navigator.clipboard). It does NOT render inline images — its Canvas draws
-// text only, and libghostty's render-state API doesn't expose kitty/sixel
-// image data — so Sixel/iTerm2/kitty graphics are unsupported on this renderer.
+// Built from current ghostty-org/ghostty libghostty-vt sources. The source-built
+// browser bridge paints Kitty direct RGB/RGBA/PNG images and placements from
+// the native C API; PNG decoding runs inside WASM through Ghostty's Wuffs.
+// Sixel and iTerm2 graphics remain unsupported.
 //
 // Several escape features need wrapper help here that xterm.js does natively:
 // ghostty-web only runs its OSC/title detection and convertEol for STRING input
 // (we write bytes), and although its engine *tracks* the mouse/focus DECSET
 // modes it never emits the reports — so this wrapper scans OSC out of the byte
 // stream (term-protocol.ts) and synthesizes mouse/focus reports from getMode().
-// OSC 8 hyperlink clicks need a vendor patch (it otherwise window.open()s a real
-// browser tab) to route through onLink to the desktop — see onLinkActivate below.
+// OSC 8 and detected URLs use the source bridge's onLinkActivate hook to
+// route through onLink to the desktop.
 //
-// init() (idempotent, module-cached) compiles the inlined WASM once before any
+// init() (idempotent, module-cached) compiles the same-origin WASM once before any
 // Terminal is constructed; the module is dynamically imported only when a
 // Ghostty tab is opened (via apps/terminal/renderer-ghostty.ts's re-export),
 // so it is paid for lazily on first launch.
@@ -27,8 +26,8 @@
 // apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
 // header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
 // contract (./term/renderer-types.ts): `open()` takes a platform `Host` and
-// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
-// term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
+// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward.
+// term-protocol.ts and term-marks.ts live in ./term/ (pure OSC/mark parsing, zero DOM) —
 // hoisted out of apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
 //
@@ -53,12 +52,19 @@ import {
   encodeMouse,
   mouseTrackingMode,
 } from "./term/term-protocol.ts";
-import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type KeySample } from "../dom.ts";
+import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
+import { ScrollbackViewport } from "./term/scrollback-viewport.ts";
+import { watchSelectionPaint } from "./term/selection-debug.ts";
+
+import {
+  ScrollbackSearch,
+  type SearchBuffer,
+  type SearchResult,
+} from "./term/scrollback-search.ts";
 
 const enc = new TextEncoder();
 
@@ -68,22 +74,12 @@ type GhosttyTheme = Record<string, string | undefined>;
 interface GhosttyDisposable {
   dispose(): void;
 }
-interface GhosttyBuffer {
+interface GhosttyBuffer extends SearchBuffer {
   cursorY: number;
   type: string;
 }
 interface GhosttyCanvasRenderer {
-  lastViewportY: number;
-  rgbToCSS(r: number, g: number, b: number): string;
-  setTheme(theme: GhosttyTheme): void;
   getMetrics(): { width: number; height: number };
-  renderScrollbar(viewportY: number, scrollback: number, rows: number, opacity?: number): void;
-  ctx: CanvasRenderingContext2D;
-  canvas: HTMLCanvasElement;
-  devicePixelRatio: number;
-  theme: GhosttyTheme;
-  __cbColorRemap?: boolean;
-  __cbScrollbarFlush?: boolean;
 }
 interface GhosttyTerminal {
   cols: number;
@@ -93,12 +89,6 @@ interface GhosttyTerminal {
   buffer?: { active?: GhosttyBuffer };
   onLinkActivate?: (uri: string) => void;
   customWheelEventHandler?: (e: WheelEvent) => boolean;
-  handleMouseDown(event: MouseEvent): void;
-  processScrollbarDrag(event: MouseEvent): void;
-  isDraggingScrollbar: boolean;
-  scrollbarDragStart: number | null;
-  scrollbarDragStartViewportY: number;
-  viewportY: number;
   loadAddon(addon: GhosttyFitAddon): void;
   onData(cb: (s: string) => void): void;
   onResize(cb: (e: { cols: number; rows: number }) => void): void;
@@ -111,17 +101,18 @@ interface GhosttyTerminal {
   getScrollbackLength(): number;
   getViewportY(): number;
   scrollToLine(n: number): void;
+  select(column: number, row: number, length: number): void;
+  clearSelection(): void;
   onScroll(cb: () => void): GhosttyDisposable;
+  onRender(cb: () => void): GhosttyDisposable;
 }
 interface GhosttyFitAddon {
   fit(): void;
   proposeDimensions(): { cols: number; rows: number } | undefined;
 }
 
-const SCROLLBAR_WIDTH = 8;
-
-/** ghostty-web's FitAddon subtracts 15px for a classic layout scrollbar
- *  this renderer does not use — it paints an 8px overlay on the canvas. */
+/** Fit the terminal surface's client area; the native scroll container has
+ *  already reserved the shared scrollbar gutter. */
 function hostCellFit(
   host: HTMLElement,
   metrics: { width: number; height: number },
@@ -139,91 +130,6 @@ function fillHostCanvas(host: HTMLElement | null): void {
   canvas.style.height = "100%";
 }
 
-/** Paint the overlay scrollbar flush to the canvas edges. Upstream insets it
- *  4px on every side, which stacks on FitAddon's unused 15px gutter. */
-function installScrollbarFlush(renderer: GhosttyCanvasRenderer): void {
-  if (renderer.__cbScrollbarFlush) return;
-  renderer.__cbScrollbarFlush = true;
-  renderer.renderScrollbar = function renderScrollbarFlush(
-    viewportY: number,
-    scrollback: number,
-    rows: number,
-    opacity = 1,
-  ): void {
-    const ctx = this.ctx;
-    const height = this.canvas.height / this.devicePixelRatio;
-    const width = this.canvas.width / this.devicePixelRatio;
-    const x = width - SCROLLBAR_WIDTH;
-    ctx.clearRect(x, 0, SCROLLBAR_WIDTH, height);
-    ctx.fillStyle = this.theme.background ?? "";
-    ctx.fillRect(x, 0, SCROLLBAR_WIDTH, height);
-    if (opacity <= 0 || scrollback === 0) return;
-    const thumbH = Math.max(20, (rows / (scrollback + rows)) * height);
-    const thumbY = (height - thumbH) * (1 - viewportY / scrollback);
-    ctx.fillStyle = `rgba(128, 128, 128, ${0.1 * opacity})`;
-    ctx.fillRect(x, 0, SCROLLBAR_WIDTH, height);
-    ctx.fillStyle = `rgba(128, 128, 128, ${(viewportY > 0 ? 0.5 : 0.3) * opacity})`;
-    ctx.fillRect(x, thumbY, SCROLLBAR_WIDTH, thumbH);
-  };
-}
-
-function scrollbarHit(term: GhosttyTerminal, event: MouseEvent): boolean {
-  const canvas = term.renderer?.canvas;
-  if (!canvas || term.getScrollbackLength() === 0) return false;
-  const rect = canvas.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  return x >= rect.width - SCROLLBAR_WIDTH && x <= rect.width;
-}
-
-function installScrollbarInput(term: GhosttyTerminal): void {
-  const previousDown = term.handleMouseDown?.bind(term);
-  term.handleMouseDown = (event) => {
-    const canvas = term.renderer?.canvas;
-    if (!canvas) {
-      previousDown?.(event);
-      return;
-    }
-    const scrollback = term.getScrollbackLength();
-    const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    const barLeft = rect.width - SCROLLBAR_WIDTH;
-    if (scrollback === 0 || x < barLeft || x > rect.width) {
-      previousDown?.(event);
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    const thumbH = Math.max(20, (term.rows / (scrollback + term.rows)) * rect.height);
-    const thumbY = (rect.height - thumbH) * (1 - term.viewportY / scrollback);
-    if (y >= thumbY && y <= thumbY + thumbH) {
-      term.isDraggingScrollbar = true;
-      term.scrollbarDragStart = y;
-      term.scrollbarDragStartViewportY = term.viewportY;
-      canvas.style.userSelect = "none";
-      canvas.style.setProperty("-webkit-user-select", "none");
-      return;
-    }
-    const fraction = 1 - y / rect.height;
-    term.scrollToLine(Math.max(0, Math.min(scrollback, Math.round(fraction * scrollback))));
-  };
-  term.processScrollbarDrag = (event) => {
-    const canvas = term.renderer?.canvas;
-    if (!canvas || term.scrollbarDragStart === null) return;
-    const scrollback = term.getScrollbackLength();
-    if (scrollback === 0) return;
-    const rect = canvas.getBoundingClientRect();
-    const delta = event.clientY - rect.top - term.scrollbarDragStart;
-    const thumbH = Math.max(20, (term.rows / (scrollback + term.rows)) * rect.height);
-    const travel = rect.height - thumbH;
-    const lineDelta = travel === 0 ? 0 : Math.round((-delta / travel) * scrollback);
-    term.scrollToLine(
-      Math.max(0, Math.min(scrollback, term.scrollbarDragStartViewportY + lineDelta)),
-    );
-  };
-}
-
 interface GhosttyTerminalCtor {
   new (opts: {
     fontFamily: string;
@@ -231,6 +137,8 @@ interface GhosttyTerminalCtor {
     cursorBlink: boolean;
     theme: GhosttyTheme;
     scrollback: number;
+    scrollbar: boolean;
+    preserveScrollOnWrite: boolean;
   }): GhosttyTerminal;
 }
 interface GhosttyFitAddonCtor {
@@ -254,61 +162,15 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     cursorBlink: true,
     theme: initialTheme,
     scrollback: 2000,
+    scrollbar: false,
+    preserveScrollOnWrite: true,
   });
 
-  // Dynamic colors (OSC 10/11/12, 4/104, 110-112). ghostty-vt.wasm drops
-  // these outright (built without the allocator they need), so the wrapper
-  // owns them: term-colors.ts tracks program overrides over the token-derived
-  // base and answers queries. Applying needs two pieces, because the wasm
-  // RGB-resolves every cell's colors against the CONSTRUCTION-time config —
-  // there is no runtime config-update export, so resolved cells would keep
-  // their old colors forever:
-  //   1. term.renderer.setTheme(merged) — the row/canvas background, cursor,
-  //      and selection colors the Canvas renderer reads live.
-  //   2. a draw-time remap on the renderer's rgbToCSS: a resolved cell color
-  //      equal to one of the construction theme's colors (default bg/fg or an
-  //      ANSI-16 slot) is substituted with the current merged theme's color
-  //      for that slot. (A cell SGR-set to the exact same RGB as a theme slot
-  //      remaps too — accepted edge.)
-  // plus a forced full redraw so every visible row repaints through the
-  // remap. (§6.1 of docs/terminal.md.)
-  let liveTheme: GhosttyTheme = initialTheme;
-  const remapKeys = new Map<string, string>(); // "r,g,b" of the construction theme -> theme key
-  for (const k of ["background", "foreground", ...ANSI_KEYS]) {
-    const h = initialTheme[k];
-    if (h) {
-      const rgb = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
-      if (!remapKeys.has(rgb)) remapKeys.set(rgb, k);
-    }
-  }
-  const installColorRemap = (r: GhosttyCanvasRenderer) => {
-    if (r.__cbColorRemap) return;
-    r.__cbColorRemap = true;
-    const orig = r.rgbToCSS.bind(r);
-    r.rgbToCSS = (R: number, G: number, B: number) => {
-      const key = remapKeys.get(`${R},${G},${B}`);
-      return (key && liveTheme[key]) || orig(R, G, B);
-    };
-  };
-  const fullRedraw = () => {
-    const r = term.renderer;
-    if (r) r.lastViewportY = -1; // render loop treats a viewport delta as "redraw all"
-  };
-  const colors = createDynamicColors({
-    getBase: currentTheme,
-    apply: (theme: GhosttyTheme) => {
-      liveTheme = theme;
-      const r = term.renderer;
-      if (r) {
-        installColorRemap(r);
-        r.setTheme(theme);
-        fullRedraw();
-      } else term.options.theme = theme; // before open(): plain option set
-    },
-    respond: (s: string) => emitData(enc.encode(s)),
+  // Native libghostty owns OSC colors and query replies. Updating defaults
+  // preserves program overrides; the canvas reads resolved render-state colors.
+  const offTheme = onThemeChange(() => {
+    term.options.theme = currentTheme();
   });
-  // Desktop light/dark flip → re-merge program overrides over the new base.
-  const offTheme = onThemeChange(() => colors.reapply());
 
   // OSC 133 prompt marks (FinalTerm/iTerm2 shell integration): the scanner
   // queues them during the chunk scan, and they resolve to buffer lines after
@@ -352,16 +214,31 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   const fit = new FitAddon();
   term.loadAddon(fit);
   let host: HTMLElement | null = null;
+  let scrollback: ScrollbackViewport | null = null;
+  const offScroll = term.onScroll(() => scrollback?.sync());
   const originalPropose = fit.proposeDimensions.bind(fit);
   fit.proposeDimensions = () => {
     const fallback = originalPropose();
     const renderer = term.renderer;
-    if (!host || !renderer) return fallback;
+    if (!scrollback || !renderer) return fallback;
     const metrics = renderer.getMetrics();
     if (!metrics?.width || !metrics.height) return fallback;
-    return hostCellFit(host, metrics);
+    return hostCellFit(scrollback.surface, metrics);
   };
-  installScrollbarInput(term);
+
+  let offSelectionDebug = () => {};
+  const searchCbs = new Set<(result: SearchResult) => void>();
+  const search = new ScrollbackSearch({
+    buffer: () => term.buffer?.active ?? { length: 0, getLine: () => undefined },
+    cols: () => term.cols,
+    top: () => term.getScrollbackLength() - term.getViewportY(),
+    select: (match) => term.select(match.column, match.row, match.length),
+    clear: () => term.clearSelection(),
+    reveal: (row) => term.scrollToLine(Math.max(0, term.getScrollbackLength() - row)),
+    result: (result) => {
+      for (const cb of searchCbs) cb(result);
+    },
+  });
 
   const dataCbs = new Set<(b: Uint8Array) => void>();
   const resizeCbs = new Set<(e: { cols: number; rows: number }) => void>();
@@ -376,21 +253,14 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   };
   const emitData = (bytes: Uint8Array) => fire(dataCbs, bytes);
 
-  // OSC 8 hyperlinks (and ghostty's own bare-URL auto-detection). Upstream
-  // ghostty-web hardcodes window.open on a link Ctrl/⌘-click, which would pop a
-  // real browser tab; our vendor patch (vendor/patches/ghostty-web@<ver>.patch)
-  // redirects activation to this per-terminal hook instead, so the click reaches
-  // the desktop dispatcher (Surf / scheme apps) via onLink — matching the xterm
-  // renderer's linkHandler. Without the patch this hook is simply never read and
-  // ghostty falls back to window.open. (Resolving the OSC 8 URI at all needs the
-  // ghostty-web prerelease pinned in vendor/package.json — stable 0.4.0 stubs
-  // getHyperlinkUri to null, so only bare-URL auto-detection lit up there.)
+  // The source-built bridge routes both OSC 8 and detected URL clicks through
+  // this hook so links reach the desktop dispatcher instead of a browser tab.
   term.onLinkActivate = (uri: string) => fire(linkCbs, uri);
 
   // OSC handling. ghostty-web's own detector is string-only, so scan the byte
   // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard,
   // 9/777/99 → desktop notification. (OSC 8 hyperlink CLICKS are detected inside
-  // ghostty-web's Zig engine; the vendor patch routes their activation to
+  // Ghostty's Zig engine; the source bridge routes their activation to
   // onLinkActivate above → onLink, so they reach the desktop like on xterm.)
   // The bell comes from the scanner too — NOT term.onBell: ghostty-web fires
   // its bell event for any 0x07 anywhere in a write chunk, including the BEL
@@ -400,8 +270,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     fire(notifyCbs, n),
   );
   const scanOsc = createOscScanner(
-    (code: string, payload: string, terminator: string) => {
-      if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
+    (code: string, payload: string) => {
       if (code === "133") {
         const m = parseOsc133(payload);
         if (m) pendingMarks.push(m); // resolved post-write (see flushMarks)
@@ -428,6 +297,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
 
   term.onData((s: string) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    search.invalidate();
     fillHostCanvas(host);
     fire(resizeCbs, { cols, rows });
   });
@@ -461,39 +331,17 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     e.preventDefault();
     e.stopImmediatePropagation(); // keep ghostty's selection handlers from firing
   };
-  const endScrollbarDrag = () => {
-    if (!term.isDraggingScrollbar) return;
-    term.isDraggingScrollbar = false;
-    term.scrollbarDragStart = null;
-    const canvas = term.renderer?.canvas;
-    if (canvas) {
-      canvas.style.userSelect = "";
-      canvas.style.removeProperty("-webkit-user-select");
-    }
-  };
   const onMouseDown = (e: MouseEvent) => {
-    if (scrollbarHit(term, e)) {
-      term.handleMouseDown(e);
-      return;
-    }
     if (!mouseTrackingMode((m: number) => term.getMode(m))) return;
     dragging = true;
     heldButton = e.button;
     reportMouse("down", e, e.button);
   };
   const onMouseMove = (e: MouseEvent) => {
-    if (term.isDraggingScrollbar) return;
     const mode = mouseTrackingMode((m: number) => term.getMode(m));
     if (mode === 1003 || (mode === 1002 && dragging)) reportMouse("move", e, heldButton);
   };
-  const onDocumentMouseMove = (e: MouseEvent) => {
-    if (term.isDraggingScrollbar) term.processScrollbarDrag(e);
-  };
   const onMouseUp = (e: MouseEvent) => {
-    if (term.isDraggingScrollbar) {
-      endScrollbarDrag();
-      return;
-    }
     if (!dragging) return;
     dragging = false;
     if (mouseTrackingMode((m: number) => term.getMode(m))) reportMouse("up", e, heldButton);
@@ -519,12 +367,15 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   };
 
   const safeFit = () => {
+    if (!host?.clientWidth || !host.clientHeight) return;
+    scrollback?.layout();
     try {
       fit.fit();
     } catch {
       /* not yet laid out */
     }
     fillHostCanvas(host);
+    scrollback?.sync();
   };
 
   const subscribe =
@@ -536,7 +387,9 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       if (bytes.length === 0) return; // ghostty's ring buffer faults on len-0 writes
       scanOsc(bytes);
       term.write(convertEol(bytes)); // synchronous — wasm parses before return
+      search.invalidate();
       flushMarks();
+      scrollback?.sync();
     },
     onData: subscribe(dataCbs),
     onResize: (cb: (cols: number, rows: number) => void) => {
@@ -547,28 +400,30 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     open: (hostHandle: HTMLElement) => {
       const el = hostHandle;
       host = el;
-      term.open(el);
-      if (term.renderer) installScrollbarFlush(term.renderer);
-      el.addEventListener("mousedown", onMouseDown, true);
-      el.addEventListener("mousemove", onMouseMove, true);
-      document.addEventListener("mousemove", onDocumentMouseMove, true);
+      scrollback = new ScrollbackViewport(
+        () => {
+          const maxTop = term.getScrollbackLength();
+          return { top: maxTop - term.getViewportY(), maxTop, rows: term.rows };
+        },
+        (top) => term.scrollToLine(term.getScrollbackLength() - top),
+      );
+      el.append(scrollback.element);
+      scrollback.layout();
+      term.open(scrollback.surface);
+      offSelectionDebug = watchSelectionPaint(scrollback.surface, (cb) => term.onRender(cb));
+      // Listen only on the terminal surface: native scrollbar clicks must
+      // never become DEC mouse reports or terminal selection gestures.
+      scrollback.surface.addEventListener("mousedown", onMouseDown, true);
+      scrollback.surface.addEventListener("mousemove", onMouseMove, true);
       document.addEventListener("mouseup", onMouseUp, true);
-      el.addEventListener("focus", onFocus, true);
-      el.addEventListener("blur", onBlur, true);
+      scrollback.surface.addEventListener("focus", onFocus, true);
+      scrollback.surface.addEventListener("blur", onBlur, true);
       safeFit();
     },
     rehost: (next: HTMLElement) => {
       if (!host) throw new Error("terminal is not open");
-      host.removeEventListener("mousedown", onMouseDown, true);
-      host.removeEventListener("mousemove", onMouseMove, true);
-      host.removeEventListener("focus", onFocus, true);
-      host.removeEventListener("blur", onBlur, true);
       while (host.firstChild) next.append(host.firstChild);
       host = next;
-      host.addEventListener("mousedown", onMouseDown, true);
-      host.addEventListener("mousemove", onMouseMove, true);
-      host.addEventListener("focus", onFocus, true);
-      host.addEventListener("blur", onBlur, true);
       safeFit();
     },
     fit: safeFit,
@@ -577,6 +432,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     focus: () => term.focus(),
     onTitle: subscribe(titleCbs),
     onBell: subscribe(bellCbs),
+    search: (query, direction) => search.search(query, direction),
+    onSearchChange: subscribe(searchCbs),
     onCwd: subscribe(cwdCbs),
     onClipboard: subscribe(clipboardCbs),
     onNotify: subscribe(notifyCbs),
@@ -614,21 +471,25 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       term.scrollToLine(Math.max(0, Math.min(sb, sb - line)));
     },
     dispose: () => {
+      search.dispose();
+      offSelectionDebug();
       offTheme();
-      document.removeEventListener("mousemove", onDocumentMouseMove, true);
+      offScroll.dispose();
       document.removeEventListener("mouseup", onMouseUp, true);
       // Detach host listeners too: closing the window removes it from the
       // DOM AFTER the app disposes us, which fires a blur on the focused
       // terminal element — onBlur's term.getMode() would throw "Terminal
       // has been disposed".
-      if (host) {
-        host.removeEventListener("mousedown", onMouseDown, true);
-        host.removeEventListener("mousemove", onMouseMove, true);
-        host.removeEventListener("focus", onFocus, true);
-        host.removeEventListener("blur", onBlur, true);
-        host = null;
+      if (scrollback) {
+        scrollback.surface.removeEventListener("mousedown", onMouseDown, true);
+        scrollback.surface.removeEventListener("mousemove", onMouseMove, true);
+        scrollback.surface.removeEventListener("focus", onFocus, true);
+        scrollback.surface.removeEventListener("blur", onBlur, true);
       }
       term.dispose();
+      scrollback?.dispose();
+      scrollback = null;
+      host = null;
     },
   };
 }

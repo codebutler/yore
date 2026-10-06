@@ -4,7 +4,7 @@
 // parameter objects stay in this platform module. This keeps app code free of
 // browser types while preserving the worker's scheduling semantics.
 
-import { onGlobalKeys, onGlobalPointerStream, type Dispose } from "./dom.ts";
+import { onGlobalKeys, onGlobalPointerStream, type Dispose } from "./renderer/dom/dom.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "./audio.ts";
 
 export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan";

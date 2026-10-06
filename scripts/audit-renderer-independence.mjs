@@ -43,7 +43,7 @@ observations.recordingRenderer = run([
 observations.browserImport = run([
   "-e",
   `import { viewport } from "./sdk/platform/viewport.ts";
-   await import("./sdk/platform/renderer/dom-ui-environment.ts");
+   await import("./sdk/platform/renderer/dom/dom-ui-environment.ts");
    console.log(JSON.stringify({viewport: viewport(), document: typeof document, window: typeof window}));
    // Other browser implementations still have import-time jobs; this audit is
    // specifically checking that importing a renderer no longer selects a host.

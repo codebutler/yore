@@ -4,7 +4,7 @@
 // vendor never hands a canvas or a widget to sdk/gui or to an application;
 // only semantic input and lifecycle callbacks cross this boundary.
 
-import { onGlobalPointerStream } from "../dom.ts";
+import { onGlobalPointerStream } from "../renderer/dom/dom.ts";
 import { Z_LAYERS } from "../z-bands.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
 
@@ -115,10 +115,19 @@ export function createPopupHost(opts: {
     const size = opts.engineSize();
     const sx = rect.width / Math.max(1, size.w);
     const sy = rect.height / Math.max(1, size.h);
-    surface.style.left = `${rect.left + x * sx}px`;
-    surface.style.top = `${rect.top + y * sy}px`;
-    surface.style.width = `${w * sx}px`;
-    surface.style.height = `${h * sy}px`;
+    // Gecko constrains menus in its own screen coordinates. The canvas's host
+    // offset can still put a long menu below the desktop. Translate it back
+    // inside the viewport; input maps from these displayed bounds to Gecko.
+    const fit = Math.min(1, innerWidth / Math.max(1, w * sx), innerHeight / Math.max(1, h * sy));
+    const width = w * sx * fit;
+    const height = h * sy * fit;
+    if (surface.style.width !== `${width}px` || surface.style.height !== `${height}px`) {
+      dbg("popup geometry", { x, y, w, h, engine: size, sx, sy, fit, width, height });
+    }
+    surface.style.left = `${Math.max(0, Math.min(rect.left + x * sx, innerWidth - width))}px`;
+    surface.style.top = `${Math.max(0, Math.min(rect.top + y * sy, innerHeight - height))}px`;
+    surface.style.width = `${width}px`;
+    surface.style.height = `${height}px`;
   }
 
   function bindInput(popup: LivePopup): () => void {
@@ -132,8 +141,11 @@ export function createPopupHost(opts: {
     const engine = () => opts.engine();
     cleanups.push(
       addListener(popup.canvas, "pointerdown", (event) => {
+        event.stopPropagation();
+        popup.canvas.setPointerCapture(event.pointerId);
         opts.canvas.focus();
         const pt = toEngine(event.clientX, event.clientY);
+        dbg("popup pointer", popup.id, "down", pt);
         void engine()?.sendMouse?.({
           evType: 1,
           x: pt.x,
@@ -148,7 +160,9 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "pointerup", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
+        dbg("popup pointer", popup.id, "up", pt);
         void engine()?.sendMouse?.({
           evType: 2,
           x: pt.x,
@@ -163,6 +177,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "pointermove", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
         void engine()?.sendMouse?.({
           evType: 0,
@@ -176,6 +191,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "wheel", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
         void engine()?.sendWheel?.({
           x: pt.x,
@@ -189,6 +205,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "contextmenu", (event) => {
+        event.stopPropagation();
         event.preventDefault();
       }),
     );
@@ -199,6 +216,7 @@ export function createPopupHost(opts: {
 
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = document.createElement("div");
+    surface.classList.add("yore-popup");
     surface.style.position = "fixed";
     surface.style.zIndex = String(Z_LAYERS.menu);
     surface.style.padding = "0";

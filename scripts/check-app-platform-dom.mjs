@@ -12,8 +12,8 @@ import { dirname, relative, resolve } from "node:path";
 const root = process.cwd();
 const appsDir = resolve(root, "apps");
 const forbiddenModules = new Set([
-  resolve(root, "sdk/platform/dom.ts"),
-  resolve(root, "sdk/platform/window.ts"),
+  resolve(root, "sdk", "platform", "renderer", "dom", "dom.ts"),
+  resolve(root, "sdk", "platform", "renderer", "dom", "window.ts"),
   resolve(root, "sdk", "system", "windows", "internal", "window-el.ts"),
   resolve(root, "sdk", "system", "windows", "internal", "semantic-window.ts"),
 ]);

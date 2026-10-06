@@ -1,11 +1,7 @@
-import { createDocumentUiEnvironment } from "./dom-ui-environment.ts";
-import {
-  adoptDesktopRendererStyles,
-  adoptStartMenuRendererStyles,
-  adoptTaskbarRendererStyles,
-} from "./shell-styles.ts";
+import { createDocumentUiEnvironment } from "./dom/dom-ui-environment.ts";
+import { adoptStartMenuRendererStyles, adoptTaskbarRendererStyles } from "./dom/shell-styles.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
-import { installDomWindowEffects } from "./dom-window-effects.ts";
+import { installDomWindowEffects } from "./dom/dom-window-effects.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
 
@@ -16,7 +12,6 @@ export function bootstrapDomUi(): {
   scrollY(): number;
   dispose(): void;
 } {
-  adoptDesktopRendererStyles();
   adoptTaskbarRendererStyles();
   adoptStartMenuRendererStyles();
   const restoreWindowEffects = installDomWindowEffects();

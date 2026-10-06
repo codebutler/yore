@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../../sdk/system/database.ts";
+
 // apps/chirp/service/store.ts
 // Chirp's durable storage. Own IndexedDB DB `yore-chirp` with these stores:
 //   `mine`  — events YOU authored, keyed by event id. Served on feedReq so
@@ -43,22 +45,20 @@ export interface RelayMediaRec extends MediaRec {
   cachedAt: number;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      // Wipe every store on upgrade — mesh history is not migrated.
-      for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
-      for (const s of STORES) db.createObjectStore(s);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IDB open failed"));
-  });
-  return dbPromise;
-}
+const openDB = createBrowserDatabaseCache(
+  () =>
+    new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        // Wipe every store on upgrade — mesh history is not migrated.
+        for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
+        for (const s of STORES) db.createObjectStore(s);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IDB open failed"));
+    }),
+);
 
 // fn typically returns an IDBRequest (get/put/delete); on completion we
 // unwrap its `.result` when present, else resolve whatever fn returned

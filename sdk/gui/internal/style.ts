@@ -5,7 +5,7 @@
 
 import type { PaintRefinementState, ThemeColor } from "../../platform/renderer/types.ts";
 import type { Color } from "../../std/color.ts";
-import { colorThemeValue } from "../../platform/renderer/css-color.ts";
+import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
 const paint = (color: Color): ThemeColor => colorThemeValue(color);
 

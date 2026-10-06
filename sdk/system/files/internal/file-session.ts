@@ -22,6 +22,7 @@ export class FileSession {
   /** The id of the file it is on. */
   readonly fileId: string;
   #ended = false;
+  #ending: Promise<void> | null = null;
   private constructor(
     id: string,
     fileId: string,
@@ -43,9 +44,10 @@ export class FileSession {
     if (!this.#ended) await this.actions.addParticipants(people);
   }
   /** Ends the session: the file's state now is kept as its close. Ending twice does nothing. */
-  async end(): Promise<void> {
-    if (this.#ended) return;
+  end(): Promise<void> {
+    if (this.#ending) return this.#ending;
     this.#ended = true;
-    await this.actions.end();
+    this.#ending = Promise.resolve().then(() => this.actions.end());
+    return this.#ending;
   }
 }

@@ -43,7 +43,7 @@ self.addEventListener("unhandledrejection", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, forkBlock, blockingStdout, tty } = e.data;
+  const { module, sab, argv, env, cwd, forkBlock, blockingStdout, tty, hasTerminal } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
   // Fork children write stdout through the futex (OP.WRITE_STDOUT) so the
@@ -157,6 +157,13 @@ self.onmessage = (e) => {
       cwd,
       syncVfs: client,
       stdinFd,
+      terminal: hasTerminal
+        ? {
+            read: (size) => client.readTty(size),
+            write: (bytes) => client.writeTty(bytes),
+            poll: (ms) => client.pollTty(ms),
+          }
+        : undefined,
       stdoutFd,
       extraImports: { yore: yoreImports },
       onInstance: (inst) => {

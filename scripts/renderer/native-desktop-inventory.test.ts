@@ -20,6 +20,7 @@ type Inventory = {
   evidence: Array<Record<string, unknown>>;
   apps: Array<{
     id: string;
+    manifest: { path: string; sha256: string };
     entries: { app: string };
     evidence: number[];
     graph: { typeOnlyEdges: number };
@@ -319,6 +320,28 @@ test("an AST-discovered worker target change becomes dependency drift", () => {
 test("an exact source-hashed dependency review admits only its recorded delta", () => {
   const fixture = reviewedDriftFixture();
   expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
+});
+
+test("manifest changes require an exact source review and reject later drift", () => {
+  const fixture = reviewedDriftFixture();
+  const before = fixture.frozen.apps[0].manifest;
+  const after = fixture.current.apps[0].manifest;
+  after.sha256 = "c".repeat(64);
+  const failure = `${fixture.current.apps[0].id}: manifest changed from frozen baseline`;
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toContain(
+    failure,
+  );
+  const source = { path: before.path, beforeSha256: before.sha256, afterSha256: after.sha256 };
+  Object.assign(fixture.appReview, { sources: [fixture.appReview.source, source] });
+  delete (fixture.appReview as { source?: typeof source }).source;
+  fixture.options.baselineSourceHashes.set(source.path, source.beforeSha256);
+  fixture.options.currentSourceHashes.set(source.path, source.afterSha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
+  after.sha256 = "d".repeat(64);
+  fixture.options.currentSourceHashes.set(source.path, after.sha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toContain(
+    failure,
+  );
 });
 
 test("a reviewed dependency delta can bind every changed source without wildcarding hashes", () => {

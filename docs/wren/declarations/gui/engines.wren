@@ -144,6 +144,19 @@ class TerminalSurface is Widget {
   // Scrolls so a buffer line is at the top.
   scrollToLine(line as Num) as TerminalSurface
 
+  // Finds `query` in the scrollback: a positive `direction` moves to the next
+  // match, a negative one to the previous, 0 searches again from the current
+  // match. An empty query clears the search.
+  search(query as String) as TerminalSurface
+
+  // Finds `query` in the scrollback: a positive `direction` moves to the next
+  // match, a negative one to the previous, 0 searches again from the current
+  // match. An empty query clears the search.
+  search(query as String, direction as Num) as TerminalSurface
+
+  // The scrollback search's matches changed: how many, and which is current.
+  onSearchChange(fn as Fn(TerminalSearchResult))
+
   // The user typed (or pasted): the bytes to send to the program.
   onData(fn as Fn(TerminalSurfaceDataEvent))
 
@@ -325,6 +338,24 @@ class TerminalViewport(of T as TerminalSurface) {
 
   // The height of one row, in pixels.
   cellHeight as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Where a terminal's scrollback search stands.
+class TerminalSearchResult(of T as TerminalSurface) {
+  // The text searched for.
+  query as String
+
+  // The current match, counting from 1 (0 when there is none).
+  current as Num
+
+  // How many matches the scrollback holds.
+  total as Num
+
+  // Whether the search is still running.
+  searching as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

@@ -99,6 +99,15 @@ export async function fetchPage(pubkey: string, path: string, query: Record<stri
   return client.get(pubkey, path, query);
 }
 
-export async function fetchPost(pubkey: string, path: string, body: Record<string, string>) {
-  return client.post(pubkey, path, body);
+export async function fetchPost(
+  pubkey: string,
+  path: string,
+  body: Record<string, string>,
+  query: Record<string, string> = {},
+) {
+  return client.post(pubkey, path, body, query);
+}
+
+export function fetchHead(pubkey: string, path: string) {
+  return client.head(pubkey, path);
 }

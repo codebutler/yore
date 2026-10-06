@@ -25,11 +25,10 @@ import { computed, effect, signal, type ReadSignal, type Signal } from "../../..
 import { bindKeyed } from "../bind-keyed.ts";
 import type { MenuHandle } from "../../menu.ts";
 import { Box } from "./box.ts";
-import { Dot } from "./dot.ts";
+import { documentTabRow, readTabTitle } from "./document-tab-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
-import { Widget, buttonColor, ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
+import { Widget, buttonColor, foregroundColor, inputColor } from "./widget.ts";
 
 /** One tab's value shape. Titles and dirty flags may be signals so a live
  *  rename (a shell's OSC title, an editor's dirty bit) updates in place
@@ -45,15 +44,6 @@ export interface DocumentTab {
    *  middle-click. */
   readonly closable?: boolean;
   readonly tooltip?: string;
-}
-
-function readText(value: string | ReadSignal<string>): ReadSignal<string> {
-  return typeof value === "string" ? { get: () => value } : value;
-}
-
-function readFlag(value: boolean | ReadSignal<boolean> | undefined): ReadSignal<boolean> {
-  if (value === undefined) return { get: () => false };
-  return typeof value === "boolean" ? { get: () => value } : value;
 }
 
 export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
@@ -254,84 +244,13 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   }
 
   #renderTab(tab: T): Widget {
-    const active = computed(() => this.#activeId.get() === tab.id);
-    const title = readText(tab.title);
-    const dirty = readFlag(tab.dirty);
-    const closable = tab.closable !== false;
-
-    const row = new Box()
-      .reorderItem(tab.id)
-      .flexRow()
-      .gap(6)
-      .padL(10)
-      .padR(8)
-      .padY(4)
-      .flexNone()
-      .borderRight(foregroundColor(0.15))
-      .color(foregroundColor(0.55))
-      .cursor("pointer")
-      .semantics({ role: "tab", focusable: true });
-    if (tab.tooltip) row.tooltip(tab.tooltip);
-    if (tab.icon) row.child(new Icon(tab.icon).size(13).opacity(0.7));
-    row.child(new Label().bindText(title).size(15).maxW(ch(16)).ellipsis());
-    row.child(
-      new Dot(6)
-        .bg(foregroundColor(0.75))
-        .bindHidden(computed(() => !dirty.get()))
-        .lineAlign("middle"),
-    );
-    if (closable) row.child(this.#closeButton(tab.id));
-    row
-      .hover((style) => style.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
-      .selected(active, (style) => style.color(foregroundColor(1)).bg(inputColor()))
-      .onClick(() => this.#activate(tab.id))
-      .onKeyEvent((event) => {
-        if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
-        this.#activate(tab.id);
-        return { type: "consume" };
-      })
-      .onPointerPress((event) => {
-        // Middle-click closes — another REQUEST, never a local removal.
-        if (event.button !== 1 || !closable) return;
-        event.preventDefault();
-        event.consume();
-        this.#closeHandler?.(tab.id);
-      });
-    row.own(
-      effect(() => {
-        title.get();
-        // A live title (an OSC rename) changes the row's width without
-        // resizing the strip, so the overflow chevron has to be recomputed.
-        this.afterMount(() => this.#updateOverflow());
-      }),
-    );
-    return row;
-  }
-
-  #closeButton(id: string): GhostButton {
-    return (
-      new GhostButton()
-        .w(16)
-        .h(16)
-        .padX(0)
-        .rounded(3)
-        .inlineFlex()
-        .justify("center")
-        .color(inheritColor())
-        .opacity(0.55)
-        .hover((style) => style.opacity(1).bg(foregroundColor(0.15)))
-        .tabIndex(-1)
-        .ariaLabel("Close tab")
-        // Opt out of the tab's drag so a press on close never lifts it.
-        .noDrag()
-        .child(new Icon("close").size(12))
-        // pointerdown (not click) so the tab isn't activated first.
-        .onPointerPress((event) => {
-          event.preventDefault();
-          event.consume();
-          this.#closeHandler?.(id);
-        })
-    );
+    const { row } = documentTabRow(tab, {
+      active: computed(() => this.#activeId.get() === tab.id),
+      activate: () => this.#activate(tab.id),
+      close: () => this.#closeHandler?.(tab.id),
+      titleChanged: () => this.afterMount(() => this.#updateOverflow()),
+    });
+    return row.reorderItem(tab.id);
   }
 
   #activate(id: string): void {
@@ -405,7 +324,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
           x: left,
           y: bottom,
           items: tabs.map((tab) => ({
-            label: readText(tab.title).get(),
+            label: readTabTitle(tab).get(),
             current: tab.id === activeId,
             action: () => this.#activate(tab.id),
           })),

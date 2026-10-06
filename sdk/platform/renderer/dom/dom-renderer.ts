@@ -853,6 +853,8 @@ function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
     // Listeners bound in `from` keep reporting there; send them on.
     from.forwarded.set(attachment.id, tree);
     tree.forwarded.delete(attachment.id);
+    // A capability whose styles live in its shadow root follows it.
+    attachment.codeEditor?.rootChanged();
   }
   if (preservedSubtrees.get(id) === from) preservedSubtrees.delete(id);
   return root;

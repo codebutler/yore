@@ -1830,6 +1830,15 @@ export function createCodeEditor({
 
   return {
     view,
+    /** The editor's DOM moved under another document or shadow root (its
+     *  pane went to another window): CodeMirror mounts its style modules in
+     *  the root it was created in, so re-point it or the moved editor shows
+     *  unstyled text. */
+    syncRoot() {
+      const current = view.dom.getRootNode();
+      if (!(current instanceof ShadowRoot || current instanceof Document)) return;
+      if (current !== view.root) view.setRoot(current);
+    },
     /** Close the completion list; true when one was open. */
     closeCompletion: () => closeCompletionCommand?.(view) ?? false,
     getValue: () => view.state.doc.toString(),

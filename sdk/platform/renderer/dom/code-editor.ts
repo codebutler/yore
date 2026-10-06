@@ -72,6 +72,14 @@ export class CodeEditorSurface {
     queueMicrotask(() => void this.#mountWhenReady());
   }
 
+  /** The host moved to another tree (a window): once it has landed, let
+   *  CodeMirror follow it into the new shadow root. */
+  rootChanged(): void {
+    queueMicrotask(() => {
+      if (!this.#disposed) this.#handle?.syncRoot();
+    });
+  }
+
   update(state: CodeEditorState): void {
     const previous = this.#state;
     this.#state = state;

@@ -54,3 +54,19 @@ bodies and displayed labels, successful Rename, Duplicate body/identity, Empty
 Trash cancellation and completed deletion. Compare the toolbar, sidebar, grid,
 status bar, shell, and confirmation rendering. Screenshots belong in the PR;
 this document does not depend on temporary local captures.
+
+## Recorded validation (PR #1453)
+
+At implementation commit `ac0816f9b`, lint, format and configured typecheck pass.
+Focused file/label/host tests: 19 passed. Opt-in Metal workflow: 1 passed with
+14 assertions, including zero native resources after disposal. Browser checks
+above passed; reference, changed layout, collision and both-host confirmation
+screenshots are attached to PR #1453 through the GitHub CLI.
+
+The configured aggregate gate is not green locally: the initial run reported
+6,688 pass / 38 skip / 1 Wren diagnostics timing failure (124 ms against 120 ms).
+The final run reported 6,687 pass / 38 skip / 2 different Wren timing failures:
+semantic-token warm/cold comparison and all-module worker boot (126 ms against
+100 ms). All three unchanged test files pass isolated on this branch and base
+`ab100de87`; the latter two total 139 passing controls on each revision. No
+budgets or CI flags were changed. See the PR for remote validation status.

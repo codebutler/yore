@@ -210,7 +210,7 @@ test("a pane is disposed once, when its tab leaves the list", () => {
   expect(paneB.lifecycle).toBe("disposed");
 });
 
-test("the empty state shows when the last tab goes, and onEmpty fires once", () => {
+test("the empty state shows when the last tab goes, and onEmpty fires once", async () => {
   const empty = new Box();
   let emptied = 0;
   const { layout, list } = setup(["a"]);
@@ -218,8 +218,12 @@ test("the empty state shows when the last tab goes, and onEmpty fires once", () 
   list.set([]);
   expect(shapeOf(layout.value().root)).toBe("g1:");
   expect(empty.state.layout?.hidden ?? false).toBe(false);
+  // onEmpty waits one microtask (a last tab may be moving to another window).
+  expect(emptied).toBe(0);
+  await Promise.resolve();
   expect(emptied).toBe(1);
   list.set([]);
+  await Promise.resolve();
   expect(emptied).toBe(1);
 });
 
@@ -516,5 +520,48 @@ test("without a window host, a drop on the bare desktop does nothing", () => {
   drag(t, t.a, 0, [1700, 300]);
   expect(t.opened).toEqual([]);
   expect(shapeOf(t.a.layout.value().root)).toBe("g1:x*,y");
+  t.dispose();
+});
+
+test("the only tab of a split group moves to another window alive (remove-then-add)", async () => {
+  const t = twoWindows();
+  t.a.layout.splitTab("x", "right");
+  const paneX = t.a.panes.get("x")!;
+  t.a.list.set([doc("y")]);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.b.list.set([doc("z"), doc("x")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});
+
+test("the only tab of a split group moves alive (add-then-remove)", async () => {
+  const t = twoWindows();
+  t.a.layout.splitTab("x", "right");
+  const paneX = t.a.panes.get("x")!;
+  t.b.list.set([doc("z"), doc("x")]);
+  t.a.list.set([doc("y")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});
+
+test("a source window closed from onEmpty does not kill the pane moving out of it", async () => {
+  const t = twoWindows();
+  t.a.list.set([doc("x")]);
+  const paneX = t.a.panes.get("x")!;
+  t.a.layout.onEmpty(() => t.a.win.dispose());
+  t.a.list.set([]);
+  t.b.list.set([doc("z"), doc("x")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.a.win.lifecycle).toBe("disposed");
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
   t.dispose();
 });

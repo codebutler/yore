@@ -172,6 +172,10 @@ interface DragOverlay {
 export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   readonly #options: DocumentLayoutOptions;
   readonly #shellHost: Box;
+  /** Where a pane waits, laid out but invisible, while its tab moves to
+   *  another window: out of any group frame, so collapsing that group (or the
+   *  render after it) cannot take the live pane down with it. */
+  readonly #stash: Box;
   readonly #value = signal<DocumentLayoutValue>(documentLayout());
   #tabs: ReadSignal<readonly T[]> = { get: () => [] };
   #active: Signal<string | null> | null = null;
@@ -211,7 +215,8 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     this.#options = options;
     this.flexCol().minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
-    this.child(this.#shellHost);
+    this.#stash = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
+    this.relative().child(this.#shellHost).child(this.#stash);
     root((dispose) => {
       this.own(dispose);
       this.#groupList = computed(() =>
@@ -449,8 +454,10 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       this.#panes.delete(id);
       // With a key the tab may be moving to another window: park its pane for
       // a microtask, where the layout it arrives in can claim it alive.
-      if (peer) this.#coordinator().park(peer.key, id, entry);
-      else this.#disposePane(entry);
+      if (peer) {
+        if (entry.host.parent !== this.#stash) this.#stash.child(entry.host);
+        this.#coordinator().park(peer.key, id, entry);
+      } else this.#disposePane(entry);
     }
     for (const id of this.#released) if (!ids.has(id)) this.#released.delete(id);
     const before = this.value();
@@ -474,7 +481,14 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     this.#render();
     this.#writeActive();
     const has = tabs.length > 0;
-    if (this.#hadTabs && !has) this.#onEmpty?.();
+    // One microtask later: the last tab may be moving to another window, and
+    // an app that closes this window on empty must not take the pane in
+    // flight with it (the layout it lands in claims it this turn).
+    if (this.#hadTabs && !has)
+      void Promise.resolve().then(() => {
+        if (this.lifecycle !== "disposed" && !untrack(() => this.#tabs.get()).length)
+          this.#onEmpty?.();
+      });
     this.#hadTabs = has;
   }
 
@@ -876,7 +890,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       const region = regionAt(drag.rects, x, y);
       target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
       targetPeer = target ? self : null;
-    } else if (this.#windowHost && front !== ownFrame) {
+    } else if (this.#windowHost && this.#ownerWindow() && front !== ownFrame) {
       tearOff = true;
     }
     const key = JSON.stringify([target, tearOff, targetPeer === self]);

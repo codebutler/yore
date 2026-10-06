@@ -16,10 +16,17 @@
 // So an app moves records and never touches a pane widget, whichever order
 // it removes and adds them in. One coordinator per UI environment.
 
+import { flagLog } from "../../platform/perf-debug.ts";
 import { frontmostWindowAt } from "../../platform/window-stack.ts";
 import type { DocDropTarget, DocGroupRects, DocRect } from "./document-layout-model.ts";
 import type { Widget } from "./widgets/widget.ts";
 import type { Window } from "./widgets/window.ts";
+
+// Handoffs trace under the drag's flag: `[doc-layout-drag]` park / claim /
+// release / timeout lines, so a "the moved tab came up blank" report shows
+// where its pane went.
+const dbg = (...values: unknown[]) =>
+  flagLog("yore.docLayout.dragDebug", "doc-layout-drag", ...values);
 
 /** A tab's live pane in transit: its permanent host, the built content (if
  *  any) and the reactive scope that content was built in. */
@@ -86,9 +93,11 @@ function createCoordinator(): DocumentDragCoordinator {
     park(key, tab, pane) {
       const id = slot(key, tab);
       parked.set(id, pane);
+      dbg("park", key, tab);
       void Promise.resolve().then(() => {
         if (parked.get(id) !== pane) return;
         parked.delete(id);
+        dbg("timeout", key, tab, "unclaimed — disposed");
         disposeHandoff(pane);
       });
     },
@@ -97,10 +106,12 @@ function createCoordinator(): DocumentDragCoordinator {
       const waiting = parked.get(id);
       if (waiting) {
         parked.delete(id);
+        dbg("claim", key, tab, "parked");
         return waiting;
       }
       for (const peer of peers) {
         if (peer === claimant || peer.key !== key || !peer.holds(tab)) continue;
+        dbg("claim", key, tab, "released by its holder");
         return peer.release(tab);
       }
       return null;

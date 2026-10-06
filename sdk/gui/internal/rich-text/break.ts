@@ -1,3 +1,5 @@
+import { richCaretPoint } from "./selection.ts";
+import { exitRichListItem } from "./list-exit.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import { replaceRichRange } from "./range.ts";
@@ -31,7 +33,13 @@ export function breakRichDocument(
   const root = base.current.root;
   const at = base.current.selection.focus;
   const map = buildOffsetMap(root, options.offsets);
-  let point = map.pointAt(at, base.current.selection.bidi?.association === 1 ? "start" : "end");
+  let point = richCaretPoint(
+    root,
+    map,
+    at,
+    base.current.selection.bidi?.association,
+    options.offsets,
+  );
   const parents = new Map<RichHtmlNode, { parent: RichHtmlNode; index: number }>();
   const stack = [root];
   while (stack.length) {
@@ -84,6 +92,13 @@ export function breakRichDocument(
     if (!result.inserted) throw new Error("Rich line break lost its inserted boundary");
     nextRoot = result.root;
     caret = result.inserted.start + 1;
+  } else if (
+    block.tagName === "LI" &&
+    map.text.slice(map.spanOf(block)!.start, contentEnd).replace(/\n/g, "") === ""
+  ) {
+    const exited = exitRichListItem(root, block, options.offsets);
+    nextRoot = exited.root;
+    caret = exited.caret;
   } else {
     if (block !== root && !splitBlocks.has(block.tagName ?? ""))
       throw new Error("Rich paragraph break requires a structural block conversion");
@@ -93,11 +108,6 @@ export function breakRichDocument(
         : node.tagName === "BR" ||
           !!options.offsets?.isEmbed?.(node) ||
           node.childNodes.some(meaningful);
-    if (
-      block.tagName === "LI" &&
-      map.text.slice(map.spanOf(block)!.start, contentEnd).replace(/\n/g, "") === ""
-    )
-      throw new Error("Rich empty list item requires list exit");
     const path: number[] = [];
     let node = point.node as RichHtmlNode;
     while (node !== block) {

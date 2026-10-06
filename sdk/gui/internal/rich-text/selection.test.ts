@@ -72,3 +72,15 @@ test("host selection cannot enter atomic payload", () => {
     ),
   ).toThrow("outside editable content");
 });
+
+test("host selection before a nested empty item retains following-side atomic affinity", () => {
+  const root = parseRichHtml("<ul><li>a<ul><li><br></li></ul></li></ul>", policy).root;
+  const point = { path: [0, 0, 1, 0], offset: 0 };
+  const selected = richSelectionOffsets(root, { anchor: point, focus: point });
+  expect(selected).toEqual({ anchor: 1, focus: 1, bidi: { level: 0, association: 1 } });
+  expect(richSelectionPoints(root, selected)).toEqual({ anchor: point, focus: point });
+  expect(richSelectionPoints(root, { anchor: 1, focus: 1 }).anchor).toEqual({
+    path: [0, 0, 0],
+    offset: 1,
+  });
+});

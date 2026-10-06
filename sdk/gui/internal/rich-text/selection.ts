@@ -3,6 +3,8 @@ import {
   buildOffsetMap,
   type OffsetMapOpts,
   type OffsetNode,
+  type OffsetMap,
+  type OffsetPoint,
 } from "../../../platform/text-offsets.ts";
 import type {
   RichTextTreeNode,
@@ -10,6 +12,33 @@ import type {
   RichTextTreeSelection,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
+
+/** Explicit following-side affinity must also reach atomic leaves. The legacy
+ * offset map prefers text at shared boundaries, including preceding text when
+ * the following leaf is a BR. Keep that compatibility default unchanged. */
+export function richCaretPoint(
+  root: RichTextTreeNode,
+  map: OffsetMap,
+  at: number,
+  association: -1 | 0 | 1 = 0,
+  options: OffsetMapOpts = {},
+): OffsetPoint {
+  if (association !== 1) return map.pointAt(at, "end");
+  const stack = root.childNodes.map((node, index) => ({ node, parent: root, index })).reverse();
+  while (stack.length) {
+    const { node, parent, index } = stack.pop()!;
+    const atomic = node.tagName === "BR" || !!options.isEmbed?.(node);
+    const span = map.spanOf(node);
+    if (span && span.start === at && span.end > at) {
+      if (node.nodeType === 3) return { node, offset: 0 };
+      if (atomic) return { node: parent, offset: index };
+    }
+    if (!atomic)
+      for (let i = node.childNodes.length - 1; i >= 0; i--)
+        stack.push({ node: node.childNodes[i], parent: node, index: i });
+  }
+  return map.pointAt(at, "start");
+}
 
 /** Runs with the document owner, not the host's render loop. Both endpoints
  * resolve against the same tree and embed-aware offset map. */
@@ -35,8 +64,11 @@ export function richSelectionPoints(
       : position === Math.min(selection.anchor, selection.focus)
         ? "start"
         : "end";
-  const anchor = map.pointAt(selection.anchor, bias(selection.anchor));
-  const focus = map.pointAt(selection.focus, bias(selection.focus));
+  const anchor =
+    collapsed && selection.bidi?.association === 1
+      ? richCaretPoint(root, map, selection.anchor, 1, options)
+      : map.pointAt(selection.anchor, bias(selection.anchor));
+  const focus = collapsed ? anchor : map.pointAt(selection.focus, bias(selection.focus));
   const parents = new Map<OffsetNode, { parent: OffsetNode; index: number }>();
   const stack: OffsetNode[] = [root];
   let foundAnchor = false,
@@ -80,5 +112,26 @@ export function richSelectionOffsets(
   const f = map.offsetOf(focus, selection.focus.offset);
   if (a === null || f === null)
     throw new Error("Rich selection boundary is outside editable content");
+  if (a === f && anchor === focus && selection.anchor.offset === selection.focus.offset) {
+    const start = richCaretPoint(root, map, a, 1, options),
+      end = map.pointAt(a, "end");
+    let startsHere = start.node === anchor && start.offset === selection.anchor.offset;
+    // A host may report the empty item's container rather than the nested
+    // inline wrapper containing its BR. Those boundaries have the same side.
+    if (!startsHere && anchor.nodeType !== 3 && anchor.nodeType !== 8) {
+      const descendants = anchor.childNodes.slice(selection.anchor.offset);
+      while (descendants.length && !startsHere) {
+        const node = descendants.pop()!;
+        startsHere = node === start.node;
+        if (!options.isEmbed?.(node)) descendants.push(...node.childNodes);
+      }
+    }
+    if (startsHere && (start.node !== end.node || start.offset !== end.offset))
+      return Object.freeze({
+        anchor: a,
+        focus: f,
+        bidi: Object.freeze({ level: 0, association: 1 as const }),
+      });
+  }
   return Object.freeze({ anchor: a, focus: f });
 }

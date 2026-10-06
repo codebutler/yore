@@ -790,3 +790,12 @@ boundary. The browser comparison also exposed two deliberate differences: the
 shared split keeps IDs unique, and Enter establishes a usable line in an empty P
 where Chromium's command API declines the operation. Both differences are recorded
 instead of being counted as browser parity.
+
+Empty-list Enter now exits or outdents the item while preserving the fragments
+around it. The interesting failure was not the list rewrite: a parent item's text
+and the beginning of its empty nested item shared the same numeric offset. Losing
+the host's structural side made Enter split the parent. Rich caret feedback now
+keeps that following-side affinity even when the browser reports an enclosing
+container instead of the BR's immediate parent. The default offset mapping stays
+unchanged. Eleven browser comparisons cover the list rewrites, and the wider
+selection matrix confirms that projection echoes still retain logical selections.

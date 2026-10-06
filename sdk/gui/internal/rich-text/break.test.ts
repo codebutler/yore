@@ -59,8 +59,8 @@ test("Enter replacing a reverse cross-paragraph selection remains one transactio
   expect(owner.input({ type: "undo" }).document.current).toBe(before);
 });
 
-test("unsupported list exit and table splitting reject before document publication", () => {
-  for (const source of ["<ul><li><br></li></ul>", "<table><tr><td>ab</td></tr></table>"]) {
+test("table splitting rejects before document publication", () => {
+  for (const source of ["<table><tr><td>ab</td></tr></table>"]) {
     const owner = selected(source, 0);
     const before = owner.snapshot();
     expect(() => owner.input({ type: "break", kind: "paragraph" })).toThrow();
@@ -86,5 +86,59 @@ test("splitting keeps IDs unique and can establish a caret line in an empty para
     );
     expect(result.state.selection.focus).toBe(1);
     expect(owner.input({ type: "undo" }).document.current.source).toBe("<p></p>");
+  }
+});
+
+test("Enter exits empty list items and outdents nested items in one history step", () => {
+  for (const [source, at, html, caret] of [
+    ["<ul><li><br></li></ul>", 0, "<div><br></div>", 0],
+    [
+      "<ul><li>a</li><li><br></li><li>b</li></ul>",
+      2,
+      "<ul><li>a</li></ul><div><br></div><ul><li>b</li></ul>",
+      2,
+    ],
+    [
+      '<ol start="4"><li>a</li><li><br></li><li>b</li></ol>',
+      2,
+      '<ol start="4"><li>a</li></ol><div><br></div><ol start="4"><li>b</li></ol>',
+      2,
+    ],
+    [
+      "<blockquote><ul><li><br></li></ul></blockquote>",
+      0,
+      "<blockquote><div><br></div></blockquote>",
+      0,
+    ],
+    [
+      "<ul><li>a<ul><li><br></li></ul></li><li>b</li></ul>",
+      1,
+      "<ul><li>a</li><li><br></li><li>b</li></ul>",
+      2,
+    ],
+    [
+      "<ul><li>a<ul><li>x</li><li><br></li><li>y</li></ul></li><li>b</li></ul>",
+      3,
+      "<ul><li>a</li><ul><li>x</li></ul><li><br></li><ul><li>y</li></ul><li>b</li></ul>",
+      4,
+    ],
+  ] as const) {
+    const owner = selected(source, at);
+    if (source.includes("a<ul>")) {
+      const snapshot = owner.snapshot();
+      const point = { path: [0, 0, 1, source.includes("<li>x</li>") ? 1 : 0], offset: 0 };
+      owner.apply({
+        session: snapshot.session,
+        baseRevision: snapshot.state.revision,
+        command: { type: "select-tree", selection: { anchor: point, focus: point } },
+      });
+    }
+    const before = owner.snapshot().document.current;
+    const result = owner.input({ type: "break", kind: "paragraph" });
+    expect(result.document.current.html).toBe(html);
+    expect(result.state.selection.focus).toBe(caret);
+    expect(result.document.undo.map((entry) => entry.label)).toEqual(["Paragraph"]);
+    expect(owner.input({ type: "undo" }).document.current).toBe(before);
+    expect(owner.input({ type: "redo" }).document.current).toBe(result.document.current);
   }
 });

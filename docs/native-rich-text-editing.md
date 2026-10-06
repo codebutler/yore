@@ -811,3 +811,39 @@ routing and native rich realization before this becomes its editing authority.
 The focused break/range suite passes 102 assertions. All four gates pass:
 7,007 tests, 45 conditional skips, zero failures; 152,568 assertions across 827
 files. No gate or budget changed.
+
+## Empty list-item Enter and structural caret affinity
+
+Enter now exits an empty item from UL/OL into a default DIV, splitting the list
+around it and retaining both surrounding fragments. Nested empty items outdent
+one list level when their containing list ends the parent item. When content
+follows that nested list, the exit stays inside the parent item, preserving the
+following content. Empty parent items disappear on outdent. Attributes and
+explicit list numbering survive; split lists keep their ID on only one fragment,
+and the lifted empty item retains its own ID and inline formatting. The preceding
+empty-list-exit rejection is superseded for the covered structures.
+
+A nested empty item exposed an ambiguity in the existing offset projection:
+parent text ending just before the child BR can have the same offset as the
+child's caret. Host structural selection now retains following-side affinity,
+including when the host reports an enclosing inline/container boundary. Rich
+caret resolution honors that side for atomic BR/embed leaves. The default and
+the shared legacy offset map remain unchanged. Without this, Enter at the empty
+child could split the parent item instead of outdenting the child.
+
+The focused break/selection suite passes 697 assertions. The real-worker/browser
+probe `docs/repros/rich-text-list-exit.mjs` passes 11 text/caret/bold comparisons:
+single and middle items, explicit ordered-list numbering, quoted lists, nested
+fragments, empty parent, following parent content, inline marks and IDs. The one
+reported HTML difference is intentional retention of the lifted item's ID, which
+Chromium drops. The existing selection matrix also passes all 230 checks, with
+139 browser normalizations unchanged. Evidence is
+`/private/tmp/yore-rich-list-exit-final-browser.json`. The existing 30-case break
+probe also passed with its previously documented empty-P and ID differences.
+
+These are programmatic command/selection checks. They do not establish physical
+keyboard acceptance, all list formatting/indent/outdent commands, table paragraph
+splitting, production Page worker ownership, or native rich-text realization.
+
+All four gates pass: 7,009 tests, 45 conditional skips, zero failures;
+152,599 assertions across 827 files. No gate or budget changed.

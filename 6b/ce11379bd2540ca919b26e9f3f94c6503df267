@@ -1,0 +1,22 @@
+sdk/gui/internal/split-shell.test.ts
+  s_c4b48ba8b8282d::t_166946e15140b2 20-25,101-104,175-180
+  s_c4b48ba8b8282d::t_8c9bb8a5258cca 1-19,26-100,105-174,181-184
+sdk/gui/internal/split-shell.ts
+  s_c4b48ba8b8282d::t_e36ce33e164068 1-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6bce11379bd2540ca919b26e9f3f94c6503df267",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

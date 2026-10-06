@@ -140,11 +140,25 @@ retains the third engine's heap. A Chromium heap snapshot identifies this path:
 → runtime context → shared heap. Dictionary-backed module options fix that
 retention while keeping the Object methods required by the pthread loader.
 
-The locally rebuilt wrapper passes all 79 lifecycle checks using the unchanged,
-verified native engine from build `bb56954`. Final source `7f6cd97` is in an
-[optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37452169520);
-verification of that exact artifact and broader regressions are in progress.
-The live channel is unchanged.
+Final source `7f6cd97` has a successful
+[optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37452169520)
+and [packaging run](https://github.com/codebutler/pc/actions/runs/37455415812).
+The [published candidate](./candidate-7f6cd97.json) is
+`ef5535814ba1d250d9474b0d80635b971d07774b8f15c553005086b8b3446788`
+(70,516,736 bytes). It passes all
+[79 lifecycle checks](./candidate-7f6cd97-lifecycle.json), including collection
+of every closed instance's current shared heap. The final published-disc
+[regression matrix](./candidate-7f6cd97-regressions.json) passes 246 checks:
+WebGL/WebGL2 with and without JIT, live themes, same-page upgrade, native
+pickers/fonts, IPv6/magic DNS, YoreNet documents, and external HTTPS.
+
+Earlier untraced YoreNet runs timed out during navigation: twice with the
+candidate and once with the shipped engine on the updated host. Three
+shipped-engine/unchanged-main controls and a cleanup-engine/unchanged-main
+control passed, as did traced and final untraced replays on the updated host.
+The cause remains unisolated. The record preserves those failures and controls;
+the passing replay does not establish that the intermittent navigation issue
+is fixed. The live channel is unchanged.
 
 The repeatable probe uses a packaged engine and real window teardown:
 
@@ -152,6 +166,12 @@ The repeatable probe uses a packaged engine and real window teardown:
 node scripts/e2e/surf-gecko-lifecycle-probe.mjs \
   http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-lifecycle
 ```
+
+The YoreNet probe accepts `GECKO_PROBE_CHROME_TRACE=1` to enable the existing
+host transport/navigation log. Use `GECKO_PROBE_CHROME_TRACE=buffer` to capture
+transport events in `transport.json` without printing every location poll.
+On failure it captures the guest document,
+engine/queue state, console, and screenshot before closing the browser.
 
 For a locally built disc, set `GECKO_PROBE_ISO_URL` to its served URL; the
 installer still verifies the supplied pointer's hash and size.

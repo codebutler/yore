@@ -327,8 +327,9 @@ export function createGeckoEngine(
       progress(label);
       await g.load(engineUrl);
       if (disposed) return;
-      // First Necko dial sometimes races DNS (0x804b0003 UNKNOWN_HOST) and
-      // lands on about:neterror even though a retry succeeds. Detect and reload once.
+      // An initial Necko load can land on an error page even though a retry
+      // succeeds. Warm the gateway and reload once; the error alone does not
+      // identify a DNS failure (0x804b0003 means NS_BINDING_REDIRECTED).
       try {
         const href = await g.evalChrome(EVAL_LOCATION);
         if (/about:neterror|about:certerror/i.test(href)) {

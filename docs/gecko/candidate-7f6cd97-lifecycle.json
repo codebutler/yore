@@ -1,0 +1,745 @@
+{
+  "session": "lifecycle-d1932bba62f1-17231",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/ef5535814ba1d250d9474b0d80635b971d07774b8f15c553005086b8b3446788.iso",
+    "bytes": 70516736,
+    "sha256": "ef5535814ba1d250d9474b0d80635b971d07774b8f15c553005086b8b3446788"
+  },
+  "checks": [
+    {
+      "name": "instance 0 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 0 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 0 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 1 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 1 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 1 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 1 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 2 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 2 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 2 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 2 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 3 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 3 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 3 starts its audio bridge",
+      "ok": true
+    },
+    {
+      "name": "instance 4 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 4 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 4 starts its audio bridge",
+      "ok": true
+    },
+    {
+      "name": "instance 4 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 4 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 35
+      }
+    },
+    {
+      "name": "instance 4 closes its audio context",
+      "ok": true
+    },
+    {
+      "name": "instance 4 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 35
+      }
+    },
+    {
+      "name": "instance 4 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "closing one instance preserves the other",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 41,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "closing one instance preserves the other audio context",
+      "ok": true
+    },
+    {
+      "name": "closing one instance preserves the other guest timers",
+      "ok": true
+    },
+    {
+      "name": "instance 3 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 3 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "instance 3 closes its audio context",
+      "ok": true
+    },
+    {
+      "name": "instance 3 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 41
+      }
+    },
+    {
+      "name": "instance 3 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "close during wasm fetch aborts initialization",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 20,
+        "destroyed": false,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": false,
+        "sockets": 0,
+        "startingModule": true,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 5 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 5 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 6 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 6 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 6 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 6 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 7 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "closing engine withdraws its native prompt",
+      "ok": true
+    },
+    {
+      "name": "instance 7 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 7 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 7 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 8 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 8 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "closing engine withdraws its native file picker",
+      "ok": true
+    },
+    {
+      "name": "instance 8 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 8 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 40
+      }
+    },
+    {
+      "name": "instance 8 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 40
+      }
+    },
+    {
+      "name": "instance 8 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "failed engine initialization destroys its runtime",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 9 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 9 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "closing engine cancels a pending filesystem provider",
+      "ok": true
+    },
+    {
+      "name": "instance 10 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 10 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 10 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 20
+      }
+    },
+    {
+      "name": "instance 10 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "instance 11 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    },
+    {
+      "name": "instance 11 teardown reports no errors",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "instance 11 releases workers and module",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 releases sockets, script URL and queue",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 0,
+        "destroyed": true,
+        "module": false,
+        "queue": 0,
+        "scriptUrl": false,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 11 releases shared heap for collection",
+      "ok": true
+    },
+    {
+      "name": "runtime cleanup reports no errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "errors": []
+}

@@ -17,7 +17,12 @@ if (scope.status !== 0) throw Error(scope.stderr);
 const session = `${scope.stdout.trim()}-${process.pid}`;
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
 const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
-const report = { session, image: pointer.image, checks: [], errors: [] };
+const report = {
+  session,
+  image: { ...pointer.image, url: process.env.GECKO_PROBE_ISO_URL || pointer.image.url },
+  checks: [],
+  errors: [],
+};
 function stage(name) {
   const detail = evaluate(
     "({url:location.href,timeOrigin:performance.timeOrigin,probe:!!globalThis.lifecycleProbe,ready:document.readyState})",

@@ -628,3 +628,16 @@ The runtime options began as an object literal; Emscripten's generated accessors
 changed its shape and captured the runtime. Making that mutable module a
 dictionary avoids sharing those shape descriptors. Counting workers alone
 would have missed the retained heap.
+
+The published candidate passes 79 lifecycle checks across twelve engine instances. It
+keeps one window playing silent test audio while another closes, interrupts
+startup and filesystem calls, withdraws dialogs, and confirms that each closed
+engine's current shared heap can be collected. The imported engine factory and
+immutable bundle assets still belong to the page's module cache; opening and
+closing windows must not accumulate separate live runtimes behind them.
+
+The broader published-disc matrix passes 246 checks, but its history is not a
+clean sweep. Earlier YoreNet navigations stalled with both the candidate and
+the shipped engine on the updated host. Unchanged-main controls and the final
+untraced replay passed. Those results are recorded together: the cause is not
+isolated, and a passing replay does not turn an intermittent failure into a fix.

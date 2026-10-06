@@ -58,6 +58,23 @@ export interface SystemToneOptions {
   readonly at?: number;
   /** Glide exponentially to this frequency over the tone's length. */
   readonly endFrequency?: number;
+  /** A noise tone's colour: white (flat) or pink (softer highs). */
+  readonly noise?: NoiseColor;
+  /** A filter the tone plays through; for noise it replaces the high-pass
+   *  at `frequency`. */
+  readonly filter?: SystemToneFilter;
+}
+
+/** White noise is flat; pink noise loses power toward the highs (rain, paper). */
+export type NoiseColor = "white" | "pink";
+
+/** A biquad filter a tone plays through, gliding when given an end. */
+export interface SystemToneFilter {
+  readonly type: "lowpass" | "highpass" | "bandpass";
+  readonly frequency: number;
+  readonly endFrequency?: number;
+  /** Its resonance (1 when none): narrower and peakier as it grows. */
+  readonly q?: number;
 }
 
 /** Realize a short tone on the shared desktop audio graph. */
@@ -73,27 +90,45 @@ export function playSystemTone(options: SystemToneOptions): void {
       options.at ?? ctx.currentTime + Math.max(0, options.delay ?? 0),
     );
     let oscillator: OscillatorNode | AudioBufferSourceNode;
-    let pitch: AudioParam;
+    let pitch: AudioParam | null;
+    // An explicit filter between the source and the envelope.
+    const filter = options.filter ? ctx.createBiquadFilter() : null;
+    if (filter && options.filter) {
+      filter.type = options.filter.type;
+      filter.Q.value = options.filter.q ?? 1;
+    }
+    const into = (node: AudioNode) =>
+      (filter ? node.connect(filter) : node).connect(gain).connect(master);
     if (options.waveform === "noise") {
       const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuffer(ctx);
+      noise.buffer = noiseBuffer(ctx, options.noise ?? "white");
       noise.loop = true;
-      const filter = ctx.createBiquadFilter();
-      filter.type = "highpass";
-      noise.connect(filter).connect(gain).connect(master);
+      if (filter) {
+        into(noise);
+        pitch = null;
+      } else {
+        // No filter given: high-passed at the tone's frequency (a hi-hat).
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = "highpass";
+        noise.connect(highpass).connect(gain).connect(master);
+        pitch = highpass.frequency;
+      }
       oscillator = noise;
-      pitch = filter.frequency;
     } else {
       const osc = ctx.createOscillator();
       osc.type = options.waveform;
-      osc.connect(gain).connect(master);
+      into(osc);
       oscillator = osc;
       pitch = osc.frequency;
     }
-    pitch.setValueAtTime(options.frequency, t0);
+    pitch?.setValueAtTime(options.frequency, t0);
+    if (filter && options.filter) filter.frequency.setValueAtTime(options.filter.frequency, t0);
     const glide = (length: number) => {
       const end = options.endFrequency ?? 0;
-      if (end > 0) pitch.exponentialRampToValueAtTime(end, t0 + length);
+      if (end > 0) pitch?.exponentialRampToValueAtTime(end, t0 + length);
+      const filterEnd = options.filter?.endFrequency ?? 0;
+      if (filter && filterEnd > 0)
+        filter.frequency.exponentialRampToValueAtTime(filterEnd, t0 + length);
     };
     if (options.decay > 0) {
       const attack = 0.004;
@@ -114,16 +149,36 @@ export function playSystemTone(options: SystemToneOptions): void {
   }
 }
 
-// One second of white noise per context, looped by every noise tone.
-const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
-function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  let buf = noiseBuffers.get(ctx);
+// One second of each colour of noise per context, looped by every noise tone.
+const noiseBuffers = new WeakMap<BaseAudioContext, Map<NoiseColor, AudioBuffer>>();
+function noiseBuffer(ctx: BaseAudioContext, color: NoiseColor): AudioBuffer {
+  let byColor = noiseBuffers.get(ctx);
+  if (!byColor) noiseBuffers.set(ctx, (byColor = new Map()));
+  let buf = byColor.get(color);
   if (buf) return buf;
   buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-  const ch = buf.getChannelData(0);
-  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-  noiseBuffers.set(ctx, buf);
+  fillNoise(buf.getChannelData(0), color, Math.random);
+  byColor.set(color, buf);
   return buf;
+}
+
+/** Fills `data` with noise of `color`, from -1 to 1. Pink is Paul Kellet's
+ *  economy filter over white: three one-pole stages, -3 dB an octave. */
+export function fillNoise(data: Float32Array, color: NoiseColor, random: () => number): void {
+  if (color === "white") {
+    for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
+    return;
+  }
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < data.length; i++) {
+    const white = random() * 2 - 1;
+    b0 = 0.99765 * b0 + white * 0.099046;
+    b1 = 0.963 * b1 + white * 0.2965164;
+    b2 = 0.57 * b2 + white * 1.0526913;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.25));
+  }
 }
 
 /** An encoded sound (a WAV, MP3, OGG file's bytes) playing on the master gain. */

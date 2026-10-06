@@ -2,7 +2,8 @@
 // Real YoreNet HTTP through Surf's installed Gecko socket bridge.
 // node scripts/e2e/surf-ipv6-probe.mjs BASE POINTER_JSON OUT_DIR
 // YORE_PROBE_PEERS=1 publishes in a separate browser with real WebRTC transport.
-// mocknet bypasses connectivity preflight only; HTTP responses are never mocked.
+// YORE_PROBE_PREFLIGHT=1 uses normal connectivity probes; default mocknet only
+// bypasses preflight. HTTP responses are never mocked.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -18,9 +19,10 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
 if (scope.status !== 0) throw Error(scope.stderr);
 const reader = `${scope.stdout.trim()}-${process.pid}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
+const preflight = process.env.YORE_PROBE_PREFLIGHT === "1";
 const publisher = peerMode ? `${reader}-publisher` : reader;
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
-const report = { image: pointer.image, peerMode, checks: [], errors: [] };
+const report = { image: pointer.image, peerMode, preflight, checks: [], errors: [] };
 mkdirSync(output, { recursive: true });
 function cmd(target, args, input) {
   const result = spawnSync(cli, ["--session", target, ...args], {
@@ -83,13 +85,18 @@ function click(selector) {
 }
 try {
   for (const target of new Set([publisher, reader])) {
-    cmd(target, ["--pin-tab", "open", `${base}/?user=${target}&saver=0&welcome=0&mocknet=1`]);
+    cmd(target, [
+      "--pin-tab",
+      "open",
+      `${base}/?user=${target}&saver=0&welcome=0${preflight ? "" : "&mocknet=1"}`,
+    ]);
     await until(() =>
       ev(
         target,
         "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
       ),
     );
+    if (preflight) ev(target, 'localStorage["yore.network.discoveryDebug"]="1"');
     ev(target, "import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})");
   }
   cmd(reader, ["set", "viewport", "1280", "900"]);
@@ -146,6 +153,17 @@ try {
     report.topology =
       "Independent browser profiles on one host; actual signaling, WebRTC and virtual TCP. Not a cross-NAT test.";
   }
+  if (preflight) {
+    for (const target of new Set([publisher, reader])) {
+      const log = cmd(target, ["console"]);
+      const left = log.indexOf("[network-discovery] relay-probe-left");
+      const join = log.indexOf("[network-discovery] room-join");
+      check(
+        `${target === publisher ? "publisher" : "reader"}: probe cleanup precedes application rooms`,
+        left >= 0 && join > left,
+      );
+    }
+  }
   report.raw = ev(
     reader,
     `(async()=>{
@@ -174,6 +192,7 @@ try {
     ["named", peer.named],
     ["keyed", peer.keyed],
     ["ipv6", `http://[${peer.ipv6}]/`],
+    ["friendly", `http://${peer.hostname.toLowerCase()}/`],
   ]) {
     const url = `${root}ipv6-probe/?case=${kind}`;
     ev(

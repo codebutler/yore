@@ -57,8 +57,8 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     isMobile: () => false,
     isVertical: (edge) => edge === "left" || edge === "right",
     taskbarEdge: signal("bottom"),
-    mediaConditionMatches: () => false,
-    onMediaConditionChange: () => () => {},
+    isNarrowViewport: () => false,
+    onNarrowViewportChange: () => () => {},
     onError: (action) => errors.push(action),
     ...overrides,
   };
@@ -351,7 +351,7 @@ test("retirement invalidates pending VFS rebuilds and pin creation", async () =>
 
 test("subscription cleanup failure still retires views and cancels pending frames", async () => {
   const f = await fixture({
-    onMediaConditionChange: () => () => {
+    onNarrowViewportChange: () => () => {
       throw new Error("unsubscribe failed");
     },
   });

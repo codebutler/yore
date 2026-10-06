@@ -6,6 +6,7 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
+import { notify } from "../../sdk/system/notify.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -82,7 +83,10 @@ function speechView(
     voice.voice = engineId.get();
     voice.rate = rate.get();
     voice.unlock(); // button click = user gesture
-    void voice.speak(text);
+    void voice.speak(text).catch((error) => {
+      console.error("[speech] playback failed", error);
+      notify(String(error), { title: "Speech failed" });
+    });
   }
 
   function speakerButton(onClick: () => void): Button {
@@ -91,6 +95,7 @@ function speechView(
     // 1em px-icon at 16px.
     return new Button()
       .text("")
+      .ariaLabel("Test speech")
       .minW(0)
       .w(26)
       .h(26)

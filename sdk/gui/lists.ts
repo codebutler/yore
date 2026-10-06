@@ -53,6 +53,7 @@ export {
   type TreeKey,
   type TreeNode,
   type TreeNodeToggle,
+  type TreeNodeGlyph,
   type TreeReorder,
   type TreeSelection,
   type TreeSortOptions,

@@ -122,9 +122,19 @@ export const membersTerminalSurface = (
       scrollToLine: (a, _c) => {
         o.scrollToLine(a.line);
       },
+      search: (a, _c) => {
+        o.search(a.query, opt(a.direction));
+      },
     },
     events: {
       ...base.events,
+      SearchChange: (fire) => {
+        o.onSearchChange((p0) => {
+          fire({
+            e: { query: p0.query, current: p0.current, total: p0.total, searching: p0.searching },
+          });
+        });
+      },
       Data: (fire) => {
         o.onData((p0) => {
           fire({ e: { bytes: p0 } });

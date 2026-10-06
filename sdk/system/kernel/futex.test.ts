@@ -531,7 +531,7 @@ describe("OP.MOVE (servicer, no worker)", () => {
   test("a backing without move reports EPERM", async () => {
     const sab = createSab(1024);
     const v = viewsOf(sab);
-    const servicer = createServicer(sab, toAsyncVfs(new MemVfs())); // MemVfs has no move
+    const servicer = createServicer(sab, { ...toAsyncVfs(new MemVfs()), move: undefined });
     const dst = enc("/b");
     encodeRequest(v, OP.MOVE, { path: "/a", argLen: dst.length, data: dst });
     await servicer.service();

@@ -131,8 +131,8 @@ class Voice {
   // Whether it is speaking.
   speaking as Bool // read-only
 
-  // Speaks `text`, and returns once it has been said (true), or at once when
-  // there was nothing to say (false).
+  // Speaks `text`, and returns once it has been said (true), or false when
+  // there was nothing to say or it was cut off.
   speak(text as String) as Bool
 
   // Readies the sound from a click, so the first words are not held back.

@@ -1,0 +1,11 @@
+--- a/editors/ed.c
++++ b/editors/ed.c
+@@ -396,7 +396,7 @@
+ 		return FALSE;
+ 	}
+ 
+-	fd = open(file, 0);
++	fd = open(file, O_RDONLY);
+ 	if (fd < 0) {
+ 		bb_simple_perror_msg(file);
+ 		return FALSE;

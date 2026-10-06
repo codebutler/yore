@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { expandRectForShadow, shadowPad } from "../compositor.ts";
+import { expandRectForShadow, shadowPad } from "./dom/compositor.ts";
 import {
   dockScaleTransform,
   forgetMinimizedSnapshots,
@@ -7,7 +7,7 @@ import {
   restoreAnimationMembers,
   restoreOverlayBox,
   revealPlacement,
-} from "./dom-window-effects.ts";
+} from "./dom/dom-window-effects.ts";
 
 const size = { width: 200, height: 300 };
 

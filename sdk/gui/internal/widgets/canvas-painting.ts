@@ -62,6 +62,12 @@ export function provideFixedBacking(
   fixedBackingOf = read;
 }
 
+/** The backing an app fixed for a canvas (`Canvas.backing`), if any: the
+ *  pixels its painter draws in, at density 1 (a test run's painter). */
+export function fixedBacking(canvas: Canvas): { width: number; height: number } | null {
+  return fixedBackingOf(canvas);
+}
+
 const dbg = (...values: unknown[]) => flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
 
 export class CanvasPainting {

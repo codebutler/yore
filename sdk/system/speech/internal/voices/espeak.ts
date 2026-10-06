@@ -32,13 +32,8 @@ export default {
     if (!clean) return null;
     if (!speakToWav) await this.load();
     if (!speakToWav) return null;
-    let wav;
-    try {
-      wav = speakToWav(clean, opts);
-    } catch (e) {
-      console.warn("[butler] eSpeak render failed", e);
-      return null;
-    }
+    const wav = speakToWav(clean, opts);
+
     if (!wav) return null;
     const { pcm, sampleRate } = parseWav(wav);
     return pcm.length ? { pcm, sampleRate } : null;

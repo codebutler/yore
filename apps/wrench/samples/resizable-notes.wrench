@@ -1,6 +1,6 @@
 version: 9
 project:
-  name: ""
+  name: Resizable Notes
   description: ""
   startup: f_1
 forms:

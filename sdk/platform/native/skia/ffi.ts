@@ -1,3 +1,4 @@
+import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 // Browser typechecking intentionally omits Bun ambient declarations, like the
 // existing native SQLite leaf. This private boundary describes only the actual
 // bun:ffi dlopen surface used here.
@@ -12,6 +13,12 @@ import type {
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
 const symbols = {
+  ys_effect_program: { args: ["cstring", "cstring"], returns: "u32" },
+  ys_effect_buffer: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_effect_draw: {
+    args: ["u32", "u32", "u32", "buffer", "buffer_length", "u32", "u32", "i32"],
+    returns: "i32",
+  },
   ys_canvas_surface: { args: ["u32", "i32", "i32", "i32"], returns: "u32" },
   ys_path_quad: { args: ["u32", "f32", "f32", "f32", "f32"], returns: "i32" },
   ys_path_cubic: { args: ["u32", "f32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
@@ -210,6 +217,11 @@ const symbols = {
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_file_export: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
   ys_frame_present: { args: ["u32"], returns: "i32" },
@@ -298,6 +310,8 @@ export interface NativeSkiaWindow {
   windowInfo(): { id: number; left: number; top: number };
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
+  exportFile(name: string, bytes: Uint8Array): boolean;
+  fileExportPending(): boolean;
   dispose(): void;
 }
 
@@ -1081,6 +1095,15 @@ export function createNativeSkia(
       if (!h) throw new Error("Native window disposed");
     }
     const window: NativeSkiaWindow = {
+      exportFile(name, bytes) {
+        assertWindow();
+        const encoded = encoder.encode(name);
+        return status(s.ys_host_file_export(h, encoded, encoded, bytes, bytes)) === 1;
+      },
+      fileExportPending() {
+        assertWindow();
+        return status(s.ys_host_file_export_pending(h)) === 1;
+      },
       poll() {
         assertWindow();
         const v = new Float64Array(15);
@@ -1205,8 +1228,33 @@ export function createNativeSkia(
       throw initializationError;
     }
   }
+  const effects: SkiaEffectMeshBackend = {
+    program(vertex, fragment) {
+      if (vertex.includes("\0") || fragment.includes("\0"))
+        throw new Error("Effect program contains NUL");
+      return new Resource(s.ys_effect_program(vertex, fragment));
+    },
+    buffer(canvas, vertices) {
+      return new Resource(s.ys_effect_buffer(handle(canvas), vertices, vertices));
+    },
+    draw(canvas, program, buffer, parameters, image, noise, additive) {
+      status(
+        s.ys_effect_draw(
+          handle(canvas),
+          handle(program),
+          handle(buffer),
+          parameters,
+          parameters,
+          handle(image),
+          handle(noise),
+          +additive,
+        ),
+      );
+    },
+  };
   return {
     kit,
+    effects,
     createWindow,
     get resources() {
       return resources.size;

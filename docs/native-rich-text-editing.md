@@ -1862,3 +1862,22 @@ vendor change was made.
 All four configured gates pass: 7,155 tests, 45 conditional skips, zero failures,
 153,266 assertions across 840 files. The four browser comparison cases remain
 matched after the boundary correction.
+
+### Worker-confirmed script state and toggles
+
+`format-script` now applies subscript/superscript through shared caret or range
+editing, with exclusive pending scripts and one transaction when replacing the
+opposite range mark. Worker snapshots include validated nullable `scriptFormat`.
+Decoration and script queries share selection-start/exact-caret ancestry traversal;
+style interpretation stays in platform resolvers. Authored positioning, classes
+and conflicting nested scripts remain unknown and implicit toggles reject them.
+
+Three regressions cover reversed-range script switching, IDs/history/undo,
+unknown-positioning atomicity and real-worker caret composition/cancel/undo state.
+Six browser comparisons match Chromium for formatted/plain selection starts and
+opposite-script replacement, each in both directions. Confirmed initial state and
+one-entry undo also match. Production toolbar/input wiring, native rich layout,
+and physical IME acceptance remain outstanding.
+
+All four configured gates pass: 7,158 tests, 45 conditional skips, zero failures,
+153,283 assertions across 841 files.

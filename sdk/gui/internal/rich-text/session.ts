@@ -1,3 +1,4 @@
+import { richScriptFormatState } from "./script-state.ts";
 import { richDecorationFormatState } from "./decoration-state.ts";
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
@@ -54,6 +55,11 @@ type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
   | {
+      readonly type: "format-script";
+      readonly mark: "subscript" | "superscript";
+      readonly enabled?: boolean;
+    }
+  | {
       readonly type: "format-decoration";
       readonly mark: "underline" | "strikeThrough";
       readonly enabled?: boolean;
@@ -109,6 +115,7 @@ export type RichEditingInput = Extract<
       | "create-list"
       | "align-block"
       | "format-block"
+      | "format-script"
       | "format-decoration"
       | "typing-mark"
       | "text-color"
@@ -180,6 +187,7 @@ export class RichEditingSession {
       case "create-list":
       case "align-block":
       case "format-block":
+      case "format-script":
       case "format-decoration":
       case "typing-mark":
       case "text-color":
@@ -275,6 +283,45 @@ export class RichEditingSession {
       case "format-block":
         next = formatRichBlock(before, command.tag, this.#options);
         break;
+      case "format-script": {
+        if (
+          !["subscript", "superscript"].includes(command.mark) ||
+          (command.enabled !== undefined && typeof command.enabled !== "boolean")
+        )
+          throw new Error("Invalid script command");
+        let enabled = command.enabled;
+        if (enabled === undefined) {
+          const active = richScriptFormatState(before.current, typingFont, this.#options.offsets)[
+            command.mark
+          ];
+          if (active === null) throw new Error("Script toggle requires resolved style context");
+          enabled = !active;
+        }
+        const { anchor, focus } = before.current.selection;
+        if (anchor === focus)
+          typingFont = Object.freeze({
+            ...typingFont,
+            [command.mark]: enabled,
+            ...(enabled
+              ? { [command.mark === "subscript" ? "superscript" : "subscript"]: false }
+              : {}),
+          });
+        else {
+          next = markRichDocument(
+            before,
+            {
+              baseRevision: before.revision,
+              label: command.mark === "subscript" ? "Subscript" : "Superscript",
+              mark: command.mark,
+              enabled,
+              range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+            },
+            this.#options,
+          );
+          typingFont = Object.freeze({});
+        }
+        break;
+      }
       case "format-decoration": {
         if (
           !["underline", "strikeThrough"].includes(command.mark) ||

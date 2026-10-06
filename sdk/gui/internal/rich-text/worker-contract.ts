@@ -1,3 +1,4 @@
+import type { RichScriptFormatState } from "./script-state.ts";
 import type { RichDecorationFormatState } from "./decoration-state.ts";
 import type { RichParagraphFormatState } from "./paragraph-state.ts";
 import type { RichSelectionFragment } from "./clipboard.ts";
@@ -15,6 +16,7 @@ export interface RichWorkerSnapshot {
   readonly state: EditingState;
   readonly selectionFragment?: RichSelectionFragment;
   readonly typingFont: RichTypingFont;
+  readonly scriptFormat: RichScriptFormatState;
   readonly decorationFormat: RichDecorationFormatState;
   readonly fontFormat: RichFontFormatState;
   readonly link: RichTextLinkInfo | null;

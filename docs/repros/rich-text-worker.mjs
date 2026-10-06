@@ -862,3 +862,48 @@ export async function probeRichDecorationToggle() {
   }
   return results;
 }
+
+export async function probeRichScriptToggle() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const results = [];
+  for (const source of ['<p><sup>ab</sup>cd</p>', '<p>ab<sup>cd</sup></p>', '<p><sub>ab</sub>cd</p>']) {
+    for (const backward of [false, true]) {
+      const host = document.createElement("div"), reference = document.createElement("div");
+      host.className = reference.className = "yore-selectable";
+      reference.contentEditable = "true"; reference.innerHTML = source;
+      document.body.append(host, reference);
+      const controller = new RichEditingController(() => false, async (value, signal) => {
+        const projection = await buildRichTextProjection(document, value.root, { signal });
+        return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+      });
+      const painted = root => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), values = [];
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          let superscriptd = false;
+          for (let parent = text.parentElement; parent && parent !== root; parent = parent.parentElement)
+            superscriptd ||= getComputedStyle(parent).verticalAlign === "super";
+          values.push(...Array.from(text.textContent, () => superscriptd));
+        }
+        return values;
+      };
+      try {
+        const initial = await controller.open(source);
+        const anchor = backward ? 4 : 0, focus = backward ? 0 : 4;
+        const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor, focus } } });
+        const changed = await controller.input({ type: "format-script", mark: "superscript" });
+        const shared = painted(host);
+        const walker = document.createTreeWalker(reference, NodeFilter.SHOW_TEXT), texts = [];
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) texts.push(text);
+        reference.focus();
+        const first = texts[0], last = texts.at(-1);
+        getSelection().setBaseAndExtent(backward ? last : first, backward ? last.length : 0, backward ? first : last, backward ? 0 : last.length);
+        const browserBefore = document.queryCommandState("superscript");
+        document.execCommand("superscript");
+        const browser = painted(reference);
+        results.push({ backward, source, matched: JSON.stringify(shared) === JSON.stringify(browser), shared, browser, browserBefore, confirmedBefore: selected.scriptFormat.superscript, oneUndo: changed.undo.length === 1 });
+      } finally { await controller.dispose(); host.remove(); reference.remove(); }
+    }
+  }
+  return results;
+}

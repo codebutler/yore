@@ -1196,3 +1196,9 @@ worker-confirmed state and one shared caret/range toggle command. Mixed selectio
 use the first selected character, even when selected backward; an actual Chromium
 comparison confirmed all four formatted/plain directional cases. Unknown CSS
 stays unknown, so a toggle cannot silently guess and overwrite the wrong state.
+
+Subscript and superscript now follow the same ownership rule: the worker confirms
+state, and the shared command chooses caret or range editing. Switching scripts
+removes the opposite mark in the same undo entry. Six Chromium comparisons cover
+mixed selection starts, direction and replacing subscript with superscript.
+Unknown authored positioning stays explicit rather than being inferred from tags.

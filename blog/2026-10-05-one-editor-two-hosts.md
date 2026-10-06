@@ -1585,3 +1585,12 @@ at its inherited size without changing the editing model's coordinates. Breaks
 and artwork remain separate run kinds, and list/table ancestry survives for the
 layout stage. The native heading test now starts from HTML and includes a SMALL
 child, checking the compiled result against independent mixed-size geometry.
+
+Paint exposed another misleading fallback: the native color parser returned
+black for anything it did not understand. Document colors now use validated
+hex/RGB/HSL parsing and Skia's named-color lookup, with explicit errors for values
+that still need context. Forty channel comparisons agree with Chromium within
+its serialization precision. A native test caught a separate rounding loss when
+fractional RGB channels passed through the byte-color helper; parsed colors now
+keep floating-point channels. Theme inheritance and wider color spaces still
+need their resolution steps.

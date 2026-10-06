@@ -1,4 +1,6 @@
 #include "abi.h"
+#include "include/utils/SkParse.h"
+#include <cstring>
 #include "include/core/SkMesh.h"
 #include "include/core/SkBlender.h"
 #include "include/gpu/ganesh/SkMeshGanesh.h"
@@ -1144,5 +1146,16 @@ YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) noe
       values[i++] = line.fLineNumber;
     }
     return int(lines.size());
+  });
+}
+
+YORE_EXPORT int ys_color_named(const char *name, uint8_t *rgba, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(name && rgba && n == 4, "invalid named color input");
+    SkColor color;
+    if (!SkParse::FindNamedColor(name, std::strlen(name), &color)) return 0;
+    rgba[0] = SkColorGetR(color); rgba[1] = SkColorGetG(color);
+    rgba[2] = SkColorGetB(color); rgba[3] = SkColorGetA(color);
+    return 1;
   });
 }

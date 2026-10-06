@@ -460,3 +460,24 @@ nativeTest(
     expect(strict.resources).toBe(0);
   },
 );
+
+nativeTest("native CSS colors resolve concrete values and reject unknown expressions", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    for (const [value, channels] of [
+      ["aliceblue", [240, 248, 255, 255]],
+      ["rebeccapurple", [102, 51, 153, 255]],
+      ["rgb(100% 0% 50% / 25%)", [255, 0, 127.5, 63.75]],
+      ["hsl(120deg 100% 25% / .5)", [0, 127.5, 0, 127.5]],
+      ["#1234", [17, 34, 51, 68]],
+    ] as const) {
+      const actual = owner.kit.parseColorString(value);
+      for (let i = 0; i < 4; i++) expect(actual[i]).toBeCloseTo(channels[i] / 255, 6);
+    }
+    for (const value of ["not-a-color", "currentColor", "var(--color)", "color(display-p3 1 0 0)"])
+      expect(() => owner.kit.parseColorString(value)).toThrow();
+  } finally {
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});

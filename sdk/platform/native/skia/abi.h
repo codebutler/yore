@@ -166,6 +166,7 @@ inline void span(const void *data, size_t length, int w, int h, size_t stride) {
 #define YORE_NOEXCEPT
 #endif
 YORE_EXPORT const char *ys_error(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_color_named(const char *name, uint8_t *rgba, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_version(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_live(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_release(uint32_t h) YORE_NOEXCEPT;

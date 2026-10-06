@@ -2905,3 +2905,23 @@ and shapes the compiled runs, including a SMALL child; it passes nine assertions
 against an independently specified mixed-size paragraph. The first embed fixture
 used a PNG data URL rejected by the existing Page import policy; it was corrected
 to an admitted clipart path, without changing policy.
+
+### Concrete document colors
+
+`richCssColor` validates authored color grammar with the existing CSS parser and
+resolves hex, legacy/modern RGB and HSL, alpha, clamping and escaped identifiers.
+Named colors use Skia's existing named-color lookup through a bounded FFI output;
+transparent and rebeccapurple are also explicit. The native `parseColorString`
+no longer silently returns black for unsupported values. CurrentColor, variables,
+relative colors and wider color spaces still require additional resolution and
+reject explicitly; theme/inherited paint compilation remains outstanding.
+
+The binding was rebuilt into `/private/tmp/yore-native-rich-colors`. A Chromium
+probe passes 40 channel comparisons, and two shared tests pass 14 assertions.
+The first native color test found byte rounding in the legacy Color helper;
+parsed colors now use Color4f to retain fractional sRGB channels. GPU-window
+acceptance and native Page paint are not established by these parser tests.
+
+After that precision fix, the full native FFI test file passes: 8 tests and 209
+assertions. Its one GPU-conditional test is skipped because `YORE_SKIA_GPU_TESTS`
+was not enabled; no GPU-window evidence is claimed from this run.

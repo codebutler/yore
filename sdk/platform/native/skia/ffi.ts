@@ -1,3 +1,4 @@
+import { richCssColor } from "../../renderer/rich-css-color.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
 // All owners share the native library's four outstanding paragraph-job slots.
@@ -191,6 +192,7 @@ const symbols = {
     args: ["buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "u32",
   },
+  ys_color_named: { args: ["cstring", "buffer", "buffer_length"], returns: "i32" },
   ys_fonts_create: { args: [], returns: "u32" },
   ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
@@ -1059,32 +1061,15 @@ export function createNativeSkia(
       return Float32Array.of(r, g, b, a);
     },
     parseColorString(input, map) {
-      const text = input.toLowerCase();
-      if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(text)) {
-        let hex = text.slice(1);
-        if (hex.length <= 4)
-          hex = Array.from(hex)
-            .map((x) => x + x)
-            .join("");
-        return kit.Color(
-          parseInt(hex.slice(0, 2), 16),
-          parseInt(hex.slice(2, 4), 16),
-          parseInt(hex.slice(4, 6), 16),
-          hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
-        );
-      }
-      const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
-      if (rgb) {
-        const v = rgb[1].split(",");
-        const alpha = v[3]?.trim();
-        return kit.Color(
-          +v[0],
-          +v[1],
-          +v[2],
-          alpha === undefined ? 1 : alpha.endsWith("%") ? parseFloat(alpha) / 100 : +alpha,
-        );
-      }
-      return map?.[text] ?? kit.BLACK;
+      const mapped = map?.[input.trim().toLowerCase()];
+      if (mapped) return mapped;
+      const color = richCssColor(input, (name) => {
+        if (name.includes("\0")) return null;
+        const rgba = new Uint8Array(4);
+        if (status(s.ys_color_named(name, rgba, rgba)) !== 1) return null;
+        return { rgb: [rgba[0], rgba[1], rgba[2]], opacity: rgba[3] / 255 };
+      });
+      return kit.Color4f(color.rgb[0] / 255, color.rgb[1] / 255, color.rgb[2] / 255, color.opacity);
     },
     LTRBRect(left, top, right, bottom) {
       return Float32Array.of(left, top, right, bottom);

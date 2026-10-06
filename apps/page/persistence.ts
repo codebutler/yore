@@ -1,5 +1,5 @@
 /** One Page document's ordered save owner. Snapshots are captured by the caller
- * before enqueueing; later edits cannot change an already requested write. */
+ * before enqueueing; asynchronous checkpoints are resolved in request order. */
 export function createPagePersistence(write: (html: string) => Promise<unknown>) {
   let tail: Promise<void> = Promise.resolve();
   let saved: string | undefined;
@@ -9,10 +9,15 @@ export function createPagePersistence(write: (html: string) => Promise<unknown>)
     loaded(html: string): void {
       saved = html;
     },
-    save(html: string): Promise<void> {
+    save(snapshot: string | Promise<string>): Promise<void> {
+      // Observe a rejected checkpoint immediately even when an earlier write is
+      // still pending. Await it inside the queue so completion order cannot
+      // reorder writes; the original rejection still reaches this save's caller.
+      if (typeof snapshot !== "string") void snapshot.catch(() => {});
       const pending = tail
         .catch(() => {})
         .then(async () => {
+          const html = typeof snapshot === "string" ? snapshot : await snapshot;
           if (html === saved) return;
           await write(html);
           saved = html;

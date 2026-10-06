@@ -674,3 +674,41 @@ migration or native acceptance claim.
 
 All four gates pass: 6,992 tests, 45 conditional skips, zero failures;
 152,405 assertions across 825 files. No budget or gate was relaxed.
+
+## Page persistence awaits editor checkpoints
+
+The retained RichTextEditor now exposes `checkpointHtml()`: a request captures
+accepted editing work and returns an awaited HTML snapshot. The existing browser
+surface commits synchronously, so its adapter captures HTML immediately and
+returns that completed snapshot. This is an explicit capability operation, not a
+fallback for an unsupported asynchronous owner. The worker controller's flush will
+supply the boundary when command routing migrates; the worker does not yet own
+Page's editing surface.
+
+Page now passes checkpoint promises directly to its ordered persistence owner.
+The queue awaits each checkpoint in request order, then performs its write. A
+later checkpoint resolving first cannot overtake an earlier save. Rejected
+checkpoints are observed immediately while waiting behind other operations, and
+the exact failure reaches the corresponding save/close caller. They neither write
+nor advance the saved-content comparison. A later explicit save can retry.
+
+Unit tests cover reverse checkpoint completion, checkpoint failure/no write/retry,
+and the retained task contract. The real Page/VFS probe
+`docs/repros/page-checkpoint.mjs` injects delayed and failed checkpoint promises
+and passes eight checks: held bytes, ordered final content, exact failure,
+unchanged storage after failure, awaited close, successful close, persisted retry
+and reopened retry. These injected delays verify the application's await contract,
+not actual worker routing or physical input. The ordinary Page persistence probe
+also passes all six checks, including unchanged original source and inode identity.
+
+Complete screenshots were inspected against the earlier known-good Text capture:
+`/private/tmp/yore-page-persistence-before.png` and
+`/private/tmp/yore-page-checkpoint-after.png`. Both toolbar rows, Unicode text,
+status counts and document path match; the reference has an extra draft behind
+it, a different window cascade position, taskbar entries and clock. No visual
+layout changes were intended. Probe results are
+`/private/tmp/yore-page-checkpoint-browser.json` and
+`/private/tmp/yore-page-checkpoint-delayed-browser.json`.
+
+All four gates pass: 6,995 tests, 45 conditional skips, zero failures;
+152,417 assertions across 825 files. Native Page remains explicitly unsupported.

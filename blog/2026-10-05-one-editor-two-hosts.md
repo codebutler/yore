@@ -742,3 +742,14 @@ successful flush are blocked by the original error. It never claims that the
 worker rolled back. Closing cancels every projection and waits for both pending
 host work and worker termination—even when termination itself fails. A reentrant
 close during installation is checked again before publishing a displayed snapshot.
+
+Page's real save path now awaits an editor checkpoint. The ordering belongs at
+the save queue's entrance: awaiting each checkpoint first and only then enqueueing
+a write would let a faster, newer checkpoint overtake an older one. The queue
+instead takes both promises in request order. A browser journey held the first
+checkpoint, resolved the second, and verified that neither could overwrite the
+other out of order. It also injected a failure, confirmed the stored document was
+unchanged, then closed with another checkpoint held and verified that close waited
+before saving and reopening the retry. The browser still owns Page's current
+editing surface; this integrates its persistence boundary ahead of the ownership
+migration.

@@ -181,6 +181,8 @@ export type RichTextBlock =
 
 export type RichTextAction =
   | { readonly type: "read-html" }
+  /** Await edits accepted before this request and return their HTML snapshot. */
+  | { readonly type: "checkpoint-html" }
   | { readonly type: "read-document" }
   | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
   /** The markup with every theme colour written as the colour it paints now —
@@ -252,6 +254,7 @@ export type RichTextAction =
   | { readonly type: "export-pdf" };
 
 export type RichTextResult =
+  | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }

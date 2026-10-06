@@ -47,3 +47,40 @@ test("failed saves retain original failure identity and can be retried", async (
   await owner.save("changed");
   expect(calls).toBe(2);
 });
+
+test("asynchronous editor checkpoints write in request order, not completion order", async () => {
+  const writes: string[] = [];
+  const owner = createPagePersistence(async (html) => {
+    writes.push(html);
+  });
+  let resolveFirst!: (html: string) => void;
+  const firstCheckpoint = new Promise<string>((resolve) => {
+    resolveFirst = resolve;
+  });
+  const first = owner.save(firstCheckpoint);
+  const second = owner.save(Promise.resolve("newer"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(writes).toEqual([]);
+  resolveFirst("older");
+  await Promise.all([first, second]);
+  expect(writes).toEqual(["older", "newer"]);
+  expect(owner.settled()).toBe(second);
+});
+
+test("checkpoint failure cannot write or mark bytes saved, and retains exact failure", async () => {
+  const writes: string[] = [];
+  const failure = { kind: "editor checkpoint failed" };
+  const owner = createPagePersistence(async (html) => {
+    writes.push(html);
+  });
+  owner.loaded("original");
+  const failed = owner.save(Promise.reject(failure));
+  expect(await failed.catch((error) => error)).toBe(failure);
+  expect(await owner.settled().catch((error) => error)).toBe(failure);
+  expect(writes).toEqual([]);
+  await owner.save(Promise.resolve("original"));
+  expect(writes).toEqual([]);
+  await owner.save(Promise.resolve("changed"));
+  expect(writes).toEqual(["changed"]);
+});

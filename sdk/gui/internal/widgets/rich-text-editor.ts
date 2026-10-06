@@ -68,6 +68,14 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Capture accepted editing work for persistence. Later input belongs to a
+   * later checkpoint; callers must retain request order when writing snapshots. */
+  async checkpointHtml(): Promise<string> {
+    const result = this.#result({ type: "checkpoint-html" });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text checkpoint");
+    return result.value;
+  }
+
   getHtml(): string {
     return this.#string({ type: "read-html" });
   }

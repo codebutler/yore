@@ -120,3 +120,34 @@ test("RichTextEditor reports a context-menu request with position and selection"
     editable: true,
   });
 });
+
+test("RichTextEditor awaits renderer checkpoints and preserves original failures", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (html: string) => void;
+  const value = new Promise<string>((done) => {
+    resolve = done;
+  });
+  renderer.commandResults.push({ type: "rich-text", result: { type: "string-task", value } });
+  const checkpoint = editor.checkpointHtml();
+  let settled = false;
+  void checkpoint.then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "checkpoint-html" },
+  });
+  resolve("<p>committed</p>");
+  expect(await checkpoint).toBe("<p>committed</p>");
+  const failure = { kind: "editor failed" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.checkpointHtml().catch((error) => error)).toBe(failure);
+});

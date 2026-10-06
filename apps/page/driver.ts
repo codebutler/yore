@@ -201,7 +201,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       entry.isPeer
     )
       return persistence.settled();
-    return persistence.save(surface.getHtml());
+    return persistence.save(surface.checkpointHtml());
   }
 
   function saveInBackground(): void {

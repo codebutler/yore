@@ -4,7 +4,7 @@
 // is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
-// DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
+// DocumentLayout well: a `Form1 [Design]` tab per open form (a DesignSurface
 // hosting REAL retained control widgets under its capture layer, framed, on
 // an Artboard), a `[Code]` tab per open form or module (code-view.ts), and a
 // status bar reading out the selection's name + geometry. The panels act on
@@ -32,7 +32,7 @@ import {
   ShareStatus,
   DesignSurface,
   DockLayout,
-  DocumentTabs,
+  DocumentLayout,
   EmptyState,
   Label,
   PropertyGrid,
@@ -229,7 +229,7 @@ export interface WrenchViewHandle {
   dock: DockLayout;
   /** The active form's designer surface, while its Design tab is built. */
   surface(): DesignSurface | null;
-  tabs: DocumentTabs;
+  tabs: DocumentLayout;
   grid: PropertyGrid;
   /** Output panel: one line (errors carry their clickable source line). */
   output(entry: RunOutput): void;
@@ -396,6 +396,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("paste", () => void store.paste());
   cx.action("duplicate", () => void store.duplicate());
   cx.action("bring-front", () => void store.bringToFront());
+  cx.action("split-right", () => {
+    const id = project.activeTab.get();
+    if (id) tabs.splitTab(id, "right");
+  });
   cx.action("send-back", () => void store.sendToBack());
   cx.action("options", () => opts.onOptions());
   cx.action("print", () => opts.onPrint());
@@ -726,6 +730,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         icon: "numbered-list",
         current: tabOrderMode.get(),
         disabled: running.get() || codeActive(),
+      }),
+      menuRow("Split Right", "split-right", {
+        // A group's only tab cannot be split off it.
+        disabled:
+          (tabs
+            .groups()
+            .get()
+            .find((group) => group.tabs.includes(project.activeTab.get() ?? ""))?.tabs.length ??
+            0) < 2,
       }),
       { separator: true },
       ...dock.viewMenuItems(),
@@ -1251,7 +1264,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   // ── Center: the document well — a Design and a Code tab per form, a Code
   // tab per module, as the project store lists them. Each pane is built the
-  // first time its tab shows (under its own reactive root: DocumentTabs calls
+  // first time its tab shows (under its own reactive root: DocumentLayout calls
   // the factory from inside its own effect) and disposed when it closes. ───
   const codeViews = new Map<string, CodeView>();
   /** Bumped when a Code tab is built or disposed (the map is not reactive). */
@@ -1652,7 +1665,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return entry;
     }),
   );
-  const tabs = new DocumentTabs()
+  const tabs = new DocumentLayout()
     .grow()
     .minH(0)
     .bindTabs(tabList)
@@ -1679,16 +1692,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onClose((id) => {
       project.closeTab(id);
       tabObjects.delete(id);
-    })
-    .onReorder((source, target, after) => {
-      const ids = project.tabs.get().map((t) => t.id);
-      const from = ids.indexOf(source);
-      if (from < 0) return;
-      ids.splice(from, 1);
-      const to = ids.indexOf(target);
-      if (to < 0) return;
-      ids.splice(after ? to + 1 : to, 0, source);
-      project.reorderTabs(ids);
     });
 
   // ── Output: System.print, compile and runtime errors (click → the line) ──
@@ -2348,6 +2351,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "go-to-symbol",
       "command-palette",
       "save",
+      "split-right",
     ];
     // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
     if (

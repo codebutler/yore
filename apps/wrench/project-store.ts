@@ -103,8 +103,6 @@ export interface ProjectStore {
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
-  /** Keep the tabs' order as the user dragged it. */
-  reorderTabs(ids: readonly string[]): void;
 
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
@@ -269,7 +267,7 @@ export function createProjectStore(
     const left = tabs.get().filter((t) => t.unit !== unit);
     if (left.length === tabs.get().length) return;
     tabs.set(left);
-    if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left.at(-1)?.id ?? null);
+    if (!left.some((t) => t.id === activeTab.get())) activeTab.set(null);
   }
 
   const followStore = createFollowStore(active);
@@ -344,14 +342,10 @@ export function createProjectStore(
     closeTab(tabId) {
       const left = tabs.get().filter((t) => t.id !== tabId);
       if (left.length === tabs.get().length) return;
-      const at = tabs.get().findIndex((t) => t.id === tabId);
       tabs.set(left);
-      if (activeTab.get() === tabId) activeTab.set((left[at] ?? left[at - 1])?.id ?? null);
-    },
-    reorderTabs(ids) {
-      const byId = new Map(tabs.get().map((t) => [t.id, t]));
-      const next = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-      if (next.length === tabs.get().length) tabs.set(next);
+      // The document layout picks the next tab — a neighbour in the closed
+      // tab's own group — and writes it back.
+      if (activeTab.get() === tabId) activeTab.set(null);
     },
 
     addForm() {

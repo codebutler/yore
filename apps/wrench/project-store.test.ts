@@ -132,3 +132,19 @@ test("a tab picked in the well is remembered behind a module's tab", () => {
   store.activeTab.set(codeTabId(mod));
   expect(store.activeForm.get()).toBe(two);
 });
+
+test("closing the active tab leaves choosing the next one to the layout", () => {
+  const store = createProjectStore(blankProject());
+  const mod = store.addModule();
+  expect(store.activeTab.get()).toBe(codeTabId(mod));
+  store.closeTab(codeTabId(mod));
+  expect(store.tabs.get().some((t) => t.id === codeTabId(mod))).toBe(false);
+  expect(store.activeTab.get()).toBeNull();
+});
+
+test("closing a tab that is not active keeps the active one", () => {
+  const store = createProjectStore(blankProject());
+  const mod = store.addModule();
+  store.closeTab(designTabId("f_1"));
+  expect(store.activeTab.get()).toBe(codeTabId(mod));
+});

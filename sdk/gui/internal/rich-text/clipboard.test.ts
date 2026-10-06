@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { parseRichHtml, admitRichHtmlTree } from "./html.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
-import { cloneRichSelection } from "./clipboard.ts";
+import { cloneRichSelection, cloneRichInlineContext } from "./clipboard.ts";
 import { richSelectionPoints } from "./selection.ts";
 const policy = wordProcessorPolicy(() => true);
 const copy = (source: string, anchor: number, focus: number) => {
@@ -28,4 +28,31 @@ test("clipboard structural boundaries retain empty cells and validate stale path
   expect(() =>
     cloneRichSelection(root, { anchor: { path: [99], offset: 0 }, focus: { path: [], offset: 0 } }),
   ).toThrow("path");
+});
+
+test("inline clipboard context retains partial links and emphasis without their block", () => {
+  const source = '<p><a href="page:x"><b><i>abcd</i></b></a></p>';
+  const { root } = parseRichHtml(source, policy);
+  for (const selection of [
+    { anchor: 1, focus: 3 },
+    { anchor: 3, focus: 1 },
+  ]) {
+    const fragment = cloneRichInlineContext(root, richSelectionPoints(root, selection));
+    expect(admitRichHtmlTree(fragment, policy).html).toBe('<a href="page:x"><b><i>bc</i></b></a>');
+  }
+  expect(admitRichHtmlTree(root, policy).html).toBe(source);
+  expect(
+    admitRichHtmlTree(
+      cloneRichInlineContext(root, richSelectionPoints(root, { anchor: 1, focus: 1 })),
+      policy,
+    ).html,
+  ).toBe("");
+});
+test("inline clipboard context stops at table cells and includes each wrapper once", () => {
+  const { root } = parseRichHtml(
+    '<table><tr><td><a href="page:x"><b>ab</b><i>cd</i></a></td></tr></table>',
+    policy,
+  );
+  const fragment = cloneRichInlineContext(root, richSelectionPoints(root, { anchor: 1, focus: 3 }));
+  expect(admitRichHtmlTree(fragment, policy).html).toBe('<a href="page:x"><b>b</b><i>c</i></a>');
 });

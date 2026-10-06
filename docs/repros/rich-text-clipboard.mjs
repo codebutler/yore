@@ -25,3 +25,20 @@ export async function probeRichClipboardClone() {
   }
   return { checks, failures };
 }
+
+export async function probeRichClipboardContext() {
+  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/gui/internal/rich-text/html.ts");
+  const { cloneRichInlineContext } = await import("../../sdk/gui/internal/rich-text/clipboard.ts");
+  const { richSelectionPoints } = await import("../../sdk/gui/internal/rich-text/selection.ts");
+  const { wordProcessorPolicy } = await import("../../sdk/platform/renderer/rich-text-policy.ts");
+  const policy = wordProcessorPolicy(() => true), host = document.createElement("div");
+  document.body.append(host);
+  try {
+    const { root } = parseRichHtml('<table><tr><td><a href="page:x"><b><i>abcd</i></b></a></td></tr></table>', policy);
+    const fragment = cloneRichInlineContext(root, richSelectionPoints(root, { anchor: 1, focus: 3 }));
+    host.innerHTML = admitRichHtmlTree(fragment, policy).html;
+    const painted = getComputedStyle(host.querySelector("i"));
+    return { selectedText: host.textContent === "bc", link: host.querySelector("a").getAttribute("href") === "page:x",
+      emphasis: painted.fontWeight === "700" && painted.fontStyle === "italic", noTable: !host.querySelector("table,td") };
+  } finally { host.remove(); }
+}

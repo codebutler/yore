@@ -900,3 +900,10 @@ string slicing. The shared clone now matches Chromium's Range.cloneContents in
 limit visible: selecting text entirely within B clones just the text, because B
 is outside the range's common ancestor. Clipboard-specific inherited styling
 still needs to be materialized before this becomes the copy command.
+
+The copied fragment can now recover inline ancestors excluded by Range cloning.
+A substring within a link and nested B/I keeps the link and emphasis, but copying
+text from a cell does not copy the surrounding table. The original structural
+comparison remains unchanged; a separate browser probe verifies the contextual
+fragment's link and painted emphasis. Block-inherited styles still need their
+own clipboard treatment.

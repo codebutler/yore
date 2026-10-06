@@ -1081,3 +1081,18 @@ Context outside the common ancestor is intentionally absent, as with native DOM
 Range cloning. Clipboard styling must still materialize inherited formatting,
 and plain-text export, worker query, OS publication and cut retirement remain
 separate work. No OS clipboard was read or overwritten by these checks.
+
+### Inline clipboard context
+
+`cloneRichInlineContext` now wraps the structural fragment with its excluded
+inline ancestors up to the nearest block. Partial links retain their target;
+B/I/SPAN and other inline wrappers retain their attributes without duplicating
+wrappers already in the clone. Paragraph/table/cell containers are not pulled
+into a local text copy. Selections inside configured atomic content are rejected.
+Collapsed selections produce no formatting-only fragment.
+
+Two additional tests cover forward/backward nested context, cell-local copying
+and source preservation. Four browser checks verify selected text, link target,
+painted bold/italic and absence of table wrappers; all 179 original structural
+clone comparisons still pass. Inherited block styling, plain-text clipboard
+serialization, worker query/publication and cut integration remain unfinished.

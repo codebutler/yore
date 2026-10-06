@@ -1,3 +1,4 @@
+import { BLOCK_TAGS, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import type { RichHtmlNode } from "./html.ts";
@@ -78,4 +79,38 @@ export function cloneRichSelection(
       return value ? [value] : [];
     }),
   );
+}
+
+/** Retain inline context excluded by cloneContents' common ancestor. Block
+ * containers are not pulled into a cell-local or paragraph-local copy. Styles
+ * inherited from those blocks need separate clipboard style materialization. */
+export function cloneRichInlineContext(
+  root: RichHtmlNode,
+  selection: RichTextTreeSelection,
+  options: OffsetMapOpts = {},
+): RichHtmlNode {
+  const fragment = cloneRichSelection(root, selection);
+  if (!fragment.childNodes.length) return fragment;
+  const ancestors: RichHtmlNode[] = [];
+  let node = root;
+  for (
+    let depth = 0;
+    depth < Math.min(selection.anchor.path.length, selection.focus.path.length);
+    depth++
+  ) {
+    if (selection.anchor.path[depth] !== selection.focus.path[depth]) break;
+    node = node.childNodes[selection.anchor.path[depth]];
+    ancestors.push(node);
+  }
+  if (ancestors.some((ancestor) => options.isEmbed?.(ancestor)))
+    throw new Error("Rich clipboard selection is inside atomic content");
+  let children = fragment.childNodes;
+  const isBlock = options.isBlock ?? ((tag: string) => BLOCK_TAGS.has(tag));
+  for (let index = ancestors.length - 1; index >= 0; index--) {
+    const ancestor = ancestors[index];
+    if (ancestor.nodeType !== 1) continue;
+    if (isBlock(ancestor.tagName ?? "")) break;
+    children = [{ ...ancestor, childNodes: children }];
+  }
+  return { ...fragment, childNodes: children };
 }

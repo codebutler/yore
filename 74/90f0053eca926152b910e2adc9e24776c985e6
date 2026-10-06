@@ -1,0 +1,45 @@
+sdk/gui/internal/widgets/window.test.ts
+  s_03cc592746b2a9::t_c67eb0f82d4355 909-923
+sdk/gui/internal/widgets/window.ts
+  s_03cc592746b2a9::t_e49590aec54412 293,347-350,690-697
+  s_03cc592746b2a9::t_f9d5ce4961e702 698-699
+sdk/wren/generated/gui/toolkit/index.ts
+  s_03cc592746b2a9::t_a33d4cb761496c 111,223,230,341
+sdk/wren/runtime/runtime.ts
+  s_03cc592746b2a9::t_02fdcbfb07d61d 105-106,534-536,633,1241-1245,1866-1871,2407-2419,2425
+sdk/wren/runtime/held-keys.test.ts
+  s_03cc592746b2a9::t_c67eb0f82d4355 1-14,18-26
+  s_03cc592746b2a9::t_02fdcbfb07d61d 15-17
+sdk/wren/generated/gui/toolkit/host.ts
+  s_03cc592746b2a9::t_a33d4cb761496c 2113-2117
+docs/wren/SIGNATURES.md
+  s_03cc592746b2a9::t_a33d4cb761496c 3816,4596-4601
+  s_03cc592746b2a9::t_c34856a148884d 4602
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_03cc592746b2a9::t_a33d4cb761496c 11,415-420
+  s_03cc592746b2a9::t_dc2b1ad1a398ee 421
+sdk/wren/runtime/held-keys.ts
+  s_03cc592746b2a9::t_e49590aec54412 1-14,16-21,23-39
+  s_03cc592746b2a9::t_8bae84ecf381cb 15,22
+docs/wren/declarations/gui/toolkit.wren
+  s_03cc592746b2a9::t_a33d4cb761496c 2950-2953,4647-4651
+  s_03cc592746b2a9::t_b322885a522a90 4652-4656
+sdk/wren/generated/gui/toolkit/WindowActiveChangeEvent.ts
+  s_03cc592746b2a9::t_a33d4cb761496c 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7490f0053eca926152b910e2adc9e24776c985e6",
+  "prompts": {},
+  "sessions": {
+    "s_03cc592746b2a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "607b2513-1ccf-4954-a2f1-76a38da15612",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

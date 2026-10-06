@@ -4,6 +4,27 @@ Full-effort checklist: [master epic #1264](https://github.com/codebutler/pc/issu
 PR #1221 is the shared GPU desktop foundation milestone; remaining application
 and OS parity is tracked separately in that epic.
 
+## Shared window presentation checkpoint — 2026-10-04
+
+The document/modal/sheet mount fork has been removed. Both hosts now use the
+same semantic mount transaction, document title/close policy, dialog ownership,
+input admission and grouped-window geometry. Browser effects live in
+`renderer/dom/desktop-window-root.ts`; the native peer uses retained toolkit
+surfaces. `createDesktopRuntime` no longer accepts `browserPresentation`.
+
+The real Metal/SQLite regression draws in Brush, quits with awaited save, and
+reopens in a fresh process with the same file ID and exact PNG bytes. It also
+exercises a sheet's actual button through shared pointer routing, modal backdrop
+dismissal, grouped positioning, Text's explicit editor rejection, and zero native
+resources after shutdown. This input is synthetic, not physical HID or IME.
+Browser Text edit/save/quit/reopen passes; Brush's compared window pixels are
+unchanged from `d9880b421`. Full evidence and remaining capability boundaries:
+[native window presentation](native-window-presentation.md).
+
+The dated foundation checkpoint below is historical where it describes document
+presentation as unsupported. Native text editing, filename entry, version
+sessions, full Brush/Text acceptance and OS parity remain separate milestones.
+
 ## Shared GPU desktop checkpoint — 2026-09-29
 
 The current branch uses one `shell/desktop-runtime.ts` owner and one

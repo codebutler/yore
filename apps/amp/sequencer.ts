@@ -14,9 +14,8 @@
 //     labels      horizontally-scrolling notes
 //
 // Labels are ordinary widgets (so the mute dots stay clickable and don't
-// scroll out of view). Notes are one VectorCanvas wider than the scroll pane
-// (a path per track, drawn crisp at any density); tick() only advances the
-// horizontal scroll position.
+// scroll out of view). The full song has a scroll extent, while its
+// VectorCanvas (a path per track) draws only the visible horizontal slice.
 
 import {
   Box,
@@ -59,7 +58,7 @@ export interface SequencerHandle {
     opts?: { onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void },
   ): void;
   /** Per-frame tick. Snaps scrollLeft so the playhead aligns with
-   *  currentSec. Cheap — no canvas redraw on the hot path. */
+   *  currentSec. Repaints only the visible slice when the scroll offset changes. */
   tick(currentSec: number): void;
   /** Re-place the playhead after a panel resize (the per-frame tick covers
    *  this during playback; this handles the paused case). */
@@ -143,14 +142,15 @@ export function mountSequencer(host: Box): SequencerHandle {
     .uiFont()
     .size(12)
     .child(labelsInner);
-  const canvas = new VectorCanvas().flexNone().noPointer();
+  const canvas = new VectorCanvas().absolute().top(0).noPointer();
+  const extent = new Box().relative().flexNone().child(canvas);
   const scroll = new Box()
     .grow()
     .minW(0)
     .scroll()
     .hideScrollbar()
     .background(accent(0.03))
-    .child(canvas);
+    .child(extent);
   const playhead = new Box()
     .absolute()
     .top(0)
@@ -163,14 +163,21 @@ export function mountSequencer(host: Box): SequencerHandle {
 
   let st: SeqState | null = null;
   let scrollTop = 0;
+  let scrollLeft = 0;
 
   // Mirror the scroll pane's vertical scroll onto the labels column. Bound
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  scroll.onScroll(({ top }) => {
+  scroll.onScroll(({ top, left }) => {
     scrollTop = top;
-    if (st) labelsInner.translate(0, -top);
+    if (st) {
+      labelsInner.translate(0, -top);
+      if (left !== scrollLeft) {
+        scrollLeft = left;
+        renderCanvas(st);
+      }
+    }
   });
 
   function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
@@ -222,7 +229,9 @@ export function mountSequencer(host: Box): SequencerHandle {
   function renderCanvas(state: SeqState): void {
     const { midi, tracks } = state;
     const dur = midi.duration || 1;
-    const cssW = Math.max(1, Math.ceil(dur * PX_PER_SEC));
+    const totalWidth = Math.max(1, Math.ceil(dur * PX_PER_SEC));
+    const cssW = Math.max(1, Math.min(totalWidth, Math.ceil(scroll.rect().width)));
+    const left = Math.min(scrollLeft, Math.max(0, totalWidth - cssW));
     // Match the canvas height to the actual track grid so labels line up
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
@@ -248,7 +257,8 @@ export function mountSequencer(host: Box): SequencerHandle {
     // Bar-line ticks every second so the eye reads tempo even without
     // an explicit ruler. Subtle so they don't compete with notes.
     const ticks: VectorCanvasPoint[][] = [];
-    for (let s = 1; s * PX_PER_SEC < cssW; s++) ticks.push(rect(s * PX_PER_SEC, 0, 1, cssH));
+    for (let s = Math.max(1, Math.ceil(left / PX_PER_SEC)); s * PX_PER_SEC < left + cssW; s++)
+      ticks.push(rect(s * PX_PER_SEC - left, 0, 1, cssH));
     content.push({
       kind: "path",
       rings: ticks,
@@ -259,14 +269,13 @@ export function mountSequencer(host: Box): SequencerHandle {
     // its own shape so overlapping notes still read darker.
     const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
     for (let i = 0; i < tracks.length; i++) {
-      const notes = tracks[i].notes.map((note) =>
-        rect(
-          note.time * PX_PER_SEC,
-          i * ROW_HEIGHT + ROW_GAP,
-          Math.max(1, note.duration * PX_PER_SEC),
-          noteH,
-        ),
-      );
+      const notes: VectorCanvasPoint[][] = [];
+      for (const note of tracks[i].notes) {
+        const x = note.time * PX_PER_SEC;
+        const w = Math.max(1, note.duration * PX_PER_SEC);
+        if (x + w < left || x > left + cssW) continue;
+        notes.push(rect(x - left, i * ROW_HEIGHT + ROW_GAP, w, noteH));
+      }
       if (state.muted.has(i)) {
         const paint = { type: "solid", color: colorFor(i).withOpacity(0.2) } as const;
         for (const note of notes) content.push({ kind: "path", rings: [note], paint });
@@ -274,7 +283,9 @@ export function mountSequencer(host: Box): SequencerHandle {
         content.push({ kind: "path", rings: notes, paint: { type: "solid", color: colorFor(i) } });
       }
     }
+    extent.w(totalWidth).h(cssH);
     canvas
+      .left(left)
       .w(cssW)
       .h(cssH)
       .scene({ width: cssW, height: cssH, appearance: "plain", content, overlay: [] });
@@ -304,6 +315,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     };
     st = state;
     buildLabels(tracks, state);
+    scrollLeft = 0;
     renderCanvas(state);
     scrollTop = 0;
     scroll.scrollTo(0, 0);
@@ -318,8 +330,13 @@ export function mountSequencer(host: Box): SequencerHandle {
     scroll.scrollTo(target, scrollTop);
   }
 
+  scroll.onResize(() => relayout());
+
   function relayout(): void {
-    if (st) positionPlayhead();
+    if (st) {
+      positionPlayhead();
+      renderCanvas(st);
+    }
   }
 
   function resetMutes(): void {

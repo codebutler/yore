@@ -1,3 +1,4 @@
+import { calculatedLength, percent, px } from "../../sdk/gui/toolkit.ts";
 // Burst — right-rail panels: Properties (fill / stroke / live effects /
 // styles of the current selection) and Layers (a per-layer stack of objects).
 // DOM-free toolkit widgets: `createPanelsView(cb)` returns the two panel
@@ -337,7 +338,10 @@ function alignName(where: string): string {
 }
 
 function boolButton(label: string, onClick: () => void): Button {
-  return new Button(label).minW(0).flex("1 1 calc(50% - 3px)").onClick(onClick);
+  return new Button(label)
+    .minW(0)
+    .layout({ grow: 1, shrink: 1, basis: calculatedLength(percent(50), "subtract", px(3)) })
+    .onClick(onClick);
 }
 
 function fxLabel(type: string): string {

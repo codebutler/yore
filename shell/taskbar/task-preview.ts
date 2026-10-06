@@ -1,10 +1,13 @@
+import { effect, untrack } from "../../sdk/std/signal.ts";
+import { on } from "../../sdk/system/bus.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Taskbar hover previews — a LIVE thumbnail of the window above its task
 // button. The thumbnail is a Canvas mirroring the window by frame identity:
 // the renderer keeps that window's picture live while the popover is open —
-// a minimized window included — and repaints the thumbnail only when the
-// window's picture changes. Releasing the mirror on hide is what lets a
-// minimized window go fully idle again.
+// a minimized window included. DOM mirrors copy changed host pictures; Skia
+// replays the retained source in the normal desktop frame. Releasing the mirror
+// on hide lets a minimized window go idle again.
 
 import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 import {
@@ -68,9 +71,11 @@ function place(popover: PreviewSurface, btn: PreviewAnchor) {
 export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null): void {
   if (!previewCaptureEnabled()) return;
 
+  let previewWindow: Window | null = null;
   let popover: PreviewSurface | null = null;
   let title: Span | null = null;
   let thumbnail: Canvas | null = null;
+  let stopPlacement: (() => void) | undefined;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -81,6 +86,9 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   const hide = () => {
     // Release first: the mirror is what keeps a minimized window laid out.
+    previewWindow = null;
+    stopPlacement?.();
+    stopPlacement = undefined;
     if (thumbnail) stopCanvasMirror(thumbnail);
     if (!popover) return;
     popover.opacity(0).translate(0, 4).ariaHidden();
@@ -134,12 +142,17 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       showTimer = undefined;
       const win = getWindow();
       if (!win || win.lifecycle !== "mounted") return;
+      const state = win.frameState();
+      if (state.closed || state.offDesktop || state.pinned || state.taskButtonHidden) return;
+      previewWindow = win;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
       if (!mirrorWindowOnCanvas(thumbnail, windowSystem(win).frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
-      scheduleFrame(() => {
+      stopPlacement?.();
+      stopPlacement = scheduleFrame(() => {
+        stopPlacement = undefined;
         if (popover) place(popover, btn);
       });
     }, HOVER_DELAY);
@@ -150,7 +163,37 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     hide();
   });
 
+  const dismiss = () => {
+    cancel();
+    hide();
+  };
+  btn.own(
+    effect(() => {
+      taskbarEdge.get();
+      untrack(dismiss);
+    }),
+  );
+  btn.own(desktopEnvironment().services.geometry.subscribe(dismiss));
+  btn.own(
+    on(TOPIC_WINDOWS_CHANGED, () => {
+      const win = previewWindow;
+      if (!win) return;
+      const state = win.frameState();
+      // Acquiring a DOM mirror itself changes host visibility. Only semantic
+      // removal from this task should retire it, not that presentation update.
+      if (
+        win !== getWindow() ||
+        win.lifecycle !== "mounted" ||
+        state.closed ||
+        state.offDesktop ||
+        state.pinned ||
+        state.taskButtonHidden
+      )
+        dismiss();
+    }),
+  );
   btn.own(() => {
+    stopPlacement?.();
     cancel();
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     // Explicit, though disposing the thumbnail would release it too: a held

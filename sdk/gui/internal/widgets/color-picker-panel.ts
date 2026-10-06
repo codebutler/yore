@@ -202,6 +202,8 @@ interface SwatchEntry {
 }
 
 export interface ColorPickerPanelOptions {
+  /** Only fixed RGB values; theme swatches resolve now, and adaptive controls are hidden. */
+  readonly fixed?: boolean;
   /** The colour the panel opens with — what `cancel` restores. Default black. */
   readonly value?: Color;
   /** Where the panel reads the current mode, to seed a split colour's halves.
@@ -251,6 +253,7 @@ export class ColorPickerPanel extends Box {
   readonly #hex: Input;
   #environment: UiEnvironment | null;
   readonly #transaction: "once" | "repeat";
+  readonly #fixed: boolean;
   #onChange: ((change: ColorChange) => void) | null = null;
   #settled = false;
   /** Descendants currently focused. A docked panel only takes keys while one is. */
@@ -259,8 +262,13 @@ export class ColorPickerPanel extends Box {
   /** A panel open on `options.value`. */
   constructor(options: ColorPickerPanelOptions = {}) {
     super();
-    this.#initial = options.value ?? Color.hex("#000000");
     this.#environment = options.environment ?? null;
+    this.#fixed = options.fixed ?? false;
+    const value = options.value ?? Color.hex("#000000");
+    this.#initial =
+      this.#fixed && options.environment
+        ? Color.hex(resolveColorHex(value, options.environment))
+        : value;
     this.#current = signal(this.#initial);
     this.#split = signal(this.#initial.isAdaptive);
     this.#half = signal<ColorMode>(this.#mode());
@@ -326,19 +334,21 @@ export class ColorPickerPanel extends Box {
     });
     this.child(new Box().flexRow().items("center").gap(4).child(this.#preview()).child(this.#hex));
 
-    const split = widgetKernel(
-      new Checkbox("Different in dark mode").size(12).bindChecked(this.#split),
-    ).semantics({ label: "Different in dark mode" });
-    split.onChange((checked) => this.setSplit(checked));
-    const done = new Button("Done")
-      .size(12)
-      .padY(1)
-      .minW(48)
-      .bindVisible(this.#split)
-      .onClick(() => this.activateFocus());
-    this.child(
-      new Box().flexRow().items("center").justify("between").gap(4).child(split).child(done),
-    );
+    if (!this.#fixed) {
+      const split = widgetKernel(
+        new Checkbox("Different in dark mode").size(12).bindChecked(this.#split),
+      ).semantics({ label: "Different in dark mode" });
+      split.onChange((checked) => this.setSplit(checked));
+      const done = new Button("Done")
+        .size(12)
+        .padY(1)
+        .minW(48)
+        .bindVisible(this.#split)
+        .onClick(() => this.activateFocus());
+      this.child(
+        new Box().flexRow().items("center").justify("between").gap(4).child(split).child(done),
+      );
+    }
 
     this.onFocusEvent((event) => {
       this.#focusedInside = Math.max(0, this.#focusedInside + (event.focused ? 1 : -1));
@@ -421,7 +431,7 @@ export class ColorPickerPanel extends Box {
   /** Split the colour into light and dark halves (both starting at the hex it
    *  paints now), or join it back into the active half's hex. Previews. */
   setSplit(on: boolean): void {
-    if (on === this.#split.get()) return;
+    if (this.#fixed || on === this.#split.get()) return;
     const current = this.#current.get();
     if (on) {
       this.#split.set(true);
@@ -519,6 +529,10 @@ export class ColorPickerPanel extends Box {
    *  While split it edits the active half; otherwise it takes anything
    *  `Color.parse` reads (a theme name, a hex, a `light/dark` pair). */
   #typed(raw: string): Color | null {
+    if (this.#fixed) {
+      const hex = normalizeHex(raw);
+      return hex ? Color.hex(hex) : null;
+    }
     if (this.#split.get()) {
       const hex = normalizeHex(raw);
       return hex ? this.#withHalf(this.#current.get(), hex) : null;
@@ -551,11 +565,12 @@ export class ColorPickerPanel extends Box {
       this.#apply(this.#withHalf(this.#current.get(), color.light), "preview");
       return;
     }
-    this.#split.set(color.isAdaptive);
+    this.#split.set(!this.#fixed && color.isAdaptive);
     this.#apply(color, phase);
   }
 
   #apply(value: Color, phase: "preview" | "commit", opts: { echoToField?: boolean } = {}): void {
+    if (this.#fixed) value = Color.hex(resolveColorHex(value, this.#environment));
     // A docked panel stays mounted, so a commit must not freeze the body.
     // The next gesture starts a new transaction whose cancel target is the
     // colour that last committed. A popover passes `transaction: "once"`.

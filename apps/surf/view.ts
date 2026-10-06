@@ -1,28 +1,8 @@
-// Surf view (sdk/gui toolkit, DOM-free) — a browser for the in-world web.
-// Closed-loop: there is no real internet here. The URL bar accepts:
-//   - yore://<host>/<path>   → a page served by a peer's web server
-//                              (sdk/system/web/internal). The host runs any `<?wren ?>`
-//                              blocks before sending, so we only ever receive
-//                              rendered output — markdown, or raw HTML for
-//                              .html pages — never script source.
-//   - file:///Home/…         → a local page (your own site, or any webpage
-//                              record). Script blocks run locally so you
-//                              see your hit counter tick while editing.
-//   - a bare name            → treated as yore://<name>/
-// A `/path` typed in the bar is normalized to file:// for display.
-//
-// The sidebar lists your own site plus every server discovered on the
-// network (live). Authoring lives in a separate editor app — Surf is the
-// read side. Multi-instance: every launch is a fresh window with its own
-// history + sidebar (index.ts). The iframe's src/srcdoc/sandbox juggling is
-// the retained WebView widget (below, SRCDOC_SANDBOX/ASSET_SANDBOX); its
-// renderer-private capability owns third-party link/form interception. The
-// sidebar selection and the live-subscription cleanup are plain toolkit/
-// reactive seams (a Signal + onCleanup) — no DOM needed for either. The data
-// model (URL helpers, history stack, VFS/net-web page loading) lives in
-// store.ts — this file is UI only: widget construction, mapping store
-// results to show* render calls, and iframe/urlbar/title writes.
+// Surf: Gecko webpages with native YoreUI navigation, sidebar, and status screens.
+// YoreNet and local files reach Gecko through the HTTP gateways; the engine
+// owns page rendering, links, forms, and session history.
 
+import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
   Label,
@@ -33,7 +13,6 @@ import {
   Toolbar,
   ToolButton,
   NavGroup,
-  WebView,
   EngineSurface,
   Span,
   FieldGroup,
@@ -51,13 +30,11 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
-import { escapeHtml, wrapPageDoc } from "../../sdk/lib/markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
 import {
-  buildGetFormUrl,
   fileUrlToVfs,
   isSurf,
   isHttp,
@@ -65,27 +42,10 @@ import {
   displayUrl,
   createHistory,
   resolveSurfHost,
-  loadLocalPage,
   resolveSurfUrl,
-  fetchSurfPage,
-  submitSurfPost,
-  blankDoc,
-  messageDoc,
-  aboutFlagsDoc,
-  isAboutFlags,
-  aboutFlagsAction,
-  isGeckoEnabled,
-  setGeckoEnabled,
   type ServerInfo,
-  type NetError,
 } from "./store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
-
-// srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
-// can't run JS yet we can still read its DOM to intercept in-page link
-// clicks and route them through our own navigation.
-const SRCDOC_SANDBOX = "allow-same-origin allow-forms";
-const ASSET_SANDBOX = "";
 
 // Sidebar visibility and drag width both persist on the splitter's own
 // `persistKey`, so they are global across Surf's windows (it is multi-
@@ -116,7 +76,7 @@ function surfView(
   raise(): void;
 } {
   const history = createHistory();
-  let pendingLoad = false;
+  let requestedUrl: string | null = null;
   // A yore:// url awaiting connectivity — re-loaded automatically when the
   // web becomes reachable (see the onReady / networkState subscriptions).
   let pendingReload: string | null = null;
@@ -144,19 +104,20 @@ function surfView(
     .grow()
     .spellcheck(false)
     .autocomplete("off")
-    .placeholder("Enter a server name or yore:// address");
+    .placeholder("Enter a web address or server name");
 
   function paintUrlBar(): void {
     if (!editing) urlInput.value(displayUrl(history.current()));
   }
   urlInput.onFocus(() => {
     editing = true;
-    urlInput.value(history.current()?.url || "");
+    urlInput.value((showingPage.get() ? history.current()?.url : requestedUrl) || "");
     urlInput.selectAll();
   });
   urlInput.onBlur(() => {
     editing = false;
-    paintUrlBar();
+    // Keep the entered address until navigation commits it. Clicking Go blurs
+    // this input before submit() reads it; restoring history here loses the edit.
   });
 
   function setLoading(isLoading: boolean): void {
@@ -168,42 +129,56 @@ function surfView(
   }
 
   function updateNavButtons(): void {
-    canBack.set(history.canBack());
+    canBack.set(history.canBack() || (!showingPage.get() && !!history.current()));
     canForward.set(history.canForward());
   }
 
-  // Surface mode: window/status pages stay on the iframe; content can swap
-  // to the Gecko WebView when yore.surf.gecko is on (#875).
-  const useEngine = signal(false);
+  const showingPage = signal(false);
+  const messageHeading = new Label().size(22).weight(600);
+  const messageBody = new Label().size(16);
+  const messageView = new Box()
+    .absolute()
+    .inset(0)
+    .overflow("auto")
+    .p(32)
+    .bg(bgWindow())
+    .child(
+      new Box()
+        .flexCol()
+        .gap(12)
+        .maxW(640)
+        .color(fg(0.85))
+        .child(messageHeading)
+        .child(messageBody),
+    );
 
-  function setSrc(url: string): void {
-    useEngine.set(false);
-    frame.sandbox(ASSET_SANDBOX).source(url);
-  }
-  function setSrcdoc(html: string): void {
-    useEngine.set(false);
-    frame.sandbox(SRCDOC_SANDBOX).document(html);
-  }
-
-  // Render a page body into the frame. `isHtml` pages (.html) skip the
-  // Markdown pass — the body is already HTML; the window wrapper still applies.
-  function renderMarkdown(text: string, isHtml = false): void {
-    setSrcdoc(wrapPageDoc(text, { html: isHtml }));
+  function showMessage(heading: string, body: string): void {
+    showingPage.set(false);
+    engineView.park();
+    messageView.hidden(false);
+    messageHeading.text(heading);
+    messageBody.text(body);
+    setLabel(heading);
+    setLoading(false);
+    updateNavButtons();
   }
 
-  function showAboutFlags(): void {
-    const action = aboutFlagsAction(history.current()?.url || "about:flags");
-    if (action === "enable") setGeckoEnabled(true);
-    else if (action === "disable") setGeckoEnabled(false);
-    setLabel("about:flags");
-    setSrcdoc(aboutFlagsDoc(isGeckoEnabled()));
-    // Normalize the bar to the bare about:flags URL after a toggle.
-    history.patchCurrent({ url: "about:flags" });
-    paintUrlBar();
+  function showPage(): void {
+    showingPage.set(true);
+    messageView.hidden();
+    engineView.unpark();
+    updateNavButtons();
   }
 
   function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
-    if (kind === "same") return;
+    geckoDebug("Surf location", {
+      info,
+      kind,
+      current: history.current()?.url,
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
+    if (!showingPage.get() || kind === "same") return;
     if (info.kind === "unknown") return;
     const url = info.url;
     if (kind === "seed" || kind === "redirect") {
@@ -241,13 +216,8 @@ function surfView(
   }
 
   async function loadInEngine(url: string, pubkey?: string | null): Promise<void> {
-    useEngine.set(true);
-    // Unpark + hide the iframe SYNCHRONOUSLY. The useEngine effect also does
-    // this, but it runs after a microtask — if we boot the engine while still
-    // display:none, EnsureBrowser latches a tiny viewport (e.g. 589×295) and
-    // the page background never fills the content area.
-    engineView.unpark();
-    frame.hidden();
+    // Unpark synchronously before measuring the initial guest viewport.
+    showPage();
     setLoading(true);
     try {
       // Two rAFs: let flex/absolute layout assign the real content-box size
@@ -257,7 +227,6 @@ function surfView(
     } catch {
       // engineView reports status/overlay; keep the surface visible
     }
-    pendingLoad = false;
   }
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
@@ -329,187 +298,63 @@ function surfView(
   // ── Loading ─────────────────────────────────────────────────────────
 
   async function load(url: string): Promise<void> {
+    requestedUrl = url;
+    pendingReload = null;
     if (!editing) urlInput.value(url);
-    pendingLoad = true;
     setLoading(true);
     syncSidebarSelection(url);
 
-    if (isAboutFlags(url)) {
-      showAboutFlags();
-      setLoading(false);
-      pendingLoad = false;
-      return;
-    }
-
-    const gecko = isGeckoEnabled();
-
     if (isSurf(url)) {
-      await loadSurf(url, gecko);
-      return;
-    }
-    if (isHttp(url)) {
-      if (gecko) {
-        await loadInEngine(url);
-        return;
-      }
-      showUnsupported(url);
-      setLoading(false);
-      return;
-    }
-    const vfsPath = fileUrlToVfs(url);
-    if (vfsPath) {
-      if (gecko) {
-        await loadInEngine(url);
-        return;
-      }
-      await loadLocal(url, vfsPath);
-      return;
-    }
-    // Bare token with some other scheme we don't handle.
-    showUnsupported(url);
-    setLoading(false);
-  }
-
-  async function loadSurf(url: string, gecko = false): Promise<void> {
-    const resolved = resolveSurfUrl(url);
-    if (resolved.kind === "not-found") {
-      showNotFound(url);
-      setLoading(false);
-      return;
-    }
-    if (resolved.kind === "connecting") {
-      pendingReload = resolved.pendingReload;
-      showConnecting(resolved.label);
-      setLoading(false);
-      return;
-    }
-    if (resolved.kind === "offline") {
-      pendingReload = null;
-      showServerOffline(resolved.label);
-      setLoading(false);
-      return;
-    }
-
-    // Canonicalize the bar to the pubkey address; carry the hostname so the
-    // blurred bar + titlebar can show the friendly name.
-    history.patchCurrent({
-      url: resolved.canonicalUrl,
-      pubkey: resolved.pubkey,
-      path: resolved.pathWithQuery,
-      hostname: resolved.hostname,
-    });
-    paintUrlBar();
-    setLabel(history.current()?.hostname || resolved.authority);
-
-    // Flag-on: the engine fetches the page itself over the net-web gateway
-    // (real HTTP origin — links/forms/cookies work natively). Chrome pages
-    // above already returned via the iframe path.
-    if (gecko) {
-      pendingReload = null;
-      await loadInEngine(resolved.canonicalUrl, resolved.pubkey);
-      return;
-    }
-
-    const outcome = await fetchSurfPage(resolved.pubkey, resolved.path, resolved.query);
-    if (outcome.kind === "success") {
-      pendingReload = null;
-      if (outcome.hostname != null) {
-        // server tells us its hostname
-        history.patchCurrent({ hostname: outcome.hostname });
-        paintUrlBar();
-      }
-      setLabel(history.current()?.hostname || resolved.authority);
-      renderMarkdown(outcome.html, outcome.isHtml);
-    } else {
-      const label = history.current()?.hostname || resolved.authority;
-      if (outcome.code === "EOFFLINE" || outcome.code === "ESEND") {
-        // Room still joining → Connecting + retry when ready.
-        pendingReload = url;
-        showConnecting(label);
-      } else if (outcome.code === "EDISABLED") {
-        pendingReload = null;
-        showDisabled(label, outcome.isSelf);
+      const resolved = resolveSurfUrl(url);
+      if (resolved.kind === "not-found") {
+        showMessage("Not found", `${url} could not be loaded.`);
+      } else if (resolved.kind === "connecting") {
+        pendingReload = resolved.pendingReload;
+        showMessage(
+          "Connecting…",
+          `Joining YoreNet — ${resolved.label} will load automatically once you're connected.`,
+        );
+      } else if (resolved.kind === "offline") {
+        showMessage(
+          "Server offline",
+          `No server named ${resolved.label} is online right now. It may be offline, or you may still be connecting.`,
+        );
       } else {
-        pendingReload = null;
-        showError(label, { code: outcome.code });
+        history.navigate(resolved.canonicalUrl);
+        history.patchCurrent({
+          pubkey: resolved.pubkey,
+          path: resolved.pathWithQuery,
+          hostname: resolved.hostname,
+        });
+        paintUrlBar();
+        setLabel(resolved.hostname || resolved.authority);
+        await loadInEngine(
+          `yore://${resolved.hostname || resolved.pubkey}${resolved.pathWithQuery}`,
+          resolved.pubkey,
+        );
       }
+      return;
     }
-    setLoading(false);
+    if (isHttp(url) || fileUrlToVfs(url)) {
+      history.navigate(url);
+      await loadInEngine(url);
+      return;
+    }
+    showMessage(
+      "Unsupported address",
+      `Surf can open yore://, file://, and http(s):// addresses. ${url} uses an unsupported address type.`,
+    );
   }
 
-  async function loadLocal(url: string, vfsPath: string): Promise<void> {
-    const result = await loadLocalPage(url, vfsPath, setLabel);
-    if (result.kind === "not-found") {
-      showNotFound(url);
-    } else if (result.kind === "markdown") {
-      renderMarkdown(result.text, result.isHtml);
-    } else {
-      setSrc(result.url);
-    }
-    setLoading(false);
-  }
-
-  function showNotFound(url: string): void {
-    setLabel("Not found");
-    setSrcdoc(messageDoc("Not found", `<code>${escapeHtml(url)}</code> could not be loaded.`));
-  }
-  function showServerOffline(host: string): void {
-    setLabel("Server offline");
-    setSrcdoc(
-      messageDoc(
-        "Server offline",
-        `No server named <code>${escapeHtml(host)}</code> is online right now. It may be offline, or you may still be connecting.`,
-      ),
-    );
-  }
-  function showUnsupported(url: string): void {
-    setLabel("Surf");
-    const hint = isGeckoEnabled()
-      ? ""
-      : ` For experimental real-internet browsing, see <a href="about:flags"><code>about:flags</code></a>.`;
-    setSrcdoc(
-      messageDoc(
-        "Closed-loop web",
-        `Surf only browses the in-world web. <code>${escapeHtml(url)}</code> points outside it.${hint}`,
-      ),
-    );
-  }
-  function showError(host: string, e: NetError): void {
-    setLabel("Error");
-    setSrcdoc(
-      messageDoc(
-        "Couldn’t load page",
-        `<code>${escapeHtml(host)}</code> returned <code>${escapeHtml(e?.code || "an error")}</code>.`,
-      ),
-    );
-  }
-  function showConnecting(label: string): void {
-    setLabel("Connecting…");
-    setSrcdoc(
-      messageDoc(
-        "Connecting…",
-        `Joining YoreNet — <code>${escapeHtml(label)}</code> will load automatically once you're connected.`,
-      ),
-    );
-  }
   function showOffline(): void {
-    setLabel("Offline");
-    setSrcdoc(messageDoc("You're offline", "Connect to YoreNet to browse the peer web."));
-  }
-  function showDisabled(label: string, isSelf: boolean): void {
-    setLabel("Not sharing");
-    setSrcdoc(
-      messageDoc(
-        "Not sharing",
-        isSelf
-          ? "Your web site isn't being served. Turn on <b>Serving</b> in Settings → YoreNet → Web Site."
-          : `<code>${escapeHtml(label)}</code> isn't sharing a web site right now.`,
-      ),
-    );
+    showMessage("You're offline", "Connect to YoreNet to browse the peer web.");
   }
 
   function setBlank(): void {
-    setSrcdoc(blankDoc());
+    showMessage(
+      "Where to?",
+      "Browse YoreNet, local documents, and the web. Pick a server from the sidebar, open My Site, or enter a web address.",
+    );
     urlInput.value("");
     setLabel(null);
     history.clear();
@@ -521,41 +366,54 @@ function surfView(
 
   async function navigate(url: string): Promise<void> {
     url = normalizeInput(url);
-    history.navigate(url);
-    updateNavButtons();
     await load(url);
   }
 
+  // Native status screens are overlays, not documents in Gecko's history.
+  // Back dismisses an unsuccessful address before stepping the engine. This
+  // keeps POST bodies and scroll positions in the engine's session history.
   async function goBack(): Promise<void> {
-    // Flag-on: prefer the engine's own session history (scroll/POST state).
-    // Keep Surf's stack in sync so the URL bar / canBack stay coherent; the
-    // location poller ignores a no-op when current already matches.
-    if (useEngine.get() && isGeckoEnabled()) {
-      const next = history.goBack();
-      updateNavButtons();
+    geckoDebug("Surf back", {
+      current: history.current()?.url,
+      showingPage: showingPage.get(),
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
+    pendingReload = null;
+    if (!showingPage.get() && history.current()) {
+      requestedUrl = history.current()!.url;
+      showPage();
       paintUrlBar();
-      await engineView.back();
-      if (!next) return;
+      setLabel(history.current()!.hostname || requestedUrl);
       return;
     }
     const next = history.goBack();
     if (!next) return;
-    updateNavButtons();
-    await load(next.url);
+    requestedUrl = next.url;
+    showPage();
+    paintUrlBar();
+    await engineView.back();
   }
+
   async function goForward(): Promise<void> {
-    if (useEngine.get() && isGeckoEnabled()) {
-      const next = history.goForward();
-      updateNavButtons();
-      paintUrlBar();
-      await engineView.forward();
-      if (!next) return;
-      return;
-    }
+    geckoDebug("Surf forward", {
+      current: history.current()?.url,
+      showingPage: showingPage.get(),
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
+    pendingReload = null;
     const next = history.goForward();
     if (!next) return;
-    updateNavButtons();
-    await load(next.url);
+    requestedUrl = next.url;
+    showPage();
+    paintUrlBar();
+    await engineView.forward();
+  }
+
+  async function reload(): Promise<void> {
+    if (showingPage.get()) await engineView.reload();
+    else if (requestedUrl) await load(requestedUrl);
   }
 
   function submit(): void {
@@ -571,46 +429,14 @@ function surfView(
     if (host) activeValue.set(host);
   }
 
-  // ── Frame ───────────────────────────────────────────────────────────
-
-  const frame = new WebView()
-    .referrerPolicy("no-referrer")
-    .sandbox(ASSET_SANDBOX)
-    .absolute()
-    .inset(0)
-    .fill()
-    .noBorder()
-    .background(bgWindow());
-  // Route in-page navigation through Surf: links go through the navigator,
-  // POST forms POST to the same peer, GET forms reload with a query string.
-  // onLinkClick/submitPost are function declarations (hoisted), so this can
-  // wire before their definitions below.
-  frame.onLink(onLinkClick).onForm((method, fields) => {
-    if (method === "POST") {
-      void submitPost({ ...fields });
-      return;
-    }
-    const current = history.current();
-    if (!current || !current.url) return;
-    const href = buildGetFormUrl(current.url, { ...fields });
-    if (href) void navigate(href);
-  });
-
-  // Clear the loading indicator when the iframe's new srcdoc has been parsed.
-  frame.onLoad(() => {
-    setLoading(false);
-    if (pendingLoad) pendingLoad = false;
-  });
-
-  // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
-  // Absolute-fill pageSurface (same as the iframe) so the canvas isn't sized
-  // to an intrinsic stub height. Starts parked; loadInEngine unparks.
+  // The engine starts parked and boots only when an address is opened.
   const engineView = new EngineSurface("gecko")
     .absolute()
     .inset(0)
     .onStatus((msg) => {
       // Boot/load chatter in the titlebar; "Done" leaves the label to onTitle
       // (document title) or the hostname from history — don't stick on Loading.
+      if (!showingPage.get()) return;
       if (msg === "Done" || msg.startsWith("Error:")) setLoading(false);
       if (msg && msg !== "Done") setLabel(msg);
       else if (msg === "Done") {
@@ -620,66 +446,18 @@ function surfView(
     })
     .onLocation(({ location, change }) => recordEngineLocation(location, change))
     .onTitle((title) => {
-      if (title) setLabel(title);
+      if (showingPage.get() && title) setLabel(title);
     })
     .onNewWindow((url) => hooks.openWindow?.(url))
     .park();
 
-  const pageSurface = new Box().grow().minH(0).minW(0).relative().child(frame).child(engineView);
-  pageSurface.own(
-    effect(() => {
-      const eng = useEngine.get();
-      frame.hidden(eng);
-      if (eng) engineView.unpark();
-      else engineView.park();
-    }),
-  );
-
-  // POST sends the fields in the request body and re-renders the same page in
-  // place — the URL never changes and carries no data, so a reload is a plain
-  // GET (no body) that can't repeat the mutation. The script reads the body
-  // via Req.post("…").
-  async function submitPost(fields: Record<string, string>): Promise<void> {
-    const current = history.current();
-    if (!current || !current.pubkey) return;
-    let path = "/";
-    try {
-      path = new URL(current.url).pathname || "/";
-    } catch {
-      /* keep "/" */
-    }
-    setLoading(true);
-    const outcome = await submitSurfPost(current.pubkey, path, fields);
-    if (outcome.kind === "success") {
-      if (outcome.hostname != null) {
-        history.patchCurrent({ hostname: outcome.hostname });
-        paintUrlBar();
-      }
-      renderMarkdown(outcome.html, outcome.isHtml);
-    } else {
-      const label = history.current()?.hostname || path;
-      if (outcome.code === "EDISABLED") {
-        showDisabled(label, outcome.isSelf);
-      } else {
-        showError(label, { code: outcome.code });
-      }
-    }
-    setLoading(false);
-  }
-
-  function onLinkClick(href: string): void {
-    if (isHttp(href) && !isGeckoEnabled()) {
-      showUnsupported(href);
-      return;
-    }
-    let resolved = href;
-    try {
-      resolved = new URL(href, history.current()?.url || "").href;
-    } catch {
-      /* keep raw */
-    }
-    void navigate(resolved);
-  }
+  const pageSurface = new Box()
+    .grow()
+    .minH(0)
+    .minW(0)
+    .relative()
+    .child(messageView)
+    .child(engineView);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
 
@@ -691,14 +469,7 @@ function surfView(
     .bindForwardEnabled(canForward)
     .onBack(() => void goBack())
     .onForward(() => void goForward());
-  const reloadBtn = navBtn("reload", "Reload").onClick(() => {
-    if (useEngine.get() && isGeckoEnabled()) {
-      void engineView.reload();
-      return;
-    }
-    const current = history.current();
-    if (current) void load(current.url);
-  });
+  const reloadBtn = navBtn("reload", "Reload").onClick(() => void reload());
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlForm = new FieldGroup()
@@ -800,11 +571,8 @@ function surfView(
     navigate,
     goBack,
     goForward,
-    reload: () => {
-      const current = history.current();
-      return current ? load(current.url) : Promise.resolve();
-    },
-    currentUrl: () => history.current()?.url || null,
+    reload,
+    currentUrl: () => (showingPage.get() ? history.current()?.url || null : requestedUrl),
     raise: () => cx.window.activate(),
   };
 }

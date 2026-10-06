@@ -13,6 +13,7 @@ import { type ReadSignal, effect, root, signal, untrack } from "../../../std/sig
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
+import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
 import { Input } from "./input.ts";
 import { Span } from "./span.ts";
 import {
@@ -49,7 +50,7 @@ export interface TreeNode {
   /** The row's text. */
   readonly label: string;
   /** A glyph before the label. */
-  readonly icon?: string;
+  readonly icon?: string | GlyphComposite;
   /** A dim count after the label. */
   readonly count?: number;
   /** The rows under this one. Present (even empty) makes it a branch. */
@@ -163,7 +164,11 @@ interface TreeRowActions {
 
 class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new Icon("").w(16).h(16).flexNone();
+  readonly #nodeIcon = new Glyph(null, { box: 16, icon: 16, inside: 8 })
+    .inheritForeground()
+    .w(16)
+    .h(16)
+    .flexNone();
   readonly #label = new Span().grow().minW(0).ellipsis();
   readonly #count = widgetKernel(new Span().opacity(0.55).size(12).tabularNums().flexNone()).layout(
     { margin: insets(0, 0, 0, 2) },
@@ -234,7 +239,11 @@ class TreeRow extends Box {
       this.#twisty.name(branch ? (expanded ? "chevron-down" : "chevron-right") : ""),
     ).semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
-      .name(node.icon?.replace(/^px-/, "") ?? "")
+      .spec(
+        typeof node.icon === "string"
+          ? (`px-${node.icon.replace(/^px-/, "")}` as GlyphIcon)
+          : (node.icon ?? null),
+      )
       .hidden(node.icon === undefined)
       .opacity(node.muted ? 0.45 : 1);
     this.#label

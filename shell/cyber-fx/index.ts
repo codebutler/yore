@@ -1,7 +1,7 @@
 // Cyber FX — the 2advanced-style ambient layer (spec:
 // docs/superpowers/specs/2026-09-22-cyber-fx-design.md). Policy only: reads
 // the prefs and drives renderer-owned realizations.
-import { setScreenAmbience } from "../../sdk/platform/renderer/screen-ambience.ts";
+import { setScreenAmbience } from "../../sdk/platform/renderer/dom/screen-ambience.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { cyberFx, TOPIC_FX_CHANGED } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";

@@ -62,6 +62,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // double-check `selectedPaths` after the dialog resolves and return
 // null if there's no selection, so Enter-without-selection cancels.
 
+import { acceptsFile } from "./file-accept.ts";
 import { customDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
@@ -104,6 +105,8 @@ export interface OpenFileOptions {
   folder?: string;
   /** Only these kinds of file can be picked (any when none). */
   kinds?: readonly FileKind[];
+  /** Comma-separated extensions or MIME types, as in an HTML file input. */
+  fileAccept?: string;
   /** The OK button's label ("Open" when it has none). */
   okLabel?: string;
   /** The window the picker is a sheet on; none: a centered screen modal. */
@@ -136,11 +139,27 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
   return pickPath({
     title: opts.title || "Open",
     mode: "file",
+    fileAccept: opts.fileAccept,
     startPath: opts.folder || "/Home/Documents",
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
+  });
+}
+
+/** Choose several files; returns only the paths explicitly selected. */
+export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+  return pickPath({
+    title: opts.title || "Open Files",
+    mode: "file",
+    fileAccept: opts.fileAccept,
+    multi: true,
+    startPath: opts.folder || "/Home/Documents",
+    okLabel: opts.okLabel || "Open",
+    ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
+    parent: opts.parent,
+    signal: opts.signal,
   });
 }
 
@@ -240,6 +259,7 @@ export interface PickPathOpts {
   startPath?: string;
   okLabel?: string;
   accept?: string[];
+  fileAccept?: string;
   multi?: boolean;
   defaultName?: string;
   parent?: Window | null;
@@ -259,6 +279,7 @@ export async function pickPath({
   startPath = "/",
   okLabel = "Choose",
   accept,
+  fileAccept,
   multi = false,
   defaultName = "",
   parent,
@@ -290,9 +311,10 @@ export async function pickPath({
     primaryCtl?.setEnabled(enabled);
   }
 
-  function isEntrySelectable(entry: { type: string }) {
+  function isEntrySelectable(entry: { type: string; path: string; mime?: string }) {
     if (mode === "directory") return entry.type === "folder";
-    if (mode === "file") return entry.type !== "folder";
+    if (mode === "file")
+      return entry.type !== "folder" && acceptsFile(fileAccept, basename(entry.path), entry.mime);
     if (accept && entry.type !== "folder") return accept.includes(entry.type);
     return true;
   }
@@ -323,6 +345,7 @@ export async function pickPath({
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
+    fileAccept,
     onNavigate: () => {
       selectedPaths = new Set();
       lastSelectedEntry = null;
@@ -389,6 +412,7 @@ export async function pickPath({
     .normalWhitespace()
     .child(view.root);
   if (savebar) wrap.child(savebar);
+  if (fileAccept) wrap.child(new tk.Label().text(`File types: ${fileAccept}`).padX(8).padY(4));
 
   // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
@@ -403,7 +427,13 @@ export async function pickPath({
       e.key !== "ArrowRight"
     )
       return false;
-    return view.handleArrowKey(e);
+    return view.handleArrowKey({
+      key: e.key,
+      shiftKey: e.shift,
+      altKey: e.alt,
+      ctrlKey: e.ctrl,
+      metaKey: e.meta,
+    });
   };
   const offKeyNav = pushHandler("file-picker-nav", keyNavHandler);
 
@@ -414,10 +444,8 @@ export async function pickPath({
     cancelLabel: "Cancel",
     parent,
     signal,
-    windowClass: "yore-file-picker-dialog",
     growBody: true,
-    // The picker is the one resizable dialog. Size + floors mirror
-    // css/yore-file-picker-dialog.css so the grip and the element agree.
+    // The shared frame and resize grip consume the same size and floors.
     resize: { width: 600, height: 460, minWidth: 480, minHeight: 340 },
     // Seed the OK button's initial state — nothing selected yet, unless a
     // save-mode default name is already present.

@@ -1,0 +1,212 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { themePalette } from "../theme-palette.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+function fixture(sheet = false) {
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: { sheet, name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
+  });
+  const child = new Box().w(40).h(40);
+  root.child(child);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  root.reveal(false);
+  root.setActive(true);
+  const tree = renderer.tree(root.frameId());
+  const pointer = (extra: Partial<SkiaPointerSample> = {}) =>
+    renderer.pointer(tree, {
+      type: "down",
+      pointerId: 1,
+      x: 10,
+      y: 10,
+      button: 0,
+      buttons: 1,
+      pointerType: "mouse",
+      primary: true,
+      ...extra,
+    });
+  return {
+    root,
+    child,
+    tree,
+    renderer,
+    pointer,
+    mounted,
+    dispose() {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("frame drag preserves clicks below threshold and suppresses them after movement", () => {
+  const f = fixture();
+  let clicks = 0;
+  const events: string[] = [];
+  try {
+    f.child.onPress(() => clicks++);
+    f.root.onFrameEvent((event) => events.push(event.type));
+    f.root.flush();
+    f.pointer();
+    f.pointer({ type: "move", x: 12 });
+    f.pointer({ type: "up", x: 12, buttons: 0 });
+    expect(clicks).toBe(1);
+    expect(f.root.frame().left).toBe(0);
+    events.length = 0;
+    f.pointer();
+    f.pointer({ type: "move", x: 30, y: 40 });
+    f.pointer({ type: "up", x: 30, y: 40, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 20, top: 30 });
+    expect(clicks).toBe(1);
+    expect(events).toEqual(["drag-start", "drag-move", "drag-end", "geometry-settled"]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("frame drag samples live clamp/grid policy and snaps on release", () => {
+  const f = fixture();
+  try {
+    f.root
+      .setSnapToGrid(() => true)
+      .setDragClamp((left, top) => ({ left: Math.min(25, left), top }));
+    f.pointer();
+    f.pointer({ type: "move", x: 44, y: 23 });
+    expect(f.root.frame().left).toBe(25);
+    expect(f.root.frame().top).toBeCloseTo(11.8);
+    f.pointer({ type: "up", x: 44, y: 23, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 30, top: 10 });
+  } finally {
+    f.dispose();
+  }
+});
+
+for (const cancellation of ["cancel", "lost", "host", "hide"] as const)
+  test(`frame drag retires once on ${cancellation} and never resumes on hover`, () => {
+    const f = fixture();
+    let ends = 0;
+    try {
+      f.root.onFrameEvent((event) => {
+        if (event.type === "drag-end") ends++;
+      });
+      f.pointer();
+      f.pointer({ type: "move", x: 30, y: 40 });
+      if (cancellation === "host") f.renderer.cancelHostInput(f.tree, { type: "session" });
+      else if (cancellation === "hide") f.root.setVisibility(false);
+      else
+        f.pointer({
+          type: cancellation === "lost" ? "move" : "cancel",
+          streamCapture: cancellation === "lost" ? "lost" : undefined,
+          buttons: 0,
+        });
+      expect(ends).toBe(1);
+      if (cancellation === "hide") f.root.setVisibility(true);
+      f.pointer({ type: "move", x: 60, y: 60, buttons: 0 });
+      expect(f.root.frame()).toMatchObject({ left: 20, top: 30 });
+      expect(ends).toBe(1);
+    } finally {
+      f.dispose();
+    }
+  });
+
+test("retiring a window inside drag-start prevents stale movement", () => {
+  const f = fixture();
+  try {
+    f.root.onFrameEvent((event) => {
+      if (event.type === "drag-start") f.root.setVisibility(false);
+    });
+    f.pointer();
+    f.pointer({ type: "move", x: 30, y: 40 });
+    expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+    expect(f.tree.pointerLifetimes.size).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("sheets never acquire a frame drag", () => {
+  const f = fixture(true);
+  try {
+    f.pointer();
+    f.pointer({ type: "move", x: 40, y: 40 });
+    f.pointer({ type: "up", x: 40, y: 40, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+  } finally {
+    f.dispose();
+  }
+});
+
+test("throwing drag callbacks end the acquired gesture and preserve failure identity", () => {
+  const f = fixture();
+  const failure = new Error("drag callback failed");
+  let ends = 0;
+  try {
+    f.root.onFrameEvent((event) => {
+      if (event.type === "drag-move") throw failure;
+      if (event.type === "drag-end") ends++;
+    });
+    f.pointer();
+    expect(() => f.pointer({ type: "move", x: 40, y: 40 })).toThrow(failure);
+    expect(ends).toBe(1);
+    expect(f.tree.pointerLifetimes.size).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("presses outside a titleless frame do not acquire window movement", () => {
+  const f = fixture();
+  try {
+    f.pointer({ x: 100, y: 100 });
+    f.pointer({ type: "move", x: 150, y: 150 });
+    f.pointer({ type: "up", x: 150, y: 150, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a semantic no-drag affordance owns its pointer stream inside a titleless frame", () => {
+  const f = fixture();
+  try {
+    f.child.noDrag();
+    f.root.flush();
+    f.pointer();
+    f.pointer({ type: "move", x: 40, y: 40 });
+    f.pointer({ type: "up", x: 40, y: 40, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+  } finally {
+    f.dispose();
+  }
+});

@@ -1,6 +1,6 @@
 // SVOX Pico voice engine — the early-Android TTS, noticeably more natural
 // than the formant synths. Single-threaded WebAssembly (vendor/pico) — no
-// worker / no SharedArrayBuffer, runs on a plain static host. The ~930KB
+// SharedArrayBuffer required; invoked inside the shared speech worker. The ~930KB
 // wasm + ~1.4MB en-US lingware load once (lingware is fetched into the
 // wasm FS) and it's offline thereafter. Renders 16-bit PCM at 16000 Hz.
 //
@@ -63,6 +63,7 @@ function init() {
     const { ModuleFactory } = await import("../../../../../vendor/pico/pico.mjs");
     const wasmUrl = new URL("../../../../../vendor/pico/svoxpico.wasm", import.meta.url).href;
     const m = (await ModuleFactory({
+      wasmBinary: await fetchBin("svoxpico.wasm"),
       locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
     })) as PicoModule;
 
@@ -129,59 +130,55 @@ export default {
     try {
       ({ m, engine } = await init());
     } catch (e) {
-      console.warn("[butler] Pico init failed", e);
       ready = null; // let a later attempt retry
-      return null;
+      throw e;
     }
-    try {
-      const bytes = new TextEncoder().encode(clean);
-      const textLen = bytes.length + 1; // Pico counts the NUL terminator
-      const textP = m._malloc(textLen);
-      m.HEAPU8.set(bytes, textP);
-      m.HEAPU8[textP + bytes.length] = 0;
-      const writtenP = m._malloc(4);
-      const outBuf = m._malloc(OUT_BUF);
-      const outCountP = m._malloc(2);
-      const outTypeP = m._malloc(2);
 
-      const chunks = [];
-      for (let off = 0; off < textLen; ) {
-        m.HEAP32[writtenP >>> 2] = 0;
-        if (m._pico_putTextUtf8(engine, textP + off, textLen - off, writtenP) !== 0) {
-          break;
-        }
-        // Pull synthesized PCM until the engine reports idle.
-        for (;;) {
-          const code = m._pico_getData(engine, outBuf, OUT_BUF, outCountP, outTypeP);
-          const count = m.HEAP16[outCountP >>> 1]; // bytes written this step
-          if (count > 0) chunks.push(m.HEAPU8.slice(outBuf, outBuf + count));
-          if (code === STEP_IDLE) break;
-          if (code !== STEP_BUSY) break; // unexpected — bail this step
-        }
-        off += m.HEAP32[writtenP >>> 2];
-      }
-      m._free(textP);
-      m._free(writtenP);
-      m._free(outBuf);
-      m._free(outCountP);
-      m._free(outTypeP);
+    const bytes = new TextEncoder().encode(clean);
+    const textLen = bytes.length + 1; // Pico counts the NUL terminator
+    const textP = m._malloc(textLen);
+    m.HEAPU8.set(bytes, textP);
+    m.HEAPU8[textP + bytes.length] = 0;
+    const writtenP = m._malloc(4);
+    const outBuf = m._malloc(OUT_BUF);
+    const outCountP = m._malloc(2);
+    const outTypeP = m._malloc(2);
 
-      let total = 0;
-      for (const c of chunks) total += c.length;
-      if (!total) return null;
-      const u8 = new Uint8Array(total);
-      let o = 0;
-      for (const c of chunks) {
-        u8.set(c, o);
-        o += c.length;
+    const chunks = [];
+    for (let off = 0; off < textLen; ) {
+      m.HEAP32[writtenP >>> 2] = 0;
+      const put = m._pico_putTextUtf8(engine, textP + off, textLen - off, writtenP);
+      if (put !== 0) throw new Error(`Pico text input failed: ${put}`);
+      // Pull synthesized PCM until the engine reports idle.
+      for (;;) {
+        const code = m._pico_getData(engine, outBuf, OUT_BUF, outCountP, outTypeP);
+        const count = m.HEAP16[outCountP >>> 1]; // bytes written this step
+        if (count > 0) chunks.push(m.HEAPU8.slice(outBuf, outBuf + count));
+        if (code === STEP_IDLE) break;
+        if (code !== STEP_BUSY) throw new Error(`Pico synthesis failed: ${code}`);
       }
-      const i16 = new Int16Array(u8.buffer, 0, total >> 1);
-      const pcm = new Float32Array(i16.length);
-      for (let i = 0; i < i16.length; i++) pcm[i] = i16[i] / 32768;
-      return pcm.length ? { pcm, sampleRate: SAMPLE_RATE } : null;
-    } catch (e) {
-      console.warn("[butler] Pico render failed", e);
-      return null;
+      const written = m.HEAP32[writtenP >>> 2];
+      if (written <= 0) throw new Error("Pico made no text progress");
+      off += written;
     }
+    m._free(textP);
+    m._free(writtenP);
+    m._free(outBuf);
+    m._free(outCountP);
+    m._free(outTypeP);
+
+    let total = 0;
+    for (const c of chunks) total += c.length;
+    if (!total) return null;
+    const u8 = new Uint8Array(total);
+    let o = 0;
+    for (const c of chunks) {
+      u8.set(c, o);
+      o += c.length;
+    }
+    const i16 = new Int16Array(u8.buffer, 0, total >> 1);
+    const pcm = new Float32Array(i16.length);
+    for (let i = 0; i < i16.length; i++) pcm[i] = i16[i] / 32768;
+    return pcm.length ? { pcm, sampleRate: SAMPLE_RATE } : null;
   },
 };

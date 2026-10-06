@@ -190,6 +190,8 @@ export {
 } from "./internal/widgets/split-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export {
+  calculatedLength,
+  environmentLength,
   autoLength,
   contentLength,
   em,

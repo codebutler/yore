@@ -6,6 +6,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
@@ -123,6 +124,21 @@ export class TerminalSurface extends Widget {
   scrollToLine(line: number): this {
     this.#command({ type: "scroll-to-line", line });
     return this;
+  }
+
+  /**
+   * Finds `query` in the scrollback: `1` moves to the next match, `-1` to the
+   * previous one, `0` searches again from the current match. An empty query
+   * clears the search.
+   */
+  search(query: string, direction: -1 | 0 | 1 = 0): this {
+    this.#command({ type: "search", query, direction });
+    return this;
+  }
+
+  /** The scrollback search's matches changed: how many, and which is current. */
+  onSearchChange(handler: (result: TerminalSearchResult) => void): this {
+    return this.onTerminalSearchEvent((event) => handler(event.result));
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import {
   semanticWindowForHandle,
   semanticWindowHandle,

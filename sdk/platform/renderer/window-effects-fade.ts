@@ -1,3 +1,10 @@
+import { FADE_STYLE } from "./window-effects-fade-style.ts";
+export {
+  FADE_STYLE,
+  BASE_DURATION,
+  TILT_DEGREES,
+  TILT_PERSPECTIVE,
+} from "./window-effects-fade-style.ts";
 // Fade — the plain close, with a slight backward tilt.
 //
 // No front, no particles: the window's frozen html-in-canvas bitmap is drawn
@@ -9,35 +16,9 @@
 // draws the identical picture (`WINDOW_FRAME_CSS` in window-frame-renderer.ts
 // — keep the two in step).
 
-import { type DissolveStyle, type RectLike, runDissolve } from "./window-effects-dissolve.ts";
+import { type RectLike, runDissolve } from "./dom/window-effects-dissolve.ts";
 
 /** Leaving. Arrival passes its own (longer) duration — see dom-window-effects. */
-export const BASE_DURATION = 250;
-/** "Very slight": enough that the bottom edge visibly recedes, no more. */
-export const TILT_DEGREES = 6;
-export const TILT_PERSPECTIVE = 1200;
-
-const QUAD_FRAG = `
-  precision mediump float;
-  varying vec2 v_uv;
-  uniform sampler2D u_tex;
-  uniform float u_progress;
-  void main() {
-    // Premultiplied: scaling the whole texel scales its alpha too.
-    gl_FragColor = texture2D(u_tex, v_uv) * (1.0 - u_progress);
-  }
-`;
-
-export const FADE_STYLE: DissolveStyle = {
-  name: "fade",
-  quadFrag: QUAD_FRAG,
-  particles: 0,
-  particleBlend: "normal",
-  baseDuration: BASE_DURATION,
-  sweep: [0, -1], // unused: no front
-  tilt: { degrees: TILT_DEGREES, perspective: TILT_PERSPECTIVE },
-};
-
 /**
  * Fade `snapshot` (a window's host bitmap) out over `rect`, tipping back as
  * it goes; `reverse: true` plays the arrival instead. See `runDissolve`.

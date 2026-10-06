@@ -399,7 +399,7 @@ try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.evaluate(async () => {
       const [{ createDomUiEnvironment }, { Progress, Surface, Window }] = await Promise.all([
-        import("/sdk/platform/renderer/dom-ui-environment.ts"),
+        import("/sdk/platform/renderer/dom/dom-ui-environment.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
       window.__mountProgressMotion = () => {
@@ -494,7 +494,7 @@ try {
     const injected = await page.evaluate(async () => {
       const [{ UiEnvironment }, { DomWidgetRenderer }, { Progress }] = await Promise.all([
         import("/sdk/platform/ui-environment.ts"),
-        import("/sdk/platform/renderer/dom-renderer.ts"),
+        import("/sdk/platform/renderer/dom/dom-renderer.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
       const find = (root) => {
@@ -1586,7 +1586,8 @@ try {
   await page.evaluate(async () => {
     const { compositeGlyphFixture, compositeGlyphGeometry } =
       await import("/sdk/gui/internal/fixtures/glyph.ts");
-    const { createDomUiEnvironment } = await import("/sdk/platform/renderer/dom-ui-environment.ts");
+    const { createDomUiEnvironment } =
+      await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:20px;top:20px;width:48px;height:48px";
     document.body.append(host);
@@ -2080,7 +2081,7 @@ try {
       const { radialGradientCases, radialGradientFixture } =
         await import("/sdk/gui/internal/fixtures/radial-gradient.ts");
       const { createDomUiEnvironment } =
-        await import("/sdk/platform/renderer/dom-ui-environment.ts");
+        await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
       const host = document.createElement("div");
       host.style.cssText =
         "position:fixed;left:20px;top:20px;width:80px;height:40px;z-index:2147483647";
@@ -2137,7 +2138,7 @@ try {
       const { insetShadowCases, insetShadowFixture } =
         await import("/sdk/gui/internal/fixtures/inset-shadow.ts");
       const { createDomUiEnvironment } =
-        await import("/sdk/platform/renderer/dom-ui-environment.ts");
+        await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
       const host = document.createElement("div");
       host.style.cssText =
         "position:fixed;left:20px;top:20px;width:40px;height:24px;z-index:2147483647";
@@ -2186,7 +2187,8 @@ try {
   const transformPoints = await page.evaluate(async () => {
     const { transformFixture, transformPoints } =
       await import("/sdk/gui/internal/fixtures/transforms.ts");
-    const { createDomUiEnvironment } = await import("/sdk/platform/renderer/dom-ui-environment.ts");
+    const { createDomUiEnvironment } =
+      await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
     const host = document.createElement("div");
     host.style.cssText =
       "position:fixed;left:20px;top:20px;width:80px;height:80px;z-index:2147483647";
@@ -2361,7 +2363,7 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   const iconRules = await page.evaluate(async () => {
     const { ICON_ASSETS, LUMINANCE_ICONS } = await import("/sdk/platform/renderer/icon-assets.ts");
-    const { iconsSheet } = await import("/sdk/platform/renderer/base-styles.ts");
+    const { iconsSheet } = await import("/sdk/platform/renderer/dom/base-styles.ts");
     const rules = [...iconsSheet().cssRules];
     for (const [name, path] of Object.entries(ICON_ASSETS)) {
       const rule = rules.find((rule) => rule.selectorText === `.px-${name}`);
@@ -2456,7 +2458,7 @@ try {
   await page.evaluate(async () => {
     const [{ WidgetNode }, { DomWidgetRenderer }, toolkit, reactive, keyboard] = await Promise.all([
       import("/sdk/gui/widget-kernel.ts"),
-      import("/sdk/platform/renderer/dom-renderer.ts"),
+      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/std/signal.ts"),
       import("/sdk/system/keyboard.ts"),

@@ -1,11 +1,9 @@
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
-// A small fixed set of workspaces; every yore-window belongs to one (tracked in
-// `dataset.workspace`, defaulting to whichever desktop was current when the
-// window first appeared). Switching desktops hides the windows that don't
-// belong to the target and shows those that do — orthogonal to per-window
-// minimize state, so it rides on a dedicated `.yore-ws-hidden` class.
+// A small fixed set of workspaces, with membership owned by semantic windows.
+// Switching updates their offDesktop state independently of minimization.
+// Each renderer projects the same visibility policy.
 //
 // When permanent nested hosts are up (`hostsEnabled()`), the switch plays as
 // a cube over warm face bitmaps from the desktop host. Otherwise it cuts
@@ -15,44 +13,46 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // next to Show Desktop).
 
 import {
-  listWindowHandles,
+  listSemanticWindows,
   setWindowRevealHook,
   TOPIC_WINDOWS_CHANGED,
 } from "./windows/internal/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
-import { windowHandle, type WindowHandle } from "../platform/window.ts";
-import { scheduleIdle } from "../platform/dom.ts";
+import { desktopEffects } from "../platform/renderer/desktop-effects.ts";
+import type { Window } from "../gui/toolkit.ts";
 import { computed, effect, signal, type Signal } from "../std/signal.ts";
 import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
-import { applyFrameStateFor } from "./windows/internal/semantic-window.ts";
+import { semanticWindowHandle } from "./windows/internal/semantic-window.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export const NUM_DESKTOPS = 4;
 
 let current = 0;
 let animating = false;
+let workspaces = new WeakMap<Window, number>();
+let sessionRevision = 0;
 
-function workspaceOf(win: WindowHandle) {
-  return win.workspace() ?? current;
+function workspaceOf(win: Window) {
+  return workspaces.get(win) ?? semanticWindowHandle(win)?.workspace() ?? current;
 }
 
 // Windows with no explicit workspace stick to whatever desktop is current —
 // stamp them so a later switch leaves them behind correctly.
 function stampUnassigned() {
-  for (const win of listWindowHandles()) {
-    if (win.workspace() == null) win.setWorkspace(current);
+  for (const win of listSemanticWindows()) {
+    if (!workspaces.has(win))
+      workspaces.set(win, semanticWindowHandle(win)?.workspace() ?? current);
   }
 }
 
-export function isOnCurrentWorkspace(win: WindowHandle) {
+export function isOnCurrentWorkspace(win: Window) {
   return workspaceOf(win) === current;
 }
 
 function applyVisibility() {
-  for (const win of listWindowHandles()) {
-    applyFrameStateFor(win, { offDesktop: workspaceOf(win) !== current });
+  for (const win of listSemanticWindows()) {
+    win.applyFrameState({ offDesktop: workspaceOf(win) !== current });
   }
 }
 
@@ -68,18 +68,11 @@ export function isDesktopSwitching() {
 }
 
 // Move a window to another desktop (used by the window context menu / drag).
-export function moveWindowToDesktop(win: WindowHandle, index: number) {
-  win.setWorkspace(index);
-  if (index !== current) applyFrameStateFor(win, { offDesktop: true });
+export function moveWindowToDesktop(win: Window, index: number) {
+  workspaces.set(win, index);
+  semanticWindowHandle(win)?.setWorkspace(index);
+  win.applyFrameState({ offDesktop: index !== current });
   busEmit(TOPIC_WINDOWS_CHANGED);
-}
-
-// Composite the live desktop into one canvas for a cube face.
-// Permanent hosts: flush host visibility (the cube has already covered the
-// live desktop) then wait for the screen onpaint so the incoming face is
-// the newly selected desktop, not the still-warm outgoing one.
-async function captureDesktopFace(opts?: { settleBar?: boolean }) {
-  return await captureDesktopHost(opts);
 }
 
 // Signed quarter turns from `current` to `target` — the SHORTEST way around
@@ -107,50 +100,25 @@ export async function switchToDesktop(target: number) {
   const steps = ringSteps(target);
   const sign = steps > 0 ? 1 : -1;
 
-  if (!hostsEnabled()) {
-    current = target;
+  const revision = sessionRevision;
+  const host = desktopEffects();
+  const select = (index: number) => {
+    if (revision !== sessionRevision) return;
+    current = index;
     applyVisibility();
     updatePager();
     busEmit(TOPIC_WINDOWS_CHANGED);
-    return;
-  }
-
+  };
   animating = true;
   try {
-    const { primeCube, runCube } = await import("../platform/renderer/window-effects-cube.ts");
-    const fromFace = await captureDesktopFace();
-    if (!fromFace) {
-      current = target;
-      applyVisibility();
-      updatePager();
-      busEmit(TOPIC_WINDOWS_CHANGED);
-      return;
-    }
-    // No WebGL (context refused / lost): switch instantly rather than
-    // leaving the desktop mid-animation.
-    if (!primeCube(fromFace)) {
-      current = target;
-      applyVisibility();
-      updatePager();
-      busEmit(TOPIC_WINDOWS_CHANGED);
-      return;
-    }
-    const faces = [{ canvas: fromFace, phi: 0 }];
-    for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
-      current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
-      applyVisibility();
-      // Task buttons and the pager live in the screen host with the
-      // windows. Publish before capture so the incoming face's bar
-      // matches that desktop. The cube overlay is already up, so the
-      // live composite can change without a flash.
-      updatePager();
-      busEmit(TOPIC_WINDOWS_CHANGED);
-      const face = await captureDesktopFace({ settleBar: true });
-      faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
-    }
-    await runCube(faces, steps);
+    const played =
+      host.enabled() &&
+      (await host.cube(steps, () => {
+        select((current + sign + NUM_DESKTOPS) % NUM_DESKTOPS);
+      }));
+    if (!played) select(target);
   } finally {
-    animating = false;
+    if (revision === sessionRevision) animating = false;
   }
 }
 
@@ -174,12 +142,16 @@ function updatePager() {
 }
 
 export function initVirtualDesktops() {
+  const revision = ++sessionRevision;
+  current = 0;
+  animating = false;
+  workspaces = new WeakMap();
   let disposed = false;
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
   const stopReveal = setWindowRevealHook((win) => {
-    const ws = workspaceOf(windowHandle(win));
+    const ws = workspaceOf(win);
     if (ws === current) return false;
     switchToDesktop(ws);
     return true;
@@ -201,28 +173,20 @@ export function initVirtualDesktops() {
     return false;
   });
 
-  // Pre-warm the cube (load the module + compile its WebGL shaders + run one
-  // throwaway draw) so the first desktop switch never stalls. Kick it off as
-  // soon as the browser is idle after boot — earlier than a fixed timer — and
-  // also on first pager hover as a backstop against a very early click.
-  if (hostsEnabled()) {
-    let warmed = false;
-    const warm = () => {
-      if (warmed || disposed) return;
-      warmed = true;
-      import("../platform/renderer/window-effects-cube.ts")
-        .then((m) => {
-          if (!disposed) return m.warmCube?.();
-        })
-        .catch(() => {});
-    };
-    scheduleIdle(warm, 1500);
-    renderedPager?.onPointer((event) => {
-      if (event.phase === "enter") warm();
-    });
-  }
+  const warm = () => {
+    if (!disposed) desktopEffects().warm();
+  };
+  warm();
+  renderedPager?.onPointer((event) => {
+    if (event.phase === "enter") warm();
+  });
   return () => {
+    if (disposed) return;
     disposed = true;
+    if (sessionRevision === revision) {
+      sessionRevision++;
+      animating = false;
+    }
     try {
       stopKeys();
     } finally {

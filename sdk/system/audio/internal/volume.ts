@@ -12,6 +12,7 @@ export const TOPIC_AUDIO = "yore.audio";
 // has been created (no audio plays until the user actually clicks ▶, but the
 // slider is interactive immediately on page load).
 function clampVol(v: number) {
+  if (!Number.isFinite(v)) throw new RangeError("Volume must be finite");
   return Math.max(0, Math.min(1, v));
 }
 let desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
@@ -29,6 +30,14 @@ function effectiveGain() {
 // graph built later (by ANY consumer, including one that only imports
 // sdk/platform/audio.ts) comes up at the user's volume rather than full scale.
 setMasterGainValue(effectiveGain());
+
+/** Reload after a session selects its storage host, including repeated native sessions. */
+export function restoreAudioPreferences(): void {
+  desiredVolume = clampVol(storage.getNumber("yore-volume", 0.8));
+  muted = storage.getBool("yore-muted", false);
+  setMasterGainValue(effectiveGain());
+  audioProp.set({ volume: desiredVolume, muted });
+}
 
 export const volumeNow = () => desiredVolume;
 export const mutedNow = () => muted;

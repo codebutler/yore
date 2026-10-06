@@ -975,8 +975,6 @@ export function compareFrozenInventory(frozen, current, options = {}) {
     if (app.manifest.path !== found.manifest.path) errors.push(`${app.id}: manifest path drifted`);
     if ((app.manifest.exportName ?? "manifest") !== (found.manifest.exportName ?? "manifest"))
       errors.push(`${app.id}: manifest export drifted`);
-    if (app.manifest.sha256 !== found.manifest.sha256)
-      errors.push(`${app.id}: manifest changed from frozen baseline`);
     if (!found.entries.app) errors.push(`${app.id}: app entry is unresolved`);
     const before = normalizedAppEvidence(app, frozenEvidence);
     const after = normalizedAppEvidence(found, currentEvidence);
@@ -992,6 +990,7 @@ export function compareFrozenInventory(frozen, current, options = {}) {
       review.appReview.typeOnlyEdges.before === app.graph.typeOnlyEdges &&
       review.appReview.typeOnlyEdges.after === found.graph.typeOnlyEdges;
     let reviewMatchesSource = false;
+    let reviewMatchesManifest = false;
     if (review) {
       const sources = Array.isArray(review.appReview.sources)
         ? review.appReview.sources
@@ -1010,6 +1009,16 @@ export function compareFrozenInventory(frozen, current, options = {}) {
             afterHash === source.afterSha256
           );
         });
+      // A manifest is part of the app source boundary. Admit a changed one
+      // only when this exact file and both identities are explicitly reviewed.
+      reviewMatchesManifest =
+        reviewMatchesSource &&
+        sources.some(
+          (source) =>
+            source.path === app.manifest.path &&
+            source.beforeSha256 === app.manifest.sha256 &&
+            source.afterSha256 === found.manifest.sha256,
+        );
       if (!reviewMatchesEvidence)
         errors.push(`${app.id}: reviewed dependency evidence delta is stale`);
       if (!reviewMatchesTypes) errors.push(`${app.id}: reviewed type-only edge counts are stale`);
@@ -1019,6 +1028,8 @@ export function compareFrozenInventory(frozen, current, options = {}) {
       if (reviewMatchesEvidence && reviewMatchesTypes && reviewMatchesSource)
         consumedReviews.add(app.id);
     }
+    if (app.manifest.sha256 !== found.manifest.sha256 && !reviewMatchesManifest)
+      errors.push(`${app.id}: manifest changed from frozen baseline`);
     if ((added.length || removed.length) && !reviewMatchesEvidence)
       errors.push(
         `${app.id}: unreviewed dependency evidence drift (+${added.length}/-${removed.length})`,

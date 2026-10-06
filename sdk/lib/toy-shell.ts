@@ -1,3 +1,5 @@
+import type { DesktopObstacleKind } from "../system/wallpaper.ts";
+import { desktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 // Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //
@@ -38,13 +40,13 @@
 //   getWidth()          — playfield width in CSS px
 //   getHeight()         — playfield height in CSS px
 //   onResize(fn)        — register a fn that fires when playfield size changes
-//   getObstacleRects(selectors?)
+//   getObstacleRects(kinds?)
 //                       — array of Rect (left/top/right/bottom/width/
 //                         height). Empty in app mode (no desktop obstacles
 //                         when windowed).
-//   getObstacleCellSet(cell, selectors?)
+//   getObstacleCellSet(cell, kinds?)
 //                       — Set<"x,y">. Empty in app mode.
-//   fillObstacleMask(buf, cell, cols, rows, selectors?)
+//   fillObstacleMask(buf, cell, cols, rows, kinds?)
 //                       — fills with zeroes in app mode.
 //   registerKeyHandler(name, fn)
 //                       — fn receives a KeySample, returns a Dispose.
@@ -65,7 +67,7 @@ import {
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
-} from "../platform/dom.ts";
+} from "../platform/renderer/dom/dom.ts";
 import {
   accentColor,
   Box,
@@ -211,23 +213,23 @@ export function makeWallpaperHost({
     onResize(fn: () => void) {
       resizeCbs.push(fn);
     },
-    getObstacleRects(selectors?: string[]): ObstacleRect[] {
-      return getObstacleRects(selectors).map(toObstacle);
+    getObstacleRects(kinds?: readonly DesktopObstacleKind[]): ObstacleRect[] {
+      return getObstacleRects(kinds).map(toObstacle);
     },
     punchObstacle(id: string, dx: number, dy: number) {
       punchObstacle(id, dx, dy);
     },
-    getObstacleCellSet(cell: number, selectors?: string[]) {
-      return getObstacleCellSet(cell, selectors);
+    getObstacleCellSet(cell: number, kinds?: readonly DesktopObstacleKind[]) {
+      return getObstacleCellSet(cell, kinds);
     },
     fillObstacleMask(
       buf: Uint8Array | number[],
       cell: number,
       cols: number,
       rows: number,
-      selectors?: string[],
+      kinds?: readonly DesktopObstacleKind[],
     ) {
-      fillObstacleMask(buf, cell, cols, rows, selectors);
+      fillObstacleMask(buf, cell, cols, rows, kinds);
     },
     registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
       const off = pushHandler(name, (e) => fn(e));

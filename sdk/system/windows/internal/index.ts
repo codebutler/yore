@@ -7,9 +7,8 @@ import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
-import { WindowHandle } from "../../../platform/window.ts";
+import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import {
-  frameStateFor,
   nativeWindowHandle,
   semanticWindowForHandle,
   semanticWindowHandle,
@@ -20,8 +19,8 @@ import {
   registerDesktopPointerBridge,
   registerWindowFrameOwnerBridge,
   registerWindowFrameDetachBridge,
-} from "../../../platform/renderer/window-frame-renderer.ts";
-import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dialog-host.ts";
+} from "../../../platform/renderer/dom/window-frame-renderer.ts";
+import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dom/dialog-host.ts";
 import {
   windowEffects,
   type WindowWobbleGesture,
@@ -181,8 +180,8 @@ export function windowRegistration(value: WindowIdentity): DesktopWindowRegistra
   return semanticWindow ? desktopWindowSystem().registration(semanticWindow) : null;
 }
 
-let revealHook: ((frame: WindowHandle) => boolean | void) | null = null;
-export function setWindowRevealHook(fn: (frame: WindowHandle) => boolean | void): () => void {
+let revealHook: ((frame: Window) => boolean | void) | null = null;
+export function setWindowRevealHook(fn: (frame: Window) => boolean | void): () => void {
   revealHook = fn;
   let active = true;
   return () => {
@@ -199,8 +198,7 @@ export function bringToFront(
   if (!semanticWindow) return null;
   const registration = system.registration(semanticWindow);
   if (!registration?.current()) return null;
-  const frame = semanticWindowHandle(semanticWindow);
-  if (revealHook && frame && frameSystem(semanticWindow).frameState().offDesktop) revealHook(frame);
+  if (revealHook && semanticWindow.frameState().offDesktop) revealHook(semanticWindow);
   if (!registration.current()) return null;
   return system.bringToFront(semanticWindow);
 }
@@ -287,22 +285,44 @@ export function bindWindowFrame(
 ): void {
   const registration = registerWindow(frame, windowSystem);
   frame.onDisconnect(() => unregisterRegistration(frame, registration));
-  frameSystem(semanticWindow).setDragClamp((left, top) => clampToViewport(frame, left, top));
-  frameSystem(semanticWindow).setSnapToGrid(snapEnabled);
-  // Bound last so a cluster drop snaps geometry before this decoration
-  // releases — the settle then jiggles onto the docked/snapped rect.
-  let wobble: WindowWobbleGesture | null = null;
-  const endWobble = () => {
-    wobble?.release();
-    wobble = null;
-  };
-  frameSystem(semanticWindow).onFrameEvent((event: WindowFrameEvent) => {
-    if (event.type === "drag-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(dragCompanions?.(frame) ?? [frame], event.gesture.pointer);
-    if (event.type === "resize-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble([frame], null);
-    if (event.type === "drag-end" || event.type === "resize-end") endWobble();
+  semanticWindow.onFrameEvent((event) => {
     if (event.type === "geometry-settled") frame.emitGeomSettled();
+  });
+}
+
+/** Gesture decoration and constraints are shared by every window host. */
+export function bindWindowGestures(semanticWindow: Window): void {
+  semanticWindow.setDragClamp((left, top) => {
+    const width = semanticWindow.frame().width || 200;
+    const wa = workingArea();
+    return {
+      left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
+      top: Math.max(wa.top, Math.min(wa.bottom - 14, top)),
+    };
+  });
+  semanticWindow.setSnapToGrid(snapEnabled);
+  let wobble: WindowWobbleGesture | null = null;
+  semanticWindow.own(() => {
+    wobble?.cancel();
+    wobble = null;
+  });
+  semanticWindow.onFrameEvent((event: WindowFrameEvent) => {
+    if (event.type === "drag-start" && fxEnabled("wobbly")) {
+      wobble?.cancel();
+      wobble = windowEffects().wobble(
+        (dragCompanions?.(semanticWindow) ?? [semanticWindow]).map((member) => member.frameId()),
+        event.gesture.pointer,
+      );
+    }
+    if (event.type === "resize-start" && fxEnabled("wobbly")) {
+      wobble?.cancel();
+      wobble = windowEffects().wobble([semanticWindow.frameId()], null);
+    }
+    if (event.type === "drag-end" || event.type === "resize-end") {
+      const current = wobble;
+      wobble = null;
+      current?.release();
+    }
   });
 }
 export const snap = (value: number): number => Math.round(value / CELL) * CELL;
@@ -311,11 +331,11 @@ export function setWindowGeom(
   opts: { left?: number; top?: number; width?: number; height?: number },
   group: string | null = null,
 ): void {
-  const m = listWindowHandles().find(
-    (x) => x.name() === title && (group == null || x.group() === group),
-  );
-  if (!m || frameStateFor(m).maximized) return;
-  m.setFrame(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
+  const m = desktopWindowSystem()
+    .windows()
+    .find((x) => x.name() === title && (group == null || x.group() === group));
+  if (!m || m.frameState().maximized) return;
+  m.setGeometry(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
 }
 export function getWindowsInGroup(group: string, { includeDetached = false } = {}): WindowHandle[] {
   return group
@@ -329,14 +349,13 @@ export function seedWindowSize(
   opts: { width?: number; height?: number },
   group: string | null = null,
 ): void {
-  const m = listWindowHandles().find(
-    (x) => x.name() === title && (group == null || x.group() === group),
-  );
+  const m = desktopWindowSystem()
+    .windows()
+    .find((x) => x.name() === title && (group == null || x.group() === group));
   if (!m) return;
-  const semantic = semanticWindowForHandle(m);
-  const f = semantic ? frameSystem(semantic).authoredGeometry() : null;
+  const f = m.authoredGeometry();
   if (!f) return;
-  m.setFrame({
+  m.setGeometry({
     ...(opts.width != null && f.width === null ? { width: snap(opts.width) } : {}),
     ...(opts.height != null && f.height === null ? { height: snap(opts.height) } : {}),
   });
@@ -395,7 +414,7 @@ registerDesktopPointerBridge(() => {
 });
 setDialogWorkingAreaProvider(workingArea);
 
-let dragCompanions: ((frame: WindowHandle) => readonly WindowHandle[]) | null = null;
-export function registerDragCompanions(fn: (frame: WindowHandle) => readonly WindowHandle[]): void {
+let dragCompanions: ((frame: Window) => readonly Window[]) | null = null;
+export function registerDragCompanions(fn: (frame: Window) => readonly Window[]): void {
   dragCompanions = fn;
 }

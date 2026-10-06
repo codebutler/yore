@@ -127,6 +127,7 @@ export async function writeHttpResponse(
 function statusTextFor(code: number): string {
   const map: Record<number, string> = {
     200: "OK",
+    307: "Temporary Redirect",
     400: "Bad Request",
     404: "Not Found",
     405: "Method Not Allowed",
@@ -142,15 +143,8 @@ function splitUrl(raw: string): { path: string; query: Record<string, string> } 
   const queryStr = q < 0 ? "" : raw.slice(q + 1);
   const path = pathPart.startsWith("/") ? pathPart : "/" + pathPart;
   const query: Record<string, string> = {};
-  if (queryStr) {
-    for (const part of queryStr.split("&")) {
-      if (!part) continue;
-      const eq = part.indexOf("=");
-      const k = decodeURIComponent(eq < 0 ? part : part.slice(0, eq));
-      const v = decodeURIComponent(eq < 0 ? "" : part.slice(eq + 1));
-      query[k] = v;
-    }
-  }
+  for (const [key, value] of new URLSearchParams(queryStr)) query[key] = value;
+
   return { path, query };
 }
 

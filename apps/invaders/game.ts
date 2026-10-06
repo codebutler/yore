@@ -27,7 +27,7 @@ import {
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host scopes pointer events to its
 // own surface, so the semantic desktop-chrome flag is false in app mode.
-const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
+const INVADERS_OBSTACLES = ["window"] as const;
 const ALIEN_COUNT = 24;
 const ALIEN_W = 8 * PIXEL;
 const ALIEN_H = 8 * PIXEL;

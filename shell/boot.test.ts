@@ -61,10 +61,10 @@ module("sdk/system/files/internal/host-mount.ts", {
     calls.push("remount-finished");
   },
 });
-module("sdk/platform/compositor.ts", { installDesktopHost: () => {} });
+module("sdk/platform/renderer/dom/compositor.ts", { installDesktopHost: () => {} });
 module("shell/boot-session.ts", { reportBootPhase: () => {} });
 module("shell/cyber-fx/index.ts", { installCyberFx: () => {} });
-module("sdk/platform/renderer/desktop-bootstrap.ts", {
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", {
   prepareGridHighlightTitles: () => {}, notifyDesktopHostLayoutChanged: () => {},
 });
 let finishRestore;

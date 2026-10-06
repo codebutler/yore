@@ -281,6 +281,7 @@ export class RichTextSurface {
   } | null = null;
   private sharedOwned = false;
   private sharedInput: RichTextInputReceiver | null = null;
+  private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
   private editable = true;
   private disposed = false;
   private readonly retiredError = new Error("Rich text surface is retired");
@@ -328,6 +329,16 @@ export class RichTextSurface {
           if (observed.type !== "selection") throw new Error("Rich navigation left its surface");
           return observed.selection;
         }),
+      (sample) => {
+        for (const handler of this.sharedPasteHandlers) {
+          const verdict = handler(sample) ?? "default";
+          if (verdict === "default") continue;
+          if (typeof verdict === "object" && "insertHtml" in verdict && verdict.policy)
+            throw new Error("Shared rich paste requires the mounted document policy");
+          return verdict;
+        }
+        return "default";
+      },
     );
     this.sharedInput.setEditable(this.editable);
     this.refreshSharedCaret();
@@ -1193,7 +1204,9 @@ export class RichTextSurface {
   }
 
   onPaste(fn: (s: PasteSample) => PasteVerdict | void): Dispose {
-    return this.listen(this.editor, "paste", (evt) => {
+    this.sharedPasteHandlers.add(fn);
+    const off = this.listen(this.editor, "paste", (evt) => {
+      if (this.sharedOwned) return;
       const e = evt as ClipboardEvent;
       const cd = e.clipboardData;
       const verdict =
@@ -1213,6 +1226,10 @@ export class RichTextSurface {
       }
       this.insertHtml(verdict.insertHtml, undefined, verdict.policy);
     });
+    return () => {
+      this.sharedPasteHandlers.delete(fn);
+      off();
+    };
   }
 
   onSelectionChange(fn: (s: TextSelection | null) => void): Dispose {
@@ -1368,6 +1385,7 @@ export class RichTextSurface {
   dispose(): void {
     this.disposed = true;
     this.sharedView = null;
+    this.sharedPasteHandlers.clear();
     this.sharedInput?.dispose();
     this.sharedInput = null;
     for (const off of this.disposers) off();

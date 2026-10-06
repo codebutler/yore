@@ -2,6 +2,7 @@ import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
+import type { RichTextPasteSample, RichTextPasteVerdict } from "../rich-text-contract.ts";
 
 /** Browser text/IME transport. The textarea holds only the in-flight OS input,
  * never the rich document. Its worker owner supplies history and formatting. */
@@ -35,6 +36,7 @@ export class RichTextInputReceiver {
       extend: boolean,
       granularity: "character" | "word" | "lineboundary" | "documentboundary",
     ) => Promise<unknown>,
+    private readonly paste: (sample: RichTextPasteSample) => RichTextPasteVerdict,
   ) {
     const input = host.ownerDocument.createElement("textarea");
     this.#input = input;
@@ -192,13 +194,20 @@ export class RichTextInputReceiver {
         if (input.readOnly) return;
         try {
           if (!event.clipboardData) throw new Error("Rich paste has no clipboard data");
-          const html = this.#shiftHeld ? "" : event.clipboardData.getData("text/html");
+          const html = event.clipboardData.getData("text/html");
           const text = event.clipboardData.getData("text/plain");
-          if (!html && !text && event.clipboardData.files.length)
+          const verdict = this.paste({ text, html, shift: this.#shiftHeld });
+          if (verdict === "cancel") return;
+          if (verdict === "default" && !html && !text && event.clipboardData.files.length)
             throw new Error("Rich clipboard file insertion is not implemented");
-          const content = html
-            ? { type: "html" as const, html }
-            : { type: "paste-text" as const, text };
+          const content =
+            typeof verdict === "object"
+              ? "insertHtml" in verdict
+                ? { type: "html" as const, html: verdict.insertHtml }
+                : { type: "paste-text" as const, text: verdict.insertText }
+              : html && !this.#shiftHeld
+                ? { type: "html" as const, html }
+                : { type: "paste-text" as const, text };
           // ClipboardEvent data expires with the event. Only the captured bytes
           // cross the asynchronous worker boundary; OS data is never reread later.
           this.#send({ type: "paste", content });

@@ -65,6 +65,17 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "paste-failure") {
+        const failure = new Error("paste policy rejected");
+        const before = await port.flush();
+        surface.onPaste(() => { throw failure; });
+        const data = new DataTransfer(); data.setData("text/plain", "wrong");
+        const event = new ClipboardEvent("paste", {clipboardData:data,bubbles:true,cancelable:true});
+        receiver.dispatchEvent(event);
+        const caught = await surface.flushSharedInput().then(() => null, error => error);
+        const after = await port.flush();
+        return { prevented:event.defaultPrevented, exact: caught === failure && failures.length === 1 && failures[0] === failure, unchanged:before.state.revision === after.state.revision && before.current.source === after.current.source };
+      }
       if (inputJourney === "paste") {
         const select = async () => {
           let value = await port.flush();
@@ -80,6 +91,22 @@ export async function probeMountedRichSurface(inputJourney = false) {
           return event.defaultPrevented;
         };
         await select();
+        let sample;
+        let disposePolicy = surface.onPaste(value => { sample = value; return "cancel"; });
+        const beforeCancel = await port.flush();
+        paste("cancel text", "<b>cancel html</b>");
+        await surface.flushSharedInput();
+        const cancelled = (await port.flush()).state.revision === beforeCancel.state.revision;
+        const capturedPolicy = sample.text === "cancel text" && sample.html === "<b>cancel html</b>" && !sample.shift;
+        disposePolicy();
+        disposePolicy = surface.onPaste(() => ({ insertText: "policy\r\ntext" }));
+        paste("wrong", "<b>wrong</b>"); await surface.flushSharedInput();
+        const policyText = (await port.flush()).current.html === "<p>apolicy<br>textc</p>";
+        disposePolicy(); await select();
+        disposePolicy = surface.onPaste(() => ({ insertHtml: "<i>policy</i><script>wrong</script>" }));
+        paste("wrong"); await surface.flushSharedInput();
+        const policyHtml = (await port.flush()).current.html === "<p>a<i>policy</i>c</p>";
+        disposePolicy(); await select();
         const prevented = paste("plain", "<b>Rich</b><script>bad</script>");
         await surface.flushSharedInput();
         let value = await port.flush();
@@ -102,7 +129,7 @@ export async function probeMountedRichSurface(inputJourney = false) {
         editor.setEditable(false); surface.setEditable(false);
         paste("blocked"); await surface.flushSharedInput();
         const readOnly = (await port.flush()).current.source === "<p>abc</p>";
-        return {prevented,rich,undo,plain,empty,ordered,readOnly,noFailures:failures.length === 0};
+        return {cancelled,capturedPolicy,policyText,policyHtml,prevented,rich,undo,plain,empty,ordered,readOnly,noFailures:failures.length === 0};
       }
       if (inputJourney === "scroll") {
         Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif" });

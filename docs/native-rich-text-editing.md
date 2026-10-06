@@ -2238,3 +2238,24 @@ Option-Shift-Right selects offsets 4–7 in `one two three`; following typing pr
 `/private/tmp/yore-rich-word-selection.png` was inspected and shows only `two`
 selected. This is automated browser input, not physical HID acceptance. The
 non-Mac mappings and vertical/sticky-column navigation still need browser acceptance.
+
+### Shared paste policy callbacks
+
+The shared receiver now invokes the existing surface `onPaste` policy with captured
+plain text, HTML and Shift state before admitting a worker paste. Handlers registered
+before or after shared input attachment participate; disposal removes them. The first
+non-default decision wins, allowing cancel, plain-text replacement or HTML replacement.
+Replacement HTML still enters the mounted worker sanitizer. Read-only input invokes
+no policy and performs no edit. A per-paste alternate sanitizer is explicitly rejected
+in shared mode: the mounted document policy remains authoritative.
+
+The expanded browser paste probe passes twelve checks, including cancellation with
+no revision change, captured policy bytes, newline-preserving text replacement and
+sanitized HTML replacement. A separate three-check failure probe confirms that a
+throwing policy prevents native paste, preserves exact error identity through the
+failure callback/flush, and leaves document source and revision unchanged. The full
+`/private/tmp/yore-rich-paste-policy.png` screenshot was inspected: the replacement
+italic run remains within the original bold run, without the supplied script text.
+These use injected ClipboardEvents, not the OS clipboard. All four repository gates
+pass (7,172 tests passed, 45 conditional skips). Production Page still needs shared
+post-edit notifications/history routing before activation; this does not claim cutover.

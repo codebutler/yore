@@ -1315,3 +1315,10 @@ supplies visual word and line boundaries, while the worker owns the resulting
 selection and subsequent edit. A browser-driven word selection followed by typing
 replaced exactly the selected word; reference comparisons also cover emoji and
 bidirectional runs. Vertical navigation remains a separate unfinished part.
+
+Reviewing the production paste path exposed a missing connection: Page already
+supplies paste decisions, but the new input receiver wasn't consulting them. The
+shared path now captures clipboard bytes, asks the existing callback, and admits
+its decision through the worker sanitizer. Cancellation leaves the revision alone;
+a thrown policy error remains the same error at the callback and awaited flush.
+That preserves the application policy seam while document editing stays shared.

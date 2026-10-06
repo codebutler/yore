@@ -1,0 +1,28 @@
+sdk/gui/widget-kernel.test.ts
+  s_c4b48ba8b8282d::t_fa3803efd4dba8 2231-2255
+sdk/gui/internal/text-editing.ts
+  s_c4b48ba8b8282d::t_fac827730aeb74 108-113,308-320
+  s_c4b48ba8b8282d::t_ecee09686933f2 39
+  s_c4b48ba8b8282d::t_8fab5fad570e99 321
+sdk/gui/internal/editing-buffer.ts
+  s_c4b48ba8b8282d::t_fac827730aeb74 55-66,144-170
+  s_c4b48ba8b8282d::t_003dc1c5e3f518 171
+sdk/gui/widget-kernel.ts
+  s_c4b48ba8b8282d::t_31e7b9bb6810cd 1-5,2114-2119,3616-3625,4418-4419,4440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f71d8b83969d396fdbe511e08f45cb8d980b9bfe",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -180,3 +180,33 @@ After these changes all four local gates pass: lint, format check, configured
 typecheck, and the full test command (6,928 pass, 45 conditional skips, 0 failures;
 151,514 assertions across 816 files). This is model/codec evidence; no new native
 Page, physical input or visual-rendering acceptance is claimed.
+
+## Offset-range surgery
+
+`rich-text/range.ts` maps retained offset ranges to structural boundaries before
+replacement. It reproduces the existing programmatic Range delete/insert behavior:
+partial mark/block ancestors survive, fully selected nodes disappear, and an
+atomic embed is never edited through its payload. Structural ordering accounts
+for comments and empty elements that contribute no offset text. Plain paste
+normalizes CRLF/CR and emits BR nodes; literal range replacement keeps literal
+text. Input snapshots remain untouched, and the result can publish as one named
+structural history transaction.
+
+`docs/repros/rich-text-range.mjs` is a durable browser-only comparison. Through
+pinned agent-browser, its 1,224 cases match Chromium's detached Range operations
+for exact child-tree structure, serialized markup and caret offsets. Fixtures
+cover inline marks, paragraphs, nested lists/quotes, tables, empty containers,
+comments, explicit breaks, SVG/image embeds and mixed Unicode. The direct unit
+suite adds seven tests (28 assertions), including transaction/undo and invalid
+range rejection. This is semantic parity evidence, not rendered editing or
+physical input acceptance.
+
+The helper's caret addresses its returned tree. Callers that subsequently repair
+an invalid HTML structure must map that caret through repair; they cannot reuse
+it blindly. This matters for table-boundary insertions, where HTML parsing can
+move text outside the table. Keyboard block joining, paste provenance, selection
+mapping through normalization and session/host command wiring remain pending.
+
+Range increment gates pass: lint, format check, configured typecheck, and full
+suite (6,935 pass, 45 conditional skips, 0 failures; 151,542 assertions across
+817 files). No runtime Page admission changed in this increment.

@@ -596,3 +596,12 @@ import from structural serialization and parses inert content explicitly. Ten
 real Chromium comparisons match; the IMG policy callback also keeps its existing
 uppercase HTML tag convention. A parser library's HTML compliance alone would
 not have caught either integration mismatch.
+
+Range replacement supplied the next compatibility trap. Deleting a programmatic
+range across two paragraphs is not the same operation as typing over a selection:
+the former can retain both partial paragraphs. The shared structural operation
+keeps that distinction. A browser probe now compares all ranges in representative
+fixtures, including empty elements, comments and atomic artwork. Its 1,224 cases
+agree with Chromium on tree structure, markup and caret offsets. That gives the
+command layer an observed reference while keyboard joins and native rendering
+remain separate work.

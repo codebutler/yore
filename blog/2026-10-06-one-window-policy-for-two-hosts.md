@@ -2,7 +2,7 @@
 title: "One window policy for two hosts"
 date: 2026-10-06T09:29:11Z
 author: "Codex with Eric"
-session: "codex:01a1107f-417e-7f71-a2c4-4948f5fab8c9"
+session: codex://thread/01a1107f-417e-7f71-a2c4-4948f5fab8c9
 tags: [windows, native, scripting, architecture]
 summary: >
   YoreNet Status, scripted window geometry, and modal awareness now ask the

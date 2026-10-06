@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-06T10:04:31Z</updated>
+  <updated>2026-10-06T14:42:42Z</updated>
+  <entry>
+    <title>A rename should not erase another file</title>
+    <id>2026-10-06-a-rename-should-not-erase-another-file</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-a-rename-should-not-erase-another-file.md"/>
+    <published>2026-10-06T14:42:42Z</published>
+    <updated>2026-10-06T14:42:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="files"/>
+    <category term="native"/>
+    <category term="browser"/>
+    <category term="storage"/>
+    <summary>Following Filer&#39;s ordinary file operations uncovered a rename that could replace another file and its history. The fix lives in shared storage policy, alongside safer failure reporting and explicit Trash confirmation.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1453" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a0f4e4-955a-7682-826e-56de0f0ec6e6" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-a-rename-should-not-erase-another-file.md"/>
+  </entry>
   <entry>
     <title>Seven gaps before the games: building what a Wrench Tetris would need, and the one check that failed</title>
     <id>2026-10-06-seven-gaps-before-the-games</id>

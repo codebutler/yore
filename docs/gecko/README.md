@@ -102,6 +102,48 @@ The probe verifies the installed hash and native fetch path after six more
 reloads. This is a live-channel test: the expected pointer must identify the
 image currently published, and its version must differ from the old pointer.
 
+## Canvas frame commits
+
+Surf's Gecko canvas can have current pixels while the desktop still displays an
+older window snapshot. With HTML-in-canvas enabled, worker-owned OffscreenCanvas
+presents must explicitly invalidate their compositing host. Resizing happens to
+refresh that snapshot, masking the missing commit signal.
+
+The [repaint baseline](./repaint-baseline.json) against shipped `0d638b2` reproduced stale typing,
+textarea selection, document selection and a checkbox. Typed text differed from
+the actual engine canvas by 801 pixels, textarea selection by 6,102 and document
+selection by 4,800. One explicit host invalidation reduced the typed-text
+difference to zero without resizing. With the outer compositor disabled, the
+same shipped engine passed [all 11 checks](./repaint-direct-control.json) with zero pixel differences.
+
+[Wrapper PR #7](https://github.com/codebutler/firefox-wasm/pull/7) adds an optional
+`onFrame` callback after a GPU present or software pixel upload. GPU subscribers
+continue receiving commits beyond the historical 600-present startup cap;
+directly displayed canvases retain that cap. The renderer subscribes only when
+compositing is active and routes commits through `invalidateHostedDescendant`.
+Disposal suppresses late callbacks. There is no host polling or synthetic resize.
+The wrapper change requires a rebuilt disc; passing an option to the shipped
+wrapper alone does not enable it.
+
+The pixel probe uses actual mouse/keyboard input and compares desktop screenshots
+with the engine canvas. It checks focus, typing, textarea and document selection,
+a checkbox, autonomous animation after 600 presents, and unchanged viewport size
+and resize count:
+
+```sh
+node scripts/e2e/surf-gecko-repaint-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-repaint
+```
+
+Use `GECKO_PROBE_COMPOSITOR=0` for the direct-presentation control, or append
+`baseline` to reproduce the stale pixels and one-invalidation repair on the old
+disc. `GECKO_PROBE_ISO_URL` selects a local exact candidate image. The default
+probe explicitly enables Chromium's `CanvasDrawElement` feature and verifies
+that the requested renderer is active. Before opening Surf, persistent debug
+flags `yore.gecko.presentDebug=1`, `yore.gecko.chromeDebug=1`, and
+`yore.canvas.hostDebug=2` trace renderer presents, received frame commits, and
+the host invalidation/paint path respectively.
+
 ## Engine lifetime cleanup
 
 The shipped `0d638b2` wrapper leaves its Wasm runtime running after Surf closes:

@@ -149,13 +149,16 @@ async function cleaned(i) {
 try {
   command([
     "--args",
-    "--js-flags=--expose-gc",
+    [process.env.AGENT_BROWSER_ARGS, "--js-flags=--expose-gc"].filter(Boolean).join(","),
     "open",
     `${base}/?user=LifecycleCheck&saver=0&welcome=0&mocknet=1`,
   ]);
   command(["set", "viewport", "1280", "900"]);
   await until(
     "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+  );
+  report.environment = evaluate(
+    "import('/sdk/platform/renderer/dom/compositor.ts').then(c=>({composited:c.hostsEnabled(),ua:navigator.userAgent}))",
   );
   evaluate(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture, installOnly: true, isoUrl: process.env.GECKO_PROBE_ISO_URL })}))`,

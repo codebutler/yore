@@ -641,3 +641,39 @@ clean sweep. Earlier YoreNet navigations stalled with both the candidate and
 the shipped engine on the updated host. Unchanged-main controls and the final
 untraced replay passed. Those results are recorded together: the cause is not
 isolated, and a passing replay does not turn an intermittent failure into a fix.
+
+## The pixels that waited for a resize
+
+The next report had an unusually useful clue: selecting text or typing into a
+field appeared to do nothing, but resizing the window revealed every change.
+Gecko had received the input. It had also drawn it. The stale image belonged to
+the desktop around it.
+
+Yore's HTML-in-canvas compositor keeps a snapshot of each window. Gecko renders
+through an OffscreenCanvas owned by a worker, whose pixel changes do not look
+like DOM mutations to the outer window. A direct-canvas control showed the
+selection and typed text immediately. With the desktop compositor enabled,
+one trace counted 186 Gecko presents and just one host paint.
+
+The decisive experiment was smaller than a resize. After typing, the actual
+engine canvas contained the new text while the screenshot still showed the old
+value. Calling the existing descendant-invalidation API once made the text
+appear. The automated baseline measured 801 differing pixels in the input,
+6,102 in the textarea selection, and 4,800 in the page selection. The one-call
+repair reduced the input difference to zero.
+
+The wrapper already had a worker-to-main notification for startup. It stopped
+after 600 presents because its only consumer was waiting for the first visible
+frame. A compositing embedder needs those notifications for the entire lifetime
+of the canvas. The new optional callback subscribes to actual presents and
+routes them through the renderer's ordinary invalidation path. Software uploads
+signal the same callback after copying pixels. Directly displayed canvases keep
+the limited startup notification, and destroyed instances ignore late replies.
+
+The regression probe therefore checks two things that the earlier input tests
+did not: what pixels reached the desktop, and whether those pixels keep changing
+after startup. It types with real keyboard events, drags a selection, checks a
+checkbox, and leaves an animation running past the old notification limit. It
+also records resize calls, so the test cannot accidentally cure the bug it is
+trying to detect. A correct DOM value is evidence that input worked; it says
+nothing about the final image a person can see.

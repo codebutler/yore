@@ -919,6 +919,10 @@ export class RichTextSurface {
   format(cmd: string, value?: string): void {
     if (this.sharedOwned) {
       this.sharedSnapshot();
+      if (cmd === "copy" || cmd === "cut") {
+        this.sharedInput!.copy(cmd === "cut");
+        return;
+      }
       // The shared mapper validates the retained command vocabulary, including
       // explicit rejection of unsupported browser-only commands.
       const work =

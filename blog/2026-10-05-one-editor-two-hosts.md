@@ -1419,3 +1419,11 @@ must retain that revision instead. Both now use the same publication and lifetim
 machinery. Cut still waits for successful publication, and refuses to delete if the
 document changes during the write. Tests exercise both queued capture and that
 intervening typing case; browser clipboard transport is the next connection.
+
+The browser connection now starts its clipboard request while the gesture is
+active, with promised HTML and text supplied after worker capture. This keeps the
+browser's activation requirement compatible with asynchronous editing. Copy uses a
+temporary rendering of the captured fragment to resolve theme colors and rendered
+text; it never serializes the live editing surface. The isolated browser probe
+confirmed formatting, cut/undo, and exact publication failures without replacing
+the user's OS clipboard. Production ownership cutover is still ahead.

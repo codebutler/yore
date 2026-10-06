@@ -2539,3 +2539,16 @@ read-only rechecks, and awaited retirement. Cut deletes only the captured revisi
 after successful publication; intervening typing rejects deletion. Controller tests
 cover queued selection capture and typing during publication. Browser ClipboardItem
 transport and production copy/cut routing remain outstanding.
+
+### Browser rich clipboard transport
+
+The shared receiver now handles copy/cut events and retained copy/cut commands.
+It begins a deferred `ClipboardItem` write during the gesture, then supplies both
+HTML and rendered plain text from the worker-captured fragment. A temporary host
+projection resolves theme colors and table/block text; it is removed before the
+publication wait. Document source remains untouched. Unsupported deferred clipboard
+APIs reject explicitly. The owner admits cut deletion only after the write succeeds.
+The `clipboard` mounted browser probe checks event cancellation, rich/plain bytes,
+unchanged copy source, cut, exact undo, and writer failure identity without touching
+the OS clipboard. This is synthetic transport evidence, not physical OS acceptance.
+Production default shared-owner attachment remains outstanding.

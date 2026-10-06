@@ -65,6 +65,58 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "clipboard") {
+        const descriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        const writes = [];
+        let failure;
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+          async write(items) {
+            if (failure) throw failure;
+            const item = items[0];
+            const text = await (await item.getType("text/plain")).text();
+            const html = await (await item.getType("text/html")).text();
+            writes.push({ text, html });
+          },
+        } });
+        try {
+          const source = "<P><b>abc</b></P>";
+          await surface.loadHtml(source);
+          surface.select({from:0,to:2});
+          const event = new ClipboardEvent("copy", { bubbles:true, cancelable:true });
+          receiver.dispatchEvent(event);
+          await surface.flushSharedInput();
+          const copied = writes.length === 1 && writes[0].text === "ab" && writes[0].html.includes("<b>ab</b>");
+          const untouched = surface.getHtml() === source;
+          surface.format("cut");
+          await surface.flushSharedInput();
+          const cut = content.textContent === "c" && writes.length === 2;
+          await port.input({type:"undo"});
+          const undoExact = surface.getHtml() === source;
+          surface.select({from:0,to:0});
+          await surface.flushSharedInput();
+          surface.format("cut");
+          await surface.flushSharedInput();
+          const emptyCut = writes.length === 2 && surface.getHtml() === source;
+          await surface.loadHtml("<table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>");
+          surface.select({from:0,to:surface.length()});
+          await surface.flushSharedInput();
+          surface.format("copy");
+          await surface.flushSharedInput();
+          const tableText = writes.at(-1).text === "a\tb\nc\td";
+          await surface.loadHtml(source);
+          surface.select({from:0,to:2});
+          await surface.flushSharedInput();
+          failure = { kind: "clipboard refused" };
+          surface.format("cut");
+          const rejected = await surface.flushSharedInput().then(()=>false,error=>error === failure);
+          return { copied, untouched, cut, undoExact, emptyCut, tableText, rejected,
+            prevented:event.defaultPrevented, unchanged:surface.getHtml() === source,
+            exactFailure:failures.length === 1 && failures[0] === failure };
+        } finally {
+          if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
+          else delete navigator.clipboard;
+        }
+      }
       if (inputJourney === "menu-paste") {
         const source="<P><b>abc</b></P>";
         await surface.loadHtml(source);

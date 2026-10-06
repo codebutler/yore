@@ -1,3 +1,4 @@
+import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
@@ -189,6 +190,17 @@ export class RichTextInputReceiver {
       },
       options,
     );
+    for (const type of ["copy", "cut"] as const) {
+      input.addEventListener(
+        type,
+        (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.copy(type === "cut");
+        },
+        options,
+      );
+    }
     input.addEventListener(
       "paste",
       (event) => {
@@ -313,6 +325,16 @@ export class RichTextInputReceiver {
     else if (type === "historyUndo" || type === "historyRedo")
       this.#send({ type: type === "historyUndo" ? "undo" : "redo" });
     else this.#observe(Promise.reject(new Error(`Unsupported rich text browser input: ${type}`)));
+  }
+
+  copy(cut: boolean): void {
+    if (cut && this.#input.readOnly) return;
+    this.#observe(
+      writeRichClipboard(this.owner, this.viewport, cut).then(() => {
+        if (cut && !this.#listeners.signal.aborted)
+          this.notifyInput({ inputType: "deleteByCut", data: null, composing: false });
+      }),
+    );
   }
 
   #send(command: RichEditingInput): void {

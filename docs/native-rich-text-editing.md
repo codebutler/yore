@@ -1065,3 +1065,19 @@ Run merging also lets an explicit child legacy italic flag override a parent's
 explicit slant, while a child's explicit fontStyle retains precedence over the
 parent's italic flag. All 27 styled-text tests pass (51 assertions). The browser
 slant probe now checks inherited bold/italic/underline as well; four checks pass.
+
+### Structural clipboard fragments
+
+`cloneRichSelection` clones an exact structural selection from the admitted tree,
+with Range.cloneContents semantics. It retains partial ancestors, comments,
+empty containers and selected cell structure without reparsing the fragment as
+an HTML document. Reverse selections use the same fragment; stale paths fail.
+The source tree is not mutated. The browser probe in
+`docs/repros/rich-text-clipboard.mjs` compares 179 offset selections across six
+markup/Unicode fixtures; all match Chromium's fragment serialization.
+
+This is a structural extraction primitive, not finished clipboard integration.
+Context outside the common ancestor is intentionally absent, as with native DOM
+Range cloning. Clipboard styling must still materialize inherited formatting,
+and plain-text export, worker query, OS publication and cut retirement remain
+separate work. No OS clipboard was read or overwritten by these checks.

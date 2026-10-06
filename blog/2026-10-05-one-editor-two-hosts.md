@@ -893,3 +893,10 @@ font fields as undefined made an imported underlined run erase its parent's
 bold and italic. The failing test made the distinction clear—absence should
 inherit, while an explicit normal value should reset. The codec now retains that
 distinction, and the browser probe checks the combined rendered formatting.
+
+Rich clipboard extraction starts with an exact tree fragment rather than HTML
+string slicing. The shared clone now matches Chromium's Range.cloneContents in
+179 cases, including partial ancestors and tables. That also makes an important
+limit visible: selecting text entirely within B clones just the text, because B
+is outside the range's common ancestor. Clipboard-specific inherited styling
+still needs to be materialized before this becomes the copy command.

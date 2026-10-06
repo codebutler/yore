@@ -1,0 +1,27 @@
+// Structural clone compatibility. Contextual clipboard styling and OS clipboard
+// publication are separate from this Range.cloneContents comparison.
+export async function probeRichClipboardClone() {
+  const { parseRichHtml, admitRichHtmlTree } = await import("../../sdk/gui/internal/rich-text/html.ts");
+  const { cloneRichSelection } = await import("../../sdk/gui/internal/rich-text/clipboard.ts");
+  const { richSelectionPoints } = await import("../../sdk/gui/internal/rich-text/selection.ts");
+  const { buildOffsetMap } = await import("../../sdk/platform/text-offsets.ts");
+  const { wordProcessorPolicy } = await import("../../sdk/platform/renderer/rich-text-policy.ts");
+  const policy = wordProcessorPolicy(() => true);
+  let checks = 0; const failures = [];
+  for (const source of ["<p><b>ab</b><i>cd</i></p>", '<p><a href="page:x">ab</a>cd</p>', "<p>ab</p><p>cd</p>", "<p>a<!--note--><br>b</p>", "<table><tr><td>ab</td><td>cd</td></tr></table>", "<p>א👩🏽‍💻z</p>"]) {
+    const { root } = parseRichHtml(source, policy), length = buildOffsetMap(root).length;
+    const body = new DOMParser().parseFromString(source, "text/html").body;
+    const nodeAt = point => point.path.reduce((node, index) => node.childNodes[index], body);
+    for (let from = 0; from <= length; from++) for (let to = from; to <= length; to++) {
+      const selection = richSelectionPoints(root, { anchor: from, focus: to });
+      const range = document.createRange();
+      range.setStart(nodeAt(selection.anchor), selection.anchor.offset);
+      range.setEnd(nodeAt(selection.focus), selection.focus.offset);
+      const host = document.createElement("div"); host.append(range.cloneContents());
+      const actual = admitRichHtmlTree(cloneRichSelection(root, selection), policy).html;
+      checks++;
+      if (actual !== host.innerHTML) failures.push({ source, from, to, expected: host.innerHTML, actual });
+    }
+  }
+  return { checks, failures };
+}

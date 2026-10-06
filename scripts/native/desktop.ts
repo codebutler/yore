@@ -328,7 +328,9 @@ export function createNativeServiceStorage(
         return Promise.reject(new TypeError(`Invalid ${name} service store`));
       const work = queue.then(async () => {
         database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
+        let admitting = true;
         const access = (store: ServiceStoreName, write = false) => {
+          if (!admitting) throw new Error("Service transaction has ended");
           if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
           if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
         };
@@ -359,9 +361,11 @@ export function createNativeServiceStorage(
         };
         try {
           const result = await operation(api);
+          admitting = false;
           database.exec("COMMIT");
           return result;
         } catch (error) {
+          admitting = false;
           try {
             database.exec("ROLLBACK");
           } catch (rollbackError) {

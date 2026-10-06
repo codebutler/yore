@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeServiceStorage } from "../../scripts/native/desktop.ts";
 import { resetNativeProfile } from "../../scripts/native/session-profile.ts";
-import { bindServiceStorageHost } from "./service-storage-host.ts";
+import { bindServiceStorageHost, type ServiceStorageTransaction } from "./service-storage-host.ts";
 import {
   recordUpload,
   listUploads,
@@ -138,6 +138,70 @@ test("service policies share SQLite transactions, preserve rollback identity, an
     }
   } finally {
     release();
+    await owner.dispose();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("retained SQLite transaction handles cannot escape commit, rollback, or owner teardown", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "yore-services-handle-"));
+  const owner = createNativeServiceStorage(profile);
+  const ended = async (tx: ServiceStorageTransaction) => {
+    await expect(tx.get("kv", "after-commit")).rejects.toThrow("Service transaction has ended");
+    await expect(tx.put("kv", "after-commit", "escaped")).rejects.toThrow(
+      "Service transaction has ended",
+    );
+    await expect(tx.delete("kv", "committed")).rejects.toThrow("Service transaction has ended");
+    await expect(tx.clear("kv")).rejects.toThrow("Service transaction has ended");
+    await expect(tx.entries("kv")).rejects.toThrow("Service transaction has ended");
+  };
+  try {
+    let committed!: ServiceStorageTransaction;
+    await owner.transaction("web", ["kv"], "readwrite", async (tx) => {
+      committed = tx;
+      await tx.put("kv", "committed", "yes");
+    });
+    await ended(committed);
+
+    const failure = new Error("callback failed");
+    let rolledBack!: ServiceStorageTransaction;
+    await expect(
+      owner.transaction("web", ["kv"], "readwrite", async (tx) => {
+        rolledBack = tx;
+        await tx.put("kv", "rolled-back", "no");
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+    await ended(rolledBack);
+
+    let readOnly!: ServiceStorageTransaction;
+    await owner.transaction("web", ["kv"], "readonly", async (tx) => {
+      readOnly = tx;
+      expect(await tx.get("kv", "committed")).toBe("yes");
+      await expect(tx.put("kv", "read-only", "no")).rejects.toThrow("readonly");
+    });
+    await ended(readOnly);
+
+    await owner.transaction("web", ["kv"], "readwrite", async (tx) => {
+      await expect(committed.put("kv", "after-commit", "escaped")).rejects.toThrow(
+        "Service transaction has ended",
+      );
+      await expect(rolledBack.clear("kv")).rejects.toThrow("Service transaction has ended");
+      await tx.put("kv", "later", "yes");
+    });
+    await owner.transaction("web", ["kv"], "readonly", async (tx) => {
+      expect(await tx.get("kv", "after-commit")).toBeNull();
+      expect(await tx.get("kv", "rolled-back")).toBeNull();
+      expect(await tx.get("kv", "committed")).toBe("yes");
+      expect(await tx.get("kv", "later")).toBe("yes");
+    });
+
+    await owner.dispose();
+    await ended(committed);
+    await expect(owner.transaction("web", ["kv"], "readonly", async () => null)).rejects.toThrow(
+      "disposed",
+    );
+  } finally {
     await owner.dispose();
     await rm(profile, { recursive: true, force: true });
   }

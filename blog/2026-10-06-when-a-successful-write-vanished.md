@@ -21,6 +21,8 @@ The native adapter writes structured values into a profile-owned Bun SQLite data
 
 YoreWeb's old history path had a subtler gap. It read a live value, wrote a version, then wrote the replacement in separate transactions. A failure between those writes could leave a version claiming an overwrite that never happened. Now the prior value and the new value commit together. Clear similarly captures every affected prior value in the same transaction as the clear.
 
+Review exposed a second lifetime bug in the first SQLite adapter: a caller could retain the transaction handle, let its callback commit, and then write through that handle outside any transaction. Worse, that stale handle could write while a later callback owned the connection. Both adapters now end handle admission when a callback settles, and the browser ends it if IndexedDB completes first. A callback that waits on unrelated asynchronous work can let IndexedDB auto-commit, so the browser reports that premature completion instead of claiming the transaction succeeded.
+
 ## The evidence that mattered
 
 | Check | Before | After |
@@ -28,6 +30,7 @@ YoreWeb's old history path had a subtler gap. It read a live value, wrote a vers
 | Native writer then fresh reader | 1 row, then 0 | 1 row, then 1 |
 | Browser legacy `kv` row | Existing value at risk during adapter change | Read, overwritten, and retained after reload |
 | Failed two-store transaction | History and live value could diverge | Neither write commits; original error returns |
+| Retained transaction handle | Could write after commit or inside a later transaction | Every operation rejects after the callback ends |
 | Native reset | New service database had no reset entry | Service rows clear; unrelated profile file remains |
 
 The browser check started by writing rows directly into the old IndexedDB schemas, before the service adapter opened either database. The Live KV inspector then displayed the retained key and both its new and pre-existing history entries after a reload.

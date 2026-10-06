@@ -15,7 +15,9 @@ export function createTestServiceStorage(): ServiceStorageHost {
     transaction(name, stores, mode, operation) {
       const work = queue.then(async () => {
         const next = new Map(values);
+        let admitting = true;
         const access = (store: ServiceStoreName, write = false) => {
+          if (!admitting) throw new Error("Service transaction has ended");
           if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
           if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
         };
@@ -45,9 +47,15 @@ export function createTestServiceStorage(): ServiceStorageHost {
               .map(([key, value]) => [key.slice(prefix.length), structuredClone(value)]);
           },
         };
-        const result = await operation(tx);
-        if (mode === "readwrite") values = next;
-        return result;
+        try {
+          const result = await operation(tx);
+          admitting = false;
+          if (mode === "readwrite") values = next;
+          return result;
+        } catch (error) {
+          admitting = false;
+          throw error;
+        }
       });
       queue = work.catch(() => {});
       return work;

@@ -63,14 +63,28 @@ async function runTransaction<T>(
     throw new TypeError(`Invalid ${database} service store`);
   const handle = await databaseHandle(database);
   const transaction = handle.transaction([...stores], mode);
+  let admitting = true;
+  let callbackSettled = false;
+  let completedBeforeCallback = false;
   const finished = new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
+    transaction.oncomplete = () => {
+      admitting = false;
+      completedBeforeCallback = !callbackSettled;
+      resolve();
+    };
+    transaction.onerror = () => {
+      admitting = false;
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      admitting = false;
+      reject(transaction.error);
+    };
   });
   // A callback failure can abort before the completion promise is awaited.
   void finished.catch(() => {});
   const access = (store: ServiceStoreName) => {
+    if (!admitting) throw new Error("Service transaction has ended");
     if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
     return transaction.objectStore(store);
   };
@@ -111,9 +125,15 @@ async function runTransaction<T>(
   };
   try {
     const result = await operation(api);
+    callbackSettled = true;
+    admitting = false;
     await finished;
+    if (completedBeforeCallback)
+      throw new Error("Browser service transaction completed before callback finished");
     return result;
   } catch (error) {
+    callbackSettled = true;
+    admitting = false;
     try {
       transaction.abort();
     } catch {

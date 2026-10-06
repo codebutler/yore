@@ -12,6 +12,9 @@ export interface ServiceStorageTransaction {
 }
 
 export interface ServiceStorageHost {
+  /** The transaction handle is valid only while its callback is running.
+   * Await its operations directly; browser IndexedDB commits when a callback
+   * yields to unrelated asynchronous work with no pending store request. */
   transaction<T>(
     database: ServiceDatabaseName,
     stores: readonly ServiceStoreName[],

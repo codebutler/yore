@@ -1729,7 +1729,7 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`14345b54fb0c7e48571a3eb5f0a1da19c008a26c`, based on the native C API work in
+`1b6e43d0817b2767d21eb22f740cad6e56b33e1e`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route
@@ -1741,7 +1741,15 @@ wrapper supplies `ScrollbackViewport`, a native scroll container styled by the
 same scrollbar sheet as other toolkit controls. A sticky terminal surface and
 a virtual history extent map native `scrollTop` to Ghostty's bottom-relative
 viewport; output and programmatic navigation synchronize the thumb back to the
-engine. The stable gutter is excluded from cell fitting. No scrollbar colors,
+engine. The stable gutter is excluded from cell fitting. Canvas CSS dimensions retain
+Ghostty's native cell grid; they must not be stretched to `100%` of the host.
+Opening Find removes rows, not pixels from each glyph. Any right/bottom remainder
+is painted with the engine's resolved background, including OSC 11/111 changes.
+History extent and native scroll positions use the same unscaled cell height.
+The bridge's fit guard covers only nested resize calls, so successive fits do
+not drop a new size during a 50 ms lockout. `scripts/e2e/terminal-cell-sizing.js`
+checks Find-sized and sub-cell resizes, stable cell dimensions, scroll mapping,
+mouse coordinates and background overrides. No scrollbar colors,
 arrow graphics, thumb geometry, or drag behavior are duplicated in the wrapper.
 The source bridge's generic `scrollbar: false` option disables its own canvas
 bar and hit testing while keeping wheel input and scrolling APIs active.

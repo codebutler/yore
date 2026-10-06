@@ -1,0 +1,32 @@
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_ded98fba476c01 510-518
+docs/gecko/candidate-0d638b2-regressions.json
+  s_6e03fa3fb4523e::t_ded98fba476c01 1-529
+docs/gecko/yorenet.md
+  s_6e03fa3fb4523e::t_ded98fba476c01 139-149
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_ded98fba476c01 44-73
+docs/gecko/candidate-0d638b2-ipv6.json
+  s_6e03fa3fb4523e::t_c8f872b918f863 1-92
+docs/gecko/candidate-0d638b2-ipv6-peers.json
+  s_6e03fa3fb4523e::t_ded98fba476c01 29,51,73
+  s_6e03fa3fb4523e::t_c8f872b918f863 1-28,30-50,52-72,74-97
+docs/gecko/candidate-0d638b2.json
+  s_6e03fa3fb4523e::t_70137ac05febb9 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "511384f0a64da6b2e87aa2f02d1d0b088817cc5d",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

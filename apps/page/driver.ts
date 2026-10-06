@@ -101,7 +101,7 @@ export interface PageEntry {
   // Consumed by share.ts / find.ts / float.ts:
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
-  collabWrite: (html: string) => void;
+  collabWrite: (html: string) => Promise<void>;
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
 }
@@ -703,8 +703,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpoint = () => surface.checkpointHtml();
-  entry.collabWrite = (html: string) => {
-    surface.setHtml(html);
+  entry.collabWrite = async (html: string) => {
+    await surface.receiveHtml(html);
+    if (!active()) throw retiredError;
     updateStatus();
   };
 

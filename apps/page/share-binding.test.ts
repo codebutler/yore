@@ -35,6 +35,7 @@ test("host seed awaits the captured checkpoint and subsequent push diffs from th
     doc.transact(() => {
       doc.getText("html").insert(0, "remote ");
     }, "remote");
+    await binding.push();
     expect(current).toBe("remote accepted plus later");
   } finally {
     await binding.unobserve();
@@ -186,6 +187,78 @@ test("capture failure retains identity and does not poison later publication", a
     expect(doc.getText("html").toString()).toBe("retry");
   } finally {
     await binding.unobserve();
+    doc.destroy();
+  }
+});
+
+test("remote replacements are ordered and retirement awaits their receipts", async () => {
+  const doc = new Y.Doc();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writes: string[] = [];
+  let current = "";
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => current,
+      collabCheckpoint: async () => current,
+      collabWrite: async (html) => {
+        writes.push(html);
+        if (writes.length === 1) await held;
+        current = html;
+      },
+    },
+    applyTextDiff,
+  );
+  try {
+    binding.observe();
+    doc.getText("html").insert(0, "one");
+    doc.getText("html").insert(3, " two");
+    await Promise.resolve();
+    expect(writes).toEqual(["one"]);
+    let done = false;
+    const retirement = binding.unobserve().then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    release();
+    await retirement;
+    expect(writes).toEqual(["one", "one two"]);
+    expect(current).toBe("one two");
+  } finally {
+    release();
+    doc.destroy();
+  }
+});
+
+test("remote failure retains identity through push and awaited retirement", async () => {
+  const doc = new Y.Doc();
+  const failure = { kind: "remote admission failed" };
+  let writes = 0;
+  const binding = createPageBinding(
+    doc,
+    {
+      collabRead: () => "",
+      collabCheckpoint: async () => "stale local",
+      collabWrite: async () => {
+        writes++;
+        throw failure;
+      },
+    },
+    applyTextDiff,
+  );
+  try {
+    binding.observe();
+    doc.getText("html").insert(0, "remote");
+    expect(await binding.push().catch((error) => error)).toBe(failure);
+    doc.getText("html").insert(6, " later");
+    expect(await binding.unobserve().catch((error) => error)).toBe(failure);
+    expect(writes).toBe(1);
+    expect(doc.getText("html").toString()).toBe("remote later");
+  } finally {
     doc.destroy();
   }
 });

@@ -108,6 +108,13 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Await remote document admission without resetting an equivalent baseline. */
+  async receiveHtml(html: string): Promise<string> {
+    const result = this.#result({ type: "receive-html", html });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text receipt");
+    return result.value;
+  }
+
   setHtml(html: string): this {
     return this.#write({ type: "set-html", html });
   }

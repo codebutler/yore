@@ -2552,3 +2552,15 @@ The `clipboard` mounted browser probe checks event cancellation, rich/plain byte
 unchanged copy source, cut, exact undo, and writer failure identity without touching
 the OS clipboard. This is synthetic transport evidence, not physical OS acceptance.
 Production default shared-owner attachment remains outstanding.
+
+### Awaited Page remote admission
+
+Page remote writes now await `receiveHtml`, distinct from explicit file loading.
+Shared reception preserves original source/history for equivalent canonical HTML
+and rejects a captured revision superseded by queued local input. Read-only peers
+may receive remote documents. The Page Yjs binding queues remote receipts, suppresses
+local publication during reception, retains admission failures, and awaits accepted
+remote operations during unobserve. Tests cover ordering, retirement and exact
+failure identity; the browser `receive` probe covers equivalent bytes, presentation,
+stale input rejection and read-only reception. This remains whole-document sync,
+not the requested eventual fine-grained collaboration implementation.

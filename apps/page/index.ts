@@ -105,7 +105,9 @@ function newEntry(path: string | null, win: PageWin, view: PageViewHandle): Page
     collabCheckpoint: async () => {
       throw new Error("Page editor is not ready");
     },
-    collabWrite: () => {},
+    collabWrite: async () => {
+      throw new Error("Page editor is not ready");
+    },
   };
 }
 

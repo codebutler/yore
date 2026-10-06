@@ -6,7 +6,7 @@ import type { Y } from "../../vendor/yjs/yjs.mjs";
 export interface PageShareEntry {
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
-  collabWrite: (html: string) => void;
+  collabWrite: (html: string) => void | Promise<void>;
 }
 
 export function createPageBinding(
@@ -16,7 +16,8 @@ export function createPageBinding(
 ) {
   const yText = ydoc.getText("html");
   let lastSnapshot = entry.collabRead();
-  let applyingRemote = false;
+  let pendingRemote = 0;
+  let remoteTail: Promise<void> = Promise.resolve();
   let publishing = false;
   let remoteRevision = 0;
   let retired = false;
@@ -27,15 +28,18 @@ export function createPageBinding(
     if (publishing || retired) return;
     remoteRevision++;
     const next = yText.toString();
-    lastSnapshot = next;
-    if (entry.collabRead() === next) return; // ignore our own echoes
-    applyingRemote = true;
-    try {
-      entry.collabWrite(next);
-    } finally {
-      applyingRemote = false;
-    }
-    lastSnapshot = next;
+    pendingRemote++;
+    remoteTail = remoteTail
+      .then(async () => {
+        if (entry.collabRead() !== next) await entry.collabWrite(next);
+        lastSnapshot = next;
+      })
+      .finally(() => {
+        pendingRemote--;
+      });
+    // The observer cannot return a receipt to Yjs. Retain the exact failure for
+    // push/retirement and prevent later remote writes from masking it.
+    void remoteTail.catch(() => {});
   };
   return {
     async seed() {
@@ -48,7 +52,7 @@ export function createPageBinding(
     },
     push(): Promise<void> {
       if (retired) return Promise.reject(retiredError);
-      if (applyingRemote) return Promise.resolve();
+      if (pendingRemote) return remoteTail;
       const revision = remoteRevision;
       // Capture at admission, not when an earlier publication finishes.
       let snapshot: Promise<string>;
@@ -61,6 +65,7 @@ export function createPageBinding(
       void snapshot.catch(() => {});
       const work = tail.then(async () => {
         const next = await snapshot;
+        await remoteTail;
         if (retired) throw retiredError;
         if (revision !== remoteRevision)
           throw new Error("Page sharing snapshot superseded by remote edit");
@@ -90,7 +95,9 @@ export function createPageBinding(
         observing = false;
         yText.unobserve(onObserve);
       }
-      return tail;
+      return Promise.allSettled([tail, remoteTail]).then((results) => {
+        for (const result of results) if (result.status === "rejected") throw result.reason;
+      });
     },
   };
 }

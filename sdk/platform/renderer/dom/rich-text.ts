@@ -715,6 +715,22 @@ export class RichTextSurface {
     return snapshot.current.source;
   }
 
+  async receiveHtml(source: string): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwned) {
+      this.setHtml(source);
+      return this.getHtml();
+    }
+    const current = this.sharedSnapshot();
+    const received = await this.sharedOwner!.apply({
+      session: this.sharedOwner!.session,
+      baseRevision: current.state.revision,
+      command: { type: "receive-document", source },
+    });
+    if (this.disposed) throw this.retiredError;
+    return received.current.source;
+  }
+
   /** Capture the operations accepted before this call. Shared persistence uses
    * committed source bytes, never the provisional view or host serialization. */
   async checkpointHtml(standalone = false): Promise<string> {

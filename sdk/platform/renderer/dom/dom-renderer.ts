@@ -4184,6 +4184,11 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.loadHtml(action.html) },
       };
+    case "receive-html":
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.receiveHtml(action.html) },
+      };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };

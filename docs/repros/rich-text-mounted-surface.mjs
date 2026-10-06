@@ -65,6 +65,21 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "receive") {
+        const source = "<P><b>abc</b></P>";
+        await surface.loadHtml(source);
+        const equivalent = await surface.receiveHtml("<p><b>abc</b></p>") === source;
+        const receipt = await surface.receiveHtml("<P>remote</P>");
+        const changed = receipt === "<P>remote</P>" && content.textContent === "remote";
+        const typing = port.input({type:"insert-text",text:"local "});
+        const stale = surface.receiveHtml("wrong").then(()=>false,error=>String(error).includes("stale base revision"));
+        await typing;
+        const rejected = await stale;
+        const preserved = content.textContent === "local remote";
+        editor.setEditable(false);surface.setEditable(false);
+        const readOnly = await surface.receiveHtml("<p>peer</p>") === "<p>peer</p>";
+        return {equivalent,changed,rejected,preserved,readOnly,noFailures:failures.length === 0};
+      }
       if (inputJourney === "clipboard") {
         const descriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
         const writes = [];

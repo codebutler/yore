@@ -1427,3 +1427,11 @@ temporary rendering of the captured fragment to resolve theme colors and rendere
 text; it never serializes the live editing surface. The isolated browser probe
 confirmed formatting, cut/undo, and exact publication failures without replacing
 the user's OS clipboard. Production ownership cutover is still ahead.
+
+Remote Page updates had another synchronous assumption: the Yjs observer called a
+writer and immediately considered the update applied. It now orders and awaits
+editor receipts, and closing a share waits for them too. A rejected update remains
+a failure rather than becoming the baseline for later writes. The editor's receive
+operation also distinguishes equivalent remote content from an explicit file load,
+retaining exact source bytes for the former. This removes an ownership-cutover
+obstacle; it does not turn Page's whole-document sharing into a fine-grained CRDT.

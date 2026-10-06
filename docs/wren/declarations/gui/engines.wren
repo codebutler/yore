@@ -144,15 +144,15 @@ class TerminalSurface is Widget {
   // Scrolls so a buffer line is at the top.
   scrollToLine(line as Num) as TerminalSurface
 
-  // Finds `query` in the scrollback: `1` moves to the next match, `-1` to the
-  // previous one, `0` searches again from the current match. An empty query
-  // clears the search.
+  // Finds `query` in the scrollback: a positive `direction` moves to the next
+  // match, a negative one to the previous, 0 searches again from the current
+  // match. An empty query clears the search.
   search(query as String) as TerminalSurface
 
-  // Finds `query` in the scrollback: `1` moves to the next match, `-1` to the
-  // previous one, `0` searches again from the current match. An empty query
-  // clears the search.
-  search(query as String, direction as -1 or 0 or 1) as TerminalSurface
+  // Finds `query` in the scrollback: a positive `direction` moves to the next
+  // match, a negative one to the previous, 0 searches again from the current
+  // match. An empty query clears the search.
+  search(query as String, direction as Num) as TerminalSurface
 
   // The scrollback search's matches changed: how many, and which is current.
   onSearchChange(fn as Fn(TerminalSearchResult))

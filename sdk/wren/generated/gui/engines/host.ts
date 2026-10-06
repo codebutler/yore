@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, literal, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
@@ -123,10 +123,7 @@ export const membersTerminalSurface = (
         o.scrollToLine(a.line);
       },
       search: (a, _c) => {
-        o.search(
-          a.query,
-          a.direction == null ? undefined : literal(a.direction, [-1, 0, 1] as const),
-        );
+        o.search(a.query, opt(a.direction));
       },
     },
     events: {

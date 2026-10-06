@@ -9,6 +9,9 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import { rgbColor } from "../../gui/toolkit.ts";
+import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../gui/canvas-surface.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -41,15 +44,15 @@ test("window mirrors paint live minimized content and retire exact source/subtre
       },
     },
   };
-  const color = new Box().grow().bg(rgbColor(255, 0, 0));
+  const color = new Box().grow().background(rgbColor(255, 0, 0));
   const win = new Window({
     frame: { name: "Mirror source", width: 160, height: 120, noResize: true },
   }).child(color);
-  const mirror = new Canvas("mirror");
+  const mirror = new Canvas();
   const root = new Box().w(200).h(160).child(mirror);
-  const sourceMount = win.mount(renderer, target),
-    previewMount = root.mount(renderer, target);
-  const source = renderer.tree(win.frameId()),
+  const sourceMount = widgetKernel(win).mount(renderer, target),
+    previewMount = widgetKernel(root).mount(renderer, target);
+  const source = renderer.tree(windowSystem(win).frameId()),
     preview = renderer.tree(root.id);
   const frame = () => {
     root.flush();
@@ -63,25 +66,30 @@ test("window mirrors paint live minimized content and retire exact source/subtre
     });
   };
   try {
-    win.reveal(false);
-    expect(mirror.mirrorWindow(win.frameId(), 80, 60)).toEqual({ width: 80, height: 60 });
+    windowSystem(win).reveal(false);
+    expect(mirrorWindowOnCanvas(mirror, windowSystem(win).frameId(), 80, 60)).toEqual({
+      width: 80,
+      height: 60,
+    });
     expect(preview.windowMirrors.get(mirror.id)).toBe(source);
     const red = frame();
     source.visible = false;
     expect(frame()).toEqual(red);
-    color.bg(rgbColor(0, 255, 0));
+    color.background(rgbColor(0, 255, 0));
     win.flush();
     const green = frame();
     expect(green).not.toEqual(red);
     expect(source.visible).toBe(false);
-    mirror.stopMirror();
+    stopCanvasMirror(mirror);
     expect(preview.windowMirrors.size).toBe(0);
     expect(frame()).not.toEqual(green);
-    expect(() => mirror.mirrorWindow(win.frameId(), Infinity, 60)).toThrow("finite and positive");
-    mirror.mirrorWindow(win.frameId(), 80, 60);
+    expect(() => mirrorWindowOnCanvas(mirror, windowSystem(win).frameId(), Infinity, 60)).toThrow(
+      "finite and positive",
+    );
+    mirrorWindowOnCanvas(mirror, windowSystem(win).frameId(), 80, 60);
     sourceMount.dispose();
     expect(preview.windowMirrors.size).toBe(0);
-    expect(mirror.mirrorWindow(win.frameId(), 80, 60)).toBeNull();
+    expect(mirrorWindowOnCanvas(mirror, windowSystem(win).frameId(), 80, 60)).toBeNull();
   } finally {
     previewMount.dispose();
     sourceMount.dispose();
@@ -114,22 +122,22 @@ test("window mirrors reject feedback cycles and release removed mirror nodes", (
       },
     },
   };
-  const aMirror = new Canvas("mirror"),
-    bMirror = new Canvas("mirror");
+  const aMirror = new Canvas(),
+    bMirror = new Canvas();
   const a = new Window({ frame: { name: "A", width: 100, height: 100 } }).child(aMirror),
     b = new Window({ frame: { name: "B", width: 100, height: 100 } }).child(bMirror);
-  const am = a.mount(renderer, target),
-    bm = b.mount(renderer, target);
+  const am = widgetKernel(a).mount(renderer, target),
+    bm = widgetKernel(b).mount(renderer, target);
   try {
-    a.reveal(false);
-    b.reveal(false);
-    expect(() => aMirror.mirrorWindow(a.frameId(), 40, 40)).toThrow("cycle");
-    aMirror.mirrorWindow(b.frameId(), 40, 40);
-    expect(() => bMirror.mirrorWindow(a.frameId(), 40, 40)).toThrow("cycle");
+    windowSystem(a).reveal(false);
+    windowSystem(b).reveal(false);
+    expect(() => mirrorWindowOnCanvas(aMirror, windowSystem(a).frameId(), 40, 40)).toThrow("cycle");
+    mirrorWindowOnCanvas(aMirror, windowSystem(b).frameId(), 40, 40);
+    expect(() => mirrorWindowOnCanvas(bMirror, windowSystem(a).frameId(), 40, 40)).toThrow("cycle");
     a.clearChildren();
     a.flush();
-    expect(renderer.tree(a.frameId()).windowMirrors.size).toBe(0);
-    expect(bMirror.mirrorWindow(a.frameId(), 40, 40)).not.toBeNull();
+    expect(renderer.tree(windowSystem(a).frameId()).windowMirrors.size).toBe(0);
+    expect(mirrorWindowOnCanvas(bMirror, windowSystem(a).frameId(), 40, 40)).not.toBeNull();
   } finally {
     am.dispose();
     bm.dispose();

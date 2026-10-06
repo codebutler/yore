@@ -128,12 +128,12 @@ export class TerminalSurface extends Widget {
   }
 
   /**
-   * Finds `query` in the scrollback: `1` moves to the next match, `-1` to the
-   * previous one, `0` searches again from the current match. An empty query
-   * clears the search.
+   * Finds `query` in the scrollback: a positive `direction` moves to the next
+   * match, a negative one to the previous, 0 searches again from the current
+   * match. An empty query clears the search.
    */
-  search(query: string, direction: -1 | 0 | 1 = 0): this {
-    this.#command({ type: "search", query, direction });
+  search(query: string, direction = 0): this {
+    this.#command({ type: "search", query, direction: Math.sign(direction) as -1 | 0 | 1 });
     return this;
   }
 

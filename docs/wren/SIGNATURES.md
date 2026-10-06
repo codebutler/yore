@@ -1434,8 +1434,8 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `marks()` → `gui/engines.TerminalSurface.marks` — `marks() as List(of TerminalMark)`. The shell prompts the terminal has marked, oldest first.
 - `viewport()` → `gui/engines.TerminalSurface.viewport` — `viewport() as TerminalViewport`. Which buffer lines show.
 - `scrollToLine(_)` → `gui/engines.TerminalSurface.scrollToLine` — `scrollToLine(line as Num)`. Scrolls so a buffer line is at the top.
-- `search(_)` → `gui/engines.TerminalSurface.search` — `search(query as String)`. Finds `query` in the scrollback: `1` moves to the next match, `-1` to the previous one, `0` searches again from the current match. An empty query clears the search.
-- `search(_,_)` → `gui/engines.TerminalSurface.search` — `search(query as String, direction as -1 or 0 or 1)`. Finds `query` in the scrollback: `1` moves to the next match, `-1` to the previous one, `0` searches again from the current match. An empty query clears the search.
+- `search(_)` → `gui/engines.TerminalSurface.search` — `search(query as String)`. Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.
+- `search(_,_)` → `gui/engines.TerminalSurface.search` — `search(query as String, direction as Num)`. Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.
 - `onSearchChange(_)` → `gui/engines.TerminalSurface.onSearchChange` — `onSearchChange(fn as Fn(TerminalSearchResult))`. The scrollback search's matches changed: how many, and which is current.
 - `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
 - `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.

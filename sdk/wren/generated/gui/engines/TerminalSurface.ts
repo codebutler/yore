@@ -68,9 +68,9 @@ export const TerminalSurface = defineClass("TerminalSurface", {
       fluent: true,
     }),
     search: method(
-      { query: t.string, direction: t.optional(t.literals(t.int, [-1, 0, 1])) },
+      { query: t.string, direction: t.optional(t.num) },
       t.void,
-      "Finds `query` in the scrollback: `1` moves to the next match, `-1` to the previous one, `0` searches again from the current match. An empty query clears the search.",
+      "Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.",
       { fluent: true },
     ),
   },

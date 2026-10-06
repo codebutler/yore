@@ -310,7 +310,7 @@ test("ellipsis clips composed child paint at the cell edge", () => {
     .w(80)
     .h(20)
     .flexNone()
-    .bg(rgbColor(220, 20, 30));
+    .background(rgbColor(220, 20, 30));
   const cell = new Box().w(40).h(20).ellipsis().child(child);
   const pixel = render([cell], 100, 30);
   expect(pixel(20, 10)).toEqual([220, 20, 30, 255]);

@@ -265,6 +265,7 @@ export function replaceRichDocument(
   },
   options: RichDocumentOptions,
   caretMode: "range" | "inserted-text" = "range",
+  emptyContent: "replace" | "ignore" = "replace",
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
   const content = command.content;
@@ -276,6 +277,7 @@ export function replaceRichDocument(
         : content.text
           ? [richTextLeaf(content.text)]
           : [];
+  if (!nodes.length && emptyContent === "ignore") return state;
   const point = command.caret
     ? {
         node: resolveRichTreePoint(state.current.root, command.caret),
@@ -321,6 +323,30 @@ export function replaceRichDocument(
       treeSelection,
     },
     options,
+  );
+}
+
+/** Clipboard admission may remove every node; that must not delete the selection. */
+export function pasteRichDocument(
+  state: RichDocumentState,
+  content: Parameters<typeof replaceRichDocument>[1]["content"],
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const { anchor, focus } = state.current.selection;
+  return replaceRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Paste",
+      range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+      ...(anchor === focus && state.current.treeSelection
+        ? { caret: state.current.treeSelection.focus }
+        : {}),
+      content,
+    },
+    options,
+    "range",
+    "ignore",
   );
 }
 

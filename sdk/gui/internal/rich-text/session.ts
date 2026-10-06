@@ -22,6 +22,7 @@ import {
 import {
   createRichDocument,
   markRichDocument,
+  pasteRichDocument,
   redoRichDocument,
   replaceRichDocument,
   selectRichDocument,
@@ -36,6 +37,7 @@ export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "read-selection-fragment" }
   | { readonly type: "cut-selection" }
+  | { readonly type: "paste"; readonly content: ReplaceCommand["content"] }
   | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }
@@ -312,6 +314,10 @@ export class RichEditingSession {
         );
         break;
       }
+      case "paste":
+        next = pasteRichDocument(before, command.content, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
+        break;
       case "replace":
         typingFont = Object.freeze({});
         next = replaceRichDocument(

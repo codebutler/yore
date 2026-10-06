@@ -629,3 +629,40 @@ test("save checkpoint includes an accepted cut awaiting publication", async () =
     await controller.dispose();
   }
 });
+
+test("sanitized-empty paste preserves selection, source and redo", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("<P>abc</P>");
+    await controller.input({ type: "insert-text", text: "X" });
+    const undone = await controller.input({ type: "undo" });
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: undone.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 3 } },
+    });
+    await controller.pasteSelection(
+      selected.state.revision,
+      async () => ({ type: "html", html: "<script>bad()</script>" }),
+      () => true,
+    );
+    const unchanged = controller.committed!;
+    expect(unchanged.current.source).toBe(initial.current.source);
+    expect(unchanged.state.selection).toEqual(selected.state.selection);
+    expect(unchanged.undo).toEqual(selected.undo);
+    expect(unchanged.redo).toEqual(selected.redo);
+    await controller.pasteSelection(
+      unchanged.state.revision,
+      async () => ({ type: "html", html: "<script>bad()</script><b>safe</b>" }),
+      () => true,
+    );
+    expect(controller.committed!.current.html).toBe("<p><b>safe</b></p>");
+    expect(controller.committed!.undo).toEqual(["Paste"]);
+    expect((await controller.input({ type: "undo" })).current.source).toBe(initial.current.source);
+  } finally {
+    await controller.dispose();
+  }
+});

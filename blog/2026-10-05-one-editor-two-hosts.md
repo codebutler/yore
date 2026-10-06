@@ -941,3 +941,12 @@ cut and paste accepted before Save could still be waiting on clipboard work when
 the old flush returned. Checkpoints now await those accepted mutations, while
 later input remains outside the captured result. Browser checks verify sanitized
 markup and original-source undo with an injected reader, not the OS clipboard.
+
+Paste exposed another distinction that a generic replacement API concealed.
+An empty replacement can intentionally delete a range. Clipboard HTML can also
+become empty because admission removes unsafe nodes. Treating those as the same
+operation would delete the user's selection when pasting script-only HTML. The
+shared session now owns a separate paste intention: admit once, preserve the
+selection when nothing survives, and otherwise record one Paste transaction.
+The browser worker/projection regression confirms that the selected DOM text
+survives; a subsequent mixed safe/unsafe paste inserts only the safe content.

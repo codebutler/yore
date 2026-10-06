@@ -179,3 +179,25 @@ export async function probeRichPasteCheckpoint() {
       exactSource: restored.current.source === initial.current.source };
   } finally { release(); await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichEmptyPaste() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    const initial = await controller.open("<P>abc</P>");
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 3 } } });
+    const node = host.firstChild.firstChild;
+    await controller.pasteSelection(selected.state.revision, async () => ({ type: "html", html: "<script>bad()</script>" }), () => true);
+    const preserved = host.innerHTML === "<p>abc</p>" && controller.committed.current.source === initial.current.source;
+    const selection = getSelection().anchorNode === node && getSelection().anchorOffset === 0 && getSelection().focusOffset === 3;
+    const noHistory = controller.committed.undo.length === 0;
+    await controller.pasteSelection(controller.committed.state.revision, async () => ({ type: "html", html: "<script>bad()</script><b>safe</b>" }), () => true);
+    return { preserved, selection, noHistory, safePaste: host.innerHTML === "<p><b>safe</b></p>", oneUndo: controller.committed.undo.join() === "Paste" };
+  } finally { await controller.dispose(); host.remove(); }
+}

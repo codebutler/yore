@@ -156,7 +156,7 @@ export class RichEditingController {
     baseRevision: number,
     read: (
       signal: AbortSignal,
-    ) => Promise<Extract<RichEditingCommand, { type: "replace" }>["content"]>,
+    ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
     canEdit: () => boolean,
   ): Promise<void> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
@@ -172,16 +172,12 @@ export class RichEditingController {
       if (this.#lifetime.signal.aborted) throw this.#disposedError;
       if (!canEdit()) throw new Error("Rich editing document is read only");
       if (content.type === "html" ? !content.html : !content.text) return captured;
-      const { anchor, focus } = captured.state.selection;
       return this.apply({
         session: this.session,
         baseRevision: captured.state.revision,
         command: {
-          type: "replace",
-          label: "Paste",
+          type: "paste",
           content,
-          range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
-          ...(anchor === focus ? { caret: captured.selection.focus } : {}),
         },
       });
     })();

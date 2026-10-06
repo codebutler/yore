@@ -1187,3 +1187,17 @@ rendered sanitized markup, one undo, later-input isolation and original-source
 restoration. The rich suite passes 124 tests/1,336 assertions. Readers/writers in
 these tests are injected; platform clipboard and production Page wiring remain
 outstanding, as does full inherited-style clipboard encoding.
+
+### Sanitized-empty paste preserves selected content
+
+Paste now has an explicit shared command distinct from programmatic replacement.
+Its admission runs once before replacement; if admission removes every node,
+the existing document, structural selection, typing format and history remain
+intact. Generic empty replacement still supports intentional deletion. This
+prevents script-only clipboard HTML from deleting a selected passage.
+
+The rich suite passes 125 tests/1,343 assertions; lint, formatting and typecheck
+pass. Five browser worker/projection checks confirm unchanged rendered content,
+source, selection and history, followed by sanitized mixed-content insertion
+with one Paste undo entry. These use an injected reader, not the OS clipboard.
+Production rich-editor integration remains outstanding.

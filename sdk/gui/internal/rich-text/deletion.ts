@@ -77,90 +77,125 @@ export function deleteRichDocument(
       stack.push(child);
     });
   }
-  let nextRoot: RichHtmlNode;
-  let caret: number;
+  const leafBlock = (node: RichHtmlNode): boolean => {
+    const descendants = [...node.childNodes];
+    while (descendants.length) {
+      const child = descendants.pop()!;
+      if (child.nodeType === 1 && isBlock((child.tagName ?? "").toUpperCase())) return false;
+      if (!options.offsets?.isEmbed?.(child)) descendants.push(...child.childNodes);
+    }
+    return true;
+  };
+  let join: { left: RichHtmlNode; right: RichHtmlNode; parent: RichHtmlNode } | null = null;
   if (boundaries.length) {
-    const boundary = boundaries[0];
-    const entry = parents.get(boundary.node);
-    const right = entry?.parent.childNodes[entry.index + 1];
-    const left = boundary.node;
-    const leafBlock = (node: RichHtmlNode): boolean => {
-      const descendants = [...node.childNodes];
-      while (descendants.length) {
-        const child = descendants.pop()!;
-        if (child.nodeType === 1 && isBlock((child.tagName ?? "").toUpperCase())) return false;
-        if (!options.offsets?.isEmbed?.(child)) descendants.push(...child.childNodes);
-      }
-      return true;
-    };
+    const candidates = [...parents.keys()].filter(
+      (node) => joinable.has(node.tagName ?? "") && leafBlock(node),
+    );
+    const blockAt = (offset: number) =>
+      candidates.find((node) => {
+        const span = map.spanOf(node)!;
+        const contentEnd = node.childNodes.reduce(
+          (end, child) => Math.max(end, map.spanOf(child)?.end ?? end),
+          span.start,
+        );
+        return span.start <= offset && offset <= contentEnd;
+      });
+    const left = blockAt(from);
+    const right =
+      blockAt(to) ??
+      (to === map.length ? candidates.find((node) => map.spanOf(node)?.end === to) : undefined);
+    const a = left && parents.get(left),
+      b = right && parents.get(right);
     const sameAttributes =
+      left &&
       right &&
       Object.keys(left.attributes).length === Object.keys(right.attributes).length &&
       Object.entries(left.attributes).every(([key, value]) => right.attributes[key] === value);
     if (
-      boundaries.length !== 1 ||
-      to - from !== 1 ||
-      boundary.at !== from ||
-      !entry ||
+      !left ||
       !right ||
-      !joinable.has(left.tagName ?? "") ||
+      !a ||
+      !b ||
+      a.parent !== b.parent ||
+      a.index > b.index ||
       left.tagName !== right.tagName ||
       left.namespace !== right.namespace ||
       !sameAttributes ||
-      !leafBlock(left) ||
-      !leafBlock(right)
+      (left === right && selection.anchor === selection.focus) ||
+      a.parent.childNodes
+        .slice(a.index, b.index + 1)
+        .some((node) => !joinable.has(node.tagName ?? "") || !leafBlock(node))
     )
       throw new Error("Rich deletion requires a structural block conversion");
-    const merge = (node: RichHtmlNode): RichHtmlNode =>
-      node === entry.parent
-        ? {
+    join = { left, right, parent: a.parent };
+  }
+  // The end affinity keeps a start at a synthetic LF inside the preceding
+  // paragraph. Start affinity would select the block itself for removal.
+  const replaced = replaceRichRange(
+    root,
+    { from, to },
+    [],
+    options.offsets,
+    boundaries.some((boundary) => boundary.at === from) ? "end" : "start",
+  );
+  let nextRoot = replaced.root;
+  let caret = replaced.caret;
+  const changedBlocks = new Set([...touched].map((node) => replaced.copyOf(node)));
+  if (join) {
+    const left = replaced.copyOf(join.left),
+      right = replaced.copyOf(join.right);
+    const parent = replaced.copyOf(join.parent);
+    if (!left || !parent || !parent.childNodes.includes(left))
+      throw new Error("Rich deletion lost its surviving paragraph");
+    if (right && right !== left && parent.childNodes.includes(right)) {
+      const merged = { ...left, childNodes: [...left.childNodes, ...right.childNodes] };
+      changedBlocks.add(merged);
+      const merge = (node: RichHtmlNode): RichHtmlNode => {
+        if (node === parent)
+          return {
             ...node,
             childNodes: node.childNodes.flatMap((child) =>
-              child === left
-                ? [{ ...left, childNodes: [...left.childNodes, ...right.childNodes] }]
-                : child === right
-                  ? []
-                  : [child],
+              child === left ? [merged] : child === right ? [] : [child],
             ),
-          }
-        : { ...node, childNodes: node.childNodes.map(merge) };
-    nextRoot = merge(root);
+          };
+        const children = node.childNodes.map(merge);
+        return children.every((child, index) => child === node.childNodes[index])
+          ? node
+          : { ...node, childNodes: children };
+      };
+      nextRoot = merge(nextRoot);
+    }
     caret = from;
-  } else {
-    const replaced = replaceRichRange(root, { from, to }, [], options.offsets);
-    nextRoot = replaced.root;
-    caret = replaced.caret;
-    const changedBlocks = new Set([...touched].map((node) => replaced.copyOf(node)));
-    // Empty leaf paragraphs need a line box for the caret, matching the existing
-    // browser editor. Keep inline ancestry (and thus typing formatting) intact.
-    const ensureCaretLine = (node: RichHtmlNode): RichHtmlNode => {
-      const children = node.childNodes.map(ensureCaretLine);
-      if (
-        changedBlocks.has(node) &&
-        buildOffsetMap({ ...node, childNodes: children }, options.offsets).length === 0
-      ) {
-        const br: RichHtmlNode = {
-          nodeType: 1,
-          tagName: "BR",
-          namespace: "http://www.w3.org/1999/xhtml",
-          attributes: {},
-          childNodes: [],
-        };
-        const insert = (candidate: RichHtmlNode): RichHtmlNode => {
-          const last = candidate.childNodes.at(-1);
-          if (last?.nodeType === 1 && !options.offsets?.isEmbed?.(last))
-            return {
-              ...candidate,
-              childNodes: [...candidate.childNodes.slice(0, -1), insert(last)],
-            };
-          return { ...candidate, childNodes: [...candidate.childNodes, br] };
-        };
-        return insert({ ...node, childNodes: children });
-      }
-      return { ...node, childNodes: children };
-    };
-    nextRoot = ensureCaretLine(nextRoot);
   }
+  // Empty leaf paragraphs need a line box for the caret, matching the existing
+  // browser editor. Keep inline ancestry (and thus typing formatting) intact.
+  const ensureCaretLine = (node: RichHtmlNode): RichHtmlNode => {
+    const children = node.childNodes.map(ensureCaretLine);
+    if (
+      changedBlocks.has(node) &&
+      buildOffsetMap({ ...node, childNodes: children }, options.offsets).length === 0
+    ) {
+      const br: RichHtmlNode = {
+        nodeType: 1,
+        tagName: "BR",
+        namespace: "http://www.w3.org/1999/xhtml",
+        attributes: {},
+        childNodes: [],
+      };
+      const insert = (candidate: RichHtmlNode): RichHtmlNode => {
+        const last = candidate.childNodes.at(-1);
+        if (last?.nodeType === 1 && !options.offsets?.isEmbed?.(last))
+          return {
+            ...candidate,
+            childNodes: [...candidate.childNodes.slice(0, -1), insert(last)],
+          };
+        return { ...candidate, childNodes: [...candidate.childNodes, br] };
+      };
+      return insert({ ...node, childNodes: children });
+    }
+    return { ...node, childNodes: children };
+  };
+  nextRoot = ensureCaretLine(nextRoot);
   return transactRichDocument(
     state,
     {

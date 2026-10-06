@@ -748,3 +748,32 @@ engine evidence, not physical keyboard acceptance or native Page admission.
 
 All four gates pass: 6,999 tests, 45 conditional skips, zero failures;
 152,446 assertions across 826 files. No gate or budget changed.
+
+## Deleting selections across compatible paragraphs
+
+Keyboard deletion now handles ranges across compatible sibling leaf blocks,
+including paragraphs inside a quote and sibling list items. It removes selected
+intermediate blocks and joins the surviving endpoint fragments without flattening
+inline marks. Deleting all content retains a caret line. One Delete transaction
+contains the result; undo restores the original source and directional selection,
+and redo restores the same edited snapshot. The preceding section's blanket
+cross-paragraph rejection is superseded for these compatible sibling cases.
+Different surviving block tags/attributes, nested structural transitions and table
+cells still require explicit conversion rules and reject atomically.
+
+The range primitive now accepts a start affinity while preserving its existing
+default. Keyboard deletion beginning on a synthetic block LF uses end affinity,
+keeping the start inside the preceding paragraph instead of selecting that whole
+paragraph for removal. Surviving block copies are identified directly before the
+join and placeholder insertion; unrelated empty blocks remain untouched.
+
+Six deletion tests pass 77 assertions. The expanded real-worker/Chromium deletion
+probe passes 17 text/caret/bold-state comparisons, including the eight new
+cross-paragraph cases. The previously documented empty-bold serialization
+difference remains the only reported HTML difference. Evidence is
+`/private/tmp/yore-rich-range-deletion-browser.json`. This remains programmatic
+worker evidence; full Page input routing, Enter/word commands, mixed-style joins,
+table editing and native rich realization are unfinished.
+
+All four gates pass: 7,001 tests, 45 conditional skips, zero failures;
+152,494 assertions across 826 files. No gate or budget changed.

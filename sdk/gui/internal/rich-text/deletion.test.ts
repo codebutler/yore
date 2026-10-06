@@ -73,3 +73,41 @@ test("unsupported structural conversion rejects atomically instead of deleting a
     expect(owner.snapshot()).toEqual(before);
   }
 });
+
+test("cross-paragraph selections retain both partial endpoints and one directional undo step", () => {
+  for (const [source, anchor, focus, html, caret] of [
+    ["<p><b>ab</b></p><p><i>cd</i></p>", 1, 4, "<p><b>a</b><i>d</i></p>", 1],
+    ["<p>ab</p><p>cd</p>", 2, 4, "<p>abd</p>", 2],
+    ["<p>ab</p><p>cd</p><p>ef</p>", 7, 1, "<p>af</p>", 1],
+    ["<p>ab</p><p>cd</p>", 0, 6, "<p><br></p>", 0],
+    ["<p>a</p><p>b</p>", 0, 3, "<p><br></p>", 0],
+    ["<p>ab</p><p>cd</p>", 0, 3, "<p>cd</p>", 0],
+    ["<blockquote><p>ab</p><p>cd</p></blockquote>", 1, 4, "<blockquote><p>ad</p></blockquote>", 1],
+    ["<ul><li>ab</li><li>cd</li></ul>", 1, 4, "<ul><li>ad</li></ul>", 1],
+  ] as const) {
+    const owner = selected(source, anchor, focus);
+    const before = owner.snapshot().document.current;
+    const deleted = owner.input({ type: "delete", direction: -1 });
+    expect(deleted.document.current.html).toBe(html);
+    expect(deleted.state.selection).toEqual({ anchor: caret, focus: caret });
+    expect(deleted.document.undo.map((entry) => entry.label)).toEqual(["Delete"]);
+    expect(owner.input({ type: "undo" }).document.current).toBe(before);
+    expect(owner.input({ type: "redo" }).document.current).toBe(deleted.document.current);
+  }
+});
+
+test("cross-block ranges requiring different surviving formatting reject without changing history", () => {
+  for (const source of [
+    '<p style="color:red">ab</p><p style="color:blue">cd</p>',
+    "<p>ab</p><h2>cd</h2>",
+    "<p>ab</p><blockquote><p>cd</p></blockquote>",
+    "<table><tr><td>ab</td><td>cd</td></tr></table>",
+  ]) {
+    const owner = selected(source, 1, 4);
+    const before = owner.snapshot();
+    expect(() => owner.input({ type: "delete", direction: 1 })).toThrow(
+      "structural block conversion",
+    );
+    expect(owner.snapshot()).toEqual(before);
+  }
+});

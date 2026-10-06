@@ -769,3 +769,13 @@ cases. Empty bold paragraphs reveal another distinction: Chromium removes the
 bold element but retains a hidden typing style; the shared tree keeps the mark
 around its caret line. The probe checks text, caret and bold state and records
 the serialization difference rather than hiding it as identical HTML.
+
+The same distinction between text offsets and paragraph structure matters when
+a selection crosses several paragraphs. The deletion now retains the partial
+first and last blocks, removes the selected blocks between them, and joins the
+two surviving fragments in one transaction. Starting exactly on a synthetic
+newline needed end affinity: start affinity would select the preceding paragraph
+itself. The expanded browser comparison covers reverse selections, quotes, list
+items and selecting the entire document, while undo restores the original source
+and selection direction. Different surviving block styles and table cells still
+need their own conversion rules before this can replace Page's keyboard owner.

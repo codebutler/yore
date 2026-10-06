@@ -29,6 +29,7 @@ export function replaceRichRange(
   range: { readonly from: number; readonly to: number },
   replacement: readonly RichHtmlNode[],
   options: OffsetMapOpts = {},
+  startBias: "start" | "end" = "start",
 ): {
   readonly root: RichHtmlNode;
   /** Structural commands can identify surviving copies without guessing paths. */
@@ -60,7 +61,7 @@ export function replaceRichRange(
     node: copies.get(point.node)!,
     offset: point.offset,
   });
-  let start = position(offsetMap.pointAt(Math.min(range.from, range.to), "start"));
+  let start = position(offsetMap.pointAt(Math.min(range.from, range.to), startBias));
   const end = position(offsetMap.pointAt(Math.max(range.from, range.to), "end"));
 
   // Order structural boundary points, including zero-length text, comments and

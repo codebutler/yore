@@ -9,6 +9,14 @@ export async function probeRichDeletion() {
   document.body.append(host);
   const failures = [], markupDifferences = [];
   const fixtures = [
+    ["<p><b>ab</b></p><p><i>cd</i></p>", 1, 4, -1],
+    ["<p>ab</p><p>cd</p>", 2, 4, -1],
+    ["<p>ab</p><p>cd</p><p>ef</p>", 7, 1, -1],
+    ["<p>ab</p><p>cd</p>", 0, 6, -1],
+    ["<p>a</p><p>b</p>", 0, 3, -1],
+    ["<p>ab</p><p>cd</p>", 0, 3, -1],
+    ["<blockquote><p>ab</p><p>cd</p></blockquote>", 1, 4, -1],
+    ["<ul><li>ab</li><li>cd</li></ul>", 1, 4, -1],
     ["<p>ab</p><p>cd</p>", 3, 3, -1],
     ["<p>ab</p><p>cd</p>", 2, 2, 1],
     ["<p><b>ab</b></p><p><i>cd</i></p>", 3, 3, -1],

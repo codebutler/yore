@@ -1,0 +1,28 @@
+sdk/system/web/internal/proxy-self.test.ts
+  s_6e03fa3fb4523e::t_48bc93244af70d 260-263,294-297
+  s_6e03fa3fb4523e::t_1ca47055d1dcf2 74,79,95,242-259,264-293,298-301
+  s_6e03fa3fb4523e::t_c948ebef3796dc 302
+scripts/e2e/surf-ipv6-probe.mjs
+  s_6e03fa3fb4523e::t_48bc93244af70d 5-6,22,25,88-92,99,156-165
+  s_6e03fa3fb4523e::t_dc178da88c4762 195
+  s_6e03fa3fb4523e::t_c4f022a32ce027 166
+sdk/system/web/internal/proxy.ts
+  s_6e03fa3fb4523e::t_de5dc83e36aafe 2-3,61-64,67-80,84-88,241
+  s_6e03fa3fb4523e::t_48bc93244af70d 81-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88b127960c0f54663ef38d7410410945570f5e23",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

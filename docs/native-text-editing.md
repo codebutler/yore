@@ -3693,3 +3693,8 @@ The final pre-push full-suite run records **9,714 passed, 45 conditional skips,
 2 failures, 208,993 assertions**. Only the two worker-startup budget failures
 reproduced on current main remain; the Help-example test passes in this full run.
 The full-suite budget failures are still recorded as failures.
+
+The final type-name color correction preserves main's TypeScript `typeName`
+category in the shared highlighter. Its full four-gate rerun has lint, format
+and typecheck passing; tests again record 9,714 passes, 45 conditional skips and
+only the same two baseline worker-startup budget failures (208,992 assertions).

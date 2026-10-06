@@ -150,6 +150,11 @@ test("TypeScript parsing highlights annotations and remains incremental", () => 
   const syntax = new EditorSyntax();
   const ranges = syntax.ranges(source, "typescript");
   expect(ranges.some((r) => source.slice(r.start, r.end) === "interface")).toBe(true);
+  expect(
+    ranges.some(
+      (r) => source.slice(r.start, r.end) === "Point" && r.format.foreground?.token === "danger",
+    ),
+  ).toBe(true);
   expect(ranges.some((r) => source.slice(r.start, r.end) === "12")).toBe(true);
   const edited = source.replace("12", "123");
   expect(syntax.ranges(edited, "typescript")).toEqual(

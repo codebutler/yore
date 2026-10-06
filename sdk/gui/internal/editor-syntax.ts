@@ -44,6 +44,7 @@ const markdown = markdownParser.configure({
 });
 const highlighter = tagHighlighter([
   { tag: tags.keyword, class: "keyword" },
+  { tag: tags.typeName, class: "type" },
   { tag: tags.string, class: "string" },
   { tag: tags.number, class: "number" },
   { tag: tags.comment, class: "comment" },
@@ -59,6 +60,7 @@ const highlighter = tagHighlighter([
 ]);
 const formats: Record<string, TextRangeFormat> = {
   keyword: { foreground: { token: "accent", opacity: 1 } },
+  type: { foreground: { token: "danger", opacity: 1 } },
   string: { foreground: { token: "share", opacity: 1 } },
   number: { foreground: { token: "warning", opacity: 1 } },
   comment: { opacity: 0.5, italic: true },

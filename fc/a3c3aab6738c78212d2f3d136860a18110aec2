@@ -1,0 +1,19 @@
+sdk/system/yorenet.ts
+  s_6e03fa3fb4523e::t_655cb49d992992 31,83-98,101,228,246,257,569,578,609,618-623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fca3c3aab6738c78212d2f3d136860a18110aec2",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

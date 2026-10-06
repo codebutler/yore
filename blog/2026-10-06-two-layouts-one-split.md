@@ -399,6 +399,73 @@ spec said only visible pages run; in fact a parked engine is hidden but keeps
 running once it has booted, because the engine surface has no suspend. That
 is now written down plainly, as a gap and not a feature.
 
+## Afterwards: the loose ends
+
+The merge left a list of nine known gaps, and the follow-up took them on in
+one branch. Most were small. The interesting ones were the two the list got
+wrong, and one bug the list didn't know about.
+
+**Placement.** A torn-off window could open under the taskbar, because
+`fitWindowRect` fitted to the viewport. A maximized editor window was stored
+at its maximized size, so it reopened covering the desktop. Both answers
+belong to the window system, two tiers above the toolkit. So they arrive the
+way the window stack already does: through a late-bound slot,
+`sdk/platform/desktop-area.ts`. The window system installs `workArea()` and
+`normalFrame(frameId)`, and the layout asks without knowing who answers.
+Wrench's editor windows also kept the title they opened with after a Save
+As. Their label is now a signal.
+
+**Undo across a move.** A code tab moved to another group or window lost its
+undo history. The kernel's editing session, which owns the undo buffer, is
+keyed to the widget's attachment, and a move is a new attachment. The fix
+carries the history, the selection and the bookmarks on the node, in a
+`WeakMap`, from the session a move ends to the one it starts. The new session
+takes them over only when the document is unchanged. A kernel test types
+"one", splits the editor into another group, and undoes it there. It then
+types "two", moves the editor into another root, and undoes that too. It
+failed first with `Received: "one"`.
+
+Verifying that in the browser turned up the bug the list didn't have. Move to
+New Window from an editor window made the tab disappear. The new window was
+owned by the editor window the tab left. That window closed once it was
+empty, and an owned window closes with its owner. Editor windows are now
+owned by the window at the top of the owner chain.
+
+**Surf's keys.** Ctrl+T, W and N belong to the browser outside an installed
+app, so Surf got a titlebar menu that names them. Its first screenshot had
+two rows half again as tall as the rest. The `⇥` in "⌃⇥" isn't in the UI
+font, and the fallback font's taller line stretched the row. Fixing it in the
+menu engine with a fixed line height made every row with a shortcut 26px, the
+height of a row without one.
+
+**The two the list got wrong.** "A hidden tab's Gecko keeps running" looked
+like a missing `park()` call. Reading the engine fork showed it is a
+property of the engine. Its init forces
+`layout.testing.top-level-always-active`, so content animation runs at full
+rate in a windowless browser. Its `evalChrome` runs in the content global,
+with no chrome privileges to change that. What pc *can* stop is its own
+500 ms location-and-title poll. It is now stopped while a tab is parked. The
+measurement: 55 polls before, 55 after ten seconds hidden, and two a second
+again once shown. The page itself was not reloaded; its visitor counter
+still read 1. Making the engine idle needs a command in the fork and a new
+disc, and that is now a stated gap.
+
+"DocumentLayout has no Wren bindings" looked like a missing export. The
+generator, asked for a dry run, returned a checklist:
+- the pane factory is a callback that returns a widget;
+- the window host is an async object;
+- the tab menu is a callback that returns rows;
+- the tab records carry signals;
+- the class is generic.
+
+Eric approved `@wren-hidden` for the three members a worker VM can't
+answer. The rest became Wren-shaped, borrowing main's `DocumentTabs` shapes:
+`tabs(list)` and `activeTab(id)` setters under the bind methods, and
+`onPaneNeeded` → `paneContent`, so a script can fill panes after all. Two
+traps came up on the way. `active` was already `Widget.active(style)`. And a
+`version: 1` literal maps as an `Int` in a record but a `Num` in its value
+twin, which the generator refuses to treat as one type.
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -444,3 +511,9 @@ is now written down plainly, as a gap and not a feature.
 - **Keep test files type-checked, or treat their literals as suspect.** A
   `"down"` where `"bottom"` belonged compiled fine in a file the strict config
   never sees.
+- **Read the engine before writing the suspend.** "It keeps running" was a
+  pref the engine sets on purpose. The pc-side fix is the part pc owns.
+- **Ask the generator first.** Its dry run is the list of API decisions, and
+  each item is smaller than the redesign it looks like.
+- **Verifying a fix is also testing its neighbours.** The undo check walked
+  straight into the owner-chain bug.

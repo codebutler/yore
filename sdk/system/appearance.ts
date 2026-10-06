@@ -35,7 +35,7 @@
 
 import { ACCENT_SWATCHES, type AccentId } from "./appearance/internal/accent-prefs.ts";
 import { CLOSE_EFFECTS, type CloseEffect } from "./appearance/internal/window-effects.ts";
-import { hostsEnabled } from "../platform/compositor.ts";
+import { hostsEnabled } from "../platform/renderer/dom/compositor.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
 export { cursorPosition, type CursorPosition } from "./appearance/internal/cursor.ts";

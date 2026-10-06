@@ -51,6 +51,8 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
         // Best effort; the first Necko dial can still retry.
       }
     },
+    onPicker: async (request, signal) =>
+      (await import("./pickers.ts")).handlePicker(request, owner(), signal),
     onPrompt: async (request): Promise<GeckoPromptReply> =>
       (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner()),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) => {

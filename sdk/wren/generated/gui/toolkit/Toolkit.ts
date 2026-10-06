@@ -165,6 +165,23 @@ export const Toolkit = defineService("Toolkit", {
       t.handle(Popover),
       "Opens a popover on the desktop's floating layer.",
     ),
+    calculatedLength: method(
+      { left: t.value(Length), operator: t.enum(["add", "subtract"]), right: t.value(Length) },
+      t.value(Length),
+      "Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.",
+    ),
+    environmentLength: method(
+      {
+        name: t.enum([
+          "safe-area-inset-top",
+          "safe-area-inset-right",
+          "safe-area-inset-bottom",
+          "safe-area-inset-left",
+        ]),
+      },
+      t.value(Length),
+      "Read a host safe-area inset as a semantic length.",
+    ),
     autoLength: method({}, t.value(Length), 'The length the layout picks ("auto").'),
     contentLength: method({}, t.value(Length), "As long as the content needs, wrapping allowed."),
     em: method({ value: t.num }, t.value(Length), "A length in multiples of the text size."),

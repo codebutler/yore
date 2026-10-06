@@ -14,7 +14,8 @@ import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { openRunDialog } from "../run-dialog.ts";
-import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
+import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
+import { isNarrowViewport } from "./responsive.ts";
 import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
@@ -43,7 +44,7 @@ export const startMenuDependencies = {
   getEdge,
   workingArea,
   getIdentity,
-  mediaConditionMatches,
+  isNarrowViewport,
   prefersReducedMotion,
   cyberFx,
   controlBounds,

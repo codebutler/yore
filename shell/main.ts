@@ -1,3 +1,6 @@
+import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
@@ -19,10 +22,10 @@ import "./long-press.ts";
 // Module-load order = listener-registration order on the same node.
 import "./bootstrap-meta.ts";
 import { desktopUi } from "./bootstrap-ui.ts";
-import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
+import { installCursorPaths } from "../sdk/platform/renderer/dom/cursor-paths.ts";
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
 import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
-import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
+import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-styles.ts";
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
@@ -31,11 +34,26 @@ import { consumeLinkOnBoot } from "../sdk/system/urls.ts";
 import { installLinkOpener } from "./link-opener.ts";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
-import { installFontReadyReveal } from "../sdk/platform/renderer/desktop-bootstrap.ts";
+import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 // Install base.css + icons.css into the document FIRST, before anything
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and
 // nothing JS-built can paint without them. See js/base-sheet.js.
+const releaseSession = bindSessionHost(
+  createSessionHost({
+    stop: () => desktopUi.dispose(),
+    async reset() {
+      await browserStorage.resetDatabases();
+      browserStorage.local.clear();
+      browserStorage.session.clear();
+    },
+    restart(action) {
+      if (action === "logoff") browserStorage.session.setItem("yore.session.loggedOut", "1");
+      releaseSession();
+      reloadPage();
+    },
+  }),
+);
 try {
   installDocumentBaseSheets();
   // Cover the screen before anything renders; the desktop builds behind it.
@@ -90,6 +108,7 @@ try {
   armCyberSounds();
   consumeLinkOnBoot();
 } catch (error) {
+  releaseSession();
   try {
     await desktopUi.dispose();
   } catch (cleanupError) {

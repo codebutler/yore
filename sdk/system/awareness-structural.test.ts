@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 const awarenessSource = await Bun.file(new URL("../../shell/awareness.ts", import.meta.url)).text();
 const inputSource = await Bun.file(new URL("../platform/input.ts", import.meta.url)).text();
 const dialogHostSource = await Bun.file(
-  new URL("../platform/renderer/dialog-host.ts", import.meta.url),
+  new URL("../platform/renderer/dom/dialog-host.ts", import.meta.url),
 ).text();
 
 test("awareness consumes semantic shell capabilities", () => {

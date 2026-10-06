@@ -127,6 +127,7 @@ import {
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
+import { YoreError } from "../../std/errors.ts";
 import { attachDocument } from "../../gui/internal/document.ts";
 import {
   buildDocumentExport,
@@ -393,6 +394,10 @@ export interface RunInfo {
   /** Reads a library's text (F12); the VFS by default. A made app reads the
    *  copies Make App kept first. */
   readonly readLibrary?: LibraryReader;
+  /** Program.resource: reads a file beside the project by its checked
+   *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
+   *  app has none unless it ships with the desktop (made-app.ts). */
+  readonly readResource?: (name: string) => Promise<Uint8Array>;
   /** A made game, wallpaper or screensaver (G5): the first form shown is
    *  put full-desktop as that kind's layer instead of in a window, sized to
    *  the desktop (its anchored controls follow). `onExit` is the user
@@ -1880,6 +1885,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!life) formLifetimes.set(id, (life = new AbortController()));
     return life.signal;
   }
+  // Program.resource: an IDE run reads beside the project's file.
+  const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
+  const readResource =
+    info.readResource ??
+    (info.mode === "ide" && folder
+      ? async (name: string) => {
+          const path = `${folder}/${name}`;
+          if (!(await browserVfs.stat(path)))
+            throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+          return new Uint8Array(await (await browserVfs.readBlob(path)).arrayBuffer());
+        }
+      : undefined);
   // The program Program answers for: the project (a made app's, too).
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
@@ -1887,6 +1904,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
+    ...(readResource ? { resource: readResource } : {}),
   });
   function caller(): Omit<Caller, "environment"> {
     return {

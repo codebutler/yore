@@ -1,0 +1,66 @@
+{
+  "pcCommit": "06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1.iso",
+    "bytes": 48365568,
+    "sha256": "b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1"
+  },
+  "jitDisabled": false,
+  "tracing": {
+    "gl": false,
+    "chrome": false
+  },
+  "transport": "Surf custom TCP transport, normal Connect to Internet dialog, Mercury (demo) relay",
+  "installation": "Exact published candidate fetched by installer, size and SHA256 verified.",
+  "checks": [
+    {
+      "url": "https://example.com/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "Example Domain",
+      "verified": "Page rendered in Surf; local screenshots inspected."
+    },
+    {
+      "url": "https://get.webgl.org/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "",
+      "canvas": {
+        "x": 528,
+        "y": 348,
+        "width": 140,
+        "height": 150
+      },
+      "changedCanvasPixels": [
+        1451,
+        1432
+      ],
+      "totalCanvasPixels": 21000,
+      "frameIntervalSeconds": 1,
+      "verified": "Support message and spinning cube rendered; three screenshots captured, successive frames compared inside the canvas only, first and last frames visually inspected."
+    },
+    {
+      "url": "https://get.webgl.org/webgl2/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "",
+      "canvas": {
+        "x": 528,
+        "y": 348,
+        "width": 140,
+        "height": 150
+      },
+      "changedCanvasPixels": [
+        7216,
+        7594
+      ],
+      "totalCanvasPixels": 21000,
+      "frameIntervalSeconds": 1,
+      "verified": "Support message and spinning cube rendered; three screenshots captured, successive frames compared inside the canvas only, first and last frames visually inspected."
+    }
+  ],
+  "limitations": [
+    "Some non-Latin glyphs are missing on example.com, as on disc 8.",
+    "Screenshots were inspected locally and are not published."
+  ]
+}

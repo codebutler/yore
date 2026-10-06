@@ -93,6 +93,7 @@ jobs:
             hostdriver:
               - *shared
               - 'scripts/e2e/cut1-driver-smoke.mjs'
+              - 'sdk/platform/vendors/**'
               - 'sdk/platform/**'
               - 'sdk/gui/toolkit.ts'
               - 'apps/**/*-window.ts'

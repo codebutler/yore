@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { APP_TABLE } from "../../shell/app-table.ts";
@@ -66,54 +65,22 @@ console.log(`Yore native GPU desktop${launch.appId ? ` — opening ${launch.appI
 console.log(`Persistent test profile: ${launch.profile}`);
 console.log(`Loading TypeScript and assets directly from ${repository}`);
 console.log("Close the outer macOS window to save and await shutdown.");
-const records = [];
-let dropped = 0;
-const trace = launch.trace
-  ? (record) => {
-      if (records.length >= 20000) {
-        records.shift();
-        dropped++;
-      }
-      records.push(record);
-    }
-  : undefined;
-const { startNativeDesktop } = await import("./desktop.ts");
-const desktop = await startNativeDesktop({
-  library: native.library.path,
+const { superviseNativeSessions, launchNativeSession } = await import("./session-supervisor.ts");
+let first = true;
+await superviseNativeSessions({
   profile: launch.profile,
-  repository,
-  trace,
+  launch(loggedOut) {
+    const appId = first ? launch.appId : undefined;
+    first = false;
+    return launchNativeSession({
+      library: native.library.path,
+      libraryArtifact: native.library,
+      profile: launch.profile,
+      repository,
+      loggedOut,
+      appId,
+      trace: launch.trace,
+    });
+  },
 });
-const failures = [];
-try {
-  if (launch.appId) await desktop.owner.runtime.openApp(launch.appId);
-  await desktop.closed;
-} catch (error) {
-  failures.push(error);
-}
-try {
-  await desktop.dispose();
-} catch (error) {
-  if (!failures.includes(error)) failures.push(error);
-}
-try {
-  if (launch.trace) {
-    await mkdir(resolve(launch.trace, ".."), { recursive: true });
-    await writeFile(
-      launch.trace,
-      JSON.stringify({
-        schema: 1,
-        backend: "native-skia-metal",
-        library: native.library,
-        repository,
-        dropped,
-        records,
-      }) + "\n",
-    );
-  }
-} catch (error) {
-  failures.push(error);
-}
-if (failures.length === 1) throw failures[0];
-if (failures.length) throw new AggregateError(failures, "Native launch/shutdown failed");
 console.log(`Clean shutdown complete. Persistent profile retained at ${launch.profile}`);

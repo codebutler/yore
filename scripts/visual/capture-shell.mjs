@@ -635,6 +635,7 @@ async function main() {
   const preparePage = () => {
     runner.evaluate(freezeScript());
     waitForReady();
+    evalPage(`(async()=>{await import("/shell/main.ts");return true})()`);
     runner.run(["wait", "500"]);
     evalPage(
       `(async()=>{const identity=await import("/sdk/system/neighbors/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
@@ -730,7 +731,8 @@ async function main() {
   };
   const centerModalSecondary = async () => {
     const centered = await evalPage(`(async()=>{
-      const [platform,wm]=await Promise.all([import("/sdk/platform/window.ts"),import("/sdk/system/windows/internal/index.ts")]);
+      const peer=(await fetch("/sdk/platform/renderer/dom/window.ts",{method:"HEAD"})).ok ? "/sdk/platform/renderer/dom/window.ts" : "/sdk/platform/window.ts";
+      const [platform,wm]=await Promise.all([import(peer),import("/sdk/system/windows/internal/index.ts")]);
       const frame=document.querySelector(${JSON.stringify(secondaryMarker)});
       const handle=platform.windowAt(frame);
       if(!handle)return false;
@@ -761,7 +763,7 @@ async function main() {
     if (modal) {
       checks.modal = Boolean(
         await evalPage(
-          `(async()=>{try{const m=await import("/sdk/platform/renderer/dialog-host.ts");return m.dialogPolicyState().modalOpen}catch{return Boolean(document.querySelector("dialog[open],.yore-modal-host,.yore-dialog-sheet-dim"))}})()`,
+          `(async()=>{try{const m=await import("/sdk/platform/renderer/dom/dialog-host.ts");return m.dialogPolicyState().modalOpen}catch{return Boolean(document.querySelector("dialog[open],.yore-modal-host,.yore-dialog-sheet-dim"))}})()`,
         ),
       );
       if (!checks.modal) throw new Error("secondary dialog did not register modal policy");
@@ -814,7 +816,7 @@ async function main() {
     }
     if (!closed) {
       evalPage(
-        `(async()=>{try{const a=await import("/sdk/system/windows.ts");const frame=document.querySelector(${JSON.stringify(secondaryMarker)});if(!frame)return false;let target=frame;try{const w=await import("/sdk/platform/window.ts");target=w.windowAt?.(frame)||frame}catch{}return await a.closeWindow(target)}catch{return false}})()`,
+        `(async()=>{try{const a=await import("/sdk/system/windows.ts");const frame=document.querySelector(${JSON.stringify(secondaryMarker)});if(!frame)return false;let target=frame;try{const w=await import("/sdk/platform/renderer/dom/window.ts");target=w.windowAt?.(frame)||frame}catch{}return await a.closeWindow(target)}catch{return false}})()`,
         { optional: true },
       );
       runner.run(["wait", "180"], { optional: true });
@@ -854,7 +856,7 @@ async function main() {
         const opened = await evalPage(
           `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog("https://example.com");return true})()`,
         );
-        if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
+        if (!opened || !markNewestSecondaryWindow(".yore-window[app='run']"))
           throw new Error("Run dialog unavailable");
       },
       interact: () => interactSecondary(),
@@ -866,7 +868,7 @@ async function main() {
         const opened = await evalPage(
           `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog();return true})()`,
         );
-        if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
+        if (!opened || !markNewestSecondaryWindow(".yore-window[app='run']"))
           throw new Error("Run dialog unavailable");
         runner.run(["wait", "100"]);
         runner.run(["keyboard", "type", "te"]);
@@ -882,7 +884,7 @@ async function main() {
         const opened = await evalPage(
           `(async()=>{const m=await import("/sdk/system/dialog/internal/file-picker.ts");m.pickPath({title:"Choose a file",startPath:"/Home"});return true})()`,
         );
-        if (!opened || !markNewestSecondaryWindow(".yore-window.yore-file-picker-dialog"))
+        if (!opened || !markNewestSecondaryWindow(".yore-window.yore-dialog-resizable"))
           throw new Error("File picker unavailable");
       },
       ready: async () => {

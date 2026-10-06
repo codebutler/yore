@@ -1,3 +1,4 @@
+import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
 import type {
   Dispose,
   MountedWidgetTree,
@@ -7,7 +8,10 @@ import type {
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
-import { buildApplicationWindow } from "../window-frame/application-window.ts";
+import {
+  buildApplicationWindow,
+  applyWindowGroupPresentation,
+} from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
 import {
@@ -163,6 +167,8 @@ export interface WindowSystem {
   isAlwaysOnTop(): boolean;
   /** Whether this group member currently requests independent raise order. */
   usesIndependentStack(): boolean;
+  /** Free-floating group members are excluded from shared dock placement. */
+  isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
   /** The image the window uses as its icon, by URL, or null. */
@@ -259,6 +265,7 @@ export class Window extends WindowBody {
         showsInTaskbar: () => w.showsInTaskbar(),
         isAlwaysOnTop: () => w.isAlwaysOnTop(),
         usesIndependentStack: () => w.usesIndependentStack(),
+        isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
@@ -298,7 +305,9 @@ export class Window extends WindowBody {
   #instanceKey: string | number | null = null;
   readonly #frameOptions: WindowFrameOptions;
   #groupLead: boolean;
+  #independentClose: boolean;
   #independentStack = false;
+  #groupDetached = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -331,6 +340,7 @@ export class Window extends WindowBody {
     this.#label = frame.label ?? frame.name;
     this.#identityGroup = frame.group ?? null;
     this.#groupLead = frame.groupLead ?? false;
+    this.#independentClose = frame.independentClose ?? false;
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
@@ -366,6 +376,11 @@ export class Window extends WindowBody {
 
   override _mountableAsRoot(): boolean {
     return this.#frame._mountableAsRoot();
+  }
+
+  /** @internal Input/focus admission ends before the frame detaches its body. */
+  _presentationAlive(): boolean {
+    return !this.#disposingFrame && this.lifecycle !== "disposed";
   }
 
   /** Disposing a window disposes its frame, which cascades back into content. */
@@ -738,6 +753,11 @@ export class Window extends WindowBody {
     return this.#frameOptions.alwaysOnTop === true;
   }
 
+  /** Free-floating group members are excluded from shared dock placement. */
+  private isGroupDetached(): boolean {
+    return this.#groupDetached;
+  }
+
   /** Whether this cluster member currently requests independent raise order. */
   private usesIndependentStack(): boolean {
     return this.#independentStack;
@@ -925,7 +945,7 @@ export class Window extends WindowBody {
    * one was.
    */
   setGeometryPersistenceKey(key: string | null): this {
-    this.#command({ type: "set-geometry-persistence-key", key });
+    setWindowGeometryKey(this, key);
     return this;
   }
 
@@ -1021,6 +1041,21 @@ export class Window extends WindowBody {
     )
       this.#presentation.set(this.#presentation.get() + 1);
     this.#command({ type: "set-appearance", appearance });
+    if (appearance.detached !== undefined) this.#groupDetached = appearance.detached;
+    if (appearance.independentClose !== undefined)
+      this.#independentClose = appearance.independentClose;
+    if (
+      appearance.group !== undefined ||
+      appearance.groupLead !== undefined ||
+      appearance.independentClose !== undefined
+    ) {
+      applyWindowGroupPresentation(this.#frame, {
+        ...this.#frameOptions,
+        group: this.#identityGroup ?? undefined,
+        groupLead: this.#groupLead,
+        independentClose: this.#independentClose,
+      });
+    }
     return this;
   }
 

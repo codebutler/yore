@@ -27,6 +27,22 @@ export const Program = defineValue("Program", {
       "Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.",
       { docs: '```wren\nimport "system/program" for Program\nif (false) Program.end()\n```' },
     ),
+    resource: method(
+      { name: t.string },
+      t.bytes,
+      "A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.",
+      {
+        docs: 'A game keeps its music or pictures in the folder its project is saved\nin and reads them here, wherever the project is copied or shipped: in\nWrench that is the project\'s folder, and an app that ships with the\ndesktop reads its own folder. `name` is relative (`"music/theme.mid"`);\nit cannot leave the folder. A file that is not there aborts with\n`NOT_FOUND`; a program with no project folder (a script, a made app from\nthe Droplets folder) aborts with `NO_RESOURCES`.\n\n```wren\nimport "system/program" for Program\nif (false) {\n  var song = Program.resource("music/theme.mid")\n  System.print(song.bytes.count)\n}\n```',
+      },
+    ),
+    checkResourceName: method(
+      { name: t.string },
+      t.string,
+      "A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.",
+      {
+        docs: '```wren\nimport "system/program" for Program\nSystem.print(Program.checkResourceName("music/theme.mid")) //> music/theme.mid\n```',
+      },
+    ),
     onOpen: method(
       { handler: t.fn({ e: t.value(OpenEvent) }) },
       t.void,

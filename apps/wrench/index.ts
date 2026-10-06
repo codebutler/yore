@@ -227,6 +227,12 @@ function keyOf(command: string): string | null {
   return chord ? formatShortcut(chord) : null;
 }
 
+/** `localStorage["yore.wrench.draftDebug"]="1"` traces each launch, draft
+ *  restore, draft creation and window mount as `[wrench-draft]` lines. */
+function draftDebug(...args: unknown[]): void {
+  if (storage.get("yore.wrench.draftDebug") === "1") console.debug("[wrench-draft]", ...args);
+}
+
 function readSettings(): WrenchSettings {
   try {
     return normalizeSettings(JSON.parse(storage.get(SETTINGS_KEY) ?? "null"));
@@ -446,38 +452,68 @@ export function create() {
     await openProject(path);
   }
 
+  // The cold launch in flight: the draft restore, then the New Project
+  // dialog. A launch that arrives meanwhile joins it instead of starting a
+  // second one. Two restores mounted every draft twice and shared
+  // `unreadableDrafts`, so all but one launch threw; and a second dialog
+  // replaces the first, whose launch then fell through to a blank Draft.
+  let coldLaunch: Promise<boolean> | null = null;
+
   /** Open `path` (or, with none, restore the drafts / start a new one).
    *  Resolves whether a window opened, which restoreDrafts counts. */
   async function openProject(path?: string): Promise<boolean> {
     bindLifecycleListeners();
-    let target = path;
-    if (!target) {
-      // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
-      if (liveWindows().length === 0) {
-        unreadableDrafts = [];
-        let opened = 0;
-        try {
-          opened = await restoreDrafts(wrenchDocumentCfg);
-        } finally {
-          const trashed = unreadableDrafts;
-          unreadableDrafts = null;
-          if (trashed.length)
-            await alertDialog(trashedDraftsNotice(trashed), {
-              title: "Wrench",
-              signal: proc.signal,
-            });
-        }
-        // A launch always ends with a window: when no draft opened, fall
-        // through to a fresh one (this call, so exactly one, whatever failed).
-        if (opened > 0 && liveWindows().length > 0) return true;
-        // Nothing to restore: ask what to start with (unless that is turned
-        // off). Cancel, Help, or an open that fails still gets the blank
-        // project below.
-        if (settings.get().showNewProjectDialog && (await startFromDialog())) return true;
-      }
-      target = await createDraft(wrenchDocumentCfg);
+    draftDebug("openProject", path ?? "(launch)", "live", liveWindows().length);
+    if (path) return openFileAt(path);
+    if (coldLaunch) {
+      draftDebug("joining the launch in flight");
+      return coldLaunch;
     }
+    if (liveWindows().length === 0) {
+      coldLaunch = coldStart().finally(() => {
+        coldLaunch = null;
+      });
+      return coldLaunch;
+    }
+    return openFileAt(await createBlankDraft());
+  }
+
+  /** Cold launch: restore every persisted draft as its own window. */
+  async function coldStart(): Promise<boolean> {
+    const { restoreDrafts } = await import("../../sdk/system/documents.ts");
+    unreadableDrafts = [];
+    let opened = 0;
+    try {
+      draftDebug("restore start");
+      opened = await restoreDrafts(wrenchDocumentCfg);
+      draftDebug("restore opened", opened, "live", liveWindows().length);
+    } finally {
+      const trashed = unreadableDrafts;
+      unreadableDrafts = null;
+      if (trashed.length)
+        await alertDialog(trashedDraftsNotice(trashed), {
+          title: "Wrench",
+          signal: proc.signal,
+        });
+    }
+    // A launch always ends with a window: when no draft opened, fall
+    // through to a fresh one (this call, so exactly one, whatever failed).
+    if (opened > 0 && liveWindows().length > 0) return true;
+    // Nothing to restore: ask what to start with (unless that is turned
+    // off). Cancel, Help, or an open that fails still gets the blank
+    // project below.
+    if (settings.get().showNewProjectDialog && (await startFromDialog())) return true;
+    return openFileAt(await createBlankDraft());
+  }
+
+  async function createBlankDraft(): Promise<string> {
+    const { createDraft } = await import("../../sdk/system/documents.ts");
+    const target = await createDraft(wrenchDocumentCfg);
+    draftDebug("created blank draft", target);
+    return target;
+  }
+
+  async function openFileAt(target: string): Promise<boolean> {
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -495,6 +531,7 @@ export function create() {
     const cached = liveWindows()
       .map((w) => entryOf(w))
       .find((e) => e?.id === id);
+    draftDebug("mount", startPath, "id", id, cached ? "(cached entry)" : "(new entry)");
     let project: ProjectDoc = blankProject();
     if (!cached) {
       // A failed read must not become a blank Form1. flushSave writes the
@@ -586,9 +623,10 @@ export function create() {
       });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
+      draftDebug("entry set", startPath, "label", win.label());
       checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
-    }
+    } else draftDebug("entry kept", startPath, "label", win.label());
     showWindowGroup(win);
     return true;
   }
@@ -964,6 +1002,7 @@ export function create() {
       ...wrenchDocumentCfg,
       draftBody: { ...WRENCH_RECORD, body },
     });
+    draftDebug("created draft from", choice.kind, target);
     return openProject(target);
   }
 
@@ -987,7 +1026,9 @@ export function create() {
    *  opens a blank project when it did not, so a launch always ends with one. */
   async function startFromDialog(): Promise<boolean> {
     try {
+      draftDebug("startup dialog");
       const result = await askNewProject(null);
+      draftDebug("startup dialog answered", result.action);
       if (result.action === "help") {
         // The blank project first, so Help opens in front of it.
         const opened = await openChoice({ kind: "template", id: "blank" });

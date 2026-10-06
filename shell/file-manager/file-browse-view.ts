@@ -181,6 +181,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     multi: opts.multi,
     selectableTypes: opts.selectableTypes ? [...opts.selectableTypes] : null,
     acceptFolders: opts.acceptFolders,
+    fileAccept: opts.fileAccept,
     onOpen: (entry: { type: string; path: string }) => {
       if (entry.type === "folder") {
         navigateTo(entry.path);

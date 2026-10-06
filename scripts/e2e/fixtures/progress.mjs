@@ -1,5 +1,5 @@
 import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export function mountProgressFixture() {
   const host = document.createElement("div");

@@ -1,0 +1,53 @@
+// Program.resource (gap B3 of the game-rewrite readiness plan): a program
+// reads files that sit beside its project — a game's music — by name.
+
+import { describe, expect, test } from "bun:test";
+import { setCode } from "./form-model.ts";
+import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import { startTestRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+import { checkResourceName } from "../../system/program.ts";
+
+function project(load: string): ProjectDoc {
+  const p = blankProject();
+  const code = `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+${load}
+  }
+}
+`;
+  return wireByName(replaceForm(p, "f_1", setCode(p.forms[0]!.doc, code)));
+}
+
+describe("Program.resource", () => {
+  test("reads a file beside the project, as a String of bytes", async () => {
+    const run = await startTestRun(
+      project(`    var song = Program.resource("music/theme.mid")
+    System.print(song.bytes.count)
+    System.print(song.bytes[0])`),
+      { resources: new Map([["music/theme.mid", new Uint8Array([77, 84, 104, 100, 0])]]) },
+    );
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.vm.output()).toBe("5\n77\n");
+    run.vm.dispose();
+  });
+
+  test("a name that is not there is NOT_FOUND", async () => {
+    const run = await startTestRun(
+      project(`    var f = Fiber.new { Program.resource("gone.mid") }
+    f.try()
+    System.print(f.error)`),
+      { resources: new Map() },
+    );
+    expect(run.vm.output()).toContain("NOT_FOUND");
+    run.vm.dispose();
+  });
+
+  test("a name must stay inside the project's folder", () => {
+    expect(checkResourceName("music/theme.mid")).toBe("music/theme.mid");
+    for (const bad of ["", "/etc/passwd", "../secret", "a/../../b", "a\\b"])
+      expect(() => checkResourceName(bad)).toThrow();
+  });
+});

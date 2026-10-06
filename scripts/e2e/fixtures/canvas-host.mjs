@@ -4,7 +4,7 @@ import { sliderFixture, verticalSliderFixture } from "/sdk/gui/internal/fixtures
 import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
 import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
 import { floatFlowFixture } from "/sdk/gui/internal/fixtures/float-flow.ts";
-import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-environment.ts";
+import { createCanvasUiEnvironment } from "/sdk/platform/renderer/dom/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
 import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
 import { Window } from "/sdk/gui/internal/widgets/window.ts";

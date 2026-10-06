@@ -3,9 +3,8 @@
 //
 // • Only files at or under the site root are reachable; the path is
 //   site-relative (the site root is the peer-visible '/').
-// • Page bodies are run through the PHP-style renderer (render.js) before
-//   sending, so script source never leaves this machine.
-// • No writes — the web protocol is read-only over the wire.
+// • Wren executes here, then Markdown is compiled into browser-ready HTML.
+// • POST can mutate the page's sandboxed Store; HEAD never executes Wren.
 //
 // One fixed site per machine. The host serves the DEPLOYED copy at
 // PUBLIC_ROOT (/Home/Library/Web/Public) — Spin's authoring source at
@@ -18,6 +17,7 @@ import { stat as vfsStat, list as vfsList } from "../../files.ts";
 import {
   KIND_INFO,
   KIND_GET,
+  KIND_HEAD,
   KIND_POST,
   MAX_BYTES,
   PROTOCOL_VERSION,
@@ -28,6 +28,7 @@ import {
 import { getActions } from "./lobby.ts";
 import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
+import { renderWebDocument } from "../document.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
@@ -83,10 +84,16 @@ async function serve(payload: WebReqPayload): Promise<WebResp> {
   switch (payload.kind) {
     case KIND_INFO:
       return doInfo();
+    case KIND_HEAD:
+      return servePage(payload.path, { method: "HEAD" });
     case KIND_GET:
       return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
     case KIND_POST:
-      return servePage(payload.path, { query: {}, method: "POST", post: payload.body || {} });
+      return servePage(payload.path, {
+        query: payload.query || {},
+        method: "POST",
+        post: payload.body || {},
+      });
     default:
       return { ok: false, error: "EINVAL" };
   }
@@ -232,6 +239,10 @@ async function servePage(
     return { ok: false, error: "ENOENT" };
 
   const rel = full.slice(PUBLIC_ROOT.length) || "/";
+  if (reqCtx.method === "HEAD") {
+    const { hostname } = await getWebIdentity();
+    return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: "", hostname } };
+  }
   const body = typeof rec.body === "string" ? rec.body : "";
   let rendered: string;
   try {
@@ -240,7 +251,8 @@ async function servePage(
     console.warn("[net-web/host] render failed:", e);
     rendered = body;
   }
-  if (typeof rendered === "string" && rendered.length > MAX_BYTES) {
+  rendered = renderWebDocument(rendered, rel);
+  if (new TextEncoder().encode(rendered).length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
   // Include our hostname so the client can show a friendly label for this

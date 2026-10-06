@@ -128,6 +128,7 @@ export function admitSkiaSnapshots(
         // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
         // until it claims one, so it is admitted.
         (canvas.profile !== "unclaimed" &&
+          canvas.profile !== "mirror" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||

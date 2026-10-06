@@ -1,3 +1,8 @@
+import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
+import type {
+  WindowPresentationPeer,
+  WindowPresentationRequest,
+} from "./window-presentation-contract.ts";
 import {
   initializeWindowSize,
   placeWindow,
@@ -28,13 +33,13 @@ export interface DesktopRootHost {
   /** The sole host responsibility: realize one semantic root. Browser
    * implementations may be async only because the DOM renderer is loaded
    * lazily to keep importing this shared transaction headless-safe. */
-  mountWindow(appWindow: Window): UiMount | Promise<UiMount>;
+  mountWindow(appWindow: Window, presentation?: WindowManifest): UiMount | Promise<UiMount>;
+  presentWindow?(appWindow: Window, request: WindowPresentationRequest): WindowPresentationPeer;
 }
 
 export interface NormalWindowAdmissionRequest {
   readonly center: boolean;
   readonly persistentGeometry: boolean;
-  readonly classNames: boolean;
   readonly trayTarget: boolean;
 }
 
@@ -50,6 +55,9 @@ export interface NormalWindowPresentationRequest {
   readonly aspectBody: boolean;
   readonly center: boolean;
   readonly geometryKey: string | null;
+  readonly modal: boolean;
+  readonly sheet: Window | null;
+  readonly dialog: WindowManifest["dialog"];
 }
 
 export interface DesktopWindowComposition {
@@ -67,8 +75,13 @@ export interface DesktopWindowComposition {
   };
   /** Optional finite document policy. Browser-only title chrome remains in the
    * browser adapter; native compositions explicitly install what they own. */
+  readonly transients?: boolean;
   readonly documents?: {
-    install(appWindow: Window, config: DocumentCfg): Dispose;
+    install(
+      appWindow: Window,
+      config: DocumentCfg,
+      options: { readonly ownerClose?: () => void },
+    ): Dispose;
   };
 }
 
@@ -97,10 +110,9 @@ export function environmentDesktopWindowComposition(
     }),
     admission: Object.freeze({
       admitWindow(request: NormalWindowAdmissionRequest) {
-        const unsupported = [
-          request.classNames ? "classNames" : null,
-          request.trayTarget ? "trayId" : null,
-        ].filter((value): value is string => value !== null);
+        const unsupported = [request.trayTarget ? "trayId" : null].filter(
+          (value): value is string => value !== null,
+        );
         if (unsupported.length)
           throw new Error(`Desktop window composition does not provide: ${unsupported.join(", ")}`);
       },
@@ -128,7 +140,7 @@ export function environmentDesktopWindowComposition(
           },
           viewport: environment.services.geometry.read,
           nextPosition: () => cascadePosition(cascadeIndex++),
-          geometryKey: () => request.geometryKey,
+          geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
           isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
           onGeometrySettled: (listener) =>
             frameSystem(appWindow).onFrameEvent((event) => {
@@ -149,7 +161,6 @@ function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionReques
   return Object.freeze({
     center: manifest.center !== undefined,
     persistentGeometry: manifest.rememberGeom !== undefined,
-    classNames: !!manifest.classNames,
     trayTarget: !!manifest.trayId,
   });
 }
@@ -158,6 +169,9 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
   return Object.freeze({
     app: manifest.app,
     title: manifest.title,
+    modal: manifest.modal === true,
+    sheet: manifest.sheet ?? null,
+    dialog: manifest.dialog,
     width: manifest.width ?? null,
     height: manifest.height ?? null,
     contentWidth: manifest.contentWidth ?? null,
@@ -202,7 +216,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "alwaysOnTop",
   "modal",
   "sheet",
-  "classNames",
+  "dialog",
   "trayId",
   "aspectBody",
   "exactInitialSize",
@@ -218,6 +232,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "userClosed",
   "group",
   "groupLead",
+  "mobileGroupStack",
   "independentClose",
   "mobileClusterSeparator",
   "dockTo",
@@ -237,17 +252,15 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
 
 export function assertNormalWindowManifest(
   manifest: WindowManifest,
-  options: { readonly documents: boolean } = { documents: false },
+  options: { readonly documents: boolean; readonly transients?: boolean } = { documents: false },
 ): void {
   for (const key of Object.keys(manifest))
     if (!MANIFEST_KEYS.has(key as keyof WindowManifest))
       throw new Error(`Unsupported normal-window manifest capability: ${key}`);
-  if (manifest.modal || manifest.sheet)
+  if ((manifest.modal || manifest.sheet) && !options.transients)
     throw new Error("This desktop window composition admits normal application windows only");
   if (manifest.document && !options.documents)
     throw new Error("This desktop window composition does not provide document policy");
-  if (manifest.document && manifest.onClose)
-    throw new Error("Document windows cannot also install an independent close action");
 }
 
 /** Renderer-neutral normal-window mount/cache owner. Concrete root placement
@@ -280,7 +293,14 @@ export function createSemanticWindowMounts(
       throw new Error(`Window mount owner ${processScope.appId} does not match ${manifest.app}`);
     if (processScope && !processScope.current())
       throw new Error("Window mount ownership became stale");
-    assertNormalWindowManifest(manifest, { documents: composition.documents !== undefined });
+    assertNormalWindowManifest(manifest, {
+      documents: composition.documents !== undefined,
+      transients: composition.transients,
+    });
+    if (manifest.modal && manifest.sheet)
+      throw new Error("A window cannot be both modal and a sheet");
+    if (manifest.sheet && manifest.sheet.lifecycle !== "mounted")
+      throw new Error("Sheet parent is not mounted");
     composition.admission.admitWindow(admissionRequest(manifest));
     const key = cacheKey(manifest);
     if (key) {
@@ -310,6 +330,7 @@ export function createSemanticWindowMounts(
           labelSuffix: manifest.labelSuffix,
           group: manifest.group,
           groupLead: manifest.groupLead,
+          mobileGroupStack: manifest.mobileGroupStack,
           independentClose: manifest.independentClose,
           mobileClusterSeparator: manifest.mobileClusterSeparator,
           minId: manifest.minId,
@@ -323,8 +344,10 @@ export function createSemanticWindowMounts(
           noClose: manifest.noClose,
           noMinimize: manifest.noMinimize,
           noMaximize: manifest.noMaximize,
-          noCollapse: manifest.noCollapse,
-          noTitlebar: manifest.noTitlebar,
+          noCollapse: manifest.noCollapse || !!manifest.dialog,
+          dialog: manifest.dialog,
+          noTitlebar: manifest.noTitlebar || !!manifest.sheet,
+          sheet: !!manifest.sheet,
           dragAnywhere: manifest.dragAnywhere,
           noActivate: manifest.noActivate,
           noTaskButton: manifest.noTaskButton,
@@ -339,6 +362,8 @@ export function createSemanticWindowMounts(
           mobile: composition.presentation.mobile,
           minimized: manifest.minimized,
           titleMenu: manifest.titleMenu,
+          document: !!manifest.document,
+          documentIcon: manifest.document?.fileIcon,
         },
       });
     let uiMount: UiMount | null = null;
@@ -356,19 +381,20 @@ export function createSemanticWindowMounts(
         for (const part of body) if (part) appWindow.child(part);
       } else if (body) appWindow.child(body);
 
-      uiMount = await composition.host.mountWindow(appWindow);
+      uiMount = await composition.host.mountWindow(appWindow, manifest);
       if (disposed || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
       frameSystem(appWindow).configure({
         app: manifest.app,
-        classNames: manifest.classNames,
         instanceKey: manifest.instanceKey,
         trayId: manifest.trayId,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
-      setWindowCloseAction(appWindow, manifest.onClose ?? null);
+      // A document window's own close (onClose) runs after the document
+      // chrome has asked about a draft (closeDocumentWindow hands it back).
+      setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));
       setWindowUserClosed(appWindow, manifest.userClosed === true);
       if (manifest.width != null || manifest.height != null)
         appWindow.setGeometry({
@@ -398,7 +424,12 @@ export function createSemanticWindowMounts(
         registration.unregister();
       });
       if (manifest.document) {
-        const disposeDocumentPolicy = composition.documents!.install(appWindow, manifest.document);
+        const ownerClose = manifest.onClose;
+        const disposeDocumentPolicy = composition.documents!.install(
+          appWindow,
+          manifest.document,
+          ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
+        );
         appWindow.own(disposeDocumentPolicy);
       }
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));

@@ -349,3 +349,9 @@ YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
 
 YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
                                     size_t n) YORE_NOEXCEPT;
+
+YORE_EXPORT uint32_t ys_effect_program(const char *vertex, const char *fragment) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_effect_buffer(uint32_t canvas, const float *vertices, size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffer,
+                                const float *parameters, size_t n, uint32_t image,
+                                uint32_t noise, int additive) YORE_NOEXCEPT;

@@ -1,0 +1,751 @@
+{
+  "session": "gecko-inputs-eager-72692",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.iso",
+    "bytes": 70451200,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "checks": [
+    {
+      "name": "date constraints disable out-of-step calendar days",
+      "ok": true
+    },
+    {
+      "name": "date commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "date",
+          "trusted": true,
+          "type": "input",
+          "value": "2026-10-07"
+        },
+        {
+          "id": "date",
+          "trusted": true,
+          "type": "change",
+          "value": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "name": "cancel preserves date",
+      "ok": true
+    },
+    {
+      "name": "time commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "time",
+          "trusted": true,
+          "type": "input",
+          "value": "10:15"
+        },
+        {
+          "id": "time",
+          "trusted": true,
+          "type": "change",
+          "value": "10:15"
+        }
+      ]
+    },
+    {
+      "name": "local date/time commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "datetime",
+          "trusted": true,
+          "type": "input",
+          "value": "2026-10-09T13:45"
+        },
+        {
+          "id": "datetime",
+          "trusted": true,
+          "type": "change",
+          "value": "2026-10-09T13:45"
+        }
+      ]
+    },
+    {
+      "name": "color cancellation preserves value and emits no changes",
+      "ok": true
+    },
+    {
+      "name": "color commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "color",
+          "trusted": true,
+          "type": "input",
+          "value": "#aa22cc"
+        },
+        {
+          "id": "color",
+          "trusted": true,
+          "type": "change",
+          "value": "#aa22cc"
+        }
+      ]
+    },
+    {
+      "name": "binary upload retains name, MIME, bytes and lastModified",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            0,
+            255,
+            128,
+            65
+          ],
+          "lastModified": 1791237314003,
+          "name": "zzz.bin",
+          "size": 4,
+          "type": "application/octet-stream"
+        }
+      ]
+    },
+    {
+      "name": "single upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\zzz.bin"
+        },
+        {
+          "id": "single",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\zzz.bin"
+        }
+      ]
+    },
+    {
+      "name": "file input exposes a fake path rather than a Yore filesystem path",
+      "ok": true
+    },
+    {
+      "name": "multiple upload retains both selected files including the empty one",
+      "ok": true,
+      "detail": [
+        {
+          "bytes": [
+            99,
+            97,
+            102,
+            195,
+            169
+          ],
+          "lastModified": 1791237314000,
+          "name": "one.txt",
+          "size": 5,
+          "type": "text/plain"
+        },
+        {
+          "bytes": [],
+          "lastModified": 1791237314002,
+          "name": "two.txt",
+          "size": 0,
+          "type": "text/plain"
+        }
+      ]
+    },
+    {
+      "name": "multiple upload commits native trusted events",
+      "ok": true,
+      "detail": [
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "input",
+          "value": "C:\\fakepath\\one.txt"
+        },
+        {
+          "id": "multiple",
+          "trusted": true,
+          "type": "change",
+          "value": "C:\\fakepath\\one.txt"
+        }
+      ]
+    },
+    {
+      "name": "FormData contains the real selected files",
+      "ok": true
+    },
+    {
+      "name": "file cancel preserves the previous FileList and emits trusted cancel",
+      "ok": true
+    },
+    {
+      "name": "navigation dismisses the native picker without a late value",
+      "ok": true
+    },
+    {
+      "name": "offline font fallback: el",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: uk",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ar",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Arabic",
+          "name": "Noto Sans Arabic Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: he",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Hebrew",
+          "name": "Noto Sans Hebrew Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: hi",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Devanagari",
+          "name": "Noto Sans Devanagari Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: bn",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Bengali",
+          "name": "Noto Sans Bengali Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ta",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Tamil",
+          "name": "Noto Sans Tamil Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: te",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Telugu",
+          "name": "Noto Sans Telugu Regular"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: th",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Thai",
+          "name": "Noto Sans Thai Regular"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: km",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Khmer",
+          "name": "Noto Sans Khmer Regular"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ja",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: zh",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ko",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ka",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Georgian",
+          "name": "Noto Sans Georgian Regular"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: hy",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Armenian",
+          "name": "Noto Sans Armenian Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: am",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Ethiopic",
+          "name": "Noto Sans Ethiopic Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: ∀ ∑ ∫ ≠ → ♜ ★",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        },
+        {
+          "fallback": true,
+          "family": "Noto Sans Symbols2",
+          "name": "Noto Sans Symbols2 Regular"
+        }
+      ]
+    },
+    {
+      "name": "offline font fallback: 😀 🌊 🦎 ❤️ 👩‍💻",
+      "ok": true,
+      "detail": [
+        {
+          "fallback": false,
+          "family": "Noto Color Emoji",
+          "name": "Noto Color Emoji"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "nativeInputs": [
+    {
+      "id": "date",
+      "shadow": false,
+      "value": "2026-10-05"
+    },
+    {
+      "id": "time",
+      "shadow": false,
+      "value": "09:30"
+    },
+    {
+      "id": "datetime",
+      "shadow": false,
+      "value": "2026-10-05T09:30"
+    },
+    {
+      "id": "color",
+      "shadow": false,
+      "value": "#336699"
+    },
+    {
+      "id": "single",
+      "shadow": false,
+      "value": ""
+    },
+    {
+      "id": "multiple",
+      "shadow": false,
+      "value": ""
+    }
+  ],
+  "fontSamples": [
+    {
+      "faces": [
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "el",
+      "text": "Café Ελληνικά"
+    },
+    {
+      "faces": [
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "uk",
+      "text": "Українська мова"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Arabic",
+          "name": "Noto Sans Arabic Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "ar",
+      "text": "مرحبا بالعالم"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Hebrew",
+          "name": "Noto Sans Hebrew Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "he",
+      "text": "שלום עולם"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Devanagari",
+          "name": "Noto Sans Devanagari Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "hi",
+      "text": "नमस्ते दुनिया"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Bengali",
+          "name": "Noto Sans Bengali Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "bn",
+      "text": "নমস্কার বিশ্ব"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Tamil",
+          "name": "Noto Sans Tamil Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "ta",
+      "text": "வணக்கம் உலகம்"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Telugu",
+          "name": "Noto Sans Telugu Regular"
+        }
+      ],
+      "lang": "te",
+      "text": "నమస్కారం"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Thai",
+          "name": "Noto Sans Thai Regular"
+        }
+      ],
+      "lang": "th",
+      "text": "สวัสดีชาวโลก"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Khmer",
+          "name": "Noto Sans Khmer Regular"
+        }
+      ],
+      "lang": "km",
+      "text": "សួស្តីពិភពលោក"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "ja",
+      "text": "日本語 こんにちは"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "zh",
+      "text": "中文 简体 繁體"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "ko",
+      "text": "안녕하세요 세계"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Georgian",
+          "name": "Noto Sans Georgian Regular"
+        }
+      ],
+      "lang": "ka",
+      "text": "გამარჯობა"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Armenian",
+          "name": "Noto Sans Armenian Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "hy",
+      "text": "Բարեւ աշխարհ"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans Ethiopic",
+          "name": "Noto Sans Ethiopic Regular"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "am",
+      "text": "ሰላም ዓለም"
+    },
+    {
+      "faces": [
+        {
+          "fallback": true,
+          "family": "Noto Sans CJK JP",
+          "name": "Noto Sans CJK JP"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        },
+        {
+          "fallback": true,
+          "family": "Noto Sans Symbols2",
+          "name": "Noto Sans Symbols2 Regular"
+        }
+      ],
+      "lang": "",
+      "text": "∀ ∑ ∫ ≠ → ♜ ★"
+    },
+    {
+      "faces": [
+        {
+          "fallback": false,
+          "family": "Noto Color Emoji",
+          "name": "Noto Color Emoji"
+        },
+        {
+          "fallback": false,
+          "family": "Liberation Sans",
+          "name": "Liberation Sans"
+        }
+      ],
+      "lang": "",
+      "text": "😀 🌊 🦎 ❤️ 👩‍💻"
+    }
+  ]
+}

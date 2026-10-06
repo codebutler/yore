@@ -86,8 +86,21 @@ export interface TerminalKey {
   readonly composing: boolean;
 }
 
+/** Where a terminal's scrollback search stands. */
+export interface TerminalSearchResult {
+  /** The text searched for. */
+  readonly query: string;
+  /** The current match, counting from 1 (0 when there is none). */
+  readonly current: number;
+  /** How many matches the scrollback holds. */
+  readonly total: number;
+  /** Whether the search is still running. */
+  readonly searching: boolean;
+}
+
 export type TerminalSurfaceAction =
   | { readonly type: "write"; readonly bytes: Uint8Array }
+  | { readonly type: "search"; readonly query: string; readonly direction: -1 | 0 | 1 }
   | { readonly type: "fit" }
   | { readonly type: "focus" }
   | { readonly type: "read-marks" }

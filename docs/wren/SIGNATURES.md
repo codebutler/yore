@@ -1434,6 +1434,9 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `marks()` → `gui/engines.TerminalSurface.marks` — `marks() as List(of TerminalMark)`. The shell prompts the terminal has marked, oldest first.
 - `viewport()` → `gui/engines.TerminalSurface.viewport` — `viewport() as TerminalViewport`. Which buffer lines show.
 - `scrollToLine(_)` → `gui/engines.TerminalSurface.scrollToLine` — `scrollToLine(line as Num)`. Scrolls so a buffer line is at the top.
+- `search(_)` → `gui/engines.TerminalSurface.search` — `search(query as String)`. Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.
+- `search(_,_)` → `gui/engines.TerminalSurface.search` — `search(query as String, direction as Num)`. Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.
+- `onSearchChange(_)` → `gui/engines.TerminalSurface.onSearchChange` — `onSearchChange(fn as Fn(TerminalSearchResult))`. The scrollback search's matches changed: how many, and which is current.
 - `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
 - `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.
 - `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceSize))`. The terminal is ready, at this size.
@@ -1523,6 +1526,16 @@ Which buffer lines show.
 - `top` — `top as Num`. The first buffer line on screen.
 - `rows` — `rows as Num`. The number of rows on screen.
 - `cellHeight` — `cellHeight as Num`. The height of one row, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSearchResult (value, import "gui/engines")
+
+Where a terminal's scrollback search stands.
+
+- `query` — `query as String`. The text searched for.
+- `current` — `current as Num`. The current match, counting from 1 (0 when there is none).
+- `total` — `total as Num`. How many matches the scrollback holds.
+- `searching` — `searching as Bool`. Whether the search is still running.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalNotification (value, import "gui/engines")
@@ -2883,6 +2896,8 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
 - `static openPopover(_)` → `gui/toolkit.Toolkit.openPopover` — `openPopover(options as PopoverOptions) as Popover`. Opens a popover on the desktop's floating layer.
+- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
+- `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length`. Read a host safe-area inset as a semantic length.
 - `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
 - `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
 - `static em(_)` → `gui/toolkit.Toolkit.em` — `em(value as Num) as Length`. A length in multiples of the text size.
@@ -4736,7 +4751,7 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 - `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() as ArtboardSize`. The surface's size (`surfaceSize`).
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. Follows a signal with the surface's size.
-- `surfaceMargin(_)` → `gui/tools.Artboard.surfaceMargin` — `surfaceMargin(px as Num)`. Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.
+- `surfaceMargin(_)` → `gui/tools.Artboard.surfaceMargin` — `surfaceMargin(px as Num)`. Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.
 - `surfaceInsets(_)` → `gui/tools.Artboard.surfaceInsets` — `surfaceInsets(insets as ArtboardInsets)`. A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.
 - `bindSurfaceInsets(_)` (Wren) — `bindSurfaceInsets(signal as Signal(of ArtboardInsets) or Computed(of ArtboardInsets) or (Fn() as ArtboardInsets))`. Follows a signal with the surface's decoration (`surfaceInsets`).
 - `resizable()` → `gui/tools.Artboard.resizable` — `resizable()`. Shows resize handles (`noResize` removes them).
@@ -6214,7 +6229,7 @@ Asks the user something in a dialog box and returns the answer.
 - `static show(_,_)` → `system/dialog.Dialog.show` — `show(message as String, opts as MessageBoxOptions) as String or Null`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
 - `static pickColor()` → `system/dialog.Dialog.pickColor` — `pickColor() as Color or Null`. A colour picker starting at color; returns the Color chosen, or null.
 - `static pickColor(_)` → `system/dialog.Dialog.pickColor` — `pickColor(color as Color) as Color or Null`. A colour picker starting at color; returns the Color chosen, or null.
-- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color as Color, opts as PickerDialogOptions) as Color or Null`. A colour picker starting at color; returns the Color chosen, or null.
+- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color as Color, opts as ColorDialogOptions) as Color or Null`. A colour picker starting at color; returns the Color chosen, or null.
 - `static pickFont()` → `system/dialog.Dialog.pickFont` — `pickFont() as Font or Null`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_)` → `system/dialog.Dialog.pickFont` — `pickFont(font as Font) as Font or Null`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_,_)` → `system/dialog.Dialog.pickFont` — `pickFont(font as Font, opts as PickerDialogOptions) as Font or Null`. A font picker starting at font; returns the Font chosen, or null.
@@ -6225,8 +6240,11 @@ Asks the user something in a dialog box and returns the answer.
 - `static prompt(_,_)` → `system/dialog.Dialog.prompt` — `prompt(message as String, opts as PromptOptions) as String or Null`. Asks for a line of text; returns what the user typed, or null on Cancel.
 - `static promptDate()` → `system/dialog.Dialog.promptDate` — `promptDate() as String or Null`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static promptDate(_)` → `system/dialog.Dialog.promptDate` — `promptDate(opts as DatePromptOptions) as String or Null`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
+- `static pickDateTime(_)` → `system/dialog.Dialog.pickDateTime` — `pickDateTime(options as DateTimeDialogOptions) as String or Null`. A themed calendar and editable date/time field. null cancels; "" clears.
 - `static openFile()` → `system/dialog.Dialog.openFile` — `openFile() as String or Null`. The desktop's file picker; returns the chosen file's path, or null.
 - `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts as OpenFileOptions) as String or Null`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFiles()` → `system/dialog.Dialog.openFiles` — `openFiles() as List(of String) or Null`. Choose several files; returns only the paths explicitly selected.
+- `static openFiles(_)` → `system/dialog.Dialog.openFiles` — `openFiles(opts as OpenFileOptions) as List(of String) or Null`. Choose several files; returns only the paths explicitly selected.
 - `static openFolder()` → `system/dialog.Dialog.openFolder` — `openFolder() as String or Null`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static openFolder(_)` → `system/dialog.Dialog.openFolder` — `openFolder(opts as OpenFolderOptions) as String or Null`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() as String or Null`. The desktop's Save As picker; returns the path to write to, or null.
@@ -6907,6 +6925,8 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() as String`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
+- `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A file that sits beside the program's project, by its name there: its bytes, as a String of bytes.
+- `static checkResourceName(_)` → `system/program.Program.checkResourceName` — `checkResourceName(name as String) as String`. A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
@@ -7147,7 +7167,7 @@ A voice a program keeps: speak with it, pick its voice and rate, hear when it st
 - `rate` → `system/speech.Voice.rate` — `rate as Num`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
 - `rate=(_)` → `system/speech.Voice.rate=` — `rate=(value as Num)`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
 - `speaking` → `system/speech.Voice.speaking` — `speaking as Bool (read-only)`. Whether it is speaking.
-- `speak(_)` → `system/speech.Voice.speak` — `speak(text as String) as Bool`. Speaks `text`, and returns once it has been said (true), or at once when there was nothing to say (false).
+- `speak(_)` → `system/speech.Voice.speak` — `speak(text as String) as Bool`. Speaks `text`, and returns once it has been said (true), or false when there was nothing to say or it was cut off.
 - `unlock()` → `system/speech.Voice.unlock` — `unlock()`. Readies the sound from a click, so the first words are not held back.
 - `stop()` → `system/speech.Voice.stop` — `stop()`. Stops speaking now (`speak` returns).
 - `progress()` → `system/speech.Voice.progress` — `progress() as Num`. How much of what it is saying has been said, from 0 to 1 (1 when quiet).

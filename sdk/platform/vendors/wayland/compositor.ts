@@ -42,7 +42,7 @@ import type {
   AppContext,
 } from "../../../../vendor/greenfield/greenfield.d.mts";
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import type { WindowHandle } from "../../window.ts";
+import type { WindowHandle } from "../../renderer/dom/window.ts";
 import { computeResizeGeometry, type ResizeLimit } from "./resize.ts";
 import {
   clientDisplayTitle,

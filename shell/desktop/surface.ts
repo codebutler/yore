@@ -1,3 +1,4 @@
+import { notify } from "../../sdk/system/notify.ts";
 import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
@@ -156,6 +157,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       const imported = paths.filter((path) => !isDesktopVfsPath(path));
       if (imported.length) return options.onDesktopDrop?.(imported, point);
     },
+    onExternalDropError: (error) =>
+      notify(
+        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+      ),
     onExternalDrop: options.onExternalDrop,
   });
   root.outsidePress(true).onOutsidePress(() => selectMany(new Set()));
@@ -259,6 +264,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         });
         widgetKernel(tile).fileDragSource({
           prepareExport: model.prepareExport,
+          onExportError: (error) =>
+            notify(
+              `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           paths: () =>
             model.srcPath
               ? selected.has(model.id) && selected.size > 1
@@ -301,6 +310,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             paintSelection();
             return model.onDrop?.(paths);
           },
+          onExternalDropError: (error) =>
+            notify(
+              `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           onExternalDrop: model.onExternalDrop
             ? (files) => {
                 paintSelection();

@@ -320,7 +320,7 @@ export async function openIconMenu(
       )
       .onClick(() => void renameEntry(entry, onRename)),
     new Menu("Duplicate")
-      .enabled(writable && !inTrash && entry.type !== "folder")
+      .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
       .onClick(() =>
         reportFileOperation("Couldn’t duplicate file", () => duplicateFile(entry.path)),
       ),

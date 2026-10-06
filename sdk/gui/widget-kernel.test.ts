@@ -1110,11 +1110,8 @@ describe("widget kernel", () => {
       paths: () => ["/Home/readme.txt"],
       prepareExport: async () => {
         prepareCount++;
-        return {
-          name: "readme.txt",
-          mime: "text/plain",
-          bytes: new Uint8Array([1, 2]),
-        };
+        const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
+        return { files: [file], download: file };
       },
       onStart: (paths: readonly string[]) => void (started = paths),
       onEnd: () => void (ended = true),
@@ -1161,7 +1158,7 @@ describe("widget kernel", () => {
     expect(renderer.emit({ type: "file-drag-start", id: widget.id })).toMatchObject({
       type: "file-drag-start",
       paths: ["/Home/readme.txt"],
-      export: { name: "readme.txt", mime: "text/plain" },
+      export: { download: { name: "readme.txt", mime: "text/plain" } },
     });
     expect(started).toEqual(["/Home/readme.txt"]);
     renderer.emit({ type: "file-drag-end", id: widget.id });

@@ -6314,7 +6314,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static patch(_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord, opts as PatchOptions) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
-- `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.

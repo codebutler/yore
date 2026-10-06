@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createExternalFileDrop, readDroppedFile } from "./external-file-drop.ts";
 
-test("host files preserve names and exact empty/binary bytes; directories reject", async () => {
+test("host files preserve names and exact empty/binary bytes; directory trees preserve hierarchy and reject symbolic links", async () => {
   const directory = await mkdtemp(join(tmpdir(), "yore-file-drop-"));
   try {
     for (const [name, bytes] of [
@@ -15,9 +15,19 @@ test("host files preserve names and exact empty/binary bytes; directories reject
       await writeFile(path, bytes);
       const file = await readDroppedFile(path);
       expect(file.name).toBe(name);
-      expect(file.bytes).toEqual(bytes);
+      expect("bytes" in file && file.bytes).toEqual(bytes);
     }
-    await expect(readDroppedFile(directory)).rejects.toThrow("Only regular file drops");
+    await mkdir(join(directory, "空"));
+    const tree = await readDroppedFile(directory);
+    expect("children" in tree && tree.children.map((child) => child.name).sort()).toEqual(
+      ["empty.txt", "é.bin", "空"].sort(),
+    );
+    expect("children" in tree && tree.children.find((child) => child.name === "空")).toEqual({
+      name: "空",
+      children: [],
+    });
+    await symlink(directory, join(directory, "cycle"));
+    await expect(readDroppedFile(directory)).rejects.toThrow("Symbolic links");
   } finally {
     await rm(directory, { recursive: true });
   }

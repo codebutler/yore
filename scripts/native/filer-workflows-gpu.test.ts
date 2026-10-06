@@ -105,6 +105,37 @@ gpu(
       expect(receive!([{ name: "journey", mime: "text/plain", bytes }])).toBe(true);
       await waitFor(async () => !!(await files.stat(folder + "/journey")));
       const id = (await files.stat(folder + "/journey"))!.id!;
+      const receiveFolder = desktop.renderer.host.renderer.acceptExternalFileDrop(point.x, point.y);
+      expect(
+        receiveFolder!([
+          {
+            name: "Project",
+            children: [
+              { name: "empty", children: [] },
+              {
+                name: "data.bin",
+                mime: "application/octet-stream",
+                bytes: new Uint8Array([0, 255, 3]),
+              },
+            ],
+          },
+        ]),
+      ).toBe(true);
+      await waitFor(async () => !!(await files.stat(folder + "/Project")));
+      await click("Project", 2);
+      await click("Duplicate");
+      await waitFor(async () => !!(await files.stat(folder + "/Project copy")));
+      expect(await files.list(folder + "/Project copy/empty")).toEqual([]);
+      expect(
+        new Uint8Array(
+          await (await files.readBlob(folder + "/Project copy/data.bin"))!.arrayBuffer(),
+        ),
+      ).toEqual(new Uint8Array([0, 255, 3]));
+      if (process.env.YORE_DIRECTORY_SCREENSHOT) {
+        await draw();
+        await Bun.write(process.env.YORE_DIRECTORY_SCREENSHOT, desktop.renderer.screenshot());
+      }
+
       await click("journey", 2);
       let renameDisabled = false;
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {

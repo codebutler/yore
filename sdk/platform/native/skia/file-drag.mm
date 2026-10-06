@@ -70,8 +70,7 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
 @property(nonatomic, strong) NSEvent *mouseEvent;
 @property(nonatomic) BOOL dragEnded;
 @property(nonatomic) BOOL expectsWrite;
-@property(nonatomic, strong) YoreFilePromise *promise;
-@property(nonatomic, strong) NSFilePromiseProvider *provider;
+@property(nonatomic, strong) NSArray<YoreFilePromise *> *promises;
 @end
 
 @implementation YoreFileDragPeer
@@ -91,32 +90,51 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   return self;
 }
 - (BOOL)pending {
-  return !self.dragEnded || self.promise.writing || (self.expectsWrite && !self.promise.writeEnded);
+  if (!self.dragEnded) return YES;
+  for (YoreFilePromise *promise in self.promises)
+    if (promise.writing || (self.expectsWrite && !promise.writeEnded)) return YES;
+  return NO;
 }
-- (NSString *)failure { return self.promise.failure; }
+- (NSString *)failure {
+  NSMutableArray *failures = [NSMutableArray array];
+  for (YoreFilePromise *promise in self.promises)
+    if (promise.failure) [failures addObject:[NSString stringWithFormat:@"%@: %@", promise.name, promise.failure]];
+  return failures.count ? [failures componentsJoinedByString:@"; "] : nil;
+}
 - (BOOL)beginFile:(NSString *)name data:(NSData *)data {
-  if ([self pending] || !self.mouseEvent || !self.view.window) return NO;
-  if (!name.length || [name isEqual:@"."] || [name isEqual:@".."] ||
-      [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/:"]].location != NSNotFound)
-    return NO;
-  [self.promise retire];
-  self.promise = [[YoreFilePromise alloc] initWithName:name data:data];
+  return [self beginFiles:@[name] data:@[data]];
+}
+- (BOOL)beginFiles:(NSArray<NSString *> *)names data:(NSArray<NSData *> *)data {
+  if ([self pending] || !self.mouseEvent || !self.view.window || !names.count || names.count != data.count) return NO;
+  NSMutableSet *seen = [NSMutableSet set];
+  for (NSString *name in names) {
+    if (!name.length || [name isEqual:@"."] || [name isEqual:@".."] || [seen containsObject:name] ||
+        [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/:"]].location != NSNotFound)
+      return NO;
+    [seen addObject:name];
+  }
+  for (YoreFilePromise *promise in self.promises) [promise retire];
+  NSMutableArray *promises = [NSMutableArray array];
+  NSMutableArray *items = [NSMutableArray array];
+  NSPoint point = [self.view convertPoint:self.mouseEvent.locationInWindow fromView:nil];
+  NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:@"/nonexistent-yore-export"];
+  for (NSUInteger index = 0; index < names.count; index++) {
+    YoreFilePromise *promise = [[YoreFilePromise alloc] initWithName:names[index] data:data[index]];
+    NSFilePromiseProvider *provider = [[NSFilePromiseProvider alloc] initWithFileType:@"public.data" delegate:promise];
+    provider.userInfo = promise;
+    NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:provider];
+    [item setDraggingFrame:NSMakeRect(point.x + index * 3, point.y + index * 3, 32, 32) contents:icon];
+    [promises addObject:promise];
+    [items addObject:item];
+  }
+  self.promises = promises;
   self.dragEnded = NO;
   self.expectsWrite = NO;
-  self.provider = [[NSFilePromiseProvider alloc] initWithFileType:@"public.data" delegate:self.promise];
-  self.provider.userInfo = self.promise;
-  NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:self.provider];
-  NSPoint point = [self.view convertPoint:self.mouseEvent.locationInWindow fromView:nil];
-  if (traceDrag()) std::fprintf(stderr, "[native-file-drag] begin %s at %.1f,%.1f event=%ld\n", name.UTF8String, point.x, point.y, (long)self.mouseEvent.type);
-  NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:@"/nonexistent-yore-export"];
-  [item setDraggingFrame:NSMakeRect(point.x, point.y, 32, 32) contents:icon];
-  NSDraggingSession *session = [self.view beginDraggingSessionWithItems:@[item]
-      event:self.mouseEvent source:self];
+  NSDraggingSession *session = [self.view beginDraggingSessionWithItems:items event:self.mouseEvent source:self];
   if (!session) {
     self.dragEnded = YES;
-    [self.promise retire];
-    self.provider = nil;
-    self.promise = nil;
+    for (YoreFilePromise *promise in self.promises) [promise retire];
+    self.promises = nil;
     return NO;
   }
   session.animatesToStartingPositionsOnCancelOrFail = YES;
@@ -130,14 +148,14 @@ static bool traceDrag() { return std::getenv("YORE_NATIVE_FILE_DRAG_TRACE") != n
   if (traceDrag()) std::fprintf(stderr, "[native-file-drag] end %.1f,%.1f operation=%lu\n", point.x, point.y, (unsigned long)operation);
   self.expectsWrite = operation != NSDragOperationNone;
   self.dragEnded = YES;
-  if (!self.expectsWrite) [self.promise retire];
+  if (!self.expectsWrite) for (YoreFilePromise *promise in self.promises) [promise retire];
 }
 - (void)draggingSession:(NSDraggingSession *)session movedToPoint:(NSPoint)point {
   if (traceDrag()) std::fprintf(stderr, "[native-file-drag] move %.1f,%.1f\n", point.x, point.y);
 }
 - (void)detach {
   if (self.mouseMonitor) { [NSEvent removeMonitor:self.mouseMonitor]; self.mouseMonitor = nil; }
-  [self.promise retire];
+  for (YoreFilePromise *promise in self.promises) [promise retire];
   self.mouseEvent = nil;
   self.view = nil;
 }

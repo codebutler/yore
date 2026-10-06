@@ -247,9 +247,9 @@ export const Files = defineService("Files", {
     copy: method(
       { srcPath: t.string, dstPath: t.string },
       t.value(FileEntry),
-      "Copies the file at srcPath to dstPath (across volumes too) and returns the copy.",
+      "Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.",
       {
-        docs: 'Folders cannot be copied yet (`EISDIR`).\n\n```wren\nimport "system/files" for Files\nFiles.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")\nSystem.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS\n```',
+        docs: 'Directory copies preserve nested records and empty folders; they require a new\ndestination and a backend supporting no-overwrite directory rename.\n\n```wren\nimport "system/files" for Files\nFiles.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")\nSystem.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS\n```',
       },
     ),
     move: method(

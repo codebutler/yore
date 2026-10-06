@@ -1,7 +1,7 @@
 // The version ledger — the capture engine of the VFS version history.
 //
-// user-fs.ts runs it inside the IndexedDB transaction of the write it
-// snapshots, over an IDB-backed `LedgerStore`; the bun tests run the SAME
+// user-fs-core.ts runs it inside the storage transaction of the write it
+// snapshots, over IndexedDB or SQLite `LedgerStore`s; the bun tests run the SAME
 // code over an in-memory store with an injected clock (version-ledger.test.ts),
 // so autosave loops, scripts writing in a loop, overlapping sessions and
 // app switches are all exercised headless. Every decision is delegated to
@@ -57,7 +57,7 @@ export interface LedgerVersion {
   snapshot: LedgerRecord;
   /** The session whose write produced this content (null: unknown). */
   session?: string | null;
-  reason?: CaptureReason;
+  reason?: string;
   /** A user's name for it: a named version, never pruned. */
   label?: string | null;
 }

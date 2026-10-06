@@ -46,6 +46,7 @@ export function defineUserFsConformance(label: string, createBackend: () => User
           mime: "application/octet-stream",
           size: 3,
         });
+        await fs.checkpointById(created.id);
         await fs.patchById(created.id, {
           blobs: [new Blob([new Uint8Array([9])])],
         });
@@ -69,9 +70,9 @@ export function defineUserFsConformance(label: string, createBackend: () => User
         await fs.init();
         await fs.mkdir("/Documents");
         const created = await fs.write("/Documents/a.txt", { type: "file", body: "a" });
+        const version = (await fs.checkpointById(created.id))!;
         await fs.writeById(created.id, { type: "file", body: "b" });
         await fs.renameById(created.id, { name: "b.txt" });
-        const [version] = await fs.listVersionsById(created.id);
         const restored = await fs.restoreVersionById(created.id, version.vid);
         expect(restored.id).toBe(created.id);
         expect(restored.path).toBe("/Documents/b.txt");
@@ -92,6 +93,7 @@ export function defineUserFsConformance(label: string, createBackend: () => User
           type: "file",
           body: "old",
         });
+        await fs.checkpointById(destination.id);
         await fs.writeById(destination.id, { type: "file", body: "new" });
         expect(await fs.listVersionsById(destination.id)).toHaveLength(1);
         const moved = await fs.move("/A/source", "/A/destination");

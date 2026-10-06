@@ -602,11 +602,19 @@ export async function startNativeDesktop(options: {
         import("../../sdk/system/files/internal/vfs-instance.ts"),
         import("../../sdk/system/files/internal/files-binding.ts"),
       ]);
-    const files = createNativeVfs({ rootDirectory: options.profile, catalog: APP_TABLE });
+    const { currentIdentity } = await import("../../sdk/system/identity.ts");
+    const files = createNativeVfs({
+      rootDirectory: options.profile,
+      catalog: APP_TABLE,
+      participants: () => {
+        const me = currentIdentity();
+        return me ? [{ name: me.screenName || "You", pubkey: me.pubkey }] : [];
+      },
+    });
     cleanups.push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
-    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate }));
+    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createNativePreferences>;
     const renderer = await createNativeRenderer({
       trace: options.trace,

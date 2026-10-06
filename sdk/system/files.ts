@@ -45,7 +45,7 @@ import type {
   SessionParticipant,
   VersionListRow,
   VersionRow,
-} from "./files/internal/user-fs.ts";
+} from "./files/internal/file-records.ts";
 import type { FileWatch, WatchOptions } from "./files/internal/file-watch.ts";
 import type { OpenWriteOpts, FileWriter } from "./files/internal/open-write.ts";
 import type { FileSession } from "./files/internal/file-session.ts";
@@ -67,7 +67,7 @@ export type {
   UserRecord,
   VersionListRow,
   VersionRow,
-} from "./files/internal/user-fs.ts";
+} from "./files/internal/file-records.ts";
 
 /** One change under a watched folder, as `Files.watch` reports it. */
 export interface FileChange {
@@ -235,7 +235,7 @@ export function isUserReadOnly(path: string): boolean {
  * ```
  */
 export async function exists(path: string): Promise<boolean> {
-  return (await stat(path).catch(() => null)) !== null;
+  return fileOperation("exists")(path);
 }
 
 // True iff `path` can be written to (i.e. some backend mount covers it).
@@ -508,7 +508,7 @@ export async function readBlob(path: string): Promise<Blob> {
  * ```
  */
 export async function readText(path: string): Promise<string> {
-  return (await readBlob(path)).text();
+  return fileOperation("readText")(path);
 }
 
 /**
@@ -529,7 +529,7 @@ export async function writeText(
   text: string,
   opts?: WriteOptions,
 ): Promise<FileEntry> {
-  return write(path, { type: "txt", creator: "script", body: text }, opts);
+  return fileOperation("writeText")(path, text, opts);
 }
 
 /**
@@ -547,48 +547,9 @@ export async function writeBlob(
   bytes: Uint8Array,
   opts?: WriteOptions,
 ): Promise<FileEntry> {
-  const mime = mimeForPath(path);
-  return write(
-    path,
-    {
-      type: "file",
-      creator: "script",
-      blob: new Blob([bytes.slice()], { type: mime }),
-      mime,
-      size: bytes.byteLength,
-    },
-    opts,
-  );
+  return fileOperation("writeBlob")(path, bytes, opts);
 }
 
-const MIME_BY_EXT: Readonly<Record<string, string>> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  mid: "audio/midi",
-  midi: "audio/midi",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  pdf: "application/pdf",
-  txt: "text/plain",
-};
-
-function mimeForPath(path: string): string {
-  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-  return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
-}
-
-// Read a named alternate stream from a record's `forks` bag (see the
-// header of user-fs.js — e.g. the classic Mac resource fork at
-// forks.rsrc). Returns the Blob, or null when the record has no such
-// fork. Generic: the VFS knows only "named byte streams"; what a given
-// fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.js).
 /**
  * The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
  */

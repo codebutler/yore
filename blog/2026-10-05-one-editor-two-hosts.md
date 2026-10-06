@@ -1373,3 +1373,11 @@ The browser journey selects a word, makes it bold and colors it, then checks und
 redo and read-only rejection. A caret-style check initially assumed an I tag; the
 actual result correctly used a styled span, so the assertion now checks the visible
 italic style and resulting text instead of one incidental HTML spelling.
+
+Find/Replace exposed a synchronous assumption: Replace All loops over separate
+mutations and immediately searches again. The shared owner now has one batch
+operation for those captured ranges. It validates them together, works backward
+without publishing intermediate states, and records one undo step. The browser
+journey replaces three differently formatted matches with longer text, then restores
+the original authored bytes with one undo. The panel's awaited API remains the next
+integration step.

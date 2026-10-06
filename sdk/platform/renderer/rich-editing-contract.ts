@@ -84,6 +84,11 @@ export type RichEditingCommand =
   | { readonly type: "select"; readonly selection: EditingSelection }
   | { readonly type: "select-tree"; readonly selection: RichTextTreeSelection }
   | ({ readonly type: "replace" } & Omit<ReplaceCommand, "baseRevision">)
+  | {
+      readonly type: "replace-ranges";
+      readonly ranges: readonly { readonly from: number; readonly to: number }[];
+      readonly text: string;
+    }
   | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
   | { readonly type: "undo" | "redo" };
 

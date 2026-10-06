@@ -37,6 +37,7 @@ import {
   pasteRichDocument,
   redoRichDocument,
   replaceRichDocument,
+  replaceRichRanges,
   selectRichDocument,
   undoRichDocument,
   type RichDocumentOptions,
@@ -455,6 +456,14 @@ export class RichEditingSession {
       case "paste":
         next = pasteRichDocument(before, command.content, this.#options);
         if (next !== before) typingFont = Object.freeze({});
+        break;
+      case "replace-ranges":
+        next = replaceRichRanges(
+          before,
+          { ...command, baseRevision: before.revision },
+          this.#options,
+        );
+        typingFont = Object.freeze({});
         break;
       case "replace":
         typingFont = Object.freeze({});

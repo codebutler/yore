@@ -355,6 +355,64 @@ export function replaceRichDocument(
 }
 
 /** Clipboard admission may remove every node; that must not delete the selection. */
+/** Replace disjoint ranges from one source revision as a single undoable edit.
+ * Work proceeds from the end so every position still addresses the captured
+ * document. Intermediate immutable states are never published. */
+export function replaceRichRanges(
+  state: RichDocumentState,
+  command: {
+    readonly baseRevision: number;
+    readonly ranges: readonly { readonly from: number; readonly to: number }[];
+    readonly text: string;
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  assertRevision(state, command.baseRevision);
+  if (!command.ranges.length) return state;
+  const length = buildOffsetMap(state.current.root, options.offsets).length;
+  const ranges = command.ranges
+    .map((value) => ({ ...value }))
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  for (let i = 0; i < ranges.length; i++) {
+    const value = ranges[i];
+    range(value.from, value.to, length);
+    if (i && (value.from < ranges[i - 1].to || value.from === ranges[i - 1].from))
+      throw new Error("Rich replacement ranges overlap");
+  }
+  let next = state;
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    next = replaceRichDocument(
+      next,
+      {
+        baseRevision: next.revision,
+        label: "Replace All",
+        range: ranges[i],
+        content: { type: "text", text: command.text },
+      },
+      options,
+    );
+  }
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Replace All",
+      edits: [
+        {
+          type: "children",
+          path: [],
+          from: 0,
+          to: state.current.root.childNodes.length,
+          children: next.current.root.childNodes,
+        },
+      ],
+      selection: next.current.selection,
+      ...(next.current.treeSelection ? { treeSelection: next.current.treeSelection } : {}),
+    },
+    options,
+  );
+}
+
 export function pasteRichDocument(
   state: RichDocumentState,
   content: Parameters<typeof replaceRichDocument>[1]["content"],

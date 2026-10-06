@@ -556,3 +556,55 @@ test("explicit load adopts equivalent source bytes and resets selection and hist
   expect(loaded.state.revision).toBeGreaterThan(before.state.revision);
   expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
 });
+
+test("batch replacement uses original offsets and one exact undo baseline", () => {
+  const source = "<P><b>cat</b> cat cat</P>";
+  const owner = new RichEditingSession(source, options);
+  const before = owner.snapshot();
+  const changed = apply(owner, {
+    type: "replace-ranges",
+    ranges: [
+      { from: 8, to: 11 },
+      { from: 0, to: 3 },
+      { from: 4, to: 7 },
+    ],
+    text: "elephant",
+  });
+  expect(changed.document.current.html).toBe("<p><b>elephant</b> elephant elephant</p>");
+  expect(changed.document.undo).toHaveLength(1);
+  expect(changed.document.revision).toBe(before.document.revision + 1);
+  expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+  expect(apply(owner, { type: "redo" }).document.current.html).toBe(changed.document.current.html);
+});
+
+test("invalid replacement batches and stale requests cannot partially change a document", () => {
+  const owner = new RichEditingSession("<p>abc abc</p>", options);
+  const initial = owner.snapshot();
+  for (const ranges of [
+    [
+      { from: 0, to: 3 },
+      { from: 2, to: 5 },
+    ],
+    [
+      { from: 0, to: 3 },
+      { from: 99, to: 100 },
+    ],
+    [
+      { from: 1, to: 1 },
+      { from: 1, to: 1 },
+    ],
+  ]) {
+    expect(() => apply(owner, { type: "replace-ranges", ranges, text: "X" })).toThrow();
+    expect(owner.snapshot().document).toBe(initial.document);
+  }
+  apply(owner, { type: "insert-text", text: "Y" });
+  const current = owner.snapshot();
+  expect(() =>
+    owner.apply({
+      session: initial.session,
+      baseRevision: initial.state.revision,
+      command: { type: "replace-ranges", ranges: [{ from: 0, to: 3 }], text: "X" },
+    }),
+  ).toThrow("stale base revision");
+  expect(owner.snapshot().document).toBe(current.document);
+});

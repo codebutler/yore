@@ -2412,3 +2412,23 @@ formatting acceptance.
 
 Toolbar command gates: lint, format check, typecheck and configured tests pass;
 7,174 tests passed, 45 conditional skips, zero failures.
+
+### Atomic replacement batches
+
+The shared owner now accepts a revision-bound `replace-ranges` command. It validates
+all captured ranges, rejects overlaps and duplicate insertion points, applies the
+replacements from the end in unpublished immutable states, and publishes one
+transaction/history entry. Input ranges are copied before sorting. A stale revision
+or any failing replacement cannot publish partial content. This is the required
+engine operation for Page's current synchronous Replace All loop; the panel still
+needs an awaited retained API before production migration.
+
+The session suite passes 29 tests / 244 assertions, including different-length
+replacements across inline formatting, one revision/history step, source-exact undo,
+redo, overlap/out-of-bounds/duplicate validation and stale-revision preservation.
+Seven browser checks pass through the actual worker/projection for rendered content,
+format retention, single-step undo, redo and rejection without mutation. This does
+not claim production Find/Replace integration or large-document batch performance.
+
+Atomic replacement gates: lint, format check, typecheck and configured tests pass;
+7,176 tests passed, 45 conditional skips, zero failures.

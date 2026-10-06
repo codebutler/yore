@@ -356,6 +356,8 @@ export interface SkiaParagraphBuilder {
 
 export interface SkiaTypefaceFontProvider {
   registerFont(bytes: ArrayBuffer | Uint8Array, family: string): void;
+  /** Native opt-in OS family lookup. Missing families return false without mutation. */
+  registerSystemFamily?(family: string, alias: string): boolean;
   delete(): void;
   countFamilies(): number;
 }

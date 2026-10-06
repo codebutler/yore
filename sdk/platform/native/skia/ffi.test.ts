@@ -387,3 +387,76 @@ nativeTest(
     }
   },
 );
+
+nativeTest(
+  "named system families require opt-in and preserve styles under isolated aliases",
+  () => {
+    const strict = createNativeSkia(library!);
+    const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const denied = strict.kit.TypefaceFontProvider.Make();
+    const fonts = desktop.kit.TypefaceFontProvider.Make();
+    const kit = desktop.kit;
+    const measure = (family: string, bold: boolean, italic: boolean) => {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({
+          textStyle: {
+            fontFamilies: [family],
+            fontSize: 24,
+            fontStyle: {
+              weight: bold ? kit.FontWeight.Bold : kit.FontWeight.Normal,
+              slant: italic ? kit.FontSlant.Italic : kit.FontSlant.Upright,
+            },
+          },
+        }),
+        fonts,
+      );
+      try {
+        builder.addText("Argument hints, serif paragraphs, and AV kerning.");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(2000);
+          expect(paragraph.unresolvedCodepoints()).toEqual([]);
+          return paragraph.getLongestLine();
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+      }
+    };
+    try {
+      expect(() => denied.registerSystemFamily!("Times New Roman", "serif")).toThrow(
+        "requires opt-in",
+      );
+      expect(denied.countFamilies()).toBe(0);
+      expect(fonts.registerSystemFamily!("Yore Missing Font 73c34fa6", "missing")).toBe(false);
+      expect(fonts.countFamilies()).toBe(0);
+      expect(() => fonts.registerSystemFamily!("Times New Roman", "bad\0alias")).toThrow("Invalid");
+      expect(fonts.registerSystemFamily!("Times New Roman", "document-serif")).toBe(true);
+      expect(fonts.countFamilies()).toBe(1);
+      expect(() => fonts.registerSystemFamily!("Arial", "document-serif")).toThrow(
+        "already registered",
+      );
+      expect(fonts.countFamilies()).toBe(1);
+      const widths: number[] = [];
+      for (const [bold, italic] of [
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true],
+      ]) {
+        const width = measure("document-serif", bold!, italic!);
+        expect(width).toBe(measure("Times New Roman", bold!, italic!));
+        widths.push(width);
+      }
+      expect(new Set(widths).size).toBe(4);
+    } finally {
+      fonts.delete();
+      denied.delete();
+      desktop.dispose();
+      strict.dispose();
+    }
+    expect(desktop.resources).toBe(0);
+    expect(strict.resources).toBe(0);
+  },
+);

@@ -2819,3 +2819,20 @@ selection: the role-only native font contract still needs an explicit document
 font resolution path. The absolute-size ladder is host context for the selected
 family, not a replacement for font discovery. Full-suite timing failures remain
 outstanding, and native Page is still not admitted.
+
+### Explicit native system families
+
+The native provider now exposes optional `registerSystemFamily(family, alias)`.
+Only providers created with OS-font opt-in may use it. A missing CoreText family
+returns false without registering a substitute. Existing aliases cannot be
+replaced. All family styles are prepared in a replacement registry before it is
+published, and prepared asynchronous paragraph jobs retain their isolated font
+registry. This does not change the toolkit's role vocabulary or admit Page yet;
+document font-stack resolution and paragraph-style plumbing remain outstanding.
+
+The binding was rebuilt from the verified Skia/SDL cache into
+`/private/tmp/yore-native-rich-fonts/libyore-skia.dylib`. Two selected actual native
+tests pass (29 assertions): missing/invalid families, strict-provider rejection,
+alias collision, Times New Roman regular/bold/italic/bold-italic equivalence to
+direct system-family shaping, and isolation of prepared jobs across admission.
+These are native shaping/resource tests, not GPU-window or physical input evidence.

@@ -307,6 +307,8 @@ YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create_system(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
                                   const char *family) YORE_NOEXCEPT;
+YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
+                                         const char *alias) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_count(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
                                        const double *v, size_t n,

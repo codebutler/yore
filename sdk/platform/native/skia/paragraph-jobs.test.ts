@@ -662,3 +662,54 @@ nativeTest("text service requires awaited layouts before releasing shared fonts"
   }
   expect(owner.resources).toBe(0);
 });
+
+nativeTest(
+  "named system font admission does not change already prepared paragraph jobs",
+  async () => {
+    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const kit = owner.kit;
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "supplied");
+    const make = () => {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({
+          textStyle: { fontFamilies: ["document-serif", "supplied"], fontSize: 20 },
+        }),
+        fonts,
+      );
+      builder.prepareAsync!();
+      builder.addText("A serif document uses a different family.");
+      return builder;
+    };
+    const before = make();
+    const admitted = make();
+    try {
+      expect(() => fonts.registerSystemFamily!("Times New Roman", "supplied")).toThrow(
+        "already registered",
+      );
+      expect(fonts.registerSystemFamily!("Times New Roman", "document-serif")).toBe(true);
+      const after = make();
+      try {
+        const results = await Promise.all(
+          [before, admitted, after].map((builder) =>
+            builder.buildAsync!({ width: 1000, mode: "fixed" }),
+          ),
+        );
+        try {
+          expect(results[0]!.getLineMetrics()).toEqual(results[1]!.getLineMetrics());
+          expect(results[2]!.getLongestLine()).not.toBe(results[0]!.getLongestLine());
+        } finally {
+          for (const result of results) result.delete();
+        }
+      } finally {
+        after.delete();
+      }
+    } finally {
+      before.delete();
+      admitted.delete();
+      fonts.delete();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);

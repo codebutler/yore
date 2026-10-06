@@ -1543,3 +1543,12 @@ browser comparison covers 36 computed-style checks; native shaping agrees with
 an independently specified pixel-size reference. Named font selection is still a
 separate host capability, so passing a point-size test does not claim that Page's
 Times New Roman and Arial choices are already realized natively.
+
+The native font provider can now explicitly admit an installed family under a
+private alias. Missing families report absence, existing asset aliases stay owned
+by their original registration, and admission retains all styles rather than
+quietly making every run regular. Native tests compare all four Times New Roman
+weight/slant combinations with direct CoreText shaping and check that an already
+prepared paragraph keeps its prior font registry. The remaining step is to feed
+resolved document stacks into rich layout; this provider capability alone does
+not make native Page ready.

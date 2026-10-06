@@ -194,6 +194,7 @@ const symbols = {
   ys_fonts_create: { args: [], returns: "u32" },
   ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
+  ys_fonts_register_system: { args: ["u32", "cstring", "cstring"], returns: "i32" },
   ys_fonts_count: { args: ["u32"], returns: "i32" },
   ys_builder_create: {
     args: [
@@ -819,6 +820,11 @@ export function createNativeSkia(
       if (family.includes("\0")) throw new Error("Invalid font family");
       const bytes = byteView(input);
       status(s.ys_fonts_register(this.handle, bytes, bytes, family));
+    }
+    registerSystemFamily(family: string, alias: string) {
+      if (!family || !alias || family.includes("\0") || alias.includes("\0"))
+        throw new Error("Invalid system font family or alias");
+      return status(s.ys_fonts_register_system(this.handle, family, alias)) === 1;
     }
     countFamilies() {
       return status(s.ys_fonts_count(this.handle));

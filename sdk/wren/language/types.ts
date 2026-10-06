@@ -119,6 +119,11 @@ export interface LangClass {
 }
 
 /** One source file the provider's program is made of. */
+/** The one notation every type is written in (T7): re-exported here so a
+ *  program (Wrench's formula popover) prints a type without reaching the
+ *  typing layer. */
+export { printType } from "../typing/print.ts";
+
 export interface SourceUnit {
   readonly id: string;
   readonly source: string;
@@ -129,6 +134,11 @@ export interface SourceUnit {
    *  not see it: its classes are not the program's, and project-wide
    *  queries (references, rename, `problems()`) leave it out. */
   readonly scratch?: boolean;
+  /** A formula unit (a designer's Properties formula, F16 § 11.1): scratch
+   *  for what it declares (nothing), but indexed for references and rename
+   *  and listed in `problems()`, so renaming a control rewrites it and a
+   *  bad formula is a Problem. */
+  readonly formula?: boolean;
   /** A module of another project the program imports (a Wrench library,
    *  F12): its classes are that module's — in scope only where the program
    *  imports them, hovered and opened from their source — and it is not the
@@ -450,6 +460,12 @@ export type DiagnosticCode =
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"
+  /** A Properties formula (F16 § 11.2): a cycle through formulas, `↔` on a
+   *  formula that is not a cell, or a formula whose certain type does not
+   *  fit the row. */
+  | "binding-cycle"
+  | "not-linkable"
+  | "formula-type"
   /** A member hidden by one the runtime adds under its name (a control). */
   | "hidden-member"
   /** A class used where the program imports it from nowhere (its repair:

@@ -48,6 +48,7 @@ import type {
   DesignTool,
 } from "../../sdk/gui/design-surface-geom.ts";
 import type {
+  PropertyBinding,
   PropertyEdit,
   PropertySection,
   PropertyValue,
@@ -102,6 +103,8 @@ import {
   flowOfControl,
   removeTrayItems,
   renameTrayItem,
+  setBind,
+  setTrayField,
   setTrayHandler,
   trayItemById,
   isFlowed,
@@ -166,6 +169,7 @@ import {
   typeToEditKey,
   valuesFor,
   applyTrayEdit,
+  eventOfKey,
   traySignature,
   traySpecsFor,
   trayValuesFor,
@@ -343,6 +347,19 @@ export interface WrenchStore {
   /** A new component of `kind` at the end of the tray (one step), selected;
    *  its id, or null while the form is locked. */
   addTrayItem(kind: string, name?: string): string | null;
+  /** The selected control's bound rows (F16 § 5), by row key; empty for
+   *  the form, a multi-selection or a tray item. */
+  readonly bound: ReadSignal<readonly PropertyBinding[]>;
+  /** Bind the selected control's row to a formula (one step: `Bind Text ←
+   *  …`, `Rebind …`, `Make Text two-way`); a refusal, or null. */
+  bindFormula(key: string, formula: string, twoWay: boolean): string | null;
+  /** Unbind the selected control's row (its value goes back to the
+   *  default); one step. */
+  unbind(key: string): string | null;
+  /** Rewrite one formula (the rename engine's half: a control or tray item
+   *  renamed): a control's bound row, or a tray item's `formula` / `value`;
+   *  one step. */
+  setFormulaText(objectId: string, key: string, text: string, label: string): string | null;
   /** Apply one PropertyGrid edit (preview/commit/cancel). Returns the message
    *  to show when the value was rejected (the document is put back). */
   editProperty(edit: PropertyEdit): string | null;
@@ -1197,6 +1214,74 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       trayPick.set(null);
       selection.set(value ? [value] : []);
+    },
+    bound: computed<readonly PropertyBinding[]>(() => {
+      const [only, ...more] = selected.get();
+      if (!only || more.length) return [];
+      return Object.entries(only.binds ?? {}).map(([key, b]) =>
+        b.twoWay ? { key, formula: b.formula, twoWay: true } : { key, formula: b.formula },
+      );
+    }),
+    bindFormula(key, formula, twoWay) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      const [only, ...more] = selected.get();
+      if (!only || more.length) return "Select one control to bind.";
+      const text = formula.trim();
+      if (!text) return "Write a formula, or Unbind the row.";
+      const spec = specsFor(types(), doc.get(), [only.id]).find((p) => p.key === key);
+      if (!spec || spec.kind === "readonly" || eventOfKey(key) !== null || key === "name")
+        return `${spec?.label ?? key} cannot hold a formula.`;
+      dropPreview();
+      const was = only.binds?.[key];
+      const next = setBind(
+        doc.get(),
+        only.id,
+        key,
+        twoWay ? { formula: text, twoWay: true } : { formula: text },
+      );
+      const label = !was
+        ? `Bind ${spec.label} ${twoWay ? "↔" : "←"} ${text}`
+        : was.formula !== text
+          ? `Rebind ${spec.label} ${twoWay ? "↔" : "←"} ${text}`
+          : twoWay
+            ? `Make ${spec.label} two-way`
+            : `Make ${spec.label} one-way`;
+      record(next, label);
+      return null;
+    },
+    unbind(key) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      const [only, ...more] = selected.get();
+      if (!only || more.length || !only.binds?.[key]) return null;
+      dropPreview();
+      const spec = specsFor(types(), doc.get(), [only.id]).find((p) => p.key === key);
+      record(setBind(doc.get(), only.id, key, null), `Unbind ${spec?.label ?? key}`);
+      return null;
+    },
+    setFormulaText(objectId, key, text, label) {
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (running.get()) return "The program is running. End it to edit the form.";
+      dropPreview();
+      const d = doc.get();
+      const control = controlIn(d, objectId);
+      let next: FormDoc;
+      if (control) {
+        const was = control.binds?.[key];
+        if (!was) return `${control.name} has no formula on ${key}.`;
+        next = setBind(
+          d,
+          objectId,
+          key,
+          was.twoWay ? { formula: text, twoWay: true } : { formula: text },
+        );
+      } else if (trayItemById(d, objectId)) {
+        if (key !== "formula" && key !== "value") return `${key} is not a formula row.`;
+        next = setTrayField(d, objectId, key, text);
+      } else return `No object ${objectId}.`;
+      record(next, label);
+      return null;
     },
     addTrayItem(kind, name) {
       if (readOnly.get() || running.get() || !trayKind(kind)) return null;

@@ -77,6 +77,7 @@ import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
+import type { Bounds } from "../floating-layer.ts";
 import { Input } from "./input.ts";
 import { Label } from "./label.ts";
 import { Select } from "./select.ts";
@@ -281,6 +282,29 @@ export interface PropertyEdit {
   readonly phase: "preview" | "commit" | "cancel";
 }
 
+/** A row driven by a formula (a designer's binding, F16 § 5): the grid shows
+ *  it instead of the row's editor — a direction glyph, then `= ` and the
+ *  formula's text — and asks the host to edit it. */
+export interface PropertyBinding {
+  /** The spec key of the row it drives. */
+  readonly key: string;
+  readonly formula: string;
+  /** The row writes back to the formula's cell. */
+  readonly twoWay?: boolean;
+}
+
+/** The grid asking its host to edit a row's formula: a click on a bound
+ *  cell, `=` typed on the selected row (`typed`), or Edit Formula…. The
+ *  bounds are the row's value cell, to hang a popover from. */
+export interface PropertyFormulaRequest {
+  /** The row's key: the property whose formula to edit. */
+  readonly key: string;
+  /** The row's value cell, in window coordinates, to hang a popover from. */
+  readonly bounds: Bounds;
+  /** What the user typed after `=` on the selected row, if that opened it. */
+  readonly typed?: string;
+}
+
 /** A `path` row's "…" asking for a file (`onPickPath`). */
 export interface PropertyPathRequest {
   /** The row's key: answer with `pathPicked(key, path)`. */
@@ -335,6 +359,10 @@ export class PropertyGrid extends Box {
   readonly #sections: Signal<readonly PropertySection[]> = signal<readonly PropertySection[]>([]);
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
   readonly #defaults: Signal<PropertyValues | null> = signal<PropertyValues | null>(null);
+  readonly #bound: Signal<ReadonlyMap<string, PropertyBinding>> = signal<
+    ReadonlyMap<string, PropertyBinding>
+  >(new Map());
+  #onEditFormula: ((request: PropertyFormulaRequest) => void) | null = null;
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #collapsed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #selected: Signal<string | null> = signal<string | null>(null);
@@ -346,6 +374,8 @@ export class PropertyGrid extends Box {
   /** The scrolling, focusable body — the grid's one Tab stop. */
   readonly #body: Box;
   readonly #rows: Box;
+  /** Each row's value cell, to hang a formula popover from. */
+  readonly #cells = new Map<string, Box>();
   /** "No properties" while no section has a row. */
   readonly #emptyNote = new EmptyNote(
     () => this.#sections.get().every((s) => !s.specs?.length && !s.content?.length),
@@ -486,6 +516,34 @@ export class PropertyGrid extends Box {
   /** Follows a signal of defaults (see `defaults`). */
   bindDefaults(values: ReadSignal<PropertyValues | null>): this {
     return this.own(effect(() => this.defaults(values.get())));
+  }
+
+  /** The rows a formula drives (F16 § 5): each shows its binding in place
+   *  of its editor. */
+  bound(bindings: readonly PropertyBinding[]): this {
+    this.#bound.set(new Map(bindings.map((b) => [b.key, b])));
+    return this;
+  }
+
+  /** Follows a signal of bindings (see `bound`). */
+  bindBound(bindings: ReadSignal<readonly PropertyBinding[]>): this {
+    return this.own(effect(() => this.bound(bindings.get())));
+  }
+
+  /** The host edits a row's formula: a bound cell clicked, `=` typed on the
+   *  selected row, or `editFormula(key)`. */
+  onEditFormula(handler: (request: PropertyFormulaRequest) => void): this {
+    this.#onEditFormula = handler;
+    return this;
+  }
+
+  /** Ask the host to edit `key`'s formula (Edit Formula… from a menu). */
+  editFormula(key: string, typed?: string): boolean {
+    const cell = this.#cells.get(key);
+    if (!cell || !this.#onEditFormula) return false;
+    this.#select(key);
+    this.#onEditFormula({ key, bounds: cell.measure(), ...(typed !== undefined ? { typed } : {}) });
+    return true;
   }
 
   /**
@@ -709,6 +767,14 @@ export class PropertyGrid extends Box {
       .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
     name.own(effect(() => widgetKernel(name).semantics({ selected: selected.get() })));
     const control = this.#editor(spec);
+    const binding = computed(() => this.#bound.get().get(key) ?? null);
+    const editor = new Box()
+      .flexRow()
+      .items("center")
+      .grow()
+      .minW(0)
+      .children(Array.isArray(control) ? control : [control])
+      .bindVisible(computed(() => binding.get() === null));
     const value = widgetKernel(
       new Box()
         .flexRow()
@@ -721,7 +787,8 @@ export class PropertyGrid extends Box {
         .borderBottom(gridline()),
     )
       .semantics({ role: "gridcell" })
-      .children(Array.isArray(control) ? control : [control]);
+      .children([editor, this.#boundCell(key, binding)]);
+    this.#cells.set(key, value);
     if (spec.kind !== "readonly") {
       this.#editors.set(key, Array.isArray(control) ? control[0]! : control);
     }
@@ -882,6 +949,13 @@ export class PropertyGrid extends Box {
       this.#select(target);
       return this.#edit(target) ? { type: "consume" } : undefined;
     }
+    // `=` on the selected row asks for its formula (F16 § 5.1), when the
+    // host edits formulas and the row is not read-only.
+    if (selected !== null && event.key === "=" && !alt && !ctrl && !meta && this.#onEditFormula) {
+      const entry = this.#rowList.get().find((r) => r.key === selected);
+      if (entry && entry.spec.kind !== "readonly" && this.editFormula(selected, "="))
+        return { type: "consume" };
+    }
     // Typing on a selected text-shaped row starts editing it with that key.
     if (selected !== null && event.key.length === 1 && !alt && !ctrl && !meta) {
       const entry = this.#rowList.get().find((r) => r.key === selected);
@@ -951,6 +1025,40 @@ export class PropertyGrid extends Box {
           set.get() || this.#defaults.get() === null ? foregroundColor() : foregroundColor(0.78),
         ),
       );
+  }
+
+  /** A bound row's value: the direction glyph, `= ` and the formula, in the
+   *  accent colour, ellipsized; a click asks the host to edit it. */
+  #boundCell(key: string, binding: ReadSignal<PropertyBinding | null>): Box {
+    const cell = new Box()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .grow()
+      .minW(0)
+      .padX(4)
+      .cursor("pointer")
+      .foreground(accentColor())
+      .bindVisible(computed(() => binding.get() !== null))
+      .onClick(() => {
+        this.#select(key);
+        const bounds = this.#cells.get(key)?.measure();
+        if (bounds) this.#onEditFormula?.({ key, bounds });
+      });
+    const glyph = new Icon("arrow-left").flexNone();
+    glyph.own(
+      effect(() => {
+        glyph.name(binding.get()?.twoWay ? "arrows-horizontal" : "arrow-left");
+      }),
+    );
+    const text = new Span().ellipsis().minW(0).italic();
+    text.own(
+      effect(() => {
+        const b = binding.get();
+        text.text(b ? `= ${b.formula}` : "");
+      }),
+    );
+    return cell.children([glyph, text]);
   }
 
   #readonlyValue(spec: ReadonlyPropertySpec): Span {

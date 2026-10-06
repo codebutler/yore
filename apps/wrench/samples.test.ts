@@ -632,12 +632,13 @@ describe("Chat Room", () => {
 });
 
 describe("Stopwatch", () => {
-  test("Start enables the tray Timer, each Tick counts a tenth, Reset zeroes", async () => {
+  test("Start enables the tray Timer, each Tick counts a tenth into a tray Signal the bound readout shows, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
     expect(sample.get("startButton", "default")).toBe(true);
     expect(sample.get("resetButton", "cancel")).toBe(true);
-    // The Timer is a component in the form's tray (F16 § 4): made from its
-    // rows before Load, its Tick wired to ticked.
+    // The Timer and the count are components in the form's tray (F16 § 4);
+    // the readout's Text is a formula over the count (§ 5): no code sets it.
+    expect(sample.get("readout", "text")).toBe("0.0");
     const [tick] = sample.timers();
     expect(tick).toMatchObject({ kind: "timer", ms: 100, enabled: false, formId: "f_1" });
     await sample.fire("startButton", "Click");

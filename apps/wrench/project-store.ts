@@ -751,6 +751,11 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     selectedTray: read((x) => x.selectedTray),
     selectObject: (value) => now().selectObject(value),
     addTrayItem: (kind, name) => now().addTrayItem(kind, name),
+    bound: read((x) => x.bound),
+    bindFormula: (key, formula, twoWay) => now().bindFormula(key, formula, twoWay),
+    unbind: (key) => now().unbind(key),
+    setFormulaText: (objectId, key, text, label) =>
+      now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),

@@ -72,6 +72,7 @@
 import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
@@ -84,6 +85,41 @@ export interface PreludeControl {
   readonly id: string;
   readonly name: string;
   readonly type: string;
+  /** Its bound rows (F16 § 5); absent: none. */
+  readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
+}
+
+/** One binding as the form's base class makes it in `bindings_()`. */
+export interface BootBinding {
+  /** The control's name (a getter on the form). */
+  readonly control: string;
+  /** The widget's setter (`text`) and the row's label for errors (`status.Text`). */
+  readonly setter: string;
+  readonly label: string;
+  readonly formula: string;
+  readonly twoWay: boolean;
+}
+
+/** A form's bindings, from its controls' `binds`: a row whose widget has a
+ *  setter of that name (a UserControl's rows, which have none here, are
+ *  left out — the designer reports them). */
+export function formBindings(controls: readonly PreludeControl[]): BootBinding[] {
+  const out: BootBinding[] = [];
+  for (const c of controls) {
+    const design = DESIGNER_CONTROLS.find((d) => d.widget === c.type);
+    for (const [key, bind] of Object.entries(c.binds ?? {})) {
+      const row = design?.rows.find((r) => r.key === key);
+      if (!row?.setter) continue;
+      out.push({
+        control: c.name,
+        setter: row.setter,
+        label: `${c.name}.${row.label}`,
+        formula: bind.formula,
+        twoWay: bind.twoWay === true,
+      });
+    }
+  }
+  return out;
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
@@ -379,6 +415,32 @@ class WrenchTray_ {
     __items.remove(form.fid_)
   }
 }
+// A form's bound rows (F16 § 5): bindings_() runs inside one reactive root
+// per form copy, so every computed and effect it makes ends with the form.
+class WrenchBind_ {
+  static start_(form, fn) {
+    if (__roots == null) __roots = {}
+    drop_(form)
+    __roots[form.fid_] = Signal.root {|dispose|
+      fn.call()
+      return dispose
+    }
+  }
+  static drop_(form) {
+    if (__roots == null) return
+    var dispose = __roots[form.fid_]
+    if (dispose == null) return
+    __roots.remove(form.fid_)
+    dispose.call()
+  }
+  // A one-way row reads through a cell or computed the formula gives.
+  static read_(v) { (v is Signal || v is Computed) ? v.value : v }
+  // A two-way row needs a cell: what the formula gives must be a Signal.
+  static cell_(v, label) {
+    if (v is Signal) return v
+    Fiber.abort("%(label): the formula is not a cell, so it cannot be written back. Link a Signal (a tray Signal, a record field).")
+  }
+}
 class WrenchParts_ {
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
@@ -446,8 +508,10 @@ class WrenchForm_ {
       }
     }
     var outer = WrenchHost_.enter_(fid)
-    // The form's components (F16 § 4) exist before its Load runs.
+    // The form's components (F16 § 4) and its bound rows (§ 5) exist before
+    // its Load runs.
     form.tray_()
+    form.bindings_()
     lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
   }
@@ -486,6 +550,7 @@ class WrenchForm_ {
     form.result_ = result
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
+    WrenchBind_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
     // Its UserControls go with it: their Unload, then they are let go.
@@ -527,11 +592,11 @@ export function preludeSource(
 ): string {
   const parts = [
     HOST_SOURCE,
-    // `live { … }` on a form or a UserControl, and a Record's cells, are
-    // std/signal values (F16 § 2.1, § 3).
-    ...(forms.length || userControls.length || records.length
-      ? ['import "std/signal" for Signal']
-      : []),
+    // `live { … }` on a form or a UserControl, a Record's cells and a bound
+    // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
+    // prelude's own WrenchBind_ names both classes, so the import is
+    // unconditional.
+    'import "std/signal" for Signal, Computed',
     // A tray Timer is std/timers' Timer (F16 § 4.4).
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Timer"))
       ? ['import "std/timers" for Timer']
@@ -552,6 +617,7 @@ export function preludeSource(
         handlers: f.handlers ?? [],
         objects: formObjects(f),
         ...(f.tray?.length ? { tray: f.tray } : {}),
+        ...(formBindings(f.controls).length ? { bindings: formBindings(f.controls) } : {}),
       }),
     ),
     // What a UserControl's class says it is: the live check compiles it as
@@ -578,6 +644,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchForm_",
   "WrenchParts_",
   "WrenchTray_",
+  "WrenchBind_",
   "Forms",
   "UserControl",
 ];
@@ -599,6 +666,8 @@ export interface BootForm {
   readonly objects: readonly { readonly id: string; readonly name: string }[];
   /** Its component tray (F16 § 4): one getter each, made in `tray_()`. */
   readonly tray?: readonly TrayItemSpec[];
+  /** Its bound rows (F16 § 5); absent: none. */
+  readonly bindings?: readonly BootBinding[];
 }
 
 /** A form's controls and named menu items, as its base class's getters. */
@@ -683,6 +752,19 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
       .filter((t) => t.kind === "Timer")
       .map((t) => wrenString(t.id))
       .join(", ")}]) }`,
+    // The bound rows (F16 § 5): bindings_() makes them after tray_() and
+    // before Load, inside one reactive root the form disposes at unload. A
+    // one-way row is a computed over the formula (a cell or computed the
+    // formula gives is read through); a two-way row links the cell.
+    "  bindings_() {",
+    "    WrenchBind_.start_(this, Fn.new {",
+    ...(form.bindings ?? []).map((b) =>
+      b.twoWay
+        ? `      this.${b.control}.link${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}(WrenchBind_.cell_(${b.formula}, ${wrenString(b.label)}))`
+        : `      this.${b.control}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(${b.formula}) }, ${wrenString(b.label)})`,
+    ),
+    "    })",
+    "  }",
   ];
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");

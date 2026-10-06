@@ -1,0 +1,164 @@
+// A control's bound rows (F16 § 5): `binds:` in the file (a one-way formula
+// as a string, a two-way one as a map), and when the form loads its
+// bindings_() runs after tray_() and before Load — a Label follows a tray
+// Signal, a Checkbox linked two ways writes the cell back — and ends with
+// the form.
+
+import { describe, expect, test } from "bun:test";
+import {
+  addControl,
+  blankForm,
+  formRecord,
+  parseFormRecord,
+  serializeForm,
+  setBind,
+  setCode,
+  type FormDoc,
+} from "./form-model.ts";
+import { blankProject, replaceForm } from "./project-model.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+import type { TrayItemSpec } from "./tray-model.ts";
+
+const count: TrayItemSpec = {
+  id: "t_count",
+  kind: "Signal",
+  name: "count",
+  type: "Num",
+  value: "2",
+  props: {},
+};
+const done: TrayItemSpec = {
+  id: "t_done",
+  kind: "Signal",
+  name: "done",
+  type: "Bool",
+  value: "false",
+  props: {},
+};
+
+function fixture(): FormDoc {
+  let doc = blankForm();
+  doc = addControl(doc, "Label", { rect: { x: 10, y: 10 }, id: "c_label", name: "status" }).doc;
+  doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 40 }, id: "c_box", name: "doneBox" }).doc;
+  return { ...doc, tray: [count, done] };
+}
+
+describe("the file form", () => {
+  test("binds: a string for one-way, a map for two-way; binding drops the stored value; unbind drops the key", () => {
+    let doc = fixture();
+    doc = setBind(doc, "c_label", "text", { formula: '"%(count.value) left"' });
+    doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
+    const label = doc.controls[0]!;
+    expect(label.binds).toEqual({ text: { formula: '"%(count.value) left"' } });
+    // The stored Text went back to the type's default (the file leaves it out).
+    expect(label.props.text).toBe("status");
+    const text = serializeForm(doc);
+    expect(text).toContain('binds:\n      text: "\\"%(count.value) left\\""\n    props: {}');
+    expect(text).toContain(
+      "binds:\n      checked:\n        formula: done\n        twoWay: true\n    props: {}",
+    );
+    expect(serializeForm(parseFormRecord(formRecord(doc) as never, "f"))).toBe(text);
+    // An unchanged write is identity; unbind drops the key (and `binds` when empty).
+    expect(setBind(doc, "c_box", "checked", { formula: "done", twoWay: true })).toBe(doc);
+    doc = setBind(doc, "c_box", "checked", null);
+    expect("binds" in doc.controls[1]!).toBe(false);
+    expect(setBind(doc, "c_box", "checked", null)).toBe(doc);
+  });
+});
+
+describe("the generated base class", () => {
+  test("bindings_ makes a computed per one-way row and a link per two-way row, inside one root", async () => {
+    const { formBaseSource, formBindings } = await import("./prelude.ts");
+    let doc = fixture();
+    doc = setBind(doc, "c_label", "text", { formula: '"%(count.value) left"' });
+    doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
+    const bindings = formBindings(doc.controls);
+    expect(bindings).toEqual([
+      {
+        control: "status",
+        setter: "text",
+        label: "status.Text",
+        formula: '"%(count.value) left"',
+        twoWay: false,
+      },
+      {
+        control: "doneBox",
+        setter: "checked",
+        label: "doneBox.Checked",
+        formula: "done",
+        twoWay: true,
+      },
+    ]);
+    const source = formBaseSource({
+      id: "f_1",
+      name: "Form1",
+      handlers: [],
+      objects: doc.controls.map((c) => ({ id: c.id, name: c.name })),
+      tray: doc.tray,
+      bindings,
+    });
+    expect(source).toContain(
+      'this.status.text = Signal.computed(Fn.new { WrenchBind_.read_("%(count.value) left") }, "status.Text")',
+    );
+    expect(source).toContain(
+      'this.doneBox.linkChecked(WrenchBind_.cell_(done, "doneBox.Checked"))',
+    );
+  });
+});
+
+describe("a cycle", () => {
+  test("two formulas reading each other abort the run with the cycle's path (F16 § 2.4)", async () => {
+    let p = blankProject();
+    const doc: FormDoc = {
+      ...setCode(fixture(), 'import "gui/form" for Form\nclass Form1 is Form {\n}\n'),
+      tray: [
+        { id: "t_a", kind: "Computed", name: "a", formula: "b.value + 1", props: {} },
+        { id: "t_b", kind: "Computed", name: "b", formula: "a.value + 1", props: {} },
+      ],
+    };
+    p = replaceForm(p, "f_1", setBind(doc, "c_label", "text", { formula: "a.value.toString" }));
+    // The run refuses to start: the first flush finds the cycle and names it.
+    await expect(startRun(wireByName(p))).rejects.toThrow(/CycleError: a → b → a/);
+  });
+});
+
+describe("on the VM", () => {
+  test("bindings_ runs after tray_ and before Load: a bound Label follows a tray Signal; a linked Checkbox writes it back; unload ends them", async () => {
+    let p = blankProject();
+    let doc = fixture();
+    doc = setBind(doc, "c_label", "text", { formula: '"%(count.value) left"' });
+    doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { System.print("load: %(status.text) %(doneBox.checked)") }
+  bump() { count.set(count.value + 1) }
+}
+`,
+    );
+    p = replaceForm(p, "f_1", doc);
+    const run = await startRun(wireByName(p));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("load: 2 left false\n");
+      expect(run.get("status", "text")).toBe("2 left");
+      await run.vm.interpret("Forms.Form1.bump()");
+      expect(run.get("status", "text")).toBe("3 left");
+      // Two-way: the cell drives the box (the box's own Change writing the
+      // cell back is std/signal's link_, F16.1; the headless run has no
+      // pointer to tick a designed box with).
+      await run.vm.interpret("Forms.Form1.done.set(true)");
+      expect(run.get("doneBox", "checked")).toBe(true);
+      await run.vm.interpret("Forms.Form1.done.set(false)");
+      expect(run.get("doneBox", "checked")).toBe(false);
+      expect(run.vm.errors()).toEqual([]);
+      // Unload disposes the root with the tray.
+      await run.vm.interpret("Forms.Form1.close()");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});

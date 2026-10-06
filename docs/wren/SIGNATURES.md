@@ -4688,6 +4688,10 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `defaults()` → `gui/tools.PropertyGrid.defaults` — `defaults()`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
 - `defaults(_)` → `gui/tools.PropertyGrid.defaults` — `defaults(values as Map(of String, String or Num or Bool))`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
 - `bindDefaults(_)` (Wren) — `bindDefaults(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool)))`. Follows a signal of defaults (see `defaults`).
+- `bound(_)` → `gui/tools.PropertyGrid.bound` — `bound(bindings as List(of PropertyBinding))`. The rows a formula drives (F16 § 5): each shows its binding in place of its editor.
+- `bindBound(_)` (Wren) — `bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding)))`. Follows a signal of bindings (see `bound`).
+- `editFormula(_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+- `editFormula(_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key as String, path as String)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
 - `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys as List(of String))`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
 - `bindMixed(_)` (Wren) — `bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of mixed keys (see `mixed`).
@@ -4701,6 +4705,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `setNameWidth(_)` → `gui/tools.PropertyGrid.setNameWidth` — `setNameWidth(width as Num)`. Set the name column's width (clamped) and persist it.
 - `focusRow(_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `focusRow(_,_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String, typed as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
+- `onEditFormula(_)` → `gui/tools.PropertyGrid.onEditFormula` — `onEditFormula(fn as Fn(PropertyFormulaRequest))`. The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.
 - `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn as Fn(PropertyEdit))`. A value was previewed, committed or cancelled in a row's editor.
 - `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn as Fn(PropertyPathRequest))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
@@ -4954,6 +4959,15 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `onReorder(_)` → `gui/tools.DocumentTabs.onReorder` — `onReorder(fn as Fn(DocumentTabsReorderEvent))`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
 - `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
 - `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+
+## PropertyFormulaRequest (value, import "gui/tools")
+
+The grid asking its host to edit a row's formula: a click on a bound cell, `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are the row's value cell, to hang a popover from.
+
+- `key` — `key as String`. The row's key: the property whose formula to edit.
+- `bounds` — `bounds as ScreenBounds`. The row's value cell, in window coordinates, to hang a popover from.
+- `typed` — `typed as String or Null`. What the user typed after `=` on the selected row, if that opened it.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")
 

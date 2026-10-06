@@ -42,6 +42,12 @@ record DockPanelSpec {
   menu as Menu or Null
 }
 
+record PropertyBinding {
+  key as String
+  formula as String
+  twoWay as Bool or Null
+}
+
 record PropertyGridOptions {
   persistKey as String or Null
 }
@@ -268,6 +274,19 @@ class PropertyGrid is Box {
   // Follows a signal of defaults (see `defaults`).
   bindDefaults(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool))) as PropertyGrid
 
+  // The rows a formula drives (F16 § 5): each shows its binding in place of
+  // its editor.
+  bound(bindings as List(of PropertyBinding)) as PropertyGrid
+
+  // Follows a signal of bindings (see `bound`).
+  bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding))) as PropertyGrid
+
+  // Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+  editFormula(key as String) as Bool
+
+  // Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+  editFormula(key as String, typed as String) as Bool
+
   // The answer to `onPickPath`: commits `path` as the row's value, exactly as
   // typing it would (one `commit` edit).
   pathPicked(key as String, path as String) as PropertyGrid
@@ -322,6 +341,10 @@ class PropertyGrid is Box {
   // lands after it and a `preview` is emitted, which is what type-to-edit
   // from a designer needs. Returns false when the key has no editable row.
   focusRow(key as String, typed as String) as Bool
+
+  // The host edits a row's formula: a bound cell clicked, `=` typed on the
+  // selected row, or `editFormula(key)`.
+  onEditFormula(fn as Fn(PropertyFormulaRequest))
 
   // A value was previewed, committed or cancelled in a row's editor.
   onEdit(fn as Fn(PropertyEdit))
@@ -1096,6 +1119,23 @@ class DocumentTabs is Box {
   // after its pane is shown — the moment an engine or editor can measure and
   // focus itself.
   onActivate(fn as Fn(DocumentTabsActivateEvent))
+}
+
+// The grid asking its host to edit a row's formula: a click on a bound cell,
+// `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are
+// the row's value cell, to hang a popover from.
+class PropertyFormulaRequest(of T as PropertyGrid) {
+  // The row's key: the property whose formula to edit.
+  key as String
+
+  // The row's value cell, in window coordinates, to hang a popover from.
+  bounds as ScreenBounds
+
+  // What the user typed after `=` on the selected row, if that opened it.
+  typed as String or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
 }
 
 // `preview` fires continuously while a value is being dragged or typed;

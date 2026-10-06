@@ -190,6 +190,7 @@ import {
   bootSource,
   formBaseName,
   formBaseSource,
+  formBindings,
   newCopySource,
   runnableFormCode,
   runnableUserControlCode,
@@ -2839,6 +2840,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             name: f.form.name,
             handlers: [...next].map(([method, arity]) => ({ method, arity })),
             objects: formObjects(f.doc),
+            // The tray and the bound rows (F16) stay on the swapped base.
+            ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
+            ...(formBindings(f.doc.controls).length
+              ? { bindings: formBindings(f.doc.controls) }
+              : {}),
           }),
           formBaseName(f.form.name),
           { library: true },

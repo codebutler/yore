@@ -70,6 +70,10 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       defaults: (a, _c) => {
         o.defaults(nul(a.values));
       },
+      bound: (a, _c) => {
+        o.bound(a.bindings.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed)),
       pathPicked: (a, _c) => {
         o.pathPicked(a.key, a.path);
       },
@@ -95,6 +99,11 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
     },
     events: {
       ...base.events,
+      EditFormula: (fire) => {
+        o.onEditFormula((p0) => {
+          fire({ e: { key: p0.key, bounds: p0.bounds, typed: nul(p0.typed) } });
+        });
+      },
       Edit: (fire) => {
         o.onEdit((p0) => {
           fire({ e: { key: p0.key, value: p0.value, phase: p0.phase } });

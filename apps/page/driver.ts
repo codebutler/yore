@@ -14,6 +14,8 @@
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
+import { createPagePersistence } from "./persistence.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../sdk/system/awareness.ts";
@@ -151,34 +153,43 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     view.setStatus({ words, chars, readTime: readTimeLabel(words), path: entry.path || "" });
   }
 
+  let loaded = false;
+  const persistence = createPagePersistence((body) =>
+    writeById(entry.id!, { type: "page", creator: "page", body }, { window: entry.win }),
+  );
+
   async function loadInto(): Promise<void> {
-    let body = "";
-    try {
-      const rec = await readById(entry.id!);
-      body = rec?.body || "";
-    } catch {
-      body = "";
-    }
-    surface.setHtml(body);
+    await persistence.settled();
+    const rec = await readById(entry.id!);
+    if (!rec || typeof rec.body !== "string")
+      throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
+    surface.setHtml(rec.body);
+    persistence.loaded(surface.getHtml());
+    loaded = true;
   }
 
-  function flushSave(): Promise<unknown> | void {
+  function flushSave(): Promise<void> {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.id || entry.writable === false) return;
-    return writeById(
-      entry.id,
-      { type: "page", creator: "page", body: surface.getHtml() },
-      { window: entry.win },
-    ).catch((err: { code?: string } | null) => {
+    // A failed initial read cannot turn the empty editor into a write. Closed
+    // draft windows may already have had their records deleted by close policy.
+    if (!loaded || entry.win.isClosed() || !entry.id || entry.writable === false || entry.isPeer)
+      return persistence.settled();
+    return persistence.save(surface.getHtml());
+  }
+
+  function saveInBackground(): void {
+    void flushSave().catch((err: unknown) => {
       console.error("[page] save failed:", err);
-      const msg =
-        err && err.code === "EROFS"
+      const readonly = !!err && typeof err === "object" && "code" in err && err.code === "EROFS";
+      notify(
+        readonly
           ? `"${entry.path}" is read-only — changes not saved.`
-          : `Could not save "${entry.path}".`;
-      notify(msg, { title: "Page", timeout: 5000 });
+          : `Could not save "${entry.path}".`,
+        { title: "Page", timeout: 5000 },
+      );
     });
   }
 
@@ -187,7 +198,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
     entry.history?.commit(label);
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(saveInBackground, SAVE_DEBOUNCE_MS);
   }
 
   // ── formatting ────────────────────────────────────────────────────────────
@@ -393,7 +404,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     updateStatus();
     publishAwareness();
   });
-  surface.onBlur(() => flushSave());
+  surface.onBlur(saveInBackground);
 
   surface.onKeys((k) => {
     // Undo/redo first, and NEVER consumed when the history stack is disabled

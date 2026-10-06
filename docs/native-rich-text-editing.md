@@ -334,3 +334,40 @@ After that ownership correction, all 24 browser comparisons pass on a fresh
 reload and all four gates pass: 6,960 tests, 45 conditional skips, 0 failures,
 151,638 assertions across 820 files. This is model/browser evidence, not native
 Page or physical IME acceptance.
+
+## Page persistence ownership
+
+Page now serializes captured save snapshots, retains write failure identity for
+awaiting callers, and retries a failed save on a later request. Background blur/
+autosave handlers report their failures; document close awaits the save before
+detachment. Quit waits for all document writes to settle before rethrowing the
+first failure. Initial read failures no longer replace content with an empty
+document, and an unsuccessful initial load cannot enqueue an empty save.
+An unchanged admitted HTML projection skips writing the original source. This
+does not yet restore original source spelling after edits followed by undo;
+that remains part of the shared rich-document authority integration.
+
+The two queue tests exercise pending-write ordering, duplicate suppression and
+exact error identity/retry. `docs/repros/page-persistence.mjs` exercises real
+browser VFS open/save/close/reopen with Unicode content and inode identity. At
+Text 71e18e945 the unchanged-save check fails (original HTML is normalized);
+with this increment all six checks pass. Complete screenshots were inspected
+at `/private/tmp/yore-page-persistence-{before,after}.png`: both toolbars, body,
+status/path and window chrome remain present. The reference has another draft
+window behind it and consequently a different cascade position. No native Page
+acceptance is implied. Remaining lifetime work includes sharing, delayed
+callbacks, failed-open window retirement and source-preserving undo.
+
+The separate `rich-text-font-query.mjs` probe records an important compatibility
+constraint: browser toolbar emphasis follows the beginning of a mixed selection,
+while a collapsed inline boundary can use the preceding text. Font runs alone
+are insufficient to resolve caret typing state; structural affinity and pending
+typing formats must be carried by the shared command owner.
+
+Persistence increment gates pass: 6,962 tests, 45 conditional skips, 0 failures;
+151,648 assertions across 821 files, plus lint, format and configured typecheck.
+The awaited-quit browser check confirms the final queued Unicode body is saved
+and the application registry has zero Page windows. Its first probe ran before
+boot readiness; the corrected probe waits for the desktop. Post-quit verification
+uses the application registry because querying the disposed widget correctly
+throws. These are programmatic browser journeys, not physical input evidence.

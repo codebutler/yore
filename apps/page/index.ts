@@ -109,6 +109,10 @@ function attachDriver(entry: PageEntry): Promise<void> {
   return entry.driver.ready;
 }
 
+function reportSaveFailure(error: unknown): void {
+  console.error("[page] save failed:", error);
+}
+
 export function create() {
   const pageDocumentCfg: DocumentCfg = {
     type: "page",
@@ -117,6 +121,9 @@ export function create() {
     folderIcon: "px-pen-square",
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
+    beforeClose: async (win) => {
+      await getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+    },
     exporter: {
       formats: ["pdf", "html", "md"],
       async build(win, format: string) {
@@ -315,7 +322,6 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("page", (w) => {
       const entry = getWindowInstance(w, pageWindowInstanceKey);
       if (!entry) return;
-      entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
@@ -326,7 +332,9 @@ export function create() {
     });
     unbindPageHide = onPageHide(() => {
       for (const win of livePages())
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+        void Promise.resolve(
+          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+        ).catch(reportSaveFailure);
     });
   }
 
@@ -413,7 +421,9 @@ export function create() {
   function hide(): void {
     for (const win of livePages()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+        void Promise.resolve(
+          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+        ).catch(reportSaveFailure);
         hideWindowGroup(win);
       }
     }
@@ -430,7 +440,12 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
+  async function onQuit(): Promise<void> {
+    const saves = await Promise.allSettled(
+      livePages().map((win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+    );
+    const failed = saves.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
     clearDocumentContext("page");
     try {
       _share?.stopActive();

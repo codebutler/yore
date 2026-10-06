@@ -645,3 +645,13 @@ the GUI layer. Moving that interpretation into the platform style module kept
 the document traversal semantic and the gate unchanged. A fresh browser reload
 still matches all 24 fixtures; the full suite passes with 6,960 tests and 45
 conditional skips.
+
+Page's persistence path also needed to become safe for the shared editor. A read
+failure used to display an empty document, and a caught save failure looked like
+a fulfilled save to close callers. The controller now retains those failures,
+orders writes and awaits saves before close or quit. Comparing a real browser
+journey against Text exposed another visible-to-storage difference: opening and
+saving unchanged HTML normalized its original quoting. Remembering the admitted
+projection avoids that unnecessary write while leaving original bytes alone.
+The Unicode edit/close/reopen journey preserves the inode and edited content;
+source-preserving undo and the rest of Page's lifetime still need integration.

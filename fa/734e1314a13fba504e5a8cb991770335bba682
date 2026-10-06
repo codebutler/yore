@@ -1,0 +1,91 @@
+sdk/lib/gecko/chrome.ts
+  s_6e03fa3fb4523e::t_f8692f90e034c3 475,477,484,489,492,501,516,532
+scripts/e2e/gecko-lifecycle-setup.mjs
+  s_6e03fa3fb4523e::t_b5728c81b5e3fb 1-9,11,24-39,43-155
+  s_6e03fa3fb4523e::t_c0a1561f16b9e2 10,12-17
+  s_6e03fa3fb4523e::t_7befa906a3e4b4 18-23
+  s_6e03fa3fb4523e::t_3c221ab94a189a 40-42
+sdk/platform/vendors/gecko-transport.ts
+  s_6e03fa3fb4523e::t_3b9b3fba2cc947 60,80,92-97,99-100,117-119,130,152-154,158-161
+  s_6e03fa3fb4523e::t_cc37a2d4ee851a 120-129
+sdk/platform/vendors/gecko-transport.test.ts
+  s_6e03fa3fb4523e::t_b5728c81b5e3fb 9-11,20-21,29-38,42-43,45-47,49-52,54-60,66-69,71-74
+  s_6e03fa3fb4523e::t_45df311899bd2a 76-95
+  s_6e03fa3fb4523e::t_3b9b3fba2cc947 1-8,12-19,22-28,39-41,44,48,53,61-65,70,75
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_7b53fbb9075959 103,174,291,304-305,323,325,329,337,347,351-353,357-358,360,370,414,421-422
+  s_6e03fa3fb4523e::t_cc37a2d4ee851a 293
+  s_6e03fa3fb4523e::t_f8692f90e034c3 106,210-211,416
+sdk/platform/renderer/engine-surface-contract.ts
+  s_6e03fa3fb4523e::t_f8692f90e034c3 145-148
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_bbf211eda58067 606-613
+  s_6e03fa3fb4523e::t_d2d68d9347231f 577-581,583-605
+  s_4292a15d3b5432::t_9eec46bc4e1916 582
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_8c47d5cd80f142 130-135,137-138,141,143-145,147
+  s_6e03fa3fb4523e::t_e87475ba7a460e 105-107,109-129,136,139-140,142,146,148-153
+  s_a8515047795873::t_7bfb71614256fc 108
+sdk/lib/gecko/controller.ts
+  s_6e03fa3fb4523e::t_f8692f90e034c3 52-53
+scripts/e2e/surf-gecko-lifecycle-probe.mjs
+  s_6e03fa3fb4523e::t_825ae3b552eb4c 94,100-105,194-197
+  s_6e03fa3fb4523e::t_8d26787e7ec28a 92-93,95-99,106-107,119-122,181,184
+  s_6e03fa3fb4523e::t_e34b646e1c0f48 58,230,235
+  s_6e03fa3fb4523e::t_b5728c81b5e3fb 1-20,27-39,42-57,59-63,65-68,72,86-91,108-110,113-118,123-153,155,159,161-162,164-180,182-183,185,187-193,198-226,276-279,285-294
+  s_6e03fa3fb4523e::t_f1cbe0dae2d61d 21-26,154,156-158,160,280-284
+  s_6e03fa3fb4523e::t_f1581d8fa9026c 69-71,73-85
+  s_6e03fa3fb4523e::t_1647ec16e1daaa 40-41
+  s_6e03fa3fb4523e::t_0d81d080a6830a 64,186
+  s_6e03fa3fb4523e::t_7befa906a3e4b4 111-112
+  s_6e03fa3fb4523e::t_4de001c0efa2fe 227-229,231-234,236-248,251-260
+  s_6e03fa3fb4523e::t_3c221ab94a189a 249-250,261-270,272-273
+  s_6e03fa3fb4523e::t_c0a1561f16b9e2 274-275
+  s_4292a15d3b5432::t_2d53f6e2eb6908 163,271
+sdk/platform/vendors/gecko-boot.ts
+  s_6e03fa3fb4523e::t_be1f9d046f71ac 40
+docs/gecko/candidate-8b45a0c.json
+  s_a6fa0e0a38c9d4::t_2d0db2ba24e738 1-57
+docs/gecko/cleanup-baseline.json
+  s_6e03fa3fb4523e::t_3879be216fd01b 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa734e1314a13fba504e5a8cb991770335bba682",
+  "prompts": {},
+  "sessions": {
+    "s_4292a15d3b5432": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7abdfba-1170-448f-be6d-e7bf492c2dc2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a8515047795873": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-323b-7f91-bba1-6d89fe232f64",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

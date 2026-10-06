@@ -1,0 +1,27 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_e18f025ee2bc1c 1597-1604
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_874cf4fea52d53 2928-2943
+docs/repros/rich-foreground.mjs
+  s_a6fa0e0a38c9d4::t_1c2f2dd212b344 1-28
+sdk/platform/renderer/rich-foreground.test.ts
+  s_a6fa0e0a38c9d4::t_4d22d7f848057c 1-53
+sdk/platform/renderer/rich-foreground.ts
+  s_a6fa0e0a38c9d4::t_19fd2417d714a7 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfdca5dd2c22b2c078d90c249da13aa42fe0fa40",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -340,7 +340,9 @@ function alignName(where: string): string {
 function boolButton(label: string, onClick: () => void): Button {
   return new Button(label)
     .minW(0)
-    .layout({ grow: 1, shrink: 1, basis: calculatedLength(percent(50), "subtract", px(3)) })
+    .grow()
+    .shrink()
+    .w(calculatedLength(percent(50), "subtract", px(3)))
     .onClick(onClick);
 }
 

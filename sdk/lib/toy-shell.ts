@@ -1,5 +1,4 @@
 import type { DesktopObstacleKind } from "../system/wallpaper.ts";
-import { desktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 // Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //

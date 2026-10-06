@@ -99,7 +99,8 @@ export function placeWindow(
   if (key && !host.mobile)
     appWindow.own(
       host.onGeometrySettled(() => {
-        if (!host.current() || appWindow.frameState().maximized || host.isSnapped()) return;
+        if (!host.current() || windowSystem(appWindow).frameState().maximized || host.isSnapped())
+          return;
         const saveKey = host.geometryKey();
         if (!saveKey) return;
         const frame = appWindow.frame();

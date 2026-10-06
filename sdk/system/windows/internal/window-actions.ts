@@ -67,7 +67,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function effectMembers(windows: readonly Window[]): WidgetId[] {
-    return windows.map((win) => win.frameId());
+    return windows.map((win) => frameSystem(win).frameId());
   }
 
   function effects(): WindowEffectsHost {
@@ -79,7 +79,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function finishTarget(host: WindowEffectsHost, win: Window): void {
-    host.clearMinimizeTarget(win.frameId());
+    host.clearMinimizeTarget(frameSystem(win).frameId());
   }
 
   function finishPlainMinimize(win: Window): void {
@@ -299,7 +299,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return;
     {
       const host = effects();
-      const target = host.minimizeTarget(win.frameId());
+      const target = host.minimizeTarget(frameSystem(win).frameId());
       if (!target) {
         busEmit(TOPIC_BEFORE_MINIMIZE, win);
         finishPlainMinimize(win);
@@ -313,7 +313,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         return;
       }
       for (const member of members) setAnimating(member, true);
-      const expected = new Map(members.map((member) => [member, member.captureFrameTransition()]));
+      const expected = new Map(
+        members.map((member) => [member, frameSystem(member).captureFrameTransition()]),
+      );
       const done = () => {
         for (const member of members) {
           setAnimating(member, false);
@@ -332,11 +334,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
         setAnimating(win, true);
-        void host.genieMinimize(win.frameId(), target, effectMembers(members), done).then((ok) => {
-          if (!ok && expected.get(win)?.current() && host === effects())
-            host.flip(effectMembers(members), target, "minimize", done);
-          setAnimating(win, false);
-        });
+        void host
+          .genieMinimize(frameSystem(win).frameId(), target, effectMembers(members), done)
+          .then((ok) => {
+            if (!ok && expected.get(win)?.current() && host === effects())
+              host.flip(effectMembers(members), target, "minimize", done);
+            setAnimating(win, false);
+          });
       } else host.flip(effectMembers(members), target, "minimize", done);
     }
   }
@@ -369,7 +373,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           frameSystem(member).applyFrameState({ closed: false, minimized: false }),
         ]),
       );
-      const target = host.minimizeTarget(win.frameId());
+      const target = host.minimizeTarget(frameSystem(win).frameId());
       if (!target) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
@@ -390,10 +394,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         finishTarget(host, win);
       };
       if (host.hostsEnabled() && fxEnabled("genie")) {
-        void host.genieRestore(win.frameId(), target, effectMembers(members), done).then((ok) => {
-          if (!ok && expected.get(win)?.current() && host === effects())
-            host.flip(effectMembers(members), target, "restore", done);
-        });
+        void host
+          .genieRestore(frameSystem(win).frameId(), target, effectMembers(members), done)
+          .then((ok) => {
+            if (!ok && expected.get(win)?.current() && host === effects())
+              host.flip(effectMembers(members), target, "restore", done);
+          });
       } else host.flip(effectMembers(members), target, "restore", done);
     }
   }
@@ -416,7 +422,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
     setAnimating(win, true);
     void effects()
-      .morphResize(win.frameId(), () => {
+      .morphResize(frameSystem(win).frameId(), () => {
         if (current()) apply();
       })
       .then(

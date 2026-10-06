@@ -142,7 +142,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       showTimer = undefined;
       const win = getWindow();
       if (!win || win.lifecycle !== "mounted") return;
-      const state = win.frameState();
+      const state = windowSystem(win).frameState();
       if (state.closed || state.offDesktop || state.pinned || state.taskButtonHidden) return;
       previewWindow = win;
       ensurePopover();
@@ -178,7 +178,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     on(TOPIC_WINDOWS_CHANGED, () => {
       const win = previewWindow;
       if (!win) return;
-      const state = win.frameState();
+      const state = windowSystem(win).frameState();
       // Acquiring a DOM mirror itself changes host visibility. Only semantic
       // removal from this task should retire it, not that presentation update.
       if (

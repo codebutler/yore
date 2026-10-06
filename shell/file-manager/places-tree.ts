@@ -26,6 +26,7 @@ import {
 } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
+import type { TreeNodeGlyph } from "../../sdk/gui/lists.ts";
 import {
   supportsHostMounts,
   mountHostFolder,
@@ -37,7 +38,8 @@ import type { DialogParent } from "../../sdk/system/dialog.ts";
 export interface TreeNodeData {
   id: string;
   label: string;
-  icon?: GlyphSpec;
+  icon?: string;
+  glyph?: TreeNodeGlyph;
   children?: TreeNodeData[];
 }
 
@@ -66,6 +68,13 @@ function pathLeaf(path: string): string {
 
 function folderIcon(entry: Parameters<typeof glyphForEntry>[0]): GlyphSpec {
   return glyphForEntry(entry) ?? "px-folder";
+}
+
+// A Tree node takes a plain glyph name or a composed glyph.
+function iconFields(spec: GlyphSpec): Pick<TreeNodeData, "icon" | "glyph"> {
+  if (typeof spec === "string") return { icon: spec };
+  const { base, inside, overlay, img } = spec;
+  return { glyph: { base, inside, overlay, img } };
 }
 
 // ── Mount classification ──────────────────────────────────────────────────
@@ -175,7 +184,7 @@ export function createTreeStore(opts: {
         const node: TreeNodeData = {
           id: e.path as string,
           label: e.name || pathLeaf(e.path as string),
-          icon: folderIcon(e),
+          ...iconFields(folderIcon(e)),
         };
         let hasSub = false;
         try {
@@ -199,7 +208,7 @@ export function createTreeStore(opts: {
     } catch {
       /* ignore */
     }
-    const node: TreeNodeData = { id: path, label, icon };
+    const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
     if (path === NEIGHBORS_MOUNT) {
       // Don't probe the netFS root for children just to draw a disclosure
       // triangle: listing /Neighbors is a "browse" and lazily dials the

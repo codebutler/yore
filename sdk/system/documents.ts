@@ -870,7 +870,7 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   // filename. The app's own updateTitle re-adds the marker if needed
   // after the rename completes.
   const editingFrom = originalText.replace(/^•\s*/, "");
-  win.beginTitleEdit({
+  windowSystem(win).beginTitleEdit({
     initial: editingFrom,
     onCancel: () => {},
     onCommit: async (next) => {

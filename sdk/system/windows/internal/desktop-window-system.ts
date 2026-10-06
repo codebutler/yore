@@ -260,7 +260,7 @@ export class DesktopWindowSystem {
     if (transient) {
       if (transient.parent) this.#raiseWindow(transient.parent);
       this.#syncInputLead(admitted, () => this.#isRegistered(admitted));
-      return admitted === win ? win.captureFrameTransition() : null;
+      return admitted === win ? windowSystem(win).captureFrameTransition() : null;
     }
     return this.#raiseWindow(win);
   }

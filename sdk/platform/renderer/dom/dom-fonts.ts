@@ -1,4 +1,9 @@
-import { CORE_FONT_FACES, coreFontStackNames, fauxBold, MONO_FONT_STACK } from "../../font-assets.ts";
+import {
+  CORE_FONT_FACES,
+  coreFontStackNames,
+  fauxBold,
+  MONO_FONT_STACK,
+} from "../../font-assets.ts";
 import type { TypographyState } from "../types.ts";
 
 /** The custom properties a font role hands down to faux bold (the

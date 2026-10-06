@@ -96,7 +96,7 @@ export function applyWindowGroupPresentation(
 ): void {
   const subordinate = !!options.group && !options.groupLead;
   const frameHidden = !!options.mobile && subordinate && !options.mobileGroupStack;
-  if (!!frame.state.layout.hidden !== frameHidden) frame.hidden(frameHidden);
+  if (!!widgetKernel(frame).state.layout.hidden !== frameHidden) frame.hidden(frameHidden);
   for (const bar of frame.childNodes) {
     if (!(bar instanceof WindowTitleBar)) continue;
     for (const button of bar.childNodes) {
@@ -105,7 +105,7 @@ export function applyWindowGroupPresentation(
         button.kind === "window-close"
           ? subordinate && !options.independentClose
           : (button.kind === "window-minimize" || button.kind === "window-maximize") && subordinate;
-      if (!!button.state.layout.hidden !== hidden) button.hidden(hidden);
+      if (!!widgetKernel(button).state.layout.hidden !== hidden) button.hidden(hidden);
     }
   }
 }

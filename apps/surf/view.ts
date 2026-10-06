@@ -141,13 +141,13 @@ function surfView(
     .inset(0)
     .overflow("auto")
     .p(32)
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(
       new Box()
         .flexCol()
         .gap(12)
         .maxW(640)
-        .color(fg(0.85))
+        .foreground(fg(0.85))
         .child(messageHeading)
         .child(messageBody),
     );

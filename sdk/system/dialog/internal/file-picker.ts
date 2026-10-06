@@ -148,7 +148,11 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
   });
 }
 
-/** Choose several files; returns only the paths explicitly selected. */
+/**
+ * Choose several files; returns only the paths explicitly selected.
+ *
+ * @wren-name openFiles
+ */
 export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
   return pickPath({
     title: opts.title || "Open Files",

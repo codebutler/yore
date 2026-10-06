@@ -5,7 +5,12 @@ import { createDoomEngine } from "../../vendors/doom.ts";
 import { createGeckoEngine } from "../../vendors/gecko.ts";
 import { createTuxRacerEngine } from "../../vendors/tuxracer.ts";
 import { EngineBusyError } from "../../emscripten-slot.ts";
-import { claimEngineSlot, engineLabel, holdsSlot, type EngineSlotClaim } from "../../engine-slots.ts";
+import {
+  claimEngineSlot,
+  engineLabel,
+  holdsSlot,
+  type EngineSlotClaim,
+} from "../../engine-slots.ts";
 import type {
   EngineSurfaceAction,
   EngineSurfaceController,

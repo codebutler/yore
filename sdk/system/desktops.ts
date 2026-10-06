@@ -1,3 +1,4 @@
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
@@ -52,7 +53,7 @@ export function isOnCurrentWorkspace(win: Window) {
 
 function applyVisibility() {
   for (const win of listSemanticWindows()) {
-    win.applyFrameState({ offDesktop: workspaceOf(win) !== current });
+    windowSystem(win).applyFrameState({ offDesktop: workspaceOf(win) !== current });
   }
 }
 
@@ -71,7 +72,7 @@ export function isDesktopSwitching() {
 export function moveWindowToDesktop(win: Window, index: number) {
   workspaces.set(win, index);
   semanticWindowHandle(win)?.setWorkspace(index);
-  win.applyFrameState({ offDesktop: index !== current });
+  windowSystem(win).applyFrameState({ offDesktop: index !== current });
   busEmit(TOPIC_WINDOWS_CHANGED);
 }
 

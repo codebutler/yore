@@ -416,9 +416,9 @@ export function createRootlessCompositor(
   // ── window lifecycle ───────────────────────────────────────────────────
 
   function disposeMirror(window: Window): void {
-    // Publish terminal visibility before releasing the retained tree, so
-    // shell observers and renderers see the same closed state as normal Quit.
-    window.applyFrameState({ closed: true, visible: false, active: false });
+    // Publish the hide before releasing the retained tree, so shell
+    // observers and renderers see the window go as on a normal Quit.
+    window.setVisibility(false);
     window.dispose();
   }
 
@@ -1037,7 +1037,7 @@ export function createRootlessCompositor(
       if (rootlessDebug) console.log(`[executor-rootless] resize menubar ${screenW}x${mbarH}`);
       strip.w = screenW;
       strip.h = mbarH;
-      strip.canvas.setBacking(screenW, mbarH);
+      strip.canvas.backing(screenW, mbarH);
       strip.canvas.w(screenW).h(mbarH);
       strip.image = makeCanvasPixels(screenW, mbarH);
       strip.window.setBodySize(screenW, mbarH);

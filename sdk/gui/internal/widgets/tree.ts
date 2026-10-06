@@ -44,13 +44,39 @@ export interface TreeNodeToggle {
 }
 
 /** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
+/** A row glyph composed of icons (a folder with an emblem inside or over it),
+ *  or an image; icon names as for `TreeNode.icon`. */
+export interface TreeNodeGlyph {
+  /** The icon underneath. */
+  readonly base?: string;
+  /** An emblem drawn inside the base. */
+  readonly inside?: string;
+  /** An emblem drawn over the base's corner. */
+  readonly overlay?: string;
+  /** An image to draw instead of icons, by URL. */
+  readonly img?: string;
+}
+
+const glyphIcon = (name: string): GlyphIcon => `px-${name.replace(/^px-/, "")}`;
+
+function treeGlyph(glyph: TreeNodeGlyph): GlyphComposite {
+  return {
+    ...(glyph.base ? { base: glyphIcon(glyph.base) } : {}),
+    ...(glyph.inside ? { inside: glyphIcon(glyph.inside) } : {}),
+    ...(glyph.overlay ? { overlay: glyphIcon(glyph.overlay) } : {}),
+    ...(glyph.img ? { img: glyph.img } : {}),
+  };
+}
+
 export interface TreeNode {
   /** The row's id (what selection and events report). */
   readonly id: string;
   /** The row's text. */
   readonly label: string;
   /** A glyph before the label. */
-  readonly icon?: string | GlyphComposite;
+  readonly icon?: string;
+  /** A composed glyph (a folder with an emblem) drawn instead of `icon`. */
+  readonly glyph?: TreeNodeGlyph;
   /** A dim count after the label. */
   readonly count?: number;
   /** The rows under this one. Present (even empty) makes it a branch. */
@@ -240,11 +266,9 @@ class TreeRow extends Box {
     ).semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
       .spec(
-        typeof node.icon === "string"
-          ? (`px-${node.icon.replace(/^px-/, "")}` as GlyphIcon)
-          : (node.icon ?? null),
+        node.glyph ? treeGlyph(node.glyph) : node.icon === undefined ? null : glyphIcon(node.icon),
       )
-      .hidden(node.icon === undefined)
+      .hidden(node.icon === undefined && node.glyph === undefined)
       .opacity(node.muted ? 0.45 : 1);
     this.#label
       .text(node.label || "")

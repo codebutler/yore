@@ -21,6 +21,7 @@ export type {
   TerminalNotification,
   TerminalSurfaceSize,
   TerminalViewport,
+  TerminalSearchResult,
 };
 
 /** A key pressed or released in a terminal. */

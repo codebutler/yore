@@ -1,4 +1,4 @@
-import type { UiEnvironment } from "../../ui-environment.ts";
+import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { CanvasKitLoader } from "../canvas-presentation.ts";
 import type { desktopRoot, WindowHandle } from "./window.ts";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./dialog-host.ts";
 import { hostsEnabled, wrapWindow } from "./compositor.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import type { WidgetId, WidgetRenderer } from "../types.ts";
 
 export interface BrowserWindowPresentation {
   readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
@@ -29,6 +30,16 @@ export function createDomWindowRoot(
   presentation: BrowserWindowPresentation & {
     register(win: Window, frame: WindowHandle): void;
     genieEnabled(): boolean;
+    // The window system's half of a Window (its frame identity, geometry and
+    // mount) is not program API; the composition hands it in.
+    mount<TTarget, TTree>(
+      win: Window,
+      renderer: WidgetRenderer<TTarget, TTree>,
+      root: TTarget,
+      environment: UiEnvironment,
+    ): UiMount;
+    frameId(win: Window): WidgetId;
+    zIndex(win: Window): number | null;
   },
 ) {
   const modals = new WeakMap<Window, ModalHost>();
@@ -52,9 +63,9 @@ export function createDomWindowRoot(
       );
       const mounted = environment.ownMount(
         win,
-        win.mount(renderer, modal ?? presentation.desktopRoot(), environment),
+        presentation.mount(win, renderer, modal ?? presentation.desktopRoot(), environment),
       );
-      const frame = renderer.applicationWindow(win.frameId());
+      const frame = renderer.applicationWindow(presentation.frameId(win));
       frames.set(win, frame);
       win.own(() => frames.delete(win));
       presentation.register(win, frame);
@@ -90,7 +101,7 @@ export function createDomWindowRoot(
       const owner = request.sheet;
       return attachSheet(frame, parent, {
         onDismiss: request.dismiss,
-        parentZIndex: () => owner.authoredGeometry().zIndex ?? 0,
+        parentZIndex: () => presentation.zIndex(owner) ?? 0,
         genieEnabled: presentation.genieEnabled,
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });

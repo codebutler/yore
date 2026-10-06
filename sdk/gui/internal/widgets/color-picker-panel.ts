@@ -570,7 +570,8 @@ export class ColorPickerPanel extends Box {
   }
 
   #apply(value: Color, phase: "preview" | "commit", opts: { echoToField?: boolean } = {}): void {
-    if (this.#fixed) value = Color.hex(resolveColorHex(value, this.#environment));
+    if (this.#fixed && this.#environment)
+      value = Color.hex(resolveColorHex(value, this.#environment));
     // A docked panel stays mounted, so a commit must not freeze the body.
     // The next gesture starts a new transaction whose cancel target is the
     // colour that last committed. A popover passes `transaction: "once"`.

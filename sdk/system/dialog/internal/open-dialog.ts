@@ -1,3 +1,4 @@
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -126,7 +127,7 @@ function sheetIsReachableOn(win: Window): boolean {
     win.isVisible() &&
     !win.isMinimized() &&
     !win.isClosed() &&
-    win.isOnCurrentWorkspace()
+    windowSystem(win).isOnCurrentWorkspace()
   );
 }
 
@@ -445,7 +446,7 @@ export function openDialog({
           if (
             parentWin &&
             !parentWin.isActive() &&
-            !windowFrameNode(parentWin).state.content.windowFrame?.noActivate
+            !widgetKernel(windowFrameNode(parentWin)).state.content.windowFrame?.noActivate
           )
             return false;
           if (e.key === "Escape") {

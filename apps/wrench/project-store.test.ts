@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { computed, effect, root } from "../../sdk/std/signal.ts";
 import { addControl } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
@@ -240,4 +241,43 @@ describe("tabs per window", () => {
         .map((t) => t.id),
     ).toContain(codeTabId(mod));
   });
+});
+
+test("a window's tab list stays live when first read inside another computation", () => {
+  const store = createProjectStore(blankProject());
+  const mod = store.addModule();
+  // The view maps tabsIn(...) inside its own computed, which re-runs.
+  const names = computed(() =>
+    store
+      .tabsIn(MAIN_WINDOW)
+      .get()
+      .map((t) => t.id),
+  );
+  const seen: string[][] = [];
+  const stop = effect(() => {
+    seen.push([...names.get()]);
+  });
+  store.moveTabToWindow(codeTabId(mod), "editor1");
+  store.moveTabToWindow(codeTabId(mod), MAIN_WINDOW);
+  store.moveTabToWindow(codeTabId(mod), "editor1");
+  expect(seen.at(-1)).toEqual(["design:f_1"]);
+  stop();
+});
+
+test("a window's tab list outlives the view scope that first asked for it", () => {
+  const store = createProjectStore(blankProject());
+  const mod = store.addModule();
+  // A view built, then disposed (a reload into the same store), asked first.
+  const dispose = root((done) => {
+    computed(() => store.tabsIn(MAIN_WINDOW).get().length).get();
+    return done;
+  });
+  dispose();
+  store.moveTabToWindow(codeTabId(mod), "editor1");
+  expect(
+    store
+      .tabsIn(MAIN_WINDOW)
+      .get()
+      .map((t) => t.id),
+  ).toEqual(["design:f_1"]);
 });

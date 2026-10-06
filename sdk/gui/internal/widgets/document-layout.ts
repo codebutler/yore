@@ -444,6 +444,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
 
   #syncTabs(tabs: readonly T[]): void {
     const ids = new Set(tabs.map((tab) => tab.id));
+    dbg("sync", this.#options.key ?? "-", this.#ownerFrameId(), [...ids].join(","));
     if (this.#drag && !ids.has(this.#drag.tab)) {
       dbg("cancel", "tab left");
       this.#endDrag();

@@ -15,7 +15,14 @@
 // asks first (index.ts). A project keeps at least one form, so the panels
 // always have a form to show; `Main.run()` can still be the startup object.
 
-import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import {
+  computed,
+  root,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../sdk/std/signal.ts";
 import { ensureMember, type Caret, type ProcedureKind } from "../../sdk/wren/runtime/code-model.ts";
 import {
   PROJECT_VERSION,
@@ -222,10 +229,14 @@ export function createProjectStore(
   function tabsIn(window: string): ReadSignal<readonly ProjectTab[]> {
     let list = windowTabs.get(window);
     if (!list) {
-      list = computed(() => {
-        const where = placement.get();
-        return tabs.get().filter((tab) => (where.get(tab.id) ?? MAIN_WINDOW) === window);
-      });
+      // Owned by the store, not by whichever view asked first: a view that is
+      // disposed (a reload into this store) must not take the list with it.
+      list = root(() =>
+        computed(() => {
+          const where = placement.get();
+          return tabs.get().filter((tab) => (where.get(tab.id) ?? MAIN_WINDOW) === window);
+        }),
+      );
       windowTabs.set(window, list);
     }
     return list;

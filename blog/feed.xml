@@ -285,6 +285,22 @@
     <content type="text/markdown" src="2026-10-05-ghostty-native-kitty.md"/>
   </entry>
   <entry>
+    <title>One editor, two hosts</title>
+    <id>2026-10-05-one-editor-two-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-one-editor-two-hosts.md"/>
+    <published>2026-10-05T13:09:11Z</published>
+    <updated>2026-10-05T13:09:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="editing"/>
+    <category term="typescript"/>
+    <category term="architecture"/>
+    <summary>Moving Text onto the shared editing model exposed more than a missing native surface. Document identity, provisional input, and awaited teardown mattered as much as drawing a caret.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1400" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a1098d-5b59-79b0-ba55-f8788f3beffc" title="Session"/>
+    <content type="text/markdown" src="2026-10-05-one-editor-two-hosts.md"/>
+  </entry>
+  <entry>
     <title>Giving native Filer its columns</title>
     <id>2026-10-05-giving-native-filer-its-columns</id>
     <link rel="alternate" type="text/markdown" href="2026-10-05-giving-native-filer-its-columns.md"/>

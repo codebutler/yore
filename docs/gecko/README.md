@@ -14,19 +14,39 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37483001663](https://github.com/codebutler/pc/actions/runs/37483001663)
-published the verified redraw image on 2026-10-06 UTC. The live ISO is
-`36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6`
-(70,516,736 bytes), with wrapper `dbc43e562af8726e578cba75caeea043dc8a64d8`
-and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1450) includes the exact
-[pointer](./candidate-dbc43e5.json), composited repaint comparisons and broader
-browser regressions. After promotion, a normal update and six reloads installed
-that exact image; a fresh production profile also rendered typed text and
-selection without a resize.
+[Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)
+published the combined native-save and YoreUI scrollbar disc on 2026-10-06 UTC.
+The live ISO is
+`3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed`
+(70,451,200 bytes), with wrapper `2c370e93129aec638bab7f0b3c13638c3e745b14`
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`. The tested wrapper
+has the same tree as merged engine `490ac0750b91252b1574443967bbfe73cdb33d58`.
+[Release evidence](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-2c370e9)
+and the [exact pointer](./candidate-2c370e9.json) identify the verified bytes.
 
-The previous IPv6 image remains available for rollback at
-`history/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.json`.
+On deployed Surf, the public image passed 144 checks:
+[18 scrollbars](./candidate-2c370e9-scrollbars.json),
+[57 browser/WebGL/form-theme and engine replacement](./candidate-2c370e9-browser.json),
+[23 saves](./candidate-2c370e9-saves.json),
+[33 pickers/fonts](./candidate-2c370e9-inputs.json), and
+[13 redraw checks](./candidate-2c370e9-repaint.json), with zero pixel mismatches
+and no resize. The real [fresh installer](./candidate-2c370e9-fresh-install.json)
+and [production upgrade plus six reloads](./candidate-2c370e9-upgrade-production.json)
+retained the exact candidate hash. These pre-promotion tests substitute only the
+channel manifest; the ISO download, installer UI, integrity verification and
+engine stay real. [Local upgrade/reload evidence](./candidate-2c370e9-upgrade-local.json)
+uses the production-shaped development server.
+
+After promotion, [fresh installation](./candidate-2c370e9-live-fresh.json) and
+[upgrade plus six reloads](./candidate-2c370e9-live-upgrade.json) passed against
+the real live channel with native fetch and no manifest override. Both retained
+the exact promoted hash. The archived rollback pointer matches the previous
+live pointer byte for byte.
+
+The previous redraw image remains available for rollback at
+`history/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.json`.
+Its [historical release evidence](https://github.com/codebutler/pc/pull/1450)
+and [pointer](./candidate-dbc43e5.json) remain available.
 The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
 [installer report](./candidate-616ead7-installers.json) retain their historical
 results, including the separate discovery and startup investigations.
@@ -69,7 +89,7 @@ node scripts/e2e/surf-gecko-saves-probe.mjs \
 shipped host/engine to record its former no-op Save Page action. The probe
 enables compositing, keeps launch flags stable and explicitly shows scrollbars.
 Set `yore.gecko.saveDebug=1` for chooser, destination and write-stage diagnostics.
-This bridge requires its rebuilt engine disc; it is not in the live image above.
+This bridge requires its rebuilt engine disc and is included in the live image above.
 
 The [optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37495531080)
 is wrapper `ab76c8440ecff675131b94688dc86837290c3c8d`, still on Puter
@@ -91,8 +111,8 @@ and [immutable packaging run](https://github.com/codebutler/pc/actions/runs/3750
 produce [candidate `ab76c84`](candidate-ab76c84.json),
 `ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914`
 (70,451,200 bytes). The downloaded release archive matches the tested archive
-byte for byte, and the public disc passes SHA-256 verification. This candidate
-has not been promoted; the live pointer still selects the redraw release above.
+byte for byte, and the public disc passes SHA-256 verification. This save-only candidate
+was not promoted; the combined save/scrollbar release above supersedes it.
 
 Using the public image URL directly, the exact published disc passed
 [23 save checks](candidate-ab76c84-saves.json),
@@ -139,8 +159,29 @@ and [13 composited redraw checks](candidate-2c370e9-local-repaint.json), plus
 [55 browser and form-theme checks](candidate-2c370e9-local-browser.json).
 Use `GECKO_PROBE_ISO_URL` with a served local ISO for these local manifests; their
 content-addressed URLs have not been published.
-This change is stacked after the native save bridge (#1456), tracked by #1465,
-and is not in the live image above.
+This change follows the native save bridge (#1456), is tracked by #1465,
+and is included in the combined live image above.
+
+## Installer and reload verification
+
+`scripts/e2e/surf-gecko-reload-probe.mjs BASE OLD_POINTER|fresh EXPECTED_POINTER OUT`
+checks the real installer and exact persisted disc bytes. Upgrade mode performs
+six further desktop/engine reloads. `GECKO_PROBE_CANDIDATE_CHANNEL=1` selects a
+candidate manifest after desktop boot, without substituting any ISO bytes.
+Omit it after promotion to verify the actual live channel and native fetch.
+`GECKO_PROBE_STARTUP_DIAGNOSTICS=0` disables the optional startup observer;
+`GECKO_PROBE_KEEP_OPEN=1` preserves a failed session for investigation.
+
+The [plain-desktop control](./candidate-2c370e9-startup-control.json) reproduced
+#1458 with no Gecko installed: agent-browser 0.38.2's CLI `reload` returned the
+older, non-isolated bootstrap document, with no driver relaunch. A full navigation
+and then `location.reload()` in the same session both booted a newer isolated
+document. The probe now requests a real page reload through agent-browser and
+asserts advancing `performance.timeOrigin` and cross-origin isolation before
+opening Surf. It neither reconnects the debugger nor forces a paint. This
+isolates the failure to the driver's reload path; the internal CDP cause remains
+a driver follow-up. Failed production attempts are retained in
+[the startup investigation report](./candidate-2c370e9-startup-failure.json).
 
 ## IPv6 socket release
 

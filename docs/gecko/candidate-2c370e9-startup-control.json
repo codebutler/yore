@@ -1,0 +1,36 @@
+{
+  "driver": "agent-browser 0.38.2",
+  "host": "https://yore.computer",
+  "geckoInstalled": false,
+  "launchHash": "3519916024190427013",
+  "driverRelaunched": false,
+  "backgroundRestarted": false,
+  "observations": [
+    {
+      "action": "initial open",
+      "timeOrigin": 1791313368407.86,
+      "isolated": true,
+      "desktop": true
+    },
+    {
+      "action": "CLI reload",
+      "timeOrigin": 1791313368112.1,
+      "isolated": false,
+      "desktop": false,
+      "bootReloadFlag": "1"
+    },
+    {
+      "action": "full navigation to same URL",
+      "timeOrigin": 1791313494629.315,
+      "isolated": true,
+      "desktop": true
+    },
+    {
+      "action": "page location.reload()",
+      "timeOrigin": 1791313513544.625,
+      "isolated": true,
+      "desktop": true
+    }
+  ],
+  "note": "Recorded from agent-browser JSON responses in the same isolated session; CLI reload selected an older document. No CDP reconnect or forced paint was used."
+}

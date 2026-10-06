@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { installDesktopArea } from "../../../platform/desktop-area.ts";
 import { recordingWindowEnvironment } from "../../test-environment.ts";
 import {
   activateTab,
@@ -16,7 +17,7 @@ import {
 import { Box } from "./box.ts";
 import type { DocumentLayoutTab } from "./document-tab-row.ts";
 import { DocumentLayout, type DocumentWindowRequest } from "./document-layout.ts";
-import { Window } from "./window.ts";
+import { Window, windowSystem } from "./window.ts";
 
 interface Doc extends DocumentLayoutTab {
   readonly id: string;
@@ -167,6 +168,49 @@ test("another keyed layout with tabs is written as a window with its frame", asy
   expect(value.windows[0]!.rect).toEqual({ x: 100, y: 50, width: 400, height: 300 });
   expect(tabsIn(value.windows[0]!.value)).toEqual(["e", "f"]);
   void main;
+});
+
+test("a maximized window is written at the frame it returns to", async () => {
+  const h = harness();
+  const main = h.mount("A", ["x"], { persistKey: "p" });
+  const editor = h.mount("B", ["e"]);
+  h.flush();
+  editor.win.setGeometry({ left: 0, top: 0, width: 1600, height: 960 });
+  const normal = { left: 120, top: 80, width: 500, height: 320 };
+  const remove = installDesktopArea({
+    workArea: () => ({ left: 0, top: 0, width: 1600, height: 960 }),
+    normalFrame: (id) => (id === String(windowSystem(editor.win).frameId()) ? normal : null),
+  });
+  try {
+    editor.list.set([doc("e"), doc("f")]);
+    await settle();
+    expect(stored()!.windows[0]!.rect).toEqual({ x: 120, y: 80, width: 500, height: 320 });
+  } finally {
+    remove();
+  }
+  void main;
+});
+
+test("restore pulls a stored window inside the desktop's work area", async () => {
+  store({
+    version: 1,
+    main: documentLayout(["x"]),
+    windows: [{ rect: { x: 900, y: 800, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
+  });
+  const remove = installDesktopArea({
+    workArea: () => ({ left: 0, top: 0, width: 1600, height: 960 }),
+    normalFrame: () => null,
+  });
+  try {
+    const h = harness();
+    const main = h.mount("A", ["x", "w1"], { persistKey: "p", host: true });
+    const done = main.layout.restore();
+    h.flush();
+    expect(h.opened.map((r) => r.rect)).toEqual([{ x: 900, y: 660, width: 400, height: 300 }]);
+    await done;
+  } finally {
+    remove();
+  }
 });
 
 test("unreadable storage restores nothing and never throws", async () => {

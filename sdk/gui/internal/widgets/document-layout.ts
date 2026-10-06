@@ -32,6 +32,7 @@ import {
   readPersistentValue,
   writePersistentValue,
 } from "../../../platform/renderer/persistent-storage.ts";
+import { desktopWorkArea, normalFrameOf } from "../../../platform/desktop-area.ts";
 import { viewport } from "../../../platform/viewport.ts";
 import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import {
@@ -142,6 +143,12 @@ export interface DocumentWindowRequest {
  *  `editorWindowHost` in sdk/system/windows/toolkit-app.ts) supplies one. */
 export interface DocumentWindowHost {
   open(request: DocumentWindowRequest): Promise<void>;
+}
+
+/** Where a new or reopened window may land: the desktop's work area (the
+ *  screen less the taskbar), or the viewport on a host with no desktop. */
+function workArea(): { left: number; top: number; width: number; height: number } {
+  return desktopWorkArea() ?? { left: 0, top: 0, ...viewport() };
 }
 
 /** One group, for menus and commands. `label` is "Group N" by position. */
@@ -474,7 +481,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
             host.open({
               owner,
               tab: tabs[0]!,
-              rect: fitWindowRect(win.rect, viewport()),
+              rect: fitWindowRect(win.rect, workArea()),
               restore: { value: win.value, tabs },
             }),
           );
@@ -528,7 +535,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
           width: Math.max(320, Math.round(bounds?.width ?? 640)),
           height: Math.max(240, Math.round(bounds?.height ?? 440)),
         },
-        viewport(),
+        workArea(),
       ),
     });
     return this;
@@ -1001,7 +1008,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
                 width: Math.max(320, Math.round(size.width)),
                 height: Math.max(240, Math.round(size.height)),
               },
-              viewport(),
+              workArea(),
             ),
           });
       }
@@ -1158,7 +1165,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       const win = other.window();
       if (!tabsIn(value).length || !win || win.lifecycle !== "mounted") continue;
       try {
-        const frame = win.frame();
+        // A maximized or snapped window is remembered at the frame it
+        // returns to, so it does not reopen covering the desktop.
+        const frame = normalFrameOf(String(windowSystem(win).frameId())) ?? win.frame();
         windows.push({
           rect: { x: frame.left, y: frame.top, width: frame.width, height: frame.height },
           value,

@@ -21,6 +21,7 @@ import {
   registerWindowFrameDetachBridge,
 } from "../../../platform/renderer/dom/window-frame-renderer.ts";
 import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dom/dialog-host.ts";
+import { installDesktopArea } from "../../../platform/desktop-area.ts";
 import {
   windowEffects,
   type WindowWobbleGesture,
@@ -412,6 +413,32 @@ registerDesktopPointerBridge(() => {
   desktopWindowSystem().deactivateDesktop();
 });
 setDialogWorkingAreaProvider(workingArea);
+// Toolkit widgets that open or remember windows (DocumentLayout) place them
+// in the work area and store a maximized/snapped window at its normal frame.
+installDesktopArea({
+  workArea: () => {
+    const { left, top, width, height } = workingArea();
+    return { left, top, width, height };
+  },
+  normalFrame: (frameId) => {
+    let windows: readonly Window[];
+    try {
+      windows = desktopWindowSystem().windows();
+    } catch {
+      return null; // no desktop window system bound (yet)
+    }
+    const win = windows.find((candidate) => String(frameSystem(candidate).frameId()) === frameId);
+    const rect = win ? windowAnimationState(win).preMaxRect : null;
+    if (!rect) return null;
+    const { left, top, width, height } = rect;
+    return typeof left === "number" &&
+      typeof top === "number" &&
+      typeof width === "number" &&
+      typeof height === "number"
+      ? { left, top, width, height }
+      : null;
+  },
+});
 
 let dragCompanions: ((frame: Window) => readonly Window[]) | null = null;
 export function registerDragCompanions(fn: (frame: Window) => readonly Window[]): void {

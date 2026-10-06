@@ -1568,3 +1568,26 @@ reordering/identity behavior.
 The rich suite passes 170 tests/1,484 assertions. Five browser worker/projection
 checks pass: item content order, unique IDs, new-item caret, typing and exact source
 undo. Native Page and production browser input ownership remain outstanding.
+
+### Shared list indentation
+
+`indent-list` moves selected items beneath the preceding unselected sibling in
+one shared transaction. It reuses a trailing list of the same kind or creates a
+new list with no duplicated container attributes. Original item nodes, IDs and
+inline content are retained. Normalized paragraphs only identify selected items;
+they are never published. Selected descendants move with their selected ancestor,
+so one command cannot indent them twice. A first selected group with no preceding
+item is a no-op, preserving source and redo. Structural selection endpoints are
+relocated through moved items and cloned ancestors.
+
+Four focused tests cover consecutive items, directional selection and undo,
+existing nested numbering, empty-item typing, first-item no-op and selected
+ancestry. Five browser worker/projection checks pass: nesting, retained formatting
+and ID, reversed visible selection, replacement typing and exact source undo.
+Outdent, mixed list/non-list merging, and production toolbar/native integration
+remain outstanding; this is not native input acceptance.
+
+Indent validation passes all four configured gates: 7,110 tests, 45 conditional
+skips, zero failures and 153,113 assertions across 834 files. The targeted rich
+suite has 174 tests/1,494 assertions. Earlier bare-test mock leakage remains
+separate from these configured gate results.

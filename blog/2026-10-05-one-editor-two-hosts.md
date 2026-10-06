@@ -1096,3 +1096,11 @@ paragraph before the new text fragment and duplicated element IDs. The shared
 split keeps document order and unique IDs, then positions the insertion caret
 inside the new item. Tests cover both the first and last paragraph; the browser
 projection journey types after the split and undoes back to the authored source.
+
+List indentation now moves the original item nodes beneath a preceding sibling.
+Temporary paragraph normalization is useful for resolving selection, but must
+not leak into the saved document. The move retains formatting and IDs, reuses a
+compatible trailing list, and remaps selection through changed ancestry. Selecting
+both an item and its nested contents moves that subtree once rather than applying
+indentation at every level. Browser verification follows the move with replacement
+typing and exact-source undo.

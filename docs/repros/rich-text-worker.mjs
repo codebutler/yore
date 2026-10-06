@@ -514,3 +514,29 @@ export async function probeRichMultiParagraphItem() {
     return { order, uniqueIds, caret, typed, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichListIndent() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<ul><li id="first">a</li><li id="item"><b>b</b></li><li>c</li></ul>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 2 } } });
+    await controller.input({ type: "indent-list" });
+    const item = host.querySelector("#item");
+    const nested = item.parentElement.tagName === "UL" && item.parentElement.parentElement.id === "first";
+    const retained = item.querySelector("b").textContent === "b" && host.querySelectorAll('[id="item"]').length === 1;
+    const selected = getSelection().toString() === "b" && getSelection().anchorOffset === 1;
+    await controller.input({ type: "insert-text", text: "replacement" });
+    const typed = host.querySelector("#item").textContent === "replacement";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { nested, retained, selected, typed, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

@@ -1,0 +1,123 @@
+apps/brush/brush-window.ts
+  s_556a238fcd6197::t_f8c9354276b68b 423
+blog/2026-10-06-shared-filesystem-policy.md
+  s_556a238fcd6197::t_f3c823c3fd9c02 1-89
+docs/native-desktop-inventory-review.json
+  s_556a238fcd6197::t_f668f97d31db3f 178-182,186-194,200-201
+docs/shared-filesystem-policy.md
+  s_556a238fcd6197::t_d5b07df3d1dcbc 1-117
+package.json
+  s_6e03fa3fb4523e::t_6fcd2aef4d3603 23
+scripts/native/desktop.ts
+  s_556a238fcd6197::t_c537cb5924c0c8 605-613,617
+scripts/native/shared-filesystem-gpu.test.ts
+  s_6e03fa3fb4523e::t_2bee00c8e41a7b 1-133
+scripts/native/shared-filesystem-history-check.ts
+  s_556a238fcd6197::t_524226076663f0 1-75
+scripts/renderer/check-browser-file-history.ts
+  s_6e03fa3fb4523e::t_1b10cb0b96c4b5 1-41
+sdk/system/documents/internal/document-history.ts
+  s_6e03fa3fb4523e::t_5588b3bdf1fdd6 43,45,303
+sdk/system/files.ts
+  s_6e03fa3fb4523e::t_c4efcdcf6028d3 48,70,238,511,532,550
+sdk/system/files/internal/backends/fixtures/user-fs-v1.sql
+  s_556a238fcd6197::t_eb0a33fde3c574 1-41
+sdk/system/files/internal/backends/native-sqlite-user-fs.test.ts
+  s_556a238fcd6197::t_b258f9e07e6e4c 534-610
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_556a238fcd6197::t_22fbed52348b69 1-3,27,84,218,231-240,244,251,265-266,297-315,337,393,682-695,706,769-849,853,855-861,891,900,913,958-967,984-985,1039-1049,1094-1100
+sdk/system/files/internal/backends/sqlite-owner.ts
+  s_6e03fa3fb4523e::t_84080400502384 1-72
+sdk/system/files/internal/boot.ts
+  s_556a238fcd6197::t_188a525ef1f7d1 1-4
+sdk/system/files/internal/browser-file-operations.ts
+  s_a6fa0e0a38c9d4::t_480aa6e90903ff 1-3,7-10,18-29,31-47,49-51,53-57,59-128
+sdk/system/files/internal/browser-files.ts
+  s_556a238fcd6197::t_dfa2e493bef6b6 1-2,4-5
+sdk/system/files/internal/changes.test.ts
+  s_556a238fcd6197::t_a37ce881daa0b9 6-15
+sdk/system/files/internal/changes.ts
+  s_6e03fa3fb4523e::t_af2ff3798ead25 1
+sdk/system/files/internal/chunk-client.ts
+  s_556a238fcd6197::t_bf62c07a2d098b 48-56
+sdk/system/files/internal/file-records.ts
+  s_6e03fa3fb4523e::t_69c293021f0dca 1-123
+sdk/system/files/internal/file-session.ts
+  s_556a238fcd6197::t_7a6dafc2ec3e64 25,47-48,50-51
+sdk/system/files/internal/files-binding.test.ts
+  s_556a238fcd6197::t_1803e7ae725321 29-35
+sdk/system/files/internal/files-binding.ts
+  s_556a238fcd6197::t_20ddd5314a28db 2,5-6,8-9
+sdk/system/files/internal/mount-table.ts
+  s_556a238fcd6197::t_882561b007e040 7,14,30,76,80,82
+sdk/system/files/internal/native-vfs.ts
+  s_556a238fcd6197::t_ae2542f2e7a491 6-11,16,22-26,30
+sdk/system/files/internal/shared-history.test.ts
+  s_556a238fcd6197::t_e826c4605db79f 1-86
+sdk/system/files/internal/user-fs-conformance.test.ts
+  s_556a238fcd6197::t_42e0af9cae1693 49,73,96
+sdk/system/files/internal/user-fs-contract.ts
+  s_a6fa0e0a38c9d4::t_74372b9d80cfac 4-20,23-24,50-54,71-75,77-81,86-95,105-120
+sdk/system/files/internal/user-fs-core.test.ts
+  s_6e03fa3fb4523e::t_4a6d23fd9fbc76 1,23-24,69-70,77-113,165-167,182-183,269-294
+sdk/system/files/internal/user-fs-core.ts
+  s_6e03fa3fb4523e::t_7b519ceec490a1 1-15,27-30,100-142,150,193,207,225,240,242,275-276,292,304,312,325,367-368,378,382-386,396,406-480
+sdk/system/files/internal/user-fs.ts
+  s_6e03fa3fb4523e::t_bd6e6ba1cff782 1-2,105-106,122,125-139,192-228,232,383-390,516-517,523,526-529,563,576,582,630-657,660-681,683-727,730-743,745,747
+sdk/system/files/internal/version-ledger.ts
+  s_6e03fa3fb4523e::t_6a0543f60655a5 3-4,60
+sdk/system/files/internal/vfs-instance.test.ts
+  s_a6fa0e0a38c9d4::t_bd837ad0f97337 2,104,209,227-297
+sdk/system/files/internal/vfs-instance.ts
+  s_a6fa0e0a38c9d4::t_00d97183aefe26 1-15,73,88-89,91,128-129,148,179-180,207-218,245-248,324,451-459,518-521,523,528,561,645,676-680,682,685,688,692,769,786-790,810,812,816,824,855,1070,1081,1087-1091,1095,1101-1105,1126,1149,1178,1185,1192,1201-1205,1211,1222,1227,1238-1242,1245,1250,1265,1275,1302,1306,1320,1324,1339,1357,1409-1582,1584-1596,1673-1685,1739-1749,1787
+sdk/system/windows/toolkit-app.ts
+  s_6e03fa3fb4523e::t_3cdf39fa48ff28 18,359,375,400
+sdk/wren/generated/system/files/FileSessionInfo.ts
+  s_556a238fcd6197::t_35332a60d454d1 1
+sdk/wren/generated/system/files/FileVersion.ts
+  s_556a238fcd6197::t_2544bbe454bd3a 1
+sdk/wren/generated/system/files/FileVersionRecord.ts
+  s_556a238fcd6197::t_5423c87cae82cb 1
+sdk/wren/generated/system/files/SessionParticipant.ts
+  s_556a238fcd6197::t_ac00459189f5f0 1
+sdk/wren/generated/system/files/StoredRecord.ts
+  s_556a238fcd6197::t_31a4be88469b26 1
+shell/bootstrap-files.ts
+  s_6e03fa3fb4523e::t_b2b8f3ad625baf 5,8,13-28
+shell/bootstrap-ui.ts
+  s_6e03fa3fb4523e::t_ff69c9a2ba5e2d 43,65
+shell/browser-rollback.test.ts
+  s_556a238fcd6197::t_a9a6e9e128ed6b 49,52,119,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ce86e92961c8fb084bcb19be083ab2e58019ddd",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

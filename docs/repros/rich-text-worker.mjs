@@ -817,3 +817,48 @@ export async function probeRichParagraphDecoration() {
     return { remaining, restored, textColor, selection, geometry, ids, exactSource: undo.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichDecorationToggle() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const results = [];
+  for (const source of ['<p><u>ab</u>cd</p>', '<p>ab<u>cd</u></p>']) {
+    for (const backward of [false, true]) {
+      const host = document.createElement("div"), reference = document.createElement("div");
+      host.className = reference.className = "yore-selectable";
+      reference.contentEditable = "true"; reference.innerHTML = source;
+      document.body.append(host, reference);
+      const controller = new RichEditingController(() => false, async (value, signal) => {
+        const projection = await buildRichTextProjection(document, value.root, { signal });
+        return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+      });
+      const painted = root => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), values = [];
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          let underlined = false;
+          for (let parent = text.parentElement; parent && parent !== root; parent = parent.parentElement)
+            underlined ||= getComputedStyle(parent).textDecorationLine.includes("underline");
+          values.push(...Array.from(text.textContent, () => underlined));
+        }
+        return values;
+      };
+      try {
+        const initial = await controller.open(source);
+        const anchor = backward ? 4 : 0, focus = backward ? 0 : 4;
+        const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor, focus } } });
+        const changed = await controller.input({ type: "format-decoration", mark: "underline" });
+        const shared = painted(host);
+        const walker = document.createTreeWalker(reference, NodeFilter.SHOW_TEXT), texts = [];
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) texts.push(text);
+        reference.focus();
+        const first = texts[0], last = texts.at(-1);
+        getSelection().setBaseAndExtent(backward ? last : first, backward ? last.length : 0, backward ? first : last, backward ? 0 : last.length);
+        const browserBefore = document.queryCommandState("underline");
+        document.execCommand("underline");
+        const browser = painted(reference);
+        results.push({ backward, source, matched: JSON.stringify(shared) === JSON.stringify(browser), shared, browser, browserBefore, confirmedBefore: selected.decorationFormat.underline, oneUndo: changed.undo.length === 1 });
+      } finally { await controller.dispose(); host.remove(); reference.remove(); }
+    }
+  }
+  return results;
+}

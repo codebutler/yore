@@ -1190,3 +1190,9 @@ removes its propagated line and restores that line only around unselected inline
 segments. The wrappers sit directly under the original paragraph: a red underline
 must stay red even when the words inside it are blue. The browser probe checks
 that distinction together with unchanged paragraph geometry and exact undo.
+
+Toolbar state is part of editing ownership too. Underline and strike now have
+worker-confirmed state and one shared caret/range toggle command. Mixed selections
+use the first selected character, even when selected backward; an actual Chromium
+comparison confirmed all four formatted/plain directional cases. Unknown CSS
+stays unknown, so a toggle cannot silently guess and overwrite the wrong state.

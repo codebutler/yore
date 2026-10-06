@@ -1,3 +1,4 @@
+import { richDecorationFormatState } from "./decoration-state.ts";
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
   normalizeRichTextColor,
@@ -52,6 +53,11 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | {
+      readonly type: "format-decoration";
+      readonly mark: "underline" | "strikeThrough";
+      readonly enabled?: boolean;
+    }
   | { readonly type: "text-color"; readonly color: ThemeColor }
   | {
       readonly type: "typing-mark";
@@ -103,6 +109,7 @@ export type RichEditingInput = Extract<
       | "create-list"
       | "align-block"
       | "format-block"
+      | "format-decoration"
       | "typing-mark"
       | "text-color"
       | "font-choice"
@@ -173,6 +180,7 @@ export class RichEditingSession {
       case "create-list":
       case "align-block":
       case "format-block":
+      case "format-decoration":
       case "typing-mark":
       case "text-color":
       case "font-choice":
@@ -267,6 +275,41 @@ export class RichEditingSession {
       case "format-block":
         next = formatRichBlock(before, command.tag, this.#options);
         break;
+      case "format-decoration": {
+        if (
+          !["underline", "strikeThrough"].includes(command.mark) ||
+          (command.enabled !== undefined && typeof command.enabled !== "boolean")
+        )
+          throw new Error("Invalid decoration command");
+        let enabled = command.enabled;
+        if (enabled === undefined) {
+          const active = richDecorationFormatState(
+            before.current,
+            typingFont,
+            this.#options.offsets,
+          )[command.mark];
+          if (active === null) throw new Error("Decoration toggle requires resolved style context");
+          enabled = !active;
+        }
+        const { anchor, focus } = before.current.selection;
+        if (anchor === focus)
+          typingFont = Object.freeze({ ...typingFont, [command.mark]: enabled });
+        else {
+          next = markRichDocument(
+            before,
+            {
+              baseRevision: before.revision,
+              label: command.mark === "underline" ? "Underline" : "Strike through",
+              mark: command.mark,
+              enabled,
+              range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+            },
+            this.#options,
+          );
+          typingFont = Object.freeze({});
+        }
+        break;
+      }
       case "typing-mark": {
         if (before.current.selection.anchor !== before.current.selection.focus)
           throw new Error("Typing mark requires a collapsed caret");

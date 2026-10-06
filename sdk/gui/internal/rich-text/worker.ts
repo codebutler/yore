@@ -1,3 +1,4 @@
+import { richDecorationFormatState } from "./decoration-state.ts";
 import { richLinkAt } from "./links.ts";
 import { richListKind } from "./list-format.ts";
 import { richParagraphFormatState } from "./paragraph-state.ts";
@@ -70,6 +71,7 @@ scope.onmessage = ({ data }) => {
         state: value.state,
         ...(selectionFragment ? { selectionFragment } : {}),
         typingFont: value.typingFont,
+        decorationFormat: richDecorationFormatState(value.presentation, value.typingFont, offsets),
         fontFormat: richFontFormatState(value.presentation, value.typingFont, offsets),
         link: richLinkAt(value.presentation, value.state.selection.focus, offsets),
         listKind: richListKind(value.presentation, offsets),

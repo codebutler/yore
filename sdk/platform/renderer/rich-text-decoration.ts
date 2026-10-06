@@ -71,3 +71,38 @@ export function richDecorationSegmentAttributes(
   );
   return { style: style.join("; ") };
 }
+
+export interface RichDecorationFormatState {
+  readonly underline: boolean | null;
+  readonly strikeThrough: boolean | null;
+}
+const unknown: RichDecorationFormatState = Object.freeze({ underline: null, strikeThrough: null });
+export function resolveRichDecoration(
+  parent: RichDecorationFormatState,
+  node: {
+    readonly nodeType: number;
+    readonly namespace: string | null;
+    readonly tagName?: string;
+    readonly attributes: Readonly<Record<string, string>>;
+  },
+): RichDecorationFormatState {
+  if (node.nodeType === 11 || node.nodeType === 3) return parent;
+  if (node.namespace !== "http://www.w3.org/1999/xhtml" || node.attributes.class) return unknown;
+  // Inline-block boundaries and author stylesheets need host-independent style
+  // resolution before they can claim propagation state.
+  if (
+    parseRichStyle(node.attributes.style ?? "").some(
+      (value) => value.property === "display" && value.validity !== "invalid",
+    )
+  )
+    return unknown;
+  const own = richOwnDecoration(node.tagName ?? "", node.attributes);
+  if (!own || (node.tagName === "A" && node.attributes.href !== undefined && !own.authored))
+    return unknown;
+  const combine = (inherited: boolean | null, line: string) =>
+    own.lines.includes(line) ? true : inherited;
+  return {
+    underline: combine(parent.underline, "underline"),
+    strikeThrough: combine(parent.strikeThrough, "line-through"),
+  };
+}

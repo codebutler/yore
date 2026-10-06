@@ -110,6 +110,10 @@ export class RichEditingWorker {
                 )
                   throw new Error("Invalid rich worker selection fragment");
                 if (
+                  !value.decorationFormat ||
+                  ![value.decorationFormat.underline, value.decorationFormat.strikeThrough].every(
+                    (value) => value === null || typeof value === "boolean",
+                  ) ||
                   !value.fontFormat ||
                   ![value.fontFormat.bold, value.fontFormat.italic].every(
                     (mark) => mark === null || typeof mark === "boolean",

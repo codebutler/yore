@@ -1835,3 +1835,30 @@ These are synthetic browser checks, not native or physical IME acceptance.
 
 All four configured gates pass: 7,151 tests, 45 conditional skips, zero failures,
 153,248 assertions across 839 files.
+
+### Worker-confirmed decoration state and toggles
+
+The shared `format-decoration` command now routes underline/strike intentions to
+pending caret marks or range transactions. Omitted enabled values toggle the
+selection-start state, independent of direction. Ancestor decoration propagation
+is retained through descendant `none`; explicit caret overrides take precedence.
+Workers return validated nullable `decorationFormat` alongside existing font and
+paragraph state. Unknown variables, stylesheet classes, unresolved link defaults
+and display-boundary contexts remain unknown; implicit toggles reject before
+mutation rather than inventing an inactive state.
+
+Four tests cover propagated lines, mixed directional ranges, unknown-context
+atomicity and real-worker caret/composition/undo state. Browser comparison against
+Chromium execCommand matches all four mixed underline cases (formatted/plain
+selection starts in both directions), with matching confirmed state and one undo
+entry. Production toolbar consumption and host input wiring remain outstanding;
+this does not claim native Page or physical IME acceptance.
+
+The retained-boundary gate caught direct style inspection in the initial shared
+query implementation. CSS interpretation now lives in the existing platform
+resolver; the GUI query consumes semantic states only. No gate exception or
+vendor change was made.
+
+All four configured gates pass: 7,155 tests, 45 conditional skips, zero failures,
+153,266 assertions across 840 files. The four browser comparison cases remain
+matched after the boundary correction.

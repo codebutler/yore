@@ -1060,3 +1060,19 @@ describe("fuzz", () => {
     }
   });
 });
+
+test("a layout persisted before the split-core extraction reads back unchanged", () => {
+  // Captured from main's serialize() of Burst's default arrangement with one
+  // panel pinned and one floating, so every field of the format is present.
+  const stored =
+    '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"center"},' +
+    '{"kind":"tabs","panels":["props"],"active":"props"}],"sizes":[1,240]},' +
+    '"hidden":[],"lastPosition":{"layers":{"kind":"beside","of":["props"],"side":"bottom","share":0.5}},' +
+    '"autoHide":{"left":[],"right":["layers"],"top":[],"bottom":[]},"autoHideSize":{"layers":260},' +
+    '"floating":[{"panel":"tools","x":40,"y":50,"width":240,"height":336}]}';
+  const fallback = dockLayout(dockCenter());
+  const value = parse(stored, fallback);
+  expect(value).not.toBe(fallback);
+  expect(serialize(value)).toBe(stored);
+  expect(normalize(value)).toBe(value);
+});

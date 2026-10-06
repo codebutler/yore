@@ -1,0 +1,67 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "checks": [
+    {
+      "name": "instance 0 owns live engine workers",
+      "ok": true,
+      "detail": {
+        "aliveWorkers": 33,
+        "destroyed": false,
+        "module": true,
+        "queue": 0,
+        "scriptUrl": true,
+        "settled": true,
+        "sockets": 0,
+        "startingModule": false,
+        "workers": 33
+      }
+    },
+    {
+      "name": "instance 0 renders fixture",
+      "ok": true,
+      "detail": "Gecko picker probe"
+    }
+  ],
+  "errors": [],
+  "baseline": {
+    "before": {
+      "aliveWorkers": 39,
+      "destroyed": false,
+      "module": true,
+      "queue": 0,
+      "scriptUrl": true,
+      "settled": true,
+      "sockets": 0,
+      "startingModule": false,
+      "workers": 39
+    },
+    "after": {
+      "aliveWorkers": 39,
+      "destroyed": true,
+      "module": true,
+      "queue": 0,
+      "scriptUrl": true,
+      "settled": true,
+      "sockets": 0,
+      "startingModule": false,
+      "workers": 39
+    }
+  },
+  "audio": {
+    "start": "started",
+    "before": {
+      "pending": true,
+      "ready": true,
+      "state": "running"
+    },
+    "after": {
+      "pending": true,
+      "ready": true,
+      "state": "running"
+    }
+  }
+}

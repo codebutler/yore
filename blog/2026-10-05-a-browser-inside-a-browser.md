@@ -574,3 +574,70 @@ passed the ordinary update and six subsequent reloads. The repeatable probe
 now lives in the repository with heartbeat and module-load evidence capture.
 A test driver is another running program in the experiment; sometimes it
 needs its own control run.
+
+## The browser that survived its window
+
+Closing Surf removed its window, but it did not end the browser inside it.
+The wrapper's `destroy()` explicitly left the Wasm module running. A browser
+probe counted 39 Gecko workers before closing the window and the same 39
+afterward. The module and its worker script URL were still retained too.
+The earlier reload stall had a different cause; ruling out those workers in
+that investigation did not make their lifetime correct.
+
+The fix crosses two ownership boundaries. Surf must retain a starting engine
+so it can destroy it before `init()` finishes. The wrapper must then stop the
+runtime itself: pthreads, the main-thread mailbox wait, sockets, clocks, media
+resources, input handlers, paint callbacks, and queued commands. A pending
+connection must release its callbacks immediately even if its dial finishes
+later. Otherwise the network can keep a dead browser's heap reachable.
+
+Teardown also exposes the callbacks that arrive too late. A host picker or
+prompt can complete after the engine has stopped. Its native bridge must
+check the runtime lifetime before allocating a result or waking a Gecko
+thread. Cancelling the host dialog alone is not enough. Likewise, the coarse
+clock and audio state must belong to one module, so closing one Surf window
+does not stop or retain another.
+
+The shutdown is terminal rather than a graceful XPCOM exit. Worker termination
+can be asynchronous, so freeing their native structures immediately would be
+unsafe. The wrapper stops the producers and releases the complete runtime for
+garbage collection. Pending Gecko application state is not guaranteed to be
+flushed to its profile by that operation.
+
+The first candidate caught a mistake in the cleanup itself. Emscripten uses an
+array for GL contexts without threads, but an object table with pthreads. The
+unit fixture used the array. The real build threw while iterating the object,
+after stopping the workers but before revoking the script URL. Seeing the
+shared heap collected was not enough: teardown still raised a desktop error.
+The correction handles both table layouts, and wrapper cleanup continues even
+if a runtime hook fails. The tests now cover both configurations.
+
+The filesystem-provider bridge had the same late-reply problem in another
+form. Its host could return a file after the waiting Gecko thread was gone.
+Tests against the real bridge functions showed that they still allocated and
+finished the native proxy call. Provider operations now race their host promise
+against disposal, then check the runtime lifetime before touching native state.
+The host can finish its own I/O independently; Gecko no longer waits for it or
+accepts its late result.
+
+Repeated reopen found a less obvious owner. The third closed engine had no
+workers, sockets, queued commands, or script URL left, but its heap still could
+not be collected. A Chromium heap snapshot traced the reference through V8's
+allocation-site feedback, an object shape, and an Emscripten export getter.
+The runtime options began as an object literal; Emscripten's generated accessors
+changed its shape and captured the runtime. Making that mutable module a
+dictionary avoids sharing those shape descriptors. Counting workers alone
+would have missed the retained heap.
+
+The published candidate passes 79 lifecycle checks across twelve engine instances. It
+keeps one window playing silent test audio while another closes, interrupts
+startup and filesystem calls, withdraws dialogs, and confirms that each closed
+engine's current shared heap can be collected. The imported engine factory and
+immutable bundle assets still belong to the page's module cache; opening and
+closing windows must not accumulate separate live runtimes behind them.
+
+The broader published-disc matrix passes 246 checks, but its history is not a
+clean sweep. Earlier YoreNet navigations stalled with both the candidate and
+the shipped engine on the updated host. Unchanged-main controls and the final
+untraced replay passed. Those results are recorded together: the cause is not
+isolated, and a passing replay does not turn an intermittent failure into a fix.

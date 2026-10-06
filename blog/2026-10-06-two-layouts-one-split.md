@@ -309,6 +309,55 @@ they could take each other's panes.
 
 ![Split Right in an editor window: Form2 and Form1 side by side, with the main window's document area empty behind](./assets/two-layouts-one-split/wrench-editor-window-split.png)
 
+## Phase four: the layout remembers
+
+Persistence looked like the easy phase: serialize the arrangement, read it
+back. The arrangement was already a pure value, and DockLayout already
+persisted one the same way. The work turned out to be in deciding *when* a
+write is true.
+
+The main window's layout is the one that stores. It writes its own grid and
+every other layout of its drag key that holds tabs, with that window's frame;
+those are its editor windows. Then came the case that looks identical to a
+user's action and isn't. When the user closes an editor window, Wrench moves
+its tabs back into the main window, and the next write correctly forgets that
+window. When the user closes the *IDE* window, its editor windows close with
+it, and Phase 3b's host did exactly the same thing: it handed every tab back
+to a main window that was itself about to disappear. The next write
+recorded "no editor windows", and reopening the project put everything in
+one grid. So the host now tells the app *why* a window is going.
+`closed(editor, { ownerClosed })` lets Wrench leave the tabs where they were,
+since the store dies with the IDE window anyway.
+
+![Before: the LayoutTest project split in two, with Form2 torn off into its own editor window at the bottom left](./assets/two-layouts-one-split/wrench-before-reload.png)
+
+![After closing and reopening the project: the same split and the same editor window at the same place](./assets/two-layouts-one-split/wrench-after-reopen.png)
+
+Restore has an ordering problem of its own. The app reopens the stored tabs
+first, all of them into the main window, because that is where `open` puts a
+tab. Then the layout reopens the editor windows, asynchronously, and moves
+tabs out. In between, a sync would reconcile those tabs into the main grid's
+focused group and make the last one active, which loses the stored active
+tab. The fix is a small `#held` set: tabs waiting for their window stay out of
+the grid, writes are suspended until every window has opened, and whatever a
+window failed to take lands back in the main grid at the end. A pre-review
+read of the plan caught the active-tab loss and one more: a restored window
+must not take the focus from the IDE, the way a restored float doesn't.
+
+One scare was the harness, not the code. A second browser session opened
+the saved project and found it empty: no module, a different file id.
+agent-browser sessions are separate browser profiles, so the second session
+had an empty IndexedDB, and Wrench had created a blank project at the path.
+The reopen check went back into one session.
+
+The fresh review found two races and a raise. A project closed while its
+stored windows were still mounting left an orphan, because the owner-close
+guard was installed after the mount's `await`. A `restore()` on a layout
+disposed before it mounted never settled. And the "give the owner back its
+place" raise fired on every return from another virtual desktop, pulling
+Wrench above whatever was in front there; it now fires only on a restored
+window's first show.
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -341,6 +390,12 @@ they could take each other's panes.
 - **Verify a feature by using it, not by looking at it.** The panels
   followed the editor window in every screenshot; they stopped the moment a
   click tried to edit through them.
+- **When two events look identical, pass the reason along.** A user
+  closing an editor window and an IDE closing its editor windows ran the
+  same code. Only a flag saying *why* lets the app treat them differently.
+- **A persisted value is a claim about the present.** Suspend writes while
+  the state is half-built, so a reload in that moment can't store the
+  half-built state.
 - **Keep test files type-checked, or treat their literals as suspect.** A
   `"down"` where `"bottom"` belonged compiled fine in a file the strict config
   never sees.

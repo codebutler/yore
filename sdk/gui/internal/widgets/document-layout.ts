@@ -53,6 +53,7 @@ import {
   insertTab,
   focusGroup,
   focusedGroup,
+  groupOf,
   groupsIn,
   moveTab,
   neighbourGroup,
@@ -146,6 +147,8 @@ export interface DocumentLayoutGroup {
   readonly id: string;
   readonly label: string;
   readonly tabs: readonly string[];
+  /** The group's shown tab (null only for the lone empty group). */
+  readonly active: string | null;
 }
 
 interface PaneEntry {
@@ -228,6 +231,8 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #restoring = false;
   /** Tabs waiting for a restored window: kept out of this grid meanwhile. */
   readonly #held = new Set<string>();
+  /** Where tabs not here yet should land (`placeNext`), by tab id. */
+  readonly #placements = new Map<string, { after: string | null; background: boolean }>();
   #writeQueued = false;
 
   readonly #splitShell: SplitShellOptions<DocGroup> = {
@@ -254,6 +259,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
           id: group.id,
           label: `Group ${index + 1}`,
           tabs: group.tabs,
+          active: group.active,
         })),
       );
     });
@@ -480,6 +486,19 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     return this.#apply(() => reconcile(normalize(value), ids));
   }
 
+  /** Say where a tab the app is about to add should land: right after
+   *  `after`, in `after`'s group (else at the end of the focused group), and
+   *  — with `background` — without taking that group's active tab. Used once,
+   *  when the tab first appears; a tab added without one joins the focused
+   *  group and becomes active. */
+  placeNext(id: string, options: { after?: string | null; background?: boolean } = {}): this {
+    this.#placements.set(id, {
+      after: options.after ?? null,
+      background: options.background ?? false,
+    });
+    return this;
+  }
+
   /** Open a new window (through the window host) and move the tab into it. */
   moveTabToNewWindow(id: string): this {
     const owner = this.#ownerWindow();
@@ -595,6 +614,24 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
         if (handoff) this.#panes.set(tab.id, { ...handoff });
         const target = this.#coordinator().takeArrival(peer.key, tab.id, peer);
         if (target && findGroup(next, target.group)) next = insertTab(next, tab.id, target);
+      }
+    }
+    for (const tab of tabs) {
+      const hint = this.#placements.get(tab.id);
+      if (!hint) continue;
+      this.#placements.delete(tab.id);
+      if (this.#held.has(tab.id) || tabsIn(next).includes(tab.id)) continue;
+      const group = (hint.after && groupOf(next, hint.after)) || focusedGroup(next);
+      const at = hint.after ? group.tabs.indexOf(hint.after) : -1;
+      const keep = { focused: next.focusedGroup, active: group.active };
+      next = insertTab(next, tab.id, {
+        kind: "strip",
+        group: group.id,
+        index: at >= 0 ? at + 1 : group.tabs.length,
+      });
+      if (hint.background && keep.active) {
+        next = activateTab(next, keep.active);
+        next = focusGroup(next, keep.focused);
       }
     }
     next = reconcile(

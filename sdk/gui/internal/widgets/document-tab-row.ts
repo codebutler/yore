@@ -3,7 +3,7 @@
 // Enter/Space activation. The group frame owns what a drag means (it captures
 // the pointer), and every close is a REQUEST.
 
-import { computed, effect, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
 import { GhostButton } from "./ghost-button.ts";
@@ -18,8 +18,9 @@ import { ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
 export interface DocumentTab {
   readonly id: string;
   readonly title: string | ReadSignal<string>;
-  /** `px-` icon name (bare names work too, like every Icon consumer). */
-  readonly icon?: string;
+  /** `px-` icon name (bare names work too, like every Icon consumer); a
+   *  signal repaints the row's icon as it changes (a loading page). */
+  readonly icon?: string | ReadSignal<string>;
   readonly dirty?: boolean | ReadSignal<boolean>;
   /** Default true. A non-closable tab shows no close affordance and ignores
    *  middle-click. */
@@ -79,7 +80,12 @@ export function documentTabRow(
     .cursor("pointer")
     .semantics({ role: "tab", focusable: true });
   if (tab.tooltip) row.tooltip(tab.tooltip);
-  const icon = tab.icon ? new Icon(tab.icon).size(13).opacity(0.7) : null;
+  const iconSource = tab.icon;
+  const icon = !iconSource
+    ? null
+    : typeof iconSource === "string"
+      ? new Icon(iconSource).size(13).opacity(0.7)
+      : new Icon(untrack(() => iconSource.get())).bindName(iconSource).size(13).opacity(0.7);
   if (icon) row.child(icon);
   const label = new Label().bindText(title).size(15).maxW(ch(16)).ellipsis();
   // The active tab of a group without the focus keeps its face, a step

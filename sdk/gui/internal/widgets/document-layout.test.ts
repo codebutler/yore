@@ -11,6 +11,7 @@ import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
 import type { DocumentTab } from "./document-tab-row.ts";
 import { DocumentLayout } from "./document-layout.ts";
+import { Icon } from "./icon.ts";
 import { type DocTree } from "../document-layout-model.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -160,6 +161,61 @@ function setup(ids: string[]) {
   layout.mount(renderer, "root");
   return { list, active, built, panes, closes, layout, renderer };
 }
+
+test("a tab whose icon follows a signal repaints its row's icon", () => {
+  const icon = signal("globe");
+  const list = signal<readonly DocumentTab[]>([{ id: "a", title: "A", icon }]);
+  const layout = new DocumentLayout().bindTabs(list).pane(() => new Box());
+  layout.mount(new RecordingRenderer(), "root");
+  // The row's own icon is its first (the close button and strip chevron follow).
+  const icon0 = () => String(findAll(layout, (n) => n instanceof Icon)[0]!.state.content.icon);
+  expect(icon0()).toBe(String(new Icon("globe").state.content.icon));
+  icon.set("loader");
+  expect(icon0()).toBe(String(new Icon("loader").state.content.icon));
+});
+
+test("groups report their active tab and follow activation", () => {
+  const { layout, active } = setup(["a", "b", "c"]);
+  layout.splitTab("c", "right");
+  expect(
+    layout
+      .groups()
+      .get()
+      .map((g) => g.active),
+  ).toEqual(["a", "c"]);
+  active.set("b");
+  expect(
+    layout
+      .groups()
+      .get()
+      .map((g) => g.active),
+  ).toEqual(["b", "c"]);
+});
+
+test("placeNext puts a new tab right after another, in its group, and activates it", () => {
+  const { layout, list, active } = setup(["a", "b", "c"]);
+  layout.splitTab("c", "right");
+  active.set("a"); // g1 focused: a*, b | g2: c
+  layout.placeNext("n", { after: "c" });
+  list.set([...list.get(), doc("n")]);
+  expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*,b", "g2:c,n*"] });
+  expect(active.get()).toBe("n");
+});
+
+test("placeNext in the background keeps the group's active tab", () => {
+  const { layout, list, active } = setup(["a", "b"]);
+  layout.placeNext("n", { after: "a", background: true });
+  list.set([...list.get(), doc("n")]);
+  expect(shapeOf(layout.value().root)).toBe("g1:a*,n,b");
+  expect(active.get()).toBe("a");
+});
+
+test("a placeNext hint for a tab that never arrives changes nothing", () => {
+  const { layout, list } = setup(["a", "b"]);
+  layout.placeNext("ghost", { after: "a" });
+  list.set([...list.get(), doc("c")]);
+  expect(shapeOf(layout.value().root)).toBe("g1:a,b,c*");
+});
 
 test("an unsplit layout shows one frame and builds only the active pane", () => {
   const { layout, built } = setup(["a", "b"]);

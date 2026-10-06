@@ -1,0 +1,29 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_587ab473682870 1099-1106
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_75b12928d708f3 1571-1593
+docs/repros/rich-text-worker.mjs
+  s_a6fa0e0a38c9d4::t_5c6c6434d9a1c7 517-542
+sdk/gui/internal/rich-text/list-indent.test.ts
+  s_a6fa0e0a38c9d4::t_337a52c7bdfcf0 1-70
+sdk/gui/internal/rich-text/list-indent.ts
+  s_a6fa0e0a38c9d4::t_5b759a130e299b 1-157
+sdk/gui/internal/rich-text/session.ts
+  s_a6fa0e0a38c9d4::t_e1398a4c6249dc 1,43,78,143,219-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "473250500d0265fbdcdbb69b26128a396dd97db6",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

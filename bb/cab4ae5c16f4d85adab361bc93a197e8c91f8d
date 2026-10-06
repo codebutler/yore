@@ -1,0 +1,21 @@
+blog/2026-10-06-a-rename-should-not-erase-another-file.md
+  s_14eb83d2d2509b::t_b3ff48aca1d37d 6
+docs/filer-file-operations.md
+  s_14eb83d2d2509b::t_c727e2cc6773e1 57-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbcab4ae5c16f4d85adab361bc93a197e8c91f8d",
+  "prompts": {},
+  "sessions": {
+    "s_14eb83d2d2509b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1119f-173b-7251-b8ef-481f03500b23",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

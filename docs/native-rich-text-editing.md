@@ -2871,3 +2871,20 @@ now measures that initial host policy separately and supplies it to the resolver
 The native mixed-family test now resolves an authored missing-name/Times New
 Roman/serif list before shaping (15 assertions pass). This does not yet provide
 the native desktop's complete generic-family policy or mount native Page.
+
+### Inherited element typography
+
+`resolveRichElementTypography` composes font families, metrics and emphasis for
+admitted HTML nodes. It accounts for semantic headings/emphasis/monospace tags,
+legacy FONT face/size hints, and the word-processor profile's heading, pre and
+blockquote rules. Parent, initial, profile and reverted-origin values remain
+separate; deferred emphasis rejects. It does not yet compile block boxes, paint,
+embedded objects or the full paragraph run plan.
+
+`docs/repros/rich-text-typography.mjs` compares with the actual production Page
+content stylesheet: 150 checks pass, including nested inheritance and explicit
+revert/revert-layer behavior. An initial failure used a previously cached browser
+module; reloading the isolated session loaded the updated resolver and passed.
+Sixteen focused tests pass (86 assertions). An actual native heading test passes
+nine assertions against independently specified 25.2 px/700-weight serif shaping,
+including wrapping and caret geometry. No native Page acceptance is claimed.

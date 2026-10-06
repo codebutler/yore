@@ -9,6 +9,7 @@ import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
 import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";
+import { resolveRichElementTypography } from "../../renderer/rich-text-typography.ts";
 import { parseRichStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
@@ -782,6 +783,78 @@ nativeTest("native rich paragraphs shape resolved base and mixed family stacks",
       rich.dispose();
       reference.dispose();
       uniform.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest("native rich heading typography shapes inherited profile values", async () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  try {
+    const families = parseRichFontFamilies('"Times New Roman",serif');
+    const compiled = resolveRichElementTypography(
+      { families, size: 14, lineHeight: 1.5, weight: 400, style: "normal" },
+      { namespace: "http://www.w3.org/1999/xhtml", tagName: "H1", attributes: {} },
+      {
+        initialFamilies: parseRichFontFamilies("Times"),
+        monoFamilies: parseRichFontFamilies("monospace"),
+        metrics: () => ({
+          rootSize: 16,
+          absoluteSizes: {
+            "xx-small": 9,
+            "x-small": 10,
+            small: 13,
+            medium: 16,
+            large: 18,
+            "x-large": 24,
+            "xx-large": 32,
+            "xxx-large": 48,
+          },
+        }),
+      },
+    );
+    const serif = fonts.resolveSystemFamily("Times New Roman")!;
+    const stack = resolveRichFontStack(compiled.families, {
+      named: (name) => fonts.resolveSystemFamily(name),
+      generic: () => serif,
+      fallback: serif,
+    });
+    expect(compiled.style).toBe("normal");
+    const rich = await SkiaRichParagraph.prepare(
+      text,
+      "Heading words wrap",
+      {
+        size: compiled.size,
+        lineHeight: compiled.lineHeight,
+        weight: compiled.weight!,
+        fontFamilies: stack.aliases,
+      },
+      150,
+      owner.kit.BLACK,
+      [],
+      null,
+      new AbortController().signal,
+    );
+    const reference = text.editingLayout(
+      "Heading words wrap",
+      { size: 25.2, lineHeight: 1.5, weight: 700, fontFamilies: serif },
+      150,
+    );
+    try {
+      expect(rich.width).toBe(reference.width);
+      expect(rich.height).toBe(reference.height);
+      for (const offset of [0, 7, 14, 18])
+        expect(rich.caret(offset)).toEqual(reference.caret(offset, 1));
+    } finally {
+      rich.dispose();
+      reference.dispose();
     }
     expect(text.resourceCount).toBe(0);
   } finally {

@@ -199,6 +199,7 @@ export function resolveRichFontEmphasis(
   parent: RichFontEmphasis,
   declarations: readonly RichStyleDeclaration[],
   defaults: RichFontEmphasis = parent,
+  reverted: RichFontEmphasis = defaults,
 ): RichFontEmphasis {
   const expanded = expandRichFontDeclarations(declarations);
   const specified = (property: string) => {
@@ -221,7 +222,8 @@ export function resolveRichFontEmphasis(
     if (value === "inherit" || value === "unset") resolvedWeight = parent.weight;
     else if (value === "initial" || value === "normal") resolvedWeight = 400;
     else if (value === "bold") resolvedWeight = 700;
-    else if (value === "revert" || value === "revert-layer") resolvedWeight = defaults.weight;
+    else if (value === "revert") resolvedWeight = reverted.weight;
+    else if (value === "revert-layer") resolvedWeight = defaults.weight;
     else if (value === "bolder")
       resolvedWeight =
         parent.weight === null
@@ -247,7 +249,8 @@ export function resolveRichFontEmphasis(
     const value = style.value;
     if (value === "inherit" || value === "unset") resolvedStyle = parent.style;
     else if (value === "initial") resolvedStyle = "normal";
-    else if (value === "revert" || value === "revert-layer") resolvedStyle = defaults.style;
+    else if (value === "revert") resolvedStyle = reverted.style;
+    else if (value === "revert-layer") resolvedStyle = defaults.style;
     else resolvedStyle = value;
   }
   return Object.freeze({ weight: resolvedWeight, style: resolvedStyle });

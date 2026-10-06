@@ -1569,3 +1569,12 @@ the ordered stack continues to its fallbacks. Comparing twelve cascade cases
 with Chromium also caught an assumption in the probe: this browser's initial
 family is the concrete name Times. Initial values belong to explicit host context,
 not a convenient guess shared by every backend.
+
+The font pieces now compose into inherited element typography. Headings, semantic
+emphasis, preformatted text and legacy font attributes resolve against distinct
+parent, profile and user-agent defaults. That distinction matters for a heading
+whose inline style says `revert`: it returns to the browser heading size, while
+`revert-layer` retains Page's profile size. A probe using Page's real stylesheet
+passes 150 comparisons, and native shaping of a compiled heading matches an
+independent size/weight reference. This is the font portion of the document
+compiler; block boxes, paint and embedded objects still need their own lowering.

@@ -295,7 +295,8 @@ export function replaceRichDocument(
     readonly caret?: RichTextTreePoint;
     readonly content:
       | { readonly type: "text" | "paste-text"; readonly text: string }
-      | { readonly type: "html"; readonly html: string };
+      | { readonly type: "html"; readonly html: string }
+      | { readonly type: "inline-html"; readonly html: string };
   },
   options: RichDocumentOptions,
   caretMode: "range" | "inserted-text" = "range",
@@ -303,8 +304,8 @@ export function replaceRichDocument(
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
   const content = command.content;
-  const nodes =
-    content.type === "html"
+  let nodes =
+    content.type === "html" || content.type === "inline-html"
       ? parseRichHtml(content.html, options.policy).root.childNodes
       : content.type === "paste-text"
         ? richPasteNodes(content.text)
@@ -312,6 +313,8 @@ export function replaceRichDocument(
           ? [richTextLeaf(content.text)]
           : [];
   if (!nodes.length && emptyContent === "ignore") return state;
+  if (content.type === "inline-html" && nodes.length)
+    nodes = [richTextLeaf("\u200b"), ...nodes, richTextLeaf("\u200b")];
   const point = command.caret
     ? {
         node: resolveRichTreePoint(state.current.root, command.caret),

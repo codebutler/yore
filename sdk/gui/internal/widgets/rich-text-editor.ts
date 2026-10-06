@@ -197,8 +197,15 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  insertInline(html: string, at?: RichTextRange): this {
-    return this.#write({ type: "insert-inline", html, ...(at === undefined ? {} : { at }) });
+  async insertInline(html: string, at?: RichTextRange): Promise<string> {
+    const result = this.#result({
+      type: "insert-inline",
+      html,
+      ...(at === undefined ? {} : { at }),
+    });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich insertion receipt");
+    return result.value;
   }
 
   linkAt(at: number): RichTextLinkInfo | null {

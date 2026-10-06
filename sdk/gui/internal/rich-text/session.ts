@@ -465,6 +465,30 @@ export class RichEditingSession {
         );
         typingFont = Object.freeze({});
         break;
+      case "insert-inline": {
+        const selection = before.current.selection;
+        const range = command.range ?? {
+          from: Math.min(selection.anchor, selection.focus),
+          to: Math.max(selection.anchor, selection.focus),
+        };
+        next = replaceRichDocument(
+          before,
+          {
+            baseRevision: before.revision,
+            label: "Insert object",
+            range,
+            ...(!command.range && range.from === range.to && before.current.treeSelection
+              ? { caret: before.current.treeSelection.focus }
+              : {}),
+            content: { type: "inline-html", html: command.html },
+          },
+          this.#options,
+          "range",
+          "ignore",
+        );
+        if (next !== before) typingFont = Object.freeze({});
+        break;
+      }
       case "replace":
         typingFont = Object.freeze({});
         next = replaceRichDocument(

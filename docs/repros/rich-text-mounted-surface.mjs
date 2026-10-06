@@ -65,6 +65,22 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "inline") {
+        const source="<P>ab</P>";
+        await surface.loadHtml(source);
+        const receipt=await surface.insertInline('<svg class="fancytext" width="90" height="30" onclick="bad()"><text y="22">Art</text></svg>',{from:1,to:1});
+        const svg=content.querySelector("svg");
+        const admitted=receipt === surface.getHtml() && svg?.namespaceURI === "http://www.w3.org/2000/svg" && !svg.hasAttribute("onclick");
+        const oneStep=surface.history().undo.length === 1;
+        await port.input({type:"insert-text",text:"X"});
+        const afterObject=surface.getHtml().includes('</svg>\u200bXb</p>');
+        await surface.historyAction("undo"); await surface.historyAction("undo");
+        const undoExact=surface.getHtml() === source;
+        const empty=await surface.insertInline("<script>bad()</script>",{from:0,to:2}) === source;
+        editor.setEditable(false);surface.setEditable(false);
+        const rejected=await surface.insertInline("x").then(()=>false,error=>String(error).includes("read only"));
+        return {admitted,oneStep,afterObject,undoExact,empty,rejected,noFailures:failures.length === 0};
+      }
       if (inputJourney === "history") {
         const {pageEditorHistory} = await import("/apps/page/editor-history.ts");
         const source = "<P>original</P>";

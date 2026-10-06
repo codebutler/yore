@@ -287,7 +287,33 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   }
 
   // ── inserts (FancyText / Clipart / links) ────────────────────────────────
+  async function insertObject(
+    markup: string,
+    saved: RichTextRange | null,
+    original: string,
+    label: string,
+  ): Promise<void> {
+    if (surface.getHtml() !== original) {
+      notify(
+        "The document changed while the picker was open. Select the insertion location again.",
+        { title: "Page", timeout: 5000 },
+      );
+      return;
+    }
+    try {
+      await surface.insertInline(markup, saved ?? undefined);
+      if (!active()) return;
+      markDocumentEdited(entry.win);
+      scheduleSave(label);
+      updateStatus();
+    } catch (error) {
+      console.error("[page] object insertion failed:", error);
+      notify("Could not insert the object.", { title: "Page", timeout: 5000 });
+    }
+  }
+
   async function insertFancyText(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const { openFancyTextPicker, renderFancyTextMarkup } =
       await import("../../sdk/lib/fancytext.ts");
@@ -301,12 +327,11 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     const markup = renderFancyTextMarkup(result.text, result.styleId);
     if (!markup) return;
     surface.focus();
-    surface.insertInline(markup, saved ?? undefined);
-    scheduleSave("Insert Fancy Text");
-    updateStatus();
+    await insertObject(markup, saved, original, "Insert Fancy Text");
   }
 
   async function insertClipart(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
     if (!active()) return;
@@ -320,9 +345,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       `<img src="${attrEsc(result.dataUrl)}" alt="${attrEsc(result.title)}"` +
       ` class="clipart" data-clipart-id="${attrEsc(result.id)}">`;
     surface.focus();
-    surface.insertInline(markup, saved ?? undefined);
-    scheduleSave("Insert Clipart");
-    updateStatus();
+    await insertObject(markup, saved, original, "Insert Clipart");
   }
 
   async function openLink(): Promise<void> {

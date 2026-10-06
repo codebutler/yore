@@ -2586,3 +2586,17 @@ toolbar state from acknowledged input as well as selection changes. The mounted
 `toolbar` probe checks notification order, presented source at callback time,
 undo/redo and read-only rejection. This closes the formatting save-notification gap
 without changing browser-owned formatting or enabling the production cutover.
+
+### Shared inline object insertion
+
+`insertInline` now returns an awaited receipt. Its shared command sanitizes before
+adding the existing zero-width caret boundaries and commits a single undo step;
+sanitation to an empty fragment preserves the original selection and source.
+Page waits for FancyText/Clipart insertion before dirty/save/status updates and
+rejects a picker range when the document source changed during the dialog. Session
+and browser probes cover sanitized SVG, continuation after the object, exact undo,
+read-only rejection and empty insertion. Real Page FancyText acceptance via Enter
+was checked with a held insertion callback and persisted bytes. The picker tile
+layout currently overflows the viewport on both this branch and the known-good
+Text revision; its hidden OK button remains an acceptance gap, not a passed UI
+journey. Embed replacement/removal/layout and production ownership cutover remain.

@@ -1171,7 +1171,25 @@ export class RichTextSurface {
   /** Atomic-embed-shaped insert — `insertNodeAtRange`'s zero-width-space
    *  sandwich, so the caret can always be placed on either side of an
    *  otherwise unselectable inline object, with the caret left after it. */
-  insertInline(html: string, at?: TextRange, policy?: HtmlPolicy): void {
+  async insertInline(html: string, at?: TextRange, policy?: HtmlPolicy): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
+    if (!this.sharedOwned) {
+      this.insertBrowserInline(html, at, policy);
+      return this.getHtml();
+    }
+    if (policy) throw new Error("Shared rich insertion requires the mounted document policy");
+    const snapshot = this.sharedSnapshot();
+    const result = await this.sharedOwner!.apply({
+      session: this.sharedOwner!.session,
+      baseRevision: snapshot.state.revision,
+      command: { type: "insert-inline", html, ...(at ? { range: at } : {}) },
+    });
+    if (this.disposed) throw this.retiredError;
+    return result.current.source;
+  }
+
+  private insertBrowserInline(html: string, at?: TextRange, policy?: HtmlPolicy): void {
     this.assertBrowserOwner();
     const content = this.parse(html, policy);
     if (!content.firstChild) return;
@@ -1276,7 +1294,7 @@ export class RichTextSurface {
     a.setAttribute("target", "_blank");
     a.setAttribute("rel", "noopener noreferrer");
     a.textContent = link.text ?? link.href;
-    this.insertInline(a.outerHTML, r);
+    this.insertBrowserInline(a.outerHTML, r);
   }
 
   private anchorAt(pos: number): HTMLAnchorElement | null {

@@ -4256,8 +4256,10 @@ function richTextCommand(
       };
     }
     case "insert-inline":
-      surface.insertInline(action.html, action.at);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.insertInline(action.html, action.at) },
+      };
     case "read-link":
       return {
         type: "rich-text",

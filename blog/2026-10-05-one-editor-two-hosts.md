@@ -1450,3 +1450,11 @@ save funnel. Retained commands now notify after their worker receipt and host
 presentation succeed; read-only rejection produces no save signal. Page refreshes
 its toolbar from that receipt too, so it reads the accepted formatting rather than
 the state from before the asynchronous command.
+
+Inline objects now pass through a shared transaction too. Sanitization happens
+before adding the caret boundaries, so a rejected object cannot leave invisible
+characters behind or delete the selected text. Page awaits the insertion receipt
+before saving and guards ranges captured by a picker. The actual FancyText test
+also exposed a pre-existing picker overflow in the known-good revision: Enter
+works, but the OK button is offscreen. That remains a visible acceptance gap while
+the transaction, continuation, and exact-source undo checks pass.

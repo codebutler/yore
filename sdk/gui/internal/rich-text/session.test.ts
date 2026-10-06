@@ -608,3 +608,31 @@ test("invalid replacement batches and stale requests cannot partially change a d
   ).toThrow("stale base revision");
   expect(owner.snapshot().document).toBe(current.document);
 });
+
+test("inline insertion sanitizes before adding caret boundaries and is one undo transaction", () => {
+  const source = "<P>ab</P>";
+  const owner = new RichEditingSession(source, options);
+  const inserted = apply(owner, {
+    type: "insert-inline",
+    range: { from: 1, to: 1 },
+    html: '<svg class="fancytext" onclick="bad()"><text>Art</text><script>bad()</script></svg>',
+  });
+  expect(inserted.document.current.html).toBe(
+    '<p>a\u200b<svg class="fancytext"><text>Art</text></svg>\u200bb</p>',
+  );
+  expect(inserted.document.undo.length).toBe(1);
+  expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+  apply(owner, { type: "redo" });
+  const typed = owner.input({ type: "insert-text", text: "X" });
+  expect(typed.document.current.html).toContain("</svg>\u200bXb</p>");
+});
+
+test("sanitized-empty inline insertion preserves source, selection and history", () => {
+  const owner = new RichEditingSession("<P>abc</P>", options);
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 2 } });
+  const before = owner.snapshot();
+  const ignored = apply(owner, { type: "insert-inline", html: "<script>bad()</script>" });
+  expect(ignored.document).toBe(before.document);
+  expect(ignored.state.selection).toEqual(before.state.selection);
+  expect(() => apply(owner, { type: "insert-inline", html: "x" }, true)).toThrow("read only");
+});

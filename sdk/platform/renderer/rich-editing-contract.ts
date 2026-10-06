@@ -35,6 +35,11 @@ type MarkCommand = {
 export type RichEditingCommand =
   | { readonly type: "read" }
   | {
+      readonly type: "insert-inline";
+      readonly html: string;
+      readonly range?: { readonly from: number; readonly to: number };
+    }
+  | {
       readonly type: "format-script";
       readonly mark: "subscript" | "superscript";
       readonly enabled?: boolean;

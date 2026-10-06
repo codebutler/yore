@@ -273,9 +273,8 @@ test("sheet pin loop only writes frame geometry when the glue actually moved", a
   // animation frame kept the sheet, its parent and the screen composite
   // repainting for as long as the sheet was open.
   expect(pin).toContain("if (changed) {");
-  expect(pin).toContain("frame.setFrame({ left, top, zIndex });");
-  expect(pin.indexOf("if (changed) {")).toBeLessThan(
-    pin.indexOf("frame.setFrame({ left, top, zIndex });"),
-  );
+  expect(pin).toContain("frame.setFrame({ left, top });");
+  expect(pin).not.toContain("frame.setFrame({ left, top, zIndex });");
+  expect(pin.indexOf("if (changed) {")).toBeLessThan(pin.indexOf("frame.setFrame({ left, top });"));
   expect(pin.indexOf("if (changed) {")).toBeLessThan(pin.indexOf("dim.style.left ="));
 });

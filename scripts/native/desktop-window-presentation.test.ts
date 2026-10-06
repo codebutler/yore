@@ -14,6 +14,8 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
   const { Box, Button } = await import("../../sdk/gui/toolkit.ts");
   const { customDialog } = await import("../../sdk/system/dialog.ts");
   const { getAwareness } = await import("../../sdk/system/awareness.ts");
+  const { closeWindowPresentation } =
+    await import("../../sdk/system/windows/internal/window-presentation-state.ts");
   const files = await import("../../sdk/system/files.ts");
   const { decodeBrushImage } = await import("../../apps/brush/strokes.ts");
   const profile = process.argv[2]!;
@@ -221,6 +223,52 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
       assert.equal(desktop.owner.windows.modalityState().modalOpen, true);
       assert.equal(getAwareness().modalOpen, true);
+      const modalSheet = await desktop.owner.windowMounts.mountWindow(
+        {
+          app: "dialog",
+          title: "Modal sheet",
+          sheet: modalWindow,
+          width: 220,
+          height: 100,
+          body: new Box().text("Sheet on screen modal"),
+        },
+        null,
+      );
+      const nestedSheet = await desktop.owner.windowMounts.mountWindow(
+        {
+          app: "dialog",
+          title: "Nested sheet",
+          sheet: modalSheet,
+          width: 180,
+          height: 80,
+          body: new Box().text("Nested sheet"),
+        },
+        null,
+      );
+      await draw();
+      assert.equal(desktop.owner.windows.inputWindow(brush), nestedSheet);
+      assert.equal(desktop.owner.windows.acceptsWindowInput(nestedSheet), true);
+      assert.equal(
+        modalSheet.authoredGeometry().zIndex,
+        modalWindow.authoredGeometry().zIndex! + 2,
+      );
+      assert.equal(
+        nestedSheet.authoredGeometry().zIndex,
+        modalSheet.authoredGeometry().zIndex! + 2,
+      );
+      assert.deepEqual(desktop.owner.windows.modalityState(), {
+        modalOpen: true,
+        sheetOpen: true,
+        modalPolicyCount: 1,
+        sheetPolicyCount: 2,
+      });
+      await closeWindowPresentation(nestedSheet);
+      assert.equal(nestedSheet.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.inputWindow(brush), modalSheet);
+      await closeWindowPresentation(modalSheet);
+      assert.equal(modalSheet.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
+      assert.equal(desktop.owner.windows.modalityState().sheetOpen, false);
       click(5, 5);
       assert.equal(await modal.result(), false);
       assert.equal(modalWindow.lifecycle, "disposed");

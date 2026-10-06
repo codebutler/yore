@@ -148,6 +148,44 @@ word-split an unquoted `$FILES`, so the first "run every suite that renders
 DockLayout" command ran nothing at all — the "0 files" was the clue that the
 command, not the code, was wrong.
 
+## Phase two: the grid in one window
+
+`DocumentLayout` stands on both of Phase one's modules. Its model is a split
+tree over tab *groups* — `{ kind: "group", id: "g2", tabs, active }` — where
+every split is a weight split, because nothing in a document grid plays the
+dock center's part. Its widget keeps one permanent host per tab id, so a pane
+that moves between groups is the same live widget before and after.
+
+![Dragging Wrench's Form1 [Code] tab: the right half of the pane is tinted where the new group will go, and a ghost label follows the pointer](./assets/two-layouts-one-split/wrench-drag-preview.png)
+
+![After the drop: Form1 [Design] on the left, the code editor in its own group on the right, its text intact](./assets/two-layouts-one-split/wrench-split.png)
+
+The bug class worth naming came from Wrench's store, not the widget. Closing
+a tab used to activate its neighbour in the store's flat tab list. With splits,
+"the next tab in the list" can sit in another group, so closing the last tab
+on the right would yank focus to the left. The fix moved the decision to
+where the arrangement lives: the store now writes `null`, and the layout,
+which knows the closed tab's group, writes back a neighbour from that group.
+
+Two of the plan's own tests were wrong, and one test-first step was skipped.
+One test fixture expected the wrong active tab. Another called
+`splitTab("b", "down")` — a direction where a side (`"bottom"`) belongs —
+which the compiler would have caught except that test files sit outside the
+strict `tsconfig`; it built a split with no axis. And for the group frame the
+tests went in after the code, so their worth was proven backwards: a mutation
+that dropped the close button's `consume()` made the "a close-button press
+starts no drag" test fail, as it should. The first mutation tried, widening
+the grip lookup, did not — because the close button consumes its press before
+the grip ever sees it. That is the more interesting result: the guard the
+test protects is not where the code's comment said it was.
+
+The browser pass needed raw CDP for two gestures agent-browser's `mouse`
+can't make — a right-click for the tab menu and `Ctrl+\` from inside a
+CodeMirror editor — and confirmed the rest: drag to split, Move to Group to
+merge, Escape mid-drag to cancel, and closing a group's last tab to collapse
+it. A single-group well still renders pixel-identical to before; the only
+differing pixels were the taskbar clock.
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -161,6 +199,8 @@ command, not the code, was wrong.
 - **Pick the reference revision for what you changed, not for what's
   convenient.** The parity shots were taken against the commit right before the
   first task, so the diff could only be this branch's doing.
-
-Next up is `DocumentLayout` itself, in one window, with Wrench as its first
-tenant.
+- **Let whoever owns the arrangement choose the neighbour.** A flat list's
+  "next tab" stopped meaning anything once tabs had groups.
+- **Keep test files type-checked, or treat their literals as suspect.** A
+  `"down"` where `"bottom"` belonged compiled fine in a file the strict config
+  never sees.

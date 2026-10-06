@@ -4743,7 +4743,7 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 - `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() as ArtboardSize`. The surface's size (`surfaceSize`).
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. Follows a signal with the surface's size.
-- `surfaceMargin(_)` → `gui/tools.Artboard.surfaceMargin` — `surfaceMargin(px as Num)`. Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.
+- `surfaceMargin(_)` → `gui/tools.Artboard.surfaceMargin` — `surfaceMargin(px as Num)`. Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.
 - `surfaceInsets(_)` → `gui/tools.Artboard.surfaceInsets` — `surfaceInsets(insets as ArtboardInsets)`. A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.
 - `bindSurfaceInsets(_)` (Wren) — `bindSurfaceInsets(signal as Signal(of ArtboardInsets) or Computed(of ArtboardInsets) or (Fn() as ArtboardInsets))`. Follows a signal with the surface's decoration (`surfaceInsets`).
 - `resizable()` → `gui/tools.Artboard.resizable` — `resizable()`. Shows resize handles (`noResize` removes them).

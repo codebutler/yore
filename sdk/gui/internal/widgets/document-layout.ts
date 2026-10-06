@@ -19,10 +19,19 @@
 //     disposed; a pane is disposed when its id leaves `bindTabs`.
 //   - Inside the window, tabs only ever drop into this layout's own groups.
 //
+//   - With `persistKey` the layout stores its arrangement, and its editor
+//     windows' (every other layout of its drag key that holds tabs, with that
+//     window's frame), under `yore-doc-layout.<persistKey>`. On load the app
+//     reopens `restoredTabs()` that still exist, then calls `restore()`.
+//
 // `localStorage["yore.docLayout.dragDebug"]="1"` traces each drag
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../../platform/renderer/persistent-storage.ts";
 import { viewport } from "../../../platform/viewport.ts";
 import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import {
@@ -47,11 +56,15 @@ import {
   groupsIn,
   moveTab,
   neighbourGroup,
+  normalize,
+  parseStoredLayout,
   previewRect,
   reconcile,
   regionAt,
   resizeAt,
+  serializeStoredLayout,
   splitTab,
+  storedTabs,
   tabsIn,
   DOC_SIZE_POLICY,
   type DocDirection,
@@ -62,6 +75,8 @@ import {
   type DocSide,
   type DocTree,
   type DocumentLayoutValue,
+  type StoredDocumentLayout,
+  type StoredDocumentWindow,
 } from "../document-layout-model.ts";
 import { documentDrag, type DocumentDragCoordinator, type LayoutPeer } from "../document-drag.ts";
 import { Z_BANDS } from "../floating-layer.ts";
@@ -89,6 +104,9 @@ export interface DocumentLayoutOptions {
   /** The shared drag key: layouts with one key accept each other's tabs
    *  (across windows). Omit to keep tabs inside this layout. */
   readonly key?: string;
+  /** Store the arrangement (and its editor windows') in local storage under
+   *  `yore-doc-layout.<persistKey>`. Omit to keep nothing. */
+  readonly persistKey?: string;
 }
 
 /** A tab dropped here from another layout with the same key: the app moves
@@ -108,6 +126,12 @@ export interface DocumentWindowRequest {
     readonly y: number;
     readonly width: number;
     readonly height: number;
+  };
+  /** Reopening a stored window: move every one of `tabs` in (`tab` is the
+   *  first), then `arrange(value)` the new window's layout. */
+  readonly restore?: {
+    readonly value: DocumentLayoutValue;
+    readonly tabs: readonly string[];
   };
 }
 
@@ -199,6 +223,12 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   readonly #peer: LayoutPeer | null;
   #windowHost: DocumentWindowHost | null = null;
   #onAdopt: ((request: DocumentAdoptRequest) => void) | null = null;
+  readonly #stored: StoredDocumentLayout | null;
+  /** True while `restore()` waits for its windows to reopen: no writes. */
+  #restoring = false;
+  /** Tabs waiting for a restored window: kept out of this grid meanwhile. */
+  readonly #held = new Set<string>();
+  #writeQueued = false;
 
   readonly #splitShell: SplitShellOptions<DocGroup> = {
     policy: DOC_SIZE_POLICY,
@@ -228,15 +258,34 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       );
     });
     this.#peer = options.key ? this.#makePeer(options.key) : null;
+    this.#stored = options.persistKey
+      ? parseStoredLayout(readPersistentValue(this.#storageKey()!))
+      : null;
+    root((dispose) => {
+      this.own(dispose);
+      effect(() => {
+        this.#value.get();
+        untrack(() => this.#valueChanged());
+      });
+    });
     this.#render();
     this.own(() => this.#endDrag());
     const peer = this.#peer;
     if (peer) {
       let unregister: (() => void) | null = null;
+      const offs: (() => void)[] = [];
       this.afterMount(() => {
         unregister ??= this.#coordinator().register(peer);
+        // A window moved or resized: the persisting layout stores its frame.
+        const win = this.#ownerWindow();
+        if (win) offs.push(win.onGeometryChange(() => this.#coordinator().changed(peer.key)));
+        if (options.persistKey)
+          offs.push(this.#coordinator().onChange(peer.key, () => this.#queueWrite()));
       });
-      this.own(() => unregister?.());
+      this.own(() => {
+        unregister?.();
+        for (const off of offs.splice(0)) off();
+      });
     }
     this.own(() => {
       for (const entry of this.#panes.values()) this.#disposePane(entry);
@@ -354,6 +403,69 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   /** The focused group's tabs, in strip order (Ctrl+Tab cycles these). */
   focusedTabs(): readonly string[] {
     return focusedGroup(this.value()).tabs;
+  }
+
+  /** Every tab the stored arrangement holds (this window's, then its editor
+   *  windows'); empty when nothing is stored. The app reopens the ones that
+   *  still exist, then calls `restore()`. */
+  restoredTabs(): readonly string[] {
+    return this.#stored ? storedTabs(this.#stored) : [];
+  }
+
+  /** Place the reopened tabs as stored, and reopen the stored editor windows
+   *  through the window host once mounted. Resolves when every window has
+   *  opened; a tab whose window did not take it lands in this grid. */
+  restore(): Promise<void> {
+    const stored = this.#stored;
+    if (!stored) return Promise.resolve();
+    const present = untrack(() => this.#tabs.get()).map((tab) => tab.id);
+    const host = this.#windowHost;
+    const windows = host ? stored.windows : [];
+    for (const win of windows) for (const tab of tabsIn(win.value)) this.#held.add(tab);
+    this.#restoring = true;
+    this.#apply(() =>
+      reconcile(
+        stored.main,
+        present.filter((id) => !this.#held.has(id)),
+      ),
+    );
+    return new Promise((resolve) => {
+      const finish = () => {
+        this.#restoring = false;
+        this.#held.clear();
+        this.#syncTabs(untrack(() => this.#tabs.get()));
+        this.#queueWrite();
+        resolve();
+      };
+      if (!windows.length) {
+        finish();
+        return;
+      }
+      this.afterMount(() => {
+        const owner = this.#ownerWindow();
+        const now = new Set(untrack(() => this.#tabs.get()).map((tab) => tab.id));
+        const opens: Promise<void>[] = [];
+        for (const win of windows) {
+          const tabs = tabsIn(win.value).filter((id) => now.has(id));
+          if (!owner || !host || !tabs.length) continue;
+          opens.push(
+            host.open({
+              owner,
+              tab: tabs[0]!,
+              rect: fitWindowRect(win.rect, viewport()),
+              restore: { value: win.value, tabs },
+            }),
+          );
+        }
+        void Promise.allSettled(opens).then(finish);
+      });
+    });
+  }
+
+  /** Place this layout's tabs as `value` arranges them (a restored window). */
+  arrange(value: DocumentLayoutValue): this {
+    const ids = untrack(() => this.#tabs.get()).map((tab) => tab.id);
+    return this.#apply(() => reconcile(normalize(value), ids));
   }
 
   /** Open a new window (through the window host) and move the tab into it. */
@@ -475,7 +587,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     }
     next = reconcile(
       next,
-      tabs.map((tab) => tab.id),
+      tabs.map((tab) => tab.id).filter((id) => !this.#held.has(id)),
     );
     if (next !== before) this.#value.set(next);
     // Records may change while ids do not (a rename): frames re-read them.
@@ -957,6 +1069,49 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   }
 
   // ── Across windows ────────────────────────────────────────────────────────
+
+  // ── Persistence ─────────────────────────────────────────────────────────
+
+  #storageKey(): string | null {
+    return this.#options.persistKey ? `yore-doc-layout.${this.#options.persistKey}` : null;
+  }
+
+  #valueChanged(): void {
+    if (this.#peer && this.lifecycle === "mounted") this.#coordinator().changed(this.#peer.key);
+    this.#queueWrite();
+  }
+
+  #queueWrite(): void {
+    if (!this.#options.persistKey || this.#writeQueued) return;
+    this.#writeQueued = true;
+    void Promise.resolve().then(() => {
+      this.#writeQueued = false;
+      this.#write();
+    });
+  }
+
+  #write(): void {
+    const key = this.#storageKey();
+    if (!key || this.lifecycle !== "mounted" || this.#restoring) return;
+    const windows: StoredDocumentWindow[] = [];
+    const peer = this.#peer;
+    for (const other of peer ? this.#coordinator().peers(peer.key) : []) {
+      if (other === peer) continue;
+      const value = other.arrangement();
+      const win = other.window();
+      if (!tabsIn(value).length || !win || win.lifecycle !== "mounted") continue;
+      try {
+        const frame = win.frame();
+        windows.push({
+          rect: { x: frame.left, y: frame.top, width: frame.width, height: frame.height },
+          value,
+        });
+      } catch {
+        // A frame the renderer cannot read is not stored this time.
+      }
+    }
+    writePersistentValue(key, serializeStoredLayout({ version: 1, main: this.value(), windows }));
+  }
 
   #coordinator(): DocumentDragCoordinator {
     return documentDrag(this.environment ?? null);

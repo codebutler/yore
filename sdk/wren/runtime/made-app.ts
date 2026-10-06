@@ -41,6 +41,7 @@ import { quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { YoreError } from "../../std/errors.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
 export interface MadeAppProgram {
@@ -53,6 +54,9 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
+  /** Program.resource: reads a file beside its project (a built-in made
+   *  app's own folder). Absent: it has none. */
+  readonly resource?: (name: string) => Promise<Uint8Array>;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -146,6 +150,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
         ...(program.file ? { file: program.file } : {}),
         // Only the libraries it was made with: a made app is a build.
         readLibrary: async (path) => program.libraries?.[path] ?? null,
+        ...(program.resource ? { readResource: program.resource } : {}),
       },
     );
     // A run that ended before startRun returned is already over.
@@ -281,6 +286,7 @@ export function madeVisualInstance(
         placeKey: id,
         ...(program.file ? { file: program.file } : {}),
         readLibrary: async (path) => program.libraries?.[path] ?? null,
+        ...(program.resource ? { readResource: program.resource } : {}),
         // Escape leaves through the registry, which stops it.
         desktop: { kind, onExit: () => deps.quit() },
       },
@@ -386,8 +392,25 @@ export function builtInProgram(
       if (!own) throw new Error(`it has no entry "${entry}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
-    return { project, title, path };
+    return { project, title, path, resource: (name) => fetchResource(url, name) };
   };
+}
+
+/** A file beside a built-in made app's project (`name` already checked). */
+async function fetchResource(projectUrl: string, name: string): Promise<Uint8Array> {
+  const missing = (cause?: unknown) =>
+    new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND", { cause });
+  let response: Response;
+  let bytes: ArrayBuffer;
+  // A browser answers a missing file 404; a file: URL (a test) throws.
+  try {
+    response = await fetch(new URL(name, projectUrl));
+    bytes = await response.arrayBuffer();
+  } catch (error) {
+    throw missing(error);
+  }
+  if (!response.ok) throw missing();
+  return new Uint8Array(bytes);
 }
 
 /** The registry module of a built-in made app: an app in windows, or a

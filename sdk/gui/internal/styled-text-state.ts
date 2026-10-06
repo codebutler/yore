@@ -109,9 +109,9 @@ function formatRun(text: string, format: TextRangeFormat): Run {
   if (format.opacity !== undefined) value = value.opacity(format.opacity);
   if (format.baseline) value = value.baseline(format.baseline);
   return formatRunValue(value, {
-    weight: format.weight,
-    italic: format.italic,
-    fontStyle: format.fontStyle,
+    ...(format.weight === undefined ? {} : { weight: format.weight }),
+    ...(format.italic === undefined ? {} : { italic: format.italic }),
+    ...(format.fontStyle === undefined ? {} : { fontStyle: format.fontStyle }),
   });
 }
 

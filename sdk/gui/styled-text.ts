@@ -147,7 +147,11 @@ function compose(parts: readonly (string | Run)[]): {
 }
 
 function merge(outer: RunFormat, inner: RunFormat): RunFormat {
-  return { ...outer, ...inner };
+  const merged = { ...outer, ...inner };
+  // A child's explicit legacy slant overrides its parent's newer slant field,
+  // just as a child's font-style declaration overrides inherited CSS.
+  if (inner.italic !== undefined && inner.fontStyle === undefined) merged.fontStyle = undefined;
+  return merged;
 }
 
 function isEmpty(format: RunFormat): boolean {

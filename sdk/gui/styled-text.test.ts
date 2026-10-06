@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Color } from "../std/color.ts";
 import { icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
-import { resolveRun, toRun } from "./internal/run-access.ts";
+import { resolveRun, toRun, formatRunValue } from "./internal/run-access.ts";
 import { lowerStyledText, raiseStyledText } from "./internal/styled-text-state.ts";
 import { Label } from "./internal/widgets/label.ts";
 import { recordingEnvironment } from "./test-environment.ts";
@@ -251,4 +251,38 @@ test("styled-text codecs retain numeric weight, oblique and explicit normal slan
     const value = raiseStyledText(state);
     expect(lowerStyledText(value).styled).toEqual(state);
   }
+});
+
+test("imported run decorations do not erase inherited weight or slant", () => {
+  const imported = raiseStyledText({
+    text: "abc",
+    ranges: [{ start: 0, end: 3, format: { underline: true } }],
+    links: [],
+  });
+  expect(lowerStyledText(imported.bold().italic()).styled?.ranges[0].format).toEqual({
+    weight: "bold",
+    italic: true,
+    underline: true,
+  });
+});
+
+test("explicit child slants override parent slants across codec representations", () => {
+  for (const italic of [false, true]) {
+    const imported = raiseStyledText({
+      text: "abc",
+      ranges: [{ start: 0, end: 3, format: { italic } }],
+      links: [],
+    });
+    const outer = formatRunValue(imported, { fontStyle: "oblique" });
+    expect(lowerStyledText(outer).styled?.ranges[0].format).toEqual({ italic });
+  }
+  const imported = raiseStyledText({
+    text: "abc",
+    ranges: [{ start: 0, end: 3, format: { fontStyle: "normal" } }],
+    links: [],
+  });
+  expect(lowerStyledText(imported.italic()).styled?.ranges[0].format).toEqual({
+    italic: true,
+    fontStyle: "normal",
+  });
 });

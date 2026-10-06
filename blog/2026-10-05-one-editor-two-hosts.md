@@ -887,3 +887,9 @@ normal, italic and oblique values, including a normal reset under italic text.
 The native test checks accepted shapes and resource retirement. It also led to a
 codec repair for numeric weights that had survived renderer output but were lost
 when raised back into toolkit Run values.
+
+The next nesting check caught a regression in my codec change: copying absent
+font fields as undefined made an imported underlined run erase its parent's
+bold and italic. The failing test made the distinction clear—absence should
+inherit, while an explicit normal value should reset. The codec now retains that
+distinction, and the browser probe checks the combined rendered formatting.

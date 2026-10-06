@@ -254,7 +254,11 @@ export async function probeRangeSlants() {
     const painted = [...host.querySelectorAll("[data-yore-run]")].map(node => getComputedStyle(node).fontStyle);
     const body = new DOMParser().parseFromString(documentHtml([{ kind: "paragraph", text: lowered }]), "text/html").body;
     const restored = readDocument(body)[0].text;
-    return { painted: JSON.stringify(painted) === JSON.stringify(slants),
+    const child = raiseStyledText({ text: "x", ranges: [{ start: 0, end: 1, format: { underline: true } }], links: [] });
+    renderStyledText(host, lowerStyledText(child.bold().italic()).styled);
+    const inherited = getComputedStyle(host.querySelector("[data-yore-run]"));
+    const inheritedFormatting = inherited.fontWeight === "700" && inherited.fontStyle === "italic" && inherited.textDecorationLine.includes("underline");
+    return { inheritedFormatting, painted: JSON.stringify(painted) === JSON.stringify(slants),
       toolkitRoundTrip: JSON.stringify(lowered) === JSON.stringify(state),
       htmlRoundTrip: restored.ranges.every((range, index) => range.format.fontStyle === slants[index] && range.format.weight === 650) };
   } finally { host.remove(); }

@@ -1055,3 +1055,13 @@ Validation for this change: all four gates pass; full-suite rerun reported
 7,035 pass/45 conditional skips/0 failures. The first run, concurrent with
 typechecking, hit the unchanged Wren worker boot budget (119 ms vs 100 ms).
 The subsequent run after typechecking finished passed without a budget change.
+
+### Nested run inheritance correction
+
+The new codec formatter initially copied absent weight/slant properties as
+undefined. A regression test demonstrated that an imported underlined child
+then erased a parent's Bold/Italic. The codec now copies only supplied values.
+Run merging also lets an explicit child legacy italic flag override a parent's
+explicit slant, while a child's explicit fontStyle retains precedence over the
+parent's italic flag. All 27 styled-text tests pass (51 assertions). The browser
+slant probe now checks inherited bold/italic/underline as well; four checks pass.

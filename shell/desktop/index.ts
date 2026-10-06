@@ -1,3 +1,4 @@
+import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
 // stamps a desktop-icon host for each, and re-renders on any change
@@ -32,7 +33,6 @@ import {
   watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
-  emptyTrash,
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
@@ -355,7 +355,7 @@ function createDesktop() {
               () => void openFileEntry({ type: "folder", path: "/Home/Trash" }),
             ),
             new Menu().separator(),
-            new Menu("Empty Trash").enabled(!isEmpty).onClick(() => void emptyTrash()),
+            new Menu("Empty Trash").enabled(!isEmpty).onClick(() => confirmEmptyTrash()),
           ]),
         ),
       onAcceptDrop: (srcPath: string) =>

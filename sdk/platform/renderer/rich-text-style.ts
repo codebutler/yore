@@ -123,3 +123,163 @@ export function richSpecifiedValue(
     return { kind: "unresolved", declaration: winner, reason: "context" };
   return { kind: "value", declaration: winner };
 }
+
+const fontComponents = [
+  "font-style",
+  "font-variant",
+  "font-weight",
+  "font-stretch",
+  "font-size",
+  "line-height",
+  "font-family",
+] as const;
+const globalKeywords = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
+
+/** Expand the word-processor font components in source order. System fonts and
+ * context expressions remain as font declarations until their context is known.
+ * The original style attribute is never rewritten by this read-side projection. */
+export function expandRichFontDeclarations(
+  declarations: readonly RichStyleDeclaration[],
+): readonly RichStyleDeclaration[] {
+  return Object.freeze(
+    declarations.flatMap((declaration) => {
+      if (declaration.property !== "font" || declaration.validity !== "valid") return [declaration];
+      const keyword = declaration.value.toLowerCase();
+      if (globalKeywords.has(keyword))
+        return fontComponents.map((property) =>
+          Object.freeze({ ...declaration, property, value: keyword }),
+        );
+      const ast = parse(declaration.value, { context: "value" }) as SyntaxNode;
+      const match = matchProperty("font", ast);
+      const parts = new Map<string, string[]>();
+      let family = false;
+      ast.children?.forEach((node) => {
+        const trace = match.getTrace(node) as { type: string; name: string }[] | null;
+        let property = trace?.find(
+          (item) => item.type === "Property" && item.name !== "font",
+        )?.name;
+        if (trace?.some((item) => item.type === "Type" && item.name === "font-variant-css2"))
+          property = "font-variant";
+        if (trace?.some((item) => item.type === "Type" && item.name === "font-width-css3"))
+          property = "font-stretch";
+        if (property === "font-family") family = true;
+        // Commas in a family list belong to the enclosing font production.
+        if (family) property = "font-family";
+        if (property) parts.set(property, [...(parts.get(property) ?? []), generate(node)]);
+      });
+      if (!parts.has("font-size") || !parts.has("font-family")) return [declaration];
+      return fontComponents.map((property) =>
+        Object.freeze({
+          ...declaration,
+          property,
+          value: parts.get(property)?.join(" ") ?? "normal",
+        }),
+      );
+    }),
+  );
+}
+
+export interface RichFontEmphasis {
+  /** null means the value still requires context, never "normal". */
+  readonly weight: number | null;
+  readonly style: string | null;
+}
+export const initialRichFontEmphasis: RichFontEmphasis = Object.freeze({
+  weight: 400,
+  style: "normal",
+});
+
+/** Resolve inherited font weight/style after inline priority and shorthand
+ * expansion. Defaults are the element's user-agent semantic-tag values before its
+ * inline declarations (for example B's bolder UA default), not initial values. */
+export function resolveRichFontEmphasis(
+  parent: RichFontEmphasis,
+  declarations: readonly RichStyleDeclaration[],
+  defaults: RichFontEmphasis = parent,
+): RichFontEmphasis {
+  const expanded = expandRichFontDeclarations(declarations);
+  const specified = (property: string) => {
+    const result = richSpecifiedValue(expanded, property, ["font"]);
+    if (result.kind === "absent") return { kind: "absent" as const };
+    if (
+      result.declaration.validity === "deferred" ||
+      (result.kind === "unresolved" && result.declaration.property !== "all")
+    )
+      return { kind: "unresolved" as const };
+    return { kind: "value" as const, value: result.declaration.value.toLowerCase() };
+  };
+  const weight = specified("font-weight"),
+    style = specified("font-style");
+  let resolvedWeight = defaults.weight,
+    resolvedStyle = defaults.style;
+  if (weight.kind === "unresolved") resolvedWeight = null;
+  else if (weight.kind === "value") {
+    const value = weight.value;
+    if (value === "inherit" || value === "unset") resolvedWeight = parent.weight;
+    else if (value === "initial" || value === "normal") resolvedWeight = 400;
+    else if (value === "bold") resolvedWeight = 700;
+    else if (value === "revert" || value === "revert-layer") resolvedWeight = defaults.weight;
+    else if (value === "bolder")
+      resolvedWeight =
+        parent.weight === null
+          ? null
+          : parent.weight < 350
+            ? 400
+            : parent.weight < 550
+              ? 700
+              : Math.max(900, parent.weight);
+    else if (value === "lighter")
+      resolvedWeight =
+        parent.weight === null
+          ? null
+          : parent.weight < 550
+            ? Math.min(100, parent.weight)
+            : parent.weight < 750
+              ? 400
+              : 700;
+    else resolvedWeight = Number(value);
+  }
+  if (style.kind === "unresolved") resolvedStyle = null;
+  else if (style.kind === "value") {
+    const value = style.value;
+    if (value === "inherit" || value === "unset") resolvedStyle = parent.style;
+    else if (value === "initial") resolvedStyle = "normal";
+    else if (value === "revert" || value === "revert-layer") resolvedStyle = defaults.style;
+    else resolvedStyle = value;
+  }
+  return Object.freeze({ weight: resolvedWeight, style: resolvedStyle });
+}
+
+/** Interpret persisted HTML formatting below the GUI boundary. The GUI document
+ * owner supplies its structural node; it does not read raw CSS attributes. */
+export function resolveRichElementFontEmphasis(
+  parent: RichFontEmphasis,
+  node: {
+    readonly namespace: string | null;
+    readonly tagName?: string;
+    readonly attributes: Readonly<Record<string, string>>;
+  },
+): RichFontEmphasis {
+  const tag = node.namespace === "http://www.w3.org/1999/xhtml" ? node.tagName : undefined;
+  const declaration = (property: string, value: string): RichStyleDeclaration => ({
+    property,
+    value,
+    important: false,
+    validity: "valid",
+  });
+  const ua: RichStyleDeclaration[] = [];
+  if (tag === "B" || tag === "STRONG") ua.push(declaration("font-weight", "bolder"));
+  if (tag && /^(H[1-6]|TH)$/.test(tag)) ua.push(declaration("font-weight", "bold"));
+  if (tag && ["I", "EM", "CITE", "DFN", "VAR", "ADDRESS"].includes(tag))
+    ua.push(declaration("font-style", "italic"));
+  const defaults = resolveRichFontEmphasis(parent, ua);
+  // The word-processor profile's author rule is below inline declarations;
+  // revert must still be able to return to the element's UA defaults.
+  const profile = tag === "BLOCKQUOTE" ? [declaration("font-style", "italic")] : [];
+  const style = node.attributes.style;
+  return resolveRichFontEmphasis(
+    parent,
+    [...profile, ...(style ? parseRichStyle(style) : [])],
+    defaults,
+  );
+}

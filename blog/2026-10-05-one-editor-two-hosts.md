@@ -630,3 +630,18 @@ and variable expressions are not computed values. The shared reader keeps
 unresolved results explicit instead of reporting stale or default formatting.
 Twenty-two focused CSSOM comparisons now agree with Chromium; this is the start
 of style resolution, not a replacement for the rest of the rich command owner.
+
+Font shorthand makes inheritance observable: `font:16px serif` must reset an
+inherited bold or italic setting even though neither word appears in the value.
+The shared projection now expands the shorthand by grammar roles and separates
+semantic tag defaults from the profile's author rules. A `revert` on a blockquote
+can consequently remove the profile's italic rule without losing the ancestor's
+state. Twenty-four mounted-browser fixtures agree on per-character weight and
+style, including the relative-weight endpoints that a simple 100–900 lookup
+would get wrong. Selection queries and the remaining format properties are next.
+
+The boundary gate caught the first projection reading a raw style attribute in
+the GUI layer. Moving that interpretation into the platform style module kept
+the document traversal semantic and the gate unchanged. A fresh browser reload
+still matches all 24 fixtures; the full suite passes with 6,960 tests and 45
+conditional skips.

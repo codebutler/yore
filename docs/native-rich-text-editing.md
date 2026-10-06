@@ -304,3 +304,33 @@ Style syntax increment gates pass: lint, format check, configured typecheck, and
 full suite (6,953 pass, 45 conditional skips, 0 failures; 151,607 assertions
 across 819 files). The final rebuilt module also passes all 22 browser syntax/
 priority comparisons. No Page input or native rendering admission changed.
+
+## Inherited font emphasis
+
+`rich-text/font-state.ts` now projects font weight and style into the existing
+UTF-16 offset space from the shared document tree. Semantic tag defaults, the
+word-processor blockquote rule and inline declarations are distinct inputs.
+Inline `normal`, global reset keywords, importance and font shorthand resets
+therefore do not leave stale bold/italic state. `font` components are expanded
+using parser grammar roles rather than splitting on whitespace (quoted families,
+commas, oblique angles and line-height remain well-formed). System font shorthands
+and context expressions still propagate explicit unknown values.
+
+Relative weights were measured in Chromium, including endpoints below 100 and
+above 900. `lighter` and `bolder` preserve those endpoint values where appropriate.
+Recognized atomic embeds are excluded from text runs; block separators and
+Unicode offsets retain the existing document offset contract. Seven focused
+tests (31 assertions) cover this projection and shorthand/inheritance semantics.
+`docs/repros/rich-text-font-state.mjs` compares per-character values with the
+mounted legacy browser surface: all 24 fixtures match. This is weight/style
+projection, not complete computed CSS, selection-format query semantics or
+native paragraph admission. Those remain integration work, along with remaining
+format properties and editing commands.
+
+The platform style module owns persisted style interpretation and element font
+defaults; the GUI document projection only traverses offsets and consumes those
+resolved values. The retained boundary gate passes without a budget change.
+After that ownership correction, all 24 browser comparisons pass on a fresh
+reload and all four gates pass: 6,960 tests, 45 conditional skips, 0 failures,
+151,638 assertions across 820 files. This is model/browser evidence, not native
+Page or physical IME acceptance.

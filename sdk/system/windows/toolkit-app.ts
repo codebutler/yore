@@ -27,7 +27,7 @@ import type {
 } from "../../gui/document-layout.ts";
 import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
-import { effect, untrack } from "../../std/signal.ts";
+import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
@@ -435,8 +435,9 @@ export const floatDockPanel: DockFloatHost = {
 // tabs still in it back to the app. Wrench's editor windows are the consumer.
 
 export interface EditorWindowSpec<T extends DocumentLayoutTab> {
-  /** The window's visible title. */
-  readonly label?: string;
+  /** The window's visible title; a signal retitles it as it changes (a
+   *  project renamed by Save As). */
+  readonly label?: string | ReadSignal<string>;
   /** Fill the new window; return its DocumentLayout (same key as the source). */
   build(editor: Window, request: DocumentWindowRequest): DocumentLayout<T>;
   /** Move the dragged tab's record into the new window (once per tab when
@@ -456,13 +457,14 @@ export function editorWindowHost<T extends DocumentLayoutTab>(
   return {
     async open(request) {
       const { owner, rect } = request;
+      const label = spec.label;
       let layout: DocumentLayout<T> | null = null;
       const { win } = await mountToolkitWindow(
         {
           app: owner.app() ?? "editor",
           // The frame name must be unique per app; the visible label is the app's.
           title: `editor-window:${++editorSerial}`,
-          label: spec.label,
+          label: typeof label === "string" ? label : label && untrack(() => label.get()),
           minimized: true,
           isolated: true,
           width: rect.width,
@@ -483,6 +485,15 @@ export function editorWindowHost<T extends DocumentLayoutTab>(
       }
       desktopWindowSystem().setOwner(win, owner);
       win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+      if (label && typeof label !== "string") {
+        const stopRetitle = effect(() => {
+          const text = label.get();
+          untrack(() => {
+            if (win.lifecycle === "mounted") win.title(text);
+          });
+        });
+        win.own(stopRetitle);
+      }
 
       let first = true;
       let shown = false;

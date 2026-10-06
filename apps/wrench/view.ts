@@ -2151,7 +2151,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   let editorSeq = 0;
   const editorKeys = new Map<Window, string>();
   const editorWindows = editorWindowHost<DocumentLayoutTab>({
-    label: untrack(() => opts.projectTitle.get()),
+    label: opts.projectTitle,
     build: (editor) => {
       const key = `editor${++editorSeq}`;
       editorKeys.set(editor, key);

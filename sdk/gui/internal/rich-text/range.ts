@@ -30,6 +30,7 @@ export function replaceRichRange(
   replacement: readonly RichHtmlNode[],
   options: OffsetMapOpts = {},
   startBias: "start" | "end" = "start",
+  collapsedPoint?: OffsetPoint,
 ): {
   readonly root: RichHtmlNode;
   /** Structural commands can identify surviving copies without guessing paths. */
@@ -45,6 +46,18 @@ export function replaceRichRange(
     )
   )
     throw new Error("Rich replacement range is outside document offsets");
+  if (
+    collapsedPoint &&
+    (range.from !== range.to ||
+      !Number.isInteger(collapsedPoint.offset) ||
+      collapsedPoint.offset < 0 ||
+      collapsedPoint.offset >
+        (collapsedPoint.node.nodeType === 3 || collapsedPoint.node.nodeType === 8
+          ? (collapsedPoint.node.data ?? "").length
+          : (collapsedPoint.node.childNodes?.length ?? 0)) ||
+      offsetMap.offsetOf(collapsedPoint.node, collapsedPoint.offset) !== range.from)
+  )
+    throw new Error("Rich replacement collapse point does not match its range");
   const copies = new Map<OffsetNode, MutableNode>();
   const parents = new Map<MutableNode, MutableNode>();
   const originals = new Map<OffsetNode, RichHtmlNode>();
@@ -61,8 +74,10 @@ export function replaceRichRange(
     node: copies.get(point.node)!,
     offset: point.offset,
   });
-  let start = position(offsetMap.pointAt(Math.min(range.from, range.to), startBias));
-  const end = position(offsetMap.pointAt(Math.max(range.from, range.to), "end"));
+  let start = position(
+    collapsedPoint ?? offsetMap.pointAt(Math.min(range.from, range.to), startBias),
+  );
+  const end = position(collapsedPoint ?? offsetMap.pointAt(Math.max(range.from, range.to), "end"));
 
   // Order structural boundary points, including zero-length text, comments and
   // empty elements. Flat-text spans alone cannot distinguish these boundaries.

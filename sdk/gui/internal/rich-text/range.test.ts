@@ -91,3 +91,21 @@ test("invalid offsets fail before changing document state", () => {
     );
   expect(parsed.html).toBe("abc");
 });
+
+test("an explicit collapsed boundary stays in its empty container and rejects invalid offsets", () => {
+  const parsed = parseRichHtml("<p></p>", policy);
+  const paragraph = parsed.root.childNodes[0];
+  const inserted = replaceRichRange(
+    parsed.root,
+    { from: 0, to: 0 },
+    [richTextLeaf("x")],
+    {},
+    "end",
+    { node: paragraph, offset: 0 },
+  );
+  expect(serializeRichHtml(inserted.root, policy).html).toBe("<p>x</p>");
+  for (const offset of [-1, 0.5, 1])
+    expect(() =>
+      replaceRichRange(parsed.root, { from: 0, to: 0 }, [], {}, "end", { node: paragraph, offset }),
+    ).toThrow("collapse point does not match");
+});

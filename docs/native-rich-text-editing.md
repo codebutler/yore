@@ -777,3 +777,37 @@ table editing and native rich realization are unfinished.
 
 All four gates pass: 7,001 tests, 45 conditional skips, zero failures;
 152,494 assertions across 826 files. No gate or budget changed.
+
+## Shared Enter and Shift+Enter
+
+The worker now has immediate paragraph/line-break commands. Paragraph splitting
+copies the inline ancestry at the caret, preserves the surviving siblings, and
+positions the caret in the new block. Nonempty list items split into sibling
+items. Enter at the end of a heading starts a default DIV; unwrapped text follows
+the browser's default DIV separator behavior. Shift+Enter inserts BR nodes inside
+the actual caret container, including a trailing caret placeholder when needed.
+Replacing a selected range uses shared structural deletion and then the split in
+one published transaction, so undo restores source and direction in one step.
+Empty list-item exit and table paragraph splitting still explicitly reject.
+
+The range primitive accepts an optional validated collapsed structural boundary.
+This matters for empty containers: flat offset zero alone also describes the
+fragment before the paragraph. Its original default range semantics are unchanged.
+Splits retain each existing ID once instead of duplicating the paragraph ID as
+Chromium's execCommand does in the measured fixtures. An Enter/Shift+Enter on an
+empty `<p></p>` establishes caret lines in the shared model; Chromium's command
+API returns false and leaves that empty paragraph untouched. This is an explicit
+behavior difference, not a passing parity claim. Both shared outcomes have exact
+HTML, offset-text and caret assertions in the browser probe and model tests.
+
+`docs/repros/rich-text-break.mjs` exercises 30 real-worker/browser cases. Twenty-eight
+compare text, caret and bold state with the browser engine; two record the empty-P
+behavior difference and assert the shared structure independently. HTML differences
+for ID retention and empty paragraphs are reported separately. Evidence is
+`/private/tmp/yore-rich-break-browser.json`. These are programmatic commands,
+not physical keyboard or IME acceptance. Page still needs production command/input
+routing and native rich realization before this becomes its editing authority.
+
+The focused break/range suite passes 102 assertions. All four gates pass:
+7,007 tests, 45 conditional skips, zero failures; 152,568 assertions across 827
+files. No gate or budget changed.

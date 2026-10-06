@@ -1,3 +1,4 @@
+import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import { richSelectionOffsets } from "./selection.ts";
@@ -32,6 +33,7 @@ export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "insert-text"; readonly text: string }
   | { readonly type: "delete"; readonly direction: -1 | 1 }
+  | { readonly type: "break"; readonly kind: "paragraph" | "line" }
   | {
       readonly type: "preedit";
       readonly text: string;
@@ -52,6 +54,7 @@ export type RichEditingInput = Extract<
   RichEditingCommand,
   {
     type:
+      | "break"
       | "delete"
       | "insert-text"
       | "preedit"
@@ -108,6 +111,7 @@ export class RichEditingSession {
     // Validate at runtime too: an unversioned range/selection must never acquire
     // permission to apply to whatever document happens to exist when received.
     switch (command.type) {
+      case "break":
       case "delete":
       case "insert-text":
       case "preedit":
@@ -186,6 +190,9 @@ export class RichEditingSession {
         break;
       case "select":
         next = selectRichDocument(before, before.revision, command.selection, this.#options);
+        break;
+      case "break":
+        next = breakRichDocument(before, command.kind, this.#options);
         break;
       case "delete":
         next = deleteRichDocument(before, command.direction, this.#options);

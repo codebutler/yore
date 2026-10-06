@@ -779,3 +779,14 @@ itself. The expanded browser comparison covers reverse selections, quotes, list
 items and selecting the entire document, while undo restores the original source
 and selection direction. Different surviving block styles and table cells still
 need their own conversion rules before this can replace Page's keyboard owner.
+
+Enter now splits the document tree rather than inserting a newline into a flat
+buffer. Copying inline ancestry preserves bold text on both sides of a split;
+Shift+Enter instead inserts a line break and, at the end, a second BR for the new
+caret line. Replacing a selection and splitting are one undo step. An empty
+paragraph exposed why offsets alone are insufficient: offset zero also names the
+fragment before that paragraph, so insertion needs the validated structural caret
+boundary. The browser comparison also exposed two deliberate differences: the
+shared split keeps IDs unique, and Enter establishes a usable line in an empty P
+where Chromium's command API declines the operation. Both differences are recorded
+instead of being counted as browser parity.

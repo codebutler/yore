@@ -3005,3 +3005,20 @@ the exact DEPS revision `03cc513177b4340bee3dbfd46f6dd5fdded43b79` was fetched
 read-only into that isolated tree. The browser rebuild is running. Shared zero
 inline height still rejects until both backends and verified vendor outputs are
 updated; the candidate is not a shipped fix.
+
+A follow-up probe found an order dependency in mixed `normal`/explicit-height
+runs: explicit 1x followed by normal measured 40 px, while reversing them measured
+49.8 px. Chromium using the same bundled Monaspace face measures 50 px in both
+orders. The isolated native candidate now includes height-override/half-leading
+state in font-style grouping/cache identity and rounds natural run metrics under
+the existing opted-in CSS policy. The diagnostic reports 50 px for both orders
+of normal with 1x or zero, and still reports 24/80/80.5/160 for the single-run
+cases. Native FFI/paragraph regression checks remain 24 pass/678 assertions,
+with one GPU-conditional skip. `docs/repros/rich-inline-run-order.mjs` preserves
+the corresponding seven-case browser measurement.
+
+The in-flight browser build uses the earlier candidate snapshot. Once that
+process completes, synchronize `Run.cpp`, `TextStyle.cpp` and `ParagraphCache.cpp`
+from the isolated native source into the isolated browser tree and perform an
+incremental rebuild before artifact verification. No shared cache or vendor pin
+has been changed for either candidate revision.

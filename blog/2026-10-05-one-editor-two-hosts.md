@@ -1627,3 +1627,10 @@ candidate that also aligns inline-run metrics with the existing CSS strut math.
 The direct probe changes zero from 50 to the expected 24 pixels and preserves an
 80.5-pixel line instead of rounding it to 81. Native regression tests pass; an
 isolated CanvasKit source rebuild is still running before any vendor adoption.
+
+The expanded probe found a related order dependency: putting a normal-height run
+after an explicit 1x run could merge them and shrink the line. The style comparison
+omitted the override flag. The native candidate now distinguishes those styles
+and aligns natural metrics with the opted-in CSS policy. Both orders agree with
+Chromium's 50-pixel result using the same bundled font. This extra fix will enter
+the isolated browser tree after its current compile finishes.

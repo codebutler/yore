@@ -1,0 +1,45 @@
+apps/wrench/samples/todo-code.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/resizable-notes.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/print-demo.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/stopwatch.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/oscilloscope.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples.test.ts
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 170-177
+apps/wrench/samples/bouncing-shapes.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/analog-clock.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/countdown.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/reaction-test.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/drag-and-drop.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/hello.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/sketch-pad.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+apps/wrench/samples/tic-tac-toe.wrench
+  s_161d2bc77386d5::t_5aa66b7d9a4dd1 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "205c65a4547328b246966d24c87e010e5cc589cd",
+  "prompts": {},
+  "sessions": {
+    "s_161d2bc77386d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1635570-c4fa-4280-9e2f-9dd1b3a6e0d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

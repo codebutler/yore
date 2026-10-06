@@ -568,3 +568,28 @@ export async function probeRichListOutdent() {
     return { lifted, trailing, retained, selected, typed, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichMixedOutdent() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<ol id="outer" start="5"><li>a<ul><li id="nested">b</li></ul></li><li id="top">c</li><li>d</li></ol>';
+  try {
+    const initial = await controller.open(source);
+    const before = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: initial.state.text.indexOf("c") + 1, focus: initial.state.text.indexOf("b") } } });
+    const changed = await controller.input({ type: "outdent-list" });
+    const lifted = host.querySelector("#nested").parentElement === host.firstElementChild;
+    const removed = host.querySelector("#top").tagName === "DIV";
+    const numbering = host.lastElementChild.start === 7;
+    const selection = getSelection();
+    const selected = selection.getRangeAt(0).cloneContents().textContent === "bc" && selection.anchorNode.textContent === "c" && selection.focusNode.textContent === "b";
+    const oneRevision = changed.state.revision === before.state.revision + 1;
+    const restored = await controller.input({ type: "undo" });
+    return { lifted, removed, numbering, selected, oneRevision, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

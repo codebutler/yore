@@ -1614,3 +1614,24 @@ acceptance or production toolbar wiring.
 Outdent validation passes all four configured gates: 7,115 tests, 45 conditional
 skips, zero failures and 153,123 assertions across 835 files. The targeted rich
 suite passes 179 tests/1,504 assertions.
+
+### Mixed-depth outdent in one transaction
+
+The earlier mixed-depth rejection is removed. Nested lifting prepares an
+intermediate tree; top-level targets are located at their resulting structural
+paths, validated after admission, and have their markers removed. Only the final
+tree is published against the original revision with one `Outdent list` history
+entry. A failure in a later admission leaves the owner and sequence untouched and
+retains the exact thrown value.
+
+Original ordered-list ordinals are mapped through the nested move before top-level
+conversion. This avoids leaking temporary renumbering into untouched trailing
+fragments when lifting inserts siblings before a removed top-level item.
+
+The rich suite passes 181 tests/1,513 assertions. Six browser checks confirm nested
+lifting, top-level removal, original trailing numbering, directional structural
+selection, one published revision and exact-source undo. Production rich-editor
+ownership and native Page remain outstanding.
+
+Mixed-depth validation passes all four configured gates: 7,117 tests,
+45 conditional skips, zero failures and 153,132 assertions across 835 files.

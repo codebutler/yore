@@ -1112,3 +1112,11 @@ their original starting ordinals. Indent and outdent now share selection targeti
 and relocation, while conversion shares the numbering helper. Browser checks
 exercise the structural move, typing and undo; mixed top-level/nested selections
 remain an explicit atomic rejection until combined conversion is implemented.
+
+Mixed-depth outdent now combines nested lifting and top-level marker removal in
+one published transaction. The intermediate tree is private: one undo restores
+the original source, and a failure during later admission exposes no partial edit.
+An ordered-list regression caught a subtle interaction between the two steps:
+lifting temporarily inserts an outer sibling, which must not become the basis
+for numbering a surviving fragment. Mapping original ordinals through the move
+keeps that private preparation out of the document's final numbering.

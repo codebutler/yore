@@ -67,11 +67,66 @@ test("outdent retains an empty item's insertion caret", () => {
   );
 });
 
-test("unsupported mixed-depth outdent leaves document and history untouched", () => {
-  const owner = new RichEditingSession("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>", options);
+test("mixed-depth outdent publishes one revision and one undo entry", () => {
+  const source =
+    '<ul id="outer"><li>a<ul><li id="nested">b</li></ul></li><li id="top">c</li><li>d</li></ul>';
+  const owner = new RichEditingSession(source, options);
+  const text = owner.snapshot().state.text;
+  select(owner, text.indexOf("c") + 1, text.indexOf("b"));
+  const before = owner.snapshot().document;
+  const result = owner.input({ type: "outdent-list" });
+  expect(result.document.current.html).toBe(
+    '<ul id="outer"><li>a</li><li id="nested">b</li></ul><div><div id="top">c</div></div><ul><li>d</li></ul>',
+  );
+  expect(result.document.revision).toBe(before.revision + 1);
+  expect(result.document.undo.map((entry) => entry.label)).toEqual(["Outdent list"]);
+  expect(result.state.selection.anchor).toBeGreaterThan(result.state.selection.focus);
+  expect(result.state.text.slice(result.state.selection.focus, result.state.selection.anchor)).toBe(
+    "b\nc",
+  );
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("mixed outdent preserves original outer ordinals across its private preparation", () => {
+  const owner = new RichEditingSession(
+    '<ol start="5"><li>a<ul><li>b</li></ul></li><li>c</li><li>d</li></ol>',
+    options,
+  );
   const text = owner.snapshot().state.text;
   select(owner, text.indexOf("b"), text.indexOf("c") + 1);
-  const before = owner.snapshot().document;
-  expect(() => owner.input({ type: "outdent-list" })).toThrow("mixed list depths");
-  expect(owner.snapshot().document).toBe(before);
+  expect(owner.input({ type: "outdent-list" }).document.current.html).toBe(
+    '<ol start="5"><li>a</li><li>b</li></ol><div><div>c</div></div><ol start="7"><li>d</li></ol>',
+  );
+});
+
+test("a later mixed-outdent admission failure preserves exact failure and original owner", () => {
+  let armed = false,
+    calls = 0;
+  const failure = { reason: "later admission failed" };
+  const owner = new RichEditingSession(
+    '<ul><li>a<ul><li><a href="https://example.test/">b</a></li></ul></li><li>c</li></ul>',
+    {
+      policy: {
+        ...options.policy,
+        allowUrl: () => {
+          if (armed && ++calls === 2) throw failure;
+          return true;
+        },
+      },
+    },
+  );
+  const text = owner.snapshot().state.text;
+  select(owner, text.indexOf("b"), text.indexOf("c") + 1);
+  const before = owner.snapshot();
+  armed = true;
+  let caught: unknown;
+  try {
+    owner.input({ type: "outdent-list" });
+  } catch (error) {
+    caught = error;
+  }
+  expect(calls).toBe(2);
+  expect(caught).toBe(failure);
+  expect(owner.snapshot().document).toBe(before.document);
+  expect(owner.snapshot().sequence).toBe(before.sequence);
 });

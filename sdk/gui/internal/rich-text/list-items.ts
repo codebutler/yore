@@ -17,6 +17,7 @@ export function editRichListItems(
     root: RichHtmlNode;
     selected: ReadonlySet<RichHtmlNode>;
     parents: ReadonlyMap<RichHtmlNode, RichHtmlNode>;
+    currentNode: (node: RichHtmlNode) => RichHtmlNode;
     replaceChildren: (node: RichHtmlNode, children: readonly RichHtmlNode[]) => RichHtmlNode;
   }) => RichHtmlNode,
 ): RichDocumentState {
@@ -94,6 +95,7 @@ export function editRichListItems(
     root: original.root,
     selected,
     parents: source.parents,
+    currentNode: latest,
     replaceChildren,
   });
   if (root === original.root) return state;

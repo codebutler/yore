@@ -15,6 +15,7 @@ export function convertRichLists(
   targets: ReadonlyMap<RichHtmlNode, ReadonlySet<number>>,
   kind: "UL" | "OL" | null,
   options: RichDocumentOptions,
+  preservedOrdinals?: ReadonlyMap<RichHtmlNode, ReadonlyMap<number, number>>,
 ): RichDocumentState {
   const selection =
     state.current.treeSelection ??
@@ -32,7 +33,7 @@ export function convertRichLists(
       const ordinals = node.childNodes.some(
         (child, i) => child.tagName === "LI" && !selected.has(i),
       )
-        ? richListOrdinals(node)
+        ? (preservedOrdinals?.get(node) ?? richListOrdinals(node))
         : new Map<number, number>();
       const groups: { selected: boolean; from: number; to: number }[] = [];
       node.childNodes.forEach((child, i) => {

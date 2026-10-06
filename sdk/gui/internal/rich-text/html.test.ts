@@ -122,3 +122,36 @@ test("inert source parsing retains noscript fallback text as DOMParser does", ()
   expect(parsed.root.childNodes[1].childNodes[0].tagName).toBe("B");
   expect(serializeRichHtml(parsed.root, policy)).toEqual(parsed);
 });
+
+test("shared word-processor policy admits existing artwork and custom links through the codec", async () => {
+  const { wordProcessorPolicy } = await import("../../../platform/renderer/rich-text-policy.ts");
+  const custom: string[] = [];
+  const result = parseRichHtml(
+    '<p onclick="bad()"><a href=" javascript:bad()">bad</a><a href=" page:open ">local</a><a href="https://example.test/">web</a><img src="https://example.test/art.svg"><img class="clipart" src="img/clipart/art.svg"><img src="data:image/svg+xml;base64,PHN2Zz4="></p>',
+    wordProcessorPolicy((href) => {
+      custom.push(href);
+      return href.startsWith("page:");
+    }),
+  );
+  expect(result.html).toBe(
+    '<p><a>bad</a><a href=" page:open ">local</a><a href="https://example.test/">web</a><img class="clipart" src="img/clipart/art.svg"><img src="data:image/svg+xml;base64,PHN2Zz4="></p>',
+  );
+  expect(custom).toEqual(["page:open"]);
+});
+
+test("custom-link policy failure retains exact identity", async () => {
+  const { wordProcessorPolicy } = await import("../../../platform/renderer/rich-text-policy.ts");
+  const failure = new Error("link registry retired");
+  let caught: unknown;
+  try {
+    parseRichHtml(
+      '<a href="page:open">local</a>',
+      wordProcessorPolicy(() => {
+        throw failure;
+      }),
+    );
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+});

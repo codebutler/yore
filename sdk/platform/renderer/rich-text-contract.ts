@@ -7,6 +7,22 @@ import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
 
 export type RichTextProfile = "word-processor";
 
+/** Required policy for document, clipboard and remote HTML ingress. */
+export interface RichTextHtmlPolicy {
+  /** Elements removed outright, by HTML tag name (script, iframe, …). */
+  readonly dropTags: readonly string[];
+  /** Attribute-name prefixes stripped from every element (`["on"]`). */
+  readonly dropAttrPrefixes: readonly string[];
+  /** Attributes whose value is a URL and must pass `allowUrl`. */
+  readonly urlAttrs: readonly string[];
+  /** False → the ATTRIBUTE is removed; the element survives. */
+  allowUrl(attr: string, url: string): boolean;
+  /** True → the whole ELEMENT is removed. `attr` reads the candidate's own
+   *  attributes. Runs after `dropTags` and before the attribute scrub, which
+   *  is the order Page's sanitizer has always used. */
+  dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
+}
+
 export interface RichTextRange {
   readonly from: number;
   readonly to: number;

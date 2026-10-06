@@ -242,3 +242,28 @@ and full suite (6,944 pass, 45 conditional skips, 0 failures; 151,585 assertions
 across 818 files). Text PR #1400 at `71e18e945` also has successful format,
 shared checks, deploy, host-drivers and guest-services checks after its E2E
 readiness correction. It remains a draft and has not been merged.
+
+## Shared import policy
+
+The existing word-processor policy now lives in the DOM-free
+`renderer/rich-text-policy.ts`, with its type in the retained rich-text contract.
+The browser recipe consumes that implementation; the shared codec uses the same
+type. This is an ownership move with unchanged link/clipart rules, not a new
+sanitization allowlist. Existing browser type imports retain their HtmlPolicy
+alias. Custom link decisions still belong to the supplied callback, and callback
+failures propagate with their original error identity.
+
+A real mounted RichTextSurface comparison against Text `71e18e945` matches six
+fixtures exactly for admitted HTML, offset text, lengths and custom-link calls.
+Fixtures include rejected script/event/JavaScript URLs, accepted custom/HTTPS
+links, permitted and rejected clipart sources, live-color markup, FancyText and
+head metadata. Codec integration tests also exercise these rules and exact
+callback failure identity. Page editing authority is otherwise unchanged.
+
+The actual Page window was also opened on both revisions at 1280×900. Complete
+screenshots were inspected: document chrome, both formatting toolbars, editor
+body, status counts and draft path match (caret blink/taskbar state differ).
+Local captures: `/private/tmp/yore-rich-policy-page-before.png` and
+`/private/tmp/yore-rich-policy-page-after.png`; attach with gh when the rich PR
+is ready, never public R2. All four gates pass: 6,946 tests, 45 conditional skips,
+0 failures, 151,588 assertions across 818 files. Native Page is still unsupported.

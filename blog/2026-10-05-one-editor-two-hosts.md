@@ -613,3 +613,10 @@ semantic mark transform now handles those cases and keeps artwork opaque. A
 computed-style probe compares six marks with the current browser commands; all
 144 cases agree. This establishes the semantic-tag operation, while imported CSS
 and the marks attached to future typing still need their shared command owner.
+
+The browser's word-processor policy is now the shared policy. Moving its link
+and clipart decisions out of the DOM recipe avoids giving native editing a
+second allowlist to drift from. A mounted-surface comparison against the Text
+branch returns identical markup, text offsets and callback decisions for six
+import fixtures. The codec's custom-link failure test also checks the original
+error object, so policy failures cannot turn into successful empty imports.

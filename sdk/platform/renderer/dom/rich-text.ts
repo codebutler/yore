@@ -71,6 +71,7 @@ import {
   adoptElementWhenRooted,
 } from "./dom.ts";
 import type { CompositionSample, InputSample, TextRange, TextSelection } from "../../text-input.ts";
+import type { RichTextHtmlPolicy as HtmlPolicy } from "../rich-text-contract.ts";
 import type { ThemeColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 
@@ -84,23 +85,7 @@ export type { TextRange, TextSelection, InputSample, CompositionSample };
 
 // ── policy + recognizer ──────────────────────────────────────────────────
 
-/** Declarative sanitize policy — plain data plus pure predicates. The DOM walk
- *  that enforces it lives here; the POLICY is app domain (Page's
- *  `isAllowedClipartSrc` / `sanitizeLinkUrl` stay in `page-model.ts`). */
-export interface HtmlPolicy {
-  /** Elements removed outright, by selector list (script, iframe, …). */
-  readonly dropTags: readonly string[];
-  /** Attribute-name prefixes stripped from every element (`["on"]`). */
-  readonly dropAttrPrefixes: readonly string[];
-  /** Attributes whose value is a URL and must pass `allowUrl`. */
-  readonly urlAttrs: readonly string[];
-  /** False → the ATTRIBUTE is removed; the element survives. */
-  allowUrl(attr: string, url: string): boolean;
-  /** True → the whole ELEMENT is removed. `attr` reads the candidate's own
-   *  attributes. Runs after `dropTags` and before the attribute scrub, which
-   *  is the order Page's sanitizer has always used. */
-  dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
-}
+export type { RichTextHtmlPolicy as HtmlPolicy } from "../rich-text-contract.ts";
 
 /** How to recognize an atomic embed in markup the surface did not author —
  *  i.e. in every saved document. `selector` is matched with `Element.matches`;

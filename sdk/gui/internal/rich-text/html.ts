@@ -4,6 +4,7 @@ import {
   serialize,
   defaultTreeAdapter,
 } from "../../../../vendor/html-parser/html-parser.mjs";
+import type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
 import type { OffsetNode } from "../../../platform/text-offsets.ts";
 
 interface ParsedAttribute {
@@ -23,13 +24,7 @@ interface ParsedNode {
   content?: ParsedNode;
   parentNode?: ParsedNode;
 }
-export interface RichHtmlPolicy {
-  readonly dropTags: readonly string[];
-  readonly dropAttrPrefixes: readonly string[];
-  readonly urlAttrs: readonly string[];
-  allowUrl(attribute: string, url: string): boolean;
-  dropElement?(tag: string, attribute: (name: string) => string | null): boolean;
-}
+export type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
 export interface RichHtmlNode extends OffsetNode {
   readonly namespace: string | null;
   readonly attributes: Readonly<Record<string, string>>;

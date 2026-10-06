@@ -102,6 +102,9 @@ function newEntry(path: string | null, win: PageWin, view: PageViewHandle): Page
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
+    collabCheckpoint: async () => {
+      throw new Error("Page editor is not ready");
+    },
     collabWrite: () => {},
   };
 }

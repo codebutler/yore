@@ -1234,3 +1234,20 @@ passes 7,055 tests with 45 conditional skips, zero failures and 152,946
 assertions across 829 files (`/private/tmp/yore-rich-99f3-full.log`). This is
 repository regression evidence; conditional native skips do not establish
 physical HID/IME, VoiceOver or native Page acceptance.
+
+### Await Page's initial collaboration snapshot
+
+Page host sharing now seeds from `checkpointHtml()` instead of a synchronous
+`getHtml()` read. The existing YoreLink controller awaits binding seeding before
+creating the transport. Failed seeding destroys the newly created awareness and
+Y.Doc while returning the original error. Stop/close during a pending seed waits
+for that work, releases those owners and rejects startup before room creation.
+
+The Page binding remains the existing coarse HTML/Y.Text synchronization model;
+this does not establish rich multiuser cursor support or asynchronous live-update
+ordering. Its synchronous push/remote-apply hooks still need migration with the
+shared document owner. The production binding was extracted for direct Yjs tests:
+a deferred checkpoint publishes only its captured snapshot, the next push diffs
+from that snapshot, remote observation still applies, and rejected capture emits
+no stale HTML. A browser probe verifies four close-during-seed checks without
+joining a room: wait, cancellation, document destruction and completed stop.

@@ -950,3 +950,13 @@ shared session now owns a separate paste intention: admit once, preserve the
 selection when nothing survives, and otherwise record one Paste transaction.
 The browser worker/projection regression confirms that the selected DOM text
 survives; a subsequent mixed safe/unsafe paste inserts only the safe content.
+
+The same checkpoint boundary matters when starting a shared Page. The old host
+seed read HTML immediately, which would miss edits already accepted by an
+asynchronous editor. Host startup now awaits the captured snapshot before
+creating its transport. That wait also exposed a lifetime obligation: closing
+while the snapshot is pending must wait and cancel startup, not allow the room
+to appear after the window is gone. A browser probe holds the seed, requests
+shutdown, then releases it and verifies destruction without joining a room.
+Live rich collaboration still uses the older coarse HTML synchronization model;
+its ordering and shared editing ownership remain work ahead.

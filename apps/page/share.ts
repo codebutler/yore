@@ -11,57 +11,13 @@
 
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyTextDiff } from "../../sdk/net/yorelink/internal/text-diff.ts";
-
-// Structural slice of PageEntry (apps/page/driver.ts) this binding
-// needs — kept local (not imported) so this module doesn't reach into the
-// app's DOM-adjacent types.
-interface PageShareEntry {
-  collabRead: () => string;
-  collabWrite: (html: string) => void;
-}
+import { createPageBinding, type PageShareEntry } from "./share-binding.ts";
 
 const collab = createYoreLink<PageShareEntry>({
   appId: "yore-page",
   scheme: "page",
   createBinding({ ydoc, entry }) {
-    const yText = ydoc.getText("html");
-    let lastSnapshot = entry.collabRead();
-    let applyingRemote = false;
-    const onObserve = () => {
-      const next = yText.toString();
-      if (entry.collabRead() === next) return; // ignore our own echoes
-      applyingRemote = true;
-      try {
-        entry.collabWrite(next);
-      } finally {
-        applyingRemote = false;
-      }
-      lastSnapshot = next;
-    };
-    return {
-      seed() {
-        const html = entry.collabRead();
-        if (html)
-          ydoc.transact(() => {
-            yText.insert(0, html);
-          }, "local-init");
-        lastSnapshot = html;
-      },
-      push() {
-        if (applyingRemote) return;
-        const next = entry.collabRead();
-        applyTextDiff(yText, lastSnapshot, next);
-        lastSnapshot = next;
-      },
-      observe() {
-        yText.observe(onObserve);
-      },
-      unobserve() {
-        try {
-          yText.unobserve(onObserve);
-        } catch {}
-      },
-    };
+    return createPageBinding(ydoc, entry, applyTextDiff);
   },
 });
 

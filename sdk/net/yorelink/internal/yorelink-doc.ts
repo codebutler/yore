@@ -39,7 +39,7 @@ import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor
 import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 interface DocBinding {
-  seed?: () => void;
+  seed?: () => void | Promise<void>;
   push?: () => void;
   observe?: () => void;
   unobserve?: () => void;
@@ -99,6 +99,11 @@ export function createYoreLink<TEntry extends object>({
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
   let session: YoreLinkSession | null = null;
+  let seeding: {
+    entry: TEntry;
+    cancelled: boolean;
+    done: Promise<void>;
+  } | null = null;
 
   function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;
@@ -130,7 +135,36 @@ export function createYoreLink<TEntry extends object>({
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
-    binding.seed?.();
+    // Seeding can await editor work. A close during that wait must retire it
+    // before any transport is created.
+    if (seeding) await stopSharing(seeding.entry);
+    let finishSeed!: () => void;
+    const pendingSeed = {
+      entry,
+      cancelled: false,
+      done: new Promise<void>((resolve) => {
+        finishSeed = resolve;
+      }),
+    };
+    seeding = pendingSeed;
+    try {
+      await binding.seed?.();
+      if (pendingSeed.cancelled)
+        throw new DOMException("Collaboration start cancelled", "AbortError");
+    } catch (error) {
+      // No transport or observer exists yet. Release both local owners while
+      // retaining the original checkpoint failure for the caller.
+      try {
+        awareness.destroy();
+      } catch {}
+      try {
+        ydoc.destroy();
+      } catch {}
+      throw error;
+    } finally {
+      if (seeding === pendingSeed) seeding = null;
+      finishSeed();
+    }
     await beginSession(
       entry,
       { roomId, password: secret, role: "host" },
@@ -162,6 +196,7 @@ export function createYoreLink<TEntry extends object>({
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
     const binding = createBinding({ ydoc, awareness, entry });
+    if (seeding) await stopSharing(seeding.entry);
     await beginSession(
       entry,
       {
@@ -178,6 +213,11 @@ export function createYoreLink<TEntry extends object>({
   }
 
   async function stopSharing(entry: TEntry) {
+    if (seeding?.entry === entry) {
+      const pending = seeding;
+      pending.cancelled = true;
+      await pending.done;
+    }
     if (sharedEntry !== entry) return;
     const hooks = session?.hooks;
     await leaveSession();
@@ -193,6 +233,7 @@ export function createYoreLink<TEntry extends object>({
   // Escape hatch for app onQuit() — stop the active session regardless of
   // which entry owns it. Idempotent.
   async function stopActive() {
+    if (seeding) await stopSharing(seeding.entry);
     if (!sharedEntry) return;
     await stopSharing(sharedEntry);
   }

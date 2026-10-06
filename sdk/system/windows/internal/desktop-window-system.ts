@@ -98,6 +98,28 @@ export class DesktopWindowSystem {
   }
   readonly #transients: Array<{ win: Window; parent: Window | null; current(): boolean }> = [];
 
+  /** Accepted transient lifetimes, independent of how either host paints them. */
+  modalityState(): {
+    readonly modalOpen: boolean;
+    readonly sheetOpen: boolean;
+    readonly modalPolicyCount: number;
+    readonly sheetPolicyCount: number;
+  } {
+    let modalPolicyCount = 0;
+    let sheetPolicyCount = 0;
+    for (const transient of this.#transients) {
+      if (!transient.current()) continue;
+      if (transient.parent) sheetPolicyCount++;
+      else modalPolicyCount++;
+    }
+    return {
+      modalOpen: modalPolicyCount > 0,
+      sheetOpen: sheetPolicyCount > 0,
+      modalPolicyCount,
+      sheetPolicyCount,
+    };
+  }
+
   constructor(
     scheduler: UiScheduler,
     callbacks: DesktopWindowSystemCallbacks,
@@ -205,6 +227,7 @@ export class DesktopWindowSystem {
       if (index >= 0) {
         this.#transients.splice(index, 1);
         this.#presentationRevision++;
+        this.#callbacks.windowsChanged();
       }
       this.#activationOperation++;
       if (registration.current()) this.#clearInputLead(win);
@@ -217,6 +240,7 @@ export class DesktopWindowSystem {
       win.setGeometry({ zIndex: this.#nextZ(win) });
       this.#activationOperation++;
       this.#syncInputLead(win, record.current);
+      this.#callbacks.windowsChanged();
       return release;
     } catch (error) {
       try {

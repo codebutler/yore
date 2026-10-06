@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
+import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_BEFORE_CLOSE } from "./window-system-events.ts";
 import {
@@ -8,7 +9,13 @@ import {
   createDesktopWindowSystem,
   desktopWindowSystem,
 } from "./desktop-window-binding.ts";
-import { bringToFront, windowRegistration, removeFromActiveStack } from "./index.ts";
+import {
+  bringToFront,
+  clampToViewport,
+  windowRegistration,
+  removeFromActiveStack,
+} from "./index.ts";
+import { setWindowCloseAction } from "./window-policy-state.ts";
 
 test("desktop window binding is exclusive and stale release cannot unbind a later lifetime", () => {
   const host = recordingEnvironment();
@@ -89,6 +96,130 @@ test("the same public minimize, restore and delayed close actions work without b
     mount.dispose();
     system.dispose();
     release();
+    host.environment.dispose();
+  }
+});
+
+test("a semantic close action handles a retained window without a browser frame", async () => {
+  const { closeWindow, hideWindowGroup, showWindowGroup } = await import("../../windows.ts");
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const release = bindDesktopWindowSystem(system);
+  const appWindow = new Window();
+  const mount = host.environment.mount(appWindow);
+  appWindow.own(system.register(appWindow).unregister);
+  let closes = 0;
+  setWindowCloseAction(appWindow, () => {
+    closes++;
+    hideWindowGroup(appWindow);
+  });
+  try {
+    showWindowGroup(appWindow);
+    expect(await closeWindow(appWindow)).toBe(true);
+    expect(closes).toBe(1);
+    expect(appWindow.lifecycle).toBe("mounted");
+    host.scheduler.advance(500);
+    expect(appWindow.frameState().minimized).toBe(true);
+    showWindowGroup(appWindow);
+    expect(appWindow.frameState().minimized).toBe(false);
+    expect(await closeWindow(appWindow)).toBe(true);
+    expect(closes).toBe(2);
+  } finally {
+    mount.dispose();
+    system.dispose();
+    release();
+    host.environment.dispose();
+  }
+});
+
+test("script geometry clamps from the semantic window frame and the shared working area", () => {
+  const host = recordingWindowEnvironment(800, 600);
+  const stopViewport = shellViewport.install({
+    read: () => ({ width: 800, height: 600 }),
+    scrollY: () => 0,
+    subscribe: () => () => {},
+  });
+  const win = new Window();
+  const mount = host.environment.mount(win);
+  try {
+    win.setGeometry({ width: 300, height: 200 });
+    expect(clampToViewport(win, -1000, -1000)).toEqual({ left: -250, top: 0 });
+    expect(clampToViewport(win, 1000, 1000)).toEqual({ left: 750, top: 586 });
+  } finally {
+    mount.dispose();
+    stopViewport();
+    host.environment.dispose();
+  }
+});
+
+test("modality follows nested semantic transient lifetimes and restores input focus", () => {
+  const host = recordingWindowEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const base = new Window();
+  const modal = new Window();
+  const sheet = new Window();
+  const nestedModal = new Window();
+  const windows = [base, modal, sheet, nestedModal];
+  const mounts = windows.map((win) => host.environment.mount(win));
+  for (const win of windows) win.own(system.register(win).unregister);
+  let releaseModal = () => {};
+  let releaseSheet = () => {};
+  let releaseNested = () => {};
+  try {
+    system.bringToFront(base);
+    releaseModal = system.presentTransient(modal, null);
+    releaseSheet = system.presentTransient(sheet, modal);
+    expect(system.modalityState()).toEqual({
+      modalOpen: true,
+      sheetOpen: true,
+      modalPolicyCount: 1,
+      sheetPolicyCount: 1,
+    });
+    expect(system.inputWindow(base)).toBe(sheet);
+    releaseNested = system.presentTransient(nestedModal, null);
+    expect(system.modalityState().modalPolicyCount).toBe(2);
+    expect(system.inputWindow(base)).toBe(nestedModal);
+    releaseNested();
+    expect(system.inputWindow(base)).toBe(sheet);
+    releaseSheet();
+    expect(system.inputWindow(base)).toBe(modal);
+    releaseModal();
+    expect(system.modalityState()).toEqual({
+      modalOpen: false,
+      sheetOpen: false,
+      modalPolicyCount: 0,
+      sheetPolicyCount: 0,
+    });
+    expect(system.inputWindow(base)).toBe(base);
+    expect(system.activeWindow()).toBe(base);
+  } finally {
+    releaseNested();
+    releaseSheet();
+    releaseModal();
+    for (const mount of mounts) mount.dispose();
+    system.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("a retired transient registration cannot keep modality open", () => {
+  const host = recordingWindowEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const modal = new Window();
+  const mount = host.environment.mount(modal);
+  const registration = system.register(modal);
+  const release = system.presentTransient(modal, null);
+  try {
+    expect(system.modalityState().modalOpen).toBe(true);
+    registration.unregister();
+    expect(system.modalityState().modalOpen).toBe(false);
+    release();
+    release();
+    expect(system.modalityState().modalPolicyCount).toBe(0);
+  } finally {
+    release();
+    mount.dispose();
+    system.dispose();
     host.environment.dispose();
   }
 });

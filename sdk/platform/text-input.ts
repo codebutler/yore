@@ -33,7 +33,7 @@
 //   primitive so the plain-text cases don't carry the rich-text risk
 //   (Decision 1).
 
-import { keySampleFrom, type Dispose, type KeySample } from "./dom.ts";
+import { keySampleFrom, type Dispose, type KeySample } from "./renderer/dom/dom.ts";
 import { supportsTextSelection } from "./text-selection.ts";
 
 /** A contiguous range of text, as integer offsets into the field's value

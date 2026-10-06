@@ -1,3 +1,4 @@
+import type { TerminalIO } from "../../../system/kernel/futex.ts";
 // sdk/lib/sh/internal/exec.js — the executor (§10.5–10.6 of docs/terminal.md). Walks the
 // tree-sitter CST and runs it against the kernel + Streams (steps 2–3):
 // pipelines, redirection + fd-dup, `;`/`&&`/`||`, subshells, command
@@ -47,6 +48,8 @@ export type Scope = {
 };
 
 export type Stream = {
+  isTerminal?: boolean;
+  read?: () => Promise<Uint8Array | null>;
   end: () => void;
   write: (bytes: Uint8Array) => void;
   readAll: () => Promise<Uint8Array>;
@@ -64,6 +67,8 @@ export type Kernel = {
     stdout: Stream;
     stderr: Stream;
     winsize?: () => { cols: number; rows: number };
+    stdinIsTty?: boolean;
+    terminal?: TerminalIO;
   }) => { wait: () => Promise<number> };
   openDev: (name: string) => Stream;
 };
@@ -79,6 +84,8 @@ export type ShellVfs = {
 };
 
 export type Tty = {
+  terminal?: () => TerminalIO | undefined;
+  isInput?: (stream: Stream) => boolean;
   isFullscreen?: (argv: string[]) => boolean;
   enterForeground?: (argv: string[]) => (() => void) | undefined;
 };
@@ -215,7 +222,38 @@ async function captureStdout(substNode: CstNode, ctx: ExecCtx) {
 
 // ── redirection ────────────────────────────────────────────────────────────
 
+function terminalStream(ctx: ExecCtx): Stream {
+  const terminal = ctx.tty?.terminal?.();
+  if (!terminal) throw new Error("/dev/tty: no controlling terminal");
+  return {
+    isTerminal: true,
+    end: () => {},
+    read: terminal.read,
+    write: (b) => {
+      void terminal.write(b);
+    },
+    readAll: async () => {
+      const chunks: Uint8Array[] = [];
+      let n = 0;
+      for (;;) {
+        const b = await terminal.read();
+        if (b === null) break;
+        chunks.push(b);
+        n += b.length;
+      }
+      const out = new Uint8Array(n);
+      let offset = 0;
+      for (const b of chunks) {
+        out.set(b, offset);
+        offset += b.length;
+      }
+      return out;
+    },
+  };
+}
+
 function makeSink(ctx: ExecCtx, path: string, append: boolean) {
+  if (path === "/dev/tty") return { stream: terminalStream(ctx), done: Promise.resolve() };
   const stream = ctx.kernel.pipe();
   const done = (async () => {
     const bytes = await stream.readAll();
@@ -226,6 +264,7 @@ function makeSink(ctx: ExecCtx, path: string, append: boolean) {
 }
 
 async function makeSource(ctx: ExecCtx, path: string) {
+  if (path === "/dev/tty") return terminalStream(ctx);
   const bytes = await ctx.vfs.read(path);
   const s = ctx.kernel.pipe();
   if (bytes.length) s.write(bytes);
@@ -332,6 +371,8 @@ async function execCommand(node: CstNode, ctx: ExecCtx, io: IoMap) {
     env,
     cwd: ctx.scope.cwd,
     stdin: io.stdin,
+    stdinIsTty: io.stdin.isTerminal || (ctx.tty?.isInput?.(io.stdin) ?? false),
+    terminal: ctx.tty?.terminal?.(),
     stdout: io.stdout,
     stderr: io.stderr,
     winsize: ctx.winsize, // live tty size getter for full-screen TUIs (#119)

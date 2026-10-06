@@ -4,6 +4,43 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeIdentity, createNativeStorage, checkoutAssets } from "./desktop.ts";
 
+test("a startup failure arriving during shutdown still rejects closed with its exact value", async () => {
+  const { createNativeDesktopLifetime } = await import("./desktop.ts");
+  let finish!: () => void;
+  let entered!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const reached = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const lifetime = createNativeDesktopLifetime(
+    [
+      async () => {
+        entered();
+        await pending;
+      },
+    ],
+    new Set(),
+  );
+  const closing = lifetime.dispose();
+  await reached;
+  expect(lifetime.fail(undefined)).toBe(closing);
+  finish();
+  expect(
+    await closing.then(
+      () => "success",
+      (error) => error,
+    ),
+  ).toBeUndefined();
+  expect(
+    await lifetime.closed.then(
+      () => "success",
+      (error) => error,
+    ),
+  ).toBeUndefined();
+});
+
 test("native preferences persist independently of session state and notify actual changes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "yore-native-storage-"));
   const owner = createNativeStorage(directory);
@@ -23,7 +60,7 @@ test("native preferences persist independently of session state and notify actua
     try {
       expect(reopened.local.getItem("theme")).toBe("dark");
       expect(reopened.session.length).toBe(0);
-      await expect(reopened.resetDatabases()).rejects.toThrow("not implemented");
+      await expect(reopened.resetDatabases()).rejects.toThrow("requires a stopped session");
     } finally {
       reopened.dispose();
     }

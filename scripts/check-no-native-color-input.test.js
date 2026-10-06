@@ -12,3 +12,14 @@ test("the native color gate matches markup, object fields, and DOM assignments",
   expect(matchesNativeColorInput('// element.type = "color"')).toBe(false);
   expect(matchesNativeColorInput(' * type="color" stays retired')).toBe(false);
 });
+
+test("CSS selectors can theme guest controls without permitting desktop creation", () => {
+  expect(matchesNativeColorInput('input[type="color"] { border-radius: 0; }')).toBe(false);
+  expect(matchesNativeColorInput("input[ type = 'color' ]:disabled { opacity: .4; }")).toBe(false);
+  expect(matchesNativeColorInput('querySelector(\'input[type="color"]\').type = "color"')).toBe(
+    true,
+  );
+  expect(matchesNativeColorInput('<input type="color" data-selector=\'[type="color"]\'>')).toBe(
+    true,
+  );
+});

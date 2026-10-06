@@ -1,6 +1,6 @@
 version: 9
 project:
-  name: ""
+  name: Oscilloscope
   description: ""
   startup: f_1
 forms:

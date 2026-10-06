@@ -36,7 +36,7 @@ import {
 } from "../../../system/identity/internal/keys.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 interface DocBinding {
   seed?: () => void;

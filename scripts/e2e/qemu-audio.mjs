@@ -46,7 +46,7 @@ page.on("console", (m) => {
     console.log(`[page:${m.type()}] ${t}`);
 });
 await page.addInitScript(() => localStorage.setItem("yore.machines.audioDebug", "1"));
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
@@ -56,7 +56,23 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-await page.waitForTimeout(1500);
+// The service worker can control the page before the shell installs its UI
+// environment. Wait for that dependency before constructing a guest surface.
+const desktopDeadline = Date.now() + 30_000;
+while (true) {
+  const ready = await page.evaluate(async () => {
+    const { desktopEnvironment } =
+      await import("/sdk/system/environment/internal/ui-environment.ts");
+    try {
+      return !!desktopEnvironment();
+    } catch {
+      return false;
+    }
+  });
+  if (ready) break;
+  if (Date.now() >= desktopDeadline) fail("desktop UI did not initialize within 30 seconds");
+  await page.waitForTimeout(100);
+}
 
 // Instrument the qemu audio bridge: wrap the shared AudioContext's
 // createBuffer so every scheduled chunk bumps a tally with its peak amplitude

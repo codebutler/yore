@@ -36,12 +36,12 @@ function runGate(files: Record<string, string>) {
 describe("GUI concrete-realization import gate", () => {
   test("rejects concrete renderer, browser host, and rendering vendor categories", () => {
     for (const destination of [
-      "sdk/platform/renderer/dom-renderer.ts",
+      "sdk/platform/renderer/dom/dom-renderer.ts",
       "sdk/platform/renderer/skia-painter.ts",
-      "sdk/platform/renderer/browser-ui-services.ts",
+      "sdk/platform/renderer/dom/browser-ui-services.ts",
       "sdk/platform/renderer/canvas-presentation.ts",
-      "sdk/platform/renderer/shell-styles.ts",
-      "sdk/platform/renderer/window-frame-renderer.ts",
+      "sdk/platform/renderer/dom/shell-styles.ts",
+      "sdk/platform/renderer/dom/window-frame-renderer.ts",
       "vendor/canvaskit/canvaskit.cjs",
       "vendor/yoga/yoga.mjs",
     ]) {
@@ -85,8 +85,9 @@ describe("GUI concrete-realization import gate", () => {
     ]) {
       const result = runGate({
         "sdk/gui/probe.ts": source,
-        "sdk/gui/bridge.mjs": 'export { default } from "/sdk/platform/renderer/dom-renderer.ts";',
-        "sdk/platform/renderer/dom-renderer.ts": "export default 1;",
+        "sdk/gui/bridge.mjs":
+          'export { default } from "/sdk/platform/renderer/dom/dom-renderer.ts";',
+        "sdk/platform/renderer/dom/dom-renderer.ts": "export default 1;",
       });
       expect(result.status, `${source}\n${result.stdout}\n${result.stderr}`).toBe(1);
     }
@@ -95,12 +96,12 @@ describe("GUI concrete-realization import gate", () => {
   test("allows erased concrete types and renderer-neutral runtime dependencies", () => {
     const result = runGate({
       "sdk/gui/probe.ts": [
-        'import type { Value } from "/sdk/platform/renderer/dom-renderer.ts";',
+        'import type { Value } from "/sdk/platform/renderer/dom/dom-renderer.ts";',
         'import { shared } from "/sdk/platform/renderer/frame-defaults.ts";',
         'import solid from "/vendor/solid/solid.mjs";',
         "export { shared, solid };",
       ].join("\n"),
-      "sdk/platform/renderer/dom-renderer.ts": "export type Value = number;",
+      "sdk/platform/renderer/dom/dom-renderer.ts": "export type Value = number;",
       "sdk/platform/renderer/frame-defaults.ts": "export const shared = 1;",
       "vendor/solid/solid.mjs": "export default 1;",
     });
@@ -117,8 +118,8 @@ test("check-gui-realization-imports CLI agrees with the in-process gate", () => 
   for (const fixture of [
     { "sdk/gui/probe.ts": "export const value = 1;" },
     {
-      "sdk/gui/probe.ts": 'import value from "/sdk/platform/renderer/dom-renderer.ts";',
-      "sdk/platform/renderer/dom-renderer.ts": "export default 1;",
+      "sdk/gui/probe.ts": 'import value from "/sdk/platform/renderer/dom/dom-renderer.ts";',
+      "sdk/platform/renderer/dom/dom-renderer.ts": "export default 1;",
     },
   ]) {
     const expected = runGate(fixture);

@@ -98,10 +98,6 @@ describe("real uutils over a MemVfs (runWasi)", () => {
     expect(mem.stat("/Home/a.txt")).toBeNull();
   });
 
-  // NB: `mv` is a v1 gap — the @bjorn3 shim doesn't route path_rename to Fds,
-  // and uutils mv only falls back to copy on EXDEV (not the ENOTSUP the shim
-  // returns). cp + rm cover the need; documented in vendor/coreutils/SOURCE.md.
-
   test("filters read stdin: wc -l, sort, head", () => {
     const mem = new MemVfs();
     expect(run(mem, ["wc", "-l"], { stdin: enc("a\nb\nc\n") }).out.trim()).toBe("3");

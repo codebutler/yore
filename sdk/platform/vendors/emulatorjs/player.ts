@@ -15,7 +15,11 @@
 // untyped upstream bundle configured through `window` globals and pulled in by
 // a runtime `<script>` tag.
 
-import { blockRemoteRequests, sendToParent, onParentMessage } from "../../iframe-host.ts";
+import {
+  blockRemoteRequests,
+  sendToParent,
+  onParentMessage,
+} from "../../renderer/dom/iframe-host.ts";
 import { bootEmulatorJs, type EmulatorJsHandle } from "../emulatorjs.ts";
 
 (function () {

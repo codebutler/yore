@@ -1,0 +1,475 @@
+{
+  "scenario": "webgl2-first",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1.iso",
+    "bytes": 48365568,
+    "sha256": "b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1"
+  },
+  "version": "b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1",
+  "checks": [
+    {
+      "name": "HTTP fetch through Surf TCP transport",
+      "ok": true,
+      "detail": {
+        "characters": 32770,
+        "marker": "Surf café 🌊",
+        "ok": true,
+        "pending": false
+      }
+    },
+    {
+      "name": "requested JIT mode applied",
+      "ok": true,
+      "detail": {
+        "gpu": true,
+        "jitDisabled": false,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "name": "webgl2",
+      "ok": true,
+      "detail": {
+        "pixel": [
+          255,
+          64,
+          0,
+          255
+        ],
+        "renderer": "Generic Renderer",
+        "stages": [
+          {
+            "errors": [],
+            "name": "context creation"
+          },
+          {
+            "errors": [],
+            "name": "shader setup"
+          },
+          {
+            "errors": [],
+            "name": "vertex setup"
+          },
+          {
+            "errors": [],
+            "name": "draw"
+          },
+          {
+            "errors": [],
+            "name": "readback"
+          },
+          {
+            "errors": [],
+            "name": "texture framebuffer"
+          },
+          {
+            "errors": [],
+            "name": "instanced draw"
+          }
+        ],
+        "texture": [
+          7,
+          129,
+          251,
+          255
+        ],
+        "version": "WebGL 2.0"
+      }
+    },
+    {
+      "name": "webgl",
+      "ok": true,
+      "detail": {
+        "pixel": [
+          255,
+          64,
+          0,
+          255
+        ],
+        "renderer": "Generic Renderer",
+        "stages": [
+          {
+            "errors": [],
+            "name": "context creation"
+          },
+          {
+            "errors": [],
+            "name": "shader setup"
+          },
+          {
+            "errors": [],
+            "name": "vertex setup"
+          },
+          {
+            "errors": [],
+            "name": "draw"
+          },
+          {
+            "errors": [],
+            "name": "readback"
+          },
+          {
+            "errors": [],
+            "name": "texture framebuffer"
+          }
+        ],
+        "texture": [
+          7,
+          129,
+          251,
+          255
+        ],
+        "version": "WebGL 1.0"
+      }
+    },
+    {
+      "name": "JavaScript hot loops and recursion",
+      "ok": true,
+      "detail": {
+        "result": 5999700000,
+        "scriptMs": 26
+      }
+    },
+    {
+      "name": "webgl displayed color",
+      "ok": true,
+      "detail": [
+        255,
+        64,
+        0,
+        255
+      ]
+    },
+    {
+      "name": "webgl2 displayed color",
+      "ok": true,
+      "detail": [
+        255,
+        64,
+        0,
+        255
+      ]
+    },
+    {
+      "name": "window resize reaches Gecko",
+      "ok": true,
+      "detail": {
+        "before": {
+          "height": 440,
+          "width": 589
+        },
+        "after": {
+          "height": 530,
+          "width": 709
+        }
+      }
+    },
+    {
+      "name": "keyboard and form submission",
+      "ok": true,
+      "detail": [
+        {
+          "name": "submit",
+          "value": "Surf42"
+        }
+      ]
+    },
+    {
+      "name": "select popup pixels reach the host",
+      "ok": false,
+      "detail": false
+    },
+    {
+      "name": "select control",
+      "ok": true,
+      "detail": "Second"
+    },
+    {
+      "name": "wheel scrolling",
+      "ok": true,
+      "detail": {
+        "before": 57,
+        "after": 457
+      }
+    },
+    {
+      "name": "wheel scroll back to top",
+      "ok": true
+    },
+    {
+      "name": "Go submits the edited address",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "link navigation",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "history back",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+    },
+    {
+      "name": "history forward",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "repeated history traversal preserves forward entries",
+      "ok": true,
+      "detail": {
+        "cycles": 3
+      }
+    },
+    {
+      "name": "host alert dialog",
+      "ok": true,
+      "detail": "Verified using agent-browser accessibility snapshot and local screenshot; full desktop snapshot omitted."
+    },
+    {
+      "name": "host prompt dialog",
+      "ok": true,
+      "detail": "Verified using agent-browser accessibility snapshot and local screenshot; full desktop snapshot omitted."
+    },
+    {
+      "name": "prompt result preserves whitespace",
+      "ok": true,
+      "detail": [
+        {
+          "name": "alert",
+          "value": "closed"
+        },
+        {
+          "name": "prompt",
+          "value": "  Surf prompt answer  "
+        }
+      ]
+    },
+    {
+      "name": "host context menu",
+      "ok": true,
+      "detail": "Verified using agent-browser accessibility snapshot and local screenshot; full desktop snapshot omitted."
+    },
+    {
+      "name": "target blank opens a Surf window",
+      "ok": true
+    },
+    {
+      "name": "new Surf window loads its target",
+      "ok": true
+    },
+    {
+      "name": "target blank preserves the original page",
+      "ok": true,
+      "detail": "Gecko probe PASS"
+    }
+  ],
+  "errors": [
+    "select popup pixels reach the host"
+  ],
+  "environment": {
+    "gpu": true,
+    "jitDisabled": false,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "initMs": 898.0050001144409,
+  "firstSurfaceMs": 3797.1449999809265,
+  "guest": {
+    "checks": [
+      {
+        "detail": {
+          "pixel": [
+            255,
+            64,
+            0,
+            255
+          ],
+          "renderer": "Generic Renderer",
+          "stages": [
+            {
+              "errors": [],
+              "name": "context creation"
+            },
+            {
+              "errors": [],
+              "name": "shader setup"
+            },
+            {
+              "errors": [],
+              "name": "vertex setup"
+            },
+            {
+              "errors": [],
+              "name": "draw"
+            },
+            {
+              "errors": [],
+              "name": "readback"
+            },
+            {
+              "errors": [],
+              "name": "texture framebuffer"
+            },
+            {
+              "errors": [],
+              "name": "instanced draw"
+            }
+          ],
+          "texture": [
+            7,
+            129,
+            251,
+            255
+          ],
+          "version": "WebGL 2.0"
+        },
+        "name": "webgl2",
+        "ok": true
+      },
+      {
+        "detail": {
+          "pixel": [
+            255,
+            64,
+            0,
+            255
+          ],
+          "renderer": "Generic Renderer",
+          "stages": [
+            {
+              "errors": [],
+              "name": "context creation"
+            },
+            {
+              "errors": [],
+              "name": "shader setup"
+            },
+            {
+              "errors": [],
+              "name": "vertex setup"
+            },
+            {
+              "errors": [],
+              "name": "draw"
+            },
+            {
+              "errors": [],
+              "name": "readback"
+            },
+            {
+              "errors": [],
+              "name": "texture framebuffer"
+            }
+          ],
+          "texture": [
+            7,
+            129,
+            251,
+            255
+          ],
+          "version": "WebGL 1.0"
+        },
+        "name": "webgl",
+        "ok": true
+      },
+      {
+        "detail": {
+          "result": 5999700000,
+          "scriptMs": 26
+        },
+        "name": "JavaScript hot loops and recursion",
+        "ok": true
+      }
+    ],
+    "errors": [],
+    "interactions": [],
+    "network": {
+      "characters": 32770,
+      "marker": "Surf café 🌊",
+      "ok": true,
+      "pending": false
+    },
+    "timing": {
+      "scriptMs": 26
+    }
+  },
+  "finalTitle": "Gecko probe PASS",
+  "wheels": [
+    {
+      "mode": 0,
+      "x": 0,
+      "y": 400
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": -400
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": -400
+    }
+  ],
+  "historyBeforeBack": {
+    "href": "http://local.buzz.internal/Home/Documents/gecko-next.html",
+    "length": 4
+  },
+  "callbacks": [
+    {
+      "name": "onPrompt",
+      "values": [
+        {
+          "kind": "alert",
+          "message": "Gecko alert probe",
+          "title": "The page at http://local.buzz.internal says:"
+        }
+      ]
+    },
+    {
+      "name": "onPrompt",
+      "values": [
+        {
+          "defaultValue": "default",
+          "kind": "prompt",
+          "message": "Gecko prompt probe",
+          "title": "The page at http://local.buzz.internal says:"
+        }
+      ]
+    },
+    {
+      "name": "onContextMenu",
+      "values": [
+        {
+          "canBack": true,
+          "canForward": true,
+          "flags": {
+            "link": true
+          },
+          "linkText": "Next page",
+          "linkUrl": "http://local.buzz.internal/Home/Documents/gecko-next.html",
+          "pageUrl": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+          "x": 352,
+          "y": 390
+        }
+      ]
+    },
+    {
+      "name": "onNewWindow",
+      "values": [
+        {
+          "features": "",
+          "url": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        }
+      ]
+    }
+  ],
+  "pcCommit": "06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6",
+  "installation": "Exact published candidate URL fetched by the installer; size and SHA256 verified.",
+  "tracing": {
+    "gl": false,
+    "chrome": false
+  }
+}

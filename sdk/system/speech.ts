@@ -35,10 +35,13 @@ import {
   VOICE_ENGINES,
   groupedEngines,
 } from "./speech/internal/voices/index.ts";
-import { createSpeechAudio, type SpeechAudio, type SpeechPlayback } from "../platform/speech.ts";
+import { createSpeechAudio } from "../platform/speech.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
 import { splitIntoChunks } from "./speech/internal/chunk.ts";
+import { ownVoice } from "./speech/internal/lifetime.ts";
+import { createSynthesis } from "./speech/internal/synthesis.ts";
+import { createSpeechPlayback } from "./speech/internal/playback.ts";
 
 export { splitIntoChunks };
 
@@ -188,54 +191,6 @@ export function setPreferredRate(rate: number): void {
   writeLocalStorage(RATE_KEY, String(clampRate(rate)));
 }
 
-// Synthesis result every voice engine's render() resolves to.
-interface RenderResult {
-  pcm: Float32Array | number[];
-  sampleRate: number;
-  lowpass?: number;
-}
-
-// Structural shape of a loaded voice engine module's default export. Entries
-// vary (configure/load are both optional — see voices/index.ts), so this is
-// the seam that gives the loaded module a single real type here.
-type TtsConfig = Readonly<Record<string, string | number | undefined>>;
-
-interface TtsEngine {
-  id: string;
-  label: string;
-  configure?(cfg: TtsConfig): void;
-  load?(): Promise<void>;
-  render(text: string): Promise<RenderResult | null>;
-}
-
-const ENERGY_BUCKETS = 256;
-
-// Cumulative-energy curve of an utterance, bucketed by time (lut[i] =
-// fraction of total |amplitude| emitted by time i/BUCKETS). progress() maps
-// elapsed time → speech emitted, so a text reveal pauses through silence
-// and tracks the actual talking instead of a flat chars-per-second pace.
-function buildEnergyLUT(pcm: Float32Array | number[]) {
-  const n = pcm.length;
-  const buckets = new Float64Array(ENERGY_BUCKETS);
-  for (let i = 0; i < n; i++) {
-    const b = ((i / n) * ENERGY_BUCKETS) | 0;
-    buckets[b < ENERGY_BUCKETS ? b : ENERGY_BUCKETS - 1] += Math.abs(pcm[i]!);
-  }
-  let total = 0;
-  for (let b = 0; b < ENERGY_BUCKETS; b++) total += buckets[b]!;
-  const lut = new Float32Array(ENERGY_BUCKETS + 1);
-  if (total <= 0) {
-    for (let b = 0; b <= ENERGY_BUCKETS; b++) lut[b] = b / ENERGY_BUCKETS; // linear fallback
-    return lut;
-  }
-  let cum = 0;
-  for (let b = 0; b < ENERGY_BUCKETS; b++) {
-    cum += buckets[b]!;
-    lut[b + 1] = cum / total;
-  }
-  return lut;
-}
-
 /** Makes a Voice: assigned by its static block (the constructor is private). */
 let makeVoice: (signal?: AbortSignal) => Voice;
 
@@ -255,13 +210,12 @@ let makeVoice: (signal?: AbortSignal) => Voice;
  * ```
  */
 export class Voice {
-  readonly #audio: SpeechAudio = createSpeechAudio();
-  #activePlayback: SpeechPlayback | null = null;
-  #playStartedAt = 0;
-  #playDuration = 0;
-  #energyLUT: Float32Array | null = null;
+  // Synthesis runs in a worker (speech/internal/synthesis.ts); playback owns
+  // the utterance and its audio graph; the desktop session owns the voice's
+  // disposal (speech/internal/lifetime.ts).
+  readonly #playback = createSpeechPlayback(createSpeechAudio(), createSynthesis());
+  readonly #dispose = ownVoice(this.#playback.dispose);
   #engineId = DEFAULT_ENGINE;
-  #enginePromise: Promise<TtsEngine> | null = null;
   // Playback rate for the NEXT utterance (an in-flight one keeps the rate
   // it started with).
   #rate = 1;
@@ -278,36 +232,13 @@ export class Voice {
     else signal?.addEventListener("abort", () => this.dispose(), { once: true });
   }
 
-  // Lazily import + warm the engine for `id`, memoized so repeated speak()s
-  // don't re-import. A registry entry may carry a `config` (a SAM preset or
-  // eSpeak variant) applied via the engine's configure() — several entries
-  // share one engine module that way, since only one is active at a time.
-  #loadEngine(id: string): Promise<TtsEngine> {
-    const entry = engineEntry(id);
-    this.#engineId = entry.id;
-    const config = "config" in entry ? entry.config : undefined;
-    const loadModule = entry.load;
-    this.#enginePromise = loadModule().then(async (mod) => {
-      const engine = mod.default;
-      if ("configure" in engine && typeof engine.configure === "function" && config)
-        engine.configure(config);
-      if ("load" in engine && typeof engine.load === "function") await engine.load();
-      return engine;
-    });
-    return this.#enginePromise;
-  }
-
   /** The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`. */
   get voice(): string {
     return this.#engineId;
   }
 
   set voice(id: string) {
-    const entry = engineEntry(id);
-    if (entry.id !== this.#engineId) {
-      this.#engineId = entry.id;
-      this.#enginePromise = null;
-    }
+    this.#engineId = engineEntry(id).id;
   }
 
   /** How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace). */
@@ -320,64 +251,21 @@ export class Voice {
   }
 
   /**
-   * Speaks `text`, and returns once it has been said (true), or at once when there was nothing to say (false).
+   * Speaks `text`, and returns once it has been said (true), or false when there was nothing to say or it was cut off.
    *
    * Speaking again cuts off what it was saying.
    */
-  async speak(text: string): Promise<boolean> {
-    this.stop();
-    const promise = this.#enginePromise || this.#loadEngine(this.#engineId);
-    // Engine import + render can take a beat (lazy bundle load on first
-    // use), so let the caller show a "synthesizing" state.
-    for (const fn of this.#onPrepare) fn();
-    let result: RenderResult | null = null;
-    try {
-      const engine = await promise;
-      result = await engine.render(text);
-    } catch (e) {
-      console.warn("[tts] voice render failed", e);
-    }
-    if (!result || !result.pcm || !result.pcm.length) {
-      for (const fn of this.#onEnd) fn();
-      return false;
-    }
-    const { pcm, sampleRate } = result;
-    this.#energyLUT = buildEnergyLUT(pcm);
-
-    return new Promise((resolve) => {
-      let done = false;
-      let timer: ReturnType<typeof setTimeout> | 0 = 0;
-      let playback: SpeechPlayback | null = null;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        if (timer) clearTimeout(timer);
-        if (playback) {
-          if (playback === this.#activePlayback) this.#activePlayback = null;
-          playback.stop();
-          playback.disconnect();
-        }
+  speak(text: string): Promise<boolean> {
+    return this.#playback.speak(text, this.#engineId, this.#rate, {
+      onPrepare: () => {
+        for (const fn of this.#onPrepare) fn();
+      },
+      onStart: (duration) => {
+        for (const fn of this.#onStart) fn(duration);
+      },
+      onEnd: () => {
         for (const fn of this.#onEnd) fn();
-        resolve(true);
-      };
-      playback = this.#audio.play(
-        pcm,
-        sampleRate,
-        this.#rate,
-        result!.lowpass,
-        (duration) => {
-          // Pace a caller's text reveal off the real audio clock (set just
-          // before start), not wall-clock — see progress().
-          this.#playDuration = duration;
-          this.#playStartedAt = this.#audio.currentTime();
-          for (const fn of this.#onStart) fn(duration);
-        },
-        finish,
-      );
-      this.#activePlayback = playback;
-      // A fallback timer guarantees the promise resolves even if a suspended
-      // AudioContext never fires `onended` (autoplay policy).
-      timer = setTimeout(finish, playback.duration * 1000 + 300);
+      },
     });
   }
 
@@ -388,20 +276,17 @@ export class Voice {
    * click handler when the words will come a moment later.
    */
   unlock(): void {
-    this.#audio.unlock();
+    this.#playback.unlock();
   }
 
   /** Stops speaking now (`speak` returns). */
   stop(): void {
-    const current = this.#activePlayback;
-    if (!current) return;
-    this.#activePlayback = null;
-    current.stop(); // → onended → finish() resolves the pending speak promise
+    this.#playback.stop();
   }
 
   /** Whether it is speaking. */
   get speaking(): boolean {
-    return !!this.#activePlayback;
+    return this.#playback.isSpeaking();
   }
 
   /**
@@ -411,21 +296,12 @@ export class Voice {
    * caption revealed by it keeps pace with the words.
    */
   progress(): number {
-    if (!this.#activePlayback || !this.#playDuration) return this.#activePlayback ? 0 : 1;
-    const t = Math.max(
-      0,
-      Math.min(1, (this.#audio.currentTime() - this.#playStartedAt) / this.#playDuration),
-    );
-    const lut = this.#energyLUT;
-    if (!lut) return t;
-    const x = t * ENERGY_BUCKETS;
-    const i = Math.min(ENERGY_BUCKETS - 1, x | 0);
-    return lut[i]! + (lut[i + 1]! - lut[i]!) * (x - i);
+    return this.#playback.progress();
   }
 
   /** The voice's sound right now: samples from 0 to 255, silence at 128 (empty before it first speaks). */
   waveform(): number[] {
-    const w = this.#audio.waveform();
+    const w = this.#playback.getWaveform();
     return w ? [...w] : [];
   }
 
@@ -446,8 +322,7 @@ export class Voice {
 
   /** Stops it and lets its sound go; it cannot speak after. */
   dispose(): void {
-    this.stop();
-    this.#audio.dispose();
+    this.#dispose().catch((error) => console.error("[speech] voice disposal failed", error));
   }
 }
 

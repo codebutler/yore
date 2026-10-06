@@ -18,9 +18,8 @@
 //      consumer (the network dial-up modal) was ported to widgets, so the
 //      loader is deleted.
 //
-// This gate deliberately does NOT police the remaining shared `css/*.css`
-// floaters (boot-session, bsod, screensaver, …) — those are the separate
-// Phase-3/4 tail and get their own relocation. Its scope is precisely the
+// The DOM CSS boundary gate owns stylesheet containment under
+// sdk/platform/renderer/dom/. This gate's scope is precisely the
 // classic APP path (custom elements + per-app html/css + the loader), which
 // is at zero today.
 //

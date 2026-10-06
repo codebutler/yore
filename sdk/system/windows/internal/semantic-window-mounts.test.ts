@@ -189,7 +189,7 @@ test("normal admission rejects unknown and unavailable host semantics before bod
         },
         owner.scope,
       ),
-    ).rejects.toThrow("Desktop window composition does not provide: classNames");
+    ).rejects.toThrow("Unsupported normal-window manifest capability: classNames");
     await expect(
       host.mounts.mountWindow(
         {

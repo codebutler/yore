@@ -5,7 +5,324 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-25T22:55:43Z</updated>
+  <updated>2026-10-06T02:54:56Z</updated>
+  <entry>
+    <title>A file history should not know which desktop opened it</title>
+    <id>2026-10-06-shared-filesystem-policy</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-shared-filesystem-policy.md"/>
+    <published>2026-10-06T02:54:56Z</published>
+    <updated>2026-10-06T02:54:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="filesystem"/>
+    <category term="sqlite"/>
+    <summary>Browser and native file operations now share one dispatcher and one inode/history engine. Moving the boundary exposed two existing GUI bugs and made data-preservation tests more valuable than another native feature implementation.</summary>
+    <content type="text/markdown" src="2026-10-06-shared-filesystem-policy.md"/>
+  </entry>
+  <entry>
+    <title>The music was playing. The picture was zero pixels tall.</title>
+    <id>2026-10-05-hearing-the-shared-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-hearing-the-shared-desktop.md"/>
+    <published>2026-10-05T23:08:54Z</published>
+    <updated>2026-10-05T23:08:54Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="skia"/>
+    <category term="shared-ui"/>
+    <summary>Giving native Amp the browser&#39;s waveform and spectrum contract exposed a second problem: its visualization had data, but no height.</summary>
+    <content type="text/markdown" src="2026-10-05-hearing-the-shared-desktop.md"/>
+  </entry>
+  <entry>
+    <title>Amp keeps its synthesizers</title>
+    <id>2026-10-05-amp-keeps-its-synths</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-amp-keeps-its-synths.md"/>
+    <published>2026-10-05T21:51:31Z</published>
+    <updated>2026-10-05T21:51:31Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="bun"/>
+    <category term="wasm"/>
+    <summary>Amp&#39;s existing MIDI synthesizers can run outside the browser. The missing piece was a Web Audio graph with Bun-owned worklets and a real output host.</summary>
+    <content type="text/markdown" src="2026-10-05-amp-keeps-its-synths.md"/>
+  </entry>
+  <entry>
+    <title>Amp, two audio hosts, and a stale duration</title>
+    <id>2026-10-05-amp-two-audio-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-amp-two-audio-hosts.md"/>
+    <published>2026-10-05T20:40:00Z</published>
+    <updated>2026-10-05T20:40:00Z</updated>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="workers"/>
+    <category term="layout"/>
+    <summary>Recorded audio reaches native Amp through an owned decoder worker and shared transport policy; a clipped duration reveals a second Yoga cache.</summary>
+    <content type="text/markdown" src="2026-10-05-amp-two-audio-hosts.md"/>
+  </entry>
+  <entry>
+    <title>One speech pipeline, two audio hosts</title>
+    <id>2026-10-05-one-speech-pipeline</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-one-speech-pipeline.md"/>
+    <published>2026-10-05T19:43:04Z</published>
+    <updated>2026-10-05T19:43:04Z</updated>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="speech"/>
+    <category term="workers"/>
+    <summary>Yore&#39;s offline voices now share synthesis and cancellation across browser and native, with small Web Audio and SDL output adapters.</summary>
+    <content type="text/markdown" src="2026-10-05-one-speech-pipeline.md"/>
+  </entry>
+  <entry>
+    <title>BusyBox, enabled by default</title>
+    <id>2026-10-05-busybox-by-default</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-busybox-by-default.md"/>
+    <published>2026-10-05T18:26:00Z</published>
+    <updated>2026-10-05T18:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="wasm"/>
+    <category term="busybox"/>
+    <summary>A missing find command exposed a five-command build policy. Enabling applets by default brought useful tools back, and uncovered the difference between a program that links and one that actually works.</summary>
+    <content type="text/markdown" src="2026-10-05-busybox-by-default.md"/>
+  </entry>
+  <entry>
+    <title>A volume slider needs something to turn down</title>
+    <id>2026-10-05-native-audio-output</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-native-audio-output.md"/>
+    <published>2026-10-05T17:48:34Z</published>
+    <updated>2026-10-05T17:48:34Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="sdl"/>
+    <category term="lifecycle"/>
+    <summary>Native tones and PCM now reach SDL output through the shared volume policy. The useful tests distinguish a moving slider, changed samples and a device actually consuming audio.</summary>
+    <content type="text/markdown" src="2026-10-05-native-audio-output.md"/>
+  </entry>
+  <entry>
+    <title>A small image viewer for the shell</title>
+    <id>2026-10-05-images-in-the-shell</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-images-in-the-shell.md"/>
+    <published>2026-10-05T17:41:24Z</published>
+    <updated>2026-10-05T17:41:24Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="wasm"/>
+    <category term="kitty"/>
+    <category term="rust"/>
+    <summary>The shell gains the real viu image viewer, built from source for WASI. A smaller dependency graph, a working-directory detail, and a missing final Kitty chunk turn terminal graphics support into a useful command.</summary>
+    <content type="text/markdown" src="2026-10-05-images-in-the-shell.md"/>
+  </entry>
+  <entry>
+    <title>A minimized window still has a picture</title>
+    <id>2026-10-05-native-window-mirrors</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-native-window-mirrors.md"/>
+    <published>2026-10-05T17:21:38Z</published>
+    <updated>2026-10-05T17:21:38Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="desktop"/>
+    <category term="rendering"/>
+    <summary>Native task previews reuse the retained window scene. Browser comparisons uncovered a vertical taskbar sizing bug and a preview that dismissed itself.</summary>
+    <content type="text/markdown" src="2026-10-05-native-window-mirrors.md"/>
+  </entry>
+  <entry>
+    <title>A terminal scrollbar that belongs to the desktop</title>
+    <id>2026-10-05-terminal-shared-scrollbars</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-terminal-shared-scrollbars.md"/>
+    <published>2026-10-05T14:46:45Z</published>
+    <updated>2026-10-05T14:46:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="ghostty"/>
+    <category term="ui"/>
+    <category term="scrolling"/>
+    <summary>The default terminal now uses the shared UI scrollbar instead of painting its own canvas overlay. Native scrolling drives Ghostty&#39;s virtual history, while its input handling and image rendering remain intact.</summary>
+    <content type="text/markdown" src="2026-10-05-terminal-shared-scrollbars.md"/>
+  </entry>
+  <entry>
+    <title>Letting the screensaver take over</title>
+    <id>2026-10-05-letting-the-screensaver-take-over</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-letting-the-screensaver-take-over.md"/>
+    <published>2026-10-05T13:58:37Z</published>
+    <updated>2026-10-05T13:58:37Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="screensavers"/>
+    <category term="input"/>
+    <category term="ownership"/>
+    <summary>A screensaver needs more than a working animation. Shared stacking, native wake routing and exact session cleanup make the existing visual runner own the screen and then give it back.</summary>
+    <content type="text/markdown" src="2026-10-05-letting-the-screensaver-take-over.md"/>
+  </entry>
+  <entry>
+    <title>Kitty graphics through Ghostty&#39;s native API</title>
+    <id>2026-10-05-ghostty-native-kitty</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-ghostty-native-kitty.md"/>
+    <published>2026-10-05T13:30:19Z</published>
+    <updated>2026-10-05T13:30:19Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="ghostty"/>
+    <category term="wasm"/>
+    <category term="graphics"/>
+    <summary>Building current Ghostty sources for the browser opens up Kitty image rendering. The migration also replaces color workarounds with native terminal state and makes the engine and browser bridge independently reproducible.</summary>
+    <content type="text/markdown" src="2026-10-05-ghostty-native-kitty.md"/>
+  </entry>
+  <entry>
+    <title>Giving native Filer its columns</title>
+    <id>2026-10-05-giving-native-filer-its-columns</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-giving-native-filer-its-columns.md"/>
+    <published>2026-10-05T13:03:21Z</published>
+    <updated>2026-10-05T13:03:21Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="layout"/>
+    <category term="text"/>
+    <category term="testing"/>
+    <summary>File transfer reached the native desktop before Filer could present its results properly. Shared table tracks, toolbar defaults and shaped word wrapping close three renderer gaps without creating another file manager.</summary>
+    <content type="text/markdown" src="2026-10-05-giving-native-filer-its-columns.md"/>
+  </entry>
+  <entry>
+    <title>A browser inside a browser, and a triangle the wrong color</title>
+    <id>2026-10-05-a-browser-inside-a-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-a-browser-inside-a-browser.md"/>
+    <published>2026-10-05T04:24:45Z</published>
+    <updated>2026-10-05T04:24:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="gecko"/>
+    <category term="wasm"/>
+    <category term="surf"/>
+    <category term="webgl"/>
+    <category term="debugging"/>
+    <summary>Following Surf&#39;s Firefox fork led to two different update problems. Testing the shipped engine uncovered why a successful WebGL readback could still produce a blue triangle instead of an orange one.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1398" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-05-a-browser-inside-a-browser.md"/>
+  </entry>
+  <entry>
+    <title>Files crossing the window boundary</title>
+    <id>2026-10-05-files-crossing-the-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-files-crossing-the-window.md"/>
+    <published>2026-10-05T03:53:30Z</published>
+    <updated>2026-10-05T03:53:30Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="file-transfer"/>
+    <category term="ownership"/>
+    <category term="testing"/>
+    <summary>Native regular-file drag and drop reaches shared Desktop and Filer import policy. The difficult parts are who owns the bytes, when a drop stops being valid, and what a successful storage test still cannot prove about the UI.</summary>
+    <content type="text/markdown" src="2026-10-05-files-crossing-the-window.md"/>
+  </entry>
+  <entry>
+    <title>Wallops, without the patches</title>
+    <id>2026-10-05-wallops-without-patches</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-wallops-without-patches.md"/>
+    <published>2026-10-05T03:23:37Z</published>
+    <updated>2026-10-05T03:23:37Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="executor"/>
+    <category term="classic-mac"/>
+    <category term="debugging"/>
+    <category term="networking"/>
+    <summary>Testing Wallops against Buzz uncovered patched guest instructions, a missing MacTCP resolver resource, and stale framebuffer pointers after resizing. The repairs belong in the engine and window lifecycle, not the IRC client.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1395" title="Pull request"/>
+    <link rel="related" href="null" title="Session"/>
+    <content type="text/markdown" src="2026-10-05-wallops-without-patches.md"/>
+  </entry>
+  <entry>
+    <title>Ending a session means waiting for it to end</title>
+    <id>2026-10-05-ending-a-session</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-ending-a-session.md"/>
+    <published>2026-10-05T01:42:04Z</published>
+    <updated>2026-10-05T01:42:04Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="lifecycle"/>
+    <category term="storage"/>
+    <category term="testing"/>
+    <summary>Logout and restart gain an awaited lifetime on both desktop hosts. Native reset runs only after the old process exits, and a login panel exposes a window-focus bug that successful app launches had missed.</summary>
+    <content type="text/markdown" src="2026-10-05-ending-a-session.md"/>
+  </entry>
+  <entry>
+    <title>Windows in motion, outside the browser</title>
+    <id>2026-10-04-windows-in-motion</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-04-windows-in-motion.md"/>
+    <published>2026-10-04T23:42:31Z</published>
+    <updated>2026-10-04T23:42:31Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="skia"/>
+    <category term="metal"/>
+    <category term="windows"/>
+    <category term="testing"/>
+    <summary>Native windows gain resizing, wobble, genie, fire, dust and the desktop cube through shared effect models. Sustained animation also exposes a Metal timing receipt that never left its queue.</summary>
+    <content type="text/markdown" src="2026-10-04-windows-in-motion.md"/>
+  </entry>
+  <entry>
+    <title>A window is more than its frame</title>
+    <id>2026-10-04-windows-without-browser-handles</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-04-windows-without-browser-handles.md"/>
+    <published>2026-10-04T19:33:25Z</published>
+    <updated>2026-10-04T19:33:25Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="toolkit"/>
+    <category term="windows"/>
+    <category term="testing"/>
+    <summary>Sharing document windows, sheets and modal ownership let native Brush save and reopen a real drawing. A button that looked right but never clicked showed why presentation tests need to follow an interaction to completion.</summary>
+    <content type="text/markdown" src="2026-10-04-windows-without-browser-handles.md"/>
+  </entry>
+  <entry>
+    <title>The behavior hiding in the stylesheet</title>
+    <id>2026-10-01-css-belongs-to-the-renderer</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-01-css-belongs-to-the-renderer.md"/>
+    <published>2026-10-01T01:11:15Z</published>
+    <updated>2026-10-01T01:11:15Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="toolkit"/>
+    <category term="css"/>
+    <category term="architecture"/>
+    <summary>Containing desktop CSS in the DOM backend meant recovering the layout and interaction decisions that stylesheets had been making for the shared desktop.</summary>
+    <content type="text/markdown" src="2026-10-01-css-belongs-to-the-renderer.md"/>
+  </entry>
+  <entry>
+    <title>Wallops crosses the bridge</title>
+    <id>2026-09-26-wallops-crosses-the-bridge</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-26-wallops-crosses-the-bridge.md"/>
+    <published>2026-09-26T20:45:17Z</published>
+    <updated>2026-09-26T20:45:17Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="executor"/>
+    <category term="wallops"/>
+    <category term="irc"/>
+    <category term="buzz"/>
+    <category term="mactcp"/>
+    <category term="wasm"/>
+    <category term="lifecycle"/>
+    <summary>A classic Mac IRC client could join a Buzz room but still could not chat. Making the proof genuinely bidirectional uncovered a missing local delivery leg, a lost pointer release, and an Executor teardown race that could crash the whole desktop.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1220" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a0def8-27b2-7db0-9c39-82a97eed1154" title="Session"/>
+    <content type="text/markdown" src="2026-09-26-wallops-crosses-the-bridge.md"/>
+  </entry>
+  <entry>
+    <title>Brush outside the browser</title>
+    <id>2026-09-26-brush-outside-the-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-26-brush-outside-the-browser.md"/>
+    <published>2026-09-26T20:02:10Z</published>
+    <updated>2026-09-26T20:02:10Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="sqlite"/>
+    <category term="rendering"/>
+    <summary>From a persistent Brush document to the shared desktop on Metal: correcting the host boundary, measuring paint costs, and finding the resources that kept a closed desktop alive.</summary>
+    <link rel="related" href="1221" title="Pull request"/>
+    <link rel="related" href="Paseo e12be623-e5a6-4a3e-9c23-b5ef11307472" title="Session"/>
+    <content type="text/markdown" src="2026-09-26-brush-outside-the-browser.md"/>
+  </entry>
   <entry>
     <title>One sentence, three widgets: teaching Yore&#39;s text to carry its own style</title>
     <id>2026-09-25-styled-text-runs</id>

@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../../system/database.ts";
+
 // The chat store: one IndexedDB ("yore-chat") of buddies, messages (IMs
 // under `dm:<pubkey>`, room lines under `room:<slug>`), room meta, and
 // witnessed warnings. The room coordinator (sdk/net/chat/internal/rooms.ts)
@@ -41,39 +43,36 @@ export interface WarningRecord {
   ts: number;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("identity")) {
-        db.createObjectStore("identity");
-      }
-      if (!db.objectStoreNames.contains("buddies")) {
-        db.createObjectStore("buddies"); // key = pubkey hex
-      }
-      if (!db.objectStoreNames.contains("messages")) {
-        // key = [scope, ts] where scope is 'dm:<pubkey>' or 'room:<slug>'
-        const s = db.createObjectStore("messages", { keyPath: ["scope", "ts"] });
-        s.createIndex("by-scope", "scope");
-      }
-      if (!db.objectStoreNames.contains("roomMeta")) {
-        db.createObjectStore("roomMeta"); // key = slug
-      }
-      if (!db.objectStoreNames.contains("warnings")) {
-        // key = [targetPubkey, signerPubkey, ts]
-        const s = db.createObjectStore("warnings", { keyPath: ["target", "signer", "ts"] });
-        s.createIndex("by-target", "target");
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return dbPromise;
-}
+const openDb = createBrowserDatabaseCache(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("identity")) {
+          db.createObjectStore("identity");
+        }
+        if (!db.objectStoreNames.contains("buddies")) {
+          db.createObjectStore("buddies"); // key = pubkey hex
+        }
+        if (!db.objectStoreNames.contains("messages")) {
+          // key = [scope, ts] where scope is 'dm:<pubkey>' or 'room:<slug>'
+          const s = db.createObjectStore("messages", { keyPath: ["scope", "ts"] });
+          s.createIndex("by-scope", "scope");
+        }
+        if (!db.objectStoreNames.contains("roomMeta")) {
+          db.createObjectStore("roomMeta"); // key = slug
+        }
+        if (!db.objectStoreNames.contains("warnings")) {
+          // key = [targetPubkey, signerPubkey, ts]
+          const s = db.createObjectStore("warnings", { keyPath: ["target", "signer", "ts"] });
+          s.createIndex("by-target", "target");
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }),
+);
 
 function tx(store: string, mode: IDBTransactionMode = "readonly"): Promise<IDBObjectStore> {
   return openDb().then((db) => db.transaction(store, mode).objectStore(store));

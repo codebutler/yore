@@ -4,11 +4,18 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Screen } from "./Screen.ts";
 import { ScreenRect } from "./ScreenRect.ts";
-export { Screen, ScreenRect };
+import { ScreenPointerEvent } from "./ScreenPointerEvent.ts";
+import { ScreenRightClickEvent } from "./ScreenRightClickEvent.ts";
+export { Screen, ScreenRect, ScreenPointerEvent, ScreenRightClickEvent };
 
-/** `import "system/screen" for Screen, ScreenRect` */
+/** `import "system/screen" for Screen, ScreenRect, ScreenPointerEvent, ScreenRightClickEvent` */
 export const MODULE = {
   path: "system/screen",
   file: "sdk/system/screen.ts",
-  descriptors: [Screen, ScreenRect] as readonly AnyDesc[],
+  descriptors: [
+    Screen,
+    ScreenRect,
+    ScreenPointerEvent,
+    ScreenRightClickEvent,
+  ] as readonly AnyDesc[],
 } as const;

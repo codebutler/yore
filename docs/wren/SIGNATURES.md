@@ -6912,6 +6912,8 @@ The desktop a program runs on: how big it is, the grid it is laid out on, and wh
 - `static height()` → `system/screen.Screen.height` — `height() as Num`. The desktop's height, in pixels.
 - `static cell()` → `system/screen.Screen.cell` — `cell() as Int`. The size of one cell of the desktop's grid, in pixels.
 - `static obstacles()` → `system/screen.Screen.obstacles` — `obstacles() as List(of ScreenRect)`. What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.
+- `static onPointer(_)` → `system/screen.Screen.onPointer` — `onPointer(handler as Fn(ScreenPointerEvent))`. Calls handler with the pointer's presses, releases and moves anywhere on the desktop, until the program ends.
+- `static onRightClick(_)` → `system/screen.Screen.onRightClick` — `onRightClick(handler as Fn(ScreenRightClickEvent))`. Takes right clicks on the bare desktop: calls handler with each, and the desktop's menu does not open for them, until the program ends.
 
 ## ScreenRect (value, import "system/screen")
 
@@ -6921,6 +6923,32 @@ A rectangle on the desktop, in pixels from its top-left corner.
 - `top` — `top as Num`. Its top edge, in pixels from the desktop's top.
 - `width` — `width as Num`. How wide it is, in pixels.
 - `height` — `height as Num`. How tall it is, in pixels.
+
+## ScreenPointerEvent (value, import "system/screen")
+
+The pointer on the desktop, as Screen.onPointer reports it.
+
+- `phase` — `phase as "down" or "up" or "move"`. It went down, moved, or came up.
+- `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
+- `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `x` — `x as Num`. Where it is, in pixels from the desktop's left.
+- `y` — `y as Num`. Where it is, in pixels from the desktop's top.
+- `overChrome` — `overChrome as Bool`. Over a window, the taskbar or an icon (what `obstacles` lists) rather than the bare desktop.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
+
+## ScreenRightClickEvent (value, import "system/screen")
+
+A right click on the bare desktop, as Screen.onRightClick reports it.
+
+- `x` — `x as Num`. Where it was, in pixels from the desktop's left.
+- `y` — `y as Num`. Where it was, in pixels from the desktop's top.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
 
 ## Screensaver (service, import "system/screensaver")
 

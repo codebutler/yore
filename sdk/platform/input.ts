@@ -138,7 +138,7 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
   return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
 }
 
-function overInteractiveChrome(event: Event): boolean {
+export function overInteractiveChrome(event: Event): boolean {
   return event.composedPath().some((node) => {
     if (!(node instanceof Element)) return false;
     const tag = node.tagName.toLowerCase();

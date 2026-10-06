@@ -204,6 +204,17 @@ describe("blank project / parse / serialize", () => {
     expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
+  test("pointer: a game on the desktop may leave the pointer to the windows beneath", () => {
+    expect(DEFAULT_APP_SPEC.pointer).toBe("own");
+    const spec = parseAppSpec({ kind: "game", pointer: "desktop" });
+    expect(spec.pointer).toBe("desktop");
+    expect(appSpecRecord(spec)).toEqual({ kind: "game", pointer: "desktop" });
+    expect(appSpecRecord({ ...spec, pointer: "own" })).toEqual({ kind: "game" });
+    expect(() => parseAppSpec({ pointer: "mouse" })).toThrow(
+      "project.app.pointer must be own or desktop.",
+    );
+  });
+
   test("projectFromRead never turns a failed read into a blank project", () => {
     expect(projectFromRead({ ok: false, error: new Error("disk gone") })).toEqual({
       ok: false,

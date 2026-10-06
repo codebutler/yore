@@ -15,5 +15,21 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.obstacles();
       return [...r];
     },
+    onPointer: (a, c) => {
+      M.onPointer(
+        (p0) => {
+          a.handler({ e: p0 });
+        },
+        { signal: c.signal },
+      );
+    },
+    onRightClick: (a, c) => {
+      M.onRightClick(
+        (p0) => {
+          a.handler({ e: p0 });
+        },
+        { signal: c.signal },
+      );
+    },
   }),
 ];

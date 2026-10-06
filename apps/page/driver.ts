@@ -59,7 +59,7 @@ export interface PageWin extends DocWin {}
 export interface PageShareModule {
   isSharing(entry: PageEntry): boolean;
   stopSharing(entry: PageEntry): unknown;
-  pushLocal(entry: PageEntry): void;
+  pushLocal(entry: PageEntry): Promise<void>;
 }
 export interface PageShareInfo {
   open(): void;

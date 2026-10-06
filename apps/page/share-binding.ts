@@ -17,8 +17,17 @@ export function createPageBinding(
   const yText = ydoc.getText("html");
   let lastSnapshot = entry.collabRead();
   let applyingRemote = false;
+  let publishing = false;
+  let remoteRevision = 0;
+  let retired = false;
+  let observing = false;
+  const retiredError = new Error("Page sharing binding retired");
+  let tail: Promise<void> = Promise.resolve();
   const onObserve = () => {
+    if (publishing || retired) return;
+    remoteRevision++;
     const next = yText.toString();
+    lastSnapshot = next;
     if (entry.collabRead() === next) return; // ignore our own echoes
     applyingRemote = true;
     try {
@@ -37,19 +46,51 @@ export function createPageBinding(
         }, "local-init");
       lastSnapshot = html;
     },
-    push() {
-      if (applyingRemote) return;
-      const next = entry.collabRead();
-      applyTextDiff(yText, lastSnapshot, next);
-      lastSnapshot = next;
+    push(): Promise<void> {
+      if (retired) return Promise.reject(retiredError);
+      if (applyingRemote) return Promise.resolve();
+      const revision = remoteRevision;
+      // Capture at admission, not when an earlier publication finishes.
+      let snapshot: Promise<string>;
+      try {
+        snapshot = entry.collabCheckpoint();
+      } catch (error) {
+        snapshot = Promise.reject(error);
+      }
+      // Observe rejection immediately even while another capture is pending.
+      void snapshot.catch(() => {});
+      const work = tail.then(async () => {
+        const next = await snapshot;
+        if (retired) throw retiredError;
+        if (revision !== remoteRevision)
+          throw new Error("Page sharing snapshot superseded by remote edit");
+        publishing = true;
+        try {
+          applyTextDiff(yText, lastSnapshot, next);
+        } finally {
+          publishing = false;
+        }
+        lastSnapshot = next;
+      });
+      tail = work.then(
+        () => {},
+        () => {},
+      );
+      return work;
     },
     observe() {
+      if (retired) throw retiredError;
+      if (observing) return;
+      observing = true;
       yText.observe(onObserve);
     },
-    unobserve() {
-      try {
+    unobserve(): Promise<void> {
+      retired = true;
+      if (observing) {
+        observing = false;
         yText.unobserve(onObserve);
-      } catch {}
+      }
+      return tail;
     },
   };
 }

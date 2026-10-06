@@ -40,9 +40,9 @@ import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 interface DocBinding {
   seed?: () => void | Promise<void>;
-  push?: () => void;
+  push?: () => void | Promise<void>;
   observe?: () => void;
-  unobserve?: () => void;
+  unobserve?: () => void | Promise<void>;
 }
 
 // The status payload y-session's onStatusChange fires (see y-session.ts's
@@ -78,6 +78,7 @@ interface YoreLinkSession {
   state: string;
   memberCount: number;
   leaving: boolean;
+  retirement?: Promise<void>;
   awareness: awarenessProtocol.Awareness;
   ydoc: Y.Doc;
   role?: "host" | "peer";
@@ -240,13 +241,18 @@ export function createYoreLink<TEntry extends object>({
 
   // Forward a local mutation into the shared doc. Called from the app's
   // scheduleSave. No-op unless this entry is the active session.
-  function pushLocal(entry: TEntry) {
-    if (sharedEntry !== entry || !session) return;
+  function pushLocal(entry: TEntry): Promise<void> {
+    if (sharedEntry !== entry || !session || session.leaving) return Promise.resolve();
+    let work: Promise<void>;
     try {
-      session.binding.push?.();
-    } catch (e) {
-      console.error(`[${scheme}/collab] push threw:`, e);
+      work = Promise.resolve(session.binding.push?.());
+    } catch (error) {
+      work = Promise.reject(error);
     }
+    // Observe fire-and-forget callers while retaining the original rejection
+    // for callers that await publication.
+    void work.catch((error) => console.error(`[${scheme}/collab] push failed:`, error));
+    return work;
   }
 
   async function beginSession(
@@ -304,23 +310,30 @@ export function createYoreLink<TEntry extends object>({
     });
   }
 
-  async function leaveSession() {
-    if (!session || session.leaving) return;
-    session.leaving = true;
-    try {
-      session.binding.unobserve?.();
-    } catch {}
-    try {
-      await session.transport?.leave();
-    } catch {}
-    try {
-      session.awareness.destroy();
-    } catch {}
-    try {
-      session.ydoc.destroy();
-    } catch {}
-    session = null;
-    sharedEntry = null;
+  function leaveSession(): Promise<void> {
+    const current = session;
+    if (!current) return Promise.resolve();
+    if (current.retirement) return current.retirement;
+    current.leaving = true;
+    current.retirement = (async () => {
+      try {
+        await current.binding.unobserve?.();
+      } catch {}
+      try {
+        await current.transport?.leave();
+      } catch {}
+      try {
+        current.awareness.destroy();
+      } catch {}
+      try {
+        current.ydoc.destroy();
+      } catch {}
+      if (session === current) {
+        session = null;
+        sharedEntry = null;
+      }
+    })();
+    return current.retirement;
   }
 
   // A network drop tears the room down; y-session fires onTeardown which

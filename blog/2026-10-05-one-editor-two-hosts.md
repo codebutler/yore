@@ -960,3 +960,12 @@ to appear after the window is gone. A browser probe holds the seed, requests
 shutdown, then releases it and verifies destruction without joining a room.
 Live rich collaboration still uses the older coarse HTML synchronization model;
 its ordering and shared editing ownership remain work ahead.
+
+Live publication needs a little more than awaiting a snapshot. Two captures can
+finish in reverse order; a remote document can arrive while either is pending;
+and closing can happen before both settle. Page now captures at request time
+and orders publication separately. A remote update invalidates older local
+captures explicitly, and retirement waits for captures while preventing late
+publication. This makes the existing coarse HTML sharing boundary compatible
+with asynchronous local editing. It is not yet rich-text CRDT collaboration:
+remote application still needs to move into shared document transactions.

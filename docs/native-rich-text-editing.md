@@ -1251,3 +1251,26 @@ a deferred checkpoint publishes only its captured snapshot, the next push diffs
 from that snapshot, remote observation still applies, and rejected capture emits
 no stale HTML. A browser probe verifies four close-during-seed checks without
 joining a room: wait, cancellation, document destruction and completed stop.
+
+### Ordered live collaboration checkpoints
+
+Page local sharing updates now capture `checkpointHtml()` at each request and
+publish in request order, including when checkpoint promises resolve out of
+order. Publication suppresses its own Y.Text observation instead of comparing
+against a potentially newer synchronous editor value. A remote observation
+invalidates previously captured local updates; those operations explicitly
+reject instead of overwriting the newer remote HTML. Capture failures retain
+identity and do not poison the next publication.
+
+Unobserving retires the binding and awaits all admitted captures; late results
+cannot publish. The shared YoreLink lifecycle awaits this retirement before
+releasing transport/document owners and returns the same retirement promise to
+concurrent callers. `pushLocal` returns the publication promise, with a logging
+observer for existing fire-and-forget callers. Six binding tests (16 assertions)
+and seven browser checks cover ordering, remote invalidation, failure/retry and
+awaited retirement. Browser verification uses actual Yjs with held checkpoints,
+without a transport or room.
+
+Remote application still uses the existing synchronous `collabWrite` and coarse
+HTML synchronization. Revision-bound shared remote transactions, rich CRDT
+semantics and remote cursors are not implemented by this change.

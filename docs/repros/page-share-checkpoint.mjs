@@ -19,3 +19,36 @@ export async function probePageShareSeedCancellation() {
   await stopping;
   return { waited, cancelled: result?.name === "AbortError", retired: doc.isDestroyed, stopped };
 }
+
+// Real Yjs binding with held editor checkpoints; no transport or OS services.
+export async function probePageSharePublication() {
+  const { Y } = await import("../../vendor/yjs/yjs.mjs");
+  const { createPageBinding } = await import("../../apps/page/share-binding.ts");
+  const { applyTextDiff } = await import("../../sdk/net/yorelink/internal/text-diff.ts");
+  const doc = new Y.Doc(), releases = [];
+  let current = "";
+  const binding = createPageBinding(doc, {
+    collabRead: () => current,
+    collabCheckpoint: () => new Promise(resolve => releases.push(resolve)),
+    collabWrite: html => { current = html; },
+  }, applyTextDiff);
+  try {
+    binding.observe();
+    const first = binding.push(), second = binding.push();
+    releases[1]("second"); await Promise.resolve();
+    const waited = doc.getText("html").toString() === "";
+    releases[0]("first"); await first; await second;
+    const ordered = doc.getText("html").toString() === "second";
+    const stale = binding.push().catch(error => error);
+    doc.getText("html").insert(0, "remote "); releases[2]("stale");
+    const rejected = (await stale).message.includes("superseded");
+    const remote = current === "remote second" && doc.getText("html").toString() === current;
+    const late = binding.push().catch(error => error);
+    let stopped = false;
+    const stopping = binding.unobserve().then(() => { stopped = true; });
+    await Promise.resolve(); const retirementWaited = !stopped;
+    releases[3]("late"); const retired = (await late).message.includes("retired");
+    await stopping;
+    return { waited, ordered, rejected, remote, retirementWaited, retired, unchanged: doc.getText("html").toString() === "remote second" };
+  } finally { await binding.unobserve(); doc.destroy(); }
+}

@@ -835,3 +835,9 @@ supply a browser-derived boolean. I measured the weight threshold and oblique
 behavior in Chromium, then kept that interpretation below the renderer boundary.
 Unknown CSS values stay explicit instead of becoming guesses; a rejected toggle
 leaves both the document and editing sequence untouched.
+
+Removing a B tag is insufficient when the paragraph itself supplies bold through
+CSS. Range font commands now check the resulting inherited font and override only
+selected leaves that still disagree. That also fixes the opposite case: a normal
+span inside B when Bold is requested. The browser checks verify rendered styles,
+and the entire operation remains one undo step with original source restoration.

@@ -1,8 +1,14 @@
+import { richFontRuns } from "./font-state.ts";
 import { expect, test } from "bun:test";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { parseRichHtml, serializeRichHtml, type RichHtmlPolicy } from "./html.ts";
 import { setRichInlineMark, type RichInlineMark } from "./marks.ts";
-import { createRichDocument, transactRichDocument, undoRichDocument } from "./document.ts";
+import {
+  createRichDocument,
+  markRichDocument,
+  transactRichDocument,
+  undoRichDocument,
+} from "./document.ts";
 const policy: RichHtmlPolicy = {
   dropTags: ["script"],
   dropAttrPrefixes: ["on"],
@@ -117,4 +123,43 @@ test("imported inline wrappers around blocks never split a block to remove a mar
     "requires block normalization",
   );
   expect(parsed.html).toBe("<b><p>abcd</p></b>");
+});
+
+test("document font formatting overrides inherited CSS only inside the requested range", () => {
+  const source =
+    '<p style="font-weight:700"><a id="link" href="https://example.test/"><i>abcd</i></a></p>';
+  const before = createRichDocument(source, { policy });
+  const after = markRichDocument(
+    before,
+    { baseRevision: 0, label: "Bold", mark: "bold", enabled: false, range: { from: 1, to: 3 } },
+    { policy },
+  );
+  expect(richFontRuns(after.current.root).map((run) => [run.weight, run.style])).toEqual([
+    [700, "italic"],
+    [400, "italic"],
+    [700, "italic"],
+  ]);
+  expect(after.current.html.match(/id="link"/g)).toHaveLength(1);
+  expect(after.current.html).toContain('href="https://example.test/"');
+  expect(buildOffsetMap(after.current.root).text).toBe("abcd\n");
+  expect(after.undo).toHaveLength(1);
+  expect(undoRichDocument(after, after.revision).current.source).toBe(source);
+});
+test("document font commands handle CSS resets and unresolved inherited values", () => {
+  for (const [source, mark, enabled, expected] of [
+    ['<b><span style="font-weight:normal">ab</span></b>', "bold", true, 700],
+    ['<span style="font-weight:var(--weight)">ab</span>', "bold", false, 400],
+    ['<i style="font-style:italic!important">ab</i>', "italic", false, "normal"],
+  ] as const) {
+    const before = createRichDocument(source, { policy });
+    const after = markRichDocument(
+      before,
+      { baseRevision: 0, label: mark, mark, enabled, range: { from: 0, to: 2 } },
+      { policy },
+    );
+    const [run] = richFontRuns(after.current.root);
+    expect(mark === "bold" ? run.weight : run.style).toBe(expected);
+    expect(after.undo).toHaveLength(1);
+    expect(undoRichDocument(after, after.revision).current.source).toBe(source);
+  }
 });

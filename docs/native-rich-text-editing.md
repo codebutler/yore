@@ -935,3 +935,18 @@ still work. Two additional session tests cover thresholds, repeated toggles,
 empty structural boundaries and failure atomicity. The six browser worker font
 checks also pass with implicit toggles. This remains collapsed-caret behavior;
 range formatting and production toolbar wiring are separate outstanding work.
+
+### Effective font range commands
+
+Explicit range Bold/Italic commands now enforce effective font state after
+semantic wrapper editing. A selected leaf that still disagrees with the command
+gets a platform-serialized override; unrelated styles, links, IDs, text offsets
+and unselected content remain in place. This handles inherited CSS bold, normal
+resets nested inside B, unresolved inherited values, and italic declarations
+retained on attributed wrappers. The combined operation is one document history
+entry, with exact original source restored on undo. Other marks retain semantic
+handling; this does not claim CSS decoration removal or range toggle resolution.
+
+`probeRichRangeFont` passed four browser worker cases (12 checks for computed
+format, one undo and exact source restoration). Two additional unit tests cover
+link/ID preservation, surrounding styles and these inherited CSS cases.

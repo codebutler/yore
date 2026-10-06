@@ -1,3 +1,10 @@
+import {
+  initialRichFontEmphasis,
+  resolveRichElementFontEmphasis,
+  richFontMarkActive,
+  richTypingFontAttributes,
+  type RichFontEmphasis,
+} from "../../../platform/renderer/rich-text-style.ts";
 import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichHtmlNode } from "./html.ts";
 
@@ -137,4 +144,58 @@ export function setRichInlineMark(
       : [{ ...node, childNodes }];
   };
   return add(root, false)[0];
+}
+
+/** Enforce effective font emphasis after semantic mark editing. CSS inheritance
+ * may keep a removed B bold, or a nested normal span may defeat an existing B.
+ * Only mismatching selected leaves need explicit overrides; links, authored
+ * styles, IDs and unselected text remain in place. */
+export function enforceRichFontMark(
+  root: RichHtmlNode,
+  range: { readonly from: number; readonly to: number },
+  mark: "bold" | "italic",
+  enabled: boolean,
+  options: OffsetMapOpts = {},
+): RichHtmlNode {
+  const map = buildOffsetMap(root, options);
+  const from = Math.min(range.from, range.to),
+    to = Math.max(range.from, range.to);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > map.length)
+    throw new Error("Rich formatting range is outside document offsets");
+  if (from === to) return root;
+  const visit = (node: RichHtmlNode, parent: RichFontEmphasis): readonly RichHtmlNode[] => {
+    if (options.isEmbed?.(node)) return [node];
+    if (node.nodeType === 3) {
+      const span = map.spanOf(node);
+      if (
+        !span ||
+        span.end <= from ||
+        span.start >= to ||
+        richFontMarkActive(parent, mark) === enabled
+      )
+        return [node];
+      const text = node.data ?? "";
+      const a = Math.max(0, from - span.start),
+        b = Math.min(text.length, to - span.start);
+      return [
+        ...(a ? [{ ...node, data: text.slice(0, a) }] : []),
+        {
+          nodeType: 1,
+          namespace: htmlNamespace,
+          tagName: "SPAN",
+          attributes: richTypingFontAttributes({ [mark]: enabled }),
+          childNodes: [{ ...node, data: text.slice(a, b) }],
+        },
+        ...(b < text.length ? [{ ...node, data: text.slice(b) }] : []),
+      ];
+    }
+    if (node.nodeType !== 1 && node.nodeType !== 11) return [node];
+    const state = resolveRichElementFontEmphasis(parent, node);
+    const childNodes = node.childNodes.flatMap((child) => visit(child, state));
+    return childNodes.length === node.childNodes.length &&
+      childNodes.every((child, i) => child === node.childNodes[i])
+      ? [node]
+      : [{ ...node, childNodes }];
+  };
+  return visit(root, initialRichFontEmphasis)[0];
 }

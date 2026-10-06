@@ -126,3 +126,37 @@ export async function probeRichTypingFont() {
     await owner.dispose();
   }
 }
+
+export async function probeRichRangeFont() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const cases = [
+    ['<p style="font-weight:700"><a href="https://example.test/"><i>abcd</i></a></p>', "bold", false, 1, 3],
+    ['<b><span style="font-weight:normal">abcd</span></b>', "bold", true, 1, 3],
+    ['<span style="font-weight:var(--weight)">abcd</span>', "bold", false, 0, 4],
+    ['<i style="font-style:italic!important">abcd</i>', "italic", false, 1, 3],
+  ];
+  const results = [];
+  for (const [source, mark, enabled, from, to] of cases) {
+    const owner = new RichEditingWorker(() => true);
+    const host = document.createElement("div");
+    document.body.append(host);
+    try {
+      const opened = await owner.open(source);
+      const value = await owner.apply({ session: owner.session, baseRevision: opened.state.revision,
+        command: { type: "mark", label: mark, mark, enabled, range: { from, to } } });
+      host.innerHTML = value.current.html;
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      let node, position = 0, matches = true;
+      while ((node = walker.nextNode())) {
+        const style = getComputedStyle(node.parentElement);
+        for (let i = 0; i < node.length; i++, position++)
+          if (position >= from && position < to)
+            matches &&= (mark === "bold" ? Number(style.fontWeight) >= 600 : style.fontStyle !== "normal") === enabled;
+      }
+      const undone = await owner.input({ type: "undo" });
+      results.push({ source, matches, oneUndo: value.undo.length === 1,
+        exactSource: undone.current.source === source });
+    } finally { host.remove(); await owner.dispose(); }
+  }
+  return results;
+}

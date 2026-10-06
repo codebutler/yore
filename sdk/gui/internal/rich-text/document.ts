@@ -5,7 +5,7 @@ import type {
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionOffsets, richTreePoint } from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
-import { setRichInlineMark, type RichInlineMark } from "./marks.ts";
+import { enforceRichFontMark, setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
 import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
 import {
@@ -324,8 +324,9 @@ export function replaceRichDocument(
   );
 }
 
-/** Explicit semantic-mark command. Effective CSS toggling and collapsed-caret
- * typing marks are resolved by the command owner, not inferred from tag names. */
+/** Explicit mark command. Bold/italic enforce effective inherited font state;
+ * other marks retain semantic HTML handling. Toggle decisions and collapsed
+ * typing overrides belong to the session owner. */
 export function markRichDocument(
   state: RichDocumentState,
   command: {
@@ -338,13 +339,15 @@ export function markRichDocument(
   options: RichDocumentOptions,
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
-  const root = setRichInlineMark(
+  let root = setRichInlineMark(
     state.current.root,
     command.range,
     command.mark,
     command.enabled,
     options.offsets,
   );
+  if (command.mark === "bold" || command.mark === "italic")
+    root = enforceRichFontMark(root, command.range, command.mark, command.enabled, options.offsets);
   return transactRichDocument(
     state,
     {

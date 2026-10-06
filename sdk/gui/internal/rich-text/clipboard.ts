@@ -114,3 +114,10 @@ export function cloneRichInlineContext(
   }
   return { ...fragment, childNodes: children };
 }
+
+export interface RichSelectionFragment {
+  readonly root: RichHtmlNode;
+  /** Text in the editing protocol's UTF-16 offset space, not rendered TSV. */
+  readonly offsetText: string;
+  readonly revision: number;
+}

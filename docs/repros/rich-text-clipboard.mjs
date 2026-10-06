@@ -42,3 +42,26 @@ export async function probeRichClipboardContext() {
       emphasis: painted.fontWeight === "700" && painted.fontStyle === "italic", noTable: !host.querySelector("table,td") };
   } finally { host.remove(); }
 }
+
+export async function probeRichFragmentQuery() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const owner = new RichEditingWorker(() => true);
+  try {
+    let value = await owner.open('<p><a href="page:x"><b>abcd</b></a></p>');
+    value = await owner.apply({ session: owner.session, baseRevision: value.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 1 } } });
+    const revision = value.state.revision;
+    const query = owner.apply({ session: owner.session, baseRevision: revision,
+      command: { type: "read-selection-fragment" } }, true);
+    const typing = owner.input({ type: "insert-text", text: "X" });
+    const captured = await query, changed = await typing;
+    const failure = await owner.apply({ session: owner.session, baseRevision: revision,
+      command: { type: "read-selection-fragment" } }).catch(error => error);
+    return { captured: captured.selectionFragment.offsetText === "bc",
+      readOnly: captured.current.source === value.current.source && captured.undo.length === 0,
+      revision: captured.selectionFragment.revision === revision && captured.state.revision === revision,
+      context: captured.selectionFragment.root.childNodes[0].attributes.href === "page:x",
+      laterInput: changed.state.text === "aXd\n" && changed.selectionFragment === undefined,
+      stale: failure.message.includes("stale base revision") };
+  } finally { await owner.dispose(); }
+}

@@ -102,6 +102,14 @@ export class RichEditingWorker {
                 const value = data.snapshot;
                 beginEditingProtocol(this.session, value.state);
                 if (
+                  value.selectionFragment &&
+                  (value.selectionFragment.revision !== value.state.revision ||
+                    typeof value.selectionFragment.offsetText !== "string" ||
+                    value.selectionFragment.root?.nodeType !== 11 ||
+                    !Array.isArray(value.selectionFragment.root.childNodes))
+                )
+                  throw new Error("Invalid rich worker selection fragment");
+                if (
                   !value.fontFormat ||
                   ![value.fontFormat.bold, value.fontFormat.italic].every(
                     (mark) => mark === null || typeof mark === "boolean",

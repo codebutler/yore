@@ -380,3 +380,21 @@ test("mixed range font toggles follow the first selected run in either direction
     }
   }
 });
+
+test("fragment reads neither publish a new sequence nor observe provisional composition", () => {
+  const owner = new RichEditingSession("abc", options);
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 2 } });
+  const before = owner.snapshot();
+  const query = apply(owner, { type: "read-selection-fragment" }, true);
+  expect(query.sequence).toBe(before.sequence);
+  expect(query.document).toBe(before.document);
+  expect(query.selectionFragment?.offsetText).toBe("ab");
+  owner.input({ type: "preedit", text: "候", start: 1, length: 0 });
+  expect(() => apply(owner, { type: "read-selection-fragment" })).toThrow(
+    "composition must finish",
+  );
+  owner.input({ type: "cancel-composition" });
+  expect(apply(owner, { type: "read-selection-fragment" }).selectionFragment?.offsetText).toBe(
+    "ab",
+  );
+});

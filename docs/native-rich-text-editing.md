@@ -1096,3 +1096,22 @@ and source preservation. Four browser checks verify selected text, link target,
 painted bold/italic and absence of table wrappers; all 179 original structural
 clone comparisons still pass. Inherited block styling, plain-text clipboard
 serialization, worker query/publication and cut integration remain unfinished.
+
+### Revision-bound worker fragment query
+
+The shared session/worker now accepts `read-selection-fragment` as a version-bound
+read, including for read-only documents. Its result contains the inline-context
+fragment, the selected text in editing-offset space, and the originating
+revision. It does not advance sequence, change history, retain clipboard data in
+later snapshots, or expose provisional composition as committed selection data.
+The client validates fragment shape/revision before publication. Unversioned input
+cannot request it; stale revisions and unfinished composition are rejected.
+
+Two tests cover source/history/sequence preservation, read-only access, queued
+later typing, composition exclusion and stale rejection. Six browser worker
+checks pass. The full rich suite passes 113 tests/1,280 assertions. A diagnostic
+run reproduced a Bun assertion stall at `expect(promise).rejects` after typing
+had already completed; awaiting/catching the rejection before asserting, as in
+neighboring worker tests, passes in 30 ms with the same 5-second budget. Gated
+`YORE_RICH_TEST_TRACE` phase logging remains available. This is a capture query,
+not OS clipboard publication or completed cut/paste integration.

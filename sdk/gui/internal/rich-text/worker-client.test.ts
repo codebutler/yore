@@ -262,3 +262,64 @@ test("worker reports unresolved font state without rejecting document reads", as
     await client.dispose();
   }
 });
+
+test("selection fragment reads are version-bound, read-only and stable across later input", async () => {
+  const trace = (phase: string) => {
+    if (process.env.YORE_RICH_TEST_TRACE) console.error("[rich-fragment-test]", phase);
+  };
+  trace("start");
+  const client = new RichEditingWorker(() => true);
+  try {
+    let value = await client.open('<p><a href="page:x"><b>abcd</b></a></p>');
+    value = await client.apply({
+      session: client.session,
+      baseRevision: value.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 1 } },
+    });
+    trace("selected");
+    const revision = value.state.revision;
+    const query = client.apply(
+      {
+        session: client.session,
+        baseRevision: revision,
+        command: { type: "read-selection-fragment" },
+      },
+      true,
+    );
+    const typed = client.input({ type: "insert-text", text: "X" });
+    trace("queued");
+    const captured = await query;
+    trace("captured");
+    expect(captured.state.revision).toBe(revision);
+    expect(captured.current.source).toBe(value.current.source);
+    expect(captured.undo).toEqual([]);
+    expect(captured.selectionFragment?.offsetText).toBe("bc");
+    expect(captured.selectionFragment?.revision).toBe(revision);
+    expect(captured.selectionFragment?.root.childNodes[0]).toMatchObject({
+      tagName: "A",
+      attributes: { href: "page:x" },
+      childNodes: [{ tagName: "B", childNodes: [{ data: "bc" }] }],
+    });
+    trace("before typing wait");
+    const changed = await typed;
+    trace("typed");
+    expect(changed.state.text).toBe("aXd\n");
+    expect(changed.selectionFragment).toBeUndefined();
+    expect(captured.selectionFragment?.offsetText).toBe("bc");
+    trace("before rejection assertion");
+    const failure = await client
+      .apply({
+        session: client.session,
+        baseRevision: revision,
+        command: { type: "read-selection-fragment" },
+      })
+      .catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain("stale base revision");
+    trace("asserted");
+  } finally {
+    trace("disposing");
+    await client.dispose();
+    trace("disposed");
+  }
+});

@@ -1,3 +1,4 @@
+import type { RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
 import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { richSelectionPoints } from "./selection.ts";
@@ -36,6 +37,7 @@ const offsets: OffsetMapOpts = {
 scope.onmessage = ({ data }) => {
   active = data;
   try {
+    let selectionFragment: RichSelectionFragment | undefined;
     if (data.operation.type === "open") {
       if (owner) throw new Error("Rich worker already owns a document");
       owner = new RichEditingSession(data.operation.source, {
@@ -47,14 +49,14 @@ scope.onmessage = ({ data }) => {
       if (data.operation.type === "input") {
         owner.input(data.operation.command, data.operation.readOnly);
       } else
-        owner.apply(
+        selectionFragment = owner.apply(
           {
             session: owner.snapshot().session,
             baseRevision: data.operation.baseRevision,
             command: data.operation.command,
           },
           data.operation.readOnly,
-        );
+        ).selectionFragment;
     }
     const value = owner!.snapshot();
     scope.postMessage({
@@ -63,6 +65,7 @@ scope.onmessage = ({ data }) => {
       ok: true,
       snapshot: {
         state: value.state,
+        ...(selectionFragment ? { selectionFragment } : {}),
         typingFont: value.typingFont,
         fontFormat: richFontFormatState(value.presentation, value.typingFont, offsets),
         selection:

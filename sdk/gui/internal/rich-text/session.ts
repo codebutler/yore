@@ -1,9 +1,10 @@
+import { cloneRichInlineContext, type RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import { richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
+import { richSelectionPoints, richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
@@ -33,6 +34,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "read-selection-fragment" }
   | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }
@@ -149,6 +151,7 @@ export class RichEditingSession {
     if (
       readOnly &&
       command.type !== "read" &&
+      command.type !== "read-selection-fragment" &&
       command.type !== "select" &&
       command.type !== "select-tree" &&
       command.type !== "cancel-composition"
@@ -163,12 +166,25 @@ export class RichEditingSession {
     const previous = this.#protocol.semantic;
     const previousTreeSelection = (this.#composition?.document.current ?? before.current)
       .treeSelection;
+    let selectionFragment: RichSelectionFragment | undefined;
     let next = before;
     let typingFont = this.#typingFont;
     let composition = this.#composition;
     switch (command.type) {
       case "read":
         break;
+      case "read-selection-fragment": {
+        const selection =
+          before.current.treeSelection ??
+          richSelectionPoints(before.current.root, before.current.selection, this.#options.offsets);
+        const { anchor, focus } = before.current.selection;
+        selectionFragment = Object.freeze({
+          root: cloneRichInlineContext(before.current.root, selection, this.#options.offsets),
+          offsetText: previous.text.slice(Math.min(anchor, focus), Math.max(anchor, focus)),
+          revision: previous.revision,
+        });
+        break;
+      }
       case "format-font":
       case "typing-font": {
         const { anchor, focus } = before.current.selection;
@@ -335,6 +351,7 @@ export class RichEditingSession {
     }
     return Object.freeze({
       ...this.snapshot(),
+      selectionFragment,
       documentChanged: next.current.html !== before.current.html,
       selectionChanged:
         !sameEditingSelection(this.#protocol.semantic.selection, previous.selection) ||

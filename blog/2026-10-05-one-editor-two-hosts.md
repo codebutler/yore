@@ -907,3 +907,10 @@ text from a cell does not copy the surrounding table. The original structural
 comparison remains unchanged; a separate browser probe verifies the contextual
 fragment's link and painted emphasis. Block-inherited styles still need their
 own clipboard treatment.
+
+Clipboard preparation can now ask the document worker for a revision-bound
+selection fragment. The response remains tied to that selection even when typing
+is queued immediately afterward, and stale requests fail rather than copying a
+replacement selection. The query is read-only and leaves history alone. A test
+runner stall was traced to the asynchronous rejection matcher; awaiting the
+rejection first restored the same assertion without extending its timeout.

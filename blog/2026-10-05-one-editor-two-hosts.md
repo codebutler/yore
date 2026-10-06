@@ -1464,3 +1464,10 @@ view's object ID is resolved only while its node is still mounted, and the worke
 checks the corresponding revision before replacing its span. Undo recreates the
 object with a new view identity, so an old dialog or queued action cannot silently
 target that replacement. Page schedules persistence only after removal succeeds.
+
+The deletion probe revealed why comparing bytes while an object was selected had
+failed: the browser surface serialized its selection class. It now remembers the
+original class attribute and removes only its own added decoration from semantic
+clones. Deselecting also restores the exact original attribute. A blanket removal
+of every `selected` class would erase authored content, so the browser checks
+include that class already present and deliberately unusual class whitespace.

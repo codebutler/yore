@@ -2618,3 +2618,15 @@ successful deletion persisted. The probe also found legacy selection chrome leak
 an object is selected is therefore not a valid passing assertion yet. This remains
 a browser ownership cleanup requirement. Shared source reads use worker snapshots
 and the shared removal/undo probe preserves exact original source.
+
+### Browser selection chrome excluded from document reads
+
+The legacy embed selection leak is fixed for save/share HTML, standalone HTML and
+structured export reads. The surface remembers the authored class attribute before
+painting selection; semantic clones restore that exact value, and deselection
+restores the live attribute. Authored `selected` classes and whitespace are preserved
+rather than globally stripping a class name. The browser repro
+`rich-text-selection-chrome.mjs` checks four authored class forms across reads,
+exports, switching selection and deselection (20 assertions). Shared source reads
+remain worker-owned. Browser-native clipboard behavior is a separate path; the
+staged shared clipboard already serializes the captured worker fragment.

@@ -423,7 +423,7 @@ export class RichTextSurface {
       this.hitSpans = [];
       this.embedById.clear();
       this.embedIds = new WeakMap();
-      this.selectedEmbedId = null;
+      this.clearEmbedSelection();
       projection.select(selection, value.selection);
       if (!selection.focusNode) throw new Error("Rich presentation has no caret boundary");
       const caret = this.editor.ownerDocument.createRange();
@@ -485,7 +485,6 @@ export class RichTextSurface {
    *  document arrived with, and that drift would then persist through
    *  `getHtml()` → save → collab → undo. Stays generic over the caller's
    *  `EmbedRule`s: platform never names a specific app's embeds. */
-  private readonly selectedEmbedSelector: string;
   private readonly disposers: Dispose[] = [];
 
   // Session-scoped embed identity (Decision 2 — minted, never persisted).
@@ -493,6 +492,7 @@ export class RichTextSurface {
   private embedById = new Map<string, Element>();
   private embedSeq = 0;
   private selectedEmbedId: string | null = null;
+  private selectedEmbedClass: { element: Element; original: string | null } | null = null;
 
   // Find highlights: one entry per RANGE, each holding the spans that paint it
   // (a match can straddle inline elements, so a range may need several spans).
@@ -550,9 +550,6 @@ export class RichTextSurface {
     this.policy = opts.policy;
     this.rules = opts.embeds ?? [];
     this.embedSelector = this.rules.map((r) => r.selector).join(", ");
-    this.selectedEmbedSelector = this.rules
-      .map((r) => `${r.selector}.${EMBED_SELECTED_CLASS}`)
-      .join(", ");
 
     const editor = document.createElement("div");
     editor.className = opts.className;
@@ -691,8 +688,9 @@ export class RichTextSurface {
   getHtml(): string {
     if (this.sharedOwned) return this.sharedSnapshot().current.source;
     this.assertBrowserOwner();
-    if (!this.editor.querySelector("span." + HIT_CLASS)) return this.editor.innerHTML;
-    return this.serializeClone(this.editor.cloneNode(true) as HTMLElement);
+    if (!this.selectedEmbedClass && !this.editor.querySelector("span." + HIT_CLASS))
+      return this.editor.innerHTML;
+    return this.serializeClone(this.cloneContent());
   }
 
   private sharedSnapshot() {
@@ -803,6 +801,29 @@ export class RichTextSurface {
     });
   }
 
+  /** Strip only selection chrome this surface added, preserving authored classes. */
+  private cloneContent(): HTMLElement {
+    const clone = this.editor.cloneNode(true) as HTMLElement;
+    const selected = this.selectedEmbedClass;
+    if (selected && this.editor.contains(selected.element)) {
+      const index = Array.from(this.editor.querySelectorAll("*")).indexOf(selected.element);
+      const copy = clone.querySelectorAll("*")[index];
+      if (selected.original === null) copy.removeAttribute("class");
+      else copy.setAttribute("class", selected.original);
+    }
+    return clone;
+  }
+
+  private clearEmbedSelection(): void {
+    const selected = this.selectedEmbedClass;
+    if (selected) {
+      if (selected.original === null) selected.element.removeAttribute("class");
+      else selected.element.setAttribute("class", selected.original);
+    }
+    this.selectedEmbedClass = null;
+    this.selectedEmbedId = null;
+  }
+
   private serializeClone(clone: HTMLElement): string {
     for (const span of clone.querySelectorAll("span." + HIT_CLASS)) {
       const parent = span.parentNode!;
@@ -818,7 +839,7 @@ export class RichTextSurface {
    *  it. The live content keeps the token. */
   getStandaloneHtml(): string {
     this.assertBrowserOwner();
-    const clone = this.editor.cloneNode(true) as HTMLElement;
+    const clone = this.cloneContent();
     const originals = this.editor.querySelectorAll<HTMLElement>("[style]");
     const copies = clone.querySelectorAll<HTMLElement>("[style]");
     originals.forEach((element, index) => {
@@ -839,7 +860,7 @@ export class RichTextSurface {
     this.hitSpans = [];
     this.embedById.clear();
     this.embedIds = new WeakMap();
-    this.selectedEmbedId = null;
+    this.clearEmbedSelection();
     if (content) this.editor.appendChild(content);
   }
 
@@ -880,7 +901,9 @@ export class RichTextSurface {
 
   /** A read-only structural walk of the content (Page's Markdown exporter). */
   getNodes(): readonly HtmlNode[] {
-    return Array.from(this.editor.childNodes).map(toHtmlNode);
+    return Array.from((this.selectedEmbedClass ? this.cloneContent() : this.editor).childNodes).map(
+      toHtmlNode,
+    );
   }
 
   /** The editor element as a platform handle — for the one seam that still
@@ -1471,13 +1494,13 @@ export class RichTextSurface {
   }
 
   setEmbedSelected(id: string | null): void {
-    if (this.selectedEmbedSelector) {
-      for (const el of this.editor.querySelectorAll(this.selectedEmbedSelector)) {
-        el.classList.remove(EMBED_SELECTED_CLASS);
-      }
+    this.clearEmbedSelection();
+    const element = id ? this.embedById.get(id) : null;
+    if (element && this.editor.contains(element)) {
+      this.selectedEmbedId = id;
+      this.selectedEmbedClass = { element, original: element.getAttribute("class") };
+      element.classList.add(EMBED_SELECTED_CLASS);
     }
-    this.selectedEmbedId = id;
-    if (id) this.embedById.get(id)?.classList.add(EMBED_SELECTED_CLASS);
     this.reportGeometry();
   }
 
@@ -1518,7 +1541,7 @@ export class RichTextSurface {
     this.assertBrowserOwner();
     el.remove();
     this.embedById.delete(id);
-    if (this.selectedEmbedId === id) this.selectedEmbedId = null;
+    if (this.selectedEmbedId === id) this.clearEmbedSelection();
     this.reportGeometry();
     return this.getHtml();
   }

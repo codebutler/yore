@@ -144,3 +144,20 @@ with zero tracked Skia/ANGLE resources. Screenshots belong in the accompanying P
 
 These remain open under epic #1264. A spinning teapot proves the GPU interoperability
 path; it does not establish native engine or whole-app-catalog parity.
+
+## Recorded validation — 2026-10-06
+
+After integration with main `7d23ea181`, lint, formatting and configured typecheck
+passed. The real Metal regression passed 26 assertions; a fresh-profile 60-frame
+shared-desktop run verified orbit and resize, reported zero tracked native and
+ANGLE resources, and exited naturally. The focused canvas/layout suite passed
+41 tests / 283 assertions.
+
+The final configured suite reported **9,750 passed, 46 skipped, one failed**: the
+existing Wren bindings worker-import startup exceeded its unchanged 100 ms limit.
+The earlier unchanged reference `1fb59acb9` reproduced that same timing failure
+(9,744 passed, 46 skipped, one failed). The focused Wren file passed all 585 tests.
+This is baseline/load evidence, not a green aggregate gate; no timing limit or
+CI setting was changed. Browser initial-frame comparison remained pixel-identical
+after the shared motion extraction. Native orbit evidence is retained synthetic
+input, not an OS HID acceptance claim.

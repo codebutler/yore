@@ -429,3 +429,28 @@ serialized HTML remains the persistence/export projection. Final command gates
 pass: lint, format, configured typecheck, and 6,965 tests with 45 conditional
 skips, 0 failures and 151,665 assertions across 821 files. The final reloaded
 browser module passes all 1,224 comparisons.
+
+## Rich editing lifetime owner
+
+`RichEditingSession` holds the authoritative rich document and derives offset
+text for the existing editing protocol. It creates the same mounted lifetime
+and session identity used by Text, publishes through `acceptEditingObservation`,
+and retires through `endEditingProtocol`. Commands require both exact session
+identity and base revision, so delayed work cannot mutate a replacement editor
+or a newer selection. Read-only permits reading/selection but rejects mutation
+and history commands. Policy/transaction/projection failures leave both owner
+state and protocol state unchanged; policy errors retain their original object.
+
+This is the document owner, not a replacement input adapter. The retained
+RichTextEditor remains on its existing browser implementation until keyboard
+structural commands, provisional composition, worker ownership and host projection
+are connected. There is no second flat-text editing buffer, renderer shell or
+claimed native admission. Four focused owner tests cover history/projection,
+stale lifetimes/revisions, read-only behavior and failure atomicity.
+
+The Range diagnostic now also dispatches every case through the rich session
+owner: all 1,224 cases match browser markup, offset text and caret positions.
+A duplicate diagnostic-local variable was caught by executing the browser
+module and corrected before collecting the result. Four gates pass: 6,969 tests,
+45 conditional skips, 0 failures and 151,696 assertions across 822 files. The
+owner remains unconnected to production host input pending the work above.

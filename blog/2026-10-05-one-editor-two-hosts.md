@@ -671,3 +671,10 @@ would move the text and invalidate the caret. Structural admission now shares
 the exact sanitizer with HTML import while keeping live edits intact. The
 replacement command can consequently enter named history with its actual caret;
 1,224 full-transaction comparisons agree with browser Range behavior.
+
+The rich owner now shares Text's lifetime protocol rather than inventing another
+notion of a mounted editor. Its offset text is derived from the tree, commands
+carry the session and revision that produced them, and disposal invalidates
+those commands. This gives delayed clipboard or geometry work a place to be
+rejected before it can modify a replacement editor. Failure tests also verify
+that a policy exception changes neither the document nor its protocol view.

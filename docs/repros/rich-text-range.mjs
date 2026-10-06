@@ -1,3 +1,4 @@
+import { RichEditingSession } from "../../sdk/gui/internal/rich-text/session.ts";
 import {
   createRichDocument,
   replaceRichDocument,
@@ -122,8 +123,38 @@ export async function probeRichTextRanges() {
             transaction.current.selection.focus === caret &&
             buildOffsetMap(transaction.current.root, { isEmbed }).text ===
               buildOffsetMap(editor, { isEmbed }).text;
+          const owner = new RichEditingSession(source, { policy, offsets: { isEmbed } });
+          const ownerBefore = owner.snapshot();
+          const owned = owner.apply({
+            session: ownerBefore.session,
+            baseRevision: ownerBefore.state.revision,
+            command: {
+              type: "replace",
+              label: "Browser comparison",
+              range: { from, to },
+              content:
+                kind === "html"
+                  ? { type: "html", html: "<b>X</b><i>Y</i>" }
+                  : {
+                      type: kind === "paste" ? "paste-text" : "text",
+                      text: kind === "delete" ? "" : kind === "paste" ? "X\r\nY" : "X",
+                    },
+            },
+          });
+          const sameOwner =
+            owned.document.current.html === editor.innerHTML &&
+            owned.state.text === buildOffsetMap(editor, { isEmbed }).text &&
+            owned.state.selection.anchor === caret &&
+            owned.state.selection.focus === caret;
+          owner.dispose();
           checks++;
-          if (shared !== browser || result.caret !== caret || !sameStructure || !sameTransaction)
+          if (
+            shared !== browser ||
+            result.caret !== caret ||
+            !sameStructure ||
+            !sameTransaction ||
+            !sameOwner
+          )
             failures.push({
               source,
               from,
@@ -135,6 +166,7 @@ export async function probeRichTextRanges() {
               sharedCaret: result.caret,
               sameStructure,
               sameTransaction,
+              sameOwner,
               transactionHtml: transaction.current.html,
             });
         }

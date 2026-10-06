@@ -605,3 +605,11 @@ fixtures, including empty elements, comments and atomic artwork. Its 1,224 cases
 agree with Chromium on tree structure, markup and caret offsets. That gives the
 command layer an observed reference while keyboard joins and native rendering
 remain separate work.
+
+Partial unformatting is where a tag-based model gets interesting. Removing bold
+from the middle of a link must preserve the link and its other formatting, and
+splitting an attributed wrapper must not create two identical HTML IDs. The
+semantic mark transform now handles those cases and keeps artwork opaque. A
+computed-style probe compares six marks with the current browser commands; all
+144 cases agree. This establishes the semantic-tag operation, while imported CSS
+and the marks attached to future typing still need their shared command owner.

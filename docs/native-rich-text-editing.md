@@ -210,3 +210,35 @@ mapping through normalization and session/host command wiring remain pending.
 Range increment gates pass: lint, format check, configured typecheck, and full
 suite (6,935 pass, 45 conditional skips, 0 failures; 151,542 assertions across
 817 files). No runtime Page admission changed in this increment.
+
+## Semantic inline marks
+
+`rich-text/marks.ts` applies/removes the six semantic HTML marks: bold, italic,
+underline, strikethrough, subscript and superscript. Partial removal splits the
+mark's inline ancestry while retaining nested links and other marks; authored
+attributes survive on a SPAN where needed, and split segments do not duplicate
+an authored ID. Blocks and recognized atomic embeds remain intact. Subscript and
+superscript exclude one another only over the selected text. No-op operations
+retain the input tree. The existing transaction layer supplies selection/history.
+
+Nine focused tests (43 assertions) cover these operations, undo integration and
+atomic-only opposite-mark removal. Imported inline wrappers around whole blocks
+can be removed when fully selected; partial removal currently rejects explicitly
+until block normalization is implemented, rather than splitting the paragraph.
+`docs/repros/rich-text-marks.mjs`, run through pinned agent-browser, compares
+computed per-character formatting with the current Chromium command engine:
+144 comparisons pass across all six marks, applying/removing full and partial
+ranges, nested emphasis and links. It restores the prior browser focus/selection.
+This is a semantic style probe, not a native rendering or physical-input test.
+
+This operation intentionally addresses semantic tags, not CSS-derived effective
+formatting. Imported style declarations, command-state queries, typing marks at a
+collapsed caret, colors/fonts, block/list commands and host wiring remain work.
+The operation must not be exposed as a complete toolbar command until those
+inputs are resolved by the shared rich-text command/session owner.
+
+Semantic-mark increment gates pass: lint, format check, configured typecheck,
+and full suite (6,944 pass, 45 conditional skips, 0 failures; 151,585 assertions
+across 818 files). Text PR #1400 at `71e18e945` also has successful format,
+shared checks, deploy, host-drivers and guest-services checks after its E2E
+readiness correction. It remains a draft and has not been merged.

@@ -31,9 +31,25 @@
     <category term="native"/>
     <category term="scripting"/>
     <category term="architecture"/>
-    <summary>YoreNet Status, scripted window geometry, and modal awareness now ask the shared window system for decisions that previously depended on browser peers.</summary>
+    <category term="rendering"/>
+    <summary>YoreNet Status, scripted window geometry, and modal awareness now ask the shared window system for decisions that previously depended on browser peers. A followup also places modal-owned sheets in their parent&#39;s browser host.</summary>
     <link rel="related" href="codex://thread/01a1107f-417e-7f71-a2c4-4948f5fab8c9" title="Session"/>
     <content type="text/markdown" src="2026-10-06-one-window-policy-for-two-hosts.md"/>
+  </entry>
+  <entry>
+    <title>The import that stole persistence</title>
+    <id>2026-10-06-the-import-that-stole-persistence</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-the-import-that-stole-persistence.md"/>
+    <published>2026-10-06T09:22:42Z</published>
+    <updated>2026-10-06T09:22:42Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="persistence"/>
+    <category term="gui"/>
+    <category term="native"/>
+    <summary>A shared toolkit import quietly installed browser storage over the active desktop owner. GUI state now follows the bound storage host in both browser and native sessions.</summary>
+    <link rel="related" href="01a1107f-323b-7f91-bba1-6d89fe232f64" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-the-import-that-stole-persistence.md"/>
   </entry>
   <entry>
     <title>A file history should not know which desktop opened it</title>

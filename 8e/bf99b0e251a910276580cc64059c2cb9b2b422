@@ -1,0 +1,47 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_0ede1f3aba6f18 1148-1163
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_b57b467bead106 1714-1743
+docs/repros/rich-text-worker.mjs
+  s_a6fa0e0a38c9d4::t_d06a5a8d512000 678-734
+sdk/gui/internal/rich-text/font-choice.ts
+  s_a6fa0e0a38c9d4::t_3e3bc3201ec0f7 10-11,18-24
+sdk/gui/internal/rich-text/html.ts
+  s_a6fa0e0a38c9d4::t_c6130814f65906 1-4,84-87
+sdk/gui/internal/rich-text/session.ts
+  s_a6fa0e0a38c9d4::t_3ce3a80c0a6f2f 1-6,55,101,170,263-278
+sdk/gui/internal/rich-text/style-runs.ts
+  s_a6fa0e0a38c9d4::t_002b8c1121faaf 1-74
+sdk/gui/internal/rich-text/text-color.test.ts
+  s_a6fa0e0a38c9d4::t_a5dd1ce42d89ca 1-130
+sdk/gui/internal/rich-text/text-color.ts
+  s_a6fa0e0a38c9d4::t_decb9d87a89018 1-23
+sdk/platform/renderer/dom/rich-text-color.ts
+  s_a6fa0e0a38c9d4::t_a59f722551e4c1 1-13
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_a6fa0e0a38c9d4::t_a7b0e24a23b1c7 1,56
+sdk/platform/renderer/dom/rich-text.ts
+  s_a6fa0e0a38c9d4::t_162575ef06beef 1-2,434-435,447-450,464-473,479,485
+sdk/platform/renderer/rich-text-color-value.ts
+  s_a6fa0e0a38c9d4::t_3cf1bc54dc032e 1-77
+sdk/platform/renderer/rich-text-color.ts
+  s_a6fa0e0a38c9d4::t_868b0b2ff49750 1-56
+sdk/platform/renderer/rich-text-style.ts
+  s_a6fa0e0a38c9d4::t_5ff6f3859f507a 1-2,351,362-367
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ebf99b0e251a910276580cc64059c2cb9b2b422",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

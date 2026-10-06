@@ -1,52 +1,49 @@
-// Surf: Gecko webpages with native YoreUI navigation, sidebar, and status screens.
-// YoreNet and local files reach Gecko through the HTTP gateways; the engine
-// owns page rendering, links, forms, and session history.
+// Surf: one browser window. Gecko webpages with native YoreUI navigation,
+// sidebar and status screens. The pages are TABS (tab-view.ts, one page
+// each) in a DocumentLayout: they split, tear off into new Surf windows and
+// move between them. This file is the window's chrome — the sidebar, the
+// toolbar and address bar, the status bar — bound to the focused tab, plus
+// the window's tab list (tabs.ts). YoreNet and local files reach Gecko
+// through the HTTP gateways; the engine owns page rendering, links, forms,
+// and session history.
 
-import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
   Label,
   Input,
+  Icon,
+  GhostButton,
   StatusBar,
   StatusToggle,
   SplitView,
   Toolbar,
   ToolButton,
   NavGroup,
-  EngineSurface,
   Span,
   Form,
   Sidebar,
   Throbber,
   EmptyState,
+  DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentTab,
+  type DocumentWindowHost,
   type SidebarGroup,
   type SidebarItemSpec,
   bindWidget,
   accentColor as accent,
   foregroundColor as fg,
-  windowColor as bgWindow,
   percent,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
-import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
-import { networkState } from "../../sdk/system/yorenet.ts";
-import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
-import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
-import {
-  fileUrlToVfs,
-  isSurf,
-  isHttp,
-  normalizeInput,
-  displayUrl,
-  createHistory,
-  resolveSurfHost,
-  resolveSurfUrl,
-  type ServerInfo,
-} from "./store.ts";
+import { getServers, onServersChanged } from "../../sdk/system/web.ts";
+import type { ServerInfo } from "./store.ts";
+import { createSurfTabs } from "./tabs.ts";
+import { createSurfTab, type SurfTabView } from "./tab-view.ts";
 
 // Sidebar visibility and drag width both persist on the splitter's own
 // `persistKey`, so they are global across Surf's windows (it is multi-
@@ -54,65 +51,143 @@ import {
 // preference over.
 const SIDEBAR_SHOWN_KEY = "yore.surf.sidebarShown";
 
+/** The window a tab is in, and how to open a tab beside it there. A record
+ *  moving to another window gets that window's home. */
+export interface TabHome {
+  readonly window: Window;
+  openBeside(url: string, after: string): void;
+}
+
+/** One tab's record: what the layout draws, and the live page. */
+export interface SurfTab extends DocumentTab {
+  readonly id: string;
+  readonly title: ReadSignal<string>;
+  readonly icon: ReadSignal<string>;
+  readonly view: SurfTabView;
+  home: TabHome;
+}
+
+export interface SurfViewOpts {
+  /** A tab id unique across every Surf window (a tab keeps it when it moves). */
+  mintId(): string;
+  /** Ctrl/⌘+N: a new Surf window with one blank tab. */
+  newWindow(): void;
+  /** A tab dropped here from another Surf window: move its record in. */
+  adopt(request: DocumentAdoptRequest): void;
+  /** Opens a torn-off tab's new window. */
+  readonly windowHost: DocumentWindowHost;
+  /** The last tab left this window. */
+  onEmpty(): void;
+}
+
 export interface SurfView {
+  /** A new tab in this window: at the end, or right after `after` (in its
+   *  group); in front unless `background`. */
+  openTab(
+    url?: string | null,
+    options?: { after?: string | null; background?: boolean },
+  ): Promise<SurfTab>;
+  hasTab(id: string): boolean;
+  /** Take a tab out to move it to another window (its page stays alive). */
+  detachTab(id: string): SurfTab | null;
+  adoptTab(tab: SurfTab): void;
+  tabCount(): number;
+  /** The focused tab's page: what the scripting verbs act on. */
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   reload(): Promise<void>;
   currentUrl(): string | null;
+  /** Set the window's frame (a torn-off tab's new window, before it shows). */
+  place(rect: { x: number; y: number; width: number; height: number }): void;
   raise(): void;
   dispose(): void;
 }
 
-function surfView(
-  cx: ViewCx,
-  hooks: { openWindow?: (url: string) => void } = {},
-): {
-  root: Window;
-  navigate(url: string): Promise<void>;
-  goBack(): Promise<void>;
-  goForward(): Promise<void>;
-  reload(): Promise<void>;
-  currentUrl(): string | null;
-  raise(): void;
-} {
-  const history = createHistory();
-  let requestedUrl: string | null = null;
-  // A yore:// url awaiting connectivity — re-loaded automatically when the
-  // web becomes reachable (see the onReady / networkState subscriptions).
-  let pendingReload: string | null = null;
-  let editing = false;
-  // Sidebar selection: <pubkey>. A Signal (not a plain var) so it can be both
-  // the Sidebar widget's `current` binding (its own effect keeps the live
-  // yore-sidebar's `.value` in sync — no imperative DOM setter needed) and the
-  // thing navigate() writes to.
-  const activeValue = signal<string | null>(null);
+function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & { root: Window } {
+  const tabs = createSurfTabs<SurfTab>();
+  const focused = computed(() => {
+    const id = tabs.active.get();
+    return tabs.tabs.get().find((tab) => tab.id === id) ?? null;
+  });
+  const home: TabHome = {
+    window: cx.window,
+    openBeside: (url, after) => void openTab(url, { after, background: true }),
+  };
 
-  const loading = signal(false);
-  const canBack = signal(false);
-  const canForward = signal(false);
+  let editing = false;
   const serversTick = signal(0);
   // No stored preference: shown on desktop, hidden on mobile. The 168px rail
   // crowds out the address bar on a phone; the toggle reveals it. The split
   // restores a stored preference over this (see bindShowA below).
   const sidebarShown = signal(!isMobile());
+  // The sidebar's selection: the focused tab's server.
+  const activeValue = signal<string | null>(null);
 
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
+  // ── Tabs ────────────────────────────────────────────────────────────
+
+  function makeTab(id: string): SurfTab {
+    // The page asks its record for its window and neighbours, so they follow
+    // the tab when it moves to another window.
+    let record: SurfTab | null = null;
+    const view = createSurfTab({
+      engine: { gecko: createGeckoController(() => record?.home.window ?? null) },
+      openTab: (url) => record?.home.openBeside(url, id),
+    });
+    record = {
+      id,
+      title: view.title,
+      icon: view.icon,
+      closable: true,
+      home,
+      view,
+    };
+    return record;
+  }
+
+  async function openTab(
+    url?: string | null,
+    options: { after?: string | null; background?: boolean } = {},
+  ): Promise<SurfTab> {
+    const tab = makeTab(opts.mintId());
+    if (options.after || options.background) layout.placeNext(tab.id, options);
+    tabs.add(tab, options);
+    if (url) await tab.view.navigate(url);
+    return tab;
+  }
+
+  function closeTab(id: string): void {
+    const tab = tabs.remove(id);
+    // The layout disposes a pane it built; a background tab never shown has
+    // none, so its page (engine, subscriptions) goes here.
+    tab?.view.dispose();
+  }
+
+  function cycle(step: 1 | -1): void {
+    const strip = layout.focusedTabs();
+    const at = strip.indexOf(tabs.active.get() ?? "");
+    if (strip.length < 2 || at < 0) return;
+    tabs.active.set(strip[(at + step + strip.length) % strip.length]!);
+  }
+
   // ── URL bar ─────────────────────────────────────────────────────────
-  // Shared flat-until-focused URL input.
+  // Shared flat-until-focused URL input, following the focused tab.
   const urlInput = new Input({ bare: true })
     .grow()
     .spellcheck(false)
     .autocomplete("off")
     .placeholder("Enter a web address or server name");
 
-  function paintUrlBar(): void {
-    if (!editing) urlInput.value(displayUrl(history.current()));
-  }
+  effect(() => {
+    const value = focused.get()?.view.address.get() ?? "";
+    // A bar being typed in keeps what is typed.
+    if (!editing) untrack(() => urlInput.value(value));
+  });
   urlInput.onFocus(() => {
     editing = true;
-    urlInput.value((showingPage.get() ? history.current()?.url : requestedUrl) || "");
+    urlInput.value(untrack(() => focused.get())?.view.editAddress() ?? "");
     urlInput.selectAll();
   });
   urlInput.onBlur(() => {
@@ -121,114 +196,27 @@ function surfView(
     // this input before submit() reads it; restoring history here loses the edit.
   });
 
-  function setLoading(isLoading: boolean): void {
-    loading.set(isLoading);
+  async function navigate(url: string): Promise<void> {
+    const tab = untrack(() => focused.get());
+    if (tab) await tab.view.navigate(url);
+    else await openTab(url);
   }
 
-  function setLabel(label: string | null): void {
-    cx.window.title(label || "Surf");
+  function submit(): void {
+    const value = urlInput.getValue().trim();
+    if (!value) return;
+    void navigate(value);
   }
 
-  function updateNavButtons(): void {
-    canBack.set(history.canBack() || (!showingPage.get() && !!history.current()));
-    canForward.set(history.canForward());
-  }
-
-  const showingPage = signal(false);
-  const messageHeading = new Label().size(22).weight(600);
-  const messageBody = new Label().size(16);
-  const messageView = new Box()
-    .absolute()
-    .inset(0)
-    .overflow("auto")
-    .p(32)
-    .bg(bgWindow())
-    .child(
-      new Box()
-        .flexCol()
-        .gap(12)
-        .maxW(640)
-        .color(fg(0.85))
-        .child(messageHeading)
-        .child(messageBody),
-    );
-
-  function showMessage(heading: string, body: string): void {
-    showingPage.set(false);
-    engineView.park();
-    messageView.hidden(false);
-    messageHeading.text(heading);
-    messageBody.text(body);
-    setLabel(heading);
-    setLoading(false);
-    updateNavButtons();
-  }
-
-  function showPage(): void {
-    showingPage.set(true);
-    messageView.hidden();
-    engineView.unpark();
-    updateNavButtons();
-  }
-
-  function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
-    geckoDebug("Surf location", {
-      info,
-      kind,
-      current: history.current()?.url,
-      back: history.canBack(),
-      forward: history.canForward(),
-    });
-    if (!showingPage.get() || kind === "same") return;
-    if (info.kind === "unknown") return;
-    const url = info.url;
-    if (kind === "seed" || kind === "redirect") {
-      if (info.kind === "yore") {
-        history.patchCurrent({
-          url,
-          pubkey: info.pubkey,
-          hostname: info.hostname,
-          path: info.path,
-        });
-      } else {
-        history.patchCurrent({ url, pubkey: null, hostname: null, path: null });
-      }
-      paintUrlBar();
-      return;
-    }
-    // Already synced (e.g. Surf Back popped the stack, then engine.back fired).
-    const cur = history.current();
-    if (cur && (cur.url === url || displayUrl(cur) === url)) {
-      paintUrlBar();
-      return;
-    }
-    // in-page navigation — append history without re-loading the engine
-    history.navigate(url);
-    if (info.kind === "yore") {
-      history.patchCurrent({
-        pubkey: info.pubkey,
-        hostname: info.hostname,
-        path: info.path,
-      });
-    }
-    updateNavButtons();
-    paintUrlBar();
-    syncSidebarSelection(url);
-  }
-
-  async function loadInEngine(url: string, pubkey?: string | null): Promise<void> {
-    // Unpark synchronously before measuring the initial guest viewport.
-    showPage();
-    setLoading(true);
-    try {
-      // Two rAFs: let flex/absolute layout assign the real content-box size
-      // before Gecko reads canvas.clientWidth/Height at boot.
-      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-      engineView.load({ url, pubkey: pubkey ?? null });
-    } catch {
-      // engineView reports status/overlay; keep the surface visible
-    }
-  }
+  // The window title and the sidebar highlight: the focused tab's.
+  effect(() => {
+    const label = focused.get()?.view.label.get() || "Surf";
+    untrack(() => cx.window.title(label));
+  });
+  effect(() => {
+    const host = focused.get()?.view.host.get() ?? null;
+    untrack(() => activeValue.set(host));
+  });
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
 
@@ -243,9 +231,7 @@ function surfView(
   }
 
   // Rebuilds on server changes only; the current selection is a shared Signal
-  // (`activeValue`, updated by navigate()/syncSidebarSelection) so a rebuild
-  // never loses the active highlight — Sidebar's own internal effect keeps
-  // the live yore-sidebar's `.value` painted from it.
+  // so a rebuild never loses the active highlight.
   const rail = bindWidget(() => {
     serversTick.get();
 
@@ -293,183 +279,68 @@ function surfView(
     tipOff: "Show sidebar",
   }).mR(6);
 
-  // ── Loading ─────────────────────────────────────────────────────────
+  // ── Pages ───────────────────────────────────────────────────────────
 
-  async function load(url: string): Promise<void> {
-    requestedUrl = url;
-    pendingReload = null;
-    if (!editing) urlInput.value(url);
-    setLoading(true);
-    syncSidebarSelection(url);
+  const newTabBtn = new GhostButton()
+    .flexNone()
+    .w(30)
+    .inlineFlex()
+    .justify("center")
+    .borderLeft(fg(0.1))
+    .color(fg(0.6))
+    .cursor("pointer")
+    .hover((s) => s.color(fg()).bg(fg(0.08)))
+    .ariaLabel("New tab")
+    .tooltip("New Tab")
+    .child(new Icon("plus").size(15))
+    .onClick(() => void openTab());
 
-    if (isSurf(url)) {
-      const resolved = resolveSurfUrl(url);
-      if (resolved.kind === "not-found") {
-        showMessage("Not found", `${url} could not be loaded.`);
-      } else if (resolved.kind === "connecting") {
-        pendingReload = resolved.pendingReload;
-        showMessage(
-          "Connecting…",
-          `Joining YoreNet — ${resolved.label} will load automatically once you're connected.`,
-        );
-      } else if (resolved.kind === "offline") {
-        showMessage(
-          "Server offline",
-          `No server named ${resolved.label} is online right now. It may be offline, or you may still be connecting.`,
-        );
-      } else {
-        history.navigate(resolved.canonicalUrl);
-        history.patchCurrent({
-          pubkey: resolved.pubkey,
-          path: resolved.pathWithQuery,
-          hostname: resolved.hostname,
-        });
-        paintUrlBar();
-        setLabel(resolved.hostname || resolved.authority);
-        await loadInEngine(
-          `yore://${resolved.hostname || resolved.pubkey}${resolved.pathWithQuery}`,
-          resolved.pubkey,
-        );
-      }
-      return;
-    }
-    if (isHttp(url) || fileUrlToVfs(url)) {
-      history.navigate(url);
-      await loadInEngine(url);
-      return;
-    }
-    showMessage(
-      "Unsupported address",
-      `Surf can open yore://, file://, and http(s):// addresses. ${url} uses an unsupported address type.`,
-    );
-  }
-
-  function showOffline(): void {
-    showMessage("You're offline", "Connect to YoreNet to browse the peer web.");
-  }
-
-  function setBlank(): void {
-    showMessage(
-      "Where to?",
-      "Browse YoreNet, local documents, and the web. Pick a server from the sidebar, open My Site, or enter a web address.",
-    );
-    urlInput.value("");
-    setLabel(null);
-    history.clear();
-    activeValue.set(null);
-    updateNavButtons();
-  }
-
-  // ── Navigation / history ────────────────────────────────────────────
-
-  async function navigate(url: string): Promise<void> {
-    url = normalizeInput(url);
-    await load(url);
-  }
-
-  // Native status screens are overlays, not documents in Gecko's history.
-  // Back dismisses an unsuccessful address before stepping the engine. This
-  // keeps POST bodies and scroll positions in the engine's session history.
-  async function goBack(): Promise<void> {
-    geckoDebug("Surf back", {
-      current: history.current()?.url,
-      showingPage: showingPage.get(),
-      back: history.canBack(),
-      forward: history.canForward(),
-    });
-    pendingReload = null;
-    if (!showingPage.get() && history.current()) {
-      requestedUrl = history.current()!.url;
-      showPage();
-      paintUrlBar();
-      setLabel(history.current()!.hostname || requestedUrl);
-      return;
-    }
-    const next = history.goBack();
-    if (!next) return;
-    requestedUrl = next.url;
-    showPage();
-    paintUrlBar();
-    await engineView.back();
-  }
-
-  async function goForward(): Promise<void> {
-    geckoDebug("Surf forward", {
-      current: history.current()?.url,
-      showingPage: showingPage.get(),
-      back: history.canBack(),
-      forward: history.canForward(),
-    });
-    pendingReload = null;
-    const next = history.goForward();
-    if (!next) return;
-    requestedUrl = next.url;
-    showPage();
-    paintUrlBar();
-    await engineView.forward();
-  }
-
-  async function reload(): Promise<void> {
-    if (showingPage.get()) await engineView.reload();
-    else if (requestedUrl) await load(requestedUrl);
-  }
-
-  function submit(): void {
-    const value = urlInput.getValue().trim();
-    if (!value) return;
-    void navigate(value);
-  }
-
-  // Highlight the matching sidebar item for the current URL. (Like the
-  // classic, a null selection is not cleared until the next resolved host.)
-  function syncSidebarSelection(url: string): void {
-    const host = resolveSurfHost(url);
-    if (host) activeValue.set(host);
-  }
-
-  // The engine starts parked and boots only when an address is opened.
-  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(() => cx.window) })
-    .absolute()
-    .inset(0)
-    .onStatus((msg) => {
-      // Boot/load chatter in the titlebar; "Done" leaves the label to onTitle
-      // (document title) or the hostname from history — don't stick on Loading.
-      if (!showingPage.get()) return;
-      if (msg === "Done" || msg.startsWith("Error:")) setLoading(false);
-      if (msg && msg !== "Done") setLabel(msg);
-      else if (msg === "Done") {
-        const cur = history.current();
-        setLabel(cur?.hostname || cur?.url || "Surf");
-      }
-    })
-    .onLocation((info, kind) => {
-      recordEngineLocation(info, kind);
-    })
-    .onTitle((title) => {
-      if (showingPage.get() && title) setLabel(title);
-    })
-    .onNewWindow((url) => hooks.openWindow?.(url))
-    .park();
-
-  const pageSurface = new Box()
+  const layout = new DocumentLayout<SurfTab>({ key: "surf" })
     .grow()
     .minH(0)
     .minW(0)
-    .relative()
-    .child(messageView)
-    .child(engineView);
+    .bindTabs(tabs.tabs)
+    .bindActive(tabs.active)
+    .pane((tab) => tab.view.pane)
+    .onClose((id) => closeTab(id))
+    .onEmpty(() => opts.onEmpty())
+    .onAdopt((request) => opts.adopt(request))
+    .windowHost(opts.windowHost)
+    .trailing(newTabBtn);
+
+  // A tab runs its engine while it is the shown tab of its group, in a
+  // window on screen.
+  effect(() => {
+    const shown = new Set(
+      layout
+        .groups()
+        .get()
+        .map((group) => group.active),
+    );
+    const away = cx.window.suspended.get();
+    for (const tab of tabs.tabs.get()) untrack(() => tab.view.setShown(!away && shown.has(tab.id)));
+  });
 
   // ── Toolbar ─────────────────────────────────────────────────────────
 
   // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
+  const front = () => untrack(() => focused.get())?.view;
 
   const navGroup = new NavGroup({
     variant: "icon",
-    back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
+    back: {
+      tooltip: "Back",
+      enabled: computed(() => focused.get()?.view.canBack.get() ?? false),
+      onClick: () => void front()?.goBack(),
+    },
+    forward: {
+      tooltip: "Forward",
+      enabled: computed(() => focused.get()?.view.canForward.get() ?? false),
+      onClick: () => void front()?.goForward(),
+    },
   });
-  const reloadBtn = navBtn("reload", "Reload").onClick(() => void reload());
+  const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlForm = new Form()
@@ -480,6 +351,7 @@ function surfView(
     .child(urlInput)
     .onSubmit(() => submit());
 
+  const loading = computed(() => focused.get()?.view.loading.get() ?? false);
   const throbber = new Throbber("globe")
     .flexNone()
     .padX(10)
@@ -488,7 +360,7 @@ function surfView(
     .borderLeft(accent(0.4))
     .borderBottom(accent(0.3))
     .boxBorder()
-    .bindLoading(computed(() => loading.get()));
+    .bindLoading(loading);
   throbber.own(effect(() => throbber.tooltip(loading.get() ? "Loading…" : "Idle")));
 
   const topbar = new Box()
@@ -507,6 +379,26 @@ function surfView(
     )
     .child(throbber);
 
+  // ── Keys ────────────────────────────────────────────────────────────
+  // Ctrl/⌘+T, W and N and Ctrl+Tab are the browser's own in a plain browser
+  // tab; they reach Surf in an installed app. "+" and the tab menu always do.
+
+  cx.action("new-tab", () => void openTab());
+  cx.action("close-tab", () => {
+    const id = tabs.active.get();
+    if (id) closeTab(id);
+  });
+  cx.action("new-window", () => opts.newWindow());
+  cx.action("next-tab", () => cycle(1));
+  cx.action("previous-tab", () => cycle(-1));
+  cx.bindKeys({
+    "mod+t": "new-tab",
+    "mod+w": "close-tab",
+    "mod+n": "new-window",
+    "ctrl+tab": "next-tab",
+    "ctrl+shift+tab": "previous-tab",
+  });
+
   // ── Assembly ────────────────────────────────────────────────────────
 
   const statusText = new Label().bindText(
@@ -522,7 +414,7 @@ function surfView(
     .child(toggleBtn)
     .child(statusText);
 
-  const main = new Box().grow().minW(0).flexCol().child(topbar).child(pageSurface);
+  const main = new Box().grow().minW(0).flexCol().child(topbar).child(layout);
   // The bindWidget wrapper `rail` is the flex item the splitter resizes
   // (classic: flex 0 0 168px on the rail itself). yore-sidebar fills it.
   const content = new SplitView(rail, main, {
@@ -535,48 +427,41 @@ function surfView(
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);
 
-  // Live sidebar/server updates + connectivity retries. Surf is multi-instance
-  // (each window has its own subscriptions), so cleanup rides the view's own
-  // ownership root (mountView's `dispose`, called from index.ts's onQuit) —
-  // no DOM "still connected" check needed.
+  // Live sidebar/server updates. Surf is multi-instance (each window has its
+  // own subscription), so cleanup rides the view's own ownership root.
   onCleanup(onServersChanged(() => serversTick.set(serversTick.get() + 1)));
-  // Auto-retry a pending load when the web becomes reachable (room joined or
-  // a peer appeared).
-  onCleanup(
-    onReady(() => {
-      if (pendingReload) void load(pendingReload);
-    }),
-  );
-  // A cancelled/failed dial turns a pending "Connecting…" into a real offline
-  // error; coming online retries the pending load.
-  onCleanup(
-    networkState.on((next: string, prev: string | undefined) => {
-      if (prev === undefined) return;
-      if (next === "online" && pendingReload) void load(pendingReload);
-      else if (next === "offline" && pendingReload) {
-        pendingReload = null;
-        showOffline();
-      }
-    }),
-  );
-
-  updateNavButtons();
-  setBlank();
+  // The window closing takes the pages still in it (a page that moved to
+  // another window left this list first).
+  onCleanup(() => {
+    for (const tab of untrack(() => tabs.tabs.get())) tab.view.dispose();
+  });
 
   return {
     root,
+    openTab,
+    hasTab: (id) => tabs.has(id),
+    detachTab: (id) => tabs.remove(id),
+    adoptTab(tab) {
+      tab.home = home;
+      tabs.add(tab);
+    },
+    tabCount: () => untrack(() => tabs.tabs.get()).length,
     navigate,
-    goBack,
-    goForward,
-    reload,
-    currentUrl: () => (showingPage.get() ? history.current()?.url || null : requestedUrl),
+    goBack: async () => front()?.goBack(),
+    goForward: async () => front()?.goForward(),
+    reload: async () => front()?.reload(),
+    currentUrl: () => front()?.currentUrl() ?? null,
+    place: (rect) =>
+      void cx.window.setGeometry({
+        left: rect.x,
+        top: rect.y,
+        width: rect.width,
+        height: rect.height,
+      }),
     raise: () => cx.window.activate(),
   };
 }
 
-export function buildSurfView(
-  window: Window,
-  hooks: { openWindow?: (url: string) => void } = {},
-): SurfView {
-  return mountView(window, (cx) => surfView(cx, hooks));
+export function buildSurfView(window: Window, opts: SurfViewOpts): SurfView {
+  return mountView(window, (cx) => surfView(cx, opts));
 }

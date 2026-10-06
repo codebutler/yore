@@ -121,10 +121,18 @@ export function setRichInlineMark(
     const cleaned = setRichInlineMark(root, range, opposite, false, options);
     if (cleaned !== root) return setRichInlineMark(cleaned, range, mark, true, options);
   }
-  const add = (node: RichHtmlNode, active: boolean): readonly RichHtmlNode[] => {
+  const add = (
+    node: RichHtmlNode,
+    active: boolean,
+    parent: RichFontEmphasis,
+  ): readonly RichHtmlNode[] => {
     if (!overlaps(node) || atomic(node)) return [node];
     if (node.nodeType === 3) {
-      if (active) return [node];
+      if (
+        active ||
+        ((mark === "bold" || mark === "italic") && richFontMarkActive(parent, mark) === true)
+      )
+        return [node];
       return textPieces(node).map((piece) =>
         piece.selected
           ? {
@@ -137,13 +145,16 @@ export function setRichInlineMark(
           : piece.node,
       );
     }
-    const childNodes = node.childNodes.flatMap((child) => add(child, active || matches(node)));
+    const font = resolveRichElementFontEmphasis(parent, node);
+    const childNodes = node.childNodes.flatMap((child) =>
+      add(child, active || matches(node), font),
+    );
     return childNodes.every((child, i) => child === node.childNodes[i]) &&
       childNodes.length === node.childNodes.length
       ? [node]
       : [{ ...node, childNodes }];
   };
-  return add(root, false)[0];
+  return add(root, false, initialRichFontEmphasis)[0];
 }
 
 /** Enforce effective font emphasis after semantic mark editing. CSS inheritance

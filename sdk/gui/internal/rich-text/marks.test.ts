@@ -163,3 +163,43 @@ test("document font commands handle CSS resets and unresolved inherited values",
     expect(undoRichDocument(after, after.revision).current.source).toBe(source);
   }
 });
+
+test("already satisfied font commands preserve exact source, weight and redo", () => {
+  for (const [source, mark, enabled] of [
+    ['<P style="font-weight:700">ab</P>', "bold", true],
+    ['<B style="font-weight:normal">ab</B>', "bold", false],
+    ['<P style="font-style:oblique">ab</P>', "italic", true],
+  ] as const) {
+    const before = createRichDocument(source, { policy });
+    const command = {
+      baseRevision: before.revision,
+      label: mark,
+      mark,
+      enabled,
+      range: { from: 0, to: 2 },
+    };
+    const after = markRichDocument(before, command, { policy });
+    expect(after.current.source).toBe(source);
+    expect(after.current.root).toBe(before.current.root);
+    expect(after.undo).toBe(before.undo);
+    const changed = markRichDocument(before, { ...command, enabled: !enabled }, { policy });
+    const undone = undoRichDocument(changed, changed.revision);
+    const repeated = markRichDocument(
+      undone,
+      { ...command, baseRevision: undone.revision },
+      { policy },
+    );
+    expect(repeated.redo).toBe(undone.redo);
+    expect(repeated.current.source).toBe(source);
+  }
+});
+test("bold across a mixed range preserves already bold CSS weight", () => {
+  const before = createRichDocument('<p><span style="font-weight:700">ab</span>cd</p>', { policy });
+  const after = markRichDocument(
+    before,
+    { baseRevision: 0, label: "Bold", mark: "bold", enabled: true, range: { from: 0, to: 4 } },
+    { policy },
+  );
+  expect(richFontRuns(after.current.root).map((run) => run.weight)).toEqual([700, 700]);
+  expect(after.current.html).toBe('<p><span style="font-weight:700">ab</span><b>cd</b></p>');
+});

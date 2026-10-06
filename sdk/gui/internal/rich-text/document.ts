@@ -339,6 +339,25 @@ export function markRichDocument(
   options: RichDocumentOptions,
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
+  // An already satisfied font command must retain authored bytes and redo,
+  // including noncanonical HTML and CSS weights that a redundant B would raise.
+  if (
+    (command.mark === "bold" || command.mark === "italic") &&
+    enforceRichFontMark(
+      state.current.root,
+      command.range,
+      command.mark,
+      command.enabled,
+      options.offsets,
+    ) === state.current.root
+  )
+    return selectRichDocument(
+      state,
+      state.revision,
+      state.current.selection,
+      options,
+      state.current.treeSelection,
+    );
   let root = setRichInlineMark(
     state.current.root,
     command.range,

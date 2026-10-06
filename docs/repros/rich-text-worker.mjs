@@ -196,3 +196,26 @@ export async function probeRichFontToggle() {
     }
   return results;
 }
+
+export async function probeRichFontIdempotence() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const owner = new RichEditingWorker(() => false);
+  const host = document.createElement("div"); document.body.append(host);
+  try {
+    const source = '<P><span style="font-weight:700">ab</span>cd</P>';
+    let value = await owner.open(source);
+    const apply = async (from, to) => value = await owner.apply({ session: owner.session,
+      baseRevision: value.state.revision,
+      command: { type: "mark", label: "Bold", mark: "bold", enabled: true, range: { from, to } } });
+    await apply(0, 2);
+    const noOp = value.current.source === source && value.undo.length === 0;
+    await apply(0, 4);
+    host.innerHTML = value.current.html;
+    const unchangedWeight = getComputedStyle(host.querySelector("span")).fontWeight === "700";
+    const newlyBold = getComputedStyle(host.querySelector("b")).fontWeight === "700";
+    value = await owner.input({ type: "undo" });
+    await apply(0, 2);
+    return { noOp, unchangedWeight, newlyBold,
+      sourceAndRedo: value.current.source === source && value.redo.length === 1 };
+  } finally { host.remove(); await owner.dispose(); }
+}

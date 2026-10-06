@@ -860,3 +860,9 @@ The toolbar-facing values and command toggles use the same resolver, including
 pending caret styles and unknown CSS. The browser probe checked the returned
 values against the rendered result, while worker tests exercised cancellation
 and undo. Production toolbar wiring remains the next integration boundary.
+
+A repeated Bold command exposed a subtle bug in combining semantic tags with
+CSS: a redundant B inside weight 700 can become weight 900. The command now
+leaves already-satisfied text alone, including original source bytes and redo.
+Mixed-range formatting changes the plain portion without making the bold portion
+heavier. A browser probe verifies the actual weights, not just a boolean flag.

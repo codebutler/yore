@@ -996,3 +996,13 @@ Two real-worker tests cover pending styles, composition cancellation, range
 formatting, undo and unresolved CSS. The browser typing-font probe now also
 compares the confirmed font state with rendered output (seven passing checks).
 The production toolbar has not yet switched from its legacy query path.
+
+### Idempotent font commands
+
+Explicit Bold/Italic commands now check effective state before semantic editing.
+If all selected text already matches, original source, tree, history and redo are
+retained. Mixed-range Bold also avoids wrapping already-bold CSS text in B, which
+would otherwise increase weight 700 to 900. Structural selection is preserved on
+these no-op commands. Two regression tests cover source/redo retention and mixed
+weights; `probeRichFontIdempotence` passed four browser checks for no-op behavior,
+actual rendered weights and source/redo after undo.

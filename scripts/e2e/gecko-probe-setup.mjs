@@ -1,5 +1,14 @@
 // Browser-side provisioning for surf-gecko-probe.mjs. Never imported by the app.
-export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace, chromeTrace }) {
+export async function setup({
+  pointer,
+  isoUrl,
+  fixture,
+  reverse,
+  nojit,
+  glTrace,
+  chromeTrace,
+  env,
+}) {
   if (chromeTrace) localStorage["yore.gecko.chromeDebug"] = "1";
   if (glTrace) {
     // Diagnostic-only native GL tracing in engine workers. Preserve each
@@ -223,7 +232,7 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
             return callback(...values);
           };
       }
-      this.opts.env = { ...this.opts.env };
+      this.opts.env = { ...this.opts.env, ...env };
       // The engine checks presence, so even the string "0" disables its JIT.
       if (nojit) this.opts.env.GECKO_NOWASMJIT = "1";
       else delete this.opts.env.GECKO_NOWASMJIT;

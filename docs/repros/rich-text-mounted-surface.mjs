@@ -65,6 +65,31 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "toolbar") {
+        const source = "<p>abc</p>";
+        await surface.loadHtml(source);
+        surface.select({from:0,to:3}); await surface.flushSharedInput();
+        surface.format("bold");
+        const saved = surface.checkpointHtml();
+        const bold = await saved === "<p><b>abc</b></p>";
+        await surface.flushSharedInput();
+        const active = surface.formatState(["bold"]).active.has("bold");
+        surface.format("undo"); await surface.flushSharedInput();
+        const undone = surface.getHtml() === source;
+        surface.format("redo"); await surface.flushSharedInput();
+        const redone = surface.getHtml() === "<p><b>abc</b></p>";
+        surface.textColor({rgb:[12,34,56],opacity:1}); await surface.flushSharedInput();
+        const color = (await surface.checkpointHtml()).includes("data-yore-text-color");
+        surface.select({from:3,to:3}); await surface.flushSharedInput();
+        surface.format("italic"); surface.insertText("X"); await surface.flushSharedInput();
+        const italic = Array.from(content.querySelectorAll("span")).find(element => element.textContent === "X");
+        const typed = content.textContent === "abcX" && !!italic && getComputedStyle(italic).fontStyle === "italic";
+        editor.setEditable(false); surface.setEditable(false);
+        const before = surface.getHtml();
+        surface.format("bold");
+        const rejected = await surface.flushSharedInput().then(()=>false,error=>String(error).includes("read only"));
+        return {bold,active,undone,redone,color,typed,rejected,unchanged:surface.getHtml() === before,oneFailure:failures.length === 1};
+      }
       if (inputJourney === "reads") {
         const source = "<P style='text-align:center'><B>abc</B></P>";
         await surface.loadHtml(source);

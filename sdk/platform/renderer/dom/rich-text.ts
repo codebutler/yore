@@ -77,7 +77,10 @@ import {
   adoptElementWhenRooted,
 } from "./dom.ts";
 import type { CompositionSample, InputSample, TextRange, TextSelection } from "../../text-input.ts";
-import type { RichTextHtmlPolicy as HtmlPolicy } from "../rich-text-contract.ts";
+import type {
+  RichTextFormatCommand,
+  RichTextHtmlPolicy as HtmlPolicy,
+} from "../rich-text-contract.ts";
 import type { ThemeColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 
@@ -370,10 +373,10 @@ export class RichTextSurface {
           baseRevision: observed.revision,
           command: { type: "select-tree", selection: observed.selection },
         });
-        this.sharedInput!.observeSelection(accepted);
+        this.sharedInput!.observeCommand(accepted);
         this.sharedInput!.focus(false);
       } catch (error) {
-        this.sharedInput!.observeSelection(Promise.reject(error));
+        this.sharedInput!.observeCommand(Promise.reject(error));
       }
     };
     const cancel = (event: PointerEvent) => {
@@ -842,6 +845,17 @@ export class RichTextSurface {
   }
 
   select(r: TextRange): void {
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      this.sharedInput!.observeCommand(
+        this.sharedOwner!.apply({
+          session: this.sharedOwner!.session,
+          baseRevision: snapshot.state.revision,
+          command: { type: "select", selection: { anchor: r.from, focus: r.to } },
+        }),
+      );
+      return;
+    }
     this.applyRange(this.rangeFor(this.map(), r));
   }
 
@@ -858,6 +872,17 @@ export class RichTextSurface {
    *  The `focus()` first is load-bearing — execCommand acts on the document
    *  selection, which requires the editor to hold focus. */
   format(cmd: string, value?: string): void {
+    if (this.sharedOwned) {
+      this.sharedSnapshot();
+      // The shared mapper validates the retained command vocabulary, including
+      // explicit rejection of unsupported browser-only commands.
+      const work =
+        cmd === "insertText"
+          ? this.sharedOwner!.input({ type: "insert-text", text: value ?? "" })
+          : this.sharedOwner!.format(cmd as RichTextFormatCommand, value);
+      this.sharedInput!.observeCommand(work);
+      return;
+    }
     this.assertBrowserOwner();
     this.editor.focus();
     document.execCommand(cmd, false, value);
@@ -870,6 +895,11 @@ export class RichTextSurface {
    *  before the editor's own `input` listeners run — the undo snapshot, save
    *  and collab payload all see the final markup. */
   textColor(color: ThemeColor): void {
+    if (this.sharedOwned) {
+      this.sharedSnapshot();
+      this.sharedInput!.observeCommand(this.sharedOwner!.input({ type: "text-color", color }));
+      return;
+    }
     this.assertBrowserOwner();
     if ("rgb" in color && color.opacity >= 1) {
       const hex = color.rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");

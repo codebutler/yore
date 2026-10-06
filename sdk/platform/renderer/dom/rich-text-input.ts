@@ -501,7 +501,7 @@ export class RichTextInputReceiver {
     }
   }
 
-  observeSelection(work: Promise<unknown>): void {
+  observeCommand(work: Promise<unknown>): void {
     this.#observe(work);
   }
 

@@ -2389,3 +2389,26 @@ command/event routing and does not follow merely from these read adapters.
 
 Presented-state read gates: lint, format check, typecheck and configured tests pass;
 7,174 tests passed, 45 conditional skips, zero failures.
+
+### Retained toolbar commands in shared mode
+
+The existing surface formatting, semantic text-color and programmatic selection
+methods now route to the attached shared owner. Formatting uses the existing
+shared command mapper; unknown/clipboard-only commands retain its explicit errors.
+Caret formatting and following insertText enter the same queue, and accepted work
+participates in the receiver's flush/failure reporting. Programmatic absolute
+selection captures the presented revision and rejects if it becomes stale.
+Browser-owned mode retains its existing implementation pending production cutover.
+
+Nine browser toolbar checks pass: range bold, active state, undo/redo, semantic
+color, caret italic plus immediately following typing, and read-only rejection
+without mutation. The typing assertion inspects actual computed italic style,
+since the shared font model uses a styled span rather than requiring an I tag.
+The complete `/private/tmp/yore-rich-toolbar.png` screenshot was inspected and
+shows only the selected word bold and blue. Ten input/composition, nine checkpoint
+and seven presented-read regression checks pass. These exercise retained surface
+methods in the mounted fixture, not production Page toolbar activation or native
+formatting acceptance.
+
+Toolbar command gates: lint, format check, typecheck and configured tests pass;
+7,174 tests passed, 45 conditional skips, zero failures.

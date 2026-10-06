@@ -1366,3 +1366,10 @@ presented worker snapshot, so focusing another contenteditable cannot change the
 answer. Synchronous reads deliberately describe presented state; a save still waits
 for its captured checkpoint. The test also distinguishes committed source from
 visible preedit, which must never become persisted HTML by accident.
+
+Toolbar methods now enter the shared owner too: selection retains its originating
+revision, formatting and typing share command order, and undo uses shared history.
+The browser journey selects a word, makes it bold and colors it, then checks undo,
+redo and read-only rejection. A caret-style check initially assumed an I tag; the
+actual result correctly used a styled span, so the assertion now checks the visible
+italic style and resulting text instead of one incidental HTML spelling.

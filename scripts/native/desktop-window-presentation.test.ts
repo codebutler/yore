@@ -13,6 +13,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
     await import("../../sdk/system/windows/internal/desktop-input-router.ts");
   const { Box, Button } = await import("../../sdk/gui/toolkit.ts");
   const { customDialog } = await import("../../sdk/system/dialog.ts");
+  const { getAwareness } = await import("../../sdk/system/awareness.ts");
   const files = await import("../../sdk/system/files.ts");
   const { decodeBrushImage } = await import("../../apps/brush/strokes.ts");
   const profile = process.argv[2]!;
@@ -159,6 +160,13 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       await sheet.whenReady();
       await draw();
       assert.equal(desktop.owner.windows.inputWindow(parent), sheet);
+      assert.deepEqual(desktop.owner.windows.modalityState(), {
+        modalOpen: false,
+        sheetOpen: true,
+        modalPolicyCount: 0,
+        sheetPolicyCount: 1,
+      });
+      assert.equal(getAwareness().modalOpen, false);
       if (process.env.YORE_WINDOW_SCREENSHOT)
         await Bun.write(
           `${process.env.YORE_WINDOW_SCREENSHOT}.sheet.png`,
@@ -178,6 +186,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       assert.equal(await dialog.result(), true);
       assert.equal(sheet.lifecycle, "disposed");
       assert.equal(desktop.owner.windows.inputWindow(parent), parent);
+      assert.equal(desktop.owner.windows.modalityState().sheetOpen, false);
       const dimDialog = customDialog({
         parent,
         body: new Box().text("Dismiss through the parent dim"),
@@ -210,9 +219,13 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       await draw();
       const brush = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
       assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
+      assert.equal(desktop.owner.windows.modalityState().modalOpen, true);
+      assert.equal(getAwareness().modalOpen, true);
       click(5, 5);
       assert.equal(await modal.result(), false);
       assert.equal(modalWindow.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.modalityState().modalOpen, false);
+      assert.equal(getAwareness().modalOpen, false);
       const lead = await desktop.owner.windowMounts.mountWindow(
         {
           app: "probe",
@@ -300,6 +313,35 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       if (process.env.YORE_WINDOW_SCREENSHOT)
         await Bun.write(process.env.YORE_WINDOW_SCREENSHOT, desktop.renderer.screenshot());
       await desktop.owner.runtime.quitApp("brush");
+
+      // Status and scripting both use the same semantic window policy with no
+      // browser frame peer in this host.
+      const status = await import("../../shell/tray/yorenet-status.ts");
+      const { closeWindow } = await import("../../sdk/system/windows.ts");
+      const statusWindow = await status.openStatusWindow();
+      assert.equal(status.isStatusVisible(), true);
+      assert.equal(await closeWindow(statusWindow), true);
+      assert.equal(status.isStatusRequested(), false);
+      assert.equal(status.isStatusVisible(), false);
+      assert.equal(await status.openStatusWindow(), statusWindow);
+      assert.equal(status.isStatusVisible(), true);
+
+      const { setPermission } = await import("../../sdk/system/scripting/internal/permissions.ts");
+      const scriptedApps = await import("../../sdk/system/scripting/apps.ts");
+      await setPermission("calc", "always");
+      await desktop.owner.runtime.openApp("calc");
+      const [scriptWindow] = await scriptedApps.windows("calc");
+      assert.ok(scriptWindow);
+      const width = scriptWindow.bounds[2]!;
+      await scriptWindow.setBounds([-1000, -1000, width, scriptWindow.bounds[3]!]);
+      assert.equal(scriptWindow.bounds[0], -width + 50);
+      assert.equal(scriptWindow.bounds[1], 0);
+      await status.openStatusWindow();
+      assert.equal(desktop.owner.windows.activeWindow(), statusWindow);
+      await scriptWindow.focus();
+      assert.equal(desktop.owner.windows.activeWindow()?.app(), "calc");
+      await desktop.owner.runtime.quitApp("calc");
+      await closeWindow(statusWindow);
     }
   } catch (error) {
     console.error("NATIVE PRESENTATION FAILURE", error);

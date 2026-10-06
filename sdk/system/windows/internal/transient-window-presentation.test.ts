@@ -72,6 +72,12 @@ test("sheets restrict their parent, nested modals restrict the desktop, and dism
       { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
       null,
     );
+    expect(host.system.modalityState()).toEqual({
+      modalOpen: false,
+      sheetOpen: true,
+      modalPolicyCount: 0,
+      sheetPolicyCount: 1,
+    });
     expect(host.system.inputWindow(parent)).toBe(sheet);
     expect(host.system.inputWindow(other)).toBe(other);
     parent.applyFrameState({ minimized: true });
@@ -82,14 +88,22 @@ test("sheets restrict their parent, nested modals restrict the desktop, and dism
       { app: "dialog", title: "Modal", modal: true, width: 200, height: 100, body: new Box() },
       null,
     );
+    expect(host.system.modalityState()).toEqual({
+      modalOpen: true,
+      sheetOpen: true,
+      modalPolicyCount: 1,
+      sheetPolicyCount: 1,
+    });
     expect(host.system.inputWindow(parent)).toBe(modal);
     expect(host.system.inputWindow(other)).toBe(modal);
     expect(host.system.inputWindow(sheet)).toBe(modal);
     await closeWindowPresentation(modal);
     expect(modal.lifecycle).toBe("disposed");
+    expect(host.system.modalityState().modalOpen).toBe(false);
     expect(host.system.inputWindow(parent)).toBe(sheet);
     await closeWindowPresentation(sheet);
     expect(sheet.lifecycle).toBe("disposed");
+    expect(host.system.modalityState().sheetOpen).toBe(false);
     expect(host.system.inputWindow(parent)).toBe(parent);
     expect(host.environment.mountedRoots).toBe(2);
   } finally {

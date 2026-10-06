@@ -1,0 +1,63 @@
+apps/wrench/project-store.ts
+  s_512daa6da97b3e::t_bbe424176fbe64 751,753
+apps/wrench/props.ts
+  s_512daa6da97b3e::t_f9417995b41f77 48-50,52-56,356-357,392-490
+apps/wrench/refactor.ts
+  s_512daa6da97b3e::t_3e899d620f125d 37,275-277
+apps/wrench/sample-catalog.ts
+  s_512daa6da97b3e::t_9549c7c6298daa 70
+apps/wrench/samples.test.ts
+  s_512daa6da97b3e::t_adcce56b0aa932 627,631-632,634
+apps/wrench/samples/stopwatch.wrench
+  s_512daa6da97b3e::t_1bb055d7d50c26 56-64,69-73,79-83,87-88
+apps/wrench/store.test.ts
+  s_512daa6da97b3e::t_4ef6ff1e3c584b 1042-1114
+apps/wrench/store.ts
+  s_512daa6da97b3e::t_006c1274c96bdc 100,103-106,168-172,175,332-333,335-336,338-341,343-345,802-804,962-967,1036-1047,1065-1066,1069,1082-1083,1086-1089,1093,1106,1110-1111,1180-1185,1190,1193-1198,1201-1209,1221-1260,1328,1441-1446,1539,1542-1553,1557,1571,1690,1693-1697,1701-1705,1742-1756
+apps/wrench/view.ts
+  s_512daa6da97b3e::t_028342c86b489c 39,74,122,126,168,1085-1090,1103-1112,1655-1813
+docs/native-desktop-inventory.json
+  s_512daa6da97b3e::t_f2f7b2367642ae 83,144,379,1660-1663,1665-1715,1740,1744-2480,2483-2535,2542-2563,2569,2826-2829,2832,2837,2843
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_512daa6da97b3e::t_93f848ee701d08 17,189-210
+scripts/e2e/wrench-samples-smoke.mjs
+  s_512daa6da97b3e::t_48ad1e9f13d834 335
+sdk/platform/renderer/icon-assets.ts
+  s_512daa6da97b3e::t_5dcf27b426b0b1 241
+sdk/platform/renderer/icon-vectors.ts
+  s_512daa6da97b3e::t_47403468a87b17 131-159
+sdk/wren/runtime/form-model.ts
+  s_512daa6da97b3e::t_c3e3ac227081d7 40-46,456-549,1769-1777,1782,1786
+sdk/wren/runtime/prelude.ts
+  s_512daa6da97b3e::t_c2518739067a69 74,1133,1170-1182
+sdk/wren/runtime/test-run.ts
+  s_512daa6da97b3e::t_5480d6d69f2709 15,198,548-549,552,557-559,565,567-568,574,578,581,587-591,593,934-937,1428-1429
+sdk/wren/runtime/tray-model.test.ts
+  s_512daa6da97b3e::t_15a0118f82ed3b 167-171,174-175,181-233
+sdk/wren/runtime/tray-model.ts
+  s_4125679c84b536::t_88389ee488fd7d 45-46,78-80,129-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8c6df3c37b28ea52845115340b621a78b35f92d",
+  "prompts": {},
+  "sessions": {
+    "s_4125679c84b536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-417e-7f71-a2c4-4948f5fab8c9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_512daa6da97b3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97631b6d-9411-47f5-90ad-9fc41d93b085",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+sdk/system/windows/toolkit-app.ts
+  s_c4b48ba8b8282d::t_4ecef2a3c3db67 477-482,486-493,495-496
+apps/wrench/view.test.ts
+  s_c4b48ba8b8282d::t_b91d64ea2967bd 852,884
+  s_c4b48ba8b8282d::t_eddb657897456a 848-850,879-882
+  s_c4b48ba8b8282d::t_dd16184cc052e3 883
+  s_c4b48ba8b8282d::t_84e75c2aeb8e2c 845-847,851,853-878,885
+apps/wrench/view.ts
+  s_c4b48ba8b8282d::t_9c10ccf6351c64 406-408,411,747,1650-1657,1659-1664,1680-1684,1725,1729-1731,1733,1741,1746-1747,1763-1766
+  s_c4b48ba8b8282d::t_28d1aca27491ff 1665-1679
+apps/wrench/index.ts
+  s_c4b48ba8b8282d::t_28d1aca27491ff 1376-1378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85a15926ffeaaf869dbf46e142b5656a4dd97447",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

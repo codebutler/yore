@@ -237,6 +237,17 @@ export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
 export { Tabs } from "./internal/widgets/tabs.ts";
 export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
+export {
+  DocumentLayout,
+  type DocumentLayoutGroup,
+  type DocumentLayoutOptions,
+} from "./internal/widgets/document-layout.ts";
+export type {
+  DocDirection,
+  DocDropTarget,
+  DocSide,
+  DocumentLayoutValue,
+} from "./internal/document-layout-model.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export { ToolButton } from "./internal/widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./internal/widgets/tree.ts";

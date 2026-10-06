@@ -10,6 +10,8 @@ import type {
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
 import type { DocumentTab } from "./document-tabs.ts";
+import { DocumentLayout } from "./document-layout.ts";
+import { type DocTree } from "../document-layout-model.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -125,4 +127,131 @@ test("the trailing slot sits after the strip and can move to another frame", () 
   two.trailing(plus);
   expect(one.contains(plus)).toBe(false);
   expect(two.contains(plus)).toBe(true);
+});
+
+interface Doc extends DocumentTab {
+  readonly id: string;
+  readonly title: string;
+}
+const doc = (id: string): Doc => ({ id, title: id.toUpperCase() });
+
+function shapeOf(node: DocTree): unknown {
+  if (node.kind === "split") return { [node.axis]: node.children.map(shapeOf) };
+  return `${node.id}:${node.tabs.map((t) => (t === node.active ? `${t}*` : t)).join(",")}`;
+}
+
+function setup(ids: string[]) {
+  const list = signal<readonly Doc[]>(ids.map(doc));
+  const active = signal<string | null>(ids[0] ?? null);
+  const built: string[] = [];
+  const panes = new Map<string, Box>();
+  const closes: string[] = [];
+  const layout = new DocumentLayout<Doc>()
+    .bindTabs(list)
+    .bindActive(active)
+    .pane((tab) => {
+      built.push(tab.id);
+      const pane = new Box();
+      panes.set(tab.id, pane);
+      return pane;
+    })
+    .onClose((id) => closes.push(id));
+  const renderer = new RecordingRenderer();
+  layout.mount(renderer, "root");
+  return { list, active, built, panes, closes, layout, renderer };
+}
+
+test("an unsplit layout shows one frame and builds only the active pane", () => {
+  const { layout, built } = setup(["a", "b"]);
+  expect(shapeOf(layout.value().root)).toBe("g1:a*,b");
+  expect(findAll(layout, (n) => n instanceof DocumentGroupFrame).length).toBe(1);
+  expect(built).toEqual(["a"]);
+});
+
+test("splitting moves the live pane — the same widget — into the new group", () => {
+  const { layout, active, panes, built } = setup(["a", "b"]);
+  active.set("b");
+  const paneB = panes.get("b")!;
+  layout.splitTab("b", "right");
+  expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*", "g2:b*"] });
+  expect(findAll(layout, (n) => n instanceof DocumentGroupFrame).length).toBe(2);
+  expect(layout.paneFor("b")!.contains(paneB) || layout.paneFor("b") === paneB).toBe(true);
+  expect(paneB.lifecycle).toBe("mounted");
+  expect(built).toEqual(["a", "b"]);
+  expect(active.get()).toBe("b");
+});
+
+test("activating writes the app signal; the app writing an id focuses its group", () => {
+  const { layout, active } = setup(["a", "b", "c"]);
+  layout.splitTab("c", "right");
+  expect(active.get()).toBe("c");
+  active.set("a");
+  expect(layout.value().focusedGroup).toBe("g1");
+  expect(active.get()).toBe("a");
+});
+
+test("closing the active tab of a split group activates its group neighbour", () => {
+  const { layout, active, list } = setup(["a", "b", "c", "d"]);
+  layout.splitTab("c", "right");
+  layout.moveTabToGroup("d", "g2");
+  // g1: a,b | g2: c,d* (focused)
+  active.set(null); // the app forgot which tab it had
+  expect(active.get()).toBe("d");
+  list.set(list.get().filter((t) => t.id !== "d"));
+  expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*,b", "g2:c*"] });
+  expect(active.get()).toBe("c");
+});
+
+test("a pane is disposed once, when its tab leaves the list", () => {
+  const { list, panes, active } = setup(["a", "b"]);
+  active.set("b");
+  const paneB = panes.get("b")!;
+  list.set([doc("a")]);
+  expect(paneB.lifecycle).toBe("disposed");
+});
+
+test("the empty state shows when the last tab goes, and onEmpty fires once", () => {
+  const empty = new Box();
+  let emptied = 0;
+  const { layout, list } = setup(["a"]);
+  layout.emptyState(empty).onEmpty(() => emptied++);
+  list.set([]);
+  expect(shapeOf(layout.value().root)).toBe("g1:");
+  expect(empty.state.layout?.hidden ?? false).toBe(false);
+  expect(emptied).toBe(1);
+  list.set([]);
+  expect(emptied).toBe(1);
+});
+
+test("a new tab lands in the focused group and becomes active", () => {
+  const { layout, list, active } = setup(["a", "b"]);
+  layout.splitTab("b", "bottom");
+  layout.focusGroup("up");
+  list.set([...list.get(), doc("n")]);
+  expect(shapeOf(layout.value().root)).toEqual({ y: ["g1:a,n*", "g2:b*"] });
+  expect(active.get()).toBe("n");
+});
+
+test("a drag under the threshold is a click; past it, a drop on a region moves the tab", () => {
+  const { layout, renderer, active } = setup(["a", "b"]);
+  const rowB = tabRows(layout).find((n) => n.state.semantics.label === "B" || true)!;
+  const rows = tabRows(layout);
+  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
+  renderer.emit(pointer(rows[1]!.id, "move", 102, 11));
+  renderer.emit(pointer(rows[1]!.id, "up", 102, 11));
+  expect(shapeOf(layout.value().root)).toBe("g1:a*,b");
+  // Lift and drop on the right band of the only group's pane: split right.
+  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
+  renderer.commandResults.push(
+    rect(0, 0, 800, 24), // strip
+    rect(0, 24, 800, 576), // pane
+    rect(0, 0, 80, 24), // tab a
+    rect(80, 0, 80, 24), // tab b
+  );
+  renderer.emit(pointer(rows[1]!.id, "move", 400, 300));
+  renderer.emit(pointer(rows[1]!.id, "move", 780, 300));
+  renderer.emit(pointer(rows[1]!.id, "up", 780, 300));
+  expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*", "g2:b*"] });
+  expect(active.get()).toBe("b");
+  void rowB;
 });

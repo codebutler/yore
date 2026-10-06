@@ -389,6 +389,7 @@ export const G1_DEFERRED: readonly string[] = [
   "DesktopIconLabel",
   "DockLayout",
   "DockPanelFrame",
+  "DocumentLayout",
   "DocumentTabs",
   "Dot",
   "EmptyState",

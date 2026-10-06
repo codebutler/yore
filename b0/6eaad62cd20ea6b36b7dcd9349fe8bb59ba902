@@ -1,0 +1,31 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_75c2b76482c3f5 1275-1283
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_35734b8400277f 2101-2130
+docs/repros/rich-text-mounted-surface.mjs
+  s_a6fa0e0a38c9d4::t_7797cceef7f3ef 68-82
+sdk/gui/internal/rich-text/cell-editing.test.ts
+  s_a6fa0e0a38c9d4::t_72baef21f003a2 14-15,81
+sdk/gui/internal/rich-text/document.ts
+  s_a6fa0e0a38c9d4::t_62a3a0613b278d 8,86,93,117-124
+sdk/gui/internal/rich-text/selection.ts
+  s_a6fa0e0a38c9d4::t_b1b31a0f094fc1 184-238
+sdk/gui/internal/rich-text/session.test.ts
+  s_a6fa0e0a38c9d4::t_78b1c059af3327 500-543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b06eaad62cd20ea6b36b7dcd9349fe8bb59ba902",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

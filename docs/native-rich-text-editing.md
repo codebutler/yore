@@ -2527,3 +2527,15 @@ not physical HID or OS clipboard acceptance. The complete screenshot at
 All four gates pass: 7,176 tests passed, 45 conditional skips, zero failures.
 Production shared-editor activation, copy/cut realization and native rich support
 remain unfinished.
+
+### Ordered immediate clipboard intentions
+
+The mounted rich editing port now exposes `copyInput` and `cutInput` for immediate
+keyboard/menu intentions. Their selection capture runs after previously accepted
+input and presentation, avoiding a stale request based on the last painted state.
+Revision-bound `copySelection` and `cutSelection` remain available for delayed
+positional actions. Both paths share ordered publication, exact writer failures,
+read-only rechecks, and awaited retirement. Cut deletes only the captured revision
+after successful publication; intervening typing rejects deletion. Controller tests
+cover queued selection capture and typing during publication. Browser ClipboardItem
+transport and production copy/cut routing remain outstanding.

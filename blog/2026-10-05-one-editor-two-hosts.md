@@ -1411,3 +1411,11 @@ checks it after reading, and awaits insertion before marking the document dirty.
 An isolated clipboard provider let the browser test delay a read without touching
 the OS clipboard: replacing the document first preserved the new content. The
 successful multiline case produced the expected persisted BR markup.
+
+Copy introduced another distinction between intent and position. Pressing Copy
+immediately after selecting text should observe the queued selection, even if its
+painting has not finished. A delayed operation with an explicit document revision
+must retain that revision instead. Both now use the same publication and lifetime
+machinery. Cut still waits for successful publication, and refuses to delete if the
+document changes during the write. Tests exercise both queued capture and that
+intervening typing case; browser clipboard transport is the next connection.

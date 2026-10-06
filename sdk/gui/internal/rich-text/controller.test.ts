@@ -666,3 +666,69 @@ test("sanitized-empty paste preserves selection, source and redo", async () => {
     await controller.dispose();
   }
 });
+
+test("immediate copy and cut capture queued selection instead of the last painted revision", async () => {
+  for (const cut of [false, true]) {
+    const controller = new RichEditingController(
+      () => false,
+      async () => () => {},
+    );
+    try {
+      const initial = await controller.open("abcd");
+      const selection = controller.apply({
+        session: controller.session,
+        baseRevision: initial.state.revision,
+        command: { type: "select", selection: { anchor: 1, focus: 3 } },
+      });
+      let copied = "";
+      const write = async (fragment: { offsetText: string }) => {
+        copied = fragment.offsetText;
+      };
+      const transfer = cut ? controller.cutInput(write, () => true) : controller.copyInput(write);
+      await selection;
+      await transfer;
+      expect(copied).toBe("bc");
+      expect(controller.presented!.state.text).toBe(cut ? "ad" : "abcd");
+      expect(controller.presented!.undo).toEqual(cut ? ["Cut"] : []);
+    } finally {
+      await controller.dispose();
+    }
+  }
+});
+
+test("immediate cut preserves newer input while publication is pending", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abcd");
+    const selection = controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    const cut = controller
+      .cutInput(
+        async (fragment) => {
+          expect(fragment.offsetText).toBe("bc");
+          started.resolve();
+          await release.promise;
+        },
+        () => true,
+      )
+      .catch((error: Error) => error);
+    await selection;
+    await started.promise;
+    await controller.input({ type: "insert-text", text: "X" });
+    release.resolve();
+    expect((await cut)?.message).toContain("stale base revision");
+    expect(controller.presented!.state.text).toBe("aXd");
+    expect(controller.presented!.undo).toEqual(["Typing"]);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});

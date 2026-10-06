@@ -161,16 +161,39 @@ export class RichEditingController {
     return this.#transferSelection(baseRevision, write, canEdit);
   }
 
+  /** Immediate clipboard intentions capture after preceding accepted input.
+   * Delayed positional requests continue to use copySelection/cutSelection. */
+  copyInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    return this.#transferSelection(undefined, write);
+  }
+
+  async cutInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+    canEdit: () => boolean,
+  ): Promise<void> {
+    if (!canEdit()) throw new Error("Rich editing document is read only");
+    return this.#transferSelection(undefined, write, canEdit);
+  }
+
   #transferSelection(
-    baseRevision: number,
+    baseRevision: number | undefined,
     write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
     canEdit?: () => boolean,
   ): Promise<void> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
-    const captured = this.apply(
-      { session: this.session, baseRevision, command: { type: "read-selection-fragment" } },
-      true,
-    );
+    const captured = this.#afterOpen(() => {
+      if (!this.#current) throw new Error("Rich copy requires a presented document");
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: baseRevision ?? this.#current.state.revision,
+          command: { type: "read-selection-fragment" },
+        },
+        true,
+      );
+    });
     void captured.catch(() => {});
     // Capture immediately, but publish in request order: a slow encoder must
     // not overwrite a newer copy after that newer write has already finished.

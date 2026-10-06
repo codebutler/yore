@@ -4223,6 +4223,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         assertActive();
         return controller.format(command, value, node.state.control.readOnly ?? false);
       },
+      copyInput: async (write) => {
+        assertActive();
+        return controller.copyInput(write);
+      },
+      cutInput: async (write) => {
+        assertActive();
+        return controller.cutInput(write, canEdit);
+      },
       copySelection: async (revision, write) => {
         assertActive();
         return controller.copySelection(revision, write);

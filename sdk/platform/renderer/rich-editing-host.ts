@@ -39,6 +39,13 @@ export interface RichEditingHost {
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;
+  /** Immediate copy/cut captures after preceding accepted input. */
+  copyInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  cutInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
   /** Clipboard work retains the initiating revision and participates in retirement. */
   copySelection(
     baseRevision: number,

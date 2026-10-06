@@ -30,6 +30,7 @@ import {
   foregroundColor as fg,
   percent,
   Style,
+  Menu,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -103,6 +104,8 @@ export interface SurfView {
   /** Set the window's frame (a torn-off tab's new window, before it shows). */
   place(rect: { x: number; y: number; width: number; height: number }): void;
   raise(): void;
+  /** The titlebar menu's tab and window commands, with their keys. */
+  readonly titleMenu: Menu;
   dispose(): void;
 }
 
@@ -378,7 +381,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   // ── Keys ────────────────────────────────────────────────────────────
   // Ctrl/⌘+T, W and N and Ctrl+Tab are the browser's own in a plain browser
-  // tab; they reach Surf in an installed app. "+" and the tab menu always do.
+  // tab; they reach Surf in an installed app. The titlebar menu, "+" and the
+  // tab menu always do.
 
   cx.action("new-tab", () => void openTab());
   cx.action("close-tab", () => {
@@ -395,6 +399,15 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     "ctrl+tab": "next-tab",
     "ctrl+shift+tab": "previous-tab",
   });
+  const command = (label: string, action: string) =>
+    new Menu(label).shortcutHint(cx.shortcut(action)).onClick(() => cx.dispatch(action));
+  const titleMenu = new Menu()
+    .add(command("New Tab", "new-tab"))
+    .add(command("New Window", "new-window"))
+    .add(command("Close Tab", "close-tab").bindEnabled(computed(() => !!tabs.active.get())))
+    .add(new Menu().separator())
+    .add(command("Next Tab", "next-tab"))
+    .add(command("Previous Tab", "previous-tab"));
 
   // ── Assembly ────────────────────────────────────────────────────────
 
@@ -459,6 +472,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         height: rect.height,
       }),
     raise: () => cx.window.activate(),
+    titleMenu,
   };
 }
 

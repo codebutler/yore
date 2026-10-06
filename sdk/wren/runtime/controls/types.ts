@@ -52,6 +52,10 @@ export type PropSpec = PropSpecBase &
     /** Items one per line, stored as a single newline-joined string. */
     | { readonly kind: "list" }
     | { readonly kind: "path" }
+    /** A row that only a formula fills (a Repeater's Items): it has no value
+     *  editor, and `=` or a click asks for the formula. `linkable`: the
+     *  formula may be two-way (`↔`) — the control writes it back. */
+    | { readonly kind: "formula"; readonly linkable?: true }
   );
 
 /** One Events row: an event and what its new handler stub declares — `["e"]`
@@ -162,6 +166,9 @@ export interface ControlType {
   /** `sampleOf` names the whole class (a UserControl's `RatingChangedEvent`),
    *  not one `(of <type>)` fills in. */
   readonly exactSample?: true;
+  /** Its controls are a row template, built once per item at run time (the
+   *  Repeater, F16 § 6): they are not members of the form. Needs `container`. */
+  readonly repeats?: true;
 }
 
 /** Design props that are ControlSpec fields, not stored values: the name,

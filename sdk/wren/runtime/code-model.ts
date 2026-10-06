@@ -51,6 +51,10 @@ export interface EventObject {
   /** Each event's handler parameter type as a stub writes it
    *  (`PressSample(of Button)`); null: the event passes nothing typed. */
   readonly samples: Readonly<Record<string, string | null>>;
+  /** The parameters a handler may declare after the event, as a stub writes
+   *  them (`item as Todo`, `index as Num`): a Repeater row's control (F16
+   *  § 6.4). Absent: the event alone. */
+  readonly extra?: readonly string[];
 }
 
 export interface Handler {

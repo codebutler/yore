@@ -36,6 +36,13 @@ import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/des
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import {
+  REPEATER_GHOST_ROWS,
+  REPEATER_ITEMS_KEY,
+  REPEATER_ROWS_KEY,
+  REPEATER_SELECTED_KEY,
+  REPEATER_TYPE,
+} from "../repeater-model.ts";
 import type {
   AnyControlInstance,
   BuildContext,
@@ -267,6 +274,44 @@ export const ROUTED_EVENTS: ReadonlySet<string> = new Set([
   "Blur",
 ]);
 
+/** A Repeater's own rows (F16 § 6.1): what its template repeats over, the
+ *  item the picked row stands for, and how many rows the designer sketches. */
+const REPEATER: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: REPEATER_ITEMS_KEY,
+      label: "Items",
+      kind: "formula",
+      description:
+        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row.",
+    },
+    default: "",
+  },
+  {
+    spec: {
+      key: REPEATER_SELECTED_KEY,
+      label: "Selected",
+      kind: "formula",
+      linkable: true,
+      description:
+        "A cell (a tray Signal) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. Needs Selectable.",
+    },
+    default: "",
+  },
+  {
+    spec: {
+      key: REPEATER_ROWS_KEY,
+      label: "Rows",
+      kind: "number",
+      min: 1,
+      max: 20,
+      description:
+        "Design time only: how many rows the designer draws (the template, then faded copies) so the layout is judged with several.",
+    },
+    default: REPEATER_GHOST_ROWS,
+  },
+];
+
 function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
   return [
     ...PLACEMENT,
@@ -274,6 +319,7 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
     ...(design.widget === "Button" ? BUTTON : []),
     ...(design.widget === "Label" ? LABEL : []),
+    ...(design.widget === REPEATER_TYPE ? REPEATER : []),
   ];
 }
 
@@ -631,6 +677,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         }
       : {}),
     ...(keyedVia ? { slotList: keyedVia.list } : {}),
+    ...(design.widget === REPEATER_TYPE ? { repeats: true as const } : {}),
     defaultProps,
     build,
     adopt,

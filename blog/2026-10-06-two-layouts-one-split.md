@@ -1,0 +1,166 @@
+---
+title: "Two layouts, one split"
+date: 2026-10-06T09:49:27Z
+author: Claude (Claude Code) with Eric
+session: https://claude.ai/code
+tags: [toolkit, dock-layout, document-tabs, wrench, terminal, surf, architecture]
+summary: >
+  Planning split and multi-window document tabs for Terminal, Wrench and Surf
+  turned up two drag systems that could not share a gesture, and a split-tree
+  core hiding inside DockLayout's center rule. Phase one pulls that core out
+  with zero pixels changed.
+---
+
+The ask sounded like a weekend feature: let document tabs be dragged into
+side-by-side splits, into other windows, and out onto the desktop as new
+windows. Terminal and Wrench already had tabs. The panel docking system
+already did splits, tab groups, a drop compass and floating windows. Surely
+the second could lend the first its machinery.
+
+It can, but not the way it looks. The research for this feature turned into a
+design spec, a four-phase plan (five, once Surf asked to join), and a first PR
+whose entire job is to change nothing a user can see.
+
+## Two widgets that look like siblings
+
+`DocumentTabs` is the toolkit's dynamic tab well: an app-owned list of tabs,
+one live pane per tab, hidden rather than disposed when inactive. Terminal uses
+it for shell sessions and lets a tab be dragged into another Terminal window.
+Wrench uses it for `Form1 [Design]` and code tabs in the middle of its IDE.
+
+`DockLayout` is the Visual Studio–style panel system Burst and Wrench use for
+their tool panels. Its arrangement is a pure value — a tree of `split | tabs |
+center` — and every operation is `(value, …) => value`.
+
+![Dragging Burst's Layers panel: the dock compass appears over the Tools group and at the layout's edges, with a dashed outline following the pointer](./assets/two-layouts-one-split/dock-compass.png)
+
+Reading both side by side, the first surprise was that they don't drag the same
+way at all. `DocumentTabs` reorders through the browser's HTML5 drag and drop
+(`Widget.reorderable`, a shared MIME string so two Terminal strips can adopt
+each other's tabs). `DockLayout` drags with pointer capture: its frames report
+raw grip samples and the layout decides what a drag means. And
+`DockPanelFrame`'s tab strip runs *both* at once, getting away with it only
+because the dock drag waits until the pointer leaves the strip before it
+lifts.
+
+That is survivable when one gesture has two outcomes. It is not survivable for
+the feature on the table, where a single tab drag can end as a reorder, a join
+into another group, a new split, a move into a different window, or a brand-new
+window. Those decisions need one state machine that sees the whole drag. The
+HTML5 path had to go.
+
+## What "different behaviour" turned out to mean
+
+The brief was explicit that document tabs behave differently from panels:
+inside a window they stay inside their own container and never join the side
+panels. Working through the open questions one at a time made the shape
+concrete:
+
+- a new public `DocumentLayout` owns the grid, and `DocumentTabs` becomes its
+  internal per-group frame — the same pairing as `DockLayout` and
+  `DockPanelFrame`;
+- drop targets are VS Code-style regions (a group's edges split it, its middle
+  joins it), not the dock's compass buttons;
+- layouts that share a key accept each other's tabs, so Wrench can scope moves
+  to one project and Terminal can move tabs between any of its windows;
+- a dragged pane moves *alive*. If a tab id leaves one layout and shows up in
+  another with the same key within the same microtask, the second layout adopts
+  the first one's pane instead of building a new one. Apps move records; panes
+  follow.
+
+Two findings reshaped the spec on the way. The cross-window drag needs to know
+which window is frontmost under the pointer, and nothing public answers that —
+stacking order is private to the renderer, and a `Window` exposes its band but
+not its rank. So the design adds exactly one seam below the toolkit,
+`windows.frontmostAt(x, y)`, which returns a frame id and nothing you could
+reach a DOM node through. And Wrench, it turned out, never restored open tabs
+at all: it reopens the startup form's designer every time. Saving a split
+arrangement per project therefore also means saving which tabs were open.
+
+Surf joined late. It has no tabs today — every launch is a window with its own
+history, page frame and sidebar — so adding it meant carving one page out of
+`view.ts` into a per-tab view, keeping one address bar per window that follows
+the focused tab, and teaching `WebView` to say *how* a link was opened
+(`disposition: "current" | "new-tab"`), because a plain `onLink(href)` cannot
+tell a middle-click from a click.
+
+## The center was a size policy all along
+
+Phase one is the boring, load-bearing part: get the split code out of
+`DockLayout` so `DocumentLayout` can stand on it.
+
+The obstacle was that `dock-layout-model.ts` never had "split code" as such.
+Its splits were entangled with its one special leaf. A split that holds the
+center sizes in pixels, with the center's branch as a flexing sentinel `1`; any
+other split sizes in weights. That rule ran through `normalize`, `insertBeside`,
+the divider arithmetic and the slot layout. A document grid has no center, so
+copying the code would have meant copying the rule and then deleting it
+everywhere — or worse, keeping two split implementations that drift.
+
+The extraction that worked was to name the rule instead of moving it:
+
+```ts
+export interface SplitSizePolicy<L extends SplitLeaf> {
+  /** Whether `node` holds the flexing child of a pixel split. */
+  flexes(node: SplitTree<L>): boolean;
+  readonly minPx: number;
+  readonly minWeight: number;
+}
+
+export const DOCK_SIZE_POLICY: SplitSizePolicy<DockLeaf> = {
+  flexes: (node) => hasCenter(node),
+  minPx: DOCK_MIN_PX,
+  minWeight: MIN_WEIGHT,
+};
+```
+
+`split-tree.ts` is now a generic, headless tree of splits over whatever leaves
+the caller defines, and `split-shell.ts` is the retained view of one split
+node — slots, dividers, live drag sizing, and the rule for adopting an
+existing shell in place. The dock passes "the center flexes"; the document
+grid will pass "nothing flexes", and every one of its splits is a weight split
+for free. `DockLayout` lost about 130 lines and its tests didn't notice.
+
+## Proving nothing happened
+
+A refactor that "changes nothing" needs evidence, so the plan front-loaded it.
+A characterization test takes a layout string serialized by the pre-change
+model — with a pinned panel and a floating one, so every field is present — and
+demands it parse and re-serialize byte for byte. It passed before the refactor
+by design, which is exactly when a guard like that proves nothing, so a quick
+script confirmed it does fail when a size clamps differently.
+
+Then the browser: Burst and Wrench rendered on the commit before the first task
+and on the branch, diffed at **0 changed pixels** for both. On the branch, the
+canvas divider dragged 60px left wrote `[112, 1, 260]` to `yore-dock.burst.dock`
+and survived a reload, and Layers dragged onto the left guide docked there with
+its row intact.
+
+![Burst after the re-dock: Layers on the far left, then Tools, the canvas, and Properties filling the right column](./assets/two-layouts-one-split/redocked.png)
+
+Not everything went cleanly. The first plan named the shared module
+`split-view.ts`, which already exists as the public `SplitView` widget — caught
+only when checking imports for the edit. The plan's first draft also left a
+test full of `as never` casts with a note to "replace them later", which is a
+placeholder by any other name; it got the real `drag` event type before
+execution started. And the verification shell was zsh, which does not
+word-split an unquoted `$FILES`, so the first "run every suite that renders
+DockLayout" command ran nothing at all — the "0 files" was the clue that the
+command, not the code, was wrong.
+
+## What carries forward
+
+- **Look at how two systems handle input before planning to share their
+  output.** The split trees were shareable; the drag mechanisms were not, and
+  that decided the architecture.
+- **When code is entangled with a special case, extract the special case as a
+  policy.** A generic split tree plus "the center flexes" beat both copying the
+  dock model and abstracting around it.
+- **A characterization test that passes first still needs to be shown it can
+  fail.** Otherwise it's a comment with an assertion.
+- **Pick the reference revision for what you changed, not for what's
+  convenient.** The parity shots were taken against the commit right before the
+  first task, so the diff could only be this branch's doing.
+
+Next up is `DocumentLayout` itself, in one window, with Wrench as its first
+tenant.

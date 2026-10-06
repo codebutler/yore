@@ -1234,3 +1234,13 @@ a browser or native adapter from supplying its own answer to whether editing is
 allowed. A test pauses publication, makes the widget read-only, then finishes the
 write: the selected bytes remain in the document. Another pauses a paste read and
 unmounts the widget; retirement aborts the operation and waits for its callback.
+
+Typing now has a browser route into that owner, using a textarea solely as an OS
+input receiver outside the rich document. Composition previews and commits travel
+through the same worker queue as ordinary input. A browser-generated keyboard
+journey caught a detail that synthetic events missed: an empty textarea does not
+necessarily emit a deletion event for Backspace. Plain deletion therefore enters
+through keydown, with the browser default cancelled. The repeated journey then
+preserved bold text across typing, deletion and a paragraph split. Candidate-window
+geometry and caret painting remain view integration work; this receiver is not yet
+the production Page editor.

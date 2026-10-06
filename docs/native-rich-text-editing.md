@@ -1989,3 +1989,34 @@ use injected transfer callbacks and do not read or alter the OS clipboard.
 All four configured gates pass after this wiring: 7,166 tests, 45 conditional
 skips, zero failures, and 153,337 assertions across 843 files. Native clipboard and
 physical IME acceptance remain separate outstanding requirements.
+
+### Browser input receiver for the shared rich owner
+
+The existing RichTextSurface can attach a browser textarea receiver to its mounted
+shared port. The textarea contains only transient OS input and is outside the
+admitted rich DOM; it does not mirror or own the document. Typing, plain deletion,
+paragraph/line breaks, platform undo/redo and composition enter the same worker
+queue. The surface exposes an awaited input receipt and preserves rejected input
+for that receipt while reporting the original failure to its host. Its read-only
+state and composition query include the receiver, and disposal removes listeners
+and the receiver. Unsupported browser input kinds report an explicit error.
+
+The mounted browser probe passes ten input checks, including composition commit,
+cancellation, a composition with no update event, suppression of the immediate
+post-composition insertion, one-step composition undo, and uncancelable input.
+The existing eight projection checks also pass. Browser-generated typing through
+agent-browser, followed by Backspace, Enter and more typing, produces exactly
+`<p><b>Xhell</b></p><p><b>nextc</b></p>`; Command-Z removes the final typed character
+through shared history. The initial Backspace experiment exposed that an empty
+textarea emits no deletion beforeinput; explicit key admission fixes that case.
+The complete fixture screenshot was inspected at
+`/private/tmp/yore-rich-input-receiver.png` (temporary local evidence).
+
+These are browser automation and synthetic composition observations, not physical
+HID/IME acceptance. Production Page is still on its previous path. Pointer and
+keyboard navigation, painted caret/selection, IME candidate geometry, accessibility,
+and browser clipboard events still need to attach to the shared rich owner before
+production activation; the receiver alone does not claim those capabilities.
+All four configured gates pass for the receiver: 7,166 tests, 45 conditional skips,
+zero failures, 153,337 assertions across 843 files. The fourteen production Page
+load/save/close/reopen regression checks also pass.

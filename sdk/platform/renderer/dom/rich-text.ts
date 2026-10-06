@@ -1,3 +1,5 @@
+import { RichTextInputReceiver } from "./rich-text-input.ts";
+import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import type { RichTextTreePresentation, RichTextTreeSelection } from "../rich-text-contract.ts";
 import { applyRichTextColor } from "./rich-text-color.ts";
@@ -276,6 +278,8 @@ export class RichTextSurface {
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
   private sharedOwned = false;
+  private sharedInput: RichTextInputReceiver | null = null;
+  private editable = true;
   private disposed = false;
   private readonly retiredError = new Error("Rich text surface is retired");
 
@@ -291,6 +295,24 @@ export class RichTextSurface {
     if (this.sharedOwned) throw new Error("Rich text shared owner is already attached");
     this.sharedOwned = true;
     this.editor.setAttribute("contenteditable", "false");
+  }
+
+  /** Bind browser OS input to the mounted owner, without making the rich DOM
+   * editable. Commands and history still belong to the mounted shared port. */
+  attachSharedInput(owner: RichEditingHost, failure: (error: unknown) => void): void {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwned) throw new Error("Rich input requires a shared owner attachment");
+    if (this.sharedInput) throw new Error("Rich input is already attached");
+    const host = this.editor.parentElement;
+    if (!host) throw new Error("Rich input requires a mounted host");
+    this.sharedInput = new RichTextInputReceiver(host, owner, failure);
+    this.sharedInput.setEditable(this.editable);
+  }
+
+  flushSharedInput(): Promise<void> {
+    if (this.disposed) return Promise.reject(this.retiredError);
+    if (!this.sharedInput) return Promise.reject(new Error("Rich input is not attached"));
+    return this.sharedInput.flush();
   }
 
   /** Prepare the shared owner's admitted tree in this existing surface. Native
@@ -1038,13 +1060,16 @@ export class RichTextSurface {
 
   // ── state ──────────────────────────────────────────────────────────────
   setEditable(on: boolean): void {
+    this.editable = on;
+    this.sharedInput?.setEditable(on);
     this.editor.setAttribute("contenteditable", on && !this.sharedOwned ? "true" : "false");
   }
   focus(): void {
+    if (this.sharedInput) return this.sharedInput.focus();
     this.editor.focus();
   }
   isComposing(): boolean {
-    return this.composing;
+    return this.sharedInput?.composing ?? this.composing;
   }
 
   // ── typed events ───────────────────────────────────────────────────────
@@ -1255,6 +1280,8 @@ export class RichTextSurface {
   dispose(): void {
     this.disposed = true;
     this.sharedView = null;
+    this.sharedInput?.dispose();
+    this.sharedInput = null;
     for (const off of this.disposers) off();
     this.disposers.length = 0;
     this.geometryHandlers.clear();

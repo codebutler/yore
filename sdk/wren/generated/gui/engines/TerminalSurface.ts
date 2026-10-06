@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { TerminalKeySample } from "./TerminalKeySample.ts";
 import { TerminalMark } from "./TerminalMark.ts";
 import { TerminalNotification } from "./TerminalNotification.ts";
+import { TerminalSearchResult } from "./TerminalSearchResult.ts";
 import { TerminalSurfaceBellEvent } from "./TerminalSurfaceBellEvent.ts";
 import { TerminalSurfaceClipboardRequestEvent } from "./TerminalSurfaceClipboardRequestEvent.ts";
 import { TerminalSurfaceCwdEvent } from "./TerminalSurfaceCwdEvent.ts";
@@ -66,8 +67,18 @@ export const TerminalSurface = defineClass("TerminalSurface", {
     scrollToLine: method({ line: t.num }, t.void, "Scrolls so a buffer line is at the top.", {
       fluent: true,
     }),
+    search: method(
+      { query: t.string, direction: t.optional(t.literals(t.int, [-1, 0, 1])) },
+      t.void,
+      "Finds `query` in the scrollback: `1` moves to the next match, `-1` to the previous one, `0` searches again from the current match. An empty query clears the search.",
+      { fluent: true },
+    ),
   },
   events: {
+    SearchChange: event(
+      { e: t.value(TerminalSearchResult) },
+      "The scrollback search's matches changed: how many, and which is current.",
+    ),
     Data: event(
       { e: t.value(TerminalSurfaceDataEvent) },
       "The user typed (or pasted): the bytes to send to the program.",

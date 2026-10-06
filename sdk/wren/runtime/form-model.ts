@@ -36,6 +36,7 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
+import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
@@ -51,18 +52,10 @@ export const FORM_MIN = { width: 100, height: 60 } as const;
 export const USER_CONTROL_MIN = { width: 16, height: 16 } as const;
 export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
-/** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
- *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
-export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+// The name shapes and the parse error live in names.ts (a leaf; see there).
+export { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError };
 /** A stored control type: a Toolbox control's class, or a UserControl's. */
 const CONTROL_NAME_TYPE_RE = CLASS_NAME_RE;
-
-/** Controls and menu items belong to their form (M2): inside the form's code
- *  a lowercase bare name is a send to `this`, and the form's run class has
- *  one getter per control (`button1`), so `button1.text` reaches it; from
- *  anywhere else it is `Forms.Main.button1`. So their names start
- *  lowercase. A trailing `_` marks Wrench's own members (`raise_`, `id_`). */
-export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 export type PropValue = string | number | boolean | null;
 
@@ -256,10 +249,6 @@ export interface Rect {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-}
-
-export class FormParseError extends Error {
-  override readonly name = "FormParseError";
 }
 
 export function defaultCode(formName: string): string {

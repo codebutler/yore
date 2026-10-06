@@ -563,3 +563,40 @@ describe("Wrench collaboration — menus (F6)", () => {
     converged(host, peer);
   });
 });
+
+describe("Records in the shared document (F16 § 3, decision 12)", () => {
+  test("a Record's name, fields and rules round-trip through the Y.Doc; a remove drops it", () => {
+    const { host } = session();
+    const todo = {
+      id: "r_todo",
+      name: "Todo",
+      fields: [
+        { name: "text", type: "String" },
+        { name: "done", type: "Bool", default: "false" },
+      ],
+      rules: [{ when: 'text.value.trim() != ""', message: "A todo needs text." }],
+    };
+    const withRecord: ProjectDoc = { ...host.snapshot(), records: [todo] };
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, withRecord);
+    expect(readProject(ydoc)!.records).toEqual([todo]);
+    // A field edit rewrites only the Record's fields; the order stays.
+    const edited: ProjectDoc = {
+      ...withRecord,
+      records: [
+        {
+          ...todo,
+          fields: [...todo.fields, { name: "due", type: "String or Null", default: "null" }],
+        },
+      ],
+    };
+    writeProject(ydoc, withRecord, edited);
+    expect(readProject(ydoc)!.records[0]!.fields.map((f) => f.name)).toEqual([
+      "text",
+      "done",
+      "due",
+    ]);
+    writeProject(ydoc, edited, { ...edited, records: [] });
+    expect(readProject(ydoc)!.records).toEqual([]);
+  });
+});

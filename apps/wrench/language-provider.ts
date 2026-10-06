@@ -37,6 +37,7 @@ import {
 import type { ParamType } from "../../sdk/wren/runtime/params.ts";
 import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
+import { recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
 import {
   exportNeedsMethod,
   projectNames,
@@ -509,6 +510,7 @@ export function wrenchLanguageProvider(
         formsClass(project()),
         ...(units.length ? [userControlClass()] : []),
         ...userControlEventClasses(units),
+        ...recordLangClasses(project().records),
       ];
     },
     // A form's controls and menu items are members of its class (the run

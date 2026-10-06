@@ -1,0 +1,20 @@
+// The shapes of a project's names and the parse error a file raises: a leaf
+// (no imports), so a model that needs them (record-model.ts) does not pull
+// in form-model.ts, which imports the prelude, which imports the models —
+// an ESM cycle that leaves form-model's reserved names uninitialised in the
+// browser. form-model.ts re-exports them, so every other import is unchanged.
+
+/** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
+ *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
+export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+
+/** Controls and menu items belong to their form (M2): inside the form's code
+ *  a lowercase bare name is a send to `this`, and the form's run class has
+ *  one getter per control (`button1`), so `button1.text` reaches it; from
+ *  anywhere else it is `Forms.Main.button1`. So their names start
+ *  lowercase. A trailing `_` marks Wrench's own members (`raise_`, `id_`). */
+export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
+
+export class FormParseError extends Error {
+  override readonly name = "FormParseError";
+}

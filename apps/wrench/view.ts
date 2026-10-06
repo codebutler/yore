@@ -79,6 +79,12 @@ import {
   Menu,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import {
+  formatFields,
+  formatRules,
+  parseFields,
+  parseRules,
+} from "../../sdk/wren/runtime/record-model.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup } from "../../sdk/std/signal.ts";
@@ -512,6 +518,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("add-usercontrol", () => void project.addUserControl());
+  cx.action("add-record", () => {
+    const id = project.addRecord();
+    if (id) void editRecord(id);
+  });
   cx.action("make-app", () => {
     if (!running.get() && !opts.isPeer) opts.onMakeApp();
   });
@@ -548,6 +558,64 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  placed where it was, as ONE undo step — the form's change in its
    *  history, linked to the UserControl's existence (as setStartup links
    *  the startup object). Refusals are shown with their reasons. */
+  // ── Records (F16 § 3): a Record's name, fields and rules, edited in a
+  // dialog (the Properties grid follows a form store, which a Record is
+  // not — F16.2 marks this departure from § 3.1). Fields are one per line
+  // in the type notation (`done as Bool = false`), rules `when => message`,
+  // both in CodeEditors; the model parses them (record-model.ts). ──────────
+  async function editRecord(id: string): Promise<void> {
+    const unit = untrack(() => project.records.get()).find((r) => r.id === id);
+    if (!unit) return;
+    const name = new Input().value(unit.name).w(200);
+    const fields = new CodeEditor().language("wren").minH(0).h(120);
+    fields.setValue(formatFields(unit.fields));
+    const rules = new CodeEditor().language("wren").minH(0).h(96);
+    rules.setValue(formatRules(unit.rules));
+    const problem = signal("");
+    const dialog = customDialog({
+      title: `Record ${unit.name}`,
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .w(460)
+        .children([
+          new FormRow("Name", name, { labelWidth: 60 }),
+          new Label("Fields — one per line: name as Type, or name as Type = default").size(12),
+          fields,
+          new Label(
+            "Rules — one per line: when => message (its fields are cells: text.value)",
+          ).size(12),
+          rules,
+          new Label("")
+            .bindText(problem)
+            .bindVisible(computed(() => problem.get() !== ""))
+            .foreground(dangerColor()),
+        ]),
+      okLabel: "OK",
+      parent: window,
+    });
+    if ((await dialog.result()) !== true) return;
+    const parsedFields = parseFields(fields.getValue());
+    if (typeof parsedFields === "string") {
+      opts.onRejected(parsedFields);
+      return;
+    }
+    const parsedRules = parseRules(rules.getValue());
+    if (typeof parsedRules === "string") {
+      opts.onRejected(parsedRules);
+      return;
+    }
+    const newName = name.getValue().trim();
+    if (newName !== unit.name) {
+      const refused = project.renameRecord(id, newName);
+      if (refused) {
+        opts.onRejected(refused);
+        return;
+      }
+    }
+    project.setRecordSpec(id, parsedFields, parsedRules);
+  }
+
   async function makeUserControl(): Promise<void> {
     const formId = untrack(() => project.activeForm.get());
     const store = project.storeOf(formId);
@@ -1638,7 +1706,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
-  const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
+  const recordName = (id: string) => project.records.get().find((r) => r.id === id)?.name ?? "";
+  const isRecord = (id: string | null) =>
+    id !== null && project.records.get().some((r) => r.id === id);
+  const unitName = (id: string) =>
+    project.storeOf(id)?.formName.get() ?? (moduleName(id).get() || recordName(id));
 
   function formSource(form: WrenchStore, id: string): CodeSource {
     return {
@@ -2267,6 +2339,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const FORMS_FOLDER = "*forms";
   const MODULES_FOLDER = "*modules";
   const USER_CONTROLS_FOLDER = "*usercontrols";
+  const RECORDS_FOLDER = "*records";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules and UserControls under it, one that cannot be
@@ -2359,6 +2432,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(p.records.length
+            ? [
+                {
+                  id: RECORDS_FOLDER,
+                  label: "Records",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.records.map((r) => ({
+                    id: r.id,
+                    label: r.name,
+                    icon: "card-text",
+                  })),
+                },
+              ]
+            : []),
           ...(libs.length
             ? [
                 {
@@ -2400,11 +2488,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
-    const message = form ? form.renameObject("", name) : project.renameModule(id, name);
+    const message = form
+      ? form.renameObject("", name)
+      : isRecord(id)
+        ? project.renameRecord(id, name)
+        : project.renameModule(id, name);
     if (message) opts.onRejected(message);
   }
   const explorerTree = new Tree()
-    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER, USER_CONTROLS_FOLDER, LIBRARIES_FOLDER])
+    .expanded([
+      EXPLORER_ROOT,
+      FORMS_FOLDER,
+      MODULES_FOLDER,
+      USER_CONTROLS_FOLDER,
+      RECORDS_FOLDER,
+      LIBRARIES_FOLDER,
+    ])
     .grow()
     .minH(0)
     .ariaLabel("Project Explorer")
@@ -2413,6 +2512,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const lib = libraryRow(id);
       if (lib) openLibraryRow(lib);
       else if (isForm(id)) project.openDesign(id);
+      else if (isRecord(id)) void editRecord(id);
       else if (isUnit(id)) project.openCode(id);
     })
     .onRename((id, name) => {
@@ -2457,11 +2557,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
+    const record = unit !== null && isRecord(unit);
     const name = unit ? unitName(unit) : "";
     return [
       ...(unit
         ? [
-            new Menu("View Code").icon("script").onClick(() => project.openCode(unit)),
+            ...(record
+              ? [
+                  new Menu("Fields and Rules…")
+                    .icon("card-text")
+                    .onClick(() => void editRecord(unit)),
+                ]
+              : [new Menu("View Code").icon("script").onClick(() => project.openCode(unit))]),
             ...(form
               ? [new Menu("View Object").icon("wrench").onClick(() => project.openDesign(unit))]
               : []),
@@ -2480,6 +2587,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .icon("package")
         .enabled(!running.get())
         .onClick(() => cx.dispatch("add-usercontrol")),
+      new Menu("Add Record")
+        .icon("card-text")
+        .enabled(!running.get())
+        .onClick(() => cx.dispatch("add-record")),
       ...(unit
         ? [
             new Menu().separator(),
@@ -2520,8 +2631,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Toolbar().flexNone().children([
         explorerTool("script", "View Code", () => {
           const unit = pickedUnit();
-          if (unit) project.openCode(unit);
-        }).bindEnabled(computed(() => isUnit(pickedUnit()))),
+          if (unit && !isRecord(unit)) project.openCode(unit);
+        }).bindEnabled(computed(() => isUnit(pickedUnit()) && !isRecord(pickedUnit()))),
         explorerTool("wrench", "View Object", () => {
           const unit = pickedUnit();
           if (isForm(unit)) project.openDesign(unit!);
@@ -2537,6 +2648,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         explorerTool("package", "Add UserControl", () =>
           cx.dispatch("add-usercontrol"),
         ).bindEnabled(computed(() => !running.get())),
+        explorerTool("card-text", "Add Record", () => cx.dispatch("add-record")).bindEnabled(
+          computed(() => !running.get()),
+        ),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);

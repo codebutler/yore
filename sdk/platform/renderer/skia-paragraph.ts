@@ -17,7 +17,10 @@ import type {
 
 /** Host-resolved aliases, private to paragraph rendering (not toolkit styles). */
 export type ParagraphTypography = TypographyState & { readonly fontFamilies?: readonly string[] };
-export type ParagraphRangeFormat = TextRangeFormat & { readonly fontFamilies?: readonly string[] };
+export type ParagraphRangeFormat = TextRangeFormat & {
+  readonly fontFamilies?: readonly string[];
+  readonly lineHeight?: TypographyState["lineHeight"];
+};
 export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
   readonly format: ParagraphRangeFormat;
 };
@@ -254,7 +257,18 @@ export class SkiaParagraphText {
           };
     // Mixed sizes grow their line (CSS inline boxes): the strut becomes a
     // minimum instead of the one height every line is forced to.
-    if (strutStyle && pieces?.some((piece) => (piece.format.scale ?? 1) > 1))
+    if (
+      strutStyle &&
+      pieces?.some((piece) => {
+        const scale = piece.format.scale ?? 1;
+        const height = piece.format.lineHeight;
+        return (
+          scale > 1 ||
+          (height !== undefined &&
+            !(typeof height === "number" && height === style.lineHeight && scale <= 1))
+        );
+      })
+    )
       Object.assign(strutStyle, { forceStrutHeight: false });
     const decoration =
       (style.underline ? this.kit.UnderlineDecoration : 0) |
@@ -674,6 +688,10 @@ export class SkiaParagraphText {
             ...range,
             format: {
               ...range.format,
+              lineHeight:
+                typeof range.format.lineHeight === "object"
+                  ? { ...range.format.lineHeight }
+                  : range.format.lineHeight,
               fontFamilies:
                 range.format.fontFamilies && this.fonts.captureFamilies(range.format.fontFamilies),
             },
@@ -946,6 +964,19 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null,
   ): TextStyle {
     const size = (base.fontSize ?? 16) * (range.scale ?? 1);
+    const lineHeight = range.lineHeight;
+    const runHeight =
+      typeof lineHeight === "number"
+        ? lineHeight * size
+        : typeof lineHeight === "object"
+          ? lineHeight.unit === "px"
+            ? lineHeight.value
+            : NaN
+          : undefined;
+    if (runHeight !== undefined && (!Number.isFinite(runHeight) || runHeight < 0))
+      throw new Error("Paragraph run line height must be resolved to non-negative pixels");
+    if (runHeight === 0)
+      throw new Error("Zero inline line height is not supported by the paragraph backend");
     const weight = range.weight ?? style.weight;
     const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
     const fontStyle =
@@ -975,6 +1006,9 @@ export class SkiaParagraphText {
           ? [...this.fonts.familiesFor(this.#family(range.family))]
           : base.fontFamilies,
       fontSize: size,
+      ...(lineHeight === undefined
+        ? {}
+        : { heightMultiplier: runHeight === undefined ? undefined : runHeight / size }),
       color,
       fontStyle: {
         slant:

@@ -1081,3 +1081,39 @@ test("Skia range slants distinguish oblique, italic and an explicit normal reset
     fonts.dispose();
   }
 });
+
+test("rich run line heights distinguish absolute inheritance from multipliers", () => {
+  const { fonts, text } = makeText();
+  const shape = (lineHeight: number | { unit: "px"; value: number } | "normal", scale = 1) =>
+    text.editingLayout("word", { family: "ui", size: 20, lineHeight: 1.2 }, 500, kit.BLACK, {
+      state: {
+        text: "word\u200b",
+        links: [],
+        ranges: [{ start: 0, end: 4, format: { scale, lineHeight } }],
+      },
+    });
+  try {
+    const fixed = shape({ unit: "px", value: 80 }, 2),
+      multiplied = shape(4, 2),
+      ordinary = shape("normal", 2),
+      base = shape(1.2);
+    try {
+      expect(fixed.height).toBeCloseTo(80, 4);
+      expect(multiplied.height).toBeCloseTo(160, 4);
+      expect(ordinary.height).toBeLessThan(fixed.height);
+      expect(base.height).toBeCloseTo(24, 4);
+      expect(fixed.width).toBe(multiplied.width);
+    } finally {
+      fixed.dispose();
+      multiplied.dispose();
+      ordinary.dispose();
+      base.dispose();
+    }
+    expect(() => shape({ unit: "px", value: -1 })).toThrow("run line height");
+    expect(() => shape(0)).toThrow("Zero inline line height");
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});

@@ -98,6 +98,10 @@ export class SkiaRichDocument {
         ...range,
         format: {
           ...range.format,
+          lineHeight:
+            typeof range.format.lineHeight === "object"
+              ? { ...range.format.lineHeight }
+              : range.format.lineHeight,
           fontFamilies: range.format.fontFamilies && [...range.format.fontFamilies],
         },
       })),

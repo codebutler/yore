@@ -884,6 +884,7 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
         format: {
           scale: run.computed.size / compiled.size,
           weight: run.computed.weight!,
+          lineHeight: run.computed.lineHeight,
           foreground: run.computed.foreground,
         },
       })),
@@ -953,3 +954,50 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
   }
   expect(owner.resources).toBe(0);
 });
+
+nativeTest(
+  "native rich inline line heights preserve fixed lengths and queued ownership",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const shape = (lineHeight: number | { unit: "px"; value: number }) =>
+      text.editingLayoutAsync(
+        "word",
+        { family: "ui", size: 20, lineHeight: 1.2 },
+        500,
+        owner.kit.BLACK,
+        {
+          state: {
+            text: "word\u200b",
+            links: [],
+            ranges: [{ start: 0, end: 4, format: { scale: 2, lineHeight } }],
+          },
+        },
+      );
+    try {
+      const height = { unit: "px" as const, value: 80 };
+      const pending = shape(height);
+      height.value = 200;
+      const fixed = await pending,
+        multiplied = await shape(4);
+      try {
+        expect(fixed.height).toBeCloseTo(80, 4);
+        expect(multiplied.height).toBeCloseTo(160, 4);
+        expect(fixed.width).toBe(multiplied.width);
+        expect(fixed.caret(0, 1).height).toBeLessThan(multiplied.caret(0, 1).height);
+      } finally {
+        fixed.dispose();
+        multiplied.dispose();
+      }
+      await expect(shape(0)).rejects.toThrow("Zero inline line height");
+      await expect(shape({ unit: "px", value: -1 })).rejects.toThrow("run line height");
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);

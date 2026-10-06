@@ -2956,3 +2956,21 @@ a smaller translucent RGB word, and compares the complete offscreen pixel buffer
 with an independently specified mixed-style reference. Its 12 assertions pass,
 including nonempty paint, caret geometry and resource retirement. This is native
 raster/paragraph evidence, not GPU-window, physical input or native Page acceptance.
+
+### Inline line-height inputs and remaining backend gaps
+
+Paragraph run formats now carry resolved line heights. Pixel lengths remain
+fixed when a run changes size; numeric multipliers scale with that run. Queued
+layouts and document plans copy length objects. Explicit normal restores natural
+run metrics. Identical inherited multipliers retain the existing fixed strut path,
+so merely compiling inherited values does not change heading geometry.
+
+The browser probe `rich-inline-line-height.mjs` measures 80 px for an 80 px run,
+160 px for a 4x run at 40 px, and a 24 px parent line box for a zero-height run.
+CanvasKit and native positive-height tests match the first two and verify queued
+ownership. **Zero inline height remains unsupported:** the actual native probe
+returned 50 px instead of 24 px. It now rejects explicitly. Releasing the fixed
+strut also exposed fractional native rounding (75.59375 became 76 in the heading
+fixture); retaining it for unchanged inherited multipliers restores the existing
+reference. Correct zero-height and fractional growing-line metrics remain backend
+work, not solved by changing expectations or test tolerances.

@@ -1610,3 +1610,12 @@ a smaller, translucent colored word; the compiled result matches a separately
 specified paragraph's whole pixel buffer and caret positions. This verifies the
 path through native shaping and offscreen paint, while window integration and
 the remaining box/decorative layout are still ahead.
+
+Inline line height now travels with each run, preserving a fixed inherited length
+when its font size changes. The positive-height cases match browser geometry and
+queued layouts retain their submitted values. Edge testing also exposed limits
+in the paragraph backend: zero inline height became a natural 50-pixel line where
+Chromium kept the parent's 24-pixel box, and releasing a fixed strut rounded a
+fractional heading height. Zero currently rejects explicitly, and unchanged
+inherited multipliers keep the existing strut behavior. Those backend gaps remain
+work to finish, rather than reasons to relax the geometry tests.

@@ -34,6 +34,7 @@ import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/
 import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
+import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
 import { repointHandlers, type ModelRename } from "./store.ts";
@@ -271,7 +272,9 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
         );
       const control = doc.controls.find((c) => c.id === objectId);
       const menu = control ? null : menuById(doc, objectId);
-      const old = control?.name ?? menu?.name;
+      // A tray item is a member of the form like a control (F16 § 4).
+      const tray = control || menu ? undefined : trayItemById(doc, objectId);
+      const old = control?.name ?? menu?.name ?? tray?.name;
       if (old === undefined) return null;
       const ref = controlRef(formId, objectId);
       return renameSymbol(

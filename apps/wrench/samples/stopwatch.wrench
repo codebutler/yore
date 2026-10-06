@@ -53,29 +53,39 @@ forms:
         props:
           text: "&Reset"
           cancel: true
+    tray:
+      - id: t_tick
+        kind: Timer
+        name: tick
+        props:
+          enabled: false
+          interval: 100
+        handlers:
+          Tick: ticked
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
 
-      // Timers.every ticks ten times a second while the stopwatch runs. Enter is
-      // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
-      // Alt+S / Alt+R are the access keys the & in each Text makes.
-      import "std/timers" for Timers
+      // tick is a Timer in the form's component tray: Interval 100, Enabled off,
+      // its Tick wired to ticked. Enter is Start/Stop (the Default button), Escape
+      // is Reset (the Cancel button), and Alt+S / Alt+R are the access keys the & in
+      // each Text makes.
+      import "std/timers" for TimerTickEvent
       import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
         formLoad(e as FormLoadEvent) {
           _tenths = 0
-          _tick = Timers.every(100) {
-            _tenths = _tenths + 1
-            showTime()
-          }
-          _tick.enabled = false
+        }
+
+        ticked(e as TimerTickEvent) {
+          _tenths = _tenths + 1
+          showTime()
         }
 
         startButtonClick(e as PressSample(of Button)) {
-          _tick.enabled = !_tick.enabled
-          startButton.text = _tick.enabled ? "&Stop" : "&Start"
+          tick.enabled = !tick.enabled
+          startButton.text = tick.enabled ? "&Stop" : "&Start"
         }
 
         resetButtonClick(e as PressSample(of Button)) {

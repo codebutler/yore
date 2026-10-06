@@ -164,13 +164,70 @@ class Form1 is Form {
     try {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("20 true\n");
-      // A real Timer (std/timers) ticks once the clock moves.
-      for (let i = 0; i < 40 && !run.vm.output().includes("tick"); i++)
-        await new Promise((r) => setTimeout(r, 10));
+      // The test run's Timer double (Timer.new is a host constructor): the
+      // item is a "timer" of the form's, and `tick` fires its Tick blocks.
+      const [timer] = run.timers();
+      expect(timer).toMatchObject({ kind: "timer", ms: 20, enabled: true, formId: "f_1" });
+      await run.tick(timer!.id);
       expect(run.vm.output()).toBe("20 true\ntick\n");
       expect(run.vm.errors()).toEqual([]);
+      // ticked cancelled it.
+      expect(run.timers()).toEqual([]);
     } finally {
       run.vm.dispose();
     }
+  });
+});
+
+describe("editing the tray", () => {
+  test("add names like a control, rename shares the namespace, fields and handlers set, remove drops", async () => {
+    const {
+      addTrayItem,
+      renameTrayItem,
+      setTrayField,
+      setTrayHandler,
+      removeTrayItems,
+      trayItemById,
+      nextTrayName,
+    } = await import("./form-model.ts");
+    let doc = blankForm();
+    expect(nextTrayName("Signal", doc)).toBe("signal1");
+    const a = addTrayItem(doc, "Signal");
+    doc = a.doc;
+    expect(a.item).toMatchObject({ kind: "Signal", name: "signal1", props: {} });
+    expect(nextTrayName("Signal", doc)).toBe("signal2");
+    const t = addTrayItem(doc, "Timer", { name: "tick" });
+    doc = t.doc;
+    // A generated kind starts at its rows' defaults.
+    expect(t.item.props).toEqual({ enabled: true, interval: 1000 });
+    expect(trayItemById(doc, t.item.id)).toBe(t.item);
+    // Rename: the control namespace (a control may not take a tray name).
+    doc = renameTrayItem(doc, a.item.id, "count");
+    expect(trayItemById(doc, a.item.id)!.name).toBe("count");
+    expect(() => renameTrayItem(doc, t.item.id, "count")).toThrow(/already a component/);
+    expect(validateControlName(doc, "tick")).toMatch(/already a component/);
+    // Fields: a Signal's type and value; a Timer's props; an unchanged write is identity.
+    doc = setTrayField(doc, a.item.id, "type", "Num");
+    doc = setTrayField(doc, a.item.id, "value", "0");
+    expect(trayItemById(doc, a.item.id)).toMatchObject({ type: "Num", value: "0" });
+    expect(setTrayField(doc, a.item.id, "value", "0")).toBe(doc);
+    doc = setTrayField(doc, t.item.id, "interval", 100);
+    doc = setTrayField(doc, t.item.id, "enabled", false);
+    expect(trayItemById(doc, t.item.id)!.props).toEqual({ enabled: false, interval: 100 });
+    // An empty type/value clears the key, so the file leaves it out.
+    doc = setTrayField(doc, a.item.id, "type", "");
+    expect("type" in trayItemById(doc, a.item.id)!).toBe(false);
+    // Handlers as a control's; null unwires.
+    doc = setTrayHandler(doc, t.item.id, "Tick", "ticked");
+    expect(trayItemById(doc, t.item.id)!.handlers).toEqual({ Tick: "ticked" });
+    doc = setTrayHandler(doc, t.item.id, "Tick", null);
+    expect(trayItemById(doc, t.item.id)!.handlers).toBeUndefined();
+    // The whole thing round-trips byte-stable.
+    const text = serializeForm(doc);
+    expect(serializeForm(parseFormRecord(formRecord(doc) as never, "f"))).toBe(text);
+    // Remove.
+    doc = removeTrayItems(doc, [a.item.id, t.item.id]);
+    expect(doc.tray).toBeUndefined();
+    expect(removeTrayItems(doc, ["nope"])).toBe(doc);
   });
 });

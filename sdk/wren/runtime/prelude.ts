@@ -71,7 +71,7 @@
 
 import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
-import { trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
+import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
@@ -1130,6 +1130,7 @@ export function eventObjects(
       readonly handlers?: Readonly<Record<string, string>>;
     })[];
     readonly menus?: readonly MenuItemSpec[];
+    readonly tray?: readonly TrayItemSpec[];
   },
 ): EventObject[] {
   // A UserControl's surface has its lifecycle only; a form, its window's events too.
@@ -1166,5 +1167,18 @@ export function eventObjects(
         samples: { Click: "MenuClickEvent" },
       }),
     ),
+    // The component tray (F16 § 4): a kind with events (a Timer's Tick).
+    ...(doc.tray ?? []).flatMap((t): EventObject[] => {
+      const events = trayKind(t.kind)?.events ?? [];
+      if (!events.length) return [];
+      return [
+        {
+          name: t.name,
+          events: events.map((e) => e.name),
+          wired: t.handlers ?? {},
+          samples: Object.fromEntries(events.map((e) => [e.name, e.sample])),
+        },
+      ];
+    }),
   ];
 }

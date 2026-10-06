@@ -37,7 +37,13 @@ import {
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
-import { parseTrayItem, trayItemRecord, type TrayItemSpec } from "./tray-model.ts";
+import {
+  newTrayId,
+  parseTrayItem,
+  trayItemRecord,
+  trayKindDefaults,
+  type TrayItemSpec,
+} from "./tray-model.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
@@ -445,6 +451,100 @@ export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
   const reason = validateControlName(doc, name, id);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+}
+
+// ── The component tray (F16 § 4) ──────────────────────────────────────────
+// Items share the controls' namespace and are edited like controls: one
+// mutator per Properties row, each returning the same document when nothing
+// changed, so a preview that lands on the current value is no step.
+
+export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined {
+  return doc.tray?.find((t) => t.id === id);
+}
+
+/** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
+ *  can take (a control, menu item or code member already using it skips). */
+export function nextTrayName(kind: string, doc: FormDoc): string {
+  const stem = kind[0]!.toLowerCase() + kind.slice(1);
+  const members = formCodeMembers(doc);
+  for (let n = 1; ; n++) {
+    const name = `${stem}${n}`;
+    if (validateControlName(doc, name, null, members) === null) return name;
+  }
+}
+
+/** A new item of `kind` at the end of the tray, at its rows' defaults. */
+export function addTrayItem(
+  doc: FormDoc,
+  kind: string,
+  options: { readonly name?: string; readonly id?: string } = {},
+): { doc: FormDoc; item: TrayItemSpec } {
+  const name = options.name ?? nextTrayName(kind, doc);
+  const reason = validateControlName(doc, name);
+  if (reason) throw new Error(reason);
+  const item: TrayItemSpec = {
+    id: options.id ?? newTrayId(),
+    kind,
+    name,
+    props: trayKindDefaults(kind),
+  };
+  return { doc: { ...doc, tray: [...(doc.tray ?? []), item] }, item };
+}
+
+function mapTrayItem(doc: FormDoc, id: string, fn: (item: TrayItemSpec) => TrayItemSpec): FormDoc {
+  let changed = false;
+  const tray = (doc.tray ?? []).map((t) => {
+    if (t.id !== id) return t;
+    const next = fn(t);
+    if (next !== t) changed = true;
+    return next;
+  });
+  return changed ? { ...doc, tray } : doc;
+}
+
+export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc {
+  const reason = validateControlName(doc, name, id);
+  if (reason) throw new Error(reason);
+  return mapTrayItem(doc, id, (t) => (t.name === name ? t : { ...t, name }));
+}
+
+/** One row's value: `type`, `value` and `formula` are the item's own text
+ *  (an empty text drops the key); any other key is one of its kind's props. */
+export function setTrayField(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
+  return mapTrayItem(doc, id, (t) => {
+    if (key === "type" || key === "value" || key === "formula") {
+      const text = value === null ? "" : String(value);
+      if ((t[key] ?? "") === text) return t;
+      const { [key]: _was, ...rest } = t;
+      return text ? { ...rest, [key]: text } : rest;
+    }
+    return t.props[key] === value ? t : { ...t, props: { ...t.props, [key]: value } };
+  });
+}
+
+/** Wire `event` of a tray item to `method` (null = unwire it). */
+export function setTrayHandler(
+  doc: FormDoc,
+  id: string,
+  event: string,
+  method: string | null,
+): FormDoc {
+  if (method !== null && !HANDLER_RE.test(method))
+    throw new Error(`${method} is not a method name: letters, digits and underscores.`);
+  return mapTrayItem(doc, id, (t) => {
+    if ((t.handlers?.[event] ?? null) === method) return t;
+    const handlers = withHandler(t.handlers, event, method);
+    const { handlers: _old, ...base } = t;
+    return handlers ? { ...base, handlers } : base;
+  });
+}
+
+export function removeTrayItems(doc: FormDoc, ids: readonly string[]): FormDoc {
+  const wanted = new Set(ids);
+  const tray = (doc.tray ?? []).filter((t) => !wanted.has(t.id));
+  if (tray.length === (doc.tray ?? []).length) return doc;
+  const { tray: _old, ...rest } = doc;
+  return tray.length ? { ...rest, tray } : rest;
 }
 
 // ── Shared handlers ───────────────────────────────────────────────────────
@@ -1666,12 +1766,22 @@ export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
     menuList.length === prev.menus.length && menuList.every((m, i) => m === prev.menus[i])
       ? prev.menus
       : menuList;
+  const trayBefore = new Map((prev.tray ?? []).map((t) => [t.id, t]));
+  const trayList = (next.tray ?? []).map((t) => {
+    const was = trayBefore.get(t.id);
+    return was && sameRecord(was, t) ? was : t;
+  });
+  const tray =
+    trayList.length === (prev.tray ?? []).length && trayList.every((t, i) => t === prev.tray![i])
+      ? prev.tray
+      : trayList;
   if (
     form === prev.form &&
     controls === prev.controls &&
     menus === prev.menus &&
+    tray === prev.tray &&
     next.code === prev.code
   )
     return prev;
-  return { ...next, form, controls, menus };
+  return { ...next, form, controls, menus, ...(tray?.length ? { tray } : {}) };
 }

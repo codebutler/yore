@@ -332,7 +332,7 @@ const ticked = evaluate(runText);
 assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
 ab("press", "Escape"); // the Cancel button: Reset
 await sleep(400);
-results.push("stopwatch: Enter (Default) starts Timers.every, it ticks, Escape (Cancel) resets");
+results.push("stopwatch: Enter (Default) enables the tray Timer, it ticks, Escape (Cancel) resets");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start

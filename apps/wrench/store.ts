@@ -97,8 +97,13 @@ import {
   bringToFront,
   deleteControls,
   applyRects,
+  addTrayItem as addTrayItemIn,
   controlById as controlIn,
   flowOfControl,
+  removeTrayItems,
+  renameTrayItem,
+  setTrayHandler,
+  trayItemById,
   isFlowed,
   isLocked,
   moveControls,
@@ -160,8 +165,14 @@ import {
   specsFor,
   typeToEditKey,
   valuesFor,
+  applyTrayEdit,
+  traySignature,
+  traySpecsFor,
+  trayValuesFor,
+  trayDefaultsFor,
   type LaidOut,
 } from "./props.ts";
+import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 
 export const UNDO_MAX = 100;
 const PREVIEW: EditInfo = { preview: true };
@@ -318,11 +329,20 @@ export interface WrenchStore {
   readonly propertyKey: Signal<string | null>;
   /** The selected row's spec (label + description), if any. */
   readonly propertySpec: ReadSignal<PropSpec | null>;
-  /** Object selector rows: the form first, then every control. */
+  /** Object selector rows: the form first, then every control, then every
+   *  component in the tray. */
   readonly objects: ReadSignal<readonly ObjectOption[]>;
-  /** The object selector's value: the single selected id, or "" (form). */
+  /** The object selector's value: the single selected id (a control's or
+   *  a tray item's), or "" (form). */
   readonly selectedObject: ReadSignal<string>;
+  /** The selected tray item (F16 § 4), or null. A chip is selected like a
+   *  control — Properties shows its rows — but never together with one: a
+   *  control pick clears it, and picking a chip clears the surface. */
+  readonly selectedTray: ReadSignal<string | null>;
   selectObject(value: string): void;
+  /** A new component of `kind` at the end of the tray (one step), selected;
+   *  its id, or null while the form is locked. */
+  addTrayItem(kind: string, name?: string): string | null;
   /** Apply one PropertyGrid edit (preview/commit/cancel). Returns the message
    *  to show when the value was rejected (the document is put back). */
   editProperty(edit: PropertyEdit): string | null;
@@ -779,7 +799,9 @@ export function wireEvent(
   const control = doc.controls.find((c) => c.name === object);
   if (control) return setHandler(types, doc, [control.id], event, method);
   const item = namedMenus(doc.menus).find((m) => m.name === object);
-  return item ? setMenuPropIn(doc, item.id, "handler", method) : doc;
+  if (item) return setMenuPropIn(doc, item.id, "handler", method);
+  const tray = doc.tray?.find((t) => t.name === object);
+  return tray ? setTrayHandler(doc, tray.id, event, method) : doc;
 }
 
 /** `base`, or `base2`, `base3`… — the first name no member of the form's
@@ -937,7 +959,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   function commit(proposed: FormDoc, info: EditInfo = {}): void {
     const current = doc.get();
     if (readOnly.get()) return;
-    if (running.get() && (proposed.form !== current.form || proposed.controls !== current.controls))
+    if (
+      running.get() &&
+      (proposed.form !== current.form ||
+        proposed.controls !== current.controls ||
+        proposed.tray !== current.tray)
+    )
       return;
     // A hugging GroupBox/PictureBox follows the controls placed in it.
     const next = fitHuggingBoxes(followNames(doc.get(), proposed));
@@ -1006,6 +1033,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return doc.get().controls.filter((c) => ids.includes(c.id));
   });
   const selectedIds = computed(() => selected.get().map((c) => c.id));
+  // The chip the user picked; derived null while a control is selected or
+  // once the item is gone (a delete, an undo, a peer's edit).
+  const trayPick = signal<string | null>(null);
+  const selectedTray = computed(() => {
+    const id = trayPick.get();
+    if (id === null || selection.get().length) return null;
+    return trayItemById(doc.get(), id) ? id : null;
+  });
+  const trayItem = () => {
+    const id = selectedTray.get();
+    return id === null ? undefined : trayItemById(doc.get(), id);
+  };
   const selectionOrder = computed<readonly string[]>(() => {
     const live = new Set(doc.get().controls.map((c) => c.id));
     return selection.get().filter((id) => live.has(id));
@@ -1023,10 +1062,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const sectionCache = new Map<string, readonly PropertySection[]>();
   const sections = computed(() => {
     const ids = selectedIds.get();
-    const key = sectionsSignature(doc.get(), ids);
+    const item = trayItem();
+    const key = item ? traySignature(doc.get(), item) : sectionsSignature(doc.get(), ids);
     let built = sectionCache.get(key);
     if (!built) {
-      built = sectionsFor(specsFor(types(), doc.get(), ids));
+      built = sectionsFor(item ? traySpecsFor(doc.get(), item) : specsFor(types(), doc.get(), ids));
       sectionCache.set(key, built);
     }
     return built;
@@ -1039,12 +1079,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridState = computed(() => {
     refresh.get();
     layoutTick.get();
+    const item = trayItem();
+    if (item) return { values: trayValuesFor(doc.get(), item), mixed: [] };
     return valuesFor(types(), doc.get(), selectedIds.get(), laidOut);
   });
+  const currentSpecs = () => {
+    const item = trayItem();
+    return item ? traySpecsFor(doc.get(), item) : specsFor(types(), doc.get(), selectedIds.get());
+  };
   const propertySpec = computed(() => {
     const key = propertyKey.get();
     if (key === null) return null;
-    return specsFor(types(), doc.get(), selectedIds.get()).find((p) => p.key === key) ?? null;
+    return currentSpecs().find((p) => p.key === key) ?? null;
   });
   const objects = computed<readonly ObjectOption[]>(() => {
     const d = doc.get();
@@ -1057,9 +1103,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         value: c.id,
         label: `${c.name}  ${controlShape(c.type).label}`,
       })),
+      ...(d.tray ?? []).map((t) => ({ value: t.id, label: `${t.name}  ${t.kind}` })),
     ];
   });
   const selectedObject = computed(() => {
+    const tray = selectedTray.get();
+    if (tray !== null) return tray;
     const ids = selectedIds.get();
     return ids.length > 1 ? MULTI_OBJECT : (ids[0] ?? "");
   });
@@ -1128,14 +1177,35 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     sections,
     values: computed(() => gridState.get().values),
     mixed: computed(() => gridState.get().mixed),
-    defaults: computed(() => defaultsFor(types(), doc.get(), selectedIds.get())),
+    defaults: computed(() => {
+      const item = trayItem();
+      return item
+        ? trayDefaultsFor(doc.get(), item)
+        : defaultsFor(types(), doc.get(), selectedIds.get());
+    }),
     propertyKey,
     propertySpec,
     objects,
     selectedObject,
+    selectedTray,
     selectObject(value) {
       if (value === MULTI_OBJECT) return;
+      if (value && trayItemById(doc.get(), value)) {
+        selection.set([]);
+        trayPick.set(value);
+        return;
+      }
+      trayPick.set(null);
       selection.set(value ? [value] : []);
+    },
+    addTrayItem(kind, name) {
+      if (readOnly.get() || running.get() || !trayKind(kind)) return null;
+      dropPreview();
+      const added = addTrayItemIn(doc.get(), kind, name ? { name } : {});
+      record(added.doc, `Add ${added.item.name}`);
+      selection.set([]);
+      trayPick.set(added.item.id);
+      return added.item.id;
     },
     editProperty({ key, value, phase }) {
       if (readOnly.get()) {
@@ -1148,6 +1218,46 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       const ids = selectedIds.get();
       if (editBase && editBase.key !== key) editBase = null;
+      const item = trayItem();
+      if (item) {
+        // A tray item's row: the same preview → one-step gesture.
+        if (phase === "preview") {
+          editBase ??= { key, doc: doc.get() };
+          try {
+            commit(applyTrayEdit(doc.get(), item, key, value, "preview"), PREVIEW);
+          } catch {
+            // A half-typed value that does not parse yet is not an error.
+          }
+          return null;
+        }
+        const base = editBase?.doc ?? doc.get();
+        editBase = null;
+        commit(base, PREVIEW);
+        if (phase === "cancel") {
+          refresh.set(refresh.get() + 1);
+          return null;
+        }
+        if (key === "name") {
+          const refusal = this.renameObject(item.id, String(value));
+          if (refusal) refresh.set(refresh.get() + 1);
+          return refusal;
+        }
+        let next: FormDoc;
+        try {
+          next = applyTrayEdit(base, item, key, value, "commit");
+        } catch (err) {
+          refresh.set(refresh.get() + 1);
+          return (err as Error).message;
+        }
+        record(
+          next,
+          propertyStepName(
+            traySpecsFor(base, item).find((p) => p.key === key),
+            value,
+          ),
+        );
+        return null;
+      }
       if (phase === "preview") {
         editBase ??= { key, doc: doc.get() };
         try {
@@ -1215,7 +1325,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return null;
     },
     typeToEditKey() {
-      return typeToEditKey(specsFor(types(), doc.get(), selectedIds.get()), propertyKey.get());
+      return typeToEditKey(currentSpecs(), propertyKey.get());
     },
 
     applyChange(change) {
@@ -1328,6 +1438,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       tool.set({ kind: "pointer" });
     },
     deleteSelection() {
+      const item = trayItem();
+      if (item) {
+        record(removeTrayItems(doc.get(), [item.id]), `Delete ${item.name}`);
+        trayPick.set(null);
+        return;
+      }
       const ids = selectedIds.get();
       if (!ids.length) return;
       record(deleteControls(doc.get(), ids), `Delete ${namesOf(ids)}`);
@@ -1420,22 +1536,25 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (engine) return engine(id, name);
       // A Properties preview in flight is not part of this step.
       dropPreview();
+      const tray = id ? trayItemById(doc.get(), id) : undefined;
       let next: FormDoc;
       try {
-        next = applyPropertyEdit(
-          types(),
-          doc.get(),
-          id ? [id] : [],
-          "name",
-          name,
-          "commit",
-          reservedNames,
-          elsewhere(),
-        );
+        next = tray
+          ? renameTrayItem(doc.get(), id, name)
+          : applyPropertyEdit(
+              types(),
+              doc.get(),
+              id ? [id] : [],
+              "name",
+              name,
+              "commit",
+              reservedNames,
+              elsewhere(),
+            );
       } catch (err) {
         return (err as Error).message;
       }
-      const old = id ? controlIn(doc.get(), id)?.name : doc.get().form.name;
+      const old = tray ? tray.name : id ? controlIn(doc.get(), id)?.name : doc.get().form.name;
       record(next, `Rename ${old} → ${name}`);
       return null;
     },
@@ -1449,6 +1568,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           if (objectId === "") next = renameForm(next, name, reservedNames, elsewhere());
           else if (controlIn(next, objectId)) next = renameControl(next, objectId, name);
           else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
+          else if (trayItemById(next, objectId)) next = renameTrayItem(next, objectId, name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
         if (retype)
@@ -1567,17 +1687,22 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       dropPreview();
       const d = doc.get();
       const ids = selectedIds.get();
+      const tray = trayItem();
       let next: FormDoc;
       try {
-        next = ids.length
-          ? setHandler(types(), d, ids, event, name)
-          : setFormHandler(d, event, name);
+        next = tray
+          ? setTrayHandler(d, tray.id, event, name)
+          : ids.length
+            ? setHandler(types(), d, ids, event, name)
+            : setFormHandler(d, event, name);
       } catch (err) {
         return { error: (err as Error).message };
       }
-      const sample = ids.length
-        ? sharedSample(types(), d, ids, event)
-        : (eventObjects(types(), d)[0]!.samples[event] ?? null);
+      const sample = tray
+        ? (trayKind(tray.kind)?.events.find((e) => e.name === event)?.sample ?? null)
+        : ids.length
+          ? sharedSample(types(), d, ids, event)
+          : (eventObjects(types(), d)[0]!.samples[event] ?? null);
       // The wiring and the method it runs are one step.
       const edit = writeHandler(next, name, sample);
       record(withCode(next, edit.source), `${event} → ${name}`);
@@ -1614,6 +1739,21 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (key === "name") return this.renameObject(id, String(value));
       dropPreview();
       const base = doc.get();
+      const tray = id ? trayItemById(base, id) : undefined;
+      if (tray) {
+        const specs = traySpecsFor(base, tray);
+        const spec = specs.find((p) => p.key === key);
+        if (!spec)
+          return `${tray.name} has no property ${key}. Its properties are ${specs.map((p) => p.key).join(", ")}.`;
+        let next: FormDoc;
+        try {
+          next = applyTrayEdit(base, tray, key, value, "commit");
+        } catch (err) {
+          return (err as Error).message;
+        }
+        record(next, propertyStepName(spec, value));
+        return null;
+      }
       const ids = id ? [id] : [];
       const spec = specsFor(types(), base, ids).find((p) => p.key === key);
       if (!spec) {

@@ -36,6 +36,7 @@ import {
   DocumentTabs,
   EmptyState,
   FormRow,
+  Icon,
   Input,
   Label,
   dangerColor,
@@ -70,6 +71,7 @@ import {
   type DesignSize,
   type DocumentTab,
   type ReadSignal,
+  type RightClickSample,
   type TreeNode,
   type Widget,
   type ShareStatusInfo,
@@ -117,9 +119,11 @@ import {
   controlById,
   flowOfControl,
   slotNames,
+  trayItemById,
   type ControlSpec,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   STARTUP_MAIN,
@@ -161,6 +165,7 @@ import type {
 } from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
 import {
+  controlRef,
   libraryUnitId,
   parseControlRef,
   parseLibraryUnit,
@@ -1077,6 +1082,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
     })
+    // Components (F16 § 4) never land on the surface: a click adds one to
+    // the form's tray, selected, and the pointer tool stays.
+    .onAction((id) => {
+      if (store.addTrayItem(id) === null)
+        opts.onRejected("The program is running. End it to edit the form.");
+    })
     // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
     .shrink(0);
@@ -1089,6 +1100,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       toolbox.groups([
         { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
         ...packs.map((pack) => ({ label: pack.label, items: toolItems(pack.kinds) })),
+        {
+          id: "components",
+          label: "Components",
+          items: TRAY_KINDS_ALL.map((kind) => ({
+            id: kind.kind,
+            icon: kind.icon,
+            label: kind.label,
+            kind: "action" as const,
+          })),
+        },
       ]);
     }),
   );
@@ -1631,7 +1652,165 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
     });
-    return new Box().flexCol().grow().minH(0).children([designerToolbar(), stage]);
+    return new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .children([designerToolbar(), stage, buildTrayStrip(formId, form)]);
+  }
+
+  // ── The component tray (F16 § 4): a strip of chips under the form ─────────
+  // One chip per item — its kind's glyph, its name, its type in dim text —
+  // selected like a control (Properties shows its rows), F2 renames, Delete
+  // removes, a double-click opens its Value / Formula row (a kind with
+  // events, a Timer: its first event's handler), right-click: Rename, Delete,
+  // Find Code Uses. Empty, it says where components come from. It is not a
+  // dock panel: the tray belongs to the form it is under.
+  function buildTrayStrip(formId: string, form: WrenchStore): Box {
+    const ids = computed(() => (form.doc.get().tray ?? []).map((t) => t.id));
+    const rename = async (id: string): Promise<void> => {
+      const item = trayItemById(form.doc.get(), id);
+      if (!item) return;
+      const name = await promptDialog(`Rename ${item.name}:`, {
+        title: "Rename Component",
+        defaultValue: item.name,
+        okLabel: "Rename",
+        parent: window,
+      });
+      if (name === null || name === item.name) return;
+      const refusal = form.renameObject(id, name);
+      if (refusal) opts.onRejected(refusal);
+    };
+    const remove = (id: string): void => {
+      form.selectObject(id);
+      form.deleteSelection();
+    };
+    const open = (id: string): void => {
+      const item = trayItemById(form.doc.get(), id);
+      if (!item) return;
+      const kind = trayKind(item.kind);
+      const event = kind?.events[0];
+      if (event) {
+        showHandler(formId, item.name, event.name);
+        return;
+      }
+      form.selectObject(id);
+      const row = item.kind === "Computed" ? "formula" : "value";
+      form.propertyKey.set(row);
+      grid.focusRow(row);
+    };
+    const findUses = (id: string): void => {
+      const doc = form.doc.get();
+      const item = trayItemById(doc, id);
+      if (!item) return;
+      const ref = controlRef(formId, id);
+      showReferences(
+        language.referencesOf({
+          key: `provider:${ref}`,
+          name: item.name,
+          kind: "object",
+          owner: doc.form.name,
+          definition: { kind: "provider", ref },
+          fixed: null,
+        }),
+      );
+    };
+    const chipMenu = (id: string): Menu =>
+      new Menu().replaceItems([
+        new Menu("Rename…").shortcutHint("F2").onClick(() => void rename(id)),
+        new Menu("Delete")
+          .icon("delete")
+          .shortcutHint("Delete")
+          .onClick(() => remove(id)),
+        new Menu().separator(),
+        new Menu("Find Code Uses")
+          .shortcutHint(formatShortcut("shift+f12"))
+          .onClick(() => findUses(id)),
+      ]);
+    const chip = (id: string): Widget => {
+      const item = computed(() => trayItemById(form.doc.get(), id));
+      const kind = trayKind(untrack(() => item.get())?.kind ?? "");
+      const selected = computed(() => form.selectedTray.get() === id);
+      const typeText = computed(() => {
+        const t = item.get();
+        if (!t) return "";
+        if (t.kind === "Signal" || t.kind === "Computed") return `${t.kind}(of ${t.type || "Any"})`;
+        return t.kind;
+      });
+      return new ToolButton()
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .padX(8)
+        .flexNone()
+        .tooltip(kind?.description ?? "")
+        .ariaLabel(`${untrack(() => item.get())?.name ?? ""} — ${kind?.label ?? ""}`)
+        .bindPressed(selected)
+        .children([
+          new Icon(kind?.icon ?? "star"),
+          new Label().bindText(computed(() => item.get()?.name ?? "")),
+          new Label().bindText(typeText).foreground(fg(0.55)).size(12),
+        ])
+        .onClick(() => form.selectObject(id))
+        .onDoubleClick(() => open(id))
+        .onRightClick((sample: RightClickSample) => {
+          form.selectObject(id);
+          openContextMenu(sample.x, sample.y, chipMenu(id), environment());
+        });
+    };
+    const hint = new Label(
+      "Components — a Signal, a Computed, a Timer the form owns — go here: Toolbox ▸ Components.",
+    )
+      .foreground(fg(0.5))
+      .size(12)
+      .padX(8)
+      .bindVisible(computed(() => ids.get().length === 0));
+    const chips = each(ids, chip).flexRow().items("center").gap(4);
+    return new Box()
+      .flexRow()
+      .items("center")
+      .flexNone()
+      .minH(30)
+      .padX(4)
+      .padY(3)
+      .gap(4)
+      .scrollX()
+      .borderTop(accent(0.15))
+      .ariaLabel("Component tray")
+      .bindInert(locked)
+      .children([hint, chips])
+      .onKeyStroke((sample) => {
+        // Left/Right/Home/End walk the chips; F2 renames and Delete removes
+        // the selected one.
+        const id = form.selectedTray.get();
+        if (id === null) return;
+        const list = ids.get();
+        const at = list.indexOf(id);
+        const go = (index: number) => {
+          const next = list[Math.max(0, Math.min(list.length - 1, index))];
+          if (next !== undefined) form.selectObject(next);
+          return { type: "consume" as const };
+        };
+        switch (sample.key) {
+          case "ArrowLeft":
+            return go(at - 1);
+          case "ArrowRight":
+            return go(at + 1);
+          case "Home":
+            return go(0);
+          case "End":
+            return go(list.length - 1);
+          case "F2":
+            void rename(id);
+            return { type: "consume" };
+          case "Delete":
+          case "Backspace":
+            remove(id);
+            return { type: "consume" };
+          default:
+            return;
+        }
+      });
   }
 
   /** The Design tab's own toolbar: the designer's commands that have no

@@ -42,7 +42,8 @@ export interface TrayKindSpec {
   /** Its own rows beyond (Name): Type, Value, Formula are the intrinsic
    *  kinds'; a generated kind's are its settable properties. */
   readonly rows: readonly PropSpec[];
-  readonly events: readonly EventSpec[];
+  /** Its events, each with the class a handler's parameter takes. */
+  readonly events: readonly (EventSpec & { readonly sample: string | null })[];
 }
 
 export const TRAY_KINDS: readonly TrayKindSpec[] = [
@@ -74,7 +75,9 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
   {
     kind: "Computed",
     label: "Computed",
-    icon: "calculator",
+    // Not "calculator": the Toolbox's Sheet wears that, and a palette's
+    // glyphs may not repeat.
+    icon: "chart-line",
     description:
       "A formula: a value worked out from cells and other formulas, and again whenever they change. The form's code reads it with .value.",
     module: "std/signal",
@@ -123,7 +126,12 @@ function generatedKind(design: DesignerControl): TrayKindSpec {
     module: design.module,
     className: design.widget,
     rows: design.rows.map(rowSpec),
-    events: design.events.map((e) => ({ name: e.name, params: ["e"], description: e.description })),
+    events: design.events.map((e) => ({
+      name: e.name,
+      params: ["e"],
+      description: e.description,
+      sample: e.sample ?? null,
+    })),
   };
 }
 

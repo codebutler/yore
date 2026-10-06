@@ -523,3 +523,34 @@ gates: 6,978 tests, 45 conditional skips, 0 failures, 151,756 assertions across
 823 files. The five focused worker tests contain 22 assertions. No UI-thread
 parsing fallback, process exit shortcut or native capability advertisement was
 added; this worker still needs the retained editor command/host integration.
+
+## Browser structural projection
+
+The renderer contract now carries the admitted tree shape; the codec retains its
+existing RichHtmlNode type alias. `dom/rich-text-projection.ts` creates actual DOM
+nodes directly, preserving HTML/SVG namespaces, namespaced attributes, comments
+and inert template contents. It does not parse markup. Construction happens in a
+detached fragment and yields between node/time batches. Installation checks the
+original abort signal, is allowed once, and maps the shared root to the mounted
+host. A canceled build or canceled installation leaves existing host content
+untouched and throws the original cancellation reason. This is cooperative
+batching, not a proven upper bound on individual DOM operation/layout cost.
+
+`docs/repros/rich-text-projection.mjs` passes nine actual browser checks covering
+worker-produced table edits/carets, offsets, namespaces, templates, root mapping,
+single installation and cancellation. A diagnostic installed a worker-produced
+fixture in a real Page window with headings, bold/italic/underline/color, Unicode,
+quote, list, table and SVG artwork. Complete 1280×900 captures were inspected
+against Text 71e18e945 at identical 900×700 window geometry: both toolbars, all
+fixture content, status counts/path and chrome match. Caret and taskbar state
+differ; the first reference capture caught an opening animation and was replaced
+by a settled capture. Local files are
+`/private/tmp/yore-rich-projection-before.png` and
+`/private/tmp/yore-rich-projection-after.png`; attach through gh when the PR is
+ready. This was a renderer diagnostic, not a production authority switch or
+native Page acceptance.
+
+All four gates pass: 6,978 tests, 45 conditional skips, 0 failures; 151,756
+assertions across 823 files. Browser-only projection checks are recorded above
+rather than represented as headless DOM unit tests. Retained command routing,
+selection realization, host input and native layout remain unfinished.

@@ -3,7 +3,19 @@
 // while native nodes, ranges, selectors, classes, CSS, and events remain
 // renderer-private.
 
+import type { OffsetNode } from "../text-offsets.ts";
 import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
+
+/** Admitted document tree shared by editing workers and host projections.
+ * HTML source is parsed/sanitized at ingress; a host realizes these nodes
+ * directly rather than re-importing their serialized markup. */
+export interface RichTextTreeNode extends OffsetNode {
+  readonly namespace: string | null;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly childNodes: readonly RichTextTreeNode[];
+  readonly attributeNamespaces?: Readonly<Record<string, string>>;
+  readonly templateContent?: RichTextTreeNode;
+}
 
 export type RichTextProfile = "word-processor";
 

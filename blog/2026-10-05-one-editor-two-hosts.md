@@ -697,3 +697,12 @@ with the exact original object after the worker abandons the transaction. Bun
 and Chromium both exercise composition/history through this path, while delayed
 termination and crash tests ensure disposal is awaited and lost state is never
 hidden by respawning a new editor.
+
+The browser now has a structural projection for the worker's admitted tree. It
+creates nodes directly, keeping SVG attributes and template contents intact and
+avoiding the table repair that HTML re-import would introduce. Construction is
+cancelable before installation, so a retired editor cannot replace a newer
+view's content. A real Page fixture renders the same headings, emphasis, Unicode,
+quote, list, table and vector artwork as the Text revision's existing surface.
+That comparison validates projection; it does not yet switch Page's editing
+authority or claim native Page is ready.

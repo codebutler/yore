@@ -5,7 +5,7 @@ import {
   defaultTreeAdapter,
 } from "../../../../vendor/html-parser/html-parser.mjs";
 import type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
-import type { OffsetNode } from "../../../platform/text-offsets.ts";
+import type { RichTextTreeNode as RichHtmlNode } from "../../../platform/renderer/rich-text-contract.ts";
 
 interface ParsedAttribute {
   name: string;
@@ -25,13 +25,7 @@ interface ParsedNode {
   parentNode?: ParsedNode;
 }
 export type { RichTextHtmlPolicy as RichHtmlPolicy } from "../../../platform/renderer/rich-text-contract.ts";
-export interface RichHtmlNode extends OffsetNode {
-  readonly namespace: string | null;
-  readonly attributes: Readonly<Record<string, string>>;
-  readonly childNodes: readonly RichHtmlNode[];
-  readonly attributeNamespaces?: Readonly<Record<string, string>>;
-  readonly templateContent?: RichHtmlNode;
-}
+export type { RichTextTreeNode as RichHtmlNode } from "../../../platform/renderer/rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 const attributeName = (attribute: ParsedAttribute) =>

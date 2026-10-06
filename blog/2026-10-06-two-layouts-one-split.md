@@ -358,6 +358,47 @@ place" raise fired on every return from another virtual desktop, pulling
 Wrench above whatever was in front there; it now fires only on a restored
 window's first show.
 
+## Phase five: Surf learns tabs
+
+Surf had no tabs at all: every launch was a window with its own history,
+page and sidebar. The work was mostly a cut: everything that belongs to ONE
+page moved out of `view.ts` into `tab-view.ts`, and the window kept its
+chrome, now bound to whichever tab is in front.
+
+The spec had asked for a toolkit change that turned out to have no caller.
+`WebView.onLinkOpen` was meant to tell a middle-click from a plain click. But
+Surf stopped using `WebView` when every page moved into Gecko, and Gecko
+already reports "this link wants a new window". The plan dropped the change
+with a ruling instead of building an API for a widget nobody uses.
+
+Two ordering problems were caught on paper, before any code. The first: a
+store can't decide where a new tab lands. The layout reconciles every new id
+into the focused group and makes it active, so "open a background tab right
+after this one" needed a hint on the layout itself, `placeNext(id, { after,
+background })`. The second: a tab dragged onto the desktop may move only
+after its new window exists. A parked pane lives for one microtask, and an
+unclaimed Gecko pane is disposed with its page.
+
+![A Surf window split in two: a status page on the left, My Site rendered by Gecko on the right](./assets/two-layouts-one-split/surf-split.png)
+
+The risk going in was the live engine. CodeMirror had needed a fix to
+survive a move between shadow roots, and a Gecko canvas seemed likely to need
+one too. So the fix point was decided in advance, then measured instead of
+assumed. The live page moved into a torn-off window, reflowed to its new
+width, and came back. The visitor counter on the page never ticked, so the
+page was never reloaded. No fix was needed.
+
+![The Gecko tab torn off into its own Surf window, still on its page](./assets/two-layouts-one-split/surf-torn-off.png)
+
+The review found two real problems. Opening two windows at once mixed up
+their tabs: the app learned which window it had just built from shared
+variables, and two concurrent opens raced on them. The generic fix is that
+`toolkitApp.show()` now resolves to the window it built, with a `prepare`
+hook that runs before the window shows. The second problem was a claim. The
+spec said only visible pages run; in fact a parked engine is hidden but keeps
+running once it has booted, because the engine surface has no suspend. That
+is now written down plainly, as a gap and not a feature.
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -396,6 +437,10 @@ window's first show.
 - **A persisted value is a claim about the present.** Suspend writes while
   the state is half-built, so a reload in that moment can't store the
   half-built state.
+- **A planned API with no caller is a ruling, not a task.** The spec's link
+  intent was right when it was written and wrong by the time it was built.
+- **Shared "the thing I just made" variables race.** Return what you built
+  to the caller that asked for it.
 - **Keep test files type-checked, or treat their literals as suspect.** A
   `"down"` where `"bottom"` belonged compiled fine in a file the strict config
   never sees.

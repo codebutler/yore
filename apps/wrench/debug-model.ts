@@ -79,6 +79,9 @@ function procedureName(fn: string): string {
 /** How a frame reads in the Call Stack and the error sheet:
  *  `Form1.button1_Click` (line 12), `Contacts (top level)`. */
 export function frameLabel(frame: RunFrame, unitName: (unit: string) => string): string {
+  const lib = frame.imported;
+  if (lib)
+    return `${lib.title} › ${lib.module}${frame.function === "(script)" ? " (top level)" : `.${procedureName(frame.function)}`}, line ${frame.line}`;
   if (frame.library || !frame.unit) return "[Library code]";
   const name = unitName(frame.unit);
   return frame.function === "(script)"
@@ -87,11 +90,12 @@ export function frameLabel(frame: RunFrame, unitName: (unit: string) => string):
 }
 
 /** Innermost first; each run of library frames (Wren's stdlib, Wrench's
- *  prelude, core) is one "[Library code]" row. */
+ *  prelude, core) is one "[Library code]" row. A frame in a project this one
+ *  imports is a row of its own: that is code someone wrote. */
 export function stackRows(pause: RunPause, unitName: (unit: string) => string): StackRow[] {
   const rows: StackRow[] = [];
   for (const frame of pause.frames) {
-    if (frame.library) {
+    if (frame.library && !frame.imported) {
       if (rows[rows.length - 1]?.frame === null) continue;
       rows.push({ id: `lib${frame.index}`, label: "[Library code]", frame: null });
       continue;
@@ -134,8 +138,29 @@ export function refOfKey(key: string): WrenValueRef | null {
   return null;
 }
 
+/** The program's class for a class the runtime reports: a form's run class
+ *  (`Form1__Run_`), its base (`Form1__Form_`) and an Edit and Continue swap
+ *  (`Form1__Swap2`) are the form's class, `Form1`. */
+export function programClassName(type: string): string {
+  return type.replace(/__(?:Run_|Form_|Swap\d+)$/, "");
+}
+
+/** A value as the debugger shows it after its name: `as Contact =
+ *  Contact(Ada)`, its class as a program would write it. A class object has
+ *  no type a program writes, so it is `= Contacts`. */
+export function typedValue(type: string | null, value: string): string {
+  // The VM writes an object as `instance of <its class>`: the run class too.
+  const text = value.replace(
+    /^instance of (\w+)$/,
+    (_, cls: string) => `instance of ${programClassName(cls)}`,
+  );
+  return type && type !== "Class" && !type.endsWith(" metaclass")
+    ? `as ${programClassName(type)} = ${text}`
+    : `= ${text}`;
+}
+
 export function variableLabel(v: WrenDebugVariable): string {
-  return `${v.name} = ${v.value}`;
+  return `${v.name} ${typedValue(v.type, v.value)}`;
 }
 
 /** A value's node; its children come from `loaded` once expanded (until

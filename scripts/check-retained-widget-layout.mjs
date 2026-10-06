@@ -95,10 +95,7 @@ for (const name of readdirSync(widgetsPath).filter(
   const path = join(widgetsPath, name);
   const source = parse(path);
   const widgets = source.statements.filter(
-    (statement) =>
-      ts.isClassDeclaration(statement) &&
-      statement.name?.text !== "StyleRefinement" &&
-      isExported(statement),
+    (statement) => ts.isClassDeclaration(statement) && isExported(statement),
   );
   widgetCount += widgets.length;
   if (widgets.length > 1) {

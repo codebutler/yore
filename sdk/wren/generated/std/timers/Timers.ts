@@ -3,17 +3,17 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { TimerHandle } from "./TimerHandle.ts";
+import { Timer } from "./Timer.ts";
 
 export const Timers = defineService("Timers", {
   module: "std/timers",
   wire: "std/timers.Timers",
   description: "Runs code later, or again and again, while the rest of the program carries on.",
-  docs: 'Each call returns a `TimerHandle`: keep it to pause the timer, change its\npace, or cancel it. A block runs only when the script is not busy: a timer\nnever interrupts code that is already running. In a Wrench program a tick\nruns like an event on the form whose code made the timer, one at a time\nwith the rest; the timer stops when that form unloads, and every timer\nstops when the program ends. A tick that comes while the last one is\nstill waiting to run is dropped, so a slow block never piles up a queue.\n\n```wren\nimport "std/timers" for Timers\nTimers.after(0) { System.print("a moment later") }\nSystem.print("right away") //> right away\n//> a moment later\n```',
+  docs: 'Each call returns a `Timer`: keep it to pause the timer, change its\npace, or cancel it. A block runs only when the script is not busy: a timer\nnever interrupts code that is already running. In a Wrench program a tick\nruns like an event on the form whose code made the timer, one at a time\nwith the rest; the timer stops when that form unloads, and every timer\nstops when the program ends. A tick that comes while the last one is\nstill waiting to run is dropped, so a slow block never piles up a queue.\n\n```wren\nimport "std/timers" for Timers\nTimers.after(0) { System.print("a moment later") }\nSystem.print("right away") //> right away\n//> a moment later\n```',
   methods: {
     every: method(
       { ms: t.num, fn: t.fn({}) },
-      t.handle(TimerHandle),
+      t.handle(Timer),
       "Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.",
       {
         docs: '```wren\nimport "std/timers" for Timers\nvar left = 3\nvar countdown = null\ncountdown = Timers.every(10) {\n  System.print(left)\n  left = left - 1\n  if (left == 0) countdown.cancel()\n}\n```',
@@ -21,10 +21,10 @@ export const Timers = defineService("Timers", {
     ),
     after: method(
       { ms: t.num, fn: t.fn({}) },
-      t.handle(TimerHandle),
+      t.handle(Timer),
       "Runs fn once, ms milliseconds from now (0 or more).",
       {
-        docs: '`ms` may be 0: the block runs as soon as the script is free. Cancel the\nhandle to stop it from running at all.\n\n```wren\nimport "std/timers" for Timers\nvar t = Timers.after(0) { System.print("never") }\nt.cancel()\nTimers.after(0) { System.print("later") }\nSystem.print("first") //> first\n//> later\n```',
+        docs: '`ms` may be 0: the block runs as soon as the script is free. Cancel the\ntimer to stop it from running at all.\n\n```wren\nimport "std/timers" for Timers\nvar t = Timers.after(0) { System.print("never") }\nt.cancel()\nTimers.after(0) { System.print("later") }\nSystem.print("first") //> first\n//> later\n```',
       },
     ),
   },

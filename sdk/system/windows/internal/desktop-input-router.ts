@@ -11,6 +11,7 @@ import type {
 import type { KeyDispatchResult } from "../../../platform/keyboard.ts";
 import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 const MAX_HIT_RESTARTS = 8;
 
@@ -488,7 +489,9 @@ export class DesktopInputRouter {
         return { status: "stale" };
       const snapshot = this.#roots.snapshot();
       const semanticWindows = new Map(
-        this.#windows.windows().map((semanticWindow) => [semanticWindow.frameId(), semanticWindow]),
+        this.#windows
+          .windows()
+          .map((semanticWindow) => [windowSystem(semanticWindow).frameId(), semanticWindow]),
       );
       let restart = false;
       for (const root of snapshot.roots) {

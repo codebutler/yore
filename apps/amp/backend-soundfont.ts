@@ -11,7 +11,7 @@
 // needed by the UMD `Soundfont.instrument()` call and drum synth remain inside
 // this renderer boundary, so the app module never names a native audio type.
 
-import { loadSampleRuntime } from "../../sdk/system/audio.ts";
+import { loadSampleRuntime } from "../../sdk/system/audio/backends.ts";
 import {
   ensureAudio,
   getAudioCtx,

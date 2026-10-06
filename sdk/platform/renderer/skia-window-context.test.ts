@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
-import { Window } from "../../gui/internal/widgets/window.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -76,7 +76,7 @@ test("Window context menu receives secondary coordinates and owns native-default
   const f = fixture();
   const samples: number[][] = [];
   try {
-    const off = f.root.onContextMenu((sample) => {
+    const off = windowSystem(f.root).onFrameContextMenu((sample) => {
       samples.push([sample.clientX, sample.clientY]);
       sample.preventDefault();
     });
@@ -96,7 +96,7 @@ test("primary, middle, touch and detached window input do not deliver frame cont
   const f = fixture();
   let calls = 0;
   try {
-    f.root.onContextMenu(() => calls++);
+    windowSystem(f.root).onFrameContextMenu(() => calls++);
     f.pointer({ button: 0, buttons: 1 });
     f.pointer({ button: 1, buttons: 4 });
     f.pointer({ pointerType: "touch" });
@@ -114,13 +114,13 @@ test("frame registration removed or added during semantic context press observes
   const f = fixture();
   const calls: string[] = [];
   try {
-    let off = f.root.onContextMenu(() => calls.push("old"));
+    let off = windowSystem(f.root).onFrameContextMenu(() => calls.push("old"));
     let replace = true;
     f.child.onRightClick(() => {
       if (!replace) return;
       replace = false;
       off();
-      off = f.root.onContextMenu(() => calls.push("new"));
+      off = windowSystem(f.root).onFrameContextMenu(() => calls.push("new"));
     });
     f.root.flush();
     f.pointer();
@@ -138,12 +138,12 @@ test("sibling frame listeners honor disposal and exclude reentrant registration 
   const calls: string[] = [];
   try {
     let offNext = () => {};
-    const offFirst = f.root.onContextMenu(() => {
+    const offFirst = windowSystem(f.root).onFrameContextMenu(() => {
       calls.push("first");
       offNext();
-      f.root.onContextMenu(() => calls.push("replacement"));
+      windowSystem(f.root).onFrameContextMenu(() => calls.push("replacement"));
     });
-    offNext = f.root.onContextMenu(() => calls.push("retired"));
+    offNext = windowSystem(f.root).onFrameContextMenu(() => calls.push("retired"));
     f.pointer();
     expect(calls).toEqual(["first"]);
     offFirst();
@@ -158,7 +158,7 @@ test("reentrant pointer move cancels remaining frame listeners and stale prevent
   const f = fixture();
   const calls: string[] = [];
   try {
-    f.root.onContextMenu((sample) => {
+    windowSystem(f.root).onFrameContextMenu((sample) => {
       calls.push("first");
       f.renderer.pointer(f.tree, {
         type: "move",
@@ -172,7 +172,7 @@ test("reentrant pointer move cancels remaining frame listeners and stale prevent
       });
       sample.preventDefault();
     });
-    f.root.onContextMenu(() => calls.push("stale"));
+    windowSystem(f.root).onFrameContextMenu(() => calls.push("stale"));
     const result = f.pointer();
     expect(calls).toEqual(["first"]);
     expect(result.nativeDefault).toBe("allow");
@@ -186,11 +186,11 @@ test("disposing the window inside its context menu cancels remaining exact-owner
   const f = fixture();
   const calls: string[] = [];
   try {
-    f.root.onContextMenu(() => {
+    windowSystem(f.root).onFrameContextMenu(() => {
       calls.push("first");
       f.root.dispose();
     });
-    f.root.onContextMenu(() => calls.push("stale"));
+    windowSystem(f.root).onFrameContextMenu(() => calls.push("stale"));
     f.pointer();
     expect(calls).toEqual(["first"]);
     f.mounted.dispose();
@@ -205,7 +205,7 @@ test("throwing frame listener cannot cancel a replacement pointer acquired by it
   const f = fixture();
   let replacement = false;
   try {
-    f.root.onContextMenu(() => {
+    windowSystem(f.root).onFrameContextMenu(() => {
       if (replacement) return;
       replacement = true;
       f.renderer.cancelHostInput(f.tree, { type: "pointer", pointerId: 1 });
@@ -226,7 +226,7 @@ test("unmount and remount of the same frame id cannot deliver stale frame callba
   let next: typeof f.tree | undefined;
   try {
     const snapshot = windowFrameNode(f.root).snapshot();
-    f.root.onContextMenu(() => {
+    windowSystem(f.root).onFrameContextMenu(() => {
       calls.push("old");
       f.mounted.dispose();
       next = f.renderer.mount(snapshot, f.tree.target, () => ({ type: "ignored" }), {
@@ -239,7 +239,7 @@ test("unmount and remount of the same frame id cannot deliver stale frame callba
         command: { type: "on-context-menu", handler: () => calls.push("new") },
       });
     });
-    f.root.onContextMenu(() => calls.push("stale"));
+    windowSystem(f.root).onFrameContextMenu(() => calls.push("stale"));
     f.pointer();
     expect(calls).toEqual(["old"]);
     expect(f.renderer.tree(snapshot.id)).toBe(next);

@@ -9,7 +9,7 @@
 import "main" for JSON_
 
 class JSON {
-  static parse(string) { JSON_.parse(string) }
-  static stringify(object) { JSON_.stringify(object) }
-  static tokenize(string) { JSON_.tokenize(string) }
+  static parse(string as String) as Any { JSON_.parse(string) }
+  static stringify(object as Any) as String { JSON_.stringify(object) }
+  static tokenize(string as String) as List { JSON_.tokenize(string) }
 }

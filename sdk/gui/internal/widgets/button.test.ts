@@ -18,15 +18,15 @@ test("Button keeps semantic labels distinct from paint recipes", () => {
   expect(ghost.state.paint.recipe).toBe("ghost-button");
 });
 
-test("Button exposes native type, disabled binding, and dialog recipes semantically", () => {
-  const disabled = signal(false);
+test("Button exposes native type, enabled binding, and dialog recipes semantically", () => {
+  const enabled = signal(true);
   const button = new Button("Run")
     .type("submit")
-    .bindDisabled(disabled)
+    .bindEnabled(enabled)
     .dialog({ primary: true, mobile: true });
 
   expect(button.state.control.buttonType).toBe("submit");
-  expect(button.isDisabled()).toBe(false);
+  expect(button.isEnabled()).toBe(true);
   expect(button.state.layout).toMatchObject({
     minWidth: { unit: "px", value: 0 },
     minHeight: { unit: "px", value: 48 },
@@ -35,8 +35,8 @@ test("Button exposes native type, disabled binding, and dialog recipes semantica
   });
   expect(button.state.paint.background).toEqual({ token: "accent", opacity: 0.18 });
 
-  disabled.set(true);
-  expect(button.isDisabled()).toBe(true);
+  enabled.set(false);
+  expect(button.isEnabled()).toBe(false);
 });
 
 test("Button click callbacks retain legacy-compatible coordinates and event control", () => {

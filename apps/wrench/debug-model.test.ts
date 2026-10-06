@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   GLOBALS_NODE,
+  programClassName,
   createBreakpointStore,
   firstUserFrame,
   frameKey,
@@ -75,11 +76,34 @@ test("the call stack collapses library frames and names each frame", () => {
   expect(firstUserFrame(PAUSE)).toBe(2);
 });
 
+test("a frame in an imported project is a row of its own, but not where a stop shows", () => {
+  const imported = {
+    path: "/Home/Lib/Contacts.wrench",
+    title: "Contacts",
+    moduleId: "m_c",
+    module: "Store",
+  };
+  const pause: RunPause = {
+    ...PAUSE,
+    frames: [
+      { index: 0, function: "abort(_)", unit: null, line: 1, library: true, variables: [] },
+      { index: 1, function: "all", unit: null, line: 12, library: true, imported, variables: [] },
+      ...PAUSE.frames.slice(2),
+    ],
+  };
+  expect(stackRows(pause, (u) => names[u]!).slice(0, 3)).toEqual([
+    { id: "lib0", label: "[Library code]", frame: null },
+    { id: "f1", label: "Contacts › Store.all, line 12", frame: 1 },
+    { id: "f2", label: "Form1.Button1_Click, line 7", frame: 2 },
+  ]);
+  expect(firstUserFrame(pause)).toBe(2);
+});
+
 test("locals: the frame's variables, expandable, then Globals", () => {
   const collapsed = localsNodes(PAUSE, 2, new Map());
   expect(collapsed.map((n) => n.label)).toEqual([
-    "this = instance of Form1__Run_",
-    "n = 3",
+    "this as Form1 = instance of Form1",
+    "n as Num = 3",
     "Globals",
   ]);
   expect(collapsed[0]!.children?.map((c) => c.label)).toEqual(["…"]);
@@ -102,8 +126,8 @@ test("locals: the frame's variables, expandable, then Globals", () => {
   ]);
   const open = localsNodes(PAUSE, 2, loaded);
   expect(open[0]!.children?.map((c) => [c.id, c.label])).toEqual([
-    ["f2.0/0", "_count = 1"],
-    ["f2.0/1", "_items = [1]"],
+    ["f2.0/0", "_count as Num = 1"],
+    ["f2.0/1", "_items as List = [1]"],
   ]);
 });
 
@@ -115,4 +139,11 @@ test("node ids name the value to expand", () => {
   expect(refOfKey(globalKey(3))).toEqual({ root: { kind: "global", index: 3 }, path: [] });
   expect(refOfKey(GLOBALS_NODE)).toBeNull();
   expect(refOfKey("f2.0/…")).toBeNull();
+});
+
+test("a runtime class reads as the program's", () => {
+  expect(programClassName("Form1__Run_")).toBe("Form1");
+  expect(programClassName("Form1__Form_")).toBe("Form1");
+  expect(programClassName("Detail__Swap3")).toBe("Detail");
+  expect(programClassName("Contact")).toBe("Contact");
 });

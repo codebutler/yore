@@ -8,12 +8,12 @@
 // signature check fail.
 //
 // (Phase 0 still uses this mesh envelope + Schnorr. Phase 2+ replaces
-// the wire with NIP-01 via sdk/system/nostr/internal/ — this leaf stays for unit tests
+// the wire with NIP-01 via sdk/system/nostr.ts — this leaf stays for unit tests
 // until that cutover deletes the mesh path.)
 
 import { ChirpEvent } from "../store.js";
-import { verifySignature } from "../../../sdk/system/identity/internal/user-signature.ts";
-import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
+import { verify } from "../../../sdk/system/identity.ts";
+import { bytesToHex } from "../../../sdk/std/hex.ts";
 
 export const ROOM = "yore-feed";
 export const APP_ID = "yore-chirp";
@@ -91,13 +91,13 @@ export async function makeEvent(
     comment?: string;
     media?: { hash: string; mime: string; w: number; h: number };
   },
-  sign: (message: Uint8Array) => Promise<Uint8Array>,
+  sign: (message: Uint8Array) => Promise<string>,
 ) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
   const sig = await sign(enc.encode(canonicalize(withId)));
-  return { ...withId, sig: bytesToHex(sig) };
+  return { ...withId, sig };
 }
 
 // True iff `id` matches the canonical body AND `sig` is a valid Schnorr
@@ -107,7 +107,7 @@ export async function verifyEvent(event: Record<string, unknown>) {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
     const { sig, ...signed } = event;
-    return await verifySignature(event.author, enc.encode(canonicalize(signed)), hexToBytes(sig));
+    return await verify(event.author, enc.encode(canonicalize(signed)), sig);
   } catch {
     return false;
   }

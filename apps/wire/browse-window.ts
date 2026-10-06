@@ -19,6 +19,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
@@ -133,8 +134,8 @@ function browseView(cx: ViewCx, pubkey: string) {
     .padX(8)
     .padY(4)
     .borderBottom(fg(0.3))
-    .bg(fg(0.06))
-    .color(fg())
+    .background(fg(0.06))
+    .foreground(fg())
     .child(
       each(
         crumbs,
@@ -144,51 +145,49 @@ function browseView(cx: ViewCx, pubkey: string) {
             .items("center")
             .child(
               new Span(c.label)
-                .color(accent())
+                .foreground(accent())
                 .cursor("pointer")
-                .hover((s) => s.underline())
+                .hover(new Style().underline())
                 .onClick(() => void navigate(c.target)),
             ),
         new Box().flexRow().items("center").gap(0),
       ),
     );
 
-  const table = new DataTable<BrowseEntry>()
+  const byName = new Map<string, BrowseEntry>();
+  const table = new DataTable()
     .persist("wire.browse")
     .columns([
-      {
-        id: "name",
-        header: "Name",
-        accessor: (r) => r.name,
-        sortable: true,
-        width: 260,
-        cell: (r) => {
+      { id: "name", header: "Name", sortable: true, width: 260 },
+      { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+      { id: "type", header: "Type", sortable: true, width: 90 },
+    ])
+    .bindData(
+      computed(() => {
+        byName.clear();
+        return rowsSig.get().map((r) => {
+          byName.set(r.name, r);
           const wrap = new TableCellSpan().inlineFlex().items("center").gap(6);
           if (r.kind === "folder") {
             wrap.child(new TableCellIcon("folder").w(14).h(14).opacity(0.7));
           }
-          return wrap.child(new TableCellSpan(r.name));
-        },
-      },
-      {
-        id: "size",
-        header: "Size",
-        sortable: true,
-        width: 90,
-        align: "right",
-        accessor: (r) => (r.kind === "folder" ? -1 : r.size || 0),
-        cell: (r) => (r.kind === "folder" ? "" : fmtBytes(r.size || 0)),
-      },
-      {
-        id: "type",
-        header: "Type",
-        sortable: true,
-        width: 90,
-        accessor: (r) => (r.kind === "folder" ? "Folder" : r.ext || "file"),
-      },
-    ])
-    .bindData(rowsSig)
-    .onRowClick((r) => onOpen(r));
+          const type = r.kind === "folder" ? "Folder" : r.ext || "file";
+          return {
+            id: r.name,
+            cells: [
+              wrap.child(new TableCellSpan(r.name)),
+              r.kind === "folder" ? "" : fmtBytes(r.size || 0),
+              type,
+            ],
+            sortKeys: [r.name, r.kind === "folder" ? -1 : r.size || 0, type],
+          };
+        });
+      }),
+    )
+    .onRowClick(({ id }) => {
+      const entry = byName.get(id);
+      if (entry) onOpen(entry);
+    });
 
   const area = new Box().relative().grow().minH(0).flexCol().child(table);
   area.child(
@@ -198,7 +197,7 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
+  root.flexCol().fill().background(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

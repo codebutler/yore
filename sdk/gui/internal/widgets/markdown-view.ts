@@ -15,16 +15,28 @@
 //
 // Vertical rhythm follows block layout: each block carries its own space
 // below it, and a rule's larger space above it absorbs the space the block
-// before it left (margin collapsing), so both renderers space it the same.
+// before it left (margin collapsing, done here as one margin per gap), so
+// both renderers space it the same.
+//
+// Floating images (Omnia's Factbook flag and map) float right in a `flow`
+// box: the text beside them wraps around them and runs the full width below
+// them, as a browser float does, in both renderers.
 
+import { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import type { Length, ThemeColor } from "../../../platform/renderer/types.ts";
-import type { Block, ListItem, StyledDocument } from "../../styled-document.ts";
+import type { Length } from "../../../platform/renderer/types.ts";
+import {
+  markdownDocument,
+  type Block,
+  type ListItem,
+  type StyledDocument,
+} from "../../styled-document.ts";
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { CodeBlock } from "./code-block.ts";
 import { Heading } from "./heading.ts";
+import { HEADING_SIZES } from "../type-scale.ts";
 import { Image } from "./image.ts";
 import { Label } from "./label.ts";
 import { Paragraph } from "./paragraph.ts";
@@ -35,6 +47,10 @@ import { TableHead } from "./table-head.ts";
 import { TableHeaderCell } from "./table-header-cell.ts";
 import { TableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, type Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+
+/** Some of a document's look: the fields given replace the default's. */
+export type DocumentLookOverrides = Partial<DocumentLook>;
 
 /** How a document looks. Every length is CSS pixels. */
 export interface DocumentLook {
@@ -49,24 +65,24 @@ export interface DocumentLook {
   /** Paragraphs' line height; null keeps the document's. */
   readonly textLineHeight: number | null;
   /** The text colour; null keeps the host's. */
-  readonly color: ThemeColor | null;
+  readonly color: Color | null;
   /** Letter spacing in em; null keeps the host's. */
   readonly tracking: number | null;
   /** The widest the whole document gets, padding included; null for the
    *  full width. */
   readonly maxWidth: number | null;
   /** The widest a line of body text runs; null for the document's width. */
-  readonly measure: number | Length | null;
+  readonly measure: Length | null;
   readonly padX: number;
   readonly padY: number;
   readonly headingFont: RunFont | null;
-  readonly headingColor: ThemeColor | null;
+  readonly headingColor: Color | null;
   /** h1…h6 sizes. */
-  readonly headingSizes: readonly [number, number, number, number, number, number];
+  readonly headingSizes: readonly number[];
   /** Heading letter spacing in em; null keeps the body's. */
   readonly headingTracking: number | null;
   /** Space under h1–h3 and under h4–h6. */
-  readonly headingGap: readonly [number, number];
+  readonly headingGap: readonly number[];
   /** A rule under h1 (a reader's title). */
   readonly titleRule: boolean;
   /** Space under a paragraph, list, table, code block or quote. */
@@ -81,7 +97,7 @@ export interface DocumentLook {
   readonly itemLineHeight: number | null;
   /** A callout's padding: top, right, bottom, left (the left includes a
    *  list's marker indent). */
-  readonly calloutPad: readonly [number, number, number, number];
+  readonly calloutPad: readonly number[];
 }
 
 /** The desktop's document look: Help's articles. */
@@ -90,7 +106,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   size: 16,
   lineHeight: 1.55,
   textLineHeight: null,
-  color: { token: "foreground", opacity: 1 },
+  color: Color.foreground,
   tracking: 0,
   // 680px of text inside 40px of padding each side.
   maxWidth: 760,
@@ -98,8 +114,8 @@ export const DOCUMENT_LOOK: DocumentLook = {
   padX: 40,
   padY: 32,
   headingFont: "workbench",
-  headingColor: { token: "accent", opacity: 1 },
-  headingSizes: [28, 22, 18, 16, 14, 13],
+  headingColor: Color.accent,
+  headingSizes: [...HEADING_SIZES],
   headingTracking: 0.04,
   headingGap: [16, 12],
   titleRule: false,
@@ -111,15 +127,20 @@ export const DOCUMENT_LOOK: DocumentLook = {
   calloutPad: [10, 14, 10, 42],
 };
 
-/** The state of a resource-keyed image (`MarkdownView.resources`). */
-export type DocumentResource =
-  | { readonly state: "ready"; readonly source: string }
-  | { readonly state: "loading" | "missing" | "hidden" };
+/** A resource-keyed image's state (`MarkdownView.resources`): ready with
+ *  its source, still loading, missing, or hidden. */
+export interface DocumentResource {
+  /** The key an image block names as its source. */
+  readonly key: string;
+  readonly state: "ready" | "loading" | "missing" | "hidden";
+  /** The address to show once `ready`. */
+  readonly source?: string;
+}
 
 function typeface<W extends Widget>(widget: W, family: RunFont): W {
-  widget.paint({
+  widgetKernel(widget).paint({
     typography: {
-      ...widget.state.paint.typography,
+      ...widgetKernel(widget).state.paint.typography,
       family,
       ...(family === "mono" || family === "code" ? { letterSpacing: 0 } : {}),
     },
@@ -127,19 +148,43 @@ function typeface<W extends Widget>(widget: W, family: RunFont): W {
   return widget;
 }
 
-/** A styled document, rendered. */
+/**
+ * A styled document, rendered: headings, lists, tables, code, quotes and
+ * images, in a readable look (Help's by default).
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for MarkdownView
+ * import "gui/styled-document" for StyledDocument
+ * var page = MarkdownView.new(StyledDocument.markdown("# Hello\n\nSome *text*."))
+ * ```
+ *
+ * @wren-control icon=notebook size=320x200 min=80x60
+ * @wren-category Content
+ */
 export class MarkdownView extends Box {
   #look: DocumentLook = DOCUMENT_LOOK;
   #document: StyledDocument = { blocks: [] };
-  #resources: ReadonlyMap<string, DocumentResource> = new Map();
-  #embed: ((key: string) => Widget | null) | null = null;
-  #embedded = new Set<Widget>();
+  #resources = new Map<string, DocumentResource>();
+  /** The host's widgets for `embed` blocks, by key; the view owns them. */
+  #embeds = new Map<string, Widget>();
+  /** The embed keys the current document places. */
+  #embedKeys = new Set<string>();
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
 
+  #markdown = "";
+
+  /** A view of a document (none: empty until `document`). */
   constructor(document?: StyledDocument) {
     super();
     this.flexCol().items("stretch").minW(0);
+    // An embed not placed by the current document is out of the tree: the
+    // children's dispose would not reach it.
+    this.own(() => {
+      for (const widget of this.#embeds.values()) widget.dispose();
+      this.#embeds.clear();
+    });
     this.#applyLook();
     if (document) this.document(document);
   }
@@ -147,8 +192,27 @@ export class MarkdownView extends Box {
   /** The document to show. */
   document(document: StyledDocument): this {
     this.#document = document;
+    this.#markdown = "";
     this.#rebuild();
     return this;
+  }
+
+  /**
+   * Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+   * the document.
+   *
+   * @wren-design label=Markdown row=multiline
+   * @wren-default NAME
+   */
+  markdown(text: string): this {
+    this.document(markdownDocument(text));
+    this.#markdown = text;
+    return this;
+  }
+
+  /** The Markdown text given to `markdown` ("" once a document is given instead). */
+  getMarkdown(): string {
+    return this.#markdown;
   }
 
   /** `document()` that follows a signal. */
@@ -157,7 +221,7 @@ export class MarkdownView extends Box {
   }
 
   /** Change the look; unspecified fields keep the default document look. */
-  look(look: Partial<DocumentLook>): this {
+  look(look: DocumentLookOverrides): this {
     this.#look = { ...DOCUMENT_LOOK, ...look };
     this.#applyLook();
     this.#rebuild();
@@ -166,16 +230,37 @@ export class MarkdownView extends Box {
 
   /** Resolve resource-keyed images: a ready source shows, loading and hidden
    *  images take no space, a missing one says so. */
-  resources(resources: ReadonlyMap<string, DocumentResource>): this {
-    this.#resources = resources;
+  resources(resources: readonly DocumentResource[]): this {
+    this.#resources = new Map(resources.map((resource) => [resource.key, resource]));
     for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
     return this;
   }
 
-  /** Fill `embed` blocks: the host's widget for a key (null leaves it empty). */
-  embed(build: (key: string) => Widget | null): this {
-    this.#embed = build;
-    this.#rebuild();
+  /** Fills the `embed` blocks with `key` with a widget (null leaves them
+   *  empty). The view owns the widget from then on: it disposes the one a
+   *  key held before, and every one when it is itself disposed. */
+  embed(key: string, widget: Widget | null): this {
+    const before = this.#embeds.get(key);
+    if (before === widget) return this;
+    if (before) {
+      before.parent?.remove(before);
+      before.dispose();
+    }
+    if (widget) this.#embeds.set(key, widget);
+    else this.#embeds.delete(key);
+    if (this.#embedKeys.has(key)) this.#rebuild();
+    return this;
+  }
+
+  /** Disposes every embedded widget (a new page brings its own). */
+  clearEmbeds(): this {
+    const had = this.#embeds.size > 0;
+    for (const widget of this.#embeds.values()) {
+      widget.parent?.remove(widget);
+      widget.dispose();
+    }
+    this.#embeds.clear();
+    if (had && this.#embedKeys.size) this.#rebuild();
     return this;
   }
 
@@ -186,7 +271,7 @@ export class MarkdownView extends Box {
     else this.paint({ typography: { ...this.state.paint.typography, family: undefined } });
     this.letterSpacing(look.tracking ?? "inherit");
     this.size(look.size ?? "inherit");
-    if (look.color) this.color(look.color);
+    if (look.color) this.paintForeground(look.color);
     else this.paint({ foreground: undefined });
     this.lineHeight(look.lineHeight).padX(look.padX).padY(look.padY);
     if (look.maxWidth !== null) this.maxW(look.maxWidth);
@@ -195,56 +280,66 @@ export class MarkdownView extends Box {
   #rebuild(): void {
     // Embeds are the host's widgets: take them out before the old blocks
     // are disposed, so a rebuild moves them rather than destroying them.
-    for (const widget of this.#embedded) widget.parent?.remove(widget);
-    this.#embedded.clear();
+    for (const widget of this.#embeds.values()) widget.parent?.remove(widget);
+    this.#embedKeys.clear();
     const old = this.childNodes.slice();
     this.#images.clear();
     this.replaceChildren(this.#body(this.#document.blocks));
     for (const child of old) child.dispose();
   }
 
-  /** The top level: floating images take a column on the right, beside the
-   *  blocks that follow them. (Text does not flow back under a float once
-   *  it ends — the one way this differs from a browser's float.) */
+  /** The top level. From the first floating image on, the blocks sit in a
+   *  `flow` box: each run of floating images is a column on the right, the
+   *  text after it wraps beside it and runs the full width once it ends, and
+   *  a table, list, quote or rule beside it is narrowed to the room left. A
+   *  document with no floats is laid out exactly as before. */
   #body(blocks: readonly Block[]): Widget[] {
     const first = blocks.findIndex((block) => block.kind === "image" && block.float);
     if (first < 0) return this.#blocks(blocks, "body");
-    let end = first;
-    while (end < blocks.length) {
-      const block = blocks[end];
-      if (block.kind !== "image" || !block.float) break;
-      end++;
-    }
-    const side = new Box().flexCol().items("stretch").gap(8).flexNone().mL(16).mB(12);
-    for (const block of blocks.slice(first, end)) {
-      if (block.kind !== "image") continue;
-      side.child(this.#image(block));
-    }
     const before = this.#blocks(blocks.slice(0, first), "body");
-    // The column's first block collapses its space with the block above.
-    const above = before.at(-1)?.state.layout.margin?.bottom ?? 0;
-    const main = new Box()
-      .flexCol()
-      .items("stretch")
-      .grow()
+    // The flow's first block collapses its space with the block above.
+    const last = before.at(-1);
+    const above = (last && widgetKernel(last).state.layout.margin?.bottom) ?? 0;
+    const flow = new Box()
+      .flow()
       .minW(0)
-      .children(this.#blocks(blocks.slice(end), "body", false, above));
-    return [...before, new Box().flexRow().items("start").minW(0).child(main).child(side)];
+      .children(this.#blocks(blocks.slice(first), "body", false, above));
+    return [...before, flow];
   }
 
   /** Widgets for blocks, with block spacing. `context` says where they sit:
-   *  a tight list item's text has no space of its own. */
+   *  a tight list item's text has no space of its own.
+   *
+   *  Each gap is ONE margin, below the upper block: a block's larger space
+   *  above (a rule's) raises the space below the block before it, which is
+   *  what collapsing the two margins gives — in a column, and in a `flow`
+   *  box whether or not a renderer collapses margins. */
   #blocks(
     blocks: readonly Block[],
     context: "body" | "tight" | "loose" | "quote",
     lastItem = false,
     spaceAbove = 0,
   ): Widget[] {
+    const order: Widget[] = [];
     const out: { widget: Widget; below: number }[] = [];
+    // The open run of floating images (the top level's flow only).
+    let side: Box | null = null;
+    let floats = 0;
     blocks.forEach((block, index) => {
+      if (context === "body" && block.kind === "image" && block.float) {
+        // A run of floats is one column; a later run stacks under it.
+        if (!side) {
+          side = new Box().flexCol().items("stretch").gap(8).mL(16).mB(12).floatSide("right");
+          if (floats++) side.clearFloats("right");
+          order.push(side);
+        }
+        side.child(this.#image(block));
+        return;
+      }
       const last = index === blocks.length - 1;
       const built = this.#block(block, context);
       if (!built) return;
+      side = null;
       let { widget, below } = built;
       // Space above collapses with the space the previous block left.
       const above =
@@ -253,7 +348,9 @@ export class MarkdownView extends Box {
           : block.kind === "paragraph" || block.kind === "heading"
             ? (block.spacing?.before ?? 0)
             : 0;
-      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? spaceAbove)));
+      const previous = out.at(-1);
+      if (above && previous) previous.below = Math.max(previous.below, above);
+      else if (above) widget.mT(Math.max(0, above - spaceAbove));
       if (
         (block.kind === "paragraph" || block.kind === "heading") &&
         block.spacing?.after !== undefined
@@ -266,9 +363,10 @@ export class MarkdownView extends Box {
       // collapse, so its last block keeps its space.
       if (last && (context === "tight" || (context === "loose" && lastItem))) below = 0;
       out.push({ widget, below });
+      order.push(widget);
     });
     for (const { widget, below } of out) if (below) widget.mB(below);
-    return out.map(({ widget }) => widget);
+    return order;
   }
 
   #text<W extends Widget>(widget: W, text: Run): W {
@@ -300,7 +398,7 @@ export class MarkdownView extends Box {
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
         if (look.headingFont) typeface(heading, look.headingFont);
-        if (look.headingColor) heading.color(look.headingColor);
+        if (look.headingColor) heading.foreground(look.headingColor);
         if (block.level === 6) heading.opacity(0.8);
         if (block.level === 1 && look.titleRule) heading.borderBottom(foregroundColor(0.2)).padB(6);
         return { widget: heading, below: look.headingGap[block.level <= 3 ? 0 : 1] };
@@ -314,7 +412,7 @@ export class MarkdownView extends Box {
       }
       case "code":
         return {
-          widget: typeface(new CodeBlock(block.text), "code")
+          widget: typeface(new CodeBlock(block.code), "code")
             .selectable()
             .pre()
             .size((look.size ?? 16) * 0.88)
@@ -325,7 +423,7 @@ export class MarkdownView extends Box {
               value:
                 (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2),
             })
-            .bg(accentColor(0.08))
+            .background(accentColor(0.08))
             .rounded(4)
             .padY(12)
             .padX(14)
@@ -343,7 +441,7 @@ export class MarkdownView extends Box {
           const listEdge = (index: number) =>
             block.blocks.at(index)?.kind === "list" ? look.itemSpacing : 0;
           box
-            .bg(accentColor(0.07))
+            .background(accentColor(0.07))
             .borderLeft(accentColor(0.5), 3)
             .padT(top + listEdge(0))
             .padR(right)
@@ -358,7 +456,7 @@ export class MarkdownView extends Box {
           // The measure is the panel's text width; padding sits outside it.
           if (look.measure !== null) box.boxContent().maxW(look.measure);
         } else {
-          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
+          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).foreground(foregroundColor(0.8));
           if (look.measure !== null) box.maxW(look.measure);
         }
         for (const widget of children) box.child(widget);
@@ -368,14 +466,17 @@ export class MarkdownView extends Box {
         return { widget: this.#table(block), below: look.blockGap };
       case "rule":
         return {
-          widget: new Box().h(0).borderTop(foregroundColor(0.2)).flexNone(),
+          // A column, not a plain block: beside a float it stops short of
+          // it (in a browser, only a box that is its own formatting context
+          // does), rather than running under the picture.
+          widget: new Box().flexCol().h(0).borderTop(foregroundColor(0.2)).flexNone(),
           below: 20,
         };
       case "image":
         return { widget: this.#image(block), below: look.blockGap };
       case "embed": {
-        const widget = this.#embed?.(block.key) ?? null;
-        if (widget) this.#embedded.add(widget);
+        this.#embedKeys.add(block.key);
+        const widget = this.#embeds.get(block.key) ?? null;
         return widget ? { widget, below: 0 } : null;
       }
     }
@@ -407,7 +508,7 @@ export class MarkdownView extends Box {
               : Math.min(Math.round((look.size ?? 16) * 0.9), look.listIndent - dot),
         );
       if (item.checked !== undefined) {
-        marker.child(new Checkbox(undefined, item.checked).disabled());
+        marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
         marker.child(new Label(`${(block.start ?? 1) + index}.`).flexNone());
       } else {
@@ -416,7 +517,7 @@ export class MarkdownView extends Box {
           .w(dot)
           .h(dot)
           .mT(Math.round((line - dot) / 2))
-          .bg(foregroundColor());
+          .background(foregroundColor());
         if (block.marker !== "square") shape.rounded(dot);
         marker.child(shape);
       }
@@ -447,7 +548,7 @@ export class MarkdownView extends Box {
     const head = new TableRow();
     block.header.forEach((text, column) =>
       head.child(
-        cell(new TableHeaderCell(), column).text(text).bg(accentColor(0.1)).weight("bold"),
+        cell(new TableHeaderCell(), column).text(text).background(accentColor(0.1)).weight("bold"),
       ),
     );
     const body = new TableBody();
@@ -472,7 +573,7 @@ export class MarkdownView extends Box {
       .boxContent()
       .maxW("100%")
       .border(foregroundColor(0.25))
-      .bg(foregroundColor(0.04));
+      .background(foregroundColor(0.04));
     frame.child(image);
     if (block.caption)
       frame.child(
@@ -481,14 +582,14 @@ export class MarkdownView extends Box {
           .mT(4)
           .size(13)
           .italic()
-          .color(foregroundColor(0.7))
+          .foreground(foregroundColor(0.7))
           .textAlign("center"),
       );
     const missing = new Label(run("Figure not available on this disc."))
       .mT(4)
       .size(12)
       .italic()
-      .color(foregroundColor(0.5))
+      .foreground(foregroundColor(0.5))
       .hidden();
     frame.child(missing);
     const placed = { image, frame, missing };
@@ -507,7 +608,7 @@ export class MarkdownView extends Box {
   #showImage(key: string, placed: { image: Image; frame: Box; missing: Label | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
-    const source = resource ? (resource.state === "ready" ? resource.source : null) : key;
+    const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;
     placed.image.source(source).hidden(source === null);
     placed.missing?.hidden(resource?.state !== "missing");
   }

@@ -1,12 +1,8 @@
 // Closed camera filters. Frames are sampled through a renderer-owned
 // CanvasCameraSurface; apps never receive a native drawing context.
-import {
-  rgbColor,
-  type CanvasCameraSurface,
-  type CanvasPixels,
-  type CanvasPrimitive,
-} from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasCameraSurface, type CanvasPixels } from "../../sdk/gui/toolkit.ts";
 import type { DrawableFrame } from "../../sdk/platform/renderer/camera-source-contract.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -54,14 +50,7 @@ function renderAscii(
     sampled = sampler.sample(frame, cols, rows),
     cw = 8.4,
     ch = 11.9;
-  const p: CanvasPrimitive[] = [
-    {
-      type: "rectangle",
-      origin: [0, 0],
-      size: [Math.ceil(cols * cw), Math.ceil(rows * ch)],
-      fill: rgbColor(0, 0, 0),
-    },
-  ];
+  const lines: string[] = [];
   for (let y = 0; y < rows; y++) {
     let line = "";
     for (let x = 0; x < cols; x++) {
@@ -74,17 +63,16 @@ function renderAscii(
             Math.min(ASCII_RAMP.length - 1, ((l / 255) * (ASCII_RAMP.length - 1)) | 0)
         ];
     }
-    p.push({
-      type: "text",
-      at: [0, y * ch],
-      text: line,
-      color: rgbColor(182, 255, 182),
-      size: 14,
-      family: "mono",
-      baseline: "top",
-    });
+    lines.push(line);
   }
-  out.scene(p, Math.ceil(cols * cw), Math.ceil(rows * ch));
+  out.textGrid({
+    lines,
+    cellWidth: cw,
+    cellHeight: ch,
+    size: 14,
+    color: colorPaint(rgbColor(182, 255, 182)),
+    background: colorPaint(rgbColor(0, 0, 0)),
+  });
 }
 function renderBlocks(
   out: CanvasCameraSurface,
@@ -144,8 +132,8 @@ function renderCrt(out: CanvasCameraSurface, _sampler: CanvasCameraSurface, fram
   out.show(frame, frame.width, frame.height, true);
   // Match the original CRT pass: dim every other scanline, then apply a
   // green screen-blend tint over the mirrored frame.
-  out.overlay(rgbColor(0, 0, 0, 0.35), "source-over", { step: 2, height: 1 });
-  out.overlay(rgbColor(10, 40, 10), "screen");
+  out.overlay(colorPaint(rgbColor(0, 0, 0, 0.35)), "source-over", { step: 2, height: 1 });
+  out.overlay(colorPaint(rgbColor(10, 40, 10)), "screen");
 }
 export const FILTERS: readonly {
   id: string;

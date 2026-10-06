@@ -2,7 +2,7 @@
 // SLAAC onto fdcb:0:0:2::/64 and install a default route via the bridge
 // link-local. Proves (a) an unsolicited RA lands on a guest tap at bridge-create
 // and (b) a Router Solicitation is answered with another RA. Real vendored
-// tcpip.wasm — same node-loader dodge as tap-pool.test / wan/integration.test.
+// tcpip.wasm.
 
 import { test, expect, beforeAll } from "bun:test";
 import {
@@ -46,14 +46,7 @@ interface TestStack {
 let tcpip: { createStack: () => Promise<TestStack> };
 
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  // @ts-expect-error — deleting an optional property for the loader dodge
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
 });
 
 function collectFrames(tap: Tap) {

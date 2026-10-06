@@ -2,38 +2,122 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
-import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
+import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
+import { MODULE as m_gui_card_table } from "./gui/card-table/index.ts";
+import { MODULE as m_gui_content } from "./gui/content/index.ts";
+import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
+import { MODULE as m_gui_document } from "./gui/document/index.ts";
+import { MODULE as m_gui_drag_reorder } from "./gui/drag-reorder/index.ts";
+import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
+import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
+import { MODULE as m_gui_form } from "./gui/form/index.ts";
+import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
+import { MODULE as m_gui_pictures } from "./gui/pictures/index.ts";
+import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
+import { MODULE as m_gui_sheet } from "./gui/sheet/index.ts";
+import { MODULE as m_gui_status } from "./gui/status/index.ts";
+import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
+import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
+import { MODULE as m_gui_values } from "./gui/values/index.ts";
+import { MODULE as m_gui_vector } from "./gui/vector/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
+import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
+import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
+import { MODULE as m_net_chat } from "./net/chat/index.ts";
+import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
+import { MODULE as m_net_http } from "./net/http/index.ts";
+import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
+import { MODULE as m_net_socket } from "./net/socket/index.ts";
+import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
+import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
+import { MODULE as m_system_audio } from "./system/audio/index.ts";
 import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
+import { MODULE as m_system_mail } from "./system/mail/index.ts";
+import { MODULE as m_system_midi } from "./system/midi/index.ts";
+import { MODULE as m_system_network } from "./system/network/index.ts";
+import { MODULE as m_system_nostr } from "./system/nostr/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
+import { MODULE as m_system_packages } from "./system/packages/index.ts";
 import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
+import { MODULE as m_system_presence } from "./system/presence/index.ts";
+import { MODULE as m_system_program } from "./system/program/index.ts";
+import { MODULE as m_system_screen } from "./system/screen/index.ts";
+import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
+import { MODULE as m_system_security } from "./system/security/index.ts";
+import { MODULE as m_system_sharing } from "./system/sharing/index.ts";
+import { MODULE as m_system_speech } from "./system/speech/index.ts";
+import { MODULE as m_system_sync } from "./system/sync/index.ts";
+import { MODULE as m_system_tray } from "./system/tray/index.ts";
+import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
-  m_gui_sizing,
+  m_gui_bars,
+  m_gui_card_table,
+  m_gui_content,
+  m_gui_design_surface_geom,
+  m_gui_document,
+  m_gui_drag_reorder,
+  m_gui_drawing,
+  m_gui_engines,
+  m_gui_form,
+  m_gui_lists,
+  m_gui_pictures,
+  m_gui_printer,
+  m_gui_sheet,
+  m_gui_status,
+  m_gui_styled_document,
   m_gui_styled_text,
   m_gui_toolkit,
+  m_gui_tools,
+  m_gui_values,
+  m_gui_vector,
   m_gui_widget_kernel,
+  m_lib_archive,
+  m_lib_markdown,
+  m_net_chat,
+  m_net_chat_message,
+  m_net_http,
+  m_net_rooms,
+  m_net_socket,
+  m_net_yorelink,
   m_std_color,
   m_std_font,
   m_std_time,
   m_std_timers,
+  m_system_appearance,
+  m_system_audio,
   m_system_clipboard,
   m_system_dialog,
   m_system_files,
   m_system_identity,
+  m_system_mail,
+  m_system_midi,
+  m_system_network,
+  m_system_nostr,
   m_system_notify,
+  m_system_packages,
   m_system_prefs,
+  m_system_presence,
+  m_system_program,
+  m_system_screen,
+  m_system_screensaver,
   m_system_scripting_apps,
   m_system_scripting_bus,
+  m_system_security,
+  m_system_sharing,
+  m_system_speech,
+  m_system_sync,
+  m_system_tray,
+  m_system_yorenet,
 ] as const;

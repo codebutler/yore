@@ -19,11 +19,14 @@ export const Dialog = defineService("Dialog", {
       {
         message: t.string,
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            okLabel: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              okLabel: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+            },
+            "MessageDialogOptions",
+          ),
         ),
       },
       t.void,
@@ -36,11 +39,14 @@ export const Dialog = defineService("Dialog", {
       {
         message: t.string,
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            okLabel: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              okLabel: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+            },
+            "MessageDialogOptions",
+          ),
         ),
       },
       t.bool,
@@ -53,11 +59,14 @@ export const Dialog = defineService("Dialog", {
       {
         message: t.string,
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            buttons: t.optional(t.list(t.string)),
-            icon: t.optional(t.enum(["info", "warning", "error", "question"])),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              buttons: t.optional(t.list(t.string)),
+              icon: t.optional(t.enum(["info", "warning", "error", "question"])),
+            },
+            "MessageBoxOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -69,7 +78,12 @@ export const Dialog = defineService("Dialog", {
     pickColor: method(
       {
         color: t.optional(t.value(Color)),
-        opts: t.optional(t.record({ fixed: t.optional(t.bool), title: t.optional(t.string) })),
+        opts: t.optional(
+          t.record(
+            { fixed: t.optional(t.bool), title: t.optional(t.string) },
+            "ColorDialogOptions",
+          ),
+        ),
       },
       t.optional(t.value(Color)),
       "A colour picker starting at color; returns the Color chosen, or null.",
@@ -80,7 +94,7 @@ export const Dialog = defineService("Dialog", {
     pickFont: method(
       {
         font: t.optional(t.value(Font)),
-        opts: t.optional(t.record({ title: t.optional(t.string) })),
+        opts: t.optional(t.record({ title: t.optional(t.string) }, "PickerDialogOptions")),
       },
       t.optional(t.value(Font)),
       "A font picker starting at font; returns the Font chosen, or null.",
@@ -91,11 +105,14 @@ export const Dialog = defineService("Dialog", {
     progress: method(
       {
         options: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            message: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              message: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+            },
+            "ProgressDialogOptions",
+          ),
         ),
         onCancel: t.optional(t.fn({})),
       },
@@ -109,14 +126,17 @@ export const Dialog = defineService("Dialog", {
       {
         message: t.string,
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            defaultValue: t.optional(t.string),
-            placeholder: t.optional(t.string),
-            okLabel: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-            trim: t.optional(t.bool),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              defaultValue: t.optional(t.string),
+              placeholder: t.optional(t.string),
+              okLabel: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+              trim: t.optional(t.bool),
+            },
+            "PromptOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -128,12 +148,15 @@ export const Dialog = defineService("Dialog", {
     promptDate: method(
       {
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            defaultValue: t.optional(t.string),
-            okLabel: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              defaultValue: t.optional(t.string),
+              okLabel: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+            },
+            "DatePromptOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -142,19 +165,22 @@ export const Dialog = defineService("Dialog", {
         docs: '```wren\nimport "system/dialog" for Dialog\nvar due = Dialog.promptDate({"title": "Due Date", "defaultValue": "2003-06-30"})\nif (due != null && due != "") System.print(due.count) //> 10\n```',
       },
     ),
-    dateTimeDialog: method(
+    pickDateTime: method(
       {
-        options: t.record({
-          value: t.optional(t.string),
-          title: t.optional(t.string),
-          okLabel: t.optional(t.string),
-          cancelLabel: t.optional(t.string),
-          type: t.enum(["date", "time", "datetime-local"]),
-          min: t.optional(t.string),
-          max: t.optional(t.string),
-          step: t.optional(t.string),
-          stepBase: t.optional(t.string),
-        }),
+        options: t.record(
+          {
+            value: t.optional(t.string),
+            title: t.optional(t.string),
+            okLabel: t.optional(t.string),
+            cancelLabel: t.optional(t.string),
+            type: t.enum(["date", "time", "datetime-local"]),
+            min: t.optional(t.string),
+            max: t.optional(t.string),
+            step: t.optional(t.string),
+            stepBase: t.optional(t.string),
+          },
+          "DateTimeDialogOptions",
+        ),
       },
       t.optional(t.string),
       'A themed calendar and editable date/time field. null cancels; "" clears.',
@@ -162,13 +188,16 @@ export const Dialog = defineService("Dialog", {
     openFile: method(
       {
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            folder: t.optional(t.string),
-            kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
-            fileAccept: t.optional(t.string),
-            okLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              folder: t.optional(t.string),
+              kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
+              fileAccept: t.optional(t.string),
+              okLabel: t.optional(t.string),
+            },
+            "OpenFileOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -177,16 +206,19 @@ export const Dialog = defineService("Dialog", {
         docs: '```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
       },
     ),
-    openFilesDialog: method(
+    openFiles: method(
       {
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            folder: t.optional(t.string),
-            kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
-            fileAccept: t.optional(t.string),
-            okLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              folder: t.optional(t.string),
+              kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
+              fileAccept: t.optional(t.string),
+              okLabel: t.optional(t.string),
+            },
+            "OpenFileOptions",
+          ),
         ),
       },
       t.optional(t.list(t.string)),
@@ -195,11 +227,14 @@ export const Dialog = defineService("Dialog", {
     openFolder: method(
       {
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            folder: t.optional(t.string),
-            okLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              folder: t.optional(t.string),
+              okLabel: t.optional(t.string),
+            },
+            "OpenFolderOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -211,12 +246,15 @@ export const Dialog = defineService("Dialog", {
     saveFile: method(
       {
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            folder: t.optional(t.string),
-            name: t.optional(t.string),
-            okLabel: t.optional(t.string),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              folder: t.optional(t.string),
+              name: t.optional(t.string),
+              okLabel: t.optional(t.string),
+            },
+            "SaveFileOptions",
+          ),
         ),
       },
       t.optional(t.string),
@@ -228,22 +266,33 @@ export const Dialog = defineService("Dialog", {
     custom: method(
       {
         options: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            body: t.optional(t.handle(WidgetNode)),
-            okLabel: t.optional(t.string),
-            cancelLabel: t.optional(t.string),
-            extraButtons: t.optional(
-              t.list(t.record({ label: t.string, value: t.any, leading: t.optional(t.bool) })),
-            ),
-            cancel: t.optional(t.bool),
-            growBody: t.optional(t.bool),
-            primaryEnabled: t.optional(t.bool),
-            resize: t.optional(
-              t.record({ width: t.num, height: t.num, minWidth: t.num, minHeight: t.num }),
-            ),
-            initialFocus: t.optional(t.handle(WidgetNode)),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              body: t.optional(t.handle(WidgetNode)),
+              okLabel: t.optional(t.string),
+              cancelLabel: t.optional(t.string),
+              extraButtons: t.optional(
+                t.list(
+                  t.record(
+                    { label: t.string, value: t.any, leading: t.optional(t.bool) },
+                    "DialogExtraButton",
+                  ),
+                ),
+              ),
+              cancel: t.optional(t.bool),
+              growBody: t.optional(t.bool),
+              primaryEnabled: t.optional(t.bool),
+              resize: t.optional(
+                t.record(
+                  { width: t.num, height: t.num, minWidth: t.num, minHeight: t.num },
+                  "DialogResize",
+                ),
+              ),
+              initialFocus: t.optional(t.handle(WidgetNode)),
+            },
+            "CustomDialogOptions",
+          ),
         ),
       },
       t.handle(CustomDialog),

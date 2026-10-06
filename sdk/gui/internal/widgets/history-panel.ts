@@ -37,6 +37,7 @@ import { SectionHeader } from "./section-header.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 import { foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One saved version, as the panel lists it. */
 export interface HistoryPanelVersion {
@@ -127,7 +128,7 @@ function sessionGlyph(icon: string | undefined, expanded: boolean): WidgetNode {
 }
 
 function note(text: string): Label {
-  return new Label(text).size(13).padX(10).padY(4).color(foregroundColor(0.6));
+  return new Label(text).size(13).padX(10).padY(4).foreground(foregroundColor(0.6));
 }
 
 type SavedRow = SelectListItem<string> & { readonly version?: number; readonly session?: string };
@@ -166,16 +167,19 @@ export class HistoryPanel extends Box {
       const step = t.position > 0 ? t.steps[t.position - 1] : undefined;
       return step ? stepRow(step.id) : BASE_ROW;
     });
-    const stepList = new SelectList<string>(steps, currentStep, {
-      onChange: (id) => {
-        if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
-        if (selectedSession.get() !== null) opts.onSelectSession?.(null);
-        const t = timeline.get();
-        if (!t.enabled) return;
-        const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => stepRow(s.id) === id) + 1;
-        if (index !== t.position) opts.onJump?.(index);
-      },
-    }).semantics({ label: "History" });
+    const stepList = widgetKernel(
+      new SelectList<string>()
+        .bindRows(steps)
+        .bindValue(currentStep)
+        .onChange((id) => {
+          if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
+          if (selectedSession.get() !== null) opts.onSelectSession?.(null);
+          const t = timeline.get();
+          if (!t.enabled) return;
+          const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => stepRow(s.id) === id) + 1;
+          if (index !== t.position) opts.onJump?.(index);
+        }),
+    ).semantics({ label: "History" });
 
     // ── Saved ──
     const savedRows = computed<readonly SavedRow[]>(() => {
@@ -231,20 +235,23 @@ export class HistoryPanel extends Box {
       if (picked && rows.some((r) => r.id === picked && r.version === vid)) return picked;
       return rows.find((r) => r.version === vid)?.id ?? NONE;
     });
-    const savedList = new SelectList<string>(savedRows, currentSaved, {
-      onChange: (id) => {
-        const row = savedRows.get().find((r) => r.id === id);
-        if (!row) return;
-        pickedRow.set(id);
-        if (row.session !== undefined) {
-          if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
-          opts.onSelectSession?.(row.session);
-        } else if (row.version !== undefined) {
-          if (selectedSession.get() !== null) opts.onSelectSession?.(null);
-          opts.onSelectVersion?.(row.version);
-        }
-      },
-    }).semantics({ label: "Saved versions" });
+    const savedList = widgetKernel(
+      new SelectList<string>()
+        .bindRows(savedRows)
+        .bindValue(currentSaved)
+        .onChange((id) => {
+          const row = savedRows.get().find((r) => r.id === id);
+          if (!row) return;
+          pickedRow.set(id);
+          if (row.session !== undefined) {
+            if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
+            opts.onSelectSession?.(row.session);
+          } else if (row.version !== undefined) {
+            if (selectedSession.get() !== null) opts.onSelectSession?.(null);
+            opts.onSelectVersion?.(row.version);
+          }
+        }),
+    ).semantics({ label: "Saved versions" });
     const noSaved = note("No saved versions yet.").bindVisible(
       computed(() => savedRows.get().length === 0),
     );
@@ -290,7 +297,7 @@ export class HistoryPanel extends Box {
     // ── The picked version or session ──
     const restore = new Button("Revert")
       .tooltip("Put this version back (you can undo it)")
-      .bindDisabled(computed(() => !opts.canRestore.get()))
+      .bindEnabled(computed(() => opts.canRestore.get()))
       .onClick(() => {
         const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
@@ -317,8 +324,8 @@ export class HistoryPanel extends Box {
     });
     const revertSession = new Button("Revert to Start")
       .tooltip("Put the file back as this session found it (you can undo it)")
-      .bindDisabled(
-        computed(() => !opts.canRestore.get() || pickedSession.get()?.startVersion == null),
+      .bindEnabled(
+        computed(() => !(!opts.canRestore.get() || pickedSession.get()?.startVersion == null)),
       )
       .onClick(() => {
         const g = pickedSession.get();
@@ -353,7 +360,7 @@ export class HistoryPanel extends Box {
         new Label("")
           .size(13)
           .padX(10)
-          .color(foregroundColor(0.7))
+          .foreground(foregroundColor(0.7))
           .bindText(
             computed(() => {
               const g = pickedSession.get();

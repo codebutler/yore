@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Box } from "../widgets/box.ts";
 
 export const radialGradientCases = [
@@ -43,16 +44,14 @@ export function radialGradientFixture(entry: (typeof radialGradientCases)[number
   return new Box()
     .w(80)
     .h(40)
-    .border({ rgb: [0, 0, 0], opacity: 1 }, entry.border)
-    .bg({ rgb: [255, 255, 255], opacity: 1 })
+    .border(Color.rgb(0, 0, 0), entry.border)
+    .background(Color.rgb(255, 255, 255))
     .radialGradient(
       entry.shape,
-      entry.center,
+      entry.center[0],
+      entry.center[1],
       entry.red
-        ? [{ color: { rgb: [255, 0, 0], opacity: 1 } }, { color: { rgb: [0, 0, 255], opacity: 0 } }]
-        : [
-            { color: { rgb: [0, 0, 0], opacity: 1 } },
-            { color: { rgb: [255, 255, 255], opacity: 1 } },
-          ],
+        ? [{ color: Color.rgb(255, 0, 0) }, { color: Color.rgb(0, 0, 255).withOpacity(0) }]
+        : [{ color: Color.rgb(0, 0, 0) }, { color: Color.rgb(255, 255, 255) }],
     );
 }

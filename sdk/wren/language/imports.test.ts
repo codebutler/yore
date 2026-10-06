@@ -11,12 +11,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import {
-  wrenchLanguageProvider,
-  wrenchLangClasses,
-} from "../../../apps/wrench/language-provider.ts";
+import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import {
+  buzzDocExamples,
   buzzSeeds,
   docExamples,
   helpExamples,
@@ -27,7 +25,6 @@ import {
   wrenchSamples,
   type CorpusText,
 } from "../corpus.test.ts";
-import { PRELUDE as BUZZ_PRELUDE } from "../../../apps/buzz/scripts/prelude.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
 import type { LangDiagnostic, LangUnit } from "./types.ts";
@@ -49,8 +46,6 @@ function importProblems(text: CorpusText, context: readonly LangUnit[] = []): st
     library: () => library,
     provider: {
       units: () => [{ id: "text", source: text.source }, ...context],
-      // Wrench's Help snippets are form code: its object model is in scope.
-      ...(text.name.startsWith("apps/wrench/") ? { classes: () => wrenchLangClasses() } : {}),
     },
   });
   return svc
@@ -72,16 +67,23 @@ describe("every shipped Wren text imports what it uses", () => {
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
-  test("Buzz's seed scripts, over its prelude", () => {
-    const prelude = [{ id: "buzz-prelude", source: BUZZ_PRELUDE }];
+  test("Buzz's seed scripts import its module", () => {
+    expect(library.modules.get("buzz")?.has("Chat")).toBe(true);
     const texts = buzzSeeds();
     expect(texts.length).toBeGreaterThan(3);
-    expect(texts.flatMap((t) => importProblems(t, prelude))).toEqual([]);
+    for (const t of texts) expect(t.source).toStartWith('import "buzz" for ');
+    expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
   test("every Help example that runs, and the docs' and app help pages' examples", () => {
     const texts = [...helpExamples(), ...docExamples()].filter((t) => !t.error);
     expect(texts.length).toBeGreaterThan(400);
+    expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
+  });
+
+  test("the Buzz scripting guide's examples import Buzz's module", () => {
+    const texts = buzzDocExamples().filter((t) => !t.error);
+    expect(texts.length).toBeGreaterThan(3);
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 

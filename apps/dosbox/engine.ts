@@ -30,6 +30,8 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -95,7 +97,7 @@ export async function bootEngine({
     // backend renders directly into the transferred OffscreenCanvas — this
     // engine never draws a frame itself, so it needs the canvas only for
     // input coordinates/focus, not a 2d context.
-    const transfer = host.transferToWorker(640, 400);
+    const transfer = transferCanvasToWorker(host, 640, 400);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -181,7 +183,7 @@ export async function bootEngine({
           bootResolve();
           break;
         case "frame":
-          host.workerFrameCommitted();
+          commitCanvasWorkerFrame(host);
           break;
         case "audio":
           if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
@@ -243,7 +245,7 @@ export async function bootEngine({
       });
     };
 
-    host.onPointerStream({
+    pointerStream(host, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         host.focus();
@@ -278,7 +280,7 @@ export async function bootEngine({
 
     // Keyboard events are delegated from the focused retained Canvas. The
     // keepFocused policy restores focus after window-chrome interaction.
-    host.onKeyEvent((k) => {
+    host.onKeyStroke((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -289,10 +291,10 @@ export async function bootEngine({
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });

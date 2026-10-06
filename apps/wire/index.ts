@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
@@ -42,17 +43,17 @@ export function create(context: AppFactoryContext) {
       id: TRAY_ID,
       label: "Wire",
       icon: "px-lime",
-      onClick: show,
-      onContextMenu: (e) => {
-        void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-          openContextMenu(
-            e.x,
-            e.y,
-            [{ label: "Quit", action: () => quitApp(APP_ID) }],
-            desktopEnvironment(),
-          ),
-        );
-      },
+    });
+    tray.onClick(TRAY_ID, show);
+    tray.onContextMenu(TRAY_ID, (e) => {
+      void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
+        openContextMenu(
+          e.x,
+          e.y,
+          new Menu().add(new Menu("Quit").onClick(() => void quitApp(APP_ID))),
+          desktopEnvironment(),
+        ),
+      );
     });
   }
 

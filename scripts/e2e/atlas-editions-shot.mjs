@@ -12,7 +12,11 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networkidle" });
+// Network idle is not boot: under load the page can go quiet before the
+// shell has registered the app table (boot's first step, before the taskbar
+// mounts), and openApp then throws "Unknown app". The taskbar is the signal.
+await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
 await page.evaluate(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
@@ -32,7 +36,7 @@ await page.waitForTimeout(900);
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
 // "1992 Edition" entry mounts it offline (channel fetch fails fast via shim).
 await page.evaluate(async (base) => {
-  const { installCore } = await import("/sdk/system/packages.ts");
+  const { installCore } = await import("/sdk/system/packages/internal/install.ts");
   const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
   const vfs = await import("/sdk/system/files.ts");
   const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");

@@ -20,12 +20,16 @@ export const FileSession = defineClass("FileSession", {
   },
   methods: {
     checkpoint: method(
-      { opts: t.optional(t.record({ label: t.optional(t.string) })) },
+      { opts: t.optional(t.record({ label: t.optional(t.string) }, "CheckpointOptions")) },
       t.optional(t.value(FileVersion)),
       "Keeps the file as it is now as a version of this session, optionally named.",
     ),
     addParticipants: method(
-      { people: t.list(t.record({ name: t.string, pubkey: t.optional(t.string) })) },
+      {
+        people: t.list(
+          t.record({ name: t.string, pubkey: t.optional(t.string) }, "SessionParticipant"),
+        ),
+      },
       t.void,
       "Records more people taking part (someone joined a shared session).",
     ),

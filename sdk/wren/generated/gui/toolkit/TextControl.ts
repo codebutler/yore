@@ -3,15 +3,14 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
-import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
+import { TextRange } from "./TextRange.ts";
 import { Widget } from "./Widget.ts";
 
 export const TextControl = defineClass("TextControl", {
@@ -21,15 +20,31 @@ export const TextControl = defineClass("TextControl", {
   docs: "",
   extends: Widget,
   props: {
-    value: prop(t.string, "Sets the text in the field.", {
+    value: prop(t.string, "Sets the text in the field (a dropped field starts empty).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onValue(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
+    }),
+    placeholder: prop(t.string, "Sets the grey text shown while the field is empty.", {
+      wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+    }),
+    maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
+      wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
+    }),
+    readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
+      wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
+      bind: "bindReadOnly",
     }),
   },
   methods: {
-    value: method({ value: t.string }, t.void, "Sets the text in the field.", { fluent: true }),
+    value: method(
+      { value: t.string },
+      t.void,
+      "Sets the text in the field (a dropped field starts empty).",
+      { fluent: true, nowait: true },
+    ),
     setValue: method(
       { value: t.string },
       t.void,
@@ -41,11 +56,16 @@ export const TextControl = defineClass("TextControl", {
       { value: t.string },
       t.void,
       "Sets the grey text shown while the field is empty.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    maxLen: method({ value: t.num }, t.void, "Sets the most characters the field takes.", {
-      fluent: true,
-    }),
+    getPlaceholder: method({}, t.string, "The hint shown while the field is empty."),
+    maxLen: method(
+      { value: t.num },
+      t.void,
+      "Sets the most characters the field takes (0: no limit).",
+      { fluent: true, nowait: true },
+    ),
+    getMaxLen: method({}, t.num, "The most characters the field takes (0: no limit)."),
     autocomplete: method(
       { value: t.enum(["on", "off"]) },
       t.void,
@@ -65,39 +85,30 @@ export const TextControl = defineClass("TextControl", {
       { value: t.optional(t.bool) },
       t.void,
       "Makes the text read-only (or, given false, editable again).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
+    isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
-      { value: t.string },
+      { value: t.literals(t.string, ["numeric"]) },
       t.void,
       'Sets the on-screen keyboard to use ("numeric").',
       { fluent: true },
     ),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the text in the field.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
-    bindDisabled: method(
-      { signal: t.any },
+    bindValue: method(
+      { signal: t.follows(t.string) },
       t.void,
-      "Follows a signal with whether the field is greyed out.",
-      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
-    ),
-    disabled: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Greys the field out so the user cannot use it (or, given false, enables it again).",
-      { fluent: true },
+      "Follows a signal with the text in the field.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
     ),
     bindReadOnly: method(
-      { signal: t.any },
+      { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is read-only.",
       { wren: "Signal.bind_(this, signal) {|v| this.readOnly(v) }\nreturn this", fluent: true },
     ),
     getSelection: method(
       {},
-      t.optional(t.record({ from: t.num, to: t.num })),
+      t.optional(t.value(TextRange)),
       "The selected characters, from and to (null when the field has no focus).",
     ),
     setSelectionRange: method(
@@ -116,6 +127,15 @@ export const TextControl = defineClass("TextControl", {
     clear: method({}, t.void, "Empties the field (the same as clearValue).", { fluent: true }),
     autofocus: method({}, t.void, "Gives the field the focus when it is shown.", { fluent: true }),
     selectAll: method({}, t.void, "Selects all of the text.", { fluent: true }),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Value writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onValue(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Value: event(
@@ -130,7 +150,7 @@ export const TextControl = defineClass("TextControl", {
     Escape: event({ e: t.value(TextControlEscapeEvent) }, "The user pressed Escape."),
     Keys: event(
       { e: t.value(TextControlKeySample) },
-      "Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.",
+      "A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.",
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },
@@ -140,8 +160,6 @@ export const TextControl = defineClass("TextControl", {
       { e: t.value(TextControlBlurValueEvent) },
       "The field lost the focus: its text.",
     ),
-    Blur: event({ e: t.value(TextControlBlurEvent) }, "The field lost the focus: its text."),
-    Focus: event({ e: t.value(TextControlFocusEvent) }, "The field got the focus."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

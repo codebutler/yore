@@ -6,18 +6,20 @@
 // can grip. No cellular shift / probability / accumulator code — the
 // stick/slide behavior emerges from `friction` + `frictionStatic`.
 //
-// Rendering snaps body positions to the 10px grid so the pixel-art feel
-// is preserved even though physics is continuous. Multiple bodies inside
-// the same cell collapse into one render (deduped via a Set), so a tall
-// pile reads as a clean column of pixels instead of a fuzzy stack.
+// The simulation runs on the page, on its own animation-frame loop: it needs
+// the Matter global index.html loads and the desktop's obstacles with their
+// ids. Each frame it snaps body positions to the 10px grid so the pixel-art
+// feel is preserved even though physics is continuous, collapses the bodies
+// in one cell into one (so a tall pile reads as a clean column of pixels
+// instead of a fuzzy stack), and posts those cells to its painter worker
+// (snow-worker.ts), which draws them on the desktop layer.
 //
-// Matter.js is loaded via <script> per
-// CLAUDE.md's "third-party JS goes in as a script global" convention; its
-// type surface stays local to Snow below.
+// Matter.js is loaded via <script> per CLAUDE.md's "third-party JS goes in
+// as a script global" convention; its type surface stays local to Snow below.
 
-import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
-import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { desktopVisual, getObstacleRects } from "../../sdk/system/wallpaper.ts";
+import { height as screenHeight, width as screenWidth } from "../../sdk/system/screen.ts";
+import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 
 interface MatterVector {
   x: number;
@@ -57,18 +59,18 @@ interface MatterApi {
   };
 }
 
-const Matter = (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter as MatterApi;
-
-const OBSTACLE_KINDS = ["window", "taskbar", "icon"] as const;
-
+const CELL = 10; // the desktop grid
 const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;
 const FLAKE_SIZE = 7; // px — slightly smaller than CELL
-const FLAKE_ALPHA = 0.95;
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-function makeWindowBody(cx: number, cy: number, w: number, h: number) {
+function matter(): MatterApi | undefined {
+  return (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter;
+}
+
+function makeWindowBody(Matter: MatterApi, cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
     isStatic: true,
     friction: 1.0, // grippy — snow holds well during slow drags
@@ -87,75 +89,25 @@ interface WindowBodyEntry {
   h: number;
 }
 
-export function create() {
-  let active = false;
-  let unregister: (() => void) | null = null;
-  let unregisterKey: (() => void) | null = null;
-  let paused = false;
-  let engine: MatterEngine | null = null;
-  let world: MatterWorld | null = null;
-  let bodies: MatterBody[] = [];
+/** One run of Snow: its world, stepped once per animation frame. */
+function runSnow(Matter: MatterApi, worker: PainterWorker) {
+  const engine = Matter.Engine.create({
+    gravity: { x: 0, y: 1, scale: 0.0008 },
+    enableSleeping: false,
+  });
+  const world = engine.world;
+  const bodies: MatterBody[] = [];
   // Keyed by the obstacle's stable id (desktop-obstacles.ts's WeakMap-backed
   // per-element id string), not the element itself — snow never holds an
   // element reference (#627: DOM-free).
-  const windowBodies = new Map<string, WindowBodyEntry>(); // id → { body, cx, cy, prevCx, prevCy, w, h }
-
-  function start() {
-    if (active) return;
-    if (!Matter) {
-      console.warn("Snow: Matter.js global not loaded");
-      return;
-    }
-    active = true;
-    const eng = Matter.Engine.create({
-      gravity: { x: 0, y: 1, scale: 0.0008 },
-      enableSleeping: false,
-    });
-    engine = eng;
-    world = eng.world;
-    bodies = [];
-    windowBodies.clear();
-    paused = false;
-    unregisterKey = pushHandler("snow", (e: { key: string }) => {
-      if (e.key === "Escape") {
-        stop();
-        return true;
-      }
-      if (e.key === " ") {
-        paused = !paused;
-        return true;
-      }
-      return false;
-    });
-    unregister = registerLayer(draw);
-  }
-
-  function stop() {
-    if (!active) return;
-    active = false;
-    if (unregister) {
-      unregister();
-      unregister = null;
-    }
-    if (unregisterKey) {
-      unregisterKey();
-      unregisterKey = null;
-    }
-    engine = null;
-    world = null;
-    bodies = [];
-    windowBodies.clear();
-  }
-
-  function isActive() {
-    return active;
-  }
+  const windowBodies = new Map<string, WindowBodyEntry>();
+  let paused = false;
+  let frame = 0;
+  let lastTime = 0;
 
   function syncWindows(dt: number) {
-    const seen = new Set();
-    // Snow ignores dock-icons (too small to bother snowing on top of); the
-    // rest of the desktop window acts as a wall.
-    for (const r of getObstacleRects(OBSTACLE_KINDS)) {
+    const seen = new Set<string>();
+    for (const r of getObstacleRects()) {
       const id = r.id;
       const w = r.right - r.left;
       const h = r.bottom - r.top;
@@ -163,15 +115,15 @@ export function create() {
       const cy = r.top + h / 2;
       let entry = windowBodies.get(id);
       if (!entry) {
-        const body = makeWindowBody(cx, cy, w, h);
-        Matter.Composite.add(world!, body);
+        const body = makeWindowBody(Matter, cx, cy, w, h);
+        Matter.Composite.add(world, body);
         entry = { body, cx, cy, prevCx: cx, prevCy: cy, w, h };
         windowBodies.set(id, entry);
       } else {
         if (entry.w !== w || entry.h !== h) {
-          Matter.Composite.remove(world!, entry.body);
-          entry.body = makeWindowBody(cx, cy, w, h);
-          Matter.Composite.add(world!, entry.body);
+          Matter.Composite.remove(world, entry.body);
+          entry.body = makeWindowBody(Matter, cx, cy, w, h);
+          Matter.Composite.add(world, entry.body);
           entry.w = w;
           entry.h = h;
         } else {
@@ -193,7 +145,7 @@ export function create() {
     }
     for (const [id, entry] of windowBodies) {
       if (!seen.has(id)) {
-        Matter.Composite.remove(world!, entry.body);
+        Matter.Composite.remove(world, entry.body);
         windowBodies.delete(id);
       }
     }
@@ -204,7 +156,7 @@ export function create() {
       // FIFO — drop the oldest body to keep the world bounded (length just
       // checked >= MAX_BODIES, so shift() always returns a real body here).
       const oldest = bodies.shift()!;
-      Matter.Composite.remove(world!, oldest);
+      Matter.Composite.remove(world, oldest);
     }
     const body = Matter.Bodies.rectangle(x, y, FLAKE_SIZE, FLAKE_SIZE, {
       friction: 0.9,
@@ -215,12 +167,16 @@ export function create() {
       slop: 0.01, // tighter contact tolerance helps stable stacking
     });
     Matter.Body.setVelocity(body, { x: vxPxS / 1000, y: vyPxS / 1000 });
-    Matter.Composite.add(world!, body);
+    Matter.Composite.add(world, body);
     bodies.push(body);
   }
 
-  function draw({ add, theme, dt: rawDt, W, H, CELL }: GridDrawState) {
+  function step(now: number) {
+    const rawDt = lastTime ? (now - lastTime) / 1000 : 0.016;
+    lastTime = now;
     const dt = paused ? 0 : rawDt;
+    const W = screenWidth();
+    const H = screenHeight();
     syncWindows(dt);
 
     // Spawn at the top — probabilistic fractional rate.
@@ -237,35 +193,76 @@ export function create() {
     }
 
     // Step physics. Clamp dt to avoid exploding bodies after a paused tab.
-    // draw() only runs via the registered layer while active, so engine is set.
-    Matter.Engine.update(engine!, Math.min(dt * 1000, 33));
+    Matter.Engine.update(engine, Math.min(dt * 1000, 33));
 
     // Cull off-screen bodies.
     for (let i = bodies.length - 1; i >= 0; i--) {
-      const pos = bodies[i].position;
+      const pos = bodies[i]!.position;
       if (pos.y > H + 20 || pos.x < -20 || pos.x > W + 20 || pos.y < -200) {
-        Matter.Composite.remove(world!, bodies[i]);
+        Matter.Composite.remove(world, bodies[i]!);
         bodies.splice(i, 1);
       }
     }
 
-    // Render — snap to the grid and dedupe overlapping bodies per cell.
-    const drawn = new Set();
-    for (let i = 0; i < bodies.length; i++) {
-      const pos = bodies[i].position;
-      const col = Math.floor(pos.x / CELL);
-      const row = Math.floor(pos.y / CELL);
+    // The occupied grid cells, each once, as [col, row, col, row, …].
+    const drawn = new Set<number>();
+    const cells: number[] = [];
+    for (const body of bodies) {
+      const col = Math.floor(body.position.x / CELL);
+      const row = Math.floor(body.position.y / CELL);
       const key = col * 10000 + row;
       if (drawn.has(key)) continue;
       drawn.add(key);
-      add({
-        type: "rectangle",
-        origin: [col * CELL + 1, row * CELL + 1],
-        size: [CELL - 2, CELL - 2],
-        fill: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], FLAKE_ALPHA),
-      });
+      cells.push(col, row);
     }
+    worker.post({ kind: "cells", cells });
   }
 
-  return { start, stop, isActive };
+  function loop(now: number) {
+    step(now);
+    frame = requestAnimationFrame(loop);
+  }
+  frame = requestAnimationFrame(loop);
+
+  return {
+    togglePause() {
+      paused = !paused;
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      bodies.length = 0;
+      windowBodies.clear();
+    },
+  };
+}
+
+export function create() {
+  let run: ReturnType<typeof runSnow> | null = null;
+  return desktopVisual({
+    kind: "wallpaper",
+    worker: new URL("./snow-worker.ts", import.meta.url),
+    onStart(worker) {
+      const Matter = matter();
+      if (!Matter) {
+        console.warn("Snow: Matter.js global not loaded");
+        return;
+      }
+      run = runSnow(Matter, worker);
+    },
+    onStop() {
+      run?.stop();
+      run = null;
+    },
+    onKey: (e, { stop }) => {
+      if (e.key === "Escape") {
+        stop();
+        return true;
+      }
+      if (e.key === " ") {
+        run?.togglePause();
+        return true;
+      }
+      return false;
+    },
+  });
 }

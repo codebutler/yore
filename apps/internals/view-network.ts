@@ -8,9 +8,8 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
-  TabbedPane,
+  Tabs,
   ListDetail,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -18,7 +17,7 @@ import {
 import { StatTile } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
-  peerStatsProp,
+  peerStats,
   getConnections,
   getMessageLog,
   clearMessageLog,
@@ -32,11 +31,11 @@ import {
   netEventMatchesFilter,
   netBreakdownRows,
   type NetLogEvent,
-  type NetBreakdownRow,
 } from "./store.ts";
 import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
 import { buildNetworkLogList } from "./network-log-view.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const NET_LOG_CAP = 500;
 
@@ -62,19 +61,20 @@ interface Conn {
 
 export function buildNetworkTab(): Box {
   const sub = signal("status");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "status", label: "Status" },
       { value: "messages", label: "Messages" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const log = signal<NetLogEvent[]>(getMessageLog() as NetLogEvent[]);
   const paused = signal(false);
   const filterText = signal("");
-  const stats = signal<PeerStats>(peerStatsProp.get() as PeerStats);
+  const stats = signal<PeerStats>(peerStats.get() as PeerStats);
 
   const footer = new StatusBar().tabularNums().bindText(
     computed(() => {
@@ -105,7 +105,7 @@ export function buildNetworkTab(): Box {
     if (next.length > NET_LOG_CAP) next.shift();
     log.set(next);
   });
-  const unsubStats = peerStatsProp.on((next: PeerStats) => stats.set(next));
+  const unsubStats = peerStats.on((next: PeerStats) => stats.set(next));
   root.own(unsubMsg);
   root.own(unsubStats);
 
@@ -136,7 +136,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   });
   const summaryTiles = each(
     summaryCells,
-    ([label, value]) => new StatTile(label, value),
+    ([label, value]) => new StatTile(label, String(value)),
     new Box().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();
@@ -146,44 +146,36 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const connList = each(
     connections,
     (c) => connCard(c, now),
-    new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
+    new Box().flexCol().border(accent(0.3)).background(accent(0.02)),
   );
   connList.child(
     new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
   );
 
   const breakdownRows = computed(() => netBreakdownRows(log.get()));
-  const breakdown = new DataTable<NetBreakdownRow>()
+  const breakdown = new DataTable()
     .flexNone()
     .persist("internals.network.breakdown")
     .columns([
-      { id: "action", header: "Action", accessor: (r) => r.action, sortable: true, width: 200 },
-      { id: "tx", header: "TX", accessor: (r) => r.tx, sortable: true, width: 70, align: "right" },
-      { id: "rx", header: "RX", accessor: (r) => r.rx, sortable: true, width: 70, align: "right" },
-      {
-        id: "txBytes",
-        header: "TX bytes",
-        accessor: (r) => r.txBytes,
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => formatBytes(r.txBytes),
-      },
-      {
-        id: "rxBytes",
-        header: "RX bytes",
-        accessor: (r) => r.rxBytes,
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => formatBytes(r.rxBytes),
-      },
+      { id: "action", header: "Action", sortable: true, width: 200 },
+      { id: "tx", header: "TX", sortable: true, width: 70, align: "right" },
+      { id: "rx", header: "RX", sortable: true, width: 70, align: "right" },
+      { id: "txBytes", header: "TX bytes", sortable: true, width: 90, align: "right" },
+      { id: "rxBytes", header: "RX bytes", sortable: true, width: 90, align: "right" },
     ])
-    .bindData(breakdownRows);
+    .bindData(
+      computed(() =>
+        breakdownRows.get().map((r) => ({
+          id: r.action,
+          cells: [r.action, r.tx, r.rx, formatBytes(r.txBytes), formatBytes(r.rxBytes)],
+          sortKeys: [r.action, r.tx, r.rx, r.txBytes, r.rxBytes],
+        })),
+      ),
+    );
 
   // .mon-net-stats-title
   const title = (text: string): Label =>
-    new Label().mT(4).size(13).weight(600).color(fg(0.85)).text(text);
+    new Label().mT(4).size(13).weight(600).foreground(fg(0.85)).text(text);
 
   // .mon-net-status-sub
   const root = new Box()
@@ -218,11 +210,11 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     .justify("between")
     .gap(8)
     .size(14)
-    .child(new Label().weight(600).color(fg(0.95)).wordBreak("break-all").text(c.roomId))
+    .child(new Label().weight(600).foreground(fg(0.95)).wordBreak("break-all").text(c.roomId))
     .child(
       new Label()
         .size(12)
-        .color(fg(0.6))
+        .foreground(fg(0.6))
         .nowrap()
         .bindText(
           computed(
@@ -243,8 +235,8 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
           .padY(1)
           .padX(6)
           .border(accent(0.25))
-          .bg(accent(0.06))
-          .color(fg(0.85))
+          .background(accent(0.06))
+          .foreground(fg(0.85))
           .wordBreak("break-all")
           .text(p),
       );

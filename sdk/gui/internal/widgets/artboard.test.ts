@@ -13,12 +13,12 @@ function setup(options: ArtboardResizeOptions = {}) {
   const art = new Box();
   const board = new Artboard()
     .surface(art)
-    .bindSize(size)
+    .bindSurfaceSize(size)
     .resizable(options)
     .onSurfaceResize((change) => changes.push(change));
   const renderer = new RecordingRenderer();
   board.mount(renderer, "root");
-  const [stage, outline, ...handles] = board.childNodes;
+  const [stage, outline, extent, ...handles] = board.childNodes;
   function pointer(id: WidgetId, phase: "down" | "move" | "up" | "cancel", x: number, y: number) {
     renderer.emit({
       type: "pointer",
@@ -36,7 +36,7 @@ function setup(options: ArtboardResizeOptions = {}) {
       modifiers: { ctrl: false, meta: false, shift: false, alt: false },
     });
   }
-  return { size, changes, art, board, stage, outline, handles, renderer, pointer };
+  return { size, changes, art, board, stage, outline, extent, handles, renderer, pointer };
 }
 
 const px = (value: number) => ({ unit: "px", value });
@@ -105,7 +105,7 @@ test("bottom drags height only; the corner drags both", () => {
 test("proposals snap, then clamp to min and max per axis", () => {
   const { handles, changes, pointer } = setup({
     min: { width: 40, height: 20 },
-    max: 300,
+    max: { width: 300, height: 300 },
     snap: 8,
   });
   const corner = handles[2];
@@ -131,11 +131,11 @@ test("a lost pointer cancels with the size the drag started from", () => {
   expect(outline.state.layout.hidden).toBe(true);
 });
 
-test("edges choose the handles; resizable(false) removes them", () => {
+test("edges choose the handles; noResize removes them", () => {
   const { board } = setup({ edges: ["corner"] });
+  expect(board.childNodes).toHaveLength(4);
+  board.noResize();
   expect(board.childNodes).toHaveLength(3);
-  board.resizable(false);
-  expect(board.childNodes).toHaveLength(2);
 });
 
 test("removing the handles cancels an in-progress drag so the next ones work", () => {
@@ -143,13 +143,13 @@ test("removing the handles cancels an in-progress drag so the next ones work", (
   pointer(handles[2].id, "down", 0, 0);
   pointer(handles[2].id, "move", 40, 30);
   expect(outline.state.layout.hidden).toBe(false);
-  board.resizable(false);
+  board.noResize();
   expect(changes.at(-1)).toEqual({ width: 200, height: 100, phase: "cancel" });
   expect(outline.state.layout.hidden).toBe(true);
-  expect(board.childNodes).toHaveLength(2);
+  expect(board.childNodes).toHaveLength(3);
 
   board.resizable();
-  const corner = board.childNodes[4];
+  const corner = board.childNodes[5];
   pointer(corner.id, "down", 0, 0);
   pointer(corner.id, "move", 20, 10);
   pointer(corner.id, "up", 20, 10);
@@ -196,4 +196,24 @@ test("a surface margin moves the surface, outline and handles off the bevel", ()
   expect(outline.state.layout.left).toEqual(px(10));
   expect(handles[2].state.layout.left).toEqual(px(10 + 200 - 4));
   expect(handles[2].state.layout.top).toEqual(px(10 + 100 - 4));
+});
+
+test("the scroll extent leaves the margin after the surface too, handles or not", () => {
+  const { extent, size, board } = setup();
+  const box = () => [
+    extent.state.layout.left,
+    extent.state.layout.top,
+    extent.state.layout.width,
+    extent.state.layout.height,
+  ];
+  // 1 + 200 + 1 by 1 + 100 + 1, from the backdrop's corner.
+  expect(box()).toEqual([px(0), px(0), px(202), px(102)]);
+  expect(extent.state.paint.pointerEvents).toBe("none");
+  board.surfaceMargin(10).surfaceInsets({ left: 1, top: 21, right: 1, bottom: 1 });
+  expect(box()).toEqual([px(0), px(0), px(10 + 202 + 10), px(10 + 122 + 10)]);
+  size.set({ width: 900, height: 700 });
+  expect(box()).toEqual([px(0), px(0), px(10 + 902 + 10), px(10 + 722 + 10)]);
+  board.noResize();
+  expect(board.childNodes).toContain(extent);
+  expect(box()).toEqual([px(0), px(0), px(922), px(742)]);
 });

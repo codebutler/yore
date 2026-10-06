@@ -54,8 +54,6 @@ export function lintDescriptor(desc: AnyDesc): string[] {
   const checkType = (where: string, ty: WrenType, topLevel: boolean): void => {
     if (ty.type === "enum" && (ty.options ?? []).length < 2)
       out.push(`${where}: an enum needs at least two options.`);
-    if (ty.type === "bytes" && !topLevel)
-      out.push(`${where}: t.bytes is only a whole param or return, never nested.`);
     if (ty.type === "void" && !topLevel) out.push(`${where}: t.void is only a return type.`);
     if (ty.type === "fn" && Object.keys(ty.params ?? {}).length > MAX_FN_PARAMS)
       out.push(`${where}: a block takes at most ${MAX_FN_PARAMS} parameters.`);
@@ -80,7 +78,9 @@ export function lintDescriptor(desc: AnyDesc): string[] {
         out.push(`${where}: t.oneOf alternatives must be different Wren classes.`);
     }
     if (ty.of) checkType(`${where}[]`, ty.of, false);
-    for (const [k, f] of Object.entries(ty.fields ?? {})) checkType(`${where}.${k}`, f, false);
+    // A value's fields are linted with its own descriptor (it may contain itself).
+    if (ty.type !== "value")
+      for (const [k, f] of Object.entries(ty.fields ?? {})) checkType(`${where}.${k}`, f, false);
     for (const [k, p] of Object.entries(ty.params ?? {})) checkType(`${where}(${k})`, p, false);
     for (const a of ty.anyOf ?? []) checkType(where, a, false);
   };

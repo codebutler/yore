@@ -24,7 +24,7 @@ VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
 WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
-WREN_REF="${WREN_REF:-fc78a66f402ae9dcfd90357a22d5db0f95bbbed6}"
+WREN_REF="${WREN_REF:-f950b489bba402e7ea495291c18fe8f5933bdf29}"
 
 log() { printf '\033[1;36m[build-wren-wasm]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-wren-wasm]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -120,7 +120,7 @@ The embedder shim \`wren_host.c\` IS source — edit it, then rebuild.
 - Builder:  $(emcc --version | head -n1)
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge, method replacement, debugger and watchdog surface for js/wren/)
+- wren_host.c  — embedder shim (foreign-function bridge, module loading and resolution, method replacement, debugger and watchdog surface for js/wren/)
 - wren.mjs     ($(wc -c <"$VENDOR_DIR/wren.mjs"  | tr -d ' ') bytes) — Emscripten ES6 glue
 - wren.wasm    ($(wc -c <"$VENDOR_DIR/wren.wasm" | tr -d ' ') bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork

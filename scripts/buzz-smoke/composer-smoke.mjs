@@ -68,15 +68,16 @@ console.log("PASS: Chat.echo via /etest alias rendered a local line");
 // local: true + fromSelf: true (fromSelf keeps it out of script dispatch;
 // local marks it as never having hit the wire).
 const sawLocal = await page.evaluate(async () => {
-  const rooms = await import("/apps/buzz/rooms.ts");
+  const chat = await import("/sdk/net/chat.ts");
   let local = null;
-  const un = rooms.onAnyRoomEvent((slug, event, data) => {
-    if (event === "message" && data?.local) local = data;
+  const room = await chat.join("testroom");
+  room.onMessage((line) => {
+    if (line.local) local = line;
   });
   const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.maybeRunAlias("testroom", "/etest");
-  un();
-  return local ? { text: local.body?.text, fromSelf: local.fromSelf } : null;
+  await room.leave();
+  return local ? { text: local.text, fromSelf: local.fromSelf } : null;
 });
 if (!sawLocal || sawLocal.text !== "echo works locally" || !sawLocal.fromSelf)
   throw new Error("FAIL: echo event missing local/fromSelf flags: " + JSON.stringify(sawLocal));

@@ -3,7 +3,12 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { Length } from "./Length.ts";
+import { Listbox } from "./Listbox.ts";
+import { Popover } from "./Popover.ts";
+import { QuickOpen } from "./QuickOpen.ts";
+import { Widget } from "./Widget.ts";
 
 export const Toolkit = defineService("Toolkit", {
   module: "gui/toolkit",
@@ -12,6 +17,154 @@ export const Toolkit = defineService("Toolkit", {
     "The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.",
   docs: 'Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;\nits setters return the widget, so a tree reads as one chain, and\n`children([…])` puts other widgets inside it. Events are blocks:\n`button.onClick { |e| … }`.\n\n```wren\nimport "gui/toolkit" for Button, Label\nvar ok = Button.new("OK")\nSystem.print(ok.text) //> OK\n```',
   methods: {
+    prefersReducedMotion: method(
+      {},
+      t.bool,
+      "Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)",
+    ),
+    recentColors: method(
+      {},
+      t.list(t.value(Color)),
+      "The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.",
+    ),
+    resolveColorHex: method(
+      { color: t.value(Color) },
+      t.string,
+      "The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.",
+    ),
+    openListbox: method(
+      {
+        options: t.record(
+          {
+            anchor: t.handle(Widget),
+            placement: t.optional(
+              t.enum([
+                "bottom-start",
+                "bottom-end",
+                "top-start",
+                "right-start",
+                "left-start",
+                "center",
+              ]),
+            ),
+            gap: t.optional(t.num),
+            matchWidth: t.optional(t.bool),
+            maxHeight: t.optional(t.num),
+            band: t.optional(
+              t.enum([
+                "desktop",
+                "sticky",
+                "windowBase",
+                "alwaysOnTop",
+                "dockGuide",
+                "modal",
+                "taskbar",
+                "dialog",
+                "menu",
+              ]),
+            ),
+          },
+          "ListboxOptions",
+        ),
+      },
+      t.handle(Listbox),
+      "Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.",
+    ),
+    openQuickOpen: method(
+      {
+        options: t.record(
+          {
+            anchor: t.record(
+              { left: t.num, top: t.num, right: t.num, bottom: t.num },
+              "ScreenBounds",
+            ),
+            items: t.list(
+              t.record(
+                {
+                  id: t.string,
+                  label: t.string,
+                  detail: t.optional(t.string),
+                  icon: t.optional(t.string),
+                  shortcut: t.optional(t.string),
+                },
+                "QuickOpenItem",
+              ),
+            ),
+            placeholder: t.string,
+            empty: t.optional(t.string),
+            width: t.optional(t.num),
+            modes: t.optional(
+              t.list(
+                t.record(
+                  {
+                    prefix: t.string,
+                    items: t.list(
+                      t.record(
+                        {
+                          id: t.string,
+                          label: t.string,
+                          detail: t.optional(t.string),
+                          icon: t.optional(t.string),
+                          shortcut: t.optional(t.string),
+                        },
+                        "QuickOpenItem",
+                      ),
+                    ),
+                    empty: t.optional(t.string),
+                  },
+                  "QuickOpenMode",
+                ),
+              ),
+            ),
+            query: t.optional(t.string),
+          },
+          "QuickOpenOptions",
+        ),
+      },
+      t.handle(QuickOpen),
+      "Opens a quick-open palette on the desktop's floating layer.",
+    ),
+    openPopover: method(
+      {
+        options: t.record(
+          {
+            anchor: t.record(
+              { left: t.num, top: t.num, right: t.num, bottom: t.num },
+              "ScreenBounds",
+            ),
+            content: t.handle(Widget),
+            placement: t.optional(
+              t.enum([
+                "bottom-start",
+                "bottom-end",
+                "top-start",
+                "right-start",
+                "left-start",
+                "center",
+              ]),
+            ),
+            matchWidth: t.optional(t.bool),
+            band: t.optional(
+              t.enum([
+                "desktop",
+                "sticky",
+                "windowBase",
+                "alwaysOnTop",
+                "dockGuide",
+                "modal",
+                "taskbar",
+                "dialog",
+                "menu",
+              ]),
+            ),
+            trigger: t.optional(t.handle(Widget)),
+          },
+          "PopoverOptions",
+        ),
+      },
+      t.handle(Popover),
+      "Opens a popover on the desktop's floating layer.",
+    ),
     calculatedLength: method(
       { left: t.value(Length), operator: t.enum(["add", "subtract"]), right: t.value(Length) },
       t.value(Length),
@@ -29,5 +182,84 @@ export const Toolkit = defineService("Toolkit", {
       t.value(Length),
       "Read a host safe-area inset as a semantic length.",
     ),
+    autoLength: method({}, t.value(Length), 'The length the layout picks ("auto").'),
+    contentLength: method({}, t.value(Length), "As long as the content needs, wrapping allowed."),
+    em: method({ value: t.num }, t.value(Length), "A length in multiples of the text size."),
+    fr: method(
+      { value: t.num },
+      t.value(Length),
+      "A grid track's share of the free space (`fr(1)`).",
+    ),
+    maxContentLength: method({}, t.value(Length), "As long as the content is unwrapped."),
+    percent: method(
+      { value: t.num },
+      t.value(Length),
+      "A length as a percentage of the container's.",
+    ),
+    px: method({ value: t.num }, t.value(Length), "A length in pixels."),
+    viewportHeight: method(
+      { value: t.num },
+      t.value(Length),
+      "A length as a percentage of the screen's height.",
+    ),
+    viewportWidth: method(
+      { value: t.num },
+      t.value(Length),
+      "A length as a percentage of the screen's width.",
+    ),
+    accentColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The user's accent colour, at an opacity from 0 to 1 (1 by default).",
+    ),
+    backgroundColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The desktop's background colour, at an opacity.",
+    ),
+    buttonColor: method({}, t.value(Color), "A button's face colour."),
+    dangerColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The danger colour (red), at an opacity.",
+    ),
+    foregroundColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The text colour, at an opacity (`foregroundColor(0.6)` for dim text).",
+    ),
+    hexColor: method(
+      { value: t.string, opacity: t.optional(t.num) },
+      t.value(Color),
+      "A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.",
+    ),
+    inputColor: method({}, t.value(Color), "A text field's background colour."),
+    rgbColor: method(
+      { red: t.num, green: t.num, blue: t.num, opacity: t.optional(t.num) },
+      t.value(Color),
+      "A fixed colour from red, green and blue (0–255 each), at an opacity.",
+    ),
+    shareColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The sharing colour (a live YoreLink session's), at an opacity.",
+    ),
+    ch: method(
+      { value: t.num },
+      t.value(Length),
+      'A length in character widths (of the text\'s "0").',
+    ),
+    successColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The success colour (green), at an opacity.",
+    ),
+    transparentColor: method({}, t.value(Color), "No colour: black at opacity 0."),
+    warningColor: method(
+      { opacity: t.optional(t.num) },
+      t.value(Color),
+      "The warning colour (amber), at an opacity.",
+    ),
+    windowColor: method({}, t.value(Color), "A window's background colour."),
   },
 });

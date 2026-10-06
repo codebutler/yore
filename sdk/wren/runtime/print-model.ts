@@ -8,14 +8,9 @@
 //   formAsText   the form and its controls as a text listing (VB6's "Form As
 //                Text"): geometry plus every property that differs from the
 //                control's defaults.
-//   Printer      the run-time `Printer.print(doc)`: a PrintDocument's value
-//                (pages of lines, each with its font), checked and handed to
-//                the view, which renders it into a PrintHost and prints it.
 
-import { FONT_FAMILIES } from "../../std/font/families.ts";
-import { controlType, type PropValue } from "./controls/registry.ts";
+import { controlShape, type PropValue } from "./controls/registry.ts";
 import { changedProps, type FormDoc } from "./form-model.ts";
-import type { PrintDocumentValue, PrintOptionsValue } from "./model/printer.ts";
 
 // ── Page setup ─────────────────────────────────────────────────────────────
 
@@ -100,7 +95,7 @@ export function formAsText(doc: FormDoc): string {
     ),
   );
   for (const control of doc.controls) {
-    const kind = controlType(control.type);
+    const kind = controlShape(control.type);
     const changed = Object.entries(changedProps(control))
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => [key, value ?? null] as const);
@@ -123,70 +118,4 @@ export function formAsText(doc: FormDoc): string {
   }
   lines.push("End");
   return lines.join("\n") + "\n";
-}
-
-// ── The run-time Printer ──────────────────────────────────────────────────
-
-export interface PrinterFont {
-  readonly fontName: string;
-  readonly fontSize: number;
-  readonly fontBold: boolean;
-  readonly fontItalic: boolean;
-  readonly fontUnderline: boolean;
-}
-
-export interface PrinterLine {
-  readonly text: string;
-  readonly font: PrinterFont;
-}
-
-export interface PrinterDoc {
-  readonly pages: readonly (readonly PrinterLine[])[];
-  readonly orientation: PageOrientation;
-  readonly margin: PageMargin;
-}
-
-/** A font as a Wren Font's toMap sends it, as a line's print font. */
-export function printerFontOf(value: unknown, what: string): PrinterFont {
-  const map = (value ?? {}) as Record<string, unknown>;
-  const name = map.name === null || map.name === undefined ? "" : String(map.name);
-  if (!FONT_FAMILIES.some((f) => f.value === name))
-    throw new Error(
-      `${what}: the font must be one of ${FONT_FAMILIES.map((f) => JSON.stringify(f.value)).join(", ")}.`,
-    );
-  const size = Number(map.size);
-  if (typeof map.size !== "number" || !Number.isFinite(size) || size <= 0)
-    throw new Error(`${what}: the font's size must be a number above 0.`);
-  return {
-    fontName: name,
-    fontSize: size,
-    fontBold: map.bold === true,
-    fontItalic: map.italic === true,
-    fontUnderline: map.underline === true,
-  };
-}
-
-/** Printer.print(doc[, options]) (M1.13): a PrintDocument's value — its
- *  pages of lines, each with its font — and the options (both checked by
- *  the descriptor) made into what the view prints. The options' orientation and margin win over
- *  Print Setup's `setup`. A trailing page nothing was written on (a
- *  `pageBreak()` last) is not sent as a blank sheet; a document with nothing
- *  on it at all is null. A bad value is the program's error, with its line. */
-export function printerDocument(
-  doc: PrintDocumentValue,
-  options: PrintOptionsValue | null,
-  setup: PageSetup = DEFAULT_PAGE_SETUP,
-): PrinterDoc | null {
-  const pages = doc.pages_.map((page) =>
-    page.map(
-      (line): PrinterLine => ({ text: line.text, font: printerFontOf(line.font, "Printer.print") }),
-    ),
-  );
-  while (pages.length > 1 && pages[pages.length - 1]!.length === 0) pages.pop();
-  if (pages.every((page) => page.length === 0)) return null;
-  return {
-    pages,
-    orientation: options?.orientation ?? setup.orientation,
-    margin: options?.margin ?? setup.margin,
-  };
 }

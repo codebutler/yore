@@ -4,6 +4,9 @@ import { TextControl } from "./text-control.ts";
 
 /**
  * A text field for several lines.
+ *
+ * @wren-control icon=wrench-textarea size=160x80 min=20x18 rows=textAlign:Alignment,value::multiline event=Input
+ * @wren-category Common
  */
 export class TextArea extends TextControl {
   /** Makes an empty text area. */

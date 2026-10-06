@@ -1,8 +1,9 @@
 name: Rebuild catalogs
 
-# Regenerates the two committed generated catalogs — blog/feed.xml (Atom) and
-# apps/help/sdk-index.json — on main after a merge, then pushes the result
-# straight back to main. PRs no longer commit these files and no longer fail
+# Regenerates the committed generated catalogs — blog/feed.xml (Atom, main
+# only) and apps/help/sdk-index.json (Help's API Reference, main and
+# wrench-integration) — after a merge, then pushes the result straight back to
+# the same branch. PRs no longer commit these files and no longer fail
 # CI when they are stale (the old check:blog-feed / check:help-index gates).
 #
 # Why main, not a PR: Git's merge unit is a path. Every PR that added a blog
@@ -10,15 +11,20 @@ name: Rebuild catalogs
 # after merge means the markdown / source files are the merge unit; the
 # catalog is a derivative the next job writes once.
 #
-# Concurrency: one job. A burst of merges cancels the in-flight rebuild and
-# starts over from the latest main, so we never push a catalog that missed a
-# commit that landed while we were running.
+# Concurrency: one job per branch. A burst of merges cancels the in-flight
+# rebuild and starts over from the branch's latest commit, so we never push a
+# catalog that missed a commit that landed while we were running.
 #
-# SECURITY: this workflow pushes to main (via the write deploy key below —
-# its GITHUB_TOKEN is contents: read). It MUST stay `on: push: main`
-# (+ manual dispatch). Do NOT add pull_request or pull_request_target — that
-# would be a pwn-request that can push to main. It only ever runs
-# already-merged code.
+# wrench-integration is here for the same reason regenerate-wren-bindings.yml
+# runs there: Help's reference documents the Wren bindings, which change on
+# that branch first, and a branch nothing regenerates keeps a stale catalog
+# until it merges.
+#
+# SECURITY: this workflow pushes to main and wrench-integration (via the write
+# deploy key below — its GITHUB_TOKEN is contents: read). It MUST stay
+# `on: push` to those branches (+ manual dispatch). Do NOT add pull_request or
+# pull_request_target — that would be a pwn-request that can push to them. It
+# only ever runs already-merged code.
 #
 # Pushing to main needs a ruleset bypass. Required status checks attach to a
 # SHA; a commit created in this job has no checks yet, so without a bypass
@@ -33,13 +39,14 @@ on:
   push:
     branches:
       - main
+      - wrench-integration
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rebuild-catalogs
+  group: rebuild-catalogs-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -66,8 +73,8 @@ jobs:
       - uses: actions/checkout@v4.2.2
         with:
           # The triggering SHA may already be behind if another merge landed
-          # while we were queued; the rebuild loop always resets to origin/main.
-          ref: main
+          # while we were queued; the rebuild loop always resets to the branch.
+          ref: ${{ github.ref_name }}
           fetch-depth: 1
           # Push over SSH as the deploy key: the ruleset's deploy-keys bypass
           # is what lets the catalog commit through required status checks.
@@ -76,23 +83,34 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - name: Wrench app coverage (informational, never a gate)
+        continue-on-error: true
+        run: bun run report:wrench-coverage
       - name: Rebuild and push if stale
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Retry against latest main if a merge lands between generate and push.
+          # Retry against the latest branch if a merge lands between generate and push.
           # cancel-in-progress covers the common case; this covers the race
           # where the cancelled job had already passed the cancel point.
           for attempt in 1 2 3; do
-            git fetch origin main
-            git reset --hard origin/main
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
 
-            bun run build:blog-feed
+            # The blog feed is main's alone: rebuilt on two branches, every
+            # main → wrench-integration sync would conflict on it.
+            catalogs="apps/help/sdk-index.json"
+            if [ "$BRANCH" = main ]; then
+              bun run build:blog-feed
+              catalogs="blog/feed.xml $catalogs"
+            fi
             bun run build:help-index
 
-            git add blog/feed.xml apps/help/sdk-index.json
+            git add $catalogs
             if git diff --cached --quiet; then
               echo "Catalogs already up to date."
               exit 0
@@ -100,10 +118,10 @@ jobs:
 
             git commit -m "chore: regenerate blog feed and help index"
 
-            if git push origin HEAD:main; then
+            if git push origin "HEAD:$BRANCH"; then
               exit 0
             fi
-            echo "Push failed (attempt ${attempt}); retrying against latest main."
+            echo "Push failed (attempt ${attempt}); retrying against latest $BRANCH."
             echo "If this is GH013 (required status checks), check that the"
             echo "Default Rules ruleset lists deploy keys as a bypass and that"
             echo "secret CATALOG_DEPLOY_KEY matches the repo's write deploy key"

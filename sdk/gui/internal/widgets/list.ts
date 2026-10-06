@@ -6,6 +6,7 @@ import { KeyedChildren, WidgetNode, type Dispose } from "../../widget-kernel.ts"
 import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";
 import { Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 export class List<T, K = T> extends Widget {
   #source: ReadSignal<readonly T[]> | null;
@@ -66,15 +67,15 @@ export class List<T, K = T> extends Widget {
             let disposeScope!: () => void;
             ownerRoot((dispose) => {
               disposeScope = dispose;
-              row = new ListRow().semantics({ role: "listitem" });
+              row = widgetKernel(new ListRow()).semantics({ role: "listitem" });
               row.child(render(current));
               row.own(
                 effect(() => {
                   const selection = this.#selection.get();
-                  row.semantics({ selected: selection?.isSelected(recordKey) });
+                  widgetKernel(row).semantics({ selected: selection?.isSelected(recordKey) });
                 }),
               );
-              row.onPress((event) => {
+              widgetKernel(row).onPressEvent((event) => {
                 const selection = this.#selection.get();
                 if (!selection) return;
                 const keys = source.get().map(this.#key);

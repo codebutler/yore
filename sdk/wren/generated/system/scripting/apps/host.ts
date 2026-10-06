@@ -15,7 +15,7 @@ export const membersAppWindow = (o: M.AppWindow): ClassImpl<typeof D.AppWindow> 
       group: { get: () => nul(o.group) },
       minimized: { get: () => o.minimized },
       focused: { get: () => o.focused },
-      bounds: { get: () => o.bounds },
+      bounds: { get: () => [...o.bounds] },
     },
     methods: {
       refresh: async (_a, _c) => {

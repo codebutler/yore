@@ -63,7 +63,7 @@ export interface ButlerStore {
   asleep: ReadSignal<boolean>;
   ready: ReadSignal<boolean>;
   busy: ReadSignal<boolean>;
-  inputDisabled: ReadSignal<boolean>;
+  inputEnabled: ReadSignal<boolean>;
   inputReadOnly: ReadSignal<boolean>;
 
   // Conversation (plain state — context only, not reactive markup).
@@ -114,7 +114,7 @@ export function createButlerStore(): ButlerStore {
   );
   // Input is always visible; disabled while not ready (loading / no chat),
   // read-only (keeps focus styling, not greyed) while a turn is in flight.
-  const inputDisabled = computed(() => !ready.get());
+  const inputEnabled = computed(() => ready.get());
   const inputReadOnly = computed(() => ready.get() && busy.get());
 
   let chat: Chat | null = null;
@@ -141,7 +141,7 @@ export function createButlerStore(): ButlerStore {
     asleep,
     ready,
     busy,
-    inputDisabled,
+    inputEnabled,
     inputReadOnly,
 
     get chat() {

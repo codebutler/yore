@@ -44,6 +44,7 @@ test("onKeyStroke and onFocusChange report a descendant's keys and focus as valu
     key: "a",
     code: "KeyA",
     keyCode: 65,
+    location: 0,
     repeat: false,
     composing: false,
     inText: false,

@@ -12,6 +12,10 @@ import {
   type NetFormFields,
 } from "./store.ts";
 
+// A localStorage of this file's own, for its tests only: test files can share
+// one process (a plain `bun test a b c`), so a global left installed — holding
+// the WAN prefs saveWan wrote — would be what the next file's vnet stack reads.
+// Install it for these tests, empty it after each, and put back what was there.
 const memStore = new Map<string, string>();
 let releaseStorage = () => {};
 beforeStorageTest(() => {

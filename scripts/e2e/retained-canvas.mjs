@@ -23,13 +23,15 @@ try {
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
 
   const result = await page.evaluate(async () => {
-    const [{ Canvas }, { Box }, { DomWidgetRenderer }, presentation, widget] = await Promise.all([
-      import("/sdk/gui/internal/widgets/canvas.ts"),
-      import("/sdk/gui/internal/widgets/box.ts"),
-      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
-      import("/sdk/platform/renderer/canvas-presentation.ts"),
-      import("/sdk/gui/internal/widgets/widget.ts"),
-    ]);
+    const [{ Canvas }, { Box }, { DomWidgetRenderer }, presentation, widget, modes] =
+      await Promise.all([
+        import("/sdk/gui/internal/widgets/canvas.ts"),
+        import("/sdk/gui/internal/widgets/box.ts"),
+        import("/sdk/platform/renderer/dom/dom-renderer.ts"),
+        import("/sdk/platform/renderer/canvas-presentation.ts"),
+        import("/sdk/gui/internal/widgets/widget.ts"),
+        import("/sdk/gui/canvas-surface.ts"),
+      ]);
     const loadCanvasKit = presentation.createBrowserCanvasKitLoader(document);
     const root = new Box()
       .fixed()
@@ -38,15 +40,15 @@ try {
       .w(96)
       .h(96)
       .p(16)
-      .bg(widget.backgroundColor())
-      .child(new Canvas("skia").backing(16, 16).w(64).h(64).pixelated());
+      .background(widget.backgroundColor())
+      .child(modes.claimCanvasSkia(new Canvas().backing(16, 16).w(64).h(64).pixelated()));
     const canvas = root.childNodes[0];
     const mount = root.mount(
       new DomWidgetRenderer(undefined, undefined, undefined, loadCanvasKit),
       document.body,
     );
-    await canvas.whenReady();
-    const loan = canvas.skiaSurface();
+    await modes.canvasSurfaceReady(canvas);
+    const loan = modes.canvasSkiaSurface(canvas);
     loan.surface.getCanvas().clear(loan.kit.Color(12, 34, 56, 1));
     loan.present();
     const pixel = [
@@ -58,12 +60,13 @@ try {
         colorSpace: loan.kit.ColorSpace.SRGB,
       }),
     ];
-    const box = canvas.clientBox();
-    const rect = canvas.clientRect();
+    const { width, height } = canvas.measureLayout();
+    const box = { width, height };
+    const rect = canvas.measure();
 
-    const workerCanvas = new Canvas("worker").w(8).h(8);
+    const workerCanvas = new Canvas().w(8).h(8);
     const workerMount = workerCanvas.mount(new DomWidgetRenderer(), document.body);
-    const transferred = workerCanvas.transferToWorker(8, 8);
+    const transferred = modes.transferCanvasToWorker(workerCanvas, 8, 8);
     const transferredContext = transferred.getContext("2d");
     if (!transferredContext) throw new Error("worker canvas has no 2d context");
     transferredContext.fillStyle = "rgb(90, 80, 70)";
@@ -72,12 +75,18 @@ try {
     workerMount.dispose();
 
     window.__retainedCanvasProof = { mount, root, canvas };
-    return { pixel, workerPixel, box, rect, style: canvas.computedStyle("image-rendering") };
+    return {
+      pixel,
+      workerPixel,
+      box,
+      rect,
+      style: canvas.state.content.canvasSurface?.pixelated ? "pixelated" : "auto",
+    };
   });
 
   assert.deepEqual(result.pixel, [12, 34, 56, 255]);
   assert.deepEqual(result.workerPixel, [90, 80, 70, 255]);
-  assert.deepEqual(result.box, { width: 64, height: 64, dpr: 1 });
+  assert.deepEqual(result.box, { width: 64, height: 64 });
   assert.equal(result.rect.width, 64);
   assert.equal(result.rect.height, 64);
   assert.equal(result.style, "pixelated");

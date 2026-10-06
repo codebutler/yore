@@ -64,6 +64,53 @@ interface Refs {
   signal?: boolean;
   /** The class being defined: a self reference uses its shape. */
   readonly self: string | null;
+  /** Name handle classes (`classRef`) instead of importing them: a value's
+   *  fields, which the classes whose events carry it import. */
+  readonly handlesByName?: boolean;
+  /** Values named through a stand-in (`shape_Block`) instead of an import:
+   *  one edge of each cycle of values that name each other. */
+  readonly shapes?: ReadonlyMap<string, string>;
+}
+
+/** The value classes `c` names anywhere (fields, members, events). */
+function valueRefs(c: ClassIR): Set<string> {
+  const out = new Set<string>();
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) for (const v of x) walk(v);
+    else if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      if (o.k === "value" && typeof o.cls === "string") out.add(o.cls);
+      for (const v of Object.values(o)) walk(v);
+    }
+  };
+  walk(c.fields);
+  walk(c.methods);
+  walk(c.statics);
+  walk(c.props);
+  walk(c.events);
+  for (const e of c.events) out.add(e.sample);
+  if (c.constructor) walk(c.constructor);
+  return out;
+}
+
+/** The values of `m` that `c` names through a stand-in: those that name `c`
+ *  back (directly or not) and sort before it — so every cycle of values that
+ *  name each other has an edge that imports nothing, and the descriptor
+ *  modules load in any order. */
+function cycleBreaks(m: ModuleIR, c: ClassIR): string[] {
+  if (c.kind !== "value") return [];
+  const byName = new Map(m.classes.map((k) => [k.name, k]));
+  const reaches = (from: string, to: string, seen = new Set<string>()): boolean => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    const k = byName.get(from);
+    return !!k && [...valueRefs(k)].some((n) => n !== from && reaches(n, to, seen));
+  };
+  return [...valueRefs(c)]
+    .filter((y) => y !== c.name && byName.get(y)?.kind === "value" && y < c.name)
+    .filter((y) => reaches(y, c.name))
+    .sort();
 }
 
 function typeCode(t: TypeIR, refs: Refs): string {
@@ -74,21 +121,34 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "list":
         return `t.list(${typeCode(t.of, refs)})`;
       case "record":
-        return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
+        return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} }${t.name ? `, ${str(t.name)}` : ""})`;
+      case "map":
+        return `t.map(${typeCode(t.of, refs)})`;
+      case "self":
+        return `t.record()`;
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
+        if (t.k === "value" && refs.shapes?.has(t.cls)) return `t.value(${refs.shapes.get(t.cls)})`;
+        if (t.byName || (refs.handlesByName && t.k === "handle"))
+          return `t.${t.k}(classRef(${str(t.cls)}))`;
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
       case "fn":
         return `t.fn({ ${t.params.map((p) => `${str(p.name)}: ${typeCode(p.type, refs)}`).join(", ")} })`;
       case "oneOf":
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
+      case "any":
+        if (t.cell) return `t.cell(${typeCode(t.cell, refs)})`;
+        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
       default:
         return `t.${t.k}`;
     }
   };
-  return t.optional ? `t.optional(${base()})` : base();
+  const literals = "literals" in t && t.literals?.length ? t.literals : null;
+  const typed = literals ? `t.literals(${base()}, ${JSON.stringify(literals)})` : base();
+  const wrapped = t.optional ? `t.optional(${typed})` : typed;
+  return t.param ? `t.typeParam(${str(t.param)}, ${wrapped})` : wrapped;
 }
 
 /** The params that cross (caller-supplied and hidden ones do not). */
@@ -112,13 +172,20 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "link")
+    return `Signal.link_(this, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
 }
 
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
   if (body) refs.signal = true;
-  const opts = [...(body ? [`wren: ${str(body)}`] : []), ...(fn.fluent ? ["fluent: true"] : [])];
+  const opts = [
+    ...(body ? [`wren: ${str(body)}`] : []),
+    ...(fn.fluent ? ["fluent: true"] : []),
+    ...(fn.nowait ? ["nowait: true"] : []),
+    ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
+  ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
 }
 
@@ -133,16 +200,30 @@ function propCode(p: PropIR, refs: Refs): string {
     const get = live
       ? `Signal.live_(this, ${str(p.name)}) {|fn| this.on${live}(fn) }\nreturn this.${p.sugar.get}()`
       : `return this.${p.sugar.get}()`;
+    // A Signal, Computed or Fn assigned to a bindable property binds it
+    // (F16 § 2.1): `bind` names the method; emit-wren.ts writes the branch
+    // before the setter's own checks.
+    const bind = p.sugar.bind;
+    if (bind) refs.signal = true;
     extra.push(
       `wren: { get: ${str(get)}${p.sugar.set ? `, set: ${str(`this.${p.sugar.set}(value)`)}` : ""} }`,
     );
+    if (bind) extra.push(`bind: ${str(bind)}`);
   }
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
 
+/** An event whose one object parameter may be null (`selection | null`):
+ *  its sample is null then. */
+const nullableSample = (e: EventIR): boolean =>
+  !e.spread &&
+  e.params.length === 1 &&
+  !!(e.params[0]!.type.optional || e.params[0]!.type.nullable);
+
 function eventCode(e: EventIR, refs: Refs): string {
   refs.used.add(e.sample);
-  return `event({ e: t.value(${e.sample === refs.self ? "self" : e.sample}) }, ${str(e.description)}${docsOpt(e.docs)})`;
+  const sample = `t.value(${e.sample === refs.self ? "self" : e.sample})`;
+  return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs)})`;
 }
 
 function members<T extends { name: string }>(list: readonly T[], code: (x: T) => string): string {
@@ -172,8 +253,12 @@ function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): 
     `wire: ${str(`${m.module}.${s.name}`)},`,
     `description: ${str(s.description)},`,
     `docs: ${str(s.docs)},`,
+    m.thread ? `thread: ${str(m.thread)},` : "",
     s.constants.length
       ? `constants: ${members(s.constants, (c) => `constant(${JSON.stringify(c.value)}, ${str(c.description)})`)},`
+      : "",
+    s.props.length
+      ? `props: ${members(s.props, (p) => propCode({ ...p, readOnly: true }, refs))},`
       : "",
     s.functions.length ? `methods: ${members(s.functions, (f) => methodCode(f, refs))},` : "",
     `});`,
@@ -184,6 +269,7 @@ function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): 
     "defineService",
     ...(s.functions.length ? ["method"] : []),
     ...(s.constants.length ? ["constant"] : []),
+    ...(s.props.length ? ["prop"] : []),
   ];
   const head = imports(file, refs, classes, [
     `import { ${used.sort().join(", ")} } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
@@ -199,30 +285,42 @@ function fieldDocs(fields: readonly FieldIR[]): string {
 
 function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): [string, string] {
   const file = classFile(m.module, c.name);
-  const refs: Refs = { used: new Set(), self: c.name };
+  const breaks = cycleBreaks(m, c);
+  const refs: Refs = {
+    used: new Set(),
+    self: c.name,
+    shapes: new Map(breaks.map((y) => [y, `shape_${y}`])),
+  };
   const wire = `${m.module}.${c.name}`;
   const lines: string[] = [];
   const definers = new Set<string>();
   let selfDecl = "";
   if (c.kind === "value") {
     definers.add("defineValue");
-    const fields = members(c.fields, (f) => typeCode(f.type, refs));
+    const fields = members(c.fields, (f) => typeCode(f.type, { ...refs, handlesByName: true }));
     // A value cannot name itself while it is being defined: its members
     // refer to its shape (same name, module and fields).
     // The shape a self-reference names: fields empty, since they would
     // name `self` before it exists (a recursive `Length`).
     selfDecl = `const self = defineValue(${str(c.name)}, { module: ${str(m.module)}, wire: ${str(wire)}, description: ${str(c.description)}, fields: {} });\n`;
     const statics = c.statics.map((f) => f);
+    const flags = c.flags ?? [];
     if (statics.length) definers.add("method");
-    if (c.methods.length) definers.add("method");
-    if (c.props.length || c.staticProps.length) definers.add("prop");
+    if (c.methods.length || flags.length) definers.add("method");
+    if (c.props.length || c.staticProps.length || flags.length) definers.add("prop");
     if (c.constructor) definers.add("ctor");
+    if (c.extends) refs.used.add(c.extends);
     lines.push(
       `export const ${c.name} = defineValue(${str(c.name)}, {`,
       `module: ${str(m.module)},`,
       `wire: ${str(wire)},`,
       `description: ${str(c.description)},`,
       `docs: ${str(c.docs)},`,
+      m.thread ? `thread: ${str(m.thread)},` : "",
+      // A value class that extends another (Dash is a PathEffect): its
+      // instances pass wherever the parent is taken.
+      c.extends ? `extends: ${c.extends},` : "",
+      c.typeParams?.length ? `typeParams: ${JSON.stringify(c.typeParams)},` : "",
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",
@@ -232,10 +330,25 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       c.constructor
         ? `constructors: { new: ctor(${paramsCode(c.constructor.params, refs)}, ${str(c.constructor.description)}${docsOpt(c.constructor.docs, ["host: true"])}) },`
         : "",
-      c.props.length
-        ? `props: ${members(c.props, (p) => propCode({ ...p, readOnly: true }, refs))},`
+      c.props.length || flags.length
+        ? `props: {${[
+            ...c.props.map((p) => `${p.name}: ${propCode({ ...p, readOnly: true }, refs)}`),
+            // What the embedder reads after the handler: whether it was called.
+            ...flags.map(
+              (f) =>
+                `${f.name}Called_: prop(t.bool, ${str(`Whether ${f.name}() was called.`)}, { readOnly: true, internal: true, wren: { get: ${str(`return _called_${f.name} == true`)} } })`,
+            ),
+          ].join(", ")}},`
         : "",
-      c.methods.length ? `methods: ${members(c.methods, (f) => methodCode(f, refs))},` : "",
+      c.methods.length || flags.length
+        ? `methods: {${[
+            ...c.methods.map((f) => `${f.name}: ${methodCode(f, refs)}`),
+            ...flags.map(
+              (f) =>
+                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(`_called_${f.name} = true`)} })`,
+            ),
+          ].join(", ")}},`
+        : "",
       `});`,
     );
   } else {
@@ -259,6 +372,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       `wire: ${str(wire)},`,
       `description: ${str(c.description)},`,
       `docs: ${str(c.docs)},`,
+      m.thread ? `thread: ${str(m.thread)},` : "",
       c.extends ? `extends: ${c.extends},` : "",
       c.constructor
         ? `constructors: { new: ctor(${paramsCode(c.constructor.params, refs)}, ${str(c.constructor.description)}${docsOpt(c.constructor.docs, ["host: true"])}) },`
@@ -271,21 +385,36 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
     if (refs.signal) {
       // Its VM members use std/signal: the module imports it.
       const i = lines.indexOf(`});`, lines.length - 1);
-      lines.splice(i, 0, `wrenImports: { "std/signal": ["Signal"] },`);
+      lines.splice(i, 0, `wrenImports: { "std/signal": ["Computed", "Signal"] },`);
     }
   }
   const body = lines.filter(Boolean).join("\n");
   const usesSelf = body.includes("(self)");
+  if (usesSelf && c.kind === "value") definers.add("bindShape");
+  if (body.includes('classRef("')) definers.add("classRef");
   const head = imports(file, refs, classes, [
     `import { ${[...definers]
-      .filter((d) => usesSelf || d !== "classRef")
+      .filter((d) => usesSelf || d !== "classRef" || body.includes('classRef("'))
       .sort()
       .join(", ")} } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
     ...(usesT(body + (usesSelf ? selfDecl : ""))
       ? [`import { t } from ${str(spec(file, "sdk/wren/bindings/types.ts"))};`]
       : []),
   ]);
-  return [file, `${BANNER(c.file)}\n${head}\n\n${usesSelf ? selfDecl : ""}${body}\n`];
+  // The stand-ins: this value's own (bound below, once it exists) and those
+  // of the values of a cycle it names without importing (bound by the
+  // module's index, once every one of them exists).
+  const bindSelf = usesSelf && c.kind === "value" ? `\nbindShape(self, ${c.name});` : "";
+  const shapes = breaks
+    .map((y) => {
+      const other = m.classes.find((k) => k.name === y)!;
+      return `export const shape_${y} = defineValue(${str(y)}, { module: ${str(m.module)}, wire: ${str(`${m.module}.${y}`)}, description: ${str(other.description)}, fields: {} });\n`;
+    })
+    .join("");
+  return [
+    file,
+    `${BANNER(c.file)}\n${head}\n\n${usesSelf ? selfDecl : ""}${shapes}${body}${bindSelf}\n`,
+  ];
 }
 
 // ── The host adapter ─────────────────────────────────────────────────────
@@ -302,33 +431,142 @@ interface HostCx {
   readonly members: Set<string>;
   /** Union value classes whose TypeScript type the adapter names. */
   readonly unionTypes: Set<string>;
+  /** Self-referential records' TypeScript types: name → declaring file. */
+  readonly selfTypes?: Map<string, string>;
+  /** Values handed back that carry handles: each gets an `out_<Name>`
+   *  converter wrapping them (a document's blocks hold Runs). */
+  readonly outValues?: Set<string>;
+  /** Interface values taken from Wren whose fields need converting (a
+   *  document's Runs unwrapped, its nested blocks too): `in_<Name>`. */
+  readonly inValues?: Set<string>;
   needsClassImpl?: boolean;
+}
+
+/** Does a value of `t` from Wren need converting field by field (a handle
+ *  to unwrap, a nested value of its own)? */
+function deepCoded(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean {
+  switch (t.k) {
+    case "handle":
+      return true;
+    case "list":
+      return deepCoded(t.of, cx, seen);
+    case "value":
+      return coded(t, cx, seen);
+    case "record":
+      return t.fields.some((f) => deepCoded(f.type, cx, seen));
+    default:
+      return false;
+  }
+}
+
+/** Code converting a field of a value from Wren (`expr` is untyped: the
+ *  converters are generated from the value's own fields). */
+function inConv(expr: string, t: TypeIR, cx: HostCx): string {
+  // Anything but a list, value or record converts as a parameter would
+  // (literals, prefixed strings); those three are walked here (untyped).
+  if (t.k !== "value" && t.k !== "record" && t.k !== "list")
+    return `(${expr} == null ? undefined : ${toTs(expr, { ...t, optional: false }, cx)})`;
+  const inner = (): string => {
+    switch (t.k) {
+      case "list":
+        return `(${expr} as readonly never[]).map((x) => ${inConv("x", { ...t.of, optional: false }, cx)})`;
+      case "value": {
+        const cls = cx.classes.get(t.cls)!;
+        if (cls.declaration !== "class" && carriesHandle(t, cx)) {
+          cx.inValues?.add(t.cls);
+          return `in_${t.cls}(${expr})`;
+        }
+        return toTs(expr, { ...t, optional: false }, cx);
+      }
+      case "record":
+        cx.helpers.add("compact");
+        return `compact(${expr} as Record<string, never>)`;
+      default:
+        return toTs(expr, { ...t, optional: false }, cx);
+    }
+  };
+  return `(${expr} == null ? undefined : ${inner()})`;
+}
+
+/** Does a value of `t` handed back to Wren hold a handle anywhere inside
+ *  (which must be wrapped before it crosses)? */
+function carriesHandle(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean {
+  switch (t.k) {
+    case "handle":
+      return true;
+    case "list":
+    case "map":
+      return carriesHandle(t.of, cx, seen);
+    case "record":
+      return t.fields.some((f) => carriesHandle(f.type, cx, seen));
+    case "value": {
+      if (seen.has(t.cls)) return false;
+      seen.add(t.cls);
+      const cls = cx.classes.get(t.cls);
+      return !!cls?.fields.some((f) => carriesHandle(f.type, cx, seen));
+    }
+    default:
+      return false;
+  }
+}
+
+/** Code wrapping the handles inside a value handed back (`expr` is untyped:
+ *  the converters are generated from the value's own fields). */
+function outConv(expr: string, t: TypeIR, cx: HostCx): string {
+  const inner = (): string => {
+    switch (t.k) {
+      case "handle":
+        cx.wrappers.add(t.cls);
+        return `${wrapperName(t.cls)}.wrap(${expr})`;
+      case "list":
+        return `(${expr} as readonly never[]).map((x) => ${outConv("x", { ...t.of, optional: false }, cx)})`;
+      case "value":
+        cx.outValues?.add(t.cls);
+        return `out_${t.cls}(${expr})`;
+      case "record":
+        return `((r: Record<string, never>) => ({ ...r, ${t.fields
+          .filter((f) => carriesHandle(f.type, cx))
+          .map((f) => `${str(f.tsName)}: ${outConv(`r.${f.tsName}`, f.type, cx)}`)
+          .join(", ")} }))(${expr})`;
+      default:
+        return expr;
+    }
+  };
+  if (!carriesHandle(t, cx)) return expr;
+  return `(${expr} == null ? ${expr} : ${inner()})`;
 }
 
 const wrapperName = (cls: string) => `wrap${cls}`;
 
 /** Does converting a value of this type need code? */
-function coded(t: TypeIR, cx: HostCx): boolean {
+function coded(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean {
   switch (t.k) {
     case "handle":
     case "fn":
     case "bytes":
+    case "self":
       return true;
     case "value": {
       // A class is revived; an interface with optional fields has Wren's
       // nulls dropped (TypeScript's optional is absent, not null).
       const cls = cx.classes.get(t.cls);
+      if (seen.has(t.cls)) return false;
+      seen.add(t.cls);
       return (
-        !!cls?.union || cls?.declaration === "class" || !!cls?.fields.some((f) => f.type.optional)
+        !!cls?.union ||
+        cls?.declaration === "class" ||
+        !!cls?.fields.some((f) => f.type.optional) ||
+        carriesHandle(t, cx)
       );
     }
     case "string":
     case "int":
     case "num":
-      return !!t.literals;
+      return !!t.literals || (t.k === "string" && !!t.prefix);
     case "oneOf":
       return t.of.some((x) => x.k === "record" || coded(x, cx));
     case "list":
+    case "map":
       return coded(t.of, cx);
     case "record":
       // A nested record is compacted too (its Wren nulls dropped).
@@ -367,6 +605,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return `${wrapperName(t.cls)}.unwrap(${e})`;
       case "value": {
         const cls = cx.classes.get(t.cls)!;
+        if (cls.union && carriesHandle(t, cx)) {
+          cx.inValues?.add(t.cls);
+          return `(in_${t.cls}(${e}) as never)`;
+        }
         if (cls.union) {
           // One of the union's variants, as its TypeScript type.
           cx.helpers.add("variant");
@@ -375,8 +617,20 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         }
         if (cls.declaration !== "class") {
           if (!coded(t, cx)) return e;
+          // Fields that need converting (a handle, a nested value): a
+          // converter of its own, which may name itself (nested blocks).
+          if (carriesHandle(t, cx)) {
+            cx.inValues?.add(t.cls);
+            return `(in_${t.cls}(${e}) as never)`;
+          }
           cx.helpers.add("compact");
-          return `compact(${e})`;
+          // A `T | null` field is kept as null (compact drops Wren's nulls).
+          const nulls = cls.fields
+            .filter((f) => f.type.nullable)
+            .map((f) => `${str(f.tsName)}: r.${f.name} ?? null`);
+          return nulls.length
+            ? `((r) => ({ ...compact(r), ${nulls.join(", ")} }))(${e})`
+            : `compact(${e})`;
         }
         cx.helpers.add("revive");
         return `revive(${classRef(cls, cx)}, ${e})`;
@@ -385,22 +639,49 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
+      case "map": {
+        // A Map of records hands each entry over as a record (spreadable).
+        const entry = t.of.k === "record" ? "Record<string, never>" : "never";
+        return coded(t.of, cx)
+          ? `Object.fromEntries(Object.entries(${e} as Record<string, ${entry}>).map(([k, x]) => [k, ${toTs("x", { ...t.of, optional: false }, cx)}]))`
+          : `{ ...${e} }`;
+      }
+      case "self":
+        cx.helpers.add("nested");
+        cx.selfTypes?.set(t.ts, t.file);
+        return `nested<S_${t.ts}>(${e})`;
       case "record": {
+        // A union's merged fields are handed over as the union type.
+        if (t.union) {
+          cx.selfTypes?.set(t.union.ts, t.union.file);
+          const plain = toTs(e, { ...t, union: undefined }, cx);
+          return `(${plain} as S_${t.union.ts}${t.optional ? " | undefined" : ""})`;
+        }
         cx.helpers.add("compact");
-        if (!coded(t, cx)) return `compact(${e})`;
+        // A list field may be a TypeScript tuple (RgbColor's rgb), which a
+        // Wren List cannot claim to be: hand the record over as its type.
+        if (!coded(t, cx))
+          return t.fields.some((f) => f.type.k === "list")
+            ? `(compact(${e}) as never)`
+            : `compact(${e})`;
         const conv = t.fields
           // A required `any` is kept even when null (compact would drop it).
           .filter(
             (f) =>
               f.type.k === "record" ||
               coded(f.type, cx) ||
+              !!f.type.nullable ||
               (f.type.k === "any" && !f.type.optional),
           )
           .map(
             (f) =>
-              `${str(f.tsName)}: ${f.type.optional ? `r?.${f.name} == null ? undefined : ` : ""}${toTs(`r${t.optional ? "?" : ""}.${f.name}`, { ...f.type, optional: false }, cx)}`,
+              `${str(f.tsName)}: ${f.type.optional ? `r${t.optional ? "" : "?"}.${f.name} == null ? ${f.type.nullable ? "null" : "undefined"} : ` : ""}${toTs(`r.${f.name}`, { ...f.type, optional: false }, cx)}`,
           );
-        return `((r) => ({ ...compact(r), ${conv.join(", ")} }))(${e})`;
+        // An omitted record stays omitted (the TypeScript default applies),
+        // rather than becoming one with every field undefined.
+        return t.optional
+          ? `((r) => (r == null ? undefined : { ...compact(r), ${conv.join(", ")} }))(${e})`
+          : `((r) => ({ ...compact(r), ${conv.join(", ")} }))(${e})`;
       }
       case "fn": {
         const names = t.params.map((_p, i) => `p${i}`);
@@ -410,19 +691,45 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
       case "string":
       case "int":
       case "num":
+        if (t.k === "string" && t.prefix) {
+          cx.helpers.add("prefixed");
+          return `prefixed(${e}, ${JSON.stringify(t.prefix)})`;
+        }
         if (!t.literals) return e;
         cx.helpers.add("literal");
         return `literal(${e}, ${JSON.stringify(t.literals)} as const)`;
       case "oneOf": {
-        // Each alternative that needs converting, told apart by its JS type.
+        // Each alternative that needs converting, told apart by its JS type;
+        // two value classes by a field only one of them has (`"token" in
+        // fill` is a Color), the one with none tested last.
+        const values = t.of.filter((x) => x.k === "value");
+        const marker = new Map<TypeIR, string>();
+        if (values.length > 1) {
+          const fieldsOf = (x: TypeIR) =>
+            x.k === "value" ? (cx.classes.get(x.cls)?.fields ?? []).map((f) => f.tsName) : [];
+          for (const x of values) {
+            const others = new Set(values.filter((y) => y !== x).flatMap(fieldsOf));
+            const own = fieldsOf(x).find((f) => !others.has(f));
+            if (own) marker.set(x, own);
+          }
+          if (values.length - marker.size > 1)
+            throw new Error(
+              `a union of ${values.map((x) => (x.k === "value" ? x.cls : "")).join(", ")}: give each value class but one a field the others lack, so the host can tell them apart.`,
+            );
+        }
+        const order = [
+          ...t.of.filter((x) => !(x.k === "value" && marker.has(x))),
+          ...t.of.filter((x) => x.k === "value" && marker.has(x)),
+        ];
         let out = e;
-        for (const alt of t.of) {
+        for (const alt of order) {
           if (!coded(alt, cx) && alt.k !== "record") continue;
+          const own = marker.get(alt);
           const test =
             alt.k === "list"
               ? `Array.isArray(${e})`
               : alt.k === "value" || alt.k === "record" || alt.k === "handle"
-                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}`
+                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
                 : alt.k === "string"
                   ? `typeof ${e} === "string"`
                   : alt.k === "int" || alt.k === "num"
@@ -462,11 +769,20 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
       case "handle":
         cx.wrappers.add(t.cls);
         return `${wrapperName(t.cls)}.wrap(${e})`;
+      case "value":
+      case "record":
+        // A value holding handles (a document's Runs): wrapped inside.
+        return carriesHandle(t, cx) ? `(${outConv(e, { ...t, optional: false }, cx)} as never)` : e;
       case "list":
-        return coded(t.of, cx)
+        // A copy either way: the API may hand out a readonly array.
+        return coded(t.of, cx) || carriesHandle(t.of, cx)
           ? `${e}.map((x) => ${toHost("x", { ...t.of, optional: false }, cx)})`
-          : e;
+          : `[...${e}]`;
       case "bytes":
+        // A Uint8Array is already the binding's bytes (and an event's
+        // conversion cannot await); a Blob has to be read.
+        if (t.native === "Uint8Array") return e;
+        if (t.native === "ArrayBuffer") return `new Uint8Array(${e})`;
         cx.helpers.add("bytesOf");
         return `await bytesOf(${e})`;
       default:
@@ -475,10 +791,16 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (t.k === "void") return expr;
   if (!t.optional) return inner(expr);
-  cx.helpers.add("nul");
-  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") return `nul(${expr})`;
+  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") {
+    cx.helpers.add("nul");
+    return `nul(${expr})`;
+  }
   return `(${expr} == null ? null : ${inner(expr)})`;
 }
+
+/** A constructor's caller parameter: `c` when its arguments use the caller
+ *  (an options field it supplies, a `UiEnvironment`), else unused. */
+const callerParam = (args: string): string => (/\bc\./.test(args) ? "c" : "_c");
 
 /** The TS call's arguments for one function. */
 function callArgs(fn: FunctionIR, cx: HostCx): string {
@@ -489,7 +811,8 @@ function callArgs(fn: FunctionIR, cx: HostCx): string {
         const extra = p.contextFields.map((f) => `${str(f.tsName)}: c.${f.context}`).join(", ");
         return `{ ${extra} }`;
       }
-      if (p.context) return `c.${p.context}`;
+      // The drawing thread is optional on the Caller (a main-thread VM has none).
+      if (p.context) return p.context === "drawing" ? "c.drawing ?? undefined" : `c.${p.context}`;
       const arg = `a.${p.name}`;
       if (p.contextFields?.length) {
         const extra = p.contextFields.map((f) => `${str(f.tsName)}: c.${f.context}`).join(", ");
@@ -540,6 +863,7 @@ function afterHooks(fn: FunctionIR, result: string, cx: HostCx): string {
 /** One function's implementation: `(a, c) => …`. `target` is the callee
  *  (`M.fn`, `o.method`). */
 function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
+  if (fn.busChange) return busChangeFn(fn, cx);
   const call = `${target}(${callArgs(fn, cx)})`;
   const hooks = afterHooks(fn, "r", cx);
   const needsAwait =
@@ -564,15 +888,46 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
   return `${head} ${got}`;
 }
 
+/** `on<Name>Change` over a bus property: every change after the subscribing
+ *  call (the property's immediate bootstrap call is not a change), until the
+ *  caller's lifetime ends. */
+function busChangeFn(fn: FunctionIR, cx: HostCx): string {
+  const e = (fn.params[0]!.type as Extract<TypeIR, { k: "fn" }>).params[0]!;
+  const cls = cx.classes.get((e.type as { cls: string }).cls)!;
+  const [value, previous] = cls.fields;
+  const conv = (x: string, t: TypeIR) => toHost(x, t, cx);
+  cx.helpers.add("nul");
+  return `(a, c) => {
+    let live = false;
+    const off = M.${fn.busChange}.on((next, prev) => {
+      if (live) a.fn({ e: { value: ${conv("next", value!.type)}, previous: nul(${conv("prev", { ...previous!.type, optional: false })}) } });
+    });
+    live = true;
+    c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });
+  }`;
+}
+
 /** An event's lazy wiring: subscribe the TypeScript hook, fire `e` with
  *  the sample's declared fields (only those: a sample may carry more). */
 function eventWire(e: EventIR, cx: HostCx): string {
   const cls = cx.classes.get(e.sample)!;
   const names = e.params.map((_p, i) => `p${i}`);
+  // A union sample (a DesignChange) has each field on some variants only:
+  // read them off the sample as a record.
   const src = (f: FieldIR) =>
-    e.spread ? `p${e.params.findIndex((p) => p.name === f.tsName)}` : `p0.${f.tsName}`;
-  const fields = cls.fields.map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
-  return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: { ${fields.join(", ")} } }); });`;
+    e.spread
+      ? `p${e.params.findIndex((p) => p.name === f.tsName)}`
+      : cls.union
+        ? `(p0 as unknown as Readonly<Record<string, never>>).${f.tsName}`
+        : `p0.${f.tsName}`;
+  // `source` is the bindings' to fill in (the object whose event it is).
+  const fields = cls.fields
+    .filter((f) => !(f.type.k === "handle" && f.type.byName))
+    .map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
+  const context = (e.context ?? []).map((c) => (c ? `c.${c} ?? undefined` : "undefined"));
+  const sample = `{ ${fields.join(", ")} }`;
+  const value = nullableSample(e) ? `p0 == null ? null : ${sample}` : sample;
+  return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: ${value} }); }${context.map((c) => `, ${c}`).join("")});`;
 }
 
 function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] | null {
@@ -585,15 +940,41 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     revived: new Set(),
     members: new Set(),
     unionTypes: new Set(),
+    selfTypes: new Map(),
+    outValues: new Set(),
+    inValues: new Set(),
   };
   const bindings: string[] = [];
   const wrappers: string[] = [];
   if (m.service) {
     const s = m.service;
     const body = s.functions.map((f) => `${str(f.name)}: ${implFn(f, `M.${f.tsName}`, cx)}`);
+    if (s.props.length)
+      body.push(
+        `props: { ${s.props
+          .map((p) => {
+            const converted = toHost("r", p.type, cx);
+            const got = `M.${p.tsName}.get()`;
+            return `${str(p.name)}: { get: () => ${converted === "r" ? got : `{ const r = ${got}; return ${converted}; }`} }`;
+          })
+          .join(", ")} }`,
+      );
     if (body.length) bindings.push(`implement(D.${s.name}, { ${body.join(",\n")} })`);
   }
   for (const c of m.classes) {
+    // A value declared as an interface has nothing of its own to run, but it
+    // may have absorbed its module's functions as statics (StyledDocument's
+    // `markdown`, beside Color's).
+    if (
+      c.kind === "value" &&
+      c.declaration !== "class" &&
+      c.statics.length &&
+      c.statics.every((f) => f.moduleFunction)
+    ) {
+      bindings.push(
+        `implement(D.${c.name}, { statics: { ${c.statics.map((f) => `${str(f.name)}: ${implFn(f, `M.${f.tsName}`, cx)}`).join(",\n")} } })`,
+      );
+    }
     if (c.kind === "value" && c.declaration === "class") {
       const groups: string[] = [];
       groups.push(
@@ -613,7 +994,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
       if (c.constructor) {
         const ctor = c.constructor;
         groups.push(
-          `constructors: { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, _c) => ({ ...new M.${c.tsName}(${callArgs(ctor, cx)}) }) }`,
+          `constructors: { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, ${callerParam(callArgs(ctor, cx))}) => ({ ...new M.${c.tsName}(${callArgs(ctor, cx)}) }) }`,
         );
       }
       if (c.methods.length) {
@@ -663,7 +1044,9 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
       const methods = c.methods
         .filter((f) => !f.vm)
         .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
-      const events = c.events.map((e) => `${str(e.name)}: (fire) => { ${eventWire(e, cx)} }`);
+      const events = c.events.map(
+        (e) => `${str(e.name)}: (fire${e.context ? ", c" : ""}) => { ${eventWire(e, cx)} }`,
+      );
       const parent = c.extends ? `members${c.extends}(o)` : null;
       if (c.extends) {
         const pc = classes.get(c.extends)!;
@@ -680,7 +1063,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         cx.helpers.add("constructorsOf");
         const ctor = c.constructor;
         bindings.push(
-          `constructorsOf(D.${c.name}, { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, _c) => ${wrapperName(c.name)}.wrap(new M.${c.tsName}(${callArgs(ctor, cx)})) })`,
+          `constructorsOf(D.${c.name}, { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, ${callerParam(callArgs(ctor, cx))}) => ${wrapperName(c.name)}.wrap(new M.${c.tsName}(${callArgs(ctor, cx)})) })`,
         );
       }
       continue;
@@ -703,6 +1086,43 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
       );
     }
   }
+  // The converters for values handed back that carry handles (each may name
+  // more: a block's items' blocks).
+  const converters: string[] = [];
+  for (const done = new Set<string>(); ; ) {
+    const next = [...(cx.outValues ?? [])].find((n) => !done.has(n));
+    if (!next) break;
+    done.add(next);
+    const cls = classes.get(next)!;
+    const fields = cls.fields
+      .filter((f) => carriesHandle(f.type, cx))
+      .map(
+        (f) => `${str(f.tsName)}: ${outConv(`r.${f.tsName}`, { ...f.type, optional: true }, cx)}`,
+      );
+    converters.push(
+      `function out_${next}(v: unknown): unknown {\n  const r = v as Record<string, never>;\n  return { ...r, ${fields.join(", ")} };\n}`,
+    );
+  }
+  // And those for values taken from Wren (each may name more).
+  for (const done = new Set<string>(); ; ) {
+    const next = [...(cx.inValues ?? [])].find((n) => !done.has(n));
+    if (!next) break;
+    done.add(next);
+    const cls = classes.get(next)!;
+    const fields = cls.fields
+      .filter((f) => deepCoded(f.type, cx) || coded(f.type, cx))
+      .map((f) => `${str(f.tsName)}: ${inConv(`r.${f.name}`, f.type, cx)}`);
+    cx.helpers.add("compact");
+    const body = `compact({ ...r, ${fields.join(", ")} })`;
+    if (cls.union) {
+      cx.helpers.add("variant");
+      cx.unionTypes.add(next);
+    }
+    converters.push(
+      `function in_${next}(v: unknown): unknown {\n  const r = v as Record<string, never>;\n  return ${cls.union ? `variant<U_${next}>(${body} as never)` : body};\n}`,
+    );
+  }
+  wrappers.push(...converters.sort());
   if (!bindings.length && !wrappers.length) return null;
   const defineImports = [
     ...(bindings.some((b) => b.startsWith("implement(")) ? ["implement"] : []),
@@ -724,6 +1144,8 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     const cls = classes.get(name)!;
     lines.push(`import { ${cls.tsName} as T_${name} } from ${str(spec(file, cls.file))};`);
   }
+  for (const [name, from] of [...(cx.selfTypes ?? [])].sort(([a], [b]) => a.localeCompare(b)))
+    lines.push(`import type { ${name} as S_${name} } from ${str(spec(file, from))};`);
   for (const name of [...cx.unionTypes].sort()) {
     const cls = classes.get(name)!;
     lines.push(`import type { ${cls.tsName} as U_${name} } from ${str(spec(file, cls.file))};`);
@@ -759,10 +1181,17 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
 function moduleIndex(m: ModuleIR): [string, string] {
   const file = `${dirOf(m.module)}/index.ts`;
   const names = [...(m.service ? [m.service.name] : []), ...m.classes.map((c) => c.name)];
+  const binds = m.classes.flatMap((c) => cycleBreaks(m, c).map((y) => ({ from: c.name, y })));
   const lines = [
     BANNER(m.file),
-    `import type { AnyDesc } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
-    ...names.map((n) => `import { ${n} } from "./${n}.ts";`),
+    binds.length
+      ? `import { bindShape, type AnyDesc } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`
+      : `import type { AnyDesc } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
+    ...names.map((n) => {
+      const shapes = binds.filter((b) => b.from === n).map((b) => `shape_${b.y}`);
+      return `import { ${[n, ...shapes].join(", ")} } from "./${n}.ts";`;
+    }),
+    ...binds.map((b) => `bindShape(shape_${b.y}, ${b.y});`),
     `export { ${names.join(", ")} };`,
     "",
     `/** \`import ${str(m.module)} for ${names.join(", ")}\` */`,
@@ -786,7 +1215,8 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     `export const GENERATED_MODULES = [${program.modules.map(alias).join(", ")}] as const;`,
     "",
   ];
-  const hosted = program.modules.filter((m) => hasHost(m));
+  const hosted = program.modules.filter((m) => hasHost(m) && !m.thread);
+  const local = program.modules.filter((m) => hasHost(m) && m.thread === "vm");
   const hostLines = [
     BANNER("every @wren-service module"),
     `// Every generated module's host bindings. Imports the TypeScript modules`,
@@ -797,18 +1227,37 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     `export const GENERATED_BINDINGS: readonly ServiceBinding[] = [${hosted.map((m) => `...${alias(m)}`).join(", ")}];`,
     "",
   ];
+  const localLines = [
+    BANNER("every @wren-thread vm module"),
+    `// The host bindings answered in the VM's own thread (@wren-thread vm),`,
+    `// each loaded by the thread that runs the VM on the module's first call`,
+    `// (sdk/wren/local-loader.ts). They import only thread-safe TypeScript —`,
+    `// no DOM, no page services.`,
+    `import type { LocalModules } from "../local-loader.ts";`,
+    "",
+    `export const GENERATED_LOCAL_MODULES: LocalModules = {`,
+    ...local.map(
+      (m) =>
+        `  ${JSON.stringify(m.module)}: async () => (await import("./${m.module}/host.ts")).bindings,`,
+    ),
+    `};`,
+    "",
+  ];
   return [
     [index, indexLines.join("\n")],
     [host, hostLines.join("\n")],
+    [`${GENERATED_DIR}/local.ts`, localLines.join("\n")],
   ];
 }
 
 function hasHost(m: ModuleIR): boolean {
   return (
     !!m.service?.functions.length ||
+    !!m.service?.props.length ||
     m.classes.some(
       (c) =>
         c.kind === "handle" ||
+        (c.kind === "value" && c.statics.some((f) => f.moduleFunction)) ||
         (c.declaration === "class" &&
           (c.statics.length ||
             c.staticProps.length ||

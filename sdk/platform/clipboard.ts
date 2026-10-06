@@ -36,6 +36,36 @@ export async function readClipboardText(): Promise<string | null> {
   }
 }
 
+/** Write a PNG image to the system clipboard, reporting permission or
+ *  unsupported-type failures. PNG is the one raster type every browser's
+ *  Clipboard API accepts for `write` (Chromium and Firefox both restrict
+ *  `ClipboardItem` to a small sanctioned type list). */
+export async function writeClipboardImage(png: Uint8Array): Promise<boolean> {
+  try {
+    const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read a PNG image from the system clipboard, or null when there isn't one
+ *  (nothing copied, a non-image copy, or the browser refuses). */
+export async function readClipboardImage(): Promise<Uint8Array | null> {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      if (!item.types.includes("image/png")) continue;
+      const blob = await item.getType("image/png");
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export interface PortableLinkClipboardPolicy {
   readonly isInternal: (text: string) => boolean;
   readonly toExternal: (text: string) => string;

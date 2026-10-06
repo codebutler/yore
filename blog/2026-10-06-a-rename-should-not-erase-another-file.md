@@ -30,3 +30,10 @@ Testing exposed an important boundary on the native claim. Inline rename starts 
 The Metal test imports bytes into the actual Filer, uses retained pointer routing to Duplicate, moves and restores the file, and clicks both confirmation outcomes. It checks that the copied bytes survive and that disposal leaves zero tracked native resources. Another test closes SQLite and opens it in a fresh Bun process to check identity, binary payload, and the resource fork. Browser input verifies successful rename, collision recovery, Duplicate, and the Trash confirmation against the unchanged reference layout.
 
 Those are deliberately different kinds of evidence. Retained pointer routing is useful for shared policy and rendering, but it does not establish physical Finder drag, keyboard, or IME acceptance. A storage roundtrip does not establish an editor. The useful progress here is smaller and concrete: the same file manager on both hosts now makes fewer promises it cannot keep, and an ordinary rename no longer silently authorizes replacement.
+
+
+Before the merge, Wrench landed a new Menu tree and changed inline rename to
+return a promise. The conflict resolution keeps those public APIs. A shell-only
+commit helper connects the promise to storage settlement and label rollback;
+asynchronous action rejection is observed in the Menu tree. Browser collision
+and Duplicate checks and the real Metal workflow were repeated after integration.

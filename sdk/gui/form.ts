@@ -1,0 +1,121 @@
+// Form — a Window with a lifecycle: loaded once, shown or shown as a dialog,
+// closed. What a VB form was, as toolkit API any program uses; Wrench's
+// designed forms are Forms (the runtime adopts one per load).
+
+/**
+ * A window that loads once, shows (or shows as a dialog) and closes: build
+ * its content in its Load handler, show it with `show()`, or ask something
+ * with `showDialog()` — which waits for the answer `close(result)` gives.
+ * Its frame switches are the window's (`Form.new({"frame": {"noResize":
+ * true}})`). The close box closes it (Unload runs first). A closed form is
+ * done: make another to show it again.
+ *
+ * @example
+ * ```wren
+ * import "gui/form" for Form
+ * var form = Form.new().title("Hello")
+ * form.load()
+ * System.print([form.isLoaded(), form.title]) //> [true, Hello]
+ * form.close()
+ * System.print(form.isLoaded()) //> false
+ * ```
+ *
+ * @wren-service
+ */
+
+import type { JsonValue } from "../std/json-value.ts";
+import { Window, type WindowOptions } from "./internal/widgets/window.ts";
+
+/** A window that loads once, shows (or shows as a dialog) and closes. */
+export class Form extends Window {
+  #loaded = false;
+  #closed = false;
+  readonly #load: ((arg: JsonValue) => void)[] = [];
+  readonly #unload: (() => void)[] = [];
+  #answer: ((result: JsonValue) => void) | null = null;
+
+  /** Makes a form: `Form.new()`, or with frame switches
+   *  (`{"frame": {"name": "prefs", "noResize": true}}`). */
+  constructor(options?: WindowOptions) {
+    super(options);
+    this.onCloseRequest(() => this.close());
+  }
+
+  /**
+   * Loads the form: its Load handlers run, once. `arg` is what they get
+   * (showDialog's argument).
+   *
+   * @example
+   * ```wren
+   * import "gui/form" for Form
+   * var form = Form.new()
+   * form.onLoad {|e| System.print("loading %(e.arg)") }
+   * form.load(3) //> loading 3
+   * form.load(4)
+   * ```
+   */
+  load(arg: JsonValue = null): this {
+    if (this.#loaded || this.#closed) return this;
+    this.#loaded = true;
+    for (const fn of this.#load) fn(arg);
+    return this;
+  }
+
+  /** Whether the form is loaded (its Load has run and it is not closed). */
+  isLoaded(): boolean {
+    return this.#loaded;
+  }
+
+  /** Shows the form, loading it first. The code after it runs at once. */
+  override show(owner: Window | null = null): this {
+    this.load();
+    return this.present(owner, { sheet: false, center: true });
+  }
+
+  /**
+   * Loads the form with `arg`, shows it as a dialog on the program's window
+   * and waits: the answer is what `close(result)` passed — null when the
+   * user closed it.
+   */
+  showDialog(arg: JsonValue = null, owner: Window | null = null): Promise<JsonValue> {
+    if (this.#loaded) throw new Error("the form is already loaded: close() it first");
+    const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
+    this.load(arg);
+    // A dialog closed by its own Load never shows.
+    if (this.#loaded) this.present(owner, { sheet: owner !== null, center: true });
+    return answer;
+  }
+
+  /** Hides the form. It stays loaded: its controls keep their values. */
+  hide(): this {
+    return this.setVisibility(false);
+  }
+
+  /**
+   * Closes the form: its Unload handlers run, then its window goes. A
+   * dialog's showDialog answers `result` (null when none is given).
+   */
+  close(result: JsonValue = null): this {
+    if (this.#closed) return this;
+    if (this.#loaded) for (const fn of this.#unload) fn();
+    this.#loaded = false;
+    this.#closed = true;
+    const answer = this.#answer;
+    this.#answer = null;
+    this.dispose();
+    answer?.(result);
+    return this;
+  }
+
+  /** The form is loading: set it up here. It gets showDialog's argument. */
+  onLoad(handler: (arg: JsonValue) => void): this {
+    this.#load.push(handler);
+    return this;
+  }
+
+  /** The form is closing (close(), or its close box). */
+  onUnload(handler: () => void): this {
+    this.#unload.push(handler);
+    return this;
+  }
+}

@@ -1,7 +1,8 @@
 // Retained Tree widget (#950).
 
+import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import type { Rect, WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -10,6 +11,7 @@ import {
 } from "../list-navigation.ts";
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
 import { Input } from "./input.ts";
@@ -20,33 +22,93 @@ import {
   Widget,
   insets,
   accentColor,
-  inheritColor,
+  colorPaint,
+  INHERIT_PAINT,
   transparentColor,
   windowColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
+  /** The toggle's id (what `onRowToggle` reports). */
   readonly id: string;
   /** Shown while on. */
   readonly icon: string;
   /** Shown, dimmed, while off; defaults to `icon`. */
   readonly offIcon?: string;
+  /** Its tooltip and accessible name. */
   readonly label: string;
+  /** Whether it is on. */
   readonly on: boolean;
 }
 
+/** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
+/** A row glyph composed of icons (a folder with an emblem inside or over it),
+ *  or an image; icon names as for `TreeNode.icon`. */
+export interface TreeNodeGlyph {
+  /** The icon underneath. */
+  readonly base?: string;
+  /** An emblem drawn inside the base. */
+  readonly inside?: string;
+  /** An emblem drawn over the base's corner. */
+  readonly overlay?: string;
+  /** An image to draw instead of icons, by URL. */
+  readonly img?: string;
+}
+
+const glyphIcon = (name: string): GlyphIcon => `px-${name.replace(/^px-/, "")}`;
+
+function treeGlyph(glyph: TreeNodeGlyph): GlyphComposite {
+  return {
+    ...(glyph.base ? { base: glyphIcon(glyph.base) } : {}),
+    ...(glyph.inside ? { inside: glyphIcon(glyph.inside) } : {}),
+    ...(glyph.overlay ? { overlay: glyphIcon(glyph.overlay) } : {}),
+    ...(glyph.img ? { img: glyph.img } : {}),
+  };
+}
+
 export interface TreeNode {
+  /** The row's id (what selection and events report). */
   readonly id: string;
+  /** The row's text. */
   readonly label: string;
-  readonly icon?: string | GlyphComposite;
+  /** A glyph before the label. */
+  readonly icon?: string;
+  /** A composed glyph (a folder with an emblem) drawn instead of `icon`. */
+  readonly glyph?: TreeNodeGlyph;
+  /** A dim count after the label. */
   readonly count?: number;
+  /** The rows under this one. Present (even empty) makes it a branch. */
   readonly children?: TreeNode[];
   /** Drawn dimmed (a hidden layer). */
   readonly muted?: boolean;
+  /** On/off buttons at the row's end. */
   readonly toggles?: readonly TreeNodeToggle[];
   /** Opt this row out of rename when the tree has `onRename`. */
   readonly renamable?: boolean;
+  /** A `sortable` tree cannot drag this row. */
+  readonly fixed?: boolean;
+  /** Whether a `sortable` drop may land among this row's children (true by default). */
+  readonly holds?: boolean;
+}
+
+/** What a sortable tree allows (see `sortable`). */
+export interface TreeSortOptions {
+  /** Rows may be dropped at the top level (true by default). */
+  readonly topLevel?: boolean;
+}
+
+/** A key pressed while the tree has focus, before its own navigation. */
+export interface TreeKey {
+  /** The key ("Delete", "F2", "a"…). */
+  readonly key: string;
+  /**
+   * Takes the key: the tree does not act on it.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
 }
 
 /** Where a sibling reorder drop lands: under `parent` (null = the top
@@ -55,9 +117,13 @@ export interface TreeNode {
  *  moves with it, in tree order — just `[id]` unless a multi-select tree
  *  dragged a selected row, when it is the selected siblings of that row. */
 export interface TreeReorder {
+  /** The row the drag started on. */
   readonly id: string;
+  /** Every row that moves, in tree order. */
   readonly ids: readonly string[];
+  /** The new parent's id; null for the top level. */
   readonly parent: string | null;
+  /** The place among that parent's children, once the moving rows are out. */
   readonly index: number;
 }
 
@@ -68,8 +134,11 @@ export interface TreeReorder {
  *  next Shift range starts. The tree shows what `values()` says, so an app
  *  that refuses or rewrites a proposal simply writes back something else. */
 export interface TreeSelection {
+  /** The selected rows, in the order they were picked. */
   readonly values: readonly string[];
+  /** The row the gesture acted on. */
   readonly focus: string;
+  /** Where the next Shift range starts. */
   readonly anchor: string;
 }
 
@@ -80,6 +149,7 @@ interface TreePressModifiers {
   readonly range: boolean;
 }
 
+/** The ids of every node with children, at any depth (for a tree opened all the way). */
 export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
   const result: string[] = [];
   for (const node of nodes) {
@@ -97,7 +167,17 @@ export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
 const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
-type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
+/** A right-click on a row (or on the tree's empty area: "root"), and where. */
+export interface TreeContext {
+  /** What was clicked: a branch, a leaf, or the empty area. */
+  readonly kind: "branch" | "leaf" | "root";
+  /** The row's id ("" for the empty area). */
+  readonly id: string;
+  /** The pointer's x on the page. */
+  readonly x: number;
+  /** The pointer's y on the page. */
+  readonly y: number;
+}
 
 interface TreeRowActions {
   select(id: string, modifiers: TreePressModifiers): WidgetEventResponse;
@@ -116,12 +196,9 @@ class TreeRow extends Box {
     .h(16)
     .flexNone();
   readonly #label = new Span().grow().minW(0).ellipsis();
-  readonly #count = new Span()
-    .opacity(0.55)
-    .size(12)
-    .tabularNums()
-    .flexNone()
-    .layout({ margin: insets(0, 0, 0, 2) });
+  readonly #count = widgetKernel(new Span().opacity(0.55).size(12).tabularNums().flexNone()).layout(
+    { margin: insets(0, 0, 0, 2) },
+  );
   readonly #tools = new Box().flexRow().gap(2).flexNone().hidden();
   readonly #selected = signal(false);
   #toolsKey = "";
@@ -141,8 +218,9 @@ class TreeRow extends Box {
       .padY(1)
       .padR(4)
       .cursor("pointer")
-      .hover((style) => style.bg(accentColor(0.08)))
-      .selected(this.#selected, (style) => style.bg(accentColor(0.22)))
+      .hover(new Style().background(accentColor(0.08)))
+      .bindSelected(this.#selected)
+      .selectedStyle(new Style().background(accentColor(0.22)))
       // One press handler: a consumed press stops the widget's other handlers,
       // so the second click of a double-click is routed here.
       .onClick((event) => {
@@ -156,12 +234,12 @@ class TreeRow extends Box {
         }
         return this.actions.select(this.#node.id, modifiers);
       })
-      .onContextPress((event) => this.actions.context(this.#node.id, event))
+      .onContextPressEvent((event) => this.actions.context(this.#node.id, event))
       .onDrag((event) => this.actions.drag(this.#node.id, event));
     // Buttons inside a draggable row opt out of the drag: its pointer capture
     // would retarget their click to the row.
     this.#twisty
-      .hover((style) => style.opacity(1))
+      .hover(new Style().opacity(1))
       .noDrag()
       .onClick(() => this.actions.toggle(this.#node.id));
     this.children([this.#twisty, this.#nodeIcon, this.#label, this.#count, this.#tools]);
@@ -183,16 +261,14 @@ class TreeRow extends Box {
       .interactions({ drag: dnd });
     if (this.#selected.get() !== selected) dbg("row", node.id, "selected ->", selected);
     this.#selected.set(selected);
-    this.#twisty
-      .name(branch ? (expanded ? "chevron-down" : "chevron-right") : "")
-      .semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
+    widgetKernel(
+      this.#twisty.name(branch ? (expanded ? "chevron-down" : "chevron-right") : ""),
+    ).semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
       .spec(
-        typeof node.icon === "string"
-          ? (`px-${node.icon.replace(/^px-/, "")}` as GlyphIcon)
-          : (node.icon ?? null),
+        node.glyph ? treeGlyph(node.glyph) : node.icon === undefined ? null : glyphIcon(node.icon),
       )
-      .hidden(node.icon === undefined)
+      .hidden(node.icon === undefined && node.glyph === undefined)
       .opacity(node.muted ? 0.45 : 1);
     this.#label
       .text(node.label || "")
@@ -213,13 +289,15 @@ class TreeRow extends Box {
     while (this.#tools.childNodes.length) this.#tools.childNodes[0]!.dispose();
     this.#tools.hidden(toggles.length === 0).children(
       toggles.map((toggle) =>
-        new Icon(toggle.on ? toggle.icon : (toggle.offIcon ?? toggle.icon))
-          .w(16)
-          .h(16)
-          .flexNone()
-          .opacity(toggle.on ? 0.9 : 0.3)
-          .hover((style) => style.opacity(1))
-          .tooltip(toggle.label)
+        widgetKernel(
+          new Icon(toggle.on ? toggle.icon : (toggle.offIcon ?? toggle.icon))
+            .w(16)
+            .h(16)
+            .flexNone()
+            .opacity(toggle.on ? 0.9 : 0.3)
+            .hover(new Style().opacity(1))
+            .tooltip(toggle.label),
+        )
           .semantics({ role: "button", label: toggle.label, pressed: toggle.on })
           .noDrag()
           .onClick(() => this.actions.rowToggle(this.#node.id, toggle.id, !toggle.on)),
@@ -240,11 +318,9 @@ class TreeRow extends Box {
     const original = this.#node.label;
     const index = this.childNodes.indexOf(this.#label);
     if (index < 0) return;
-    const input = new Input({ bare: true })
-      .value(original)
-      .font("inherit")
-      .color(inheritColor())
-      .bg(windowColor())
+    const input = widgetKernel(new Input({ bare: true }).value(original).font("inherit"))
+      .paint({ foreground: INHERIT_PAINT })
+      .background(windowColor())
       .border(transparentColor(), 0)
       .outline(accentColor(), 1, 0)
       .padding(0)
@@ -294,16 +370,16 @@ class TreeRow extends Box {
     this.paint({
       outline:
         value === true
-          ? { width: 1, color: accentColor(0.85), offset: -1 }
+          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
           : this.#ring
-            ? { width: 1, color: accentColor(0.55), offset: -1, pattern: "dashed" }
+            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1, pattern: "dashed" }
             : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
       shadow:
         value === "before" || value === "after"
           ? {
-              color: accentColor(0.9),
+              color: colorPaint(accentColor(0.9)),
               offsetX: 0,
               offsetY: value === "before" ? 2 : -2,
               blur: 0,
@@ -315,6 +391,27 @@ class TreeRow extends Box {
   }
 }
 
+/**
+ * A tree of rows: branches open and close, one row (or, with
+ * `multiSelect`, several) is selected, and the keyboard walks the visible
+ * rows. Rows are `TreeNode` values; the selection and what is open are the
+ * program's, shown with `value`/`values` and `expanded`.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for Tree
+ * var tree = Tree.new()
+ * tree.nodes([
+ *   {"id": "docs", "label": "Documents", "children": [
+ *     {"id": "a", "label": "a.txt"},
+ *   ]},
+ * ])
+ * tree.onSelect {|e| System.print(e.id) }
+ * ```
+ *
+ * @wren-control icon=tree-view size=180x200 min=40x40 event=Select
+ * @wren-category Lists
+ */
 export class Tree extends Widget {
   #nodes: readonly TreeNode[] = [];
   #expanded = new Set<string>();
@@ -322,6 +419,17 @@ export class Tree extends Widget {
    *  keys move and the ring marks) — the selection is `#values` then. */
   #selected: string | null = null;
   #multi = false;
+  /** The selection last ESTABLISHED — by the app through `value()`/`values()`
+   *  or by a user gesture — as opposed to `#selected`, which a visibility
+   *  repair may move to an ancestor. A programmatic selection is revealed
+   *  only when it differs from this, so a refresh that re-pushes the same
+   *  value never re-opens a branch the user closed. */
+  #established: string | null = null;
+  /** A selection still to reveal: its node has not arrived yet, or the tree
+   *  is not laid out (a hidden tab), so it could not be scrolled in. */
+  #pendingReveal: string | null = null;
+  /** Inside `#revealPending`'s `onToggle` reports. */
+  #revealing = false;
   #values: readonly string[] = [];
   #valueSet: ReadonlySet<string> = new Set();
   #anchor: string | null = null;
@@ -346,13 +454,21 @@ export class Tree extends Widget {
   #moveCallbacks: Array<
     (sourceId: string, targetId: string | null, ids: readonly string[]) => void
   > = [];
-  #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
+  #keyCallbacks: Array<(key: TreeKey) => void> = [];
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
   #activateCallbacks: Array<(id: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
   #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
 
+  readonly #empty = signal(true);
+  /** "No items" while it has no rows. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#empty.get(),
+    (note) => this.relative().child(note),
+  );
+
+  /** An empty tree. */
   constructor() {
     super("tree", "scroll-region");
     this.scroll()
@@ -365,8 +481,8 @@ export class Tree extends Widget {
       .focusStop()
       // The desktop's dashed accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
-      .onContextPress((event) => {
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
         }
@@ -377,8 +493,8 @@ export class Tree extends Widget {
         // A row's rename field owns its keys (Enter/Escape it consumes).
         if (this.#renaming()) return;
         let prevented = false;
-        for (const callback of this.#keyCallbacks)
-          callback(event.key, () => void (prevented = true));
+        const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
+        for (const callback of this.#keyCallbacks) callback(sample);
         if (prevented) return { type: "prevent-default" };
         if (event.composing) return;
         const { shift, alt, ctrl, meta } = event.modifiers;
@@ -391,6 +507,12 @@ export class Tree extends Widget {
         if (event.id !== this.id) return;
         this.#focused = event.focused;
         this.#paintRing();
+      })
+      // A reveal asked for while the tree was hidden (a tab not in front)
+      // finishes when it is laid out. Resize events bubble; only the
+      // tree's own counts, and registering is what makes the renderer watch.
+      .onResize(({ id, height }) => {
+        if (id === this.id && height > 0 && this.#pendingReveal !== null) this.#revealPending();
       });
     this.own(() => {
       for (const row of this.#rows.values()) row.dispose();
@@ -398,27 +520,75 @@ export class Tree extends Widget {
     });
   }
 
-  nodes(value: readonly TreeNode[]): this {
-    this.#nodes = value;
-    this.#render();
+  /**
+   * The note shown while it has no items ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
     return this;
   }
 
-  expanded(value: Iterable<string>): this {
+  /** The note shown while it has no items. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no items (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /** The top-level rows (each with its own `children`). */
+  nodes(value: readonly TreeNode[]): this {
+    this.#nodes = value;
+    this.#render();
+    // A selection named before its node arrived (a path set at construction).
+    if (this.#pendingReveal !== null) this.#revealPending();
+    return this;
+  }
+
+  /** The branches that are open (and no others). */
+  expanded(value: readonly string[]): this {
     this.#expanded = new Set(value);
     this.#render();
     this.#keepSelectionVisible();
     return this;
   }
 
+  /** The selected row. A value that differs from the selection last
+   *  established (by the app or a click/key) is REVEALED: its collapsed
+   *  ancestors open — each reported through `onToggle`, like a twisty — and
+   *  the row scrolls into view if it is not already, now or once the tree is
+   *  laid out and the node exists. Re-pushing the same value (a refresh, or
+   *  the app echoing a click) reveals nothing, so it never re-opens a branch
+   *  the user closed. Never takes focus. */
   value(value: string | null): this {
+    const changed = value !== this.#established;
+    this.#established = value;
     this.#selected = value;
     this.#render();
+    if (changed) {
+      this.#pendingReveal = value;
+      if (value !== null) this.#revealPending();
+    }
     // A refresh names the open row after expanded(), and that row may sit
     // under a branch the refresh just closed. Anchor the keyboard there
     // without reporting a selection.
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The selection set by a click or a key: established, never revealed
+   *  (the row is on screen, and the gesture scrolls it itself). */
+  #setSelected(id: string): void {
+    this.#established = id;
+    this.#pendingReveal = null;
+    this.#selected = id;
+    this.#render();
+    this.#keepSelectionVisible();
   }
 
   /** Opt in to multi-select (single-select is the default). The selection is
@@ -435,8 +605,8 @@ export class Tree extends Widget {
   multiSelect(): this {
     this.#multi = true;
     // The focus row carries the ring; the tree's own would double it.
-    this.semantics({ multiselectable: true }).focusStyle((style) =>
-      style.outline(transparentColor(), 1, -1, "dashed"),
+    this.semantics({ multiselectable: true }).focusStyle(
+      new Style().outline(transparentColor(), 1, -1, "dashed"),
     );
     this.#render();
     return this;
@@ -445,7 +615,9 @@ export class Tree extends Widget {
   /** The multi-selection to show (ids that are not in the tree are ignored).
    *  When it changes from outside the tree — the app selected something
    *  itself — and no longer holds the focus row, the focus and anchor move
-   *  to its last id so the next key continues from there. */
+   *  to its last id so the next key continues from there, and that row is
+   *  revealed as `value()` reveals one. The app answering a proposal (a
+   *  click, a key) reveals nothing. */
   values(ids: readonly string[]): this {
     dbg("values()", ids.join(","));
     const proposed = this.#proposed;
@@ -459,36 +631,52 @@ export class Tree extends Widget {
       proposed.length === ids.length &&
       proposed.every((id) => this.#valueSet.has(id));
     const last = ids.at(-1);
+    let reveal = false;
     if (!answered && last !== undefined && !this.#valueSet.has(this.#selected ?? "")) {
       this.#selected = last;
       this.#anchor = last;
+      reveal = last !== this.#established;
+      this.#established = last;
     }
     this.#render();
+    if (reveal) {
+      this.#pendingReveal = last ?? null;
+      this.#revealPending();
+    }
     this.#keepSelectionVisible();
     return this;
   }
 
+  /** Shows a signal's ids as the selection (see `values`). */
   bindValues(source: ReadSignal<readonly string[]>): this {
     return this.own(
       effect(() => {
-        const ids = source.get();
-        dbg("bound values fired", ids.join(","));
-        untrack(() => this.values(ids));
+        // Tracks the source only: what `values()` reads while it renders
+        // must not re-run this effect.
+        dbg("bound values fired", source.get().join(","));
+        untrack(() => this.values(source.get()));
       }),
     );
   }
 
+  /**
+   * A multi-select tree's proposed selection (a click or key): show it with `values`.
+   *
+   * @wren-design
+   */
   onSelectionChange(callback: (selection: TreeSelection) => void): this {
     this.#selectionCallbacks.push(callback);
     return this;
   }
 
+  /** Lets rows be dragged INTO a branch (reported by `onMove`). */
   dnd(): this {
     this.#dndEnabled = true;
     this.#render();
     return this;
   }
 
+  /** Opens one branch. */
   expand(id: string): this {
     if (this.#expanded.has(id)) return this;
     this.#expanded.add(id);
@@ -496,16 +684,31 @@ export class Tree extends Widget {
     return this;
   }
 
+  /**
+   * A row was selected (single-select): its id, and whether it is a branch.
+   *
+   * @wren-design
+   */
   onSelect(callback: (id: string, kind: "branch" | "leaf") => void): this {
     this.#selectCallbacks.push(callback);
     return this;
   }
 
+  /**
+   * A branch was opened or closed.
+   *
+   * @wren-design
+   */
   onToggle(callback: (id: string, expanded: boolean) => void): this {
     this.#toggleCallbacks.push(callback);
     return this;
   }
 
+  /**
+   * A row, or the empty area, was right-clicked.
+   *
+   * @wren-design
+   */
   onContext(callback: (detail: TreeContext) => void): this {
     this.#contextCallbacks.push(callback);
     return this;
@@ -524,7 +727,9 @@ export class Tree extends Widget {
     return this;
   }
 
-  onKeys(callback: (key: string, preventDefault: () => void) => void): this {
+  /** Runs for each key pressed while the tree has focus, before its own
+   *  navigation; `preventDefault()` takes the key. */
+  onKeys(callback: (key: TreeKey) => void): this {
     this.#keyCallbacks.push(callback);
     return this;
   }
@@ -574,15 +779,25 @@ export class Tree extends Widget {
   }
 
   /** Enable drag-to-reorder among siblings: the drop line sits between rows
-   *  (the lower half of an open branch lands as its first child). `accept`
-   *  vetoes a landing before it is drawn. Distinct from `dnd()`, which drops
-   *  INTO branches and reports through `onMove`. */
-  sortable(accept: (move: TreeReorder) => boolean = () => true): this {
-    this.#reorder = accept;
+   *  (the lower half of an open branch lands as its first child). A row
+   *  marked `fixed` does not move; a drop lands only among the children of a
+   *  row that `holds` (every row, unless it says otherwise), or at the top
+   *  level when `topLevel` allows. Distinct from `dnd()`, which drops INTO
+   *  branches and reports through `onMove`. */
+  sortable(options: TreeSortOptions = {}): this {
+    const topLevel = options.topLevel ?? true;
+    this.#reorder = (move) =>
+      !move.ids.some((id) => this.#find(id)?.fixed) &&
+      (move.parent === null ? topLevel : this.#find(move.parent)?.holds !== false);
     this.#render();
     return this;
   }
 
+  /**
+   * A `sortable` drag landed: the rows, their new parent and place.
+   *
+   * @wren-design
+   */
   onReorder(callback: (move: TreeReorder) => void): this {
     this.#reorderCallbacks.push(callback);
     return this;
@@ -609,7 +824,8 @@ export class Tree extends Widget {
     // every row's `selected` binding and freeze the highlight.
     root(() => this.#renderNodes(this.#nodes, 0, rows));
     this.#visibleRows = rows;
-    this.replaceChildren(rows);
+    this.#empty.set(rows.length === 0);
+    this.replaceChildren([...rows, ...this.#emptyNote.children]);
     for (const [id, row] of this.#rows) {
       if (known.has(id)) continue;
       row.dispose();
@@ -818,7 +1034,7 @@ export class Tree extends Widget {
       this.#propose([id], id, id);
       return;
     }
-    this.value(id);
+    this.#setSelected(id);
     for (const callback of this.#selectCallbacks)
       callback(id, node.children !== undefined ? "branch" : "leaf");
     this.#reveal(id);
@@ -831,7 +1047,7 @@ export class Tree extends Widget {
    *  and reporting `onSelect` would navigate (Filer changes folder). */
   #keepSelectionVisible(): void {
     const id = this.#selected;
-    if (id === null) return;
+    if (id === null || this.#revealing) return;
     if (this.#visibleRows.some((row) => row.nodeId === id)) return;
     if (!this.#find(id)) return;
     let cursor = id;
@@ -861,6 +1077,76 @@ export class Tree extends Widget {
     if (row?.lifecycle === "mounted" && this.#visibleRows.includes(row)) row.scrollIntoView();
   }
 
+  /** Reveal `#pendingReveal`: open its collapsed ancestors, report them,
+   *  then scroll its row in. Stays pending while the node is unknown or the
+   *  tree is not laid out (unmounted, or a hidden tab with no height). */
+  #revealPending(): void {
+    const id = this.#pendingReveal;
+    if (this.#revealing || id === null || !this.#find(id)) return;
+    const opened: string[] = [];
+    for (let parent = this.#parentOf(id); parent; parent = this.#parentOf(parent.id)) {
+      if (this.#expanded.has(parent.id)) continue;
+      this.#expanded.add(parent.id);
+      opened.unshift(parent.id);
+    }
+    dbg("reveal", id, "opened", opened.join(","));
+    if (opened.length) {
+      this.#render();
+      // An app that mirrors expansion re-pushes `expanded()` from each
+      // report, one ancestor at a time (Help). Its partial sets close the
+      // deeper ancestors for a moment; that must not move the selection to
+      // a parent, nor start a nested reveal.
+      this.#revealing = true;
+      try {
+        for (const parent of opened)
+          for (const callback of this.#toggleCallbacks) callback(parent, true);
+      } finally {
+        this.#revealing = false;
+      }
+      // A handler selected something else meanwhile: reveal that instead.
+      if (this.#pendingReveal !== id) return this.#revealPending();
+    }
+    // Scrolled only now, with the rows the app finally left: an earlier
+    // scroll would be clamped away while a partial set shortened the tree.
+    const row = this.#rows.get(id);
+    if (!row || !this.#visibleRows.includes(row)) {
+      // The app closed an ancestor again: its call, not ours to fight.
+      this.#pendingReveal = null;
+      return;
+    }
+    if (this.lifecycle !== "mounted") return;
+    const box = this.#layoutRect(this.id);
+    if (box && box.height <= 0) return;
+    this.#pendingReveal = null;
+    const view = box && this.#viewport(box);
+    const rect = this.#layoutRect(row.id);
+    if (view && rect && rect.top >= view.top && rect.bottom <= view.bottom) return;
+    row.scrollIntoView("center");
+  }
+
+  /** The part of the tree that shows: its box clipped by every scrolling
+   *  container around it (a tree that grows to its rows scrolls in its
+   *  pane — Help's). Null when the renderer cannot say. */
+  #viewport(box: Rect): { top: number; bottom: number } | null {
+    let top = box.top;
+    let bottom = box.bottom;
+    for (let node = this.parent; node; node = node.parent) {
+      const overflow = widgetKernel(node).state.layout.overflowY;
+      if (overflow !== "auto" && overflow !== "scroll") continue;
+      const rect = this.#layoutRect(node.id);
+      if (!rect) return null;
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+    return { top, bottom };
+  }
+
+  /** A widget's laid-out box, or null when the renderer cannot say. */
+  #layoutRect(id: WidgetId): Rect | null {
+    const result = this.invokeRenderer({ type: "measure-layout", id });
+    return result.type === "rect" ? result.rect : null;
+  }
+
   #parentOf(id: string, nodes: readonly TreeNode[] = this.#nodes): TreeNode | null {
     for (const node of nodes) {
       if (!node.children) continue;
@@ -886,7 +1172,7 @@ export class Tree extends Widget {
     const node = this.#find(id);
     if (!node) return { type: "consume" };
     const branch = node.children !== undefined;
-    this.value(id);
+    this.#setSelected(id);
     for (const callback of this.#selectCallbacks) callback(id, branch ? "branch" : "leaf");
     if (branch && !this.#expanded.has(id)) this.#toggle(node);
     return { type: "consume" };
@@ -1110,7 +1396,10 @@ export class Tree extends Widget {
 
   #showDrop(target: TreeDropTarget): void {
     this.paint({
-      outline: target === null ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
+      outline:
+        target === null
+          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
+          : undefined,
     });
     for (const [id, row] of this.#rows) row.dropTarget(target === id);
   }

@@ -1,0 +1,107 @@
+// The Program handle: the system's name for one running program, made by the
+// program's embedder (a Wren VM's `createVM({ program })`, Wrench's run) and
+// supplied to the binding of every host call that asks for one, like the
+// caller's Window and AbortSignal. A script never passes or makes one.
+//
+// A program that is an app (a made app, G3) is also told how the desktop
+// launches it: files to open, URLs for its scheme, a launch while it runs.
+// The embedder hands each one over with `deliverIntent`; the program hears
+// them through Program.onOpen / onUrl / onLaunch. One that arrives before
+// the program listens for its kind (a cold launch by a double-clicked file:
+// the file comes before Form_Load subscribes) waits for the first listener.
+
+/** What an embedder says about the program it runs. */
+export interface ProgramSpec {
+  /** Its name: a project's, a script's, a droplet's. */
+  readonly title: string;
+  /** The folder it lives in ("" when it has none). */
+  readonly path: string;
+  /** The registry app it runs as ("" when it is not one: Scribe's script,
+   *  a run in the IDE's own). */
+  readonly app?: string;
+  /** End it now: its embedder stops it (its VM is disposed). */
+  end(): void;
+  /** Read a file beside the program's project by its relative name (a
+   *  checked one: Program.resource). Absent: it has none (a made app from
+   *  the Droplets folder, a script). */
+  resource?(name: string): Promise<Uint8Array>;
+}
+
+/** One way the desktop launched the program. */
+export type ProgramIntent =
+  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "url"; readonly url: string; readonly scheme: string; readonly rest: string }
+  | { readonly kind: "launch" };
+
+type IntentKind = ProgramIntent["kind"];
+type Listener = (intent: ProgramIntent) => void;
+
+interface ProgramState {
+  readonly spec: ProgramSpec;
+  readonly listeners: Map<IntentKind, Set<Listener>>;
+  /** Intents no listener has heard yet, oldest first. */
+  readonly pending: ProgramIntent[];
+}
+
+let make: (spec: ProgramSpec) => Program;
+let read: (program: Program) => ProgramState;
+
+/**
+ * A running program: what its embedder said about it. Scripts never hold one:
+ * each call is given its caller's. (It generates as a value with no fields:
+ * it never crosses, and its class carries the module's statics.)
+ */
+export class Program {
+  static {
+    make = (spec) => new Program(spec);
+    read = (program) => program.#state;
+  }
+  readonly #state: ProgramState;
+  private constructor(spec: ProgramSpec) {
+    this.#state = { spec, listeners: new Map(), pending: [] };
+  }
+}
+
+/** The Program an embedder supplies for the program it runs. */
+export function makeProgram(spec: ProgramSpec): Program {
+  return make(spec);
+}
+
+/** What the embedder said about `program`. */
+export function programSpec(program: Program): ProgramSpec {
+  return read(program).spec;
+}
+
+/** Hand the program one launch: its listeners for that kind hear it now,
+ *  or (a file or URL) the first one to subscribe does. */
+export function deliverIntent(program: Program, intent: ProgramIntent): void {
+  const state = read(program);
+  const listeners = state.listeners.get(intent.kind);
+  if (!listeners?.size) {
+    // A relaunch nobody hears is over: only files and URLs are kept.
+    if (intent.kind !== "launch") state.pending.push(intent);
+    return;
+  }
+  // A copy: a listener may stop listening while the others hear it.
+  for (const listener of Array.from(listeners)) listener(intent);
+}
+
+/** Listen for one kind of launch until `signal` aborts. Intents of that
+ *  kind that waited for a listener are heard at once, in order. */
+export function listenForIntents(
+  program: Program,
+  kind: IntentKind,
+  listener: Listener,
+  signal?: AbortSignal,
+): void {
+  if (signal?.aborted) return;
+  const state = read(program);
+  let set = state.listeners.get(kind);
+  if (!set) state.listeners.set(kind, (set = new Set()));
+  set.add(listener);
+  signal?.addEventListener("abort", () => set.delete(listener), { once: true });
+  const waiting = state.pending.filter((i) => i.kind === kind);
+  if (!waiting.length) return;
+  state.pending.splice(0, state.pending.length, ...state.pending.filter((i) => i.kind !== kind));
+  for (const intent of waiting) listener(intent);
+}

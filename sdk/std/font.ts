@@ -21,6 +21,7 @@
  * ```
  *
  * @wren-service
+ * @wren-thread vm
  */
 
 import { FONT_FAMILIES } from "./font/families.ts";
@@ -109,6 +110,32 @@ export class Font {
       other.bold === this.bold &&
       other.italic === this.italic &&
       other.underline === this.underline
+    );
+  }
+
+  /**
+   * The font a `toString()` text names ("serif 18px bold"; "default" is
+   * the default face), or null when the text is not one.
+   *
+   * @example
+   * ```wren
+   * import "std/font" for Font
+   * System.print(Font.parse("code 12px italic").italic) //> true
+   * System.print(Font.parse("nope 3")) //> null
+   * ```
+   */
+  static parse(text: string): Font | null {
+    const m = /^\s*(\S+)\s+(\d+)px((?:\s+(?:bold|italic|underline))*)\s*$/.exec(text);
+    if (!m) return null;
+    const name = m[1] === "default" ? "" : m[1]!;
+    if (!FONT_FAMILIES.some((f) => f.value === name)) return null;
+    const styles = new Set(m[3]!.trim().split(/\s+/));
+    return new Font(
+      name,
+      Number(m[2]),
+      styles.has("bold"),
+      styles.has("italic"),
+      styles.has("underline"),
     );
   }
 

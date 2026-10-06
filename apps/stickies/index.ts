@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so a pinned note sits in the band between the
@@ -37,7 +38,7 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";
 import {
@@ -199,9 +200,9 @@ export function create() {
       id: TRAY_ID,
       label: "Stickies",
       icon: "px-sticker",
-      onClick: openTrayMenu,
-      onContextMenu: openTrayMenu,
     });
+    tray.onClick(TRAY_ID, openTrayMenu);
+    tray.onContextMenu(TRAY_ID, openTrayMenu);
     refreshTray();
   }
   function refreshTray(): void {
@@ -218,13 +219,13 @@ export function create() {
     const y = e?.y ?? 0;
     openMenu(
       {
+        menu: new Menu().replaceItems([
+          new Menu("New Sticky").onClick(() => void createSticky(null)),
+          new Menu().separator(),
+          new Menu("Quit").onClick(() => void quitStickies()),
+        ]),
         x,
         y,
-        items: [
-          { label: "New Sticky", action: () => createSticky(null) },
-          { separator: true },
-          { label: "Quit", action: () => quitStickies() },
-        ],
       },
       desktopEnvironment(),
     );
@@ -336,24 +337,26 @@ export function create() {
   function openStickyMenu(entry: StickyEntry, x: number, y: number): void {
     const current = entry.colorId;
     const pinned = isPinned(entry.win);
-    const items: MenuItem[] = COLORS.map((c) => ({
-      label: c.label,
-      swatch: paperSwatch(c.id),
-      indicator: "radio",
-      current: c.id === current,
-      action: () => setColor(entry, c.id),
-    }));
-    items.push({ separator: true });
-    items.push({
-      label: "Pin to Desktop",
-      indicator: "check",
-      current: pinned,
-      action: () => setPinned(entry, !pinned),
-    });
-    items.push({ separator: true });
-    items.push({ label: "Rename…", action: () => renameSticky(entry) });
-    items.push({ label: "Delete", action: () => confirmDelete(entry.win) });
-    openMenu({ x, y, items }, desktopEnvironment());
+    const menu = new Menu().replaceItems(
+      COLORS.map((c) =>
+        new Menu(c.label)
+          .swatch(paperSwatch(c.id))
+          .indicator("radio")
+          .checked(c.id === current)
+          .onClick(() => void setColor(entry, c.id)),
+      ),
+    );
+    menu.add(new Menu().separator());
+    menu.add(
+      new Menu("Pin to Desktop")
+        .indicator("check")
+        .checked(pinned)
+        .onClick(() => void setPinned(entry, !pinned)),
+    );
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Rename…").onClick(() => void renameSticky(entry)));
+    menu.add(new Menu("Delete").onClick(() => void confirmDelete(entry.win)));
+    openMenu({ menu, x, y }, desktopEnvironment());
   }
 
   function applyWritability(entry: StickyEntry): void {
@@ -426,7 +429,7 @@ export function create() {
         label: pathLabel(entryStat.path!),
         paper: true,
         sticky: pinned,
-        noTaskButton: pinned, // keep paired with sticky; applyPinned uses applyStickyPin
+        noTaskButton: pinned, // keep paired with sticky; applyPinned uses Window.setPinned
         noMaximize: true,
         noMinimize: true,
         minimized: true,

@@ -108,6 +108,27 @@ vm.watchdog?.notResponding(); // also end() / wait()
   or the VM is disposed.
   `dialog.ts`'s dialogs gained `dismiss()` for this.
 - Main-thread VMs refuse a watchdog, the same way they refuse `debug`.
+- `timers` (optional) is the clock the budget runs on, the global timers by
+  default. A test passes its own so a budget runs out when the test says, not
+  when a loaded runner is slow (`hot-swap.test.ts`'s watchdog test).
+
+## Tracing
+
+`localStorage["yore.wren.watchdogDebug"]="1"` (`sdk/wren/watchdog-debug.ts`)
+logs every clock transition with a `[wren-watchdog]` prefix and a wall-clock
+time: a timed interpret sent and settled, a host call parked and unparked,
+the budget armed, stopped and fired (with how long it actually took to fire).
+A worker VM then stamps each result with when it started and finished, and the
+client logs `worker ran N ms, started N ms after send, read N ms after it
+finished`, which separates a slow script from a worker that had not been
+scheduled yet and from a page that had not read the result. Under `bun test`,
+`YORE_WREN_WATCHDOG_DEBUG=1 bun test sdk/wren/hot-swap.test.ts` turns it on.
+
+On a 1-CPU container running the suite's four workers, a trivial interpret
+logged `worker ran 0.8 ms, started 86.6 ms after send`, and a 150 ms budget
+fired after 199.8 ms. A budget measures wall time: on a starved machine a
+script that does nothing can outlast it. Tests that need an exact outcome
+use `timers`.
 
 ## Consumers
 

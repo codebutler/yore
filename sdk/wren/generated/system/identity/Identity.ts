@@ -33,5 +33,21 @@ export const Identity = defineService("Identity", {
       t.void,
       "Changes the user's profile text (Buzz's Get Info shows it).",
     ),
+    sign: method(
+      { message: t.bytes },
+      t.string,
+      "Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.",
+      {
+        docs: 'Anyone with the user\'s public key can check it with `verify`. The key\nitself never leaves the desktop. The first time a program signs, the user\nis asked whether it may (Always, Once or Never; Security settings keeps\nthe answer, by the program\'s name and folder; one with no file yet is\nasked each run). A refusal is a\n`PERMISSION_DENIED` error, and so is a program with no name at all.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nvar sig = Identity.sign("hello")\nSystem.print(sig.count) //> 128\nSystem.print(Identity.verify(me.pubkey, "hello", sig)) //> true\n```',
+      },
+    ),
+    verify: method(
+      { pubkey: t.string, message: t.bytes, signature: t.string },
+      t.bool,
+      "Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.",
+      {
+        docs: 'A malformed key or signature is simply not a match.\n\n```wren\nimport "system/identity" for Identity\nSystem.print(Identity.verify("00" * 32, "hello", "00" * 64)) //> false\n```',
+      },
+    ),
   },
 });

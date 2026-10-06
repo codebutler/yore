@@ -232,7 +232,7 @@ test("a saved version selects the row picked, previews, reverts and names by id"
   renderer.emit(press(button("Name…").id));
   expect(log).toEqual(["select:7", "restore:7", "name:7"]);
   canRestore.set(false);
-  expect(revert.isDisabled()).toBe(true);
+  expect(revert.isEnabled()).toBe(false);
   // Picking a step leaves the version; its preview goes with it.
   renderer.emit(press(list.childNodes[1]!.id));
   expect(log.slice(-2)).toEqual(["select:null", "jump:1"]);

@@ -1,7 +1,12 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
+import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
+import type { SurfaceRequest } from "../platform/drawing/thread.ts";
+import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
+import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
+import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 const scope = self as unknown as {
@@ -9,7 +14,9 @@ const scope = self as unknown as {
   onmessage: (event: MessageEvent<Request>) => void;
 };
 let vm: WrenEngine | null = null;
+
 let nextCall = 0;
+let traceRuns = false;
 const pending = new Map<
   number,
   {
@@ -30,7 +37,35 @@ function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Arr
   });
 }
 
+// The VM-thread bindings (set by init when the VM answers local calls).
+let local: LocalLoader | null = null;
+
+// Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
+// with the first one, and work waits for a surface still being attached.
+const surfaces = createSurfaceHost({
+  trace: (text) => scope.postMessage({ type: "drawTrace", text }),
+  pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
+  failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
+});
+
+function surfaceMessage(data: SurfaceRequest): void {
+  // A Paint follows an attach: have the Painter's bindings ready for it
+  // rather than loading them on its first call.
+  if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});
+  surfaces.handle(data);
+}
+
+/** End the frames the request drew: the surfaces that showed a new one. */
+async function committedSurfaces(): Promise<{ committed?: number[] }> {
+  const ids = await surfaces.flush();
+  return ids.length ? { committed: ids } : {};
+}
+
 scope.onmessage = ({ data }) => {
+  if (data.type === "surface") {
+    surfaceMessage(data);
+    return;
+  }
   if (data.type === "reply") {
     const job = pending.get(data.id);
     pending.delete(data.id);
@@ -38,6 +73,7 @@ scope.onmessage = ({ data }) => {
     else job?.resolve(data.result);
     return;
   }
+  const started = wallMs();
   void (async () => {
     try {
       let result = 0;
@@ -53,13 +89,36 @@ scope.onmessage = ({ data }) => {
         return;
       }
       if (data.type === "init") {
+        traceRuns = data.watchdogTrace === true;
+        // `@wren-thread vm` modules are answered here, in the program's own
+        // thread: no trip to the page. Each loads on its first call
+        // (local-loader.ts), so a program that never uses one loads nothing.
+        const loader = data.local
+          ? localLoader(
+              GENERATED_LOCAL_MODULES,
+              [],
+              data.localTrace
+                ? (text) => scope.postMessage({ type: "localTrace", text })
+                : undefined,
+            )
+          : null;
+        local = loader;
         vm = await createMainVM(
           {
+            ...(loader
+              ? {
+                  local: (args) => loader.call(args),
+                  localBinary: (wire) => loader.binary(wire),
+                  releaseLocal: (id) => loader.release(id),
+                  loadLocal: (module) => loader.load(module),
+                }
+              : {}),
             write: (text) => scope.postMessage({ type: "write", text }),
             onError: (kind, module, line, message) =>
               scope.postMessage({ type: "error", kind, module, line, message }),
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
+            post: (name, arg) => scope.postMessage({ type: "post", name, arg }),
           },
           data.bootstrap,
           data.debug &&
@@ -74,9 +133,12 @@ scope.onmessage = ({ data }) => {
             },
           data.watchdog && data.control ? { control: data.control } : undefined,
           data.modules ?? {},
+          data.mainPath,
+          data.checkAnnotations === true,
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
+        await surfaces.ready();
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,
@@ -84,9 +146,20 @@ scope.onmessage = ({ data }) => {
           watchTag: data.id + 1,
         });
       }
-      scope.postMessage({ type: "result", id: data.id, result });
+      scope.postMessage({
+        type: "result",
+        id: data.id,
+        result,
+        ...(await committedSurfaces()),
+        ...(traceRuns ? { ran: [started, wallMs()] as [number, number] } : {}),
+      });
     } catch (error) {
-      scope.postMessage({ type: "result", id: data.id, error: errorMessage(error) });
+      scope.postMessage({
+        type: "result",
+        id: data.id,
+        error: errorMessage(error),
+        ...(await committedSurfaces()),
+      });
     }
   })();
 };

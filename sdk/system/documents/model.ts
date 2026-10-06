@@ -3,8 +3,8 @@
 // export presentation remain in document-window.ts.
 
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import type { MenuItem } from "../../gui/menu.ts";
-import type { Window } from "../../gui/toolkit.ts";
+import type { Menu, Window } from "../../gui/toolkit.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -38,7 +38,9 @@ export interface DocumentCfg {
   beforeClose?: (win: DocWin) => void | Promise<void>;
   newDocument?: (win: DocWin) => unknown;
   exporter?: ExporterCfg;
-  extraMenuItems?: (win: DocWin) => MenuItem[];
+  /** The app's own items after the built-in ones, made fresh as the menu
+   *  opens (a Card ▸ submenu, Print…). */
+  extraMenuItems?: (win: DocWin) => Menu[];
 }
 
 interface VfsListEntry {
@@ -206,17 +208,24 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
       // content or identity.
       console.warn("[document] restoreDrafts read failed:", error);
     }
+    const forget = () => {
+      if (!restoredId) return;
+      const ids = restoredEditedIds(documentCfg, false);
+      ids?.delete(restoredId);
+      if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
+    };
+    let result: unknown;
     try {
-      await documentCfg.open(path);
-      opened++;
+      result = await documentCfg.open(path);
     } catch (error) {
-      if (restoredId) {
-        const ids = restoredEditedIds(documentCfg, false);
-        ids?.delete(restoredId);
-        if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
-      }
+      forget();
       throw error;
     }
+    // An open that resolves to exactly `false` opened no window (the app
+    // could not load the draft): it is not counted, so the caller still
+    // creates a fresh one.
+    if (result === false) forget();
+    else opened++;
   }
   return opened;
 }
@@ -236,7 +245,7 @@ export async function removeDocumentDraft(
 ): Promise<boolean> {
   if (!current()) return false;
   const vfs = requiredVfs(documentCfg);
-  const path = await currentPath(win, vfs);
+  const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
   if (!isDraftPath(documentCfg, path)) return false;
   if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
@@ -252,7 +261,7 @@ export function installSemanticDocumentPolicy(
   services: SemanticDocumentPolicyServices,
 ): Dispose {
   const vfs = requiredVfs(documentCfg);
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (!id) throw new Error("Document window requires an inode instance key");
   let active = true;
   let latestApply: object | null = null;
@@ -261,7 +270,7 @@ export function installSemanticDocumentPolicy(
     if (!active) return;
     const receipt = {};
     latestApply = receipt;
-    const path = await currentPath(win, vfs);
+    const path = await currentPath(windowSystem(win), vfs);
     if (!active || latestApply !== receipt) return;
     services.setDirty?.(win, isDraftPath(documentCfg, path) && isWindowDocumentEdited(win));
     services.notePath?.(path);
@@ -271,7 +280,7 @@ export function installSemanticDocumentPolicy(
   if (consumeRestoredDocumentEdited(documentCfg, String(id))) setWindowDocumentEdited(win, true);
   setWindowDocumentDirtyApplier(win, applyDirty);
   setWindowClosePrompt(win, async () => {
-    const path = await currentPath(win, vfs);
+    const path = await currentPath(windowSystem(win), vfs);
     const draft = isDraftPath(documentCfg, path);
     const edited = isWindowDocumentEdited(win);
     return authorizeDocumentClose({

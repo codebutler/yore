@@ -24,6 +24,8 @@ function idFor(element: Element): string {
 }
 export function desktopObstacleRects(kinds: readonly DesktopObstacleKind[]): ObstacleRect[] {
   const result: ObstacleRect[] = [];
+  // Headless (a test, a worker): there is no desktop in front of anything.
+  if (typeof document === "undefined") return result;
   for (const kind of kinds)
     for (const element of document.querySelectorAll(SELECTORS[kind])) {
       const bounds = element.getBoundingClientRect();

@@ -28,11 +28,21 @@ import {
   openPopover,
   px,
   accentColor as accent,
+  resolveColorHex,
   windowColor as bgWindow,
   type Bounds,
-  type ListboxHandle,
-  type PopoverHandle,
+  type Listbox,
+  type Popover,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
+import {
+  messageColorOf,
+  messageStyleOf,
+  sanitizeMessageStyle,
+  type MessageFormat,
+  type MessageStyle,
+} from "../../sdk/net/chat/message.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -40,8 +50,8 @@ interface MentionCandidate {
 }
 
 type ActiveFloater =
-  | { kind: "smiley"; handle: PopoverHandle }
-  | { kind: "mention"; handle: ListboxHandle<MentionCandidate> }
+  | { kind: "smiley"; handle: Popover }
+  | { kind: "mention"; handle: Listbox }
   | null;
 let activeFloater: ActiveFloater = null;
 
@@ -61,7 +71,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .padX(4)
     .padY(4)
     .border(accent(0.55))
-    .bg(bgWindow())
+    .background(bgWindow())
     .shadow(accent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
     const choice = new GhostButton()
@@ -77,7 +87,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // hover layer is a shared map, so this only touches bg/border,
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
-      .hover((s) => s.bg(accent(0.12)).border(accent(0.4)));
+      .hover(new Style().background(accent(0.12)).border(accent(0.4)));
     choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
@@ -85,15 +95,30 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
   return grid;
 }
 
-// ── composer ─────────────────────────────────────────────────────────────
-export interface ComposerFormat {
-  bold: boolean;
-  italic: boolean;
-  underline: boolean;
-  /** The text colour, sent as its `Color` text so a theme colour shows in
-   *  each reader's own theme. */
-  color: Color;
+// ── message style ────────────────────────────────────────────────────────
+
+/**
+ * Paint a message's text style onto its text run — one rule for the IM
+ * thread and the room log. The style is sanitized again here, so a line
+ * stored before its ingress validated (or by an older build) cannot paint
+ * anything the validator would have refused. A theme colour (`themeColor`,
+ * preferred over the `color` hex fallback) paints in this reader's theme.
+ */
+export function applyMessageStyle(span: Span, raw: unknown): Span {
+  const style = sanitizeMessageStyle(raw);
+  if (!style) return span;
+  if (style.bold) span.weight(700);
+  if (style.italic) span.italic();
+  if (style.underline) span.underline();
+  const color = messageColorOf(style);
+  if (color) span.foreground(color);
+  return span;
 }
+
+// ── composer ─────────────────────────────────────────────────────────────
+/** The format toolbar's state. The colour is sent as its `Color` text so a
+ *  theme colour shows in each reader's own theme (`messageStyleOf`). */
+export type ComposerFormat = MessageFormat;
 
 export interface ComposerOpts {
   onSend: () => void;
@@ -111,6 +136,9 @@ export interface ComposerHandle {
   clear(): void;
   focus(): void;
   insert(str: string): void;
+  /** The style to send for the composer's format (`messageStyleOf`): a theme
+   *  colour carries the hex it paints here now, for builds that read only hex. */
+  messageStyle(): MessageStyle | undefined;
   openSmileyPicker(anchor: { left: number; top: number; bottom: number }, anchorEl?: unknown): void;
   dispose(): void;
 }
@@ -155,7 +183,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   let activeIndex = 0;
   let candidates: MentionCandidate[] = [];
 
-  function activeMention(): ListboxHandle<MentionCandidate> | null {
+  function activeMention(): Listbox | null {
     return activeFloater?.kind === "mention" ? activeFloater.handle : null;
   }
 
@@ -173,24 +201,17 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     mentionCtxStart = ctxStart;
     if (activeMention()) return; // already open — just tracking a new ctxStart
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
-    const handle = openListbox<MentionCandidate>(
-      {
-        anchor: () => {
-          const r = textarea.rect();
-          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        },
-        placement: "top-start",
-        maxHeight: 200,
-        renderRow: buildMentionRow,
-        onActivate: (_c, i) => pickCandidate(i),
-        onDismiss: () => {
-          if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
-            activeFloater = null;
-          }
-        },
-      },
-      textarea.requireEnvironment(),
-    );
+    const handle = openListbox(
+      { anchor: textarea, placement: "top-start", maxHeight: 200 },
+      environmentOf(textarea),
+    )
+      .onActivate(({ index }) => pickCandidate(index))
+      .onDismiss(() => {
+        if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
+          activeFloater = null;
+        }
+      });
+    activeFloater = { kind: "mention", handle };
   }
 
   function pickCandidate(i: number): void {
@@ -224,8 +245,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     ensureMentionOpen(ctx.start);
     const handle = activeMention();
     if (!handle) return;
-    handle.setItems(candidates);
-    handle.setHighlight(activeIndex);
+    handle.rows(candidates.map(buildMentionRow));
+    handle.highlight(activeIndex);
   }
 
   // Merges what used to be TWO keydown listeners (a capture-phase mention-
@@ -241,12 +262,12 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       if (k.key === "ArrowDown") {
         k.preventDefault();
         activeIndex = (activeIndex + 1) % candidates.length;
-        handle.setHighlight(activeIndex);
+        handle.highlight(activeIndex);
         return true;
       } else if (k.key === "ArrowUp") {
         k.preventDefault();
         activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
-        handle.setHighlight(activeIndex);
+        handle.highlight(activeIndex);
         return true;
       } else if (k.key === "Enter" || k.key === "Tab") {
         k.preventDefault();
@@ -323,12 +344,11 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         anchor: bounds,
         content,
         placement: "top-start",
-        onDismiss: () => {
-          if (activeFloater?.kind === "smiley") activeFloater = null;
-        },
       },
-      textarea.requireEnvironment(),
-    );
+      environmentOf(textarea),
+    ).onDismiss(() => {
+      if (activeFloater?.kind === "smiley") activeFloater = null;
+    });
     activeFloater = { kind: "smiley", handle };
   }
 
@@ -343,6 +363,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       textarea.focus();
     },
     insert,
+    messageStyle: () =>
+      messageStyleOf(opts.format(), (color) => resolveColorHex(color, environmentOf(colorInput))),
     openSmileyPicker,
     dispose() {
       // Only this composer's own mention popup — never an unrelated smiley

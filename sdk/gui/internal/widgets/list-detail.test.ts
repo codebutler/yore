@@ -3,6 +3,7 @@ import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { ListDetail } from "./list-detail.ts";
 import { accentColor } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 test("ListDetail defaults to a pixel-width, untinted detail pane", () => {
   const panes = new ListDetail(new Box(), new Box(), { defaultPx: 220 });
@@ -13,7 +14,7 @@ test("ListDetail defaults to a pixel-width, untinted detail pane", () => {
 
 test("ListDetail tints the detail pane only when asked", () => {
   const panes = new ListDetail(new Box(), new Box(), { detailBg: accentColor(0.04) });
-  expect(panes.paneB.state.paint.background).toEqual(accentColor(0.04));
+  expect(panes.paneB.state.paint.background).toEqual(colorPaint(accentColor(0.04)));
 });
 
 test("ListDetail still composes ratio splits and pane headers", () => {

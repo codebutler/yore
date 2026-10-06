@@ -7,9 +7,8 @@
 // procedures, the dropdowns.
 //
 // Line numbers are 1-BASED throughout (Wren's error lines, CodeEditor's
-// diagnostics and selections). Handlers are instance methods named
-// `<Object>_<Event>` on the form's class; `Form_Load` names the form itself,
-// as in VB6 — never `Form1_Load`.
+// diagnostics and selections). A handler is an instance method of the form's
+// class that the project file wires an event to; its name means nothing.
 
 import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../outline.ts";
 import {
@@ -33,21 +32,25 @@ export {
 } from "../outline.ts";
 
 // ── Handlers ──────────────────────────────────────────────────────────────
+// An event runs the method the project file wires it to (a control's or the
+// form's `handlers:`, a menu item's `handler:`). A method's name means
+// nothing: the wiring is the only thing that makes a method a handler.
 
-/** VB6 names the form's own events `Form_<Event>`, whatever the form is called. */
+/** The Object dropdown's and the event list's word for the form itself. */
 export const FORM_OBJECT = "Form";
 
-/** An object code can handle events of: a control (by name) or the form. */
+/** An object code can handle events of: the form (FORM_OBJECT), a control,
+ *  or a named menu item. */
 export interface EventObject {
   readonly name: string;
+  /** The form itself. */
+  readonly own?: boolean;
   readonly events: readonly string[];
-  /** Each event's argument names (`KeyDown` → e); a new stub
-   *  declares them. Absent means none. */
-  readonly params?: Readonly<Record<string, readonly string[]>>;
-}
-
-export function handlerName(object: string, event: string): string {
-  return `${object}_${event}`;
+  /** Each wired event's method. */
+  readonly wired: Readonly<Record<string, string>>;
+  /** Each event's handler parameter type as a stub writes it
+   *  (`PressSample(of Button)`); null: the event passes nothing typed. */
+  readonly samples: Readonly<Record<string, string | null>>;
 }
 
 export interface Handler {
@@ -56,13 +59,10 @@ export interface Handler {
   readonly member: OutlineMember;
 }
 
-/** The `<Object>_<Event>` methods that exist on the form's class for LIVE
- *  objects and events — the Procedure dropdown's marked entries and the
- *  runtime's dispatch table (keyed by method name). Methods matching nothing
- *  are ordinary (General) procedures. Any instance method with the name
- *  counts, whatever its arity: the runtime passes an event's first N
- *  arguments to a handler that declares N (and null for any it declares
- *  beyond the event's), so `Button1_MouseDown()` still fires. */
+/** The wired methods the form's class declares, by name: the object and
+ *  event of the first one wired to each (one method may handle several).
+ *  Any arity counts: the runtime passes an event's value to a handler that
+ *  declares a parameter, and nothing to one that declares none. */
 export function handlersFor(
   o: Outline,
   formName: string,
@@ -73,14 +73,15 @@ export function handlersFor(
   if (!cls) return out;
   for (const object of objects)
     for (const event of object.events) {
-      const name = handlerName(object.name, event);
+      const name = object.wired[event];
+      if (name === undefined || out.has(name)) continue;
       const member = cls.members.find((m) => m.kind === "method" && m.name === name);
-      if (member && !out.has(name)) out.set(name, { object: object.name, event, member });
+      if (member) out.set(name, { object: object.name, event, member });
     }
   return out;
 }
 
-/** Members of the form's class that handle no live event — the "(General)"
+/** Members of the form's class that handle no event — the "(General)"
  *  procedures. */
 export function generalMembers(
   o: Outline,
@@ -93,50 +94,11 @@ export function generalMembers(
   return cls.members.filter((m) => handlers.get(m.name)?.member !== m);
 }
 
-/** A method shaped like a handler that nothing will ever call (M1.1): named
- *  `<X>_<Event>` where Event is an event some object has, but X is neither
- *  an object on this form nor `Form`, and no control's Events row or menu
- *  item's Handler names it. A warning, not an error — it may be a helper on
- *  purpose. `Form1_Load` (the form's own name) is the classic slip. `line` is
- *  the method's line in `source`. */
-export interface HandlerWarning {
-  readonly line: number;
-  /** The method's name, as offsets into the form's code. */
-  readonly start: number;
-  readonly end: number;
-  readonly message: string;
-}
-
-const HANDLER_SHAPE = /^([A-Za-z_][A-Za-z0-9_]*)_([A-Z][A-Za-z0-9]*)$/;
-
-export function unknownHandlers(
-  source: string,
-  formName: string,
-  objects: readonly EventObject[],
-  eventNames: ReadonlySet<string>,
-  assigned: ReadonlySet<string>,
-): HandlerWarning[] {
-  const cls = findClass(outline(source), formName);
-  if (!cls) return [];
-  const known = new Set(objects.map((o) => o.name));
-  const out: HandlerWarning[] = [];
-  for (const m of cls.members) {
-    if (m.kind !== "method" || assigned.has(m.name)) continue;
-    const shape = HANDLER_SHAPE.exec(m.name);
-    if (!shape || !eventNames.has(shape[2]!) || known.has(shape[1]!)) continue;
-    const [, object, event] = shape;
-    const start = source.indexOf(m.name, m.start);
-    out.push({
-      line: m.startLine,
-      start,
-      end: start + m.name.length,
-      message:
-        object === formName
-          ? `The form's events are ${FORM_OBJECT}_${event}, whatever the form is called; ${m.name} never runs.`
-          : `No control named ${object} on ${formName}; this method never runs.`,
-    });
-  }
-  return out;
+/** The name Wrench suggests for a new handler: the object and the event
+ *  (`addButtonClick`, `formLoad`). Only a suggestion — the user may call it
+ *  anything, and nothing reads it. */
+export function suggestedHandlerName(object: string, event: string): string {
+  return `${object.charAt(0).toLowerCase()}${object.slice(1)}${event}`;
 }
 
 /** Wren's reserved words. */
@@ -169,7 +131,13 @@ export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
 // language service's Generate Event Handler uses it too); a form's class
 // that has gone missing comes back as `class <Form> is Form`.
 
-export { memberHeader, type Caret, type CodeEdit, type ProcedureKind } from "../members.ts";
+export {
+  handlerParams,
+  memberHeader,
+  type Caret,
+  type CodeEdit,
+  type ProcedureKind,
+} from "../members.ts";
 
 /** Insert `header { … }` into the form's class, or find it (members.ts). */
 export function ensureMember(
@@ -182,44 +150,12 @@ export function ensureMember(
   return ensureClassMember(source, formName, kind, name, params, "Form");
 }
 
-/** `ensureMember` for an event handler (`button1_Click() { … }`). */
-export function ensureHandler(
-  source: string,
-  formName: string,
-  object: string,
-  event: string,
-  params: readonly string[] = [],
-): CodeEdit {
-  return ensureMember(source, formName, "method", handlerName(object, event), params);
-}
-
 /** Rename the form's class — a guarded edit of the `class` line only. */
 export function renameFormClass(source: string, from: string, to: string): string {
   if (from === to) return source;
   const cls = findClass(outline(source), from);
   if (!cls) return source;
   return source.slice(0, cls.nameStart) + to + source.slice(cls.nameStart + from.length);
-}
-
-/** A control rename carries its handlers: every method DECLARATION on the
- *  form's class named `<from>_<Something>` becomes `<to>_<Something>`. Call
- *  sites and the control's own references are left alone (the live
- *  diagnostics flag them). */
-export function renameHandlers(source: string, formName: string, from: string, to: string): string {
-  if (from === to) return source;
-  const cls = findClass(outline(source), formName);
-  if (!cls) return source;
-  const prefix = `${from}_`;
-  // Instance methods carry no modifiers, so a member starts at its name.
-  const edits = cls.members
-    .filter(
-      (m) => m.kind === "method" && m.name.startsWith(prefix) && source.startsWith(m.name, m.start),
-    )
-    .map((m) => m.start);
-  let out = source;
-  for (const at of edits.sort((a, b) => b - a))
-    out = out.slice(0, at) + to + out.slice(at + from.length);
-  return out;
 }
 
 // ── The Code tab's Object / Procedure dropdowns ─────────────────────────────
@@ -264,11 +200,14 @@ export function procedureOptions(
   const target = objects.find((x) => x.name === object);
   if (!target) return [];
   const handlers = handlersFor(o, formName, objects);
-  return target.events.map((event) => ({
-    value: event,
-    label: event,
-    defined: handlers.has(handlerName(object, event)),
-  }));
+  return target.events.map((event) => {
+    const method = target.wired[event];
+    return {
+      value: event,
+      label: method ? `${event} — ${method}` : event,
+      defined: method !== undefined && handlers.has(method),
+    };
+  });
 }
 
 /** What the dropdowns show for the caret on `line`. */

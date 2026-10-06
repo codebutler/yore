@@ -23,11 +23,13 @@ import type {
   WaylandSurfaceView,
   WaylandWindowHost,
 } from "../../../platform/vendors/wayland/contract.ts";
+import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
   let logicalHeight = 1;
-  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let blit: CanvasBlitTarget | null = null;
   return {
     clientRect: () => canvas.measure(),
     backingSize: () => ({ width: logicalWidth, height: logicalHeight }),
@@ -39,7 +41,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     },
     blitPixels(pixels) {
       const dest = waylandSurfaceBacking(logicalWidth, logicalHeight, displayPixelRatio());
-      (blit ??= canvas.blitTarget()).blitPixels(pixels, 0, 0, undefined, dest);
+      (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0, undefined, dest);
     },
     onPointer(handler: (sample: WaylandPointerSample) => void) {
       canvas.onPointer((event) => {
@@ -53,7 +55,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
       });
     },
     onKey(handler: (sample: WaylandKeySample) => void) {
-      canvas.onKeyEvent((event) => {
+      widgetKernel(canvas).onKeyEvent((event) => {
         handler({
           kind: event.kind,
           key: event.key,
@@ -69,7 +71,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     releasePointer: (pointerId) => canvas.releasePointer(pointerId),
     setDragBlocked: (blocked) => {
       if (blocked) canvas.noDrag();
-      else canvas.interactions({ dragBlock: undefined });
+      else widgetKernel(canvas).interactions({ dragBlock: undefined });
     },
     dispose: () => {},
   };
@@ -77,7 +79,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
 
 export const waylandWindowHost: WaylandWindowHost = {
   async mountToplevel(options): Promise<WaylandMountedWindow> {
-    const canvas = new Canvas("blit")
+    const canvas = new Canvas()
       .backing(1, 1)
       .display("block")
       .pixelated()

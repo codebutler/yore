@@ -67,7 +67,7 @@ The signal and its value, as text.
 ### Signal.computed(fn)
 
 A value worked out by `fn` from other signals, and worked out again when
-they change. Returns a [Computed](help://wren:desktop:Computed).
+they change. Returns a [Computed](help://ref:std/signal:ReadSignal).
 
 ```wren
 import "std/signal" for Signal
@@ -78,10 +78,43 @@ last.value = "King"
 System.print(full.value) //> Ada King
 ```
 
+### Signal.computed(fn, label)
+
+The same, with a name. When a formula reaches itself through what it reads,
+the error names the formulas on the way round.
+
+```wren
+import "std/signal" for Signal
+var a = null
+var b = null
+a = Signal.computed(Fn.new { b.value + 1 }, "a")
+b = Signal.computed(Fn.new { a.value + 1 }, "b")
+var f = Fiber.new { a.value }
+f.try()
+System.print(f.error) //> CycleError: a → b → a
+```
+
 ### Signal.effect(fn)
 
 Runs `fn` now, and again whenever a signal it read changes. Returns a `Fn`
 that stops it.
+
+A change is two-phase: setting a signal first marks everything that read it
+— a computed goes stale, an effect is queued — and then the queued effects
+run, once each, when the change is done. So an effect that reads two
+computeds of one signal sees both up to date, and runs once.
+
+```wren
+import "std/signal" for Signal
+var a = Signal.new(1)
+var double = Signal.computed { a.value * 2 }
+var plusOne = Signal.computed { a.value + 1 }
+Signal.effect { System.print("%(double.value) %(plusOne.value)") } //> 2 2
+a.value = 5 //> 10 6
+```
+
+A formula (a computed working itself out) may not change a cell: setting a
+signal inside one is an error. Change things from handlers and effects.
 
 ```wren
 import "std/signal" for Signal
@@ -90,6 +123,26 @@ var stop = Signal.effect { System.print("n = %(n.value)") } //> n = 0
 n.value = 1 //> n = 1
 stop.call()
 n.value = 2
+```
+
+### Signal.effect(fn, label)
+
+The same, with a name for the engine's messages.
+
+### Signal.batch(fn)
+
+Runs `fn` as one change: every signal set inside it changes at once, and the
+effects they would each have run run once, after `fn` returns.
+
+```wren
+import "std/signal" for Signal
+var first = Signal.new("Ada")
+var last = Signal.new("Lovelace")
+Signal.effect { System.print("%(first.value) %(last.value)") } //> Ada Lovelace
+Signal.batch {
+  first.value = "Grace"
+  last.value = "Hopper"
+} //> Grace Hopper
 ```
 
 ### Signal.untrack(fn)

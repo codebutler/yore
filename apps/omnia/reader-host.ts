@@ -12,12 +12,13 @@ import {
   accentColor,
   foregroundColor,
   windowColor,
-  type PopoverHandle,
+  type Popover,
 } from "../../sdk/gui/toolkit.ts";
-import { CancelError } from "../../sdk/system/packages.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readURL } from "../../sdk/system/files.ts";
 import { corpusBase, imagesBase, imagesInstalled } from "./sections.ts";
 import { articleDocument, type OmniaArticle, type ReaderResource } from "./article-document.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 
 export function createReaderHost(
   view: {
@@ -32,7 +33,7 @@ export function createReaderHost(
   },
 ) {
   let active: OmniaArticle | null = null;
-  let popover: PopoverHandle | null = null;
+  let popover: Popover | null = null;
 
   const publish = (document: OmniaArticle): void => {
     if (active === document) view.setResources(new Map(document.state));
@@ -132,7 +133,7 @@ export function createReaderHost(
     const document = active;
     if (!document) return;
     const result = await hooks.lookup(word);
-    const environment = view.article.environment;
+    const environment = mountedEnvironmentOf(view.article);
     if (active !== document || hooks.isHome() || !environment) return;
     closePopover();
     // Webster's definitions, set tight at 14px like the reader's own.
@@ -160,22 +161,21 @@ export function createReaderHost(
       .scrollY()
       .padY(10)
       .padX(12)
-      .bg(windowColor())
+      .background(windowColor())
       .border(foregroundColor(0.4))
       .shadow(foregroundColor(0.25), 2, 2, 0)
       .selectable()
-      .child(new Label(word).weight("bold").size(16).mB(4).color(accentColor()))
+      .child(new Label(word).weight("bold").size(16).mB(4).foreground(accentColor()))
       .child(definition);
     popover = openPopover(
       {
         anchor: { left: x, top: y, right: x, bottom: y + 14 },
         content,
-        onDismiss: () => {
-          popover = null;
-        },
       },
       environment,
-    );
+    ).onDismiss(() => {
+      popover = null;
+    });
   });
 
   return {

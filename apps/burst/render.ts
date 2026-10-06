@@ -15,9 +15,8 @@ import type {
   BurstStroke,
   BurstSymbol,
 } from "./burst-types.ts";
-import { Color, colorPaint } from "../../sdk/gui/toolkit.ts";
+import { Color } from "../../sdk/gui/toolkit.ts";
 import type {
-  VectorCanvasColor,
   VectorCanvasEffect,
   VectorCanvasNode,
   VectorCanvasPaint,
@@ -29,10 +28,9 @@ import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 /** A document colour as the scene paints it. Burst stores `Color` text
  *  (`accent`, `#336699`, `#336699/#88aadd`), so a theme colour stays live and
- *  follows the accent and mode; anything else (`none`) passes through. */
-export function sceneColor(value: string): VectorCanvasColor {
-  const color = Color.parse(value);
-  return color ? colorPaint(color) : value;
+ *  follows the accent and mode; anything else (`none`) paints nothing. */
+export function sceneColor(value: string): Color {
+  return Color.parse(value) ?? Color.transparent;
 }
 
 function paint(fill: BurstFill | null | undefined): VectorCanvasPaint | undefined {
@@ -50,7 +48,10 @@ function paint(fill: BurstFill | null | undefined): VectorCanvasPaint | undefine
   }
   return {
     type: "radial-gradient",
-    stops: fill.stops.map((stop: BurstFillStop) => ({ offset: stop.offset, color: stop.color })),
+    stops: fill.stops.map((stop: BurstFillStop) => ({
+      offset: stop.offset,
+      color: sceneColor(stop.color),
+    })),
   };
 }
 
@@ -102,7 +103,7 @@ function styleFor(obj: BurstObj): ObjectStyle {
     ...(fill === undefined
       ? obj.kind === "text" || obj.kind === "group" || obj.kind === "instance"
         ? {}
-        : { paint: { type: "solid" as const, color: "none" } }
+        : { paint: { type: "none" as const } }
       : { paint: fill }),
     ...(stroke(obj.stroke) === undefined ? {} : { stroke: stroke(obj.stroke) }),
     ...(effects(obj.effects) === undefined ? {} : { effects: effects(obj.effects) }),
@@ -316,9 +317,9 @@ function outline(box: BurstBox, zoom: number, dashed: boolean): VectorCanvasNode
     y: box.y,
     width: box.w,
     height: box.h,
-    paint: { type: "solid", color: "none" },
+    paint: { type: "none" },
     stroke: {
-      color: "#1e90ff",
+      color: Color.hex("#1e90ff"),
       width: 1 / zoom,
       ...(dashed ? { dash: [3 / zoom, 2 / zoom] } : {}),
     },
@@ -347,7 +348,7 @@ export function drawPathEdit(
         y1: p.y,
         x2: handle[0],
         y2: handle[1],
-        stroke: { color: "#1e90ff", width: 1 / zoom },
+        stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
       });
       nodes.push({
         kind: "ellipse",
@@ -355,7 +356,7 @@ export function drawPathEdit(
         cy: handle[1],
         radiusX: hr,
         radiusY: hr,
-        paint: { type: "solid", color: "#1e90ff" },
+        paint: { type: "solid", color: Color.hex("#1e90ff") },
         hit: { key: `${i}:${which}`, kind: "control", hpt: { index: i, which } },
       });
     }
@@ -365,8 +366,8 @@ export function drawPathEdit(
       y: p.y - as / 2,
       width: as,
       height: as,
-      paint: { type: "solid", color: "#ffffff" },
-      stroke: { color: "#1e90ff", width: 1 / zoom },
+      paint: { type: "solid", color: Color.hex("#ffffff") },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
       hit: { key: String(i), kind: "anchor", anchor: i },
     });
   }
@@ -389,8 +390,8 @@ export function drawSelection(
       y: s.y,
       width: s.w,
       height: s.h,
-      paint: { type: "solid", color: "rgb(120 180 90 / 0.08)" },
-      stroke: { color: "#5a9e3a", width: 1 / zoom, dash: [4 / zoom, 3 / zoom] },
+      paint: { type: "solid", color: Color.rgb(120, 180, 90).withOpacity(0.08) },
+      stroke: { color: Color.hex("#5a9e3a"), width: 1 / zoom, dash: [4 / zoom, 3 / zoom] },
     });
     nodes.push({
       kind: "text",
@@ -399,7 +400,7 @@ export function drawSelection(
       value: s.name,
       fontFamily: "VT323, monospace",
       fontSize: 12 / zoom,
-      paint: { type: "solid", color: "#3f7a26" },
+      paint: { type: "solid", color: Color.hex("#3f7a26") },
     });
   }
   const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
@@ -417,8 +418,8 @@ export function drawSelection(
           y: y - hs / 2,
           width: hs,
           height: hs,
-          paint: { type: "solid", color: "#ffffff" },
-          stroke: { color: "#1e90ff", width: 1 / zoom },
+          paint: { type: "solid", color: Color.hex("#ffffff") },
+          stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
           hit: { key: name, kind: "handle" },
         });
       }
@@ -430,7 +431,7 @@ export function drawSelection(
       y1: box.y,
       x2: box.x + box.w / 2,
       y2: knobY,
-      stroke: { color: "#1e90ff", width: 1 / zoom },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
     });
     children.push({
       kind: "ellipse",
@@ -438,8 +439,8 @@ export function drawSelection(
       cy: knobY,
       radiusX: 5 / zoom,
       radiusY: 5 / zoom,
-      paint: { type: "solid", color: "#ffffff" },
-      stroke: { color: "#1e90ff", width: 1 / zoom },
+      paint: { type: "solid", color: Color.hex("#ffffff") },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
       hit: { key: "rotate", kind: "rotate" },
     });
     nodes.push({
@@ -468,8 +469,8 @@ export function drawSelection(
       y: marquee.y,
       width: marquee.w,
       height: marquee.h,
-      paint: { type: "solid", color: "rgb(30 144 255 / 0.12)" },
-      stroke: { color: "#1e90ff", width: 1 / zoom, dash: [2 / zoom, 2 / zoom] },
+      paint: { type: "solid", color: Color.rgb(30, 144, 255).withOpacity(0.12) },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom, dash: [2 / zoom, 2 / zoom] },
     });
   surface.setOverlay(nodes, doc.width, doc.height);
 }

@@ -31,6 +31,20 @@ export function mountWindow(manifest: WindowManifest): Promise<SemanticWindow> {
   return mountWindowOwned(manifest, processScope);
 }
 
+/**
+ * Mount a window that already exists (a `Form` a program made, a `Window`
+ * built in code) with a manifest's placement and behaviour: sheet, centre,
+ * content size, close box. Its frame options were fixed when it was
+ * constructed, so the manifest's frame switches do not apply. Never cached.
+ */
+export function mountBuiltWindow(
+  manifest: WindowManifest,
+  built: SemanticWindow,
+): Promise<SemanticWindow> {
+  if (!manifest.app) throw new Error("mountBuiltWindow: `app` is required");
+  return mounts().mountExistingWindow(built, manifest, captureProcessScope(manifest.app));
+}
+
 /** Internal bridge for gui-app's pre-import exact-record capture. */
 export function mountWindowOwned(
   manifest: WindowManifest,

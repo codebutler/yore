@@ -8,12 +8,14 @@ import {
   isDropletEntry,
   dropletIdForEntry,
   detectHandlers,
+  dropletProblem,
   dropletKind,
   dropletRegistration,
   findMadeApp,
   madeAppIcon,
   madeAppNameProblem,
   madeAppRecord,
+  madeAppRegistryFields,
   MADE_APP_ICON,
   isRegistrableDroplet,
 } from "./droplet-manifest.ts";
@@ -72,7 +74,7 @@ describe("isDropletEntry / dropletIdForEntry", () => {
 describe("detectHandlers", () => {
   test("finds statics inside class Main", () => {
     const src = [
-      "class Main {",
+      "class Main is Droplet {",
       "  static onRun() {",
       '    System.print("hi")',
       "  }",
@@ -89,7 +91,7 @@ describe("detectHandlers", () => {
     });
   });
   test("onIdle and onQuit", () => {
-    const src = "class Main {\n  static onIdle() {}\n  static onQuit() {}\n}";
+    const src = "class Main is Droplet {\n  static onIdle() {}\n  static onQuit() {}\n}";
     expect(detectHandlers(src)).toEqual({
       onRun: false,
       onOpen: false,
@@ -109,9 +111,32 @@ describe("detectHandlers", () => {
       onQuit: false,
     });
   });
+  test("an annotated onOpen counts", () => {
+    const src = "class Main is Droplet {\n  static onOpen(path as FilePath) {}\n}";
+    expect(detectHandlers(src).onOpen).toBe(true);
+    const two = "class Main is Droplet {\n  static onOpen(a as String, b) {}\n}";
+    expect(detectHandlers(two).onOpen).toBe(false);
+  });
   test("onOpen requires an argument", () => {
-    const src = "class Main {\n  static onOpen() {}\n}";
+    const src = "class Main is Droplet {\n  static onOpen() {}\n}";
     expect(detectHandlers(src).onOpen).toBe(false);
+  });
+});
+
+describe("dropletProblem", () => {
+  test("a Main that is a Droplet runs, and so does a script with no Main", () => {
+    expect(dropletProblem("class Main is Droplet {\n  static onRun() {}\n}")).toBeNull();
+    expect(dropletProblem('System.print("hi")')).toBeNull();
+    expect(dropletProblem("class Helper {}\nHelper.new()")).toBeNull();
+  });
+  test("any other Main is refused with its line, fixed", () => {
+    expect(dropletProblem('import "x" for Y\n\nclass Main {\n  static onRun() {}\n}')).toBe(
+      "Main is not a Droplet, so the droplet did not run. Change line 3 to:\n  class Main is Droplet {\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.",
+    );
+    expect(dropletProblem("class Main is Base {\n}")).toContain("  class Main is Droplet {\n");
+    expect(dropletProblem("  class Main{")).toContain(
+      "Change line 1 to:\n  class Main is Droplet{",
+    );
   });
 });
 
@@ -185,6 +210,22 @@ describe("dropletRegistration", () => {
     );
     expect(row).toMatchObject({ category: "droplet", icon: MADE_APP_ICON });
   });
+  test("a made game, wallpaper or screensaver is that kind, listed where its kind is (G5)", () => {
+    for (const kind of ["game", "wallpaper", "saver"] as const) {
+      const row = dropletRegistration(
+        { type: "wrench", name: "Bouncer.wrench", app: { kind } },
+        false,
+      );
+      expect(row).toMatchObject({ appKind: kind, category: kind });
+    }
+    // Anything else, or an ad-hoc run, is an app in windows.
+    expect(
+      dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "x" } }, false),
+    ).toMatchObject({ appKind: "app", category: "app" });
+    expect(
+      dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "game" } }, true),
+    ).toMatchObject({ appKind: "app", category: "shell" });
+  });
   test("an ad-hoc run is hidden either way", () => {
     expect(dropletRegistration({ type: "wrench", name: "C.wrench" }, true).category).toBe("shell");
     expect(dropletRegistration({ type: "wren", name: "C.wren" }, true).category).toBe("shell");
@@ -227,6 +268,85 @@ describe("Make App records", () => {
       icon: { base: "px-clock" },
       startMenu: true,
       madeFrom: "p1",
+      app: null,
+      sourcePath: "",
+      libraries: {},
+    });
+    // The libraries it imports ride along, with the file they resolve from.
+    const LIB = "/Home/Lib/Contacts.wrench";
+    expect(
+      madeAppRecord({
+        body: "{}",
+        stem: "Book",
+        icon: "",
+        startMenu: false,
+        sourceId: "p2",
+        sourcePath: "/Home/Documents/Book.wrench",
+        libraries: { [LIB]: "version: 8" },
+      }),
+    ).toMatchObject({
+      sourcePath: "/Home/Documents/Book.wrench",
+      libraries: { [LIB]: "version: 8" },
+    });
+  });
+
+  test("a made app's declarations become its registry row's claims", () => {
+    const app = {
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    };
+    const row = dropletRegistration({ name: "Notes.wrench", type: "wrench", app }, false);
+    expect(row).toMatchObject({
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      packages: ["sample"],
+      creates: [
+        {
+          label: "Sticky Note",
+          type: "note",
+          defaultName: "Untitled note",
+          // A file it makes opens with it.
+          defaultRecord: { type: "note", creator: "droplet:Notes" },
+        },
+      ],
+    });
+    // An ad-hoc run claims nothing; a malformed stamp claims what it can.
+    expect(
+      dropletRegistration({ name: "Notes.wrench", type: "wrench", app }, true),
+    ).not.toHaveProperty("opens");
+    const loose = madeAppRegistryFields({ opens: ["note", 3], creates: [{ label: 1 }] }, "d:x");
+    expect(loose).toEqual({ opens: ["note"] });
+  });
+
+  test("a made app's verbs and events become dictionary declarations", () => {
+    const row = madeAppRegistryFields(
+      {
+        verbs: [
+          {
+            name: "newNote",
+            description: "Makes one.",
+            args: [{ name: "text", type: "string" }],
+            returns: "string",
+          },
+        ],
+        events: [{ name: "saved", payload: [{ name: "path", type: "string" }] }],
+      },
+      "droplet:Memo Pad",
+    );
+    expect(row.verbs).toEqual({
+      newNote: {
+        description: "Makes one.",
+        args: { text: "string" },
+        raises: false,
+        returns: "string",
+      },
+    });
+    expect(row.events).toEqual({
+      saved: { description: "", payload: { path: "string" }, topic: "memopad.saved" },
     });
   });
 });

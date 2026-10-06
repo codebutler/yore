@@ -3,31 +3,71 @@
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../../../std/signal.ts";
 import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { ScrollView } from "./scroll-view.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
-export interface VirtualListOptions<T, K = T> {
+/** How a virtual list sizes its rows. */
+export interface VirtualListOptions {
+  /** A row's height in pixels (every row's, unless `measureRows`). */
   readonly estimateSize: number;
+  /** Rows kept built beyond each edge of the view (8 by default). */
   readonly overscan?: number;
-  /** Measure wrapped rows; fixed-height collections keep the cheaper default. */
+  /** Measure each row (rows that wrap); fixed-height rows keep the cheaper default. */
   readonly measureRows?: boolean;
-  readonly key?: (value: T, index: number) => K;
 }
 
-interface VirtualItem<T> {
-  readonly value: T;
+/** A row scrolled into view that has no widget yet: its place and its key. */
+export interface VirtualListRowRequest {
+  /** The row's position in the list. */
+  readonly index: number;
+  /** The row's key. */
+  readonly key: string;
+}
+
+interface VirtualItem {
+  readonly value: string;
   readonly index: number;
 }
 
-/** Virtual collection with optional measured row heights. The renderer reports size and scroll as
- * typed samples; only the visible keyed window exists in the retained tree. */
-export class VirtualList<T, K = T> extends ScrollView {
+type T = string;
+type K = string;
+
+/** A range of rows: start up to (not including) end. */
+export interface IndexRange {
+  /** The first row's index. */
+  readonly start: number;
+  /** The index after the last row. */
+  readonly end: number;
+}
+
+/**
+ * A long list that builds only the rows in view. Give it the rows' keys, in
+ * order (`keys`); as a row scrolls into view it asks for its widget through
+ * `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript,
+ * a moment later from Wren — the row is empty until then). A row keeps its
+ * widget while its key stays in the list and it stays near the view.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for VirtualList
+ * import "gui/toolkit" for Label
+ * var list = VirtualList.new({"estimateSize": 24})
+ * list.onRowNeeded {|e| list.setRow(e.key, Label.new("Row %(e.index)")) }
+ * list.keys((0...1000).map {|i| "r%(i)" }.toList)
+ * ```
+ *
+ * @wren-control icon=scroll-vertical size=200x200 min=40x40
+ * @wren-category Lists
+ */
+export class VirtualList extends ScrollView {
   readonly #spacer = new Box().relative().wFull().flexNone();
-  readonly #keyed = new KeyedChildren<VirtualItem<T>, K>();
+  readonly #keyed = new KeyedChildren<VirtualItem, K>();
   readonly #nodes = new Map<K, Box>();
   readonly #estimateSize: number;
   readonly #overscan: number;
-  readonly #key: (value: T, index: number) => K;
-  readonly #render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode;
+  readonly #key = (value: T): K => value;
+  readonly #rowNeeded: ((request: VirtualListRowRequest) => void)[] = [];
   #data: readonly T[] = [];
   #scrollTop = 0;
   #viewportHeight: number;
@@ -45,7 +85,7 @@ export class VirtualList<T, K = T> extends ScrollView {
   #rebuildOffsets(): void {
     this.#offsets = [0];
     for (let i = 0; i < this.#data.length; i++) {
-      const height = this.#heights.get(this.#key(this.#data[i], i)) ?? this.#estimateSize;
+      const height = this.#heights.get(this.#key(this.#data[i])) ?? this.#estimateSize;
       this.#offsets.push(this.#offsets[i] + height);
     }
   }
@@ -81,17 +121,19 @@ export class VirtualList<T, K = T> extends ScrollView {
     if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
   }
 
-  constructor(
-    source: ReadSignal<readonly T[]>,
-    opts: VirtualListOptions<T, K>,
-    render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode,
-  ) {
+  readonly #count = signal(0);
+  /** "No items" while it has no rows. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#count.get() === 0,
+    (note) => this.relative().child(note),
+  );
+
+  /** Makes an empty list. */
+  constructor(opts: VirtualListOptions = { estimateSize: 24 }) {
     super();
     this.#measureRows = opts.measureRows ?? false;
     this.#estimateSize = Math.max(1, opts.estimateSize);
     this.#overscan = Math.max(0, Math.floor(opts.overscan ?? 8));
-    this.#key = opts.key ?? ((value) => value as unknown as K);
-    this.#render = render;
     this.#viewportHeight = this.#estimateSize * 12;
     this.semantics({ role: "list", focusable: true })
       .thinScrollbar()
@@ -123,18 +165,70 @@ export class VirtualList<T, K = T> extends ScrollView {
       clearTimeout(this.#resizeTimer);
       this.#keyed.dispose();
     });
-    this.own(
-      effect(() => {
-        this.#data = source.get();
-        if (this.#measureRows) {
-          const keys = new Set(this.#data.map(this.#key));
-          for (const key of this.#heights.keys()) if (!keys.has(key)) this.#heights.delete(key);
-          this.#rebuildOffsets();
-        }
-        this.#clampScroll();
-        this.#renderWindow();
-      }),
-    );
+  }
+
+  /**
+   * The note shown while it has no rows ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no rows (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /** Sets the rows: one key per row, in order. Rows whose key stays keep their widget. */
+  keys(keys: readonly string[]): this {
+    this.#data = keys;
+    this.#count.set(keys.length);
+    if (this.#measureRows) {
+      const present = new Set(keys);
+      for (const key of this.#heights.keys()) if (!present.has(key)) this.#heights.delete(key);
+      this.#rebuildOffsets();
+    }
+    this.#clampScroll();
+    this.#renderWindow();
+    return this;
+  }
+
+  /** The rows' keys, in order. */
+  getKeys(): string[] {
+    return [...this.#data];
+  }
+
+  /** `keys()` that follows a signal. */
+  bindKeys(source: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.keys(source.get())));
+  }
+
+  /** Runs when a row comes into view with no widget: answer with `setRow`. */
+  onRowNeeded(handler: (request: VirtualListRowRequest) => void): this {
+    this.#rowNeeded.push(handler);
+    return this;
+  }
+
+  /** Shows `widget` as the row `key` (replacing and disposing what it showed). A row out of view ignores it. */
+  setRow(key: string, widget: WidgetNode): this {
+    const row = this.#nodes.get(key);
+    if (!row) {
+      widget.dispose();
+      return this;
+    }
+    const old = row.childNodes.slice();
+    row.replaceChildren([widget]);
+    for (const child of old) if (child !== widget) child.dispose();
+    return this;
   }
 
   override scrollTo(left: number, top: number): this {
@@ -148,14 +242,14 @@ export class VirtualList<T, K = T> extends ScrollView {
     return super.scrollTo(left, this.#scrollTop);
   }
 
-  /** Put `index` at the top, seeding measured heights so wrapped rows keep their offset. */
+  /** Puts row `index` at the top, seeding measured heights (in row order) so wrapped rows keep their place. */
   restoreTop(index: number, heights: readonly number[]): void {
     if (!this.#data.length) return;
     if (this.#measureRows) {
       for (let i = 0; i < this.#data.length; i++) {
         const height = heights[i] ?? 0;
         const value = this.#data[i];
-        if (value !== undefined && height > 0) this.#heights.set(this.#key(value, i), height);
+        if (value !== undefined && height > 0) this.#heights.set(this.#key(value), height);
       }
       this.#rebuildOffsets();
     }
@@ -163,6 +257,7 @@ export class VirtualList<T, K = T> extends ScrollView {
     this.#pinnedIndex = Math.max(0, Math.min(this.#data.length - 1, Math.floor(index)));
   }
 
+  /** Scrolls row `index` to the top; whether the view moved. */
   scrollToIndex(index: number): boolean {
     if (!this.#data.length) return false;
     // A later measurement must not yank the viewport back to a row pinned
@@ -189,7 +284,8 @@ export class VirtualList<T, K = T> extends ScrollView {
     return this;
   }
 
-  visibleRange(): { readonly start: number; readonly end: number } {
+  /** The rows built now (in view plus the overscan): `start` up to, not including, `end`. */
+  visibleRange(): IndexRange {
     return { ...this.#range };
   }
 
@@ -214,11 +310,9 @@ export class VirtualList<T, K = T> extends ScrollView {
     this.#spacer.replaceChildren(
       this.#keyed.reconcile(
         window,
-        (item) => this.#key(item.value, item.index),
+        (item) => this.#key(item.value),
         (item) => {
-          const key = this.#key(item.value, item.index);
-          const current = signal(item.value);
-          const currentIndex = signal(item.index);
+          const key = this.#key(item.value);
           let row!: Box;
           let disposeScope!: () => void;
           ownerRoot((dispose) => {
@@ -228,11 +322,15 @@ export class VirtualList<T, K = T> extends ScrollView {
               .left(0)
               .right(0)
               .top(this.#offset(item.index))
-              .layout({
-                height: this.#measureRows ? undefined : { unit: "px", value: this.#estimateSize },
-              })
-              .semantics({ role: "listitem" })
-              .child(this.#render(current, currentIndex));
+              .role("listitem");
+            widgetKernel(row).layout({
+              height: this.#measureRows ? undefined : { unit: "px", value: this.#estimateSize },
+            });
+            this.#nodes.set(key, row);
+            // Asked inside the row's own reactive root: whatever the answer
+            // builds (a computed selection wash) lives exactly as long as it.
+            const request = { index: item.index, key };
+            for (const handler of this.#rowNeeded.slice()) handler(request);
           });
           if (this.#measureRows)
             row.onResize(({ id, height }) => {
@@ -254,12 +352,9 @@ export class VirtualList<T, K = T> extends ScrollView {
                 this.#renderWindow();
               }, 0);
             });
-          this.#nodes.set(key, row);
           return {
             node: row,
-            update: (next: VirtualItem<T>) => {
-              current.set(next.value);
-              currentIndex.set(next.index);
+            update: (next: VirtualItem) => {
               row.top(this.#offset(next.index));
             },
             dispose: () => {
@@ -271,12 +366,4 @@ export class VirtualList<T, K = T> extends ScrollView {
       ),
     );
   }
-}
-
-export function virtualList<T, K = T>(
-  source: ReadSignal<readonly T[]>,
-  opts: VirtualListOptions<T, K>,
-  render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode,
-): VirtualList<T, K> {
-  return new VirtualList(source, opts, render);
 }

@@ -1,0 +1,123 @@
+// import "gui/form" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+record WindowFrameOptions {
+  name as String
+  label as String or Null
+  labelSuffix as String or Null
+  group as String or Null
+  groupLead as Bool or Null
+  mobileGroupStack as Bool or Null
+  independentClose as Bool or Null
+  mobileClusterSeparator as "subtle" or "strong" or Null
+  minId as String or Null
+  dockTo as String or Null
+  dockSide as "left" or "right" or "top" or "bottom" or Null
+  dockAlign as "start" or "center" or "end" or Null
+  dockFitHeight as String or Bool or Null
+  dockFitWidth as Bool or Null
+  dialog as "alert" or "resizable" or "floating" or Null
+  sheet as Bool or Null
+  noResize as Bool or Null
+  resizeY as Bool or Null
+  noClose as Bool or Null
+  noMinimize as Bool or Null
+  noMaximize as Bool or Null
+  noCollapse as Bool or Null
+  noTitlebar as Bool or Null
+  dragAnywhere as Bool or Null
+  noActivate as Bool or Null
+  noTaskButton as Bool or Null
+  utility as Bool or Null
+  compact as Bool or Null
+  sticky as Bool or Null
+  alwaysOnTop as Bool or Null
+  minWidth as "content" or Num or Null
+  minHeight as "content" or Num or Null
+  aspectBody as String or Null
+  document as Bool or Null
+  documentIcon as String or Null
+  titleMenu as Bool or Null
+  paper as Bool or Null
+  mobile as Bool or Null
+  minimized as Bool or Null
+  width as Num or Null
+  height as Num or Null
+  left as Num or Null
+  top as Num or Null
+}
+
+record WindowOptions {
+  frame as WindowFrameOptions
+}
+
+// A window that loads once, shows (or shows as a dialog) and closes: build
+// its content in its Load handler, show it with `show()`, or ask something
+// with `showDialog()` — which waits for the answer `close(result)` gives. Its
+// frame switches are the window's (`Form.new({"frame": {"noResize":
+// true}})`). The close box closes it (Unload runs first). A closed form is
+// done: make another to show it again.
+class Form is Window {
+  // Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name":
+  // "prefs", "noResize": true}}`).
+  construct new()
+
+  // Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name":
+  // "prefs", "noResize": true}}`).
+  construct new(options as WindowOptions)
+
+  // Loads the form: its Load handlers run, once. `arg` is what they get
+  // (showDialog's argument).
+  load() as Form
+
+  // Loads the form: its Load handlers run, once. `arg` is what they get
+  // (showDialog's argument).
+  load(arg as Any) as Form
+
+  // Whether the form is loaded (its Load has run and it is not closed).
+  isLoaded() as Bool
+
+  // Loads the form with `arg`, shows it as a dialog on the program's window
+  // and waits: the answer is what `close(result)` passed — null when the user
+  // closed it.
+  showDialog() as Any
+
+  // Loads the form with `arg`, shows it as a dialog on the program's window
+  // and waits: the answer is what `close(result)` passed — null when the user
+  // closed it.
+  showDialog(arg as Any) as Any
+
+  // Hides the form. It stays loaded: its controls keep their values.
+  hide() as Form
+
+  // Closes the form: its Unload handlers run, then its window goes. A
+  // dialog's showDialog answers `result` (null when none is given).
+  close() as Form
+
+  // Closes the form: its Unload handlers run, then its window goes. A
+  // dialog's showDialog answers `result` (null when none is given).
+  close(result as Any) as Form
+
+  // The form is loading: set it up here. It gets showDialog's argument.
+  onLoad(fn as Fn(FormLoadEvent))
+
+  // The form is closing (close(), or its close box).
+  onUnload(fn as Fn(FormUnloadEvent))
+}
+
+// What a Form's Load event carries.
+class FormLoadEvent(of T as Form) {
+  // The form is loading: set it up here. It gets showDialog's argument.
+  arg as Any
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Form's Unload event carries.
+class FormUnloadEvent(of T as Form) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}

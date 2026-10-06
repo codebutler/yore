@@ -16,9 +16,13 @@ export type PileId = string;
  *  pre-widget format). `id` is stable ("spade-1-0") so undo/restore can target
  *  the same rendered card across state swaps. rank: 1..13 (A, …, J, Q, K). */
 export interface CardSpec {
+  /** The card's stable id. */
   id: CardId;
+  /** Its suit: ♠ ♥ ♦ or ♣. */
   suit: Suit;
+  /** Its rank, 1 (ace) to 13 (king). */
   rank: number;
+  /** Whether its face shows. */
   faceUp: boolean;
 }
 
@@ -40,36 +44,62 @@ export type PileType =
  *  Pyramid's row-stacked slots and Hearts' over-the-hands trick spots need
  *  their own bands). `label`/`labelIcon` render inside the empty-pile frame. */
 export interface PileSpec {
+  /** The pile's id. */
   id: PileId;
+  /** What the pile is; it sets how its cards fan. */
   type: PileType;
+  /** Its left edge on the board. */
   x: number;
+  /** Its top edge on the board. */
   y: number;
+  /** How far each card sits below the one under it. */
   fan?: number;
+  /** How far each card sits right of the one under it. */
   fanX?: number;
+  /** The tallest the fan may grow before it compresses. */
   maxHeight?: number;
+  /** The stacking order of its bottom card. */
   zBase?: number;
+  /** Text inside the empty pile's frame. */
   label?: string;
+  /** An icon inside the empty pile's frame. */
   labelIcon?: string;
 }
 
 /** A committed drag-drop between piles, as the value event the widget emits. */
 export interface CardMove {
+  /** The cards dropped, bottom first. */
   cards: CardId[];
+  /** The pile they came from. */
   from: PileId;
+  /** The pile they were dropped on. */
   to: PileId;
 }
 
 /** A pointer landing on a card — the value shape `canDrag`/`onTap`/`onPress`
  *  receive. `index` is the card's position in its pile at press time. */
 export interface CardTap {
+  /** The card pressed. */
   card: CardId;
+  /** The pile it is on. */
   pile: PileId;
+  /** Its place in that pile, bottom first. */
   index: number;
 }
 
 // ── face constants ──────────────────────────────────────────────────────
 
+/** Where a card sits on the board, in pixels. */
+export interface CardSlotPos {
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top edge. */
+  readonly y: number;
+}
+
+/** A card's width, in pixels. */
 export const CARD_W = 60;
+/** A card's height, in pixels. */
 export const CARD_H = 84;
 /** The board's own padding (the classic `.solitaire-board { padding: 14px }`),
  *  exported so a game centering on the board's client width (Pyramid) can
@@ -171,11 +201,7 @@ export interface PyramidLayout {
  *  and then apply the half-step shift on top of it, which centered no row at
  *  all: the apex looked plausible while each lower row marched left until the
  *  bottom one hung off the board at x = -102 — issue #873.) */
-export function pyramidSlotPos(
-  layout: PyramidLayout,
-  row: number,
-  col: number,
-): { x: number; y: number } {
+export function pyramidSlotPos(layout: PyramidLayout, row: number, col: number): CardSlotPos {
   return {
     x: (layout.clientW - CARD_W) / 2 + (col - row / 2) * layout.spacingX,
     y: layout.top + row * layout.spacingY,

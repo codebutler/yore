@@ -1,4 +1,5 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
+import { resolveModuleName } from "./module-names.ts";
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import {
   createDebugEngine,
@@ -8,7 +9,15 @@ import {
 } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
-import { errorMessage, type InterpretOptions, type VMHost, type WrenEngine } from "./types.ts";
+import { LOCAL_LOAD } from "./local-loader.ts";
+import { POST } from "./host-source.ts";
+import {
+  errorMessage,
+  type InterpretOptions,
+  type LocalValue,
+  type VMHost,
+  type WrenEngine,
+} from "./types.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -41,6 +50,8 @@ const noop = () => {};
 type Host = VMHost & {
   /** Sources of the modules `import` may load, by name (not "main"). */
   modules: Readonly<Record<string, string>>;
+  /** The program's own file: relative library imports resolve against it. */
+  mainPath?: string;
   error: string;
   disposed: boolean;
   debug: DebugEngine | null;
@@ -83,6 +94,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     const h = hosts.get(id);
     return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
   },
+  // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
+  // library's absolute path; null keeps the name as written.
+  resolveModule(id: number, importer: string, name: string) {
+    return resolveModuleName(importer, name, hosts.get(id)?.mainPath);
+  },
   error(id: number, type: number, module: string, line: number, message: string) {
     const h = hosts.get(id);
     if (h && !h.disposed) h.onError(type, module, line, message);
@@ -94,6 +110,19 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       h.error = "";
       return error;
     }
+    // fn_local missed: load the module's bindings here, in this thread. The
+    // answer is "" or why it failed (fn_local aborts with it), never Host's
+    // pending error, which the next Host.call would read.
+    if (name === LOCAL_LOAD) {
+      try {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${arg}.`);
+        await h.loadLocal(arg);
+        return "";
+      } catch (error) {
+        return `${arg} could not be loaded: ${errorMessage(error)}`;
+      }
+    }
     try {
       if (h.disposed) throw new Error("wren: VM disposed");
       const result = await h.call(name, arg);
@@ -103,6 +132,26 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       h.error = errorMessage(error);
       return "";
     }
+  },
+  // LocalHost_.local: synchronous, in this thread (wren_host.c's fn_local).
+  callLocal(id: number, args: LocalValue[]) {
+    const h = hosts.get(id);
+    if (!h || h.disposed) throw new Error("wren: VM disposed");
+    // Host.post: a one-way call to the page, in this thread, never parked.
+    if (args[0] === POST) {
+      h.post?.(String(args[1] ?? ""), String(args[2] ?? ""));
+      return null;
+    }
+    if (!h.local) throw new Error("wren: this VM answers no local calls");
+    return h.local(args);
+  },
+  // Which of a local member's slots are raw bytes (wren_host.c asks first).
+  localBinary(id: number, wire: string) {
+    return hosts.get(id)?.localBinary?.(wire) ?? null;
+  },
+  // A LocalRef_ was collected (also while its VM is being freed).
+  releaseLocal(id: number, ref: number) {
+    hosts.get(id)?.releaseLocal?.(ref);
   },
   // The line hook's calls. A VM without an engine never installs the hook.
   debugPoll(id: number) {
@@ -165,13 +214,18 @@ export async function createMainVM(
   debug?: EngineDebug,
   watchdog?: EngineWatchdog,
   modules: Readonly<Record<string, string>> = {},
+  mainPath?: string,
+  checkAnnotations = false,
 ): Promise<WrenEngine> {
   const Module = await loadModule();
-  const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
+  const id = await enqueue(
+    () => Module.ccall("wren_vm_new", "number", ["number"], [checkAnnotations ? 1 : 0]) as number,
+  );
   if (id < 0) throw new Error("wren: VM table full");
   const h: Host = {
     ...host,
     modules,
+    ...(mainPath ? { mainPath } : {}),
     error: "",
     disposed: false,
     debug: null,
@@ -241,7 +295,7 @@ export async function createMainVM(
           .finally(() => pending.delete(reject));
       });
     },
-    dispose() {
+    async dispose() {
       if (h.disposed) return;
       h.disposed = true;
       for (const reject of pending) reject(new Error("wren: VM disposed"));

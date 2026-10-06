@@ -16,16 +16,14 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  Color,
-  colorPaint,
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { createComposer } from "./buzz-window.ts";
+import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
-import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { DEFAULT_MESSAGE_COLOR, type MessageBody } from "../../sdk/net/chat/message.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
@@ -54,7 +52,7 @@ export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
 const receiptColor = (state: string | undefined) =>
   state === "read" ? accent(1) : state === "delivered" ? accent(0.7) : fg(0.4);
 
-function bodySpan(body: Body): Span {
+function bodySpan(body: MessageBody): Span {
   const span = new Span();
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
@@ -65,15 +63,7 @@ function bodySpan(body: Body): Span {
       span.child(new Span().text(tok.text));
     }
   }
-  const st = body.style;
-  if (st) {
-    if (st.bold) span.weight(700);
-    if (st.italic) span.italic();
-    if (st.underline) span.underline();
-    const color = st.color ? Color.parse(st.color) : null;
-    if (color) span.color(colorPaint(color));
-  }
-  return span;
+  return applyMessageStyle(span, body.style);
 }
 
 interface Internal {
@@ -89,26 +79,18 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal(Color.hex("#000000"));
-
-  function currentStyle(): Body["style"] {
-    const s: Body["style"] = {};
-    if (bold.get()) s.bold = true;
-    if (italic.get()) s.italic = true;
-    if (underline.get()) s.underline = true;
-    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
-    return s;
-  }
+  const color = signal(DEFAULT_MESSAGE_COLOR);
+  const format = (): ComposerFormat => ({
+    bold: bold.get(),
+    italic: italic.get(),
+    underline: underline.get(),
+    color: color.get(),
+  });
 
   const composer = createComposer({
     onSend: () => doSend(),
     onTyping: () => void store.sendTyping(pubkey),
-    format: () => ({
-      bold: bold.get(),
-      italic: italic.get(),
-      underline: underline.get(),
-      color: color.get(),
-    }),
+    format,
     onColor: (v) => color.set(v),
     rows: 3,
   });
@@ -117,7 +99,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     const text = composer.getText().trim();
     if (!text) return;
     composer.clear();
-    await store.sendIm(pubkey, text, currentStyle());
+    await store.sendIm(pubkey, text, composer.messageStyle());
   }
 
   // ── message log ────────────────────────────────────────────────────────
@@ -129,11 +111,11 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .flexRow()
         .size(12)
         .italic()
-        .color(fg(0.5))
+        .foreground(fg(0.5))
         .letterSpacing(0.03)
-        .child(new Span().color(accent(0.4)).text(" — "))
+        .child(new Span().foreground(accent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(accent(0.4)).text(" — "));
+        .child(new Span().foreground(accent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
     const row = new Box().mT(2).mB(2).wrapAnywhere();
@@ -142,12 +124,12 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .weight(400)
         .letterSpacing(0.03)
         .mR(6)
-        .color(fromSelf ? accent(1) : fg(0.85))
+        .foreground(fromSelf ? accent(1) : fg(0.85))
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));
     if (fromSelf) {
-      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).color(receiptColor(m.state)));
+      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).foreground(receiptColor(m.state)));
     }
     return row;
   }
@@ -158,10 +140,10 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg(bgWindow())
+    .background(bgWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
@@ -177,7 +159,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(2)
     .size(12)
     .italic()
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .bindVisible(computed(() => !!convo.typing.get()))
     .child(new Span().bindText(computed(() => convo.typing.get() || "")));
 
@@ -189,8 +171,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .padY(2)
       .minW(22)
       .border(accent(0.3))
-      .bg(bgButton())
-      .color(fg(0.8))
+      .background(bgButton())
+      .foreground(fg(0.8))
       .child(new Icon(glyph))
       .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
@@ -204,7 +186,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(2)
     .minW(22)
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -213,7 +195,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .inlineFlex()
     .items("center")
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -226,7 +208,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .flexNone()
     .borderTop(accent(0.2))
     .borderBottom(accent(0.2))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -247,7 +229,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : color.get())),
     );
   const inputRow = new Box()
     .flexRow()
@@ -255,7 +237,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(textarea);
 
   // ── action bar ───────────────────────────────────────────────────────────
@@ -270,8 +252,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .padY(4)
       .minW(54)
       .noBorder()
-      .bg(transparent())
-      .color(primary ? accent() : fg(0.75))
+      .background(transparent())
+      .foreground(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
       .child(new Span().text(label))
@@ -287,7 +269,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .justify("center")
     .mR(6)
     .border(accent(0.35))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .p(1);
   {
     const img = new Img().w(44).h(44);
@@ -307,8 +289,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(4)
     .minW(54)
     .noBorder()
-    .bg(transparent())
-    .color(fg(0.75))
+    .background(transparent())
+    .foreground(fg(0.75))
     .child(
       new Icon("user-plus")
         .size(18)
@@ -333,7 +315,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(6)
     .flexNone()
     .borderTop(accent(0.3))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .child(avatar)
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))
@@ -349,7 +331,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   // and on the initial visible pass.
   effect(() => {
     convo.messages.get();
-    if (window.visible.get()) void store.emitReadReceipts(pubkey);
+    if (window.isShowing()) void store.emitReadReceipts(pubkey);
   });
 
   const root = window;

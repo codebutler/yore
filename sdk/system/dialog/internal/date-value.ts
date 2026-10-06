@@ -1,11 +1,17 @@
 // HTML date/time values use a timezone-free numeric domain. Keep parsing and
 // constraint checks independent of the host timezone (including DST gaps).
 export type DateInputType = "date" | "time" | "datetime-local";
+/** What a date/time value may be: its kind and the range and step it keeps to. */
 export interface DateConstraints {
+  /** Which value: a date, a time, or both. */
   type: DateInputType;
+  /** The earliest value allowed. */
   min?: string;
+  /** The latest value allowed. */
   max?: string;
+  /** The step between allowed values (seconds for a time, days for a date). */
   step?: string;
+  /** The value steps count from (min when absent). */
   stepBase?: string;
 }
 const DAY = 86400000;

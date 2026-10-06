@@ -9,6 +9,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // widget tree per render, no DOM lifecycle of its own.
 
 import {
+  Menu,
   Box,
   accentColor as accent,
   foregroundColor as fg,
@@ -18,6 +19,7 @@ import {
   fr,
   px,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   startOfWeek,
@@ -65,13 +67,16 @@ export function buildTimelineView(
   const gridCols = [px(56), ...Array.from({ length: cols }, () => fr(1))];
 
   // Header row: blank gutter cell + per-day labels.
-  const header = new Box().gridTracks(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
+  const header = new Box().gridTracks(gridCols).background(accent(0.06)).borderBottom(accent(0.3));
   header.child(gutterCell());
   for (const day of days) header.child(dayHeadCell(day, sameDay(day, today)));
 
   // All-day strip — one row of chips per day. Hidden when no all-day
   // events fall within the visible range.
-  const allDayStrip = new Box().gridTracks(gridCols).bg(accent(0.06)).borderBottom(accent(0.3));
+  const allDayStrip = new Box()
+    .gridTracks(gridCols)
+    .background(accent(0.06))
+    .borderBottom(accent(0.3));
   allDayStrip.child(gutterCell("all-day"));
   let anyAllDay = false;
   for (const day of days) {
@@ -87,7 +92,7 @@ export function buildTimelineView(
 
   // Scrollable body: gutter (hour labels) + per-day columns with absolute
   // event blocks.
-  const gutter = new Box().relative().borderRight(accent(0.2)).bg(accent(0.03));
+  const gutter = new Box().relative().borderRight(accent(0.2)).background(accent(0.03));
   for (let h = 0; h < HOURS; h++) {
     gutter.child(
       new Box()
@@ -95,7 +100,7 @@ export function buildTimelineView(
         .top(h * HOUR_PX)
         .right(4)
         .size(11)
-        .color(fg(0.55))
+        .foreground(fg(0.55))
         .lineHeight("12px")
         .mT(-6)
         .text(hourLabel(h)),
@@ -111,7 +116,7 @@ export function buildTimelineView(
     const col = new Box()
       .relative()
       .borderRight(accent(0.12))
-      .bg(isToday ? accent(0.04) : transparent())
+      .background(isToday ? accent(0.04) : transparent())
       .repeatingLinearGradient(180, [
         { color: transparent(), position: px(0) },
         { color: transparent(), position: px(HOUR_PX - 1) },
@@ -127,11 +132,11 @@ export function buildTimelineView(
         openContextMenu(
           e.x,
           e.y,
-          [
-            { header: formatDateLong(day) },
-            { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
-            { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
-          ],
+          new Menu().replaceItems([
+            new Menu(formatDateLong(day)).header(),
+            new Menu(`New Event at ${formatTime(whenHour)}`).onClick(() => onCreate(whenHour)),
+            new Menu("New Event at 9:00 AM").onClick(() => onCreate(whenDayStart)),
+          ]),
           desktopEnvironment(),
         );
       });
@@ -159,7 +164,7 @@ export function buildTimelineView(
         .left(56)
         .right(0)
         .h(1)
-        .bg(rgb(201, 58, 58))
+        .background(rgb(201, 58, 58))
         .noPointer()
         .z(2)
         .shadow(rgb(201, 58, 58, 0.6), 0, 0, 4)
@@ -188,7 +193,7 @@ function gutterCell(text = ""): Widget {
     .justify("end")
     .borderRight(accent(0.2))
     .size(11)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .padX(4)
     .padY(2)
     .text(text);
@@ -196,7 +201,7 @@ function gutterCell(text = ""): Widget {
 
 function dayHeadCell(day: Date, isToday: boolean): Widget {
   const dow = new Box().weight(700).text(WEEKDAY_LABELS[day.getDay()]);
-  const date = new Box().size(11).color(fg(0.7)).text(formatDateShort(day));
+  const date = new Box().size(11).foreground(fg(0.7)).text(formatDateShort(day));
   const cell = new Box()
     .flexCol()
     .gap(1)
@@ -206,7 +211,7 @@ function dayHeadCell(day: Date, isToday: boolean): Widget {
     .align("center")
     .size(12)
     .children([dow, date]);
-  if (isToday) cell.bg(accent(0.18)).weight(700);
+  if (isToday) cell.background(accent(0.18)).weight(700);
   return cell;
 }
 
@@ -220,15 +225,15 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
   return new Box()
-    .bg(hex(color))
-    .color(rgb(255, 255, 255))
+    .background(hex(color))
+    .foreground(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().background(hex(brighten(color))))
     .tooltip(label)
     .text(label)
     .onClick((event) => {
@@ -261,8 +266,8 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .right(2)
     .top((topMin / 60) * HOUR_PX)
     .h((heightMin / 60) * HOUR_PX)
-    .bg(hex(color))
-    .color(rgb(255, 255, 255))
+    .background(hex(color))
+    .foreground(rgb(255, 255, 255))
     .border(rgb(0, 0, 0, 0.18))
     .rounded(2)
     .size(11)
@@ -274,7 +279,7 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .items("stretch")
     .gap(1)
     .clip()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().background(hex(brighten(color))))
     .tooltip(tip)
     .children([timeLbl, titleLbl])
     .onClick((event) => {

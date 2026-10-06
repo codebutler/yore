@@ -7,7 +7,7 @@
 // Collab, so Burst stays offline until then.
 
 import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
-import { joinSession } from "../../sdk/net/yorelink.ts";
+import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { currentIdentity, publicIdentity as loadIdentity } from "../../sdk/system/identity.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";

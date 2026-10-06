@@ -1,0 +1,171 @@
+version: 9
+project:
+  name: Memo
+  description: "A document app for formatted letters: a window per .memo file, bold, italic, underline and lists, and Export ▸ Web Page."
+  startup: f_memo
+  icon: book
+  app:
+    creates:
+      - label: Memo
+        type: memo
+        defaultName: Untitled memo
+    document:
+      form: f_memo
+      label: Memo
+      type: memo
+      icon: book
+      exports:
+        - html
+forms:
+  - id: f_memo
+    form:
+      name: Memo
+      width: 480
+      height: 360
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_bar
+        type: Toolbar
+        name: bar
+        x: 0
+        y: 0
+        width: 480
+        height: 30
+        tabIndex: 0
+        props:
+          widthSizing: fill
+      - id: c_bold
+        type: ToolButton
+        name: boldButton
+        width: 24
+        height: 22
+        tabIndex: 1
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: bold
+          group: format
+          tooltip: Bold
+      - id: c_italic
+        type: ToolButton
+        name: italicButton
+        width: 24
+        height: 22
+        tabIndex: 2
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: italic
+          group: format
+          tooltip: Italic
+      - id: c_under
+        type: ToolButton
+        name: underlineButton
+        width: 24
+        height: 22
+        tabIndex: 3
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: underline
+          group: format
+          tooltip: Underline
+      - id: c_bullets
+        type: ToolButton
+        name: bulletsButton
+        width: 24
+        height: 22
+        tabIndex: 4
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: insertUnorderedList
+          group: format
+          tooltip: Bulleted list
+      - id: c_numbers
+        type: ToolButton
+        name: numbersButton
+        width: 24
+        height: 22
+        tabIndex: 5
+        parent: c_bar
+        handlers:
+          Click: formatClick
+        props:
+          text: ""
+          tag: insertOrderedList
+          group: format
+          tooltip: Numbered list
+      - id: c_page
+        type: RichTextEditor
+        name: page
+        x: 0
+        y: 30
+        width: 480
+        height: 330
+        tabIndex: 6
+        handlers:
+          Input: pageInput
+          SelectionChange: pageSelectionChange
+        props:
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/bars" for ToolButton
+      import "gui/content" for RichTextEditor, RichTextInputSample
+      import "gui/toolkit" for PressSample
+
+      // Memo: a document app whose files are formatted letters. The document's
+      // value is the page's HTML: every edit hands it to this.document, which
+      // records it as a step of Undo and saves it; Undo or a restored version
+      // come back through onChange.
+      class Memo is Form {
+        formLoad(e as FormLoadEvent) {
+          boldButton.icon("bold-solid")
+          italicButton.icon("italics-solid")
+          underlineButton.icon("underline-solid")
+          bulletsButton.icon("bulletlist")
+          numbersButton.icon("numbered-list")
+          page.setHtml(document.value)
+          document.onChange {|change|
+            if (!change.local) page.setHtml(change.value)
+          }
+        }
+
+        pageInput(e as RichTextInputSample) {
+          document.set(page.getHtml(), "Typing")
+        }
+
+        pageSelectionChange(e) { showFormat() }
+
+        // The five buttons share this handler: each one's tag is its command.
+        formatClick(e as PressSample(of ToolButton)) {
+          page.format(e.source.tag)
+          document.set(page.getHtml(), e.source.tooltip)
+          showFormat()
+        }
+
+        // Hold down the buttons whose formatting is on at the caret.
+        showFormat() {
+          var on = page.formatState(["bold", "italic", "underline", "insertUnorderedList", "insertOrderedList"]).active
+          for (b in this.group("format")) b.pressed(on.contains(b.tag))
+        }
+      }
+
+      // Export ▸ Web Page (Project Properties ▸ Document): the letter as a page.
+      class Exports {
+        static html(value) {
+          return "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Memo</title>\n%(value)\n"
+        }
+      }
+modules: []

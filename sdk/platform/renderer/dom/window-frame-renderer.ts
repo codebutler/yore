@@ -333,6 +333,12 @@ ${WINDOW_BODY_HOST_SELECTOR}::after {
 .yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
   content: none;
 }
+/* The accent is frame chrome: a printed window body is content only. */
+@media print {
+  ${WINDOW_BODY_HOST_SELECTOR}::after {
+    content: none;
+  }
+}
 
 /* Mobile chrome and subordinate visibility are authored by the shared frame
  * builder. These rules only lower frame-edge and separator presentation. */

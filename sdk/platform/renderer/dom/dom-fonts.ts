@@ -1,5 +1,36 @@
-import { CORE_FONT_FACES, coreFontStackNames, MONO_FONT_STACK } from "../../font-assets.ts";
+import {
+  CORE_FONT_FACES,
+  coreFontStackNames,
+  fauxBold,
+  MONO_FONT_STACK,
+} from "../../font-assets.ts";
 import type { TypographyState } from "../types.ts";
+
+/** The custom properties a font role hands down to faux bold (the
+ *  retained sheet's `[data-yore-bold]` rule): whether the face has a bold
+ *  cut, and so whether the browser may synthesize one. None for no role
+ *  (inherited). */
+export function fauxBoldFaceCss(family: TypographyState["family"]): [string, string][] {
+  if (family === undefined) return [];
+  const faux = fauxBold(family);
+  return [
+    ["--yore-faux-bold", faux ? "1" : "0"],
+    ["--yore-font-synthesis", faux ? "none" : "auto"],
+  ];
+}
+
+/** Apply `fauxBoldFaceCss` to an element's inline style (cleared for no role). */
+export function setFauxBoldFace(
+  style: CSSStyleDeclaration,
+  family: TypographyState["family"],
+): void {
+  const props = fauxBoldFaceCss(family);
+  if (!props.length) {
+    style.removeProperty("--yore-faux-bold");
+    style.removeProperty("--yore-font-synthesis");
+  }
+  for (const [name, value] of props) style.setProperty(name, value);
+}
 
 /** Native font spelling shared by style lowering and readiness requests. */
 export function domFontFamily(

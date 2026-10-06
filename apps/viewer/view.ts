@@ -1,11 +1,7 @@
 // Viewer's window — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
-// and the page scroll area — built on the sdk/gui toolkit. The actual pdf.js
-// canvas rendering, IntersectionObserver-driven lazy paint, thumbnails, and
-// DOM text-layer search highlighting are genuinely platform-bound machinery.
-// Everything else (toolbar state, outline tree, search results list,
-// empty/loading overlays) is toolkit-native and reactive off the signals this
-// file returns; render-engine.ts drives semantic PDF surfaces without
-// receiving native elements.
+// and the pages — built on the sdk/gui toolkit. The document is PdfPages and
+// PdfThumbnails; the toolbar, outline tree, search results and overlays are
+// reactive off the signals this file returns, which engine.ts writes.
 
 import {
   Label,
@@ -38,6 +34,7 @@ import {
   type SelectOption,
   Box,
   SplitView,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
@@ -69,7 +66,6 @@ export interface ViewerViewHandlers {
 export interface ViewerViewHandle {
   root: Window;
   pages: PdfPages;
-  thumbnails: PdfThumbnails;
 
   sidebarShown: Signal<boolean>;
   activeTab: Signal<string>;
@@ -92,12 +88,12 @@ export interface ViewerViewHandle {
   emptyMsg: Signal<string>;
   loadingVisible: Signal<boolean>;
 
-  /** True while the page-number field is being edited — render-engine.ts must not
+  /** True while the page-number field is being edited — engine.ts must not
    *  clobber it mid-type (mirrors the classic's `activeElement !== input`
    *  guard). */
   pageInputFocused: Signal<boolean>;
 
-  /** Focus the Find field — render-engine.ts calls this when the "search" tab
+  /** Focus the Find field — engine.ts calls this when the "search" tab
    *  becomes active (classic's `switchPanel`'s `setTimeout(…focus…)`). */
   focusSearch(): void;
 }
@@ -170,13 +166,16 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .child(findBtn);
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
-  const thumbnails = new PdfThumbnails().flexCol().items("center").gap(10).padX(8).padY(12);
-  const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbnails);
+  const pages = new PdfPages().grow();
+  const thumbsPane = new PdfThumbnails().grow().pages(pages);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
   effect(() => {
-    outlineTree.nodes(outlineNodes.get()).expanded(outlineExpanded.get()).value(outlineValue.get());
+    outlineTree
+      .nodes(outlineNodes.get())
+      .expanded([...outlineExpanded.get()])
+      .value(outlineValue.get());
   });
   outlineTree.onSelect((id) => h.onOutlineSelect(id));
   const outlineEmpty = new EmptyState("No contents in this document", {
@@ -186,7 +185,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
   outlinePane.child(outlineEmpty);
 
-  const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
+  const searchField = new SearchField({ placeholder: "Find in document…" })
+    .bindValue(searchQuery)
+    .onInput((value) => searchQuery.set(value));
   // The field's own two-way Signal already keeps searchQuery current on every
   // keystroke (including its built-in clear button) — drive the engine's
   // debounced search off it (same recipe as Atlas's city search).
@@ -202,7 +203,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
       const textEl = new Span(item.before).grow();
-      const markEl = new Span(item.match).bg(accent(0.35)).rounded(2);
+      const markEl = new Span(item.match).background(accent(0.35)).rounded(2);
       const afterEl = new Span(item.after);
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
@@ -213,18 +214,16 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .gap(8)
         .minW(0)
         .borderBottom(fg(0.12))
-        .bg(transparent())
+        .background(transparent())
         .border(transparent())
         .rounded(0)
         .padX(10)
         .padY(6)
-        .color(fg())
+        .foreground(fg())
         .cursor("pointer")
-        .hover((b) => b.bg(fg(0.06)))
-        .selected(
-          computed(() => searchCurrent.get() === item.k),
-          (b) => b.bg(accent(0.18)),
-        )
+        .hover(new Style().background(fg(0.06)))
+        .bindSelected(computed(() => searchCurrent.get() === item.k))
+        .selectedStyle(new Style().background(accent(0.18)))
         .child(pageTag)
         .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
         .onClick(() => h.onMatchClick(item.k));
@@ -249,14 +248,15 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       { value: "outline", label: "Contents" },
       { value: "search", label: "Find" },
     ],
-    activeTab,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(activeTab)
+    .onChange((value) => activeTab.set(value));
   tabbedPane.pane("thumbs", thumbsPane);
   tabbedPane.pane("outline", outlinePane);
   tabbedPane.pane("search", searchPane);
   // Fires once on mount (with the initial "thumbs") too, matching the
-  // classic's own initial switchPanel() call — render-engine.ts's handler is a
+  // classic's own initial switchPanel() call — engine.ts's handler is a
   // no-op for that case (it only acts on "search", to focus the field).
   effect(() => h.onTabChange(activeTab.get()));
 
@@ -264,11 +264,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // one is ever in flow, so a plain flex column (not the classic's
   // absolute-inset stack) is enough; ordinary layout, no positioning needed.
 
-  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(tabbedPane.panes);
+  const sidebar = new Box().flexCol().minH(0).child(tabbedPane);
 
-  // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
-  const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
-
+  // ── Page scroll area ────────────────────────────────────────────────
   const emptyOverlay = new Box()
     .absolute()
     .inset(0)
@@ -276,7 +274,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(background())
+    .background(background())
     .z(5);
   emptyOverlay.bindVisible(emptyVisible);
   const emptyMsgLabel = new Label().opacity(0.7).bindText(emptyMsg);
@@ -290,7 +288,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(background())
+    .background(background())
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
   loadingOverlay.child(new Progress().w(180));
@@ -302,6 +300,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     // so the sidebar opening never shrinks the scroll host (→ stale fit scale)
     .minH(0)
     .relative()
+    // A column, so the pages grow to the pane's height and scroll inside it
+    // (in a block they took their content's height and never scrolled).
+    .flexCol()
     .child(pages)
     .child(emptyOverlay)
     .child(loadingOverlay);
@@ -318,7 +319,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     slotPx: 224,
     min: 150,
     max: 420,
-  }).bindShowA(sidebarShown, { persist: true });
+    persistShown: true,
+  });
+  sidebarShown.set(main.storedShown("a") ?? sidebarShown.get());
+  main.bindShowA(sidebarShown);
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
@@ -332,7 +336,6 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   return {
     root,
     pages,
-    thumbnails,
     sidebarShown,
     activeTab,
     outlineNodes,

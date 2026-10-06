@@ -1,0 +1,436 @@
+version: 9
+project:
+  name: Poster
+  description: "A document app for posters: shapes and text on a VectorCanvas, moved by dragging, shared shape by shape, saved as SVG."
+  startup: f_poster
+  icon: shapes
+  app:
+    scheme: poster
+    creates:
+      - label: Poster
+        type: poster
+        defaultName: Untitled poster
+    document:
+      form: f_poster
+      label: Poster
+      type: poster
+      icon: shapes
+      content: json
+      share: true
+forms:
+  - id: f_poster
+    form:
+      name: Poster
+      width: 500
+      height: 400
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_bar
+        type: Toolbar
+        name: bar
+        x: 0
+        y: 0
+        width: 500
+        height: 30
+        tabIndex: 0
+        props:
+          widthSizing: fill
+      - id: c_pointer
+        type: ToolButton
+        name: pointerButton
+        width: 24
+        height: 22
+        tabIndex: 1
+        parent: c_bar
+        handlers:
+          Click: toolClick
+        props:
+          text: ""
+          tag: pointer
+          group: tool
+          tooltip: Select and move
+      - id: c_rect
+        type: ToolButton
+        name: rectButton
+        width: 24
+        height: 22
+        tabIndex: 2
+        parent: c_bar
+        handlers:
+          Click: toolClick
+        props:
+          text: ""
+          tag: rect
+          group: tool
+          tooltip: Rectangle
+      - id: c_ellipse
+        type: ToolButton
+        name: ellipseButton
+        width: 24
+        height: 22
+        tabIndex: 3
+        parent: c_bar
+        handlers:
+          Click: toolClick
+        props:
+          text: ""
+          tag: ellipse
+          group: tool
+          tooltip: Ellipse
+      - id: c_text
+        type: ToolButton
+        name: textButton
+        width: 24
+        height: 22
+        tabIndex: 4
+        parent: c_bar
+        handlers:
+          Click: toolClick
+        props:
+          text: ""
+          tag: text
+          group: tool
+          tooltip: Text
+      - id: c_swatch
+        type: ColorPicker
+        name: swatch
+        width: 32
+        height: 22
+        tabIndex: 5
+        parent: c_bar
+        props:
+          tooltip: Fill colour
+      - id: c_canvas
+        type: VectorCanvas
+        name: canvas
+        x: 10
+        y: 40
+        width: 480
+        height: 320
+        tabIndex: 6
+        handlers:
+          KeyDown: canvasKeyDown
+          VectorPointer: canvasPointer
+        props: {}
+      - id: c_status
+        type: Label
+        name: status
+        x: 10
+        y: 368
+        width: 480
+        height: 20
+        tabIndex: 7
+        props:
+          text: ""
+    menus:
+      - id: mn_svg
+        name: saveSvg
+        text: "Save as SVG…"
+        handler: saveSvgClick
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/bars" for ToolButton
+      import "gui/toolkit" for PressSample, KeySample, MenuClickEvent
+      import "gui/vector" for VectorCanvas, VectorCanvasPointerSample, VectorCanvasDoubleClick, VectorCanvasTextEdit
+      import "gui/values" for ColorPicker, ColorChange
+      import "std/color" for Color
+      import "system/dialog" for Dialog
+      import "system/files" for Files
+
+      // Poster: a document app for posters. The document's value is the poster
+      // (its size and background) and one entry per shape ("s3": a rectangle, an
+      // ellipse or a text, its place, size, colour and stacking), so a shared
+      // poster crosses shape by shape. The canvas shows a scene built from it
+      // (the Scene module); dragging only changes the scene, and letting go is one
+      // step of Undo.
+      class Poster is Form {
+        formLoad(e as FormLoadEvent) {
+          // A new poster starts with a heading to change.
+          if (document.isDraft && document.value.count == 0) document.set(Scene.starter, "New poster")
+          _tool = "pointer"
+          _color = "#e4572e"
+          _selected = null
+          _drag = null
+          _draft = null
+          _editing = null
+          pointerButton.icon("cursor")
+          rectButton.icon("square")
+          ellipseButton.icon("circle")
+          textButton.icon("text-cursor")
+          swatch.value = Color.parse(_color)
+          swatch.onChange {|c as ColorChange(of ColorPicker)| colorChange_(c) }
+          canvas.onVectorDoubleClick {|d as VectorCanvasDoubleClick(of VectorCanvas)| doubleClick_(d) }
+          canvas.onTextEdit {|t as VectorCanvasTextEdit(of VectorCanvas)| textEdit_(t) }
+          document.onChange {|change|
+            if (change.local) return
+            if (_selected != null && !document.value.containsKey(_selected)) _selected = null
+            show_()
+          }
+          showTool_()
+          show_()
+        }
+
+        // The four tool buttons share this handler: each one's tag is its tool.
+        toolClick(e as PressSample(of ToolButton)) {
+          _tool = e.source.tag
+          showTool_()
+          show_()
+        }
+
+        canvasPointer(e as VectorCanvasPointerSample(of VectorCanvas)) {
+          if (e.phase == "down") {
+            if (_tool == "pointer") {
+              _selected = hit_(e.x, e.y)
+              if (_selected != null) _drag = {"x": e.x, "y": e.y, "dx": 0, "dy": 0}
+            } else if (_tool == "text") {
+              add_({"kind": "text", "x": e.x, "y": e.y, "w": 160, "h": 36, "text": "Title"}, "Add text")
+              _editing = _selected
+            } else {
+              _draft = [e.x, e.y, e.x, e.y]
+            }
+          } else if (e.phase == "move") {
+            if (_drag != null) {
+              _drag["dx"] = e.x - _drag["x"]
+              _drag["dy"] = e.y - _drag["y"]
+            }
+            if (_draft != null) {
+              _draft[2] = e.x
+              _draft[3] = e.y
+            }
+          } else if (e.phase == "up" || e.phase == "cancel") {
+            if (_drag != null && e.phase == "up" && (_drag["dx"] != 0 || _drag["dy"] != 0)) {
+              var value = Scene.moved(document.value, _selected, _drag["dx"], _drag["dy"])
+              _drag = null
+              document.set(value, "Move %(Scene.label(value[_selected]))")
+            }
+            _drag = null
+            if (_draft != null && e.phase == "up") {
+              var r = Scene.rect(_draft)
+              _draft = null
+              if (r[2] >= 4 && r[3] >= 4) {
+                add_({"kind": _tool, "x": r[0], "y": r[1], "w": r[2], "h": r[3]}, "Add %(_tool)")
+              }
+            }
+            _draft = null
+          }
+          show_()
+        }
+
+        // Delete or Backspace removes the selected shape.
+        canvasKeyDown(e as KeySample(of VectorCanvas)) {
+          if (_selected == null || _editing != null) return
+          if (e.keyCode != 46 && e.keyCode != 8) return
+          var value = document.value
+          var gone = Scene.label(value[_selected])
+          value.remove(_selected)
+          _selected = null
+          document.set(value, "Delete %(gone)")
+          show_()
+        }
+
+        doubleClick_(d) {
+          var id = hit_(d.x, d.y)
+          if (id == null || document.value[id]["kind"] != "text") return
+          _selected = id
+          _editing = id
+          show_()
+        }
+
+        textEdit_(t) {
+          _editing = null
+          if (t.reason != "escape" && document.value.containsKey(t.key)) {
+            var value = document.value
+            value[t.key]["text"] = t.text
+            document.set(value, "Edit text")
+          }
+          show_()
+        }
+
+        colorChange_(c) {
+          if (c.phase == "preview") return
+          _color = c.value.toString
+          if (c.phase == "commit" && _selected != null) {
+            var value = document.value
+            value[_selected]["color"] = _color
+            document.set(value, "Fill Color → %(_color)")
+            show_()
+          }
+        }
+
+        saveSvgClick(e as MenuClickEvent) {
+          var name = document.name.replace(".poster", "") + ".svg"
+          var path = Dialog.saveFile({"folder": "/Home/Documents", "name": name, "title": "Save as SVG"})
+          if (path == null) return
+          Files.writeText(path, canvas.exportSvg())
+        }
+
+        add_(shape, label) {
+          var value = document.value
+          var id = Scene.newId(value)
+          shape["color"] = _color
+          shape["z"] = Scene.top(value) + 1
+          value[id] = shape
+          _selected = id
+          // A new poster starts with a heading to change.
+          if (document.isDraft && document.value.count == 0) document.set(Scene.starter, "New poster")
+          _tool = "pointer"
+          showTool_()
+          document.set(value, label)
+        }
+
+        // The shape under a point: the topmost whose drawn bounds hold it (its
+        // stored box until the canvas has drawn it).
+        hit_(x, y) {
+          var ids = Scene.order(document.value)
+          for (i in ids.count - 1..0) {
+            if (ids.count == 0) break
+            var id = ids[i]
+            var s = document.value[id]
+            var b = canvas.measureNode(id)
+            var box = b == null ? [s["x"], s["y"], s["w"], s["h"]] : [b.x, b.y, b.width, b.height]
+            if (x >= box[0] && x <= box[0] + box[2] && y >= box[1] && y <= box[1] + box[3]) return id
+          }
+          return null
+        }
+
+        showTool_() {
+          for (b in this.group("tool")) b.pressed(b.tag == _tool)
+        }
+
+        show_() {
+          var value = document.value
+          if (_drag != null) value = Scene.moved(value, _selected, _drag["dx"], _drag["dy"])
+          // A text's box is where the canvas drew it (its words set its size).
+          var bounds = null
+          if (_selected != null && value.containsKey(_selected) && value[_selected]["kind"] == "text") {
+            var b = canvas.measureNode(_selected)
+            var dx = _drag == null ? 0 : _drag["dx"]
+            var dy = _drag == null ? 0 : _drag["dy"]
+            if (b != null) bounds = [b.x + dx, b.y + dy, b.width, b.height]
+          }
+          canvas.scene = Scene.state(value, {
+            "selected": _selected,
+            "bounds": bounds,
+            "draft": _draft == null ? null : Scene.rect(_draft),
+            "editing": _editing,
+            "crosshair": _tool != "pointer"
+          })
+          var count = Scene.order(value).count
+          status.text = "%(count) shape%(count == 1 ? "" : "s")"
+        }
+      }
+modules:
+  - id: m_scene
+    name: Scene
+    code: |
+      import "std/color" for Color
+
+      // Poster's scene: the document's shapes as the canvas draws them, back to
+      // front over the poster's background, with the selection drawn above them.
+      class Scene {
+        // A new poster: its size and background, and a heading to start from.
+        static starter {
+          return {
+            "poster": {"width": 480, "height": 320, "background": "#f4efe6"},
+            "s1": {"kind": "rect", "x": 32, "y": 32, "w": 416, "h": 120, "color": "#1d3557", "z": 1},
+            "s2": {"kind": "text", "x": 56, "y": 70, "w": 360, "h": 40, "color": "#f4efe6", "text": "Summer Fair", "z": 2},
+            "s3": {"kind": "ellipse", "x": 340, "y": 190, "w": 96, "h": 96, "color": "#e4572e", "z": 3}
+          }
+        }
+
+        // The shapes' ids, back to front.
+        static order(value) {
+          var ids = value.keys.where {|k| k != "poster" }.toList
+          ids.sort {|a, b| value[a]["z"] < value[b]["z"] }
+          return ids
+        }
+
+        static top(value) {
+          var z = 0
+          for (id in order(value)) z = z.max(value[id]["z"])
+          return z
+        }
+
+        static newId(value) {
+          var n = 1
+          while (value.containsKey("s%(n)")) n = n + 1
+          return "s%(n)"
+        }
+
+        // "rectangle", "ellipse" or "text": what the Undo step calls a shape.
+        static label(shape) { shape["kind"] == "rect" ? "rectangle" : shape["kind"] }
+
+        // [x, y, width, height] of a drag from one corner to the other.
+        static rect(d) {
+          return [d[0].min(d[2]), d[1].min(d[3]), (d[2] - d[0]).abs, (d[3] - d[1]).abs]
+        }
+
+        // The value with one shape moved by dx, dy (a new Map; the document keeps
+        // its own).
+        static moved(value, id, dx, dy) {
+          if (id == null || !value.containsKey(id)) return value
+          var shape = {}
+          for (k in value[id].keys) shape[k] = value[id][k]
+          shape["x"] = shape["x"] + dx
+          shape["y"] = shape["y"] + dy
+          var out = {}
+          for (k in value.keys) out[k] = value[k]
+          out[id] = shape
+          return out
+        }
+
+        static node(id, shape) {
+          var paint = {"type": "solid", "color": Color.parse(shape["color"])}
+          var kind = shape["kind"]
+          if (kind == "ellipse") {
+            return {"kind": "ellipse", "key": id, "paint": paint,
+              "cx": shape["x"] + shape["w"] / 2, "cy": shape["y"] + shape["h"] / 2,
+              "radiusX": shape["w"] / 2, "radiusY": shape["h"] / 2}
+          }
+          if (kind == "text") {
+            return {"kind": "text", "key": id, "paint": paint, "x": shape["x"], "y": shape["y"] + 30,
+              "value": shape["text"], "fontFamily": "Georgia, serif", "fontSize": 32, "fontWeight": 700}
+          }
+          return {"kind": "rectangle", "key": id, "paint": paint, "radius": 6,
+            "x": shape["x"], "y": shape["y"], "width": shape["w"], "height": shape["h"]}
+        }
+
+        static outline(x, y, w, h) {
+          return {"kind": "rectangle", "x": x - 3, "y": y - 3, "width": w + 6, "height": h + 6,
+            "paint": {"type": "none"},
+            "stroke": {"color": Color.accent, "width": 1.5, "dash": [5, 3]}}
+        }
+
+        // The canvas's scene: the artwork, and in its overlay the selection and a
+        // shape being drawn; an open text field while a text is edited.
+        static state(value, view) {
+          var poster = value.containsKey("poster") ? value["poster"] : starter["poster"]
+          var content = [{"kind": "rectangle", "key": "poster", "x": 0, "y": 0,
+            "width": poster["width"], "height": poster["height"],
+            "paint": {"type": "solid", "color": Color.parse(poster["background"])}}]
+          for (id in order(value)) content.add(node(id, value[id]))
+          var overlay = []
+          var selected = view["selected"]
+          var bounds = view["bounds"]
+          if (bounds != null) {
+            overlay.add(outline(bounds[0], bounds[1], bounds[2], bounds[3]))
+          } else if (selected != null && value.containsKey(selected)) {
+            var s = value[selected]
+            overlay.add(outline(s["x"], s["y"], s["w"], s["h"]))
+          }
+          var draft = view["draft"]
+          if (draft != null) overlay.add(outline(draft[0], draft[1], draft[2], draft[3]))
+          var state = {"width": poster["width"], "height": poster["height"],
+            "content": content, "overlay": overlay, "appearance": "plain",
+            "cursor": view["crosshair"] ? "crosshair" : "default"}
+          var editing = view["editing"]
+          if (editing != null && value.containsKey(editing)) {
+            var s = value[editing]
+            state["textEditor"] = {"key": editing, "value": s["text"], "x": s["x"], "y": s["y"],
+              "width": s["w"].max(200), "height": 44, "fontFamily": "Georgia, serif", "fontSize": 32,
+              "color": Color.parse(s["color"])}
+          }
+          return state
+        }
+      }

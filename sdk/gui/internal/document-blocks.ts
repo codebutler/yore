@@ -35,7 +35,7 @@ export function toRichTextBlocks(blocks: readonly Block[]): RichTextBlock[] {
         out.push({ kind: "quote", blocks: toRichTextBlocks(block.blocks) });
         break;
       case "code":
-        out.push({ kind: "code", text: block.text });
+        out.push({ kind: "code", text: block.code });
         break;
       case "rule":
         out.push({ kind: "rule" });
@@ -74,7 +74,7 @@ export function fromRichTextBlocks(blocks: readonly RichTextBlock[]): StyledDocu
         case "quote":
           return { kind: "quote", blocks: convert(block.blocks) };
         case "code":
-          return { kind: "code", language: "", text: block.text };
+          return { kind: "code", language: "", code: block.text };
         case "rule":
           return { kind: "rule" };
         case "table":

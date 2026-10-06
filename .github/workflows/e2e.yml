@@ -133,6 +133,7 @@ jobs:
               # reintroduce `!` negations here without also setting
               # `predicate-quantifier: some-with-excludes` on the filter step.
               - 'sdk/system/yorenet.ts'
+              - 'sdk/system/yorenet/internal/**'
               - 'sdk/system/presence/internal/protocol.ts'
               - 'sdk/system/vnet.ts'
               - 'sdk/system/vnet/wan/config.ts'

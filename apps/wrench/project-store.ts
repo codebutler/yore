@@ -12,15 +12,32 @@
 //
 // Project-level changes (add / remove a form or module, rename a module,
 // Project Properties) are not undo steps — VB6's are not either; removing
-// asks first (index.ts). A project keeps at least one form, so the panels
-// always have a form to show; `Main.run()` can still be the startup object.
+// asks first (index.ts). A project may have no forms at all — modules only,
+// its startup `Main.run()`, its windows built in code: then the panels
+// follow a VACANT store (a blank form no one edits, read only) and show
+// their empty states, which read `hasForms`.
 
+import {
+  libraryControlsOf,
+  projectControls,
+} from "../../sdk/wren/runtime/controls/project-controls.ts";
+import type { Library, ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import { packImport } from "./library-watch.ts";
+import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
-import { ensureMember, type Caret, type ProcedureKind } from "../../sdk/wren/runtime/code-model.ts";
+import {
+  ensureMember,
+  findClass,
+  outline,
+  type Caret,
+  type ProcedureKind,
+} from "../../sdk/wren/runtime/code-model.ts";
 import {
   PROJECT_VERSION,
   addForm as addFormTo,
   addModule as addModuleTo,
+  addUserControl as addUserControlTo,
+  userControlById,
   formById,
   moduleById,
   projectNames,
@@ -35,6 +52,7 @@ import {
   type ProjectDoc,
   type ProjectInfo,
 } from "../../sdk/wren/runtime/project-model.ts";
+import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
   createWrenchStore,
   type EditInfo,
@@ -79,19 +97,42 @@ export interface RenameEngine {
 export interface FormEntry {
   readonly id: string;
   readonly store: WrenchStore;
+  /** A form, or a UserControl's surface (F15): both are designed with a
+   *  form store. */
+  readonly kind: "form" | "usercontrol";
 }
 
 export interface ProjectStore {
   /** The whole project, assembled from the form stores. */
   readonly project: ReadSignal<ProjectDoc>;
   readonly forms: ReadSignal<readonly FormEntry[]>;
+  /** The project's UserControls (F15), each with its designer store. */
+  readonly userControls: ReadSignal<readonly FormEntry[]>;
   readonly modules: ReadSignal<readonly ModuleDoc[]>;
   readonly info: ReadSignal<ProjectInfo>;
+  /** The project's libraries as the library watch last resolved them
+   *  (F15.5: their UserControls are control types); the view sets it. */
+  readonly libraries: Signal<ResolvedLibraries | null>;
+  /** The Controls packs (F15.5), as the folder watch last read them: the
+   *  view sets it. */
+  readonly packs: Signal<readonly Library[]>;
+  /** The libraries whose UserControls a form can place: the imported ones,
+   *  then the packs it does not import. */
+  readonly placeable: ReadSignal<readonly Library[]>;
+  /** The control types the project can use (F15): the Toolbox's, its
+   *  UserControls and its libraries'. */
+  readonly controls: ReadSignal<ControlRegistry>;
+  /** A form's or UserControl's store. */
   storeOf(formId: string): WrenchStore | undefined;
-  /** The form the panels show: the last form whose tab was active. */
+  /** The form (or UserControl) the panels show: the last one whose tab was
+   *  active. */
   readonly activeForm: ReadSignal<string>;
-  /** The active form's store, and a store that always forwards to it. */
+  /** The active form's store, and a store that always forwards to it. With
+   *  no forms, a vacant read-only store no document keeps. */
   readonly active: ReadSignal<WrenchStore>;
+  /** Whether the project has a form or a UserControl to design (a
+   *  modules-only project has none). */
+  readonly hasForms: ReadSignal<boolean>;
   readonly follow: WrenchStore;
 
   // ── Document well ────────────────────────────────────────────────────
@@ -109,9 +150,24 @@ export interface ProjectStore {
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
   addModule(): string;
-  /** Refused (a message) when it is the project's last form. */
+  addUserControl(): string;
+  /** Make UserControl (F15.4): the planned project — form `formId`'s new
+   *  document recorded as one step `label` in its history, and UserControl
+   *  `unitId` added. Refused (a message) as removeForm is. */
+  applyMadeUserControl(
+    next: ProjectDoc,
+    formId: string,
+    unitId: string,
+    label: string,
+  ): string | null;
+  /** Put a UserControl back with its document (an undone removal, a redo). */
+  putUserControl(unitId: string, doc: ProjectDoc["userControls"][number]["doc"]): void;
+  /** Refused (a message) while the program runs or the copy is read only. */
   removeForm(formId: string): string | null;
   removeModule(moduleId: string): void;
+  /** Refused (a message) as removeForm is. Its placed instances stay, drawn
+   *  as placeholders. */
+  removeUserControl(id: string): string | null;
   /** The message to show when the name is refused. Through the rename
    *  engine when one is set, so every reference follows. */
   renameModule(moduleId: string, name: string): string | null;
@@ -158,11 +214,20 @@ export interface ProjectStore {
 
 const READ_ONLY = "This copy is read only until the host is back.";
 
+/** A project store's options: its forms' stores', and its file. */
+export interface ProjectStoreOptions extends WrenchStoreOptions {
+  /** The project's file, which its relative imports are relative to. */
+  readonly filePath?: () => string;
+}
+
 export function createProjectStore(
   initial: ProjectDoc,
-  options: WrenchStoreOptions = {},
+  options: ProjectStoreOptions = {},
 ): ProjectStore {
+  /** Every designed unit: the forms, then the UserControls. */
   const entries = signal<readonly FormEntry[]>([]);
+  const formEntries = computed(() => entries.get().filter((e) => e.kind === "form"));
+  const userControlEntries = computed(() => entries.get().filter((e) => e.kind === "usercontrol"));
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
@@ -188,28 +253,73 @@ export function createProjectStore(
   let batching = false;
   let renameEngine: RenameEngine | null = null;
 
+  /** The last UserControls list assemble made: kept while no UserControl
+   *  changed, so everything keyed on it (the project's control registry,
+   *  projectControls) survives an edit to a form. */
+  let lastUserControls: ProjectDoc["userControls"] = [];
+  function assembledUserControls(): ProjectDoc["userControls"] {
+    const next = userControlEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() }));
+    const same =
+      next.length === lastUserControls.length &&
+      next.every((u, i) => u.id === lastUserControls[i]!.id && u.doc === lastUserControls[i]!.doc);
+    if (!same) lastUserControls = next;
+    return lastUserControls;
+  }
+
   function assemble(): ProjectDoc {
     return {
       version: PROJECT_VERSION,
       project: info.get(),
-      forms: entries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
+      forms: formEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
+      userControls: assembledUserControls(),
     };
   }
   // Reads every form store's document, so it follows each commit.
   const project = computed(assemble);
+  const libraries = signal<ResolvedLibraries | null>(null);
+  const packs = signal<readonly Library[]>([]);
+  /** Every library a form can place a UserControl from: those it imports,
+   *  then the Controls packs it does not. */
+  const placeable = computed((): readonly Library[] => {
+    const resolved = libraries.get();
+    const imported = [...(resolved?.libraries.values() ?? [])];
+    return [...imported, ...packs.get().filter((p) => !resolved?.libraries.has(p.path))];
+  });
+  const libraryUnits = computed(() => {
+    const resolved = libraries.get();
+    const extra = placeable.get().filter((p) => !resolved?.libraries.has(p.path));
+    const imported = libraryControlsOf(resolved);
+    return extra.length ? [...imported, ...extra.flatMap((p) => p.controls)] : imported;
+  });
+  const controls = computed(() => projectControls(project.get(), libraryUnits.get()));
 
   function emit(kind: EditInfo = {}): void {
     const next = untrack(assemble);
     for (const fn of listeners) fn(next, kind);
   }
 
-  function makeStore(id: string, doc: ProjectDoc["forms"][number]["doc"]): FormEntry {
+  function makeStore(
+    id: string,
+    doc: ProjectDoc["forms"][number]["doc"],
+    kind: FormEntry["kind"] = "form",
+  ): FormEntry {
     const store = createWrenchStore(doc, {
       ...options,
       // A project is one Wren module: the other forms' names, their
       // controls, and the modules are taken.
       projectNames: () => projectNames(untrack(assemble), id),
+      // The control types the project can use (F15).
+      controls: () => untrack(() => controls.get()),
+      // A pack's UserControl brings its import (F15.5).
+      libraryImport: (type) =>
+        packImport(
+          untrack(assemble),
+          options.filePath?.() ?? "",
+          id,
+          type,
+          untrack(() => placeable.get()),
+        ),
       rename: () => {
         const engine = renameEngine;
         return engine ? (objectId, name) => engine.renameObject(id, objectId, name) : null;
@@ -223,22 +333,37 @@ export function createProjectStore(
         if (!batching) emit(kind);
       }),
     );
-    return { id, store };
+    return { id, store, kind };
   }
+
+  /** Each unit of `p` designed with a store: the forms, then the UserControls. */
+  const unitsOf = (p: ProjectDoc) => [
+    ...p.forms.map((f) => ({ ...f, kind: "form" as const })),
+    ...p.userControls.map((u) => ({ ...u, kind: "usercontrol" as const })),
+  ];
 
   function dropStore(id: string): void {
     unlistens.get(id)?.();
     unlistens.delete(id);
   }
 
-  entries.set(initial.forms.map((f) => makeStore(f.id, f.doc)));
+  entries.set(unitsOf(initial).map((u) => makeStore(u.id, u.doc, u.kind)));
 
-  /** Start with the startup form's designer open (or the first form's). */
+  // What the panels follow when there is no form: a blank form in no
+  // project, read only, so nothing done to it lands anywhere.
+  const vacant = createWrenchStore(blankForm(), options);
+  vacant.readOnly.set(true);
+  const hasForms = computed(() => entries.get().length > 0);
+
+  /** Start with the startup form's designer open (or the first form's); a
+   *  project with no forms starts on the code of the module that declares
+   *  Main (or the first module). */
   function openInitialTabs(p: ProjectDoc): void {
     const first = formById(p, p.project.startup) ?? p.forms[0];
     if (!first) {
-      tabs.set([]);
-      activeTab.set(null);
+      const main = p.modules.find((m) => findClass(outline(m.code), "Main")) ?? p.modules[0];
+      tabs.set(main ? [{ id: codeTabId(main.id), kind: "code", unit: main.id }] : []);
+      activeTab.set(main ? codeTabId(main.id) : null);
       return;
     }
     tabs.set([{ id: designTabId(first.id), kind: "design", unit: first.id }]);
@@ -257,7 +382,7 @@ export function createProjectStore(
     const last = lastForm.get();
     return ids.includes(last) ? last : (ids[0] ?? "");
   });
-  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]!.store);
+  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]?.store ?? vacant);
 
   function open(tab: ProjectTab): void {
     if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
@@ -284,21 +409,23 @@ export function createProjectStore(
     batching = true;
     try {
       const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
-      const kept: FormEntry[] = next.forms.map((f) => {
+      const units = unitsOf(next);
+      const kept: FormEntry[] = units.map((f) => {
         const had = before.get(f.id);
-        if (!had) return makeStore(f.id, f.doc);
+        if (!had) return makeStore(f.id, f.doc, f.kind);
         update(had.store, f.doc, f.id);
         return had;
       });
       for (const id of before.keys())
-        if (!next.forms.some((f) => f.id === id)) {
+        if (!units.some((f) => f.id === id)) {
           closeTabsOf(id);
           dropStore(id);
         }
       for (const m of untrack(() => modules.get()))
         if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
       entries.set(kept);
-      if (!kept.some((e) => e.id === untrack(() => lastForm.get()))) lastForm.set(kept[0]!.id);
+      if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
+        lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
@@ -327,12 +454,18 @@ export function createProjectStore(
 
   return {
     project,
-    forms: entries,
+    forms: formEntries,
+    userControls: userControlEntries,
     modules,
     info,
+    libraries,
+    packs,
+    placeable,
+    controls,
     storeOf,
     activeForm,
     active,
+    hasForms,
     follow: followStore,
 
     tabs,
@@ -363,6 +496,48 @@ export function createProjectStore(
       open({ id: designTabId(id), kind: "design", unit: id });
       return id;
     },
+    addUserControl() {
+      if (runningFlag.get() || readOnlyFlag.get()) return "";
+      const { project: next, id } = addUserControlTo(untrack(assemble));
+      entries.set([...entries.get(), makeStore(id, userControlById(next, id)!.doc, "usercontrol")]);
+      emit();
+      open({ id: designTabId(id), kind: "design", unit: id });
+      return id;
+    },
+    applyMadeUserControl(next, formId, unitId, label) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      const store = storeOf(formId);
+      const formDoc = next.forms.find((f) => f.id === formId)?.doc;
+      const unit = next.userControls.find((u) => u.id === unitId);
+      if (!store || !formDoc || !unit) return "That form or UserControl is not in the plan.";
+      batching = true;
+      try {
+        entries.set([...entries.get(), makeStore(unitId, unit.doc, "usercontrol")]);
+        store.history.record(label);
+        store.restore(formDoc);
+      } finally {
+        batching = false;
+      }
+      emit();
+      return null;
+    },
+    putUserControl(unitId, doc) {
+      if (entries.get().some((e) => e.id === unitId)) return;
+      entries.set([...entries.get(), makeStore(unitId, doc, "usercontrol")]);
+      emit();
+    },
+    removeUserControl(id) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      if (!userControlById(untrack(assemble), id)) return null;
+      closeTabsOf(id);
+      dropStore(id);
+      entries.set(entries.get().filter((e) => e.id !== id));
+      if (lastForm.get() === id) lastForm.set(entries.get()[0]?.id ?? "");
+      emit();
+      return null;
+    },
     addModule() {
       if (runningFlag.get() || readOnlyFlag.get()) return "";
       const { project: next, id } = addModuleTo(untrack(assemble));
@@ -373,12 +548,11 @@ export function createProjectStore(
     removeForm(formId) {
       if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change the project.";
-      if (entries.get().length <= 1) return "A project keeps at least one form.";
       const next = removeFormFrom(untrack(assemble), formId);
       closeTabsOf(formId);
       dropStore(formId);
       entries.set(entries.get().filter((e) => e.id !== formId));
-      if (lastForm.get() === formId) lastForm.set(entries.get()[0]!.id);
+      if (lastForm.get() === formId) lastForm.set(entries.get()[0]?.id ?? "");
       editProject(next);
       return null;
     },
@@ -423,6 +597,7 @@ export function createProjectStore(
       get: () => runningFlag.get(),
       set(on) {
         runningFlag.set(on);
+        vacant.running.set(on);
         for (const e of untrack(() => entries.get())) e.store.running.set(on);
       },
     },
@@ -444,17 +619,18 @@ export function createProjectStore(
       // Reconcile by id: a form that is still there keeps its store (and the
       // designer bound to it); new forms get stores; gone ones drop theirs.
       const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
-      const kept: FormEntry[] = next.forms.map((f) => {
+      const designed = unitsOf(next);
+      const kept: FormEntry[] = designed.map((f) => {
         const had = before.get(f.id);
-        if (!had) return makeStore(f.id, f.doc);
+        if (!had) return makeStore(f.id, f.doc, f.kind);
         had.store.load(f.doc);
         return had;
       });
-      for (const id of before.keys()) if (!next.forms.some((f) => f.id === id)) dropStore(id);
+      for (const id of before.keys()) if (!designed.some((f) => f.id === id)) dropStore(id);
       entries.set(kept);
       modules.set(next.modules);
       info.set(next.project);
-      const units = new Set([...next.forms.map((f) => f.id), ...next.modules.map((m) => m.id)]);
+      const units = new Set([...designed.map((f) => f.id), ...next.modules.map((m) => m.id)]);
       const left = tabs.get().filter((t) => units.has(t.unit));
       if (left.length) {
         tabs.set(left);
@@ -575,7 +751,8 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setCode: (code) => now().setCode(code),
     ensureHandler: (object, event) => now().ensureHandler(object, event),
     newHandler: (event, name) => now().newHandler(event, name),
-    addNamedControl: (type, name) => now().addNamedControl(type, name),
+    addControlBelow: (type, name) => now().addControlBelow(type, name),
+    setObjectProperty: (id, key, value) => now().setObjectProperty(id, key, value),
     setTabIndex: (id, index) => now().setTabIndex(id, index),
     addProcedure: (kind, name, params) => now().addProcedure(kind, name, params),
     running: write((x) => x.running),

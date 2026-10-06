@@ -23,15 +23,18 @@ function setup(
   const changes: DesignChange[] = [];
   const phases: string[] = [];
   let mounts = 0;
-  const surface = new DesignSurface()
-    .bindSize(signal({ width: 200, height: 150 }))
+  const surface = new DesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .grid(10)
     .bindSelection(selection)
+    .onSelectionChange((ids) => selection.set([...ids]))
     .bindTool(tool)
-    .bindItems(items, (item) => {
+    .onItemNeeded((item) => {
       mounts++;
-      return new Button(item.id);
+      surface.itemContent(item.id, new Button(item.id));
     })
+    .bindDesignItems(items)
     .onChange((change) => changes.push(change))
     .onGesture((phase) => phases.push(phase));
   const renderer = new RecordingRenderer();
@@ -226,7 +229,10 @@ test("retained content owns its reactive scope across item reconciliation", () =
   const items = signal<readonly DesignItem[]>([item]);
   const label = signal("before");
   const child = new Button();
-  const surface = new DesignSurface().bindItems(items, () => child.bindText(label));
+  const surface = new DesignSurface();
+  surface
+    .onItemNeeded((item) => surface.itemContent(item.id, child.bindText(label)))
+    .bindDesignItems(items);
   const renderer = new RecordingRenderer();
   const mounted = surface.mount(renderer, "test");
   items.set([item]);
@@ -306,11 +312,13 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
       height: 18,
     }));
   const items = signal<readonly DesignItem[]>(make("a"));
-  const surface = new DesignSurface()
-    .bindSize(signal({ width: 200, height: 150 }))
+  const surface = new DesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .bindSelection(signal<string[]>([]))
     .bindTool(signal<DesignTool>({ kind: "pointer" }))
-    .bindItems(items, (item) => new Button(item.id));
+    .onItemNeeded((item) => surface.itemContent(item.id, new Button(item.id)))
+    .bindDesignItems(items);
   const root = new Box().children([new Slider(1, 1, 40), surface]);
   const renderer = new RecordingRenderer();
   const mounted = root.mount(renderer, "test");
@@ -574,12 +582,15 @@ describe("flow containers", () => {
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
-    const surface = new DesignSurface()
-      .bindSize(signal({ width: 200, height: 150 }))
+    const surface = new DesignSurface();
+    surface
+      .bindSurfaceSize(signal({ width: 200, height: 150 }))
       .grid(10)
       .bindSelection(selection)
+      .onSelectionChange((ids) => selection.set([...ids]))
       .bindTool(tool)
-      .bindItems(items, (item) => new Button(item.id))
+      .onItemNeeded((item) => surface.itemContent(item.id, new Button(item.id)))
+      .bindDesignItems(items)
       .onChange((change) => changes.push(change));
     const renderer = new LayoutRenderer();
     const mounted = surface.mount(renderer, "test");
@@ -745,5 +756,269 @@ describe("flow containers", () => {
     s.pointer("up", 180, 50);
     expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 2 });
     s.mounted.dispose();
+  });
+});
+
+test("an item keeps its widget by id while its contentKey stays; a new key rebuilds it", () => {
+  const items = signal<readonly DesignItem[]>([
+    { id: "a", x: 0, y: 0, width: 40, height: 20, contentKey: "1" },
+  ]);
+  const built: string[] = [];
+  const surface = new DesignSurface();
+  surface
+    .onItemNeeded((item) => {
+      built.push(`${item.id}@${item.contentKey}`);
+      surface.itemContent(item.id, new Button(item.id));
+    })
+    .bindDesignItems(items);
+  const mounted = surface.mount(new RecordingRenderer(), "test");
+  // A new record for the same id and key (a move) keeps the widget.
+  items.set([{ id: "a", x: 30, y: 10, width: 40, height: 20, contentKey: "1" }]);
+  expect(built).toEqual(["a@1"]);
+  items.set([{ id: "a", x: 30, y: 10, width: 40, height: 20, contentKey: "2" }]);
+  expect(built).toEqual(["a@1", "a@2"]);
+  mounted.dispose();
+});
+
+test("items shown before onItemNeeded is given are asked after the turn", async () => {
+  const asked: string[] = [];
+  const surface = new DesignSurface()
+    .designItems([{ id: "a", x: 0, y: 0, width: 40, height: 20 }])
+    .onItemNeeded((item) => {
+      asked.push(item.id);
+      surface.itemContent(item.id, new Button(item.id));
+    });
+  expect(asked).toEqual([]);
+  await Promise.resolve();
+  expect(asked).toEqual(["a"]);
+  expect(surface.childNodes[1].childNodes[0].childNodes.length).toBe(1);
+});
+
+describe("slots", () => {
+  class LayoutRenderer extends RecordingRenderer {
+    readonly rects = new Map<
+      number,
+      { left: number; top: number; width: number; height: number }
+    >();
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: Parameters<RecordingRenderer["command"]>[1],
+    ) {
+      if (command.type === "measure" && this.rects.has(command.id)) {
+        const r = this.rects.get(command.id)!;
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+      return super.command(tree, command);
+    }
+  }
+  // A split at 10,10 200×100: pane a its left 80, pane b the rest.
+  const split = { id: "split", x: 10, y: 10, width: 200, height: 100, container: true };
+  function slotSetup() {
+    const items = signal<readonly DesignItem[]>([
+      { ...split },
+      { id: "c1", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "a" },
+      { id: "c2", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "b" },
+      { id: "c3", x: 40, y: 40, width: 30, height: 20, parent: "split" },
+    ]);
+    const selection = signal<string[]>([]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface();
+    const panes = { a: new Box().relative(), b: new Box().relative() };
+    surface
+      .bindSurfaceSize(signal({ width: 300, height: 200 }))
+      .grid(1)
+      .bindSelection(selection)
+      .onSelectionChange((ids) => selection.set([...ids]))
+      .bindTool(tool)
+      .onItemNeeded((item) => {
+        if (item.id !== "split") return surface.itemContent(item.id, new Button(item.id));
+        surface.itemContent("split", new Box().children([panes.a, panes.b]));
+        surface.itemSlot("split", "a", panes.a).itemSlot("split", "b", panes.b);
+      })
+      .bindDesignItems(items)
+      .onChange((change) => changes.push(change));
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    renderer.rects.set(surface.id, { left: 0, top: 0, width: 300, height: 200 });
+    renderer.rects.set(surface.childNodes[1].id, { left: 0, top: 0, width: 300, height: 200 });
+    const splitWrapper = surface.childNodes[1].childNodes[0];
+    renderer.rects.set(splitWrapper.id, { left: 10, top: 10, width: 200, height: 100 });
+    renderer.rects.set(panes.a.id, { left: 10, top: 10, width: 80, height: 100 });
+    renderer.rects.set(panes.b.id, { left: 90, top: 10, width: 120, height: 100 });
+    const capture = surface.childNodes[3];
+    const pointer = (phase: "down" | "move" | "up", x: number, y: number) =>
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 },
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    return { items, selection, tool, changes, surface, panes, pointer, mounted };
+  }
+
+  test("children sit in their slot's widget; an unknown slot is the first", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    expect(s.panes.a.childNodes.length).toBe(2);
+    expect(s.panes.b.childNodes.length).toBe(1);
+    expect(s.panes.a.childNodes[0]!.state.layout.left).toEqual({ unit: "px", value: 5 });
+    expect(s.surface.placed().find((i) => i.id === "c2")).toMatchObject({
+      parent: "split",
+      slot: "b",
+    });
+    expect(s.surface.placed().some((i) => i.id.includes("slot:"))).toBe(false);
+    s.mounted.dispose();
+  });
+
+  test("a click in a pane selects its child, or the split between children", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    // c2 sits at 5,5 in pane b (90,10): surface 95..125, 15..35.
+    s.pointer("down", 100, 20);
+    s.pointer("up", 100, 20);
+    expect(s.selection.get()).toEqual(["c2"]);
+    s.pointer("down", 150, 80);
+    s.pointer("up", 150, 80);
+    expect(s.selection.get()).toEqual(["split"]);
+    s.mounted.dispose();
+  });
+
+  test("a create drawn in a pane lands in that slot, in its frame", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    s.tool.set({ kind: "create", token: "control" });
+    s.pointer("down", 150, 60);
+    s.pointer("move", 190, 90);
+    s.pointer("up", 190, 90);
+    expect(s.changes.at(-1)).toMatchObject({
+      type: "create",
+      parent: "split",
+      slot: "b",
+      x: 60,
+      y: 50,
+    });
+    s.mounted.dispose();
+  });
+
+  test("a move from one pane to the other carries the slot", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    // c1 at 5,5 in pane a: surface 15..45, 15..35.
+    s.pointer("down", 20, 20);
+    s.pointer("move", 150, 60);
+    s.pointer("up", 150, 60);
+    expect(s.changes.at(-1)).toMatchObject({
+      type: "move",
+      ids: ["c1"],
+      parent: "split",
+      slot: "b",
+    });
+    s.mounted.dispose();
+  });
+
+  test("new content keeps the children alive until its slots are given", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    const child = s.panes.a.childNodes[0]!;
+    const next = new Box().relative();
+    s.surface.itemContent("split", new Box().child(next));
+    expect(child.lifecycle).not.toBe("disposed");
+    s.surface.itemSlot("split", "a", next);
+    expect(next.childNodes).toContain(child);
+    s.mounted.dispose();
+  });
+});
+
+describe("a slot that lays out its own children", () => {
+  test("children flow in the widget; a create there carries its place", async () => {
+    const items = signal<readonly DesignItem[]>([
+      { id: "bar", x: 0, y: 0, width: 200, height: 30, container: true },
+      { id: "t1", x: 0, y: 0, width: 24, height: 22, parent: "bar" },
+    ]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface();
+    const bar = new Box().flexRow();
+    surface
+      .bindSurfaceSize(signal({ width: 300, height: 200 }))
+      .grid(1)
+      .bindTool(tool)
+      .onItemNeeded((item) => {
+        if (item.id !== "bar") return surface.itemContent(item.id, new Button(item.id));
+        surface.itemContent("bar", bar);
+        surface.itemSlot("bar", "", bar, {
+          direction: "row",
+          gap: 0,
+          padding: 0,
+          justify: "start",
+          align: "center",
+        });
+      })
+      .bindDesignItems(items)
+      .onChange((change) => changes.push(change));
+    // Laid out: the bar across the top, its one button first in it.
+    const rects = new Map<number, { left: number; top: number; width: number; height: number }>();
+    class LayoutRenderer extends RecordingRenderer {
+      override command(
+        tree: Parameters<RecordingRenderer["command"]>[0],
+        command: Parameters<RecordingRenderer["command"]>[1],
+      ) {
+        if (command.type !== "measure") return super.command(tree, command);
+        const r = rects.get(command.id) ?? { left: 0, top: 0, width: 300, height: 200 };
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+    }
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    await Promise.resolve();
+    rects.set(surface.childNodes[1]!.childNodes[0]!.id, {
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 30,
+    });
+    rects.set(bar.id, { left: 0, top: 0, width: 200, height: 30 });
+    rects.set(bar.childNodes.at(-1)!.id, { left: 4, top: 4, width: 24, height: 22 });
+    // The item's wrapper is in the bar itself, in its flow.
+    const wrapper = bar.childNodes.at(-1)!;
+    expect(wrapper.state.layout.position).toBe("relative");
+    tool.set({ kind: "create", token: "control" });
+    const capture = surface.childNodes[3]!;
+    const bounds = { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 };
+    for (const phase of ["down", "up"] as const) {
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: 150,
+        clientY: 15,
+        pressure: 0.5,
+        bounds,
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    }
+    expect(changes.at(-1)).toMatchObject({ type: "create", parent: "bar", slot: "", index: 1 });
+    mounted.dispose();
   });
 });

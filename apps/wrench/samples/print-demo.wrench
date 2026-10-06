@@ -1,6 +1,6 @@
-version: 7
+version: 9
 project:
-  name: ""
+  name: Print Demo
   description: ""
   startup: f_1
 forms:
@@ -12,7 +12,7 @@ forms:
       height: 260
     controls:
       - id: c_head
-        type: label
+        type: Label
         name: heading
         x: 20
         y: 16
@@ -22,7 +22,7 @@ forms:
         props:
           text: "Shopping list (one item per line):"
       - id: c_notes
-        type: textbox
+        type: TextArea
         name: notesText
         x: 20
         y: 42
@@ -30,34 +30,37 @@ forms:
         height: 110
         tabIndex: 1
         props:
-          text: |-
+          value: |-
             Milk
             Eggs
             Bread
             Coffee
-          multiline: true
       - id: c_printform
-        type: button
+        type: Button
         name: printFormButton
         x: 20
         y: 166
         width: 150
         height: 30
         tabIndex: 2
+        handlers:
+          Click: printFormButtonClick
         props:
           text: Print &Form
       - id: c_printlist
-        type: button
+        type: Button
         name: printListButton
         x: 190
         y: 166
         width: 150
         height: 30
         tabIndex: 3
+        handlers:
+          Click: printListButtonClick
         props:
           text: Print &List
       - id: c_status
-        type: label
+        type: Label
         name: status
         x: 20
         y: 214
@@ -68,19 +71,23 @@ forms:
           text: Print the form, or the list as a two-page document.
     menus: []
     code: |
+      import "gui/form" for Form
+      import "gui/printer" for Printer, PrintDocument
       import "std/font" for Font
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
-        // this.printForm() prints the form as it looks right now.
-        printFormButton_Click() {
-          this.printForm()
+        // this.print() prints the form as it looks right now, on the page
+        // Print Setup chose.
+        printFormButtonClick(e as PressSample(of Button)) {
+          this.print()
           status.text = "Sent the form to the printer."
         }
 
         // A PrintDocument is built line by line (each line keeps the font set when
         // it was added); Printer.print sends it in one go.
-        printListButton_Click() {
-          var items = notesText.text.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
+        printListButtonClick(e as PressSample(of Button)) {
+          var items = notesText.value.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
           var doc = PrintDocument.new()
           doc.font = Font.new("", 28).withBold(true)
           doc.line("Shopping List")
@@ -96,7 +103,7 @@ forms:
           doc.font = Font.new("code", 14).withItalic(true)
           doc.line("Page %(doc.pageCount): the list as typed")
           doc.font = Font.new("code", 14)
-          doc.line(notesText.text)
+          doc.line(notesText.value)
           Printer.print(doc)
           status.text = "Printed %(items.count) items on %(doc.pageCount) pages."
         }

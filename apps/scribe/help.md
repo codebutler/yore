@@ -94,6 +94,40 @@ left, run it, and try expressions interactively on the right.
 - Make a new script from the desktop **New** menu, or by launching Scribe from
   the Start menu. Scripts are saved as `.wren` files in your Documents folder.
 
+## Drawing
+
+A script can open a window with a **Canvas** and draw on it. The canvas asks
+for its picture in its Paint event; the event's `painter` draws the whole
+frame, in the script's own thread, so thousands of shapes a frame are cheap.
+Set `animate` and an Update event comes before each Paint: move things on in
+Update, draw them in Paint.
+
+```wren
+import "gui/toolkit" for Window
+import "gui/pictures" for Canvas
+import "gui/drawing" for Paint, Path
+import "std/color" for Color
+
+var turn = 0
+var ink = Paint.new().stroke(2).color(Color.accent).cap("round")
+var canvas = Canvas.new().fill()
+canvas.onUpdate {|e| turn = turn + e.elapsed * 60 }
+canvas.onPaint {|e|
+  var p = e.painter
+  p.clear(Color.window)
+  var spiral = Path.new().moveTo(p.width / 2, p.height / 2)
+  for (i in 0...360) {
+    var a = (i * 4 + turn) * Num.pi / 180
+    spiral.lineTo(p.width / 2 + a.cos * i / 3, p.height / 2 + a.sin * i / 3)
+  }
+  p.drawPath(spiral, ink)
+}
+canvas.animate = true
+Window.new().title("Spiral").setBodySize(260, 260).children([canvas]).show()
+```
+
+See [Drawing](help://ref:gui/drawing) for everything a painter can draw.
+
 ## Tips
 
 - The status bar shows the VM state and your cursor's line and column.
@@ -109,6 +143,6 @@ script can reach:
   fibers, errors, one topic per page. Every example runs in Scribe.
 - [Core Library](help://wren:core:Num) — `Num`, `String`, `List`, `Map`,
   `Fiber`, `System` and the rest of the built-in classes.
-- [Desktop Library](help://wren:desktop:Files) — files, dialogs, the
+- [Desktop Library](help://ref:system/files) — files, dialogs, the
   clipboard, other apps and system events (`Files`, `Dialog`, `Apps`, `Bus`, …),
   loaded in every script.

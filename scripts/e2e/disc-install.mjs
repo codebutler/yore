@@ -8,13 +8,17 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networkidle" });
+// Network idle is not boot: under load the page can go quiet before the
+// shell has registered the app table (boot's first step, before the taskbar
+// mounts), and openApp then throws "Unknown app". The taskbar is the signal.
+await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
 await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 
 // 1. Install via installCore against the same-origin fixture, with a fake UI
 //    (the wizard window is screenshotted separately in step 3).
 const result = await page.evaluate(async (base) => {
-  const { installCore } = await import("/sdk/system/packages.ts");
+  const { installCore } = await import("/sdk/system/packages/internal/install.ts");
   const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
   const vfs = await import("/sdk/system/files.ts");
   const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");

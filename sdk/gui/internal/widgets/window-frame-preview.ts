@@ -15,7 +15,7 @@
 // (`onTitlebarPress`) so a designer can select the form, as Visual Studio's
 // does. The client stays fully interactive.
 
-import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, type PressSample } from "./widget.ts";
 import { Box } from "./box.ts";
@@ -32,6 +32,7 @@ import {
   type WindowChrome,
 } from "../window-frame/application-window.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or
@@ -61,21 +62,32 @@ export interface WindowFrameLook {
 /** The frame flags a look stands for — pass them to a window's mount so the
  *  real window and its preview are built from one description. */
 export interface WindowFrameFlags {
+  /** The window has no titlebar. */
   readonly noTitlebar: boolean;
+  /** It cannot be resized. */
   readonly noResize: boolean;
+  /** It has no close button. */
   readonly noClose: boolean;
+  /** It has no minimize button. */
   readonly noMinimize: boolean;
+  /** It has no maximize button. */
   readonly noMaximize: boolean;
+  /** It has no collapse button. */
   readonly noCollapse: boolean;
+  /** A tool window's compact titlebar. */
   readonly utility: boolean;
 }
 
 /** Where the chrome sits around the client box, in px. The bottom is 0: the
  *  frame's bottom rule is drawn over the client's last row, as on a window. */
 export interface WindowFrameInsets {
+  /** The chrome's width at the left, in pixels. */
   readonly left: number;
+  /** Its height above the client (the titlebar). */
   readonly top: number;
+  /** Its width at the right. */
   readonly right: number;
+  /** Its height below the client. */
   readonly bottom: number;
 }
 
@@ -84,7 +96,11 @@ export interface WindowFrameClientSize {
   readonly height: number;
 }
 
-export function windowFrameFlags(look: Omit<WindowFrameLook, "title">): WindowFrameFlags {
+/** A frame's look without its title: what decides its flags and insets. */
+export type WindowFrameStyle = Omit<WindowFrameLook, "title">;
+
+/** The window flags (no titlebar, no resize, …) a look means: mount the real window with them. */
+export function windowFrameFlags(look: WindowFrameStyle): WindowFrameFlags {
   const border = look.border ?? "sizable";
   const fixed = border !== "sizable";
   const buttonless = border === "dialog" || border === "tool";
@@ -110,7 +126,8 @@ function frameOptions(look: WindowFrameLook): WindowFrameOptions {
   };
 }
 
-export function windowFrameInsets(look: Omit<WindowFrameLook, "title">): WindowFrameInsets {
+/** A look's frame metrics: how far the chrome reaches past the client on each side. */
+export function windowFrameInsets(look: WindowFrameStyle): WindowFrameInsets {
   const edge = FRAME_EDGE.width;
   const titlebar = windowTitlebarHeight({ name: "", ...windowFrameFlags(look) });
   return { left: edge, top: edge + titlebar, right: edge, bottom: 0 };
@@ -129,31 +146,41 @@ function descendants(node: WidgetNode): WidgetNode[] {
   return found;
 }
 
+/**
+ * A picture of an application window's frame around one client widget, for a
+ * designer: the chrome real windows wear, drawn around the designer's surface.
+ * It is not a window; a press on its titlebar is reported, and nothing acts.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Box
+ * import "gui/tools" for WindowFramePreview
+ * var frame = WindowFramePreview.new(Box.new()).look({"title": "Form1"})
+ * frame.clientSize({"width": 320, "height": 200})
+ * ```
+ *
+ * @wren-control icon=window-frame size=320x220 min=120x80 event=TitlebarPress
+ * @wren-category Layout
+ */
 export class WindowFramePreview extends Box {
   readonly #client: Box;
   readonly #edge: Box;
-  readonly #insets = signal<WindowFrameInsets>(windowFrameInsets({}));
+  #insets: WindowFrameInsets = windowFrameInsets({});
   #chrome: WindowChrome = { titlebar: null, resizeHandle: null };
   #label: WindowTitleLabel | null = null;
   #structure = "";
   #onTitlebarPress: ((sample: PressSample) => void) | null = null;
   #onTitlePress: ((sample: PressSample) => void) | null = null;
+  readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
 
-  /** The frame's metrics for the current look (see `windowFrameInsets`). */
-  readonly insets: ReadSignal<WindowFrameInsets> = this.#insets;
-
-  constructor(client: Widget) {
+  /** A frame around `client`. */
+  constructor(client: Widget = new Box()) {
     super();
     this.layout(FRAME_DEFAULTS.layout).paint(FRAME_DEFAULTS.paint).flexCol().relative().flexNone();
     // The window's bottom rule: an overlay on the client's last row, above
     // full-bleed content, exactly where a window body draws it.
-    this.#edge = new Box()
-      .absolute()
-      .left(0)
-      .right(0)
-      .bottom(0)
-      .h(FRAME_EDGE.width)
-      .bg(FRAME_EDGE.color)
+    this.#edge = widgetKernel(new Box().absolute().left(0).right(0).bottom(0).h(FRAME_EDGE.width))
+      .paint({ background: FRAME_EDGE.color })
       .noPointer()
       .z(1);
     this.#client = new Box().relative().flexNone().clip().child(client).child(this.#edge);
@@ -161,21 +188,44 @@ export class WindowFramePreview extends Box {
   }
 
   /** The chrome to draw. A title-only change retitles in place. */
+  look(look: WindowFrameLook): this {
+    this.#rebuild(look);
+    return this;
+  }
+
+  /** Follows a signal with the chrome to draw (`look`). */
   bindLook(look: ReadSignal<WindowFrameLook>): this {
-    return this.own(effect(() => this.#rebuild(look.get())));
+    return this.own(effect(() => this.look(look.get())));
   }
 
   /** The client box — the window's body size, not its outer size. */
-  bindClientSize(size: ReadSignal<WindowFrameClientSize>): this {
-    return this.own(
-      effect(() => {
-        const next = size.get();
-        this.#client.w(next.width).h(next.height);
-      }),
-    );
+  clientSize(size: WindowFrameClientSize): this {
+    this.#client.w(size.width).h(size.height);
+    return this;
   }
 
-  /** A press on the titlebar (its buttons included — they do not act). */
+  /** Follows a signal with the client box's size (`clientSize`). */
+  bindClientSize(size: ReadSignal<WindowFrameClientSize>): this {
+    return this.own(effect(() => this.clientSize(size.get())));
+  }
+
+  /** The frame's metrics for the current look (see `windowFrameInsets`). */
+  getInsets(): WindowFrameInsets {
+    return this.#insets;
+  }
+
+  /** The frame's metrics changed with its look: an artboard hosting the
+   *  picture makes room for them (`Artboard.surfaceInsets`). */
+  onInsetsChange(handler: (insets: WindowFrameInsets) => void): this {
+    this.#onInsets.push(handler);
+    return this;
+  }
+
+  /**
+   * A press on the titlebar (its buttons included — they do not act).
+   *
+   * @wren-design
+   */
   onTitlebarPress(handler: (sample: PressSample) => void): this {
     this.#onTitlebarPress = handler;
     return this;
@@ -212,11 +262,12 @@ export class WindowFramePreview extends Box {
         if (part instanceof WindowTitleLabel) this.#label = part;
         // Caption buttons are pictures: presses fall through to the titlebar.
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
-        if (look.active === false && part.kind === "window-title") part.paint(FRAME_INACTIVE_PAINT);
+        if (look.active === false && part.kind === "window-title")
+          widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
         if (look.titleMenu && part.kind === "window-title")
           part.cursor("pointer").onClick((sample) => this.#onTitlePress?.(sample));
       }
-      if (look.active === false) titlebar.paint(FRAME_INACTIVE_PAINT);
+      if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));
     }
     resizeHandle?.noPointer();
@@ -228,6 +279,10 @@ export class WindowFramePreview extends Box {
     );
     previous.titlebar?.dispose();
     previous.resizeHandle?.dispose();
-    this.#insets.set(windowFrameInsets(look));
+    const insets = windowFrameInsets(look);
+    const before = this.#insets;
+    this.#insets = insets;
+    if (JSON.stringify(before) !== JSON.stringify(insets))
+      for (const handler of this.#onInsets) handler(insets);
   }
 }

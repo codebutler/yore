@@ -9,6 +9,7 @@ import {
   renderFancyText,
   type FancyTextStyle,
 } from "../platform/renderer/dom/fancy-text.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export { FANCY_TEXT_STYLES };
 
@@ -60,7 +61,7 @@ export async function openFancyTextPicker(
       .minW(0)
       .lineAlign("top");
     tile.child(canvas);
-    tile.onPress(() => selectTile(style.id));
+    widgetKernel(tile).onPressEvent(() => selectTile(style.id));
     canvas.onVectorDoubleClick(() => {
       selectTile(style.id);
       acceptDialog();

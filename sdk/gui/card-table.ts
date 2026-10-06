@@ -35,7 +35,28 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
+/**
+ * Card games' table: `CardTable`, the retained scene of piles and cards with
+ * drag, deal, flip and win animations, and its `CardTableBar` of commands.
+ * The game's rules stay the game's: a press asks which cards lift, a drop
+ * proposes a move, and the game commits or refuses it.
+ *
+ * @wren-service Cards
+ */
+
+import { Style } from "./internal/style.ts";
+import { EmptyNote } from "./internal/widgets/empty-note.ts";
+import { effect, signal, type ReadSignal } from "../std/signal.ts";
+import {
+  Box,
+  Button,
+  Icon,
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  rgbColor,
+  transparentColor,
+} from "./toolkit.ts";
 import type { PointerSample } from "./internal/widgets/widget.ts";
 import {
   CARD_H,
@@ -65,12 +86,15 @@ export type {
   PileType,
   Suit,
 } from "./internal/card-table-geom.ts";
-export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos, SUITS } from "./internal/card-table-geom.ts";
-export type { PyramidLayout } from "./internal/card-table-geom.ts";
+export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos } from "./internal/card-table-geom.ts";
+export type { CardSlotPos, PyramidLayout } from "./internal/card-table-geom.ts";
 
 // ── timing (the old anim.ts constants, verbatim) ────────────────────────
+/** The pause between two cards of a deal, in milliseconds. */
 export const DEAL_STAGGER_MS = 35;
+/** How long a card's flip takes, in milliseconds. */
 export const FLIP_MS = 180;
+/** How long a card's move takes, in milliseconds. */
 export const MOVE_MS = 200;
 
 /** Per-card presentation states the games toggle by id. Class names match the
@@ -81,6 +105,67 @@ export const MOVE_MS = 200;
 export type CardState = "selected" | "covered" | "raised" | "dragging";
 
 export type CardSoundCue = "place" | "invalid";
+
+/** How `place` and `flip` show a change. */
+export interface CardMotionOptions {
+  /** Animate it (a slide, a flip); default: at once. */
+  readonly animate?: boolean;
+}
+
+/** How `removeCards` takes cards away. */
+export interface CardRemoveOptions {
+  /** Fade them out; default: at once. */
+  readonly fade?: boolean;
+}
+
+/**
+ * The strip across the top of a card game, over its table: the game's
+ * title or game buttons, a Spacer, then its commands (CardTableButton).
+ *
+ * @wren-control icon=gamepad size=320x34 min=80x24
+ * @wren-category Bars
+ * @wren-container
+ */
+export class CardTableBar extends Box {
+  /** An empty bar: give it children. */
+  constructor() {
+    super();
+    this.flexNone()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .padX(8)
+      .padY(6)
+      .borderBottom(accentColor(0.3))
+      .paintBackground(accentColor(0.06));
+  }
+}
+
+/**
+ * A command on a card game's CardTableBar (New, Undo, Mute): a compact
+ * button with an accent border, larger text than a dialog's, the standard
+ * hover and press washes.
+ *
+ * @wren-control icon=heart size=128x26 min=24x20 event=Click
+ * @wren-category Bars
+ */
+export class CardTableButton extends Button {
+  /** A command button reading `label`. */
+  constructor(label?: string) {
+    super();
+    this.minW(0)
+      .size(16)
+      .padX(10)
+      .padY(4)
+      .lineHeight(1)
+      .border(accentColor(0.4))
+      .paintBackground(buttonColor())
+      .paintForeground(foregroundColor(0.9))
+      .hover(new Style().background(accentColor(0.12)))
+      .active(new Style().background(accentColor(0.22)));
+    if (label !== undefined) this.text(label);
+  }
+}
 
 interface TCard {
   id: CardId;
@@ -134,7 +219,7 @@ class PileView extends Box {
         .justify("center")
         .uiFont()
         .size(26)
-        .color(foregroundColor(0.35))
+        .foreground(foregroundColor(0.35))
         .noPointer();
       if (spec.labelIcon) label.child(new Icon(spec.labelIcon.replace(/^px-/, "")));
       else label.text(spec.label ?? "");
@@ -156,7 +241,7 @@ class CardView extends Box {
       .cursor("pointer")
       .codeFont()
       .weight(500)
-      .color(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
+      .paintForeground(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
       .shadow(rgbColor(0, 0, 0, 0.18), 0, 1, 2)
       .motion(["shadow", "transform"], 120)
       .touchAction("none")
@@ -172,7 +257,7 @@ class CardView extends Box {
   renderFace(faceUp: boolean, rank: number, suit: Suit): void {
     for (const child of this.faceChildren) child.dispose();
     this.faceChildren = [];
-    this.bg(faceUp ? rgbColor(253, 253, 251) : transparentColor());
+    this.paintBackground(faceUp ? rgbColor(253, 253, 251) : transparentColor());
     if (!faceUp) {
       this.addFaceChild(new Box("playing-card-back"));
       return;
@@ -254,7 +339,7 @@ class CardStatus extends Box {
       .bottom(6)
       .align("center")
       .size(18)
-      .color(foregroundColor(0.9))
+      .paintForeground(foregroundColor(0.9))
       .noPointer();
   }
 }
@@ -277,13 +362,65 @@ type TapOnlyState = {
   found: CardTap;
 };
 
+/** A press on a card whose drag the game has been asked about
+ *  (`onDragRequest`) and not yet answered (`dragCards`). */
+type PressState = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startedAt: number;
+  /** Where the pointer is now: a late answer lifts the cards there. */
+  x: number;
+  y: number;
+  moved: boolean;
+  found: CardTap;
+  from: TPile;
+};
+
+/** Cards dropped on another pile, waiting for the game to commit the move
+ *  (`moveCards`) or refuse it (`rejectMove`). */
+type DropState = {
+  cards: TCard[];
+  startPos: { x: number; y: number }[];
+};
+
+/**
+ * A card game's table: piles, cards on them, and the gestures and motion of
+ * a card game — drag between piles, deal, flip, shake, the win waterfall.
+ * The table holds where every card is; the game decides what may move:
+ * a press asks `onDragRequest` which cards lift (`dragCards`), a drop
+ * proposes `onMove`, and the game commits it with `moveCards` or refuses it
+ * with `rejectMove`.
+ *
+ * @example
+ * ```wren
+ * import "gui/card-table" for CardTable
+ * var table = CardTable.new().felt()
+ * table.setPiles([
+ *   {"id": "stock", "type": "stock", "x": 0, "y": 0},
+ *   {"id": "waste", "type": "waste", "x": 90, "y": 0}
+ * ])
+ * table.place("stock", [{"id": "AS", "suit": "♠", "rank": 1, "faceUp": false}])
+ * table.onDragRequest {|tap| table.dragCards([tap.card]) }
+ * table.onMove {|move|
+ *   if (move.to == "waste") {
+ *     table.moveCards(move.cards, move.to)
+ *   } else {
+ *     table.rejectMove()
+ *   }
+ * }
+ * System.print(table.cardsIn("stock").count) //> 1
+ * ```
+ *
+ * @wren-control icon=spade size=420x300 min=200x150 event=Move
+ * @wren-category Pictures
+ */
 export class CardTable extends Box {
   private tPiles = new Map<PileId, TPile>();
   private tCards = new Map<CardId, TCard>();
   private statusView: CardStatus | null = null;
 
-  private canDragFn: ((t: CardTap) => CardId[] | null) | null = null;
-  private canDropFn: ((cards: CardId[], from: PileId, to: PileId) => boolean) | null = null;
+  private dragRequestFn: ((t: CardTap) => void) | null = null;
   private moveFn: ((m: CardMove) => void) | null = null;
   private tapFn: ((t: CardTap) => void) | null = null;
   private doubleTapFn: ((t: CardTap) => void) | null = null;
@@ -293,9 +430,18 @@ export class CardTable extends Box {
 
   private drag: DragState | null = null;
   private tapOnly: TapOnlyState | null = null;
+  private press: PressState | null = null;
+  private dropped: DropState | null = null;
+  private dealCancel: (() => void) | null = null;
   private lastTapTime = 0;
   private lastTapCardId: CardId | null = null;
   private animationJobs = new Set<() => void>();
+  private readonly pileCount = signal(0);
+  /** "No piles" while it has none. */
+  private readonly emptyNote = new EmptyNote(
+    () => this.pileCount.get() === 0,
+    (note) => this.child(note),
+  );
 
   private reducedMotion(): boolean {
     return this.environment?.services.preferences.read().reducedMotion ?? true;
@@ -319,6 +465,7 @@ export class CardTable extends Box {
     });
   }
 
+  /** An empty table: give it `setPiles`, then `place` its cards. */
   constructor() {
     super();
     this.own(() => {
@@ -335,31 +482,99 @@ export class CardTable extends Box {
     });
   }
 
+  /**
+   * The note shown while it has no piles ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No piles"
+   */
+  empty(text: string): this {
+    this.emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no piles. */
+  getEmpty(): string {
+    return this.emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no piles (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /** Paints the table as green felt. */
   felt(): this {
     return this.paint({ recipe: "card-table-felt" });
   }
 
   // ── rules & events (fluent, replaceable per game mount) ──
 
-  canDrag(fn: (t: CardTap) => CardId[] | null): this {
-    this.canDragFn = fn;
+  /** A card was pressed: which cards does it lift? Answer with
+   *  `dragCards(ids)` (the card and those above it that move with it), or
+   *  not at all — then the press is only a tap. Without a handler no card
+   *  drags. */
+  onDragRequest(fn: (t: CardTap) => void): this {
+    this.dragRequestFn = fn;
     return this;
   }
-  canDrop(fn: (cards: CardId[], from: PileId, to: PileId) => boolean): this {
-    this.canDropFn = fn;
+
+  /** The answer to `onDragRequest`: these cards lift with the pointer. */
+  dragCards(ids: readonly CardId[]): this {
+    const press = this.press;
+    if (!press || ids.length === 0) return this;
+    this.press = null;
+    const cards = ids.map((cid) => this.tCards.get(cid)).filter((c): c is TCard => Boolean(c));
+    if (!cards.length) return this;
+    this.drag = {
+      pointerId: press.pointerId,
+      startX: press.startX,
+      startY: press.startY,
+      isDragging: false,
+      cards,
+      startPos: cards.map((c) => ({ x: c.x, y: c.y })),
+      from: press.from,
+      found: press.found,
+    };
+    // An answer that arrives after the pointer moved lifts the cards there.
+    if (press.moved) this.dragTo(press.x, press.y);
     return this;
   }
-  /** A legal drop was released — the game MUST commit it (push its undo
-   *  snapshot, then `moveCards(m.cards, m.to)`); the widget has not mutated
-   *  anything yet when this fires. */
+
+  /**
+   * Cards were dropped on another pile: a proposal. The game commits it —
+   * its undo snapshot first, then `moveCards(move.cards, move.to)` — or
+   * refuses it with `rejectMove()`, and the cards go back. Nothing has
+   * moved in the model when this fires.
+   *
+   * @wren-design
+   */
   onMove(fn: (m: CardMove) => void): this {
     this.moveFn = fn;
     return this;
   }
+
+  /** Refuses the move `onMove` proposed: the cards snap back with a shake
+   *  and the "invalid" cue. */
+  rejectMove(): this {
+    const drop = this.dropped;
+    if (!drop) return this;
+    this.dropped = null;
+    for (let i = 0; i < drop.cards.length; i++) {
+      const r = drop.startPos[i];
+      this.setCardPos(drop.cards[i], r.x, r.y);
+    }
+    this.soundsFn?.("invalid");
+    if (drop.cards[0]) this.shake(drop.cards[0].id);
+    return this;
+  }
+
+  /** A card was tapped (pressed and released without a drag). */
   onTap(fn: (t: CardTap) => void): this {
     this.tapFn = fn;
     return this;
   }
+  /** A card was tapped twice in quick succession. */
   onDoubleTap(fn: (t: CardTap) => void): this {
     this.doubleTapFn = fn;
     return this;
@@ -376,8 +591,8 @@ export class CardTable extends Box {
     return this;
   }
   /** The widget's own gesture cues ("place" on a committed drop, "invalid" on
-   *  a rejected one) — the game passes its sfx player. */
-  sounds(fn: (cue: CardSoundCue) => void): this {
+   *  a rejected one) — the game plays its sound for each. */
+  onSound(fn: (cue: CardSoundCue) => void): this {
     this.soundsFn = fn;
     return this;
   }
@@ -388,8 +603,8 @@ export class CardTable extends Box {
     this.clearCards();
     for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
-    this.canDragFn = null;
-    this.canDropFn = null;
+    this.pileCount.set(0);
+    this.dragRequestFn = null;
     this.moveFn = null;
     this.tapFn = null;
     this.doubleTapFn = null;
@@ -407,11 +622,13 @@ export class CardTable extends Box {
     this.clearCards();
     for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
+    this.pileCount.set(0);
     for (const spec of specs) {
       const view = new PileView(spec, (pileId, sample) => {
         if (sample.button === 0) this.pileTapFn?.(pileId);
       });
       this.child(view);
+      this.pileCount.set(this.pileCount.get() + 1);
       this.tPiles.set(spec.id, {
         id: spec.id,
         type: spec.type,
@@ -443,7 +660,7 @@ export class CardTable extends Box {
    *  (relayout) — restores, deals, resyncs. Cards previously in this pile but
    *  absent from `cards` are orphaned untouched (a multi-pile exchange claims
    *  them with subsequent `place` calls). */
-  place(pileId: PileId, cards: CardSpec[], opts: { animate?: boolean } = {}): Promise<void> {
+  place(pileId: PileId, cards: CardSpec[], opts: CardMotionOptions = {}): Promise<void> {
     const pile = this.tPiles.get(pileId);
     if (!pile) return Promise.resolve();
     const list: TCard[] = [];
@@ -482,15 +699,18 @@ export class CardTable extends Box {
 
   // ── reads ──
 
+  /** The card `id` as it is now, or null. */
   card(id: CardId): CardSpec | null {
     const c = this.tCards.get(id);
     return c ? { id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp } : null;
   }
+  /** The cards on a pile, bottom first. */
   cardsIn(pileId: PileId): CardSpec[] {
     const pile = this.tPiles.get(pileId);
     if (!pile) return [];
     return pile.cards.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
   }
+  /** The card on top of a pile, or null when it is empty. */
   topCardOf(pileId: PileId): CardSpec | null {
     const pile = this.tPiles.get(pileId);
     const c = pile && pile.cards.length ? pile.cards[pile.cards.length - 1] : null;
@@ -517,6 +737,12 @@ export class CardTable extends Box {
   moveCards(cardIds: CardId[], toPile: PileId): Promise<void> {
     const to = this.tPiles.get(toPile);
     if (!to) return Promise.resolve();
+    // Committing the proposed drop: the "place" cue.
+    const drop = this.dropped;
+    if (drop && drop.cards.some((c) => cardIds.includes(c.id))) {
+      this.dropped = null;
+      this.soundsFn?.("place");
+    }
     const moving = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
     const sources = new Set<TPile>();
     for (const c of moving) {
@@ -544,7 +770,7 @@ export class CardTable extends Box {
 
   /** Flip a card face-up/down. Animated: the classic two-half rotateY with the
    *  face swapped at the midpoint; `animate: false` swaps instantly. */
-  flip(cardId: CardId, faceUp: boolean, opts: { animate?: boolean } = {}): Promise<void> {
+  flip(cardId: CardId, faceUp: boolean, opts: CardMotionOptions = {}): Promise<void> {
     const c = this.tCards.get(cardId);
     if (!c) return Promise.resolve();
     const swap = (): void => {
@@ -570,13 +796,10 @@ export class CardTable extends Box {
    *  slots — the deal. Cards are parked at the origin (z 999) first; each step
    *  then FLIPs one card home. Returns a cancel fn. Under reduced motion the
    *  whole deal settles immediately. */
-  dealAnimate(
-    originPile: PileId,
-    cardIds: CardId[],
-    staggerMs = DEAL_STAGGER_MS,
-  ): { cancel(): void } {
+  dealAnimate(originPile: PileId, cardIds: CardId[], staggerMs = DEAL_STAGGER_MS): Promise<void> {
+    this.cancelDeal();
     const origin = this.tPiles.get(originPile);
-    if (!origin) return { cancel: () => {} };
+    if (!origin) return Promise.resolve();
     for (const id of cardIds) {
       const c = this.tCards.get(id);
       if (!c) continue;
@@ -592,19 +815,27 @@ export class CardTable extends Box {
       const idx = pile.cards.indexOf(c);
       if (idx !== -1) void this.animateToSlot(pile, idx);
     };
-    void (async () => {
+    const cancel = () => {
+      canceled = true;
+    };
+    this.dealCancel = cancel;
+    return (async () => {
       for (const id of cardIds) {
         if (canceled) return;
         step(id);
         if (reduce) continue;
         if (!(await this.wait(staggerMs))) return;
       }
+      if (this.dealCancel === cancel) this.dealCancel = null;
     })();
-    return {
-      cancel: () => {
-        canceled = true;
-      },
-    };
+  }
+
+  /** Stops a deal `dealAnimate` started; the cards not dealt yet stay at
+   *  the origin until the next layout. */
+  cancelDeal(): this {
+    this.dealCancel?.();
+    this.dealCancel = null;
+    return this;
   }
 
   /** Toggle a per-card presentation state class. */
@@ -615,7 +846,7 @@ export class CardTable extends Box {
 
   /** Remove cards from the table (spider's completed runs, pyramid's matched
    *  pairs — the latter with `fade: true` for the shrink-out). */
-  removeCards(cardIds: CardId[], opts: { fade?: boolean } = {}): void {
+  removeCards(cardIds: CardId[], opts: CardRemoveOptions = {}): void {
     const vacated = new Set<TPile>();
     for (const id of cardIds) {
       const c = this.tCards.get(id);
@@ -817,47 +1048,40 @@ export class CardTable extends Box {
     if (p.button !== 0) return false;
     const found = this.lookup(id);
     if (!found) return false;
+    // A drop the game never answered goes back before a new gesture.
+    if (this.dropped) this.rejectMove();
     const tap: CardTap = { card: id, pile: found.pile.id, index: found.idx };
     this.pressFn?.(tap);
-    const picks = this.canDragFn?.(tap) ?? null;
-    if (!picks || picks.length === 0) {
+    const now = this.requireEnvironment().services.scheduler.now();
+    if (!this.dragRequestFn) {
       // Not draggable but tappable (pyramid matches, auto-place taps).
-      this.tapOnly = {
-        startX: p.clientX,
-        startY: p.clientY,
-        startedAt: this.requireEnvironment().services.scheduler.now(),
-        found: tap,
-      };
+      this.tapOnly = { startX: p.clientX, startY: p.clientY, startedAt: now, found: tap };
       return false;
     }
-    const cards = picks.map((cid) => this.tCards.get(cid)).filter((c): c is TCard => Boolean(c));
-    this.drag = {
+    this.press = {
       pointerId: p.pointerId,
       startX: p.clientX,
       startY: p.clientY,
-      isDragging: false,
-      cards,
-      startPos: cards.map((c) => ({ x: c.x, y: c.y })),
-      from: found.pile,
+      startedAt: now,
+      x: p.clientX,
+      y: p.clientY,
+      moved: false,
       found: tap,
+      from: found.pile,
     };
     this.capturePointer(p.pointerId);
+    // The game answers with dragCards(): at once, or (a script) later.
+    this.dragRequestFn(tap);
     return true;
   }
 
-  private pointerMove(p: PointerSample): void {
-    if (this.tapOnly) {
-      if (
-        Math.hypot(p.clientX - this.tapOnly.startX, p.clientY - this.tapOnly.startY) >
-        DRAG_THRESHOLD
-      ) {
-        this.tapOnly = null;
-      }
-    }
+  /** Lifts the dragged cards past the threshold and moves them with the
+   *  pointer. */
+  private dragTo(x: number, y: number): void {
     const d = this.drag;
-    if (!d || p.pointerId !== d.pointerId) return;
-    const dx = p.clientX - d.startX;
-    const dy = p.clientY - d.startY;
+    if (!d) return;
+    const dx = x - d.startX;
+    const dy = y - d.startY;
     if (!d.isDragging) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       d.isDragging = true;
@@ -873,6 +1097,28 @@ export class CardTable extends Box {
     }
   }
 
+  private pointerMove(p: PointerSample): void {
+    if (this.tapOnly) {
+      if (
+        Math.hypot(p.clientX - this.tapOnly.startX, p.clientY - this.tapOnly.startY) >
+        DRAG_THRESHOLD
+      ) {
+        this.tapOnly = null;
+      }
+    }
+    const press = this.press;
+    if (press && p.pointerId === press.pointerId) {
+      press.x = p.clientX;
+      press.y = p.clientY;
+      if (Math.hypot(p.clientX - press.startX, p.clientY - press.startY) > DRAG_THRESHOLD)
+        press.moved = true;
+      return;
+    }
+    const d = this.drag;
+    if (!d || p.pointerId !== d.pointerId) return;
+    this.dragTo(p.clientX, p.clientY);
+  }
+
   private pointerUp(p: PointerSample): void {
     if (this.tapOnly) {
       const t = this.tapOnly;
@@ -880,6 +1126,13 @@ export class CardTable extends Box {
       const moved = Math.hypot(p.clientX - t.startX, p.clientY - t.startY) > DRAG_THRESHOLD;
       if (!moved && this.requireEnvironment().services.scheduler.now() - t.startedAt <= 600)
         this.handleTap(t.found);
+      return;
+    }
+    const press = this.press;
+    if (press && p.pointerId === press.pointerId) {
+      // No drag was answered: a tap, unless the pointer wandered off.
+      this.press = null;
+      if (!press.moved) this.handleTap(press.found);
       return;
     }
     const d = this.drag;
@@ -892,35 +1145,24 @@ export class CardTable extends Box {
     }
     const board = this.measure();
     const target = pickHitPile(this.tPiles.values(), p.clientX - board.left, p.clientY - board.top);
-    const ok =
-      target &&
-      target !== d.from &&
-      (this.canDropFn?.(
-        d.cards.map((c) => c.id),
-        d.from.id,
-        target.id,
-      ) ??
-        false);
-    if (ok && target) {
-      this.moveFn?.({ cards: d.cards.map((c) => c.id), from: d.from.id, to: target.id });
-      this.soundsFn?.("place");
-    } else {
-      // Snap back: restore original positions (z stays lifted until the next
-      // relayout — classic behavior).
-      for (let i = 0; i < d.cards.length; i++) {
-        const r = d.startPos[i];
-        this.setCardPos(d.cards[i], r.x, r.y);
-      }
-      if (target && target !== d.from) {
-        // Tried to drop but it wasn't legal.
-        this.soundsFn?.("invalid");
-        if (d.cards[0]) this.shake(d.cards[0].id);
-      }
+    if (target && target !== d.from && this.moveFn) {
+      // A proposal: the cards stay where they were dropped until the game
+      // commits (moveCards) or refuses (rejectMove).
+      this.dropped = { cards: d.cards, startPos: d.startPos };
+      this.moveFn({ cards: d.cards.map((c) => c.id), from: d.from.id, to: target.id });
+      return;
+    }
+    // Dropped nowhere (or back on its own pile): snap back (z stays lifted
+    // until the next relayout — classic behavior).
+    for (let i = 0; i < d.cards.length; i++) {
+      const r = d.startPos[i];
+      this.setCardPos(d.cards[i], r.x, r.y);
     }
   }
 
   private pointerCancel(): void {
     this.tapOnly = null;
+    this.press = null;
     const d = this.drag;
     if (!d) return;
     this.drag = null;

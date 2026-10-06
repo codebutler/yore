@@ -10,9 +10,7 @@
 //     wren_core.wren + the optional modules' .wren declarations);
 //   - the desktop library from pc's stdlib sources (sdk/wren/stdlib/*.wren)
 //     and, for the generated classes, their binding descriptors
-//     (sdk/wren/bindings/model.ts `bindingClass`);
-//   - Wrench's object model from its registry data (the manifest's
-//     `objectModel` thunk), rendered by `modelClassMarkdown`.
+//     (sdk/wren/bindings/model.ts `bindingClass`).
 // DESCRIPTIONS are authored markdown under docs/wren/, keyed by signature
 // (`### atan(x)` documents the canonical `atan(_)`). apps/help/
 // wren-ref.test.ts fails when a member has no description, or a description
@@ -21,10 +19,6 @@
 import { GENERATED_MODULES } from "./generated/index.ts";
 import type { ClassDesc, ServiceDesc, ValueDesc } from "./bindings/define.ts";
 import { bindingSignatures } from "./bindings/signatures.ts";
-import type {
-  ObjectModelClass,
-  ObjectModelMember,
-} from "../system/scripting/internal/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
 
@@ -164,8 +158,64 @@ export function stripWrenLiterals(source: string): string {
 }
 
 // Longest spellings first, so `<=(other)` is not read as `<` + junk.
-const OPERATOR =
-  /^(\.\.\.|\.\.|<<|>>|<=|>=|==|!=|-|!|~|\+|\*|\/|%|<|>|&|\||\^|is)\s*(\(([^)]*)\))?/;
+const OPERATOR_NAME = /^(\.\.\.|\.\.|<<|>>|<=|>=|==|!=|-|!|~|\+|\*|\/|%|<|>|&|\||\^|is)/;
+
+// Type annotations (`find(name as String) as Contact or Null`, `map(of U)(fn)`)
+// are read past and left out of the display: a member reads as its names.
+
+/** The index just past the bracket group opening at `s[i]`, or -1 when it
+ *  never closes on this line. */
+function groupEnd(s: string, i: number): number {
+  const open = s[i];
+  const close = open === "[" ? "]" : ")";
+  let depth = 0;
+  for (let k = i; k < s.length; k++) {
+    if (s[k] === open) depth++;
+    else if (s[k] === close && --depth === 0) return k + 1;
+  }
+  return -1;
+}
+
+/** A written parameter list with its annotations dropped: `a as Num, b` →
+ *  `a, b`. Commas inside a type's parentheses do not separate parameters. */
+function paramNames(list: string): string {
+  const names: string[] = [];
+  let depth = 0;
+  let from = 0;
+  const take = (to: number) => {
+    const name = /^\s*([A-Za-z_]\w*)/.exec(list.slice(from, to));
+    if (name) names.push(name[1]!);
+  };
+  for (let k = 0; k < list.length; k++) {
+    const ch = list[k];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      take(k);
+      from = k + 1;
+    }
+  }
+  if (list.trim()) take(list.length);
+  return names.join(", ");
+}
+
+/** What follows a member's head once a return annotation (`as Type`) is
+ *  skipped: the text from its body's `{`, or "" at the line's end. */
+function afterReturn(rest: string): string {
+  if (!/^\s*as\b/.test(rest)) return rest;
+  const brace = rest.indexOf("{");
+  return brace < 0 ? "" : rest.slice(brace);
+}
+
+/** `(of T, V as Widget)` at the start of `rest` (a generic's type
+ *  parameters), skipped. */
+function skipTypeParams(rest: string): string {
+  const m = /^\s*\(\s*of\s+[A-Za-z_]/.exec(rest);
+  if (!m) return rest;
+  const at = rest.indexOf("(");
+  const end = groupEnd(rest, at);
+  return end < 0 ? rest : rest.slice(end);
+}
 
 function parseMember(line: string): WrenMember | null {
   let s = line.trim();
@@ -179,48 +229,82 @@ function parseMember(line: string): WrenMember | null {
     s = s.slice(m[0].length);
   }
   // Subscripts: `[index]`, `[index]=(value)`.
-  const sub = /^\[([^\]]*)\]\s*(=\s*\(([^)]*)\))?/.exec(s);
-  if (sub) {
-    const display = sub[2] ? `[${sub[1]}]=(${sub[3]})` : `[${sub[1]}]`;
+  if (s.startsWith("[")) {
+    const close = groupEnd(s, 0);
+    if (close < 0) return null;
+    const index = paramNames(s.slice(1, close - 1));
+    let rest = s.slice(close);
+    const setter = /^\s*=\s*(?=\()/.exec(rest);
+    let value: string | null = null;
+    if (setter) {
+      const open = setter[0].length;
+      const end = groupEnd(rest, open);
+      if (end < 0) return null;
+      value = paramNames(rest.slice(open + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    const display = value !== null ? `[${index}]=(${value})` : `[${index}]`;
     return {
       display,
       signature: canonicalSignature(display),
-      kind: sub[2] ? "setter" : "method",
+      kind: value !== null ? "setter" : "method",
       isStatic: false,
     };
   }
-  const named = /^([A-Za-z_]\w*)\s*(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(s);
-  if (named) {
+  const named = /^([A-Za-z_]\w*)/.exec(s);
+  if (named && !(named[1] === "is" && !isConstruct)) {
     const name = named[1]!;
-    if (!isConstruct && name === "is") {
-      // `is(other)` is an operator; fall through.
-    } else {
-      if (/^(if|else|for|while|return|break|continue|import|var|class|in|super|this)$/.test(name))
-        return null;
-      const args = named[4];
-      if (args === undefined) {
-        if (named[2] || named[5] !== "{") return null; // a bare identifier, not a getter
-        return {
-          display: name,
-          signature: (isStatic ? "static " : "") + name,
-          kind: "getter",
-          isStatic,
-        };
-      }
-      const display = named[2] ? `${name}=(${args})` : `${name}(${args})`;
-      const staticLike = isStatic || isConstruct;
+    if (/^(if|else|for|while|return|break|continue|import|var|class|in|super|this)$/.test(name))
+      return null;
+    let rest = s.slice(name.length);
+    const setter = /^\s*=\s*(?=\()/.exec(rest);
+    if (setter) rest = rest.slice(setter[0].length);
+    else rest = skipTypeParams(rest);
+    let args: string | undefined;
+    const open = /^\s*\(/.exec(rest);
+    if (open) {
+      const at = open[0].length - 1;
+      const end = groupEnd(rest, at);
+      if (end < 0) return null;
+      args = paramNames(rest.slice(at + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    const tail = /^\s*(\{|$)/.exec(afterReturn(rest));
+    if (!tail) return null;
+    if (args === undefined) {
+      if (setter || tail[1] !== "{") return null; // a bare identifier, not a getter
       return {
-        display,
-        signature: canonicalSignature((staticLike ? "static " : "") + display),
-        kind: isConstruct ? "constructor" : named[2] ? "setter" : "method",
-        isStatic: staticLike,
+        display: name,
+        signature: (isStatic ? "static " : "") + name,
+        kind: "getter",
+        isStatic,
       };
     }
+    const display = setter ? `${name}=(${args})` : `${name}(${args})`;
+    const staticLike = isStatic || isConstruct;
+    return {
+      display,
+      signature: canonicalSignature((staticLike ? "static " : "") + display),
+      kind: isConstruct ? "constructor" : setter ? "setter" : "method",
+      isStatic: staticLike,
+    };
   }
-  const op = OPERATOR.exec(s);
-  if (op && (op[2] || /^\s*(\{|$)/.test(s.slice(op[0].length)))) {
-    const display = op[2] ? `${op[1]}(${op[3]})` : op[1]!;
-    return { display, signature: canonicalSignature(display), kind: "operator", isStatic: false };
+  const op = OPERATOR_NAME.exec(s);
+  if (op) {
+    let rest = s.slice(op[0].length);
+    let args: string | undefined;
+    const open = /^\s*\(/.exec(rest);
+    if (open) {
+      const at = open[0].length - 1;
+      const end = groupEnd(rest, at);
+      if (end < 0) return null;
+      args = paramNames(rest.slice(at + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    if (args !== undefined || /^\s*(\{|$)/.test(afterReturn(rest))) {
+      const display = args !== undefined ? `${op[1]}(${args})` : op[1]!;
+      return { display, signature: canonicalSignature(display), kind: "operator", isStatic: false };
+    }
   }
   return null;
 }
@@ -244,11 +328,15 @@ export function parseWrenClasses(
       else if (ch === "}") depth--;
     }
     if (depthBefore === 0) {
-      const cls = /^(foreign\s+)?class\s+([A-Za-z_]\w*)(\s+is\s+([A-Za-z_]\w*))?/.exec(line);
+      const cls = /^(foreign\s+)?class\s+([A-Za-z_]\w*)/.exec(line);
       if (cls) {
+        // After the name: type parameters `(of T)`, then `is Superclass`.
+        const superclass = /^\s*is\s+([A-Za-z_]\w*)/.exec(
+          skipTypeParams(line.slice(cls[0].length)),
+        );
         current = {
           name: cls[2]!,
-          superclass: cls[4] ?? null,
+          superclass: superclass?.[1] ?? null,
           isForeign: Boolean(cls[1]),
           members: [],
         };
@@ -600,54 +688,6 @@ export function classPageMarkdown(
   return lines.join("\n");
 }
 
-// ── Wrench's object model (registry data) ───────────────────────────────
-
-export type { ObjectModelClass, ObjectModelMember };
-
-const MODEL_SECTIONS: readonly { kind: ObjectModelMember["kind"]; title: string }[] = [
-  { kind: "property", title: "Properties" },
-  { kind: "method", title: "Methods" },
-  { kind: "event", title: "Events" },
-  { kind: "constant", title: "Constants" },
-];
-
-/** One Wrench class: its description, then properties / methods / events /
- *  constants as tables. Events show the handler you write (`button1_KeyDown(e)`). */
-export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: string } = {}): string {
-  const lines = [`# ${cls.name}`, "", cls.description, ""];
-  for (const section of MODEL_SECTIONS) {
-    const rows = cls.members.filter((m) => m.kind === section.kind);
-    if (!rows.length) continue;
-    lines.push(`## ${section.title}`, "");
-    if (section.kind === "event") {
-      lines.push(
-        "Write a handler with this name on the form's class. It gets one event object (`e`: its sender, and for keys and the mouse what happened); declare the parameter when you use it.",
-        "",
-      );
-    }
-    if (section.kind === "constant") {
-      lines.push("| Name | Value | Meaning |", "| --- | --- | --- |");
-      for (const m of rows)
-        lines.push(
-          `| \`${cls.name}.${m.name}\` | \`${escapeCell(m.value ?? "")}\` | ${escapeCell(m.description)} |`,
-        );
-    } else {
-      const head =
-        section.kind === "event" ? "Handler" : section.kind === "property" ? "Property" : "Method";
-      lines.push(`| ${head} | Description |`, "| --- | --- |");
-      for (const m of rows) {
-        const sig =
-          m.isStatic && section.kind !== "event" ? `${cls.name}.${m.signature}` : m.signature;
-        const note = m.readOnly ? " _(read-only)_" : "";
-        lines.push(`| \`${escapeCell(sig)}\` | ${escapeCell(m.description)}${note} |`);
-      }
-    }
-    lines.push("");
-  }
-  if (opts.footer) lines.push(opts.footer.trim(), "");
-  return lines.join("\n");
-}
-
 // ── The desktop library (pc's stdlib) ───────────────────────────────────
 
 /** One Desktop Library class: where it is declared and how a program
@@ -683,6 +723,7 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   { name: "Error", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "ArgumentError", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "Runtime", file: "sdk/wren/stdlib/runtime.wren", module: null },
+  { name: "Droplet", file: "sdk/wren/stdlib/droplet.wren", module: null },
 ];
 
 /** Every generated class's markdown (its overview, each member's prose and
@@ -741,6 +782,60 @@ export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): C
     order,
   };
 }
+
+/** A TypeScript module whose Wren face is written by hand in Wren rather
+ *  than generated: each TypeScript export (`signal`, or `Type.member`) and
+ *  the Wren member it is spelled as. Help's unified reference joins the two
+ *  through it (scripts/help-reference.ts), and sdk/wren/signal-vm.test.ts
+ *  holds both sides to it. */
+export interface HandWrittenTwin {
+  /** The TypeScript module. */
+  readonly file: string;
+  /** The Wren module a script imports. */
+  readonly wrenModule: string;
+  /** TypeScript type → the Wren class that stands for it. */
+  readonly classes: Readonly<Record<string, string>>;
+  readonly members: readonly {
+    readonly ts: string;
+    readonly wrenClass: string;
+    /** Canonical Wren signature (`static new(_)`, `get`). */
+    readonly signature: string;
+  }[];
+}
+
+export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
+  {
+    file: "sdk/std/signal.ts",
+    wrenModule: "std/signal",
+    classes: { Signal: "Signal", ReadSignal: "Computed" },
+    members: [
+      { ts: "signal", wrenClass: "Signal", signature: "static new(_)" },
+      { ts: "computed", wrenClass: "Signal", signature: "static computed(_)" },
+      { ts: "computed", wrenClass: "Signal", signature: "static computed(_,_)" },
+      { ts: "effect", wrenClass: "Signal", signature: "static effect(_)" },
+      { ts: "effect", wrenClass: "Signal", signature: "static effect(_,_)" },
+      { ts: "batch", wrenClass: "Signal", signature: "static batch(_)" },
+      { ts: "root", wrenClass: "Signal", signature: "static root(_)" },
+      { ts: "onCleanup", wrenClass: "Signal", signature: "static onCleanup(_)" },
+      { ts: "untrack", wrenClass: "Signal", signature: "static untrack(_)" },
+      { ts: "mapArray", wrenClass: "Signal", signature: "static mapArray(_,_)" },
+      { ts: "ReadSignal.get", wrenClass: "Computed", signature: "get" },
+      { ts: "Signal.get", wrenClass: "Signal", signature: "get" },
+      { ts: "Signal.set", wrenClass: "Signal", signature: "set(_)" },
+    ],
+  },
+  {
+    // TypeScript's module functions are the Wren class JSON's statics; no
+    // TypeScript type stands for JSON itself (its `tokenize` is Wren-only).
+    file: "sdk/std/json.ts",
+    wrenModule: "std/json",
+    classes: {},
+    members: [
+      { ts: "parse", wrenClass: "JSON", signature: "static parse(_)" },
+      { ts: "stringify", wrenClass: "JSON", signature: "static stringify(_)" },
+    ],
+  },
+];
 
 /** Public stdlib classes that are implementation, not API. A NEW stdlib
  *  class must be added to DESKTOP_CLASSES or here — the coverage test fails

@@ -1,6 +1,6 @@
 // Per-share Trystero rooms for folder-sync.
 
-import { getTrystero, SELF } from "../../yorenet.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import {
   APP_ID,

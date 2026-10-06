@@ -904,9 +904,24 @@ export class WindowHandle {
     return policyState(this).geomKey;
   }
 
+  /** Runs `fn` when the window's state or what the window list shows of it
+   *  changes: open/closed/minimized/active, the title, the taskbar caption
+   *  and the icon. A retitle alone (Text's Save As, a document rename) must
+   *  reach the taskbar and awareness, not wait for the next focus change. */
   onFlagsChange(fn: () => void): Dispose {
     const observer = new MutationObserver(fn);
-    observer.observe(this.win, { attributes: true, attributeFilter: ["class", "data-closed"] });
+    observer.observe(this.win, {
+      attributes: true,
+      attributeFilter: [
+        "class",
+        "data-closed",
+        "label",
+        "task-label",
+        "data-task-label",
+        "icon",
+        "data-icon-img",
+      ],
+    });
     return () => observer.disconnect();
   }
 

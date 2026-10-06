@@ -22,12 +22,14 @@ import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
-import { openPopover, type PopoverHandle } from "./popover.ts";
+import { Popover, type PopoverOptions } from "./popover.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 import { foregroundColor, windowColor } from "./widget.ts";
 
-export interface QuickOpenItem<T> {
-  readonly id: T;
+/** One row of a quick-open palette. */
+export interface QuickOpenItem {
+  /** The row's id: `onPick` reports it. */
+  readonly id: string;
   /** What the query matches, and the row's text. */
   readonly label: string;
   /** Dim text after it (a symbol's class and file). */
@@ -41,48 +43,49 @@ export interface QuickOpenItem<T> {
 /** A second list the same palette searches when the query starts with
  *  `prefix` — `>` for commands, as in every code editor. The prefix stays in
  *  the field; what follows it is the query. */
-export interface QuickOpenMode<T> {
+export interface QuickOpenMode {
+  /** What a query starts with to search this list (">"). */
   readonly prefix: string;
-  readonly items: readonly QuickOpenItem<T>[];
+  /** The list's rows. */
+  readonly items: readonly QuickOpenItem[];
   /** What the list says when nothing matches in this mode. */
   readonly empty?: string;
 }
 
-export interface QuickOpenOptions<T> {
+/** What a quick-open palette lists and where it hangs. */
+export interface QuickOpenOptions {
   /** The box the palette hangs centred from the top of. */
   readonly anchor: Bounds;
-  readonly items: readonly QuickOpenItem<T>[];
+  /** The rows a plain query searches. */
+  readonly items: readonly QuickOpenItem[];
   /** The field's hint ("Go to symbol in project"). */
   readonly placeholder: string;
-  /** Picked (Enter, or a click): the palette has closed. */
-  onPick(id: T): void;
-  /** Closed without a pick, or after one. */
-  onClose?(): void;
   /** What the list says when nothing matches. */
   readonly empty?: string;
+  /** The palette's width, in pixels (520 by default). */
   readonly width?: number;
   /** Lists reached by a typed prefix (`>` for a command palette). */
-  readonly modes?: readonly QuickOpenMode<T>[];
+  readonly modes?: readonly QuickOpenMode[];
   /** The field's text on open, the caret after it (">" opens in a mode;
    *  the text a trigger field had begun). */
   readonly query?: string;
 }
 
 /** The mode a query is in: the first whose prefix it starts with. */
-export function quickOpenMode<T>(
+export function quickOpenMode(
   query: string,
-  modes: readonly QuickOpenMode<T>[] | undefined,
-): QuickOpenMode<T> | null {
+  modes: readonly QuickOpenMode[] | undefined,
+): QuickOpenMode | null {
   return modes?.find((m) => m.prefix && query.startsWith(m.prefix)) ?? null;
 }
 
 /** What the palette lists for `query`: its mode's items (the prefix and the
  *  space after it dropped from the query) or the default ones, best match
  *  first, with the marked characters. */
-export function quickOpenMatches<T>(
+export function quickOpenMatches(
   query: string,
-  items: readonly QuickOpenItem<T>[],
-  modes?: readonly QuickOpenMode<T>[],
+  items: readonly QuickOpenItem[],
+  modes?: readonly QuickOpenMode[],
 ) {
   const active = quickOpenMode(query, modes);
   const text = active ? query.slice(active.prefix.length).trimStart() : query;
@@ -92,10 +95,59 @@ export function quickOpenMatches<T>(
 /** Rows shown at most: a query narrows the rest. */
 const MAX_ROWS = 200;
 
-export function openQuickOpen<T>(
-  options: QuickOpenOptions<T>,
-  environment: UiEnvironment,
-): PopoverHandle {
+/** A row of a quick-open palette was picked. */
+export interface QuickOpenPick {
+  /** The row's id. */
+  readonly id: string;
+}
+
+let firePick: (palette: QuickOpen, id: string) => void;
+let makeQuickOpen: (options: PopoverOptions) => QuickOpen;
+
+/**
+ * A quick-open palette: a query field over a list that narrows as it is
+ * typed (fuzzy, best first), hung from the top of a box. Picking a row closes
+ * it and reports `onPick`; Escape or a press outside closes it too
+ * (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
+ */
+export class QuickOpen extends Popover {
+  #pick: ((sample: QuickOpenPick) => void) | null = null;
+
+  static {
+    firePick = (palette, id) => palette.#pick?.({ id });
+    makeQuickOpen = (options) => new QuickOpen(options);
+  }
+
+  private constructor(options: PopoverOptions) {
+    super(options);
+  }
+
+  /** A row was picked (Enter, or a click): its id. The palette has closed. */
+  onPick(handler: (sample: QuickOpenPick) => void): this {
+    this.#pick = handler;
+    return this;
+  }
+}
+
+/**
+ * Opens a quick-open palette on the desktop's floating layer.
+ *
+ * @example
+ * ```ts
+ * import { Label, openQuickOpen } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
+ * const anchor = new Label("Here");
+ * openQuickOpen(
+ *   {
+ *     anchor: anchor.measure(),
+ *     placeholder: "Go to…",
+ *     items: [{ id: "a", label: "Apples" }, { id: "b", label: "Bananas" }],
+ *   },
+ *   environmentOf(anchor),
+ * ).onPick(({ id }) => console.log(id));
+ * ```
+ */
+export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironment): QuickOpen {
   const room = options.anchor.right - options.anchor.left - 24;
   const width = Math.min(options.width ?? 520, Math.max(240, room));
   const initial = options.query ?? "";
@@ -116,18 +168,20 @@ export function openQuickOpen<T>(
     })),
   );
   const chosen = signal<number | null>(matches.get().length ? 0 : null);
-  let handle: PopoverHandle | null = null;
+  let handle: QuickOpen | null = null;
 
   const pick = (index: number | null) => {
     const hit = index === null ? undefined : matches.get()[index];
-    if (!hit) return;
-    handle?.close();
-    options.onPick(hit.item.id);
+    if (!hit || !handle) return;
+    const palette = handle;
+    palette.close();
+    firePick(palette, hit.item.id);
   };
-  const list = new SelectList<number>(rows, chosen, {
-    onChange: (index) => pick(index),
-    empty,
-  })
+  const list = new SelectList<number>()
+    .bindRows(rows)
+    .bindValue(chosen)
+    .onChange((index) => pick(index))
+    .bindEmpty(empty)
     .maxH(320)
     .scrollY()
     .minH(0);
@@ -178,30 +232,24 @@ export function openQuickOpen<T>(
     .gap(4)
     .p(6)
     .w(width)
-    .bg(windowColor())
+    .background(windowColor())
     .border(foregroundColor(0.35))
     .shadow(foregroundColor(0.3), 0, 4, 14)
     .ariaLabel(options.placeholder)
     .children([input, list]);
   const center = (options.anchor.left + options.anchor.right) / 2;
-  handle = openPopover(
-    {
-      anchor: {
-        left: center - width / 2,
-        right: center + width / 2,
-        top: options.anchor.top + 4,
-        bottom: options.anchor.top + 4,
-      },
-      content,
-      placement: "bottom-start",
-      band: "menu",
-      onDismiss: () => {
-        offKeys();
-        options.onClose?.();
-      },
+  handle = makeQuickOpen({
+    anchor: {
+      left: center - width / 2,
+      right: center + width / 2,
+      top: options.anchor.top + 4,
+      bottom: options.anchor.top + 4,
     },
-    environment,
-  );
+    content,
+    placement: "bottom-start",
+    band: "menu",
+  }).openOverlay(environment);
+  handle.onDismiss(offKeys);
   input.focus().setTextSelection({ start: initial.length, end: initial.length });
   return handle;
 }

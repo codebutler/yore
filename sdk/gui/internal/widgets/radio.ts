@@ -4,11 +4,23 @@ import { CheckControl } from "./check-control.ts";
 
 /**
  * One of a set of options, only one of which is on: the radios with the same group name are a set.
+ *
+ * @wren-control icon=wrench-radio size=120x24 min=16x16 rows=text,verticalAlignment event=Click
+ * @wren-category Common
  */
 export class Radio extends CheckControl {
   /** Makes a radio, on or off. */
   constructor(checked = false) {
     super("radio", checked);
+  }
+
+  /**
+   * Turns the radio on or off. Only one radio of a set is on at a time.
+   *
+   * @wren-design exclusive=container
+   */
+  override checked(value: boolean): this {
+    return super.checked(value);
   }
 
   /** Sets the name of the set this radio belongs to. */

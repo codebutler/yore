@@ -70,3 +70,18 @@ semantic-token warm/cold comparison and all-module worker boot (126 ms against
 100 ms). All three unchanged test files pass isolated on this branch and base
 `ab100de87`; the latter two total 139 passing controls on each revision. No
 budgets or CI flags were changed. See the PR for remote validation status.
+
+
+Before merging, main advanced through Wrench #1384 (`ce730cbcb`). The integration
+keeps its public promise-based `beginRename()` and Menu tree API. Shell-only
+commit helpers are exported from `sdk/gui/desktop.ts`; they preserve pending
+commit exclusion and rollback without adding a second public rename signature.
+Menu rejection handling now lives in the Menu tree's click dispatcher.
+
+Integrated validation: 30 focused tests pass; real Metal workflow passes all
+14 assertions. Browser collision/rollback and Duplicate pass against current
+main (`5a4b90c46`) with fresh screenshots. Lint, format and configured typecheck
+pass. The expanded aggregate suite reports 9,433 pass / 36 skip / 8 timing or
+timeout failures (Wrench completion, speech, generated-module import and boot,
+desktop catalog, diagnostics, highlight and prelude boot). Limits remain intact;
+remote CI must pass on the integrated head before merge.

@@ -9,7 +9,7 @@ after install. Read this before adding a package or touching the installer.
 ## The seams apps use
 
 ```js
-import { ensureDisc } from "../../packages/install.js";
+import { ensureDisc } from "../../sdk/system/packages.ts";
 const mountPath = await ensureDisc("omnia"); // → "/Discs/Omnia Reference"
 const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 ```
@@ -125,7 +125,7 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
   with NO commit-back to `registry.js` and NO redeploy (the old commit-back lost
   a push race to `main` mid-build).
-- **Orchestrator:** `sdk/system/packages.ts` — pure, bun-tested state machine
+- **Orchestrator:** `sdk/system/packages/internal/install.ts` — pure, bun-tested state machine
   (injected deps): `runInstall` (the fetch→verify→write→mount loop, no
   Welcome/Finish chrome), `installCore` (one package, full wizard),
   `planComponents` (classify each disc missing/current/stale) + `installAppCore`
@@ -134,7 +134,10 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
 - **Catalog helpers:** `appPackages(appId)` / `ownerOfPackage(pkgId)` in
   `sdk/system/apps.ts` resolve the manifest `packages` field.
 - **Control panel:** `apps/settings-packages/` — Add/Remove Programs
-  (`/System/Settings`); Install/Update via the wizard, Remove via eject+trash.
+  (`/System/Settings`), a view over the public `sdk/system/packages.ts`
+  (`packages()`/`install`/`remove`, which Wren's `Packages` also is);
+  Install/Update via the wizard, Remove via eject+trash in
+  `packages/internal/manage.ts`.
 - **Verify:** `sdk/system/packages/internal/verify.ts` — `sha256Hex` / `verifyBytes` (pure).
 - **Wizard UI:** `apps/installer/` — NSIS-style multi-page Setup window
   (Welcome/Finish banner pages + Choose Components & segmented progress interior

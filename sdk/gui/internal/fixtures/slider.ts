@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Column } from "../widgets/column.ts";
 import { Row } from "../widgets/row.ts";
 import { Slider } from "../widgets/slider.ts";
@@ -8,7 +9,7 @@ export function sliderFixture() {
     .h(104)
     .gap(8)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 });
+    .background(Color.rgb(255, 255, 255));
   const sliders = [0, 50, 100, 50].map((value, index) =>
     new Slider(value).controlId(`slider-fixture-${index}`),
   );
@@ -25,7 +26,7 @@ export function verticalSliderFixture() {
     .h(140)
     .gap(8)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 });
+    .background(Color.rgb(255, 255, 255));
   const sliders = [0, 50, 100, 50].map((value, index) =>
     new Slider(value).vertical().controlId(`vertical-slider-fixture-${index}`),
   );

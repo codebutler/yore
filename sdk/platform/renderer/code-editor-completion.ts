@@ -31,7 +31,9 @@ export function completionSymbolsAt(
 
 /** What `a.b.` offers on a line: the first name's members, then each next
  *  name's `type`'s members. A `[]` step (a subscript, `list[0].`) goes to
- *  the current type's `element`. Null when the chain leaves the scope. */
+ *  the current type's `element`; a `name()` step (a call, `b.text("OK").`)
+ *  to the member's `callType` when it has one. Null when the chain leaves
+ *  the scope. */
 export function completionMembersAt(
   scope: CodeEditorCompletionScope,
   chain: readonly string[],
@@ -48,21 +50,40 @@ export function completionMembersAt(
     : symbol.members;
   for (const name of rest) {
     if (name === "[]") type = type ? types.get(type)?.element : undefined;
-    else type = members?.find((m) => m.name === name)?.type;
+    else if (name.endsWith("()")) {
+      const m = members?.find((x) => x.name === name.slice(0, -2));
+      type = m?.callType ?? m?.type;
+    } else type = members?.find((m) => m.name === name)?.type;
     members = type ? types.get(type)?.members : undefined;
   }
   return members ?? null;
 }
 
 /** A chain as the text before a completion's dot spells it, subscripts as
- *  `[]` steps: `Contacts.all[0]` → Contacts, all, []. */
+ *  `[]` steps and a called name as `name()`: `Contacts.all[0]` → Contacts,
+ *  all, []; `b.text("OK")` → b, text(). */
 export function completionChain(text: string): string[] {
+  // The parts between the dots outside brackets and parentheses.
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let k = 0; k < text.length; k++) {
+    const ch = text[k];
+    if (ch === "[" || ch === "(") depth++;
+    else if (ch === "]" || ch === ")") depth--;
+    else if (ch === "." && depth === 0) {
+      parts.push(text.slice(start, k));
+      start = k + 1;
+    }
+  }
+  parts.push(text.slice(start));
   const out: string[] = [];
-  for (const part of text.split(/\.(?![^[]*\])/)) {
+  for (const part of parts) {
     const name = /^[A-Za-z_]\w*/.exec(part)?.[0];
     if (!name) return [];
-    out.push(name);
-    const subscripts = part.slice(name.length).match(/\[[^\]]*\]/g) ?? [];
+    const rest = part.slice(name.length);
+    out.push(out.length && rest.startsWith("(") ? `${name}()` : name);
+    const subscripts = rest.replace(/^\([^()]*\)/, "").match(/\[[^\]]*\]/g) ?? [];
     for (let i = 0; i < subscripts.length; i++) out.push("[]");
   }
   return out;

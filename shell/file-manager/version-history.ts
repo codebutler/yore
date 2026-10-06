@@ -67,7 +67,7 @@ function isImageBody(snapshot: { type?: string; body?: string } | null | undefin
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
 function note(tk: Toolkit, text: string) {
-  return new tk.Label().size(13).color(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
+  return new tk.Label().size(13).foreground(tk.foregroundColor(0.6)).padT(2).padB(4).text(text);
 }
 
 // Render a collapsed line diff (version → current) into `panel` (a Box
@@ -93,7 +93,7 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     if (line.kind === "skip") {
       box.child(
         new Box()
-          .color(tk.foregroundColor(0.45))
+          .foreground(tk.foregroundColor(0.45))
           .italic()
           .padY(1)
           .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
@@ -101,8 +101,8 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
       continue;
     }
     const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
-    if (line.kind === "del") row.color(tk.warningColor(1)).bg(tk.warningColor(0.08));
-    else if (line.kind === "add") row.color(tk.shareColor(1)).bg(tk.shareColor(0.08));
+    if (line.kind === "del") row.foreground(tk.warningColor(1)).background(tk.warningColor(0.08));
+    else if (line.kind === "add") row.foreground(tk.shareColor(1)).background(tk.shareColor(0.08));
     const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
       .flexNone()
       .w(tk.ch(1))
@@ -128,7 +128,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
       .maxW(tk.percent(100))
       .maxH(160)
       .border(tk.foregroundColor(0.2))
-      .bg(tk.inputColor());
+      .background(tk.inputColor());
     // `<img>` is inline by default — its containing line box stays at least
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
@@ -180,8 +180,8 @@ export async function openVersionHistory(
     .minH(0)
     .scrollY()
     .border(tk.foregroundColor(0.25))
-    .bg(tk.inputColor());
-  const status = new Label().minH(18).mT(6).size(13).color(tk.foregroundColor(0.65));
+    .background(tk.inputColor());
+  const status = new Label().minH(18).mT(6).size(13).foreground(tk.foregroundColor(0.65));
   const body = new Box().flexCol().grow().minH(0).minW(0);
   body.child(list).child(status);
 
@@ -200,7 +200,7 @@ export async function openVersionHistory(
       .weight(v.name ? "bold" : "normal");
     const detail = new Label()
       .size(13)
-      .color(tk.foregroundColor(0.55))
+      .foreground(tk.foregroundColor(0.55))
       .nowrap()
       .text([v.name ? v.when : "", role, formatSize(v.size)].filter(Boolean).join(" · "));
     const meta = new Box().flexRow().items("baseline").gap(8).minW(0).grow();
@@ -215,7 +215,7 @@ export async function openVersionHistory(
       .padX(8)
       .padB(8)
       .borderTop(tk.foregroundColor(0.2), 1, "dashed")
-      .bg(tk.foregroundColor(0.04));
+      .background(tk.foregroundColor(0.04));
     panel.setHidden(true);
 
     const viewBtn = new Button("View").minW(0);
@@ -241,10 +241,12 @@ export async function openVersionHistory(
       .icon("more-horizontal")
       .tooltip("More")
       .ariaLabel("More")
-      .menu(() => [
-        { label: v.name ? "Rename…" : "Name…", action: () => void name(v) },
-        { label: "Delete", action: () => void remove(v) },
-      ]);
+      .menu(
+        new tk.Menu().replaceItems([
+          new tk.Menu(v.name ? "Rename…" : "Name…").onClick(() => void name(v)),
+          new tk.Menu("Delete").onClick(() => void remove(v)),
+        ]),
+      );
     const actions = new Box().flexRow().items("center").gap(4).flexNone();
     actions.child(viewBtn).child(restoreBtn).child(more);
 
@@ -317,7 +319,7 @@ export async function openVersionHistory(
           .padX(10)
           .padY(14)
           .italic()
-          .color(tk.foregroundColor(0.55))
+          .foreground(tk.foregroundColor(0.55))
           .text("No older versions. Edits create them automatically."),
       );
       return;
@@ -341,7 +343,7 @@ export async function openVersionHistory(
         .child(
           new Label()
             .size(13)
-            .color(tk.foregroundColor(0.6))
+            .foreground(tk.foregroundColor(0.6))
             .ellipsis()
             .text(`${g.range} · ${g.summary}`),
         );
@@ -370,7 +372,7 @@ export async function openVersionHistory(
           .gap(8)
           .padY(4)
           .padX(8)
-          .bg(tk.foregroundColor(0.05))
+          .background(tk.foregroundColor(0.05))
           .child(face)
           .child(buttons),
       );

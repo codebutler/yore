@@ -1,423 +1,393 @@
-// Buzz-specific lobby + per-chat-room joins on top of the shared
-// Network service. Generic p2p concerns (Trystero loading, WebRTC
-// probe) live in js/network.js — apps just await network.ensureOnline()
-// and then call network.getTrystero() to join rooms.
+// The desktop's chat rooms (Yore Chat Protocol, what Buzz shows): named rooms
+// on YoreNet where every line is signed by its author. The room coordinator —
+// history, backfill from peers, topic, founder and ops, kicks, private
+// (password-encrypted) rooms, curated rooms, the IRC/OSCAR proxy's guests —
+// is chat/internal/rooms.ts, over the chat store (chat/internal/storage.ts).
+// A ChatRoom is one program's handle on a room: Buzz holds one per window, a
+// Wren program its own; the room is left when the last handle leaves. The
+// lobby (IMs, presence) is chat/lobby.ts.
 
-import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
-import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
-import type {
-  PresenceEnvelope,
-  ImEnvelope,
-  AckEnvelope,
-  ReadEnvelope,
-  InviteEnvelope,
-  WarnEnvelope,
-  TypingEnvelope,
-} from "./chat/internal/protocol.ts";
-import { log, dbg, warn, payloadSize } from "./chat/internal/debug.ts";
+/**
+ * Chat rooms, as the user: join one by name, read what was said, and talk.
+ *
+ * Every line is signed with the user's key and every peer checks it. A
+ * room remembers what was said (a newcomer is sent the last day's lines);
+ * its founder and ops set the topic and kick. A room with a password is
+ * private: its lines are encrypted with it. The first time a program joins
+ * a room, the user is asked whether it may chat as them. Buzz shows the
+ * same rooms.
+ *
+ * @example
+ * ```wren
+ * import "net/chat" for Chat
+ * var room = Chat.join("wren-lounge")
+ * room.onMessage {|e| System.print("%(e.screenName): %(e.text)") }
+ * room.send("hello, room")
+ * //> Ada: hello, room
+ * ```
+ *
+ * @wren-service
+ */
 
-const LOBBY_ID = "yore-buzz-lobby";
-const ROOM_PREFIX = "yore-buzz-room-";
-const APP_ID = "yore-buzz";
+import type { Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
+import { currentIdentity } from "../system/identity.ts";
+import {
+  isInRoom,
+  isOwnerOrOpOf,
+  joinRoom,
+  kickFromRoom,
+  leaveRoom,
+  listRooms,
+  localEcho,
+  onRoomEvent,
+  roomMembers,
+  roomMeta,
+  roomTopic,
+  sendChatMessage,
+  setTopic,
+  type RoomEventData,
+} from "./chat/internal/rooms.ts";
+import { messagesFor } from "./chat/internal/storage.ts";
+import { CURATED_ROOMS } from "./chat/internal/curated-rooms.ts";
+import { slugifyRoomName as slugify } from "./chat/internal/room-name.ts";
+import type { MessageStyle } from "./chat/message.ts";
 
-// Loose structural shape of the Trystero room + its `makeAction` action
-// pairs — this module (and its callers in presence.ts / the buzz app)
-// only ever touch these members, so a narrow local interface (rather
-// than importing Trystero's full generic Room type) is the right level
-// of typing here, same reasoning as apps/beacon/service/net.ts's BeaconRoom.
-// A send target is either a real Trystero peerId or the SELF loopback
-// sentinel (sdk/system/yorenet.js) that routes a send back to our own
-// recv handler — buzz's own-tab IMs/read-receipts use it.
-export type PeerTarget = string | typeof SELF;
-type ActionPair<T> = [
-  (payload: T, target?: PeerTarget) => Promise<void>,
-  (fn: (payload: T, peerId: string, metadata?: unknown) => void) => void,
-];
-export type LobbyRoom = {
-  leave: () => void;
-  getPeers: () => Record<string, unknown>;
-  makeAction: <T>(name: string) => ActionPair<T>;
-  onPeerJoin: (fn: (peerId: string) => void) => void;
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-};
-// Per-chat-room handle (joinChatRoom). rooms.ts owns the actual message
-// shapes for these actions (chat/topic/kick/backfill/room-meta) and
-// already types its own local RoomActions payloads as `unknown` — this
-// mirrors that rather than inventing a second, conflicting typed view.
-type ChatRoomHandle = {
-  leave: () => void;
-  makeAction: <T>(name: string) => ActionPair<T>;
-  onPeerJoin: (fn: (peerId: string) => void) => void;
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-};
-
-type ActionSend<T> = (payload: T, target?: PeerTarget) => Promise<void>;
-// Incoming data is peer-controlled — callers narrow before trusting it
-// (presence.ts's handleIncomingPresence is the reference: typeof/sig/
-// pubkey checks before touching a field).
-type ActionRecv = (handler: (payload: unknown, peerId: string, metadata?: unknown) => void) => void;
-
-type LobbyActions = {
-  sendPresence: ActionSend<PresenceEnvelope>;
-  recvPresence: ActionRecv;
-  sendIm: ActionSend<ImEnvelope>;
-  recvIm: ActionRecv;
-  sendAck: ActionSend<AckEnvelope>;
-  recvAck: ActionRecv;
-  sendRead: ActionSend<ReadEnvelope>;
-  recvRead: ActionRecv;
-  sendInvite: ActionSend<InviteEnvelope>;
-  recvInvite: ActionRecv;
-  sendWarn: ActionSend<WarnEnvelope>;
-  recvWarn: ActionRecv;
-  sendTyping: ActionSend<TypingEnvelope>;
-  recvTyping: ActionRecv;
-};
-type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
-
-type ChatRoomActions = {
-  sendChat: (payload: unknown) => Promise<void>;
-  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendPresence: (payload: unknown) => Promise<void>;
-  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendTopic: (payload: unknown) => Promise<void>;
-  recvTopic: (fn: (payload: unknown) => void) => void;
-  sendKick: (payload: unknown) => Promise<void>;
-  recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown) => Promise<void>;
-  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
-  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown) => Promise<void>;
-  recvRoomMeta: (fn: (payload: unknown) => void) => void;
-};
-export type JoinedRoomEntry = {
-  slug: string;
-  room: ChatRoomHandle;
-  actions: ChatRoomActions;
-  /** Join refcount — app + proxy sessions share one Trystero room. */
-  refs: number;
-};
-
-let lobby: LobbyRoom | null = null;
-let lobbyActions: LobbyActions | null = null;
-const joinedRooms = new Map<string, JoinedRoomEntry>(); // slug -> entry
-
-/** Multi-subscriber recv for chat-room actions (app rooms.ts + proxy bridge). */
-function multiRecv<T>(
-  recvFn: (handler: (payload: T, peerId: string) => void) => void,
-): (handler: (payload: T, peerId: string) => void) => void {
-  const handlers = new Set<(payload: T, peerId: string) => void>();
-  let attached = false;
-  return (handler) => {
-    handlers.add(handler);
-    if (attached) return;
-    attached = true;
-    recvFn((payload, peerId) => {
-      for (const h of handlers) {
-        try {
-          h(payload, peerId);
-        } catch (e) {
-          console.error("[Buzz] room recv handler threw:", e);
-        }
-      }
-    });
-  };
+/** How to join a room. */
+export interface ChatJoinOptions {
+  /** The room's password, for a private room (its lines are encrypted with it). */
+  readonly password?: string;
+  /** Leaves the room when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+  /** The program joining (the caller supplies it). */
+  readonly program?: Program;
 }
 
-// Join the Buzz lobby. Requires the network service to be online —
-// caller should `await ensureOnline()` (or pass ensureNetwork: true to
-// have us do it). The onActionsReady callback fires AS SOON AS the room
-// is joined and actions are registered, so recv handlers land before
-// any presence broadcasts can be missed.
-export async function joinLobby({
-  onActionsReady = null,
-  ensureNetwork = false,
-}: { onActionsReady?: OnActionsReady; ensureNetwork?: boolean } = {}) {
-  if (ensureNetwork) {
-    try {
-      await ensureOnline();
-    } catch (e) {
-      throw new YoreError("YoreNet is unavailable", "network-unavailable", { cause: e });
-    }
-  }
-
-  try {
-    await loadIdentity();
-  } catch {
-    throw new YoreError("Identity storage is unavailable", "storage-unavailable");
-  }
-
-  const trystero = getTrystero();
-  let room: LobbyRoom;
-  try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
-  } catch {
-    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
-  }
-  log("joined lobby room", LOBBY_ID);
-  startPeerSetPoll(room);
-
-  lobby = room;
-  lobbyActions = setupLobbyActions(room);
-  log(
-    "actions registered:",
-    Object.keys(lobbyActions).filter((k) => k.startsWith("send")),
-  );
-  if (typeof onActionsReady === "function") {
-    try {
-      onActionsReady(room, lobbyActions);
-    } catch (e) {
-      console.error("[Buzz] onActionsReady threw:", e);
-    }
-  }
-
-  return { room, actions: lobbyActions };
+/** How to send a line. */
+export interface ChatSendOptions {
+  /** A `/me` line: shown as "* name text". */
+  readonly action?: boolean;
+  /** The composer's styling (bold, italic, underline, colour). */
+  readonly style?: MessageStyle;
 }
 
-// Rejoin the lobby without re-running sign-on. Caller is responsible
-// for stopping any state attached to the old room (heartbeat timers,
-// watchers) before invoking this. Assumes the network is still online —
-// if not, the caller should ensureOnline() first.
-export async function rejoinLobby({
-  onActionsReady = null,
-}: { onActionsReady?: OnActionsReady } = {}) {
-  log("rejoin: leaving and re-joining lobby", LOBBY_ID);
-  if (lobby) {
-    try {
-      lobby.leave();
-    } catch {}
-  }
-  lobby = null;
-  lobbyActions = null;
-  stopPeerSetPoll();
-
-  const trystero = getTrystero();
-  let room: LobbyRoom;
-  try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
-  } catch {
-    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
-  }
-  log("rejoin: joined lobby room", LOBBY_ID);
-  startPeerSetPoll(room);
-
-  lobby = room;
-  lobbyActions = setupLobbyActions(room);
-  if (typeof onActionsReady === "function") {
-    try {
-      onActionsReady(room, lobbyActions);
-    } catch (e) {
-      console.error("[Buzz] onActionsReady threw:", e);
-    }
-  }
-  return { room, actions: lobbyActions };
+/** A line said in a room. */
+export interface ChatLine {
+  /** Its id. */
+  readonly msgId: string;
+  /** The author's public key. */
+  readonly from: string;
+  /** The author's screen name when they said it. */
+  readonly screenName: string;
+  /** What they said. */
+  readonly text: string;
+  /** Whether it is a `/me` action. */
+  readonly action: boolean;
+  /** Its styling, or null for plain text. */
+  readonly style: MessageStyle | null;
+  /** When it was said, in milliseconds since 1970. */
+  readonly ts: number;
+  /** Whether this desktop's user said it. */
+  readonly fromSelf: boolean;
+  /** Whether it was only shown here (`echo`), never sent. */
+  readonly local: boolean;
 }
 
-// Poll Trystero's peer set after lobby-join so we can SEE when WebRTC
-// data channels actually open, vs when our wire-level handlers fire.
-// Stops itself after 60s — if peers haven't shown up by then, they're
-// not coming via this set of trackers.
-let peerSetPollTimer: number | null = null;
-let peerSetPollStartedAt = 0;
-const peerSetSeen = new Set<string>();
-function startPeerSetPoll(room: LobbyRoom) {
-  stopPeerSetPoll();
-  peerSetSeen.clear();
-  peerSetPollStartedAt = Date.now();
-  peerSetPollTimer = setInterval(() => {
-    try {
-      const peers = typeof room.getPeers === "function" ? Object.keys(room.getPeers() || {}) : [];
-      const added = peers.filter((p) => !peerSetSeen.has(p));
-      const removed = [...peerSetSeen].filter((p) => !peers.includes(p));
-      if (added.length || removed.length) {
-        log("peer-set change", JSON.stringify({ added, removed, total: peers.length }));
-      }
-      peerSetSeen.clear();
-      for (const p of peers) peerSetSeen.add(p);
-      if (Date.now() - peerSetPollStartedAt > 60_000) stopPeerSetPoll();
-    } catch (e) {
-      warn("peer-set poll failed", String(e));
-      stopPeerSetPoll();
-    }
-  }, 2000);
-}
-function stopPeerSetPoll() {
-  if (peerSetPollTimer) {
-    clearInterval(peerSetPollTimer);
-    peerSetPollTimer = null;
-  }
+/** Someone in a room. */
+export interface ChatMember {
+  /** Their public key. */
+  readonly pubkey: string;
+  /** Their screen name. */
+  readonly screenName: string;
 }
 
-export function signOff() {
-  stopPeerSetPoll();
-  if (lobby) {
-    try {
-      lobby.leave();
-    } catch {}
-    lobby = null;
-    lobbyActions = null;
-  }
-  for (const [, entry] of joinedRooms) {
-    try {
-      entry.room.leave();
-    } catch {}
-  }
-  joinedRooms.clear();
+/** A room's topic changed. */
+export interface ChatTopic {
+  /** The new topic. */
+  readonly text: string;
+  /** Who set it (a public key), or null when it came with the room's history. */
+  readonly setter: string | null;
 }
 
-export function getLobby() {
-  return lobby;
-}
-export function getLobbyActions() {
-  return lobbyActions;
+/** Someone was kicked from a room. */
+export interface ChatKick {
+  /** Who was kicked (a public key). */
+  readonly target: string;
+  /** Why, as the op said it ("" for no reason). */
+  readonly reason: string;
+  /** The op who kicked them. */
+  readonly signer: string;
 }
 
-function setupLobbyActions(room: LobbyRoom): LobbyActions {
-  const [sendPresence, recvPresence] = room.makeAction<PresenceEnvelope>("presence");
-  const [sendIm, recvIm] = room.makeAction<ImEnvelope>("im");
-  const [sendAck, recvAck] = room.makeAction<AckEnvelope>("ack");
-  const [sendRead, recvRead] = room.makeAction<ReadEnvelope>("read");
-  const [sendInvite, recvInvite] = room.makeAction<InviteEnvelope>("invite");
-  const [sendWarn, recvWarn] = room.makeAction<WarnEnvelope>("warn");
-  const [sendTyping, recvTyping] = room.makeAction<TypingEnvelope>("typing");
+/** A curated room: one the desktop ships, with a fixed owner. */
+export interface CuratedRoom {
+  /** Its name (slug). */
+  readonly name: string;
+  /** How it is shown ("#lobby"). */
+  readonly label: string;
+  /** What it is for. */
+  readonly description: string;
+  /** Its owner's public key (who may set its topic and kick), or null. */
+  readonly owner: string | null;
+}
+
+/** How many program handles each joined room has: left at zero. */
+const handles = new Map<string, number>();
+
+let makeRoom: (slug: string, signal?: AbortSignal) => ChatRoom;
+
+function line(data: RoomEventData, myPubkey: string | undefined): ChatLine {
   return {
-    sendPresence: traceSend("presence", sendPresence),
-    recvPresence: traceRecv("presence", recvPresence),
-    sendIm: traceSend("im", sendIm),
-    recvIm: traceRecv("im", recvIm),
-    sendAck: traceSend("ack", sendAck),
-    recvAck: traceRecv("ack", recvAck),
-    sendRead: traceSend("read", sendRead),
-    recvRead: traceRecv("read", recvRead),
-    sendInvite: traceSend("invite", sendInvite),
-    recvInvite: traceRecv("invite", recvInvite),
-    sendWarn: traceSend("warn", sendWarn),
-    recvWarn: traceRecv("warn", recvWarn),
-    sendTyping: traceSend("typing", sendTyping),
-    recvTyping: traceRecv("typing", recvTyping),
+    msgId: data.msgId ?? "",
+    from: data.fromPubkey ?? "",
+    screenName: data.screenName ?? "",
+    text: data.body?.text ?? "",
+    action: data.body?.action === true,
+    style: data.body?.style ?? null,
+    ts: data.ts ?? 0,
+    fromSelf: data.fromSelf === true || (!!myPubkey && data.fromPubkey === myPubkey),
+    local: data.local === true,
   };
 }
 
-// traceSend wraps Trystero's send fn so every outbound action lands in
-// the log with target peerId and payload size. Critical for debugging
-// "I sent it, did they receive it?" mysteries.
-function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) => Promise<void>) {
-  return function tracedSend(payload: T, target?: PeerTarget) {
-    const size = payloadSize(payload);
-    if (target) {
-      dbg("→ send", name, "to", target, "(" + size + "b)");
-    } else {
-      dbg("→ send", name, "(broadcast,", size + "b)");
-    }
-    noteActivity();
-    return sendFn(payload, target);
-  };
-}
+/**
+ * A room this program is in: its members, topic and history; send lines and hear them.
+ *
+ * @example
+ * ```wren
+ * import "net/chat" for Chat
+ * var room = Chat.join("wren-lounge")
+ * System.print(room.name) //> wren-lounge
+ * room.leave()
+ * System.print(room.joined) //> false
+ * ```
+ */
+export class ChatRoom {
+  readonly #slug: string;
+  #joined = true;
+  readonly #unsubs: (() => void)[] = [];
 
-// traceRecv wraps Trystero's recv-handler-setter so we log the raw
-// arrival event before any business logic runs. Lets us tell apart
-// "data didn't arrive" from "data arrived but failed verification."
-//
-// Multiple subscribers are supported (Buzz windowed app + IRC/OSCAR
-// proxy both need `im` / etc.): the first call attaches to Trystero;
-// later calls just append. Last-writer-wins would drop the proxy or
-// the app depending on sign-on order.
-function traceRecv<T>(
-  name: string,
-  recvFn: (handler: (payload: T, peerId: string, metadata?: unknown) => void) => void,
-) {
-  const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => void>();
-  let attached = false;
-  return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => void) {
-    handlers.add(handler);
-    if (attached) return;
-    attached = true;
-    return recvFn((payload: T, peerId: string, metadata?: unknown) => {
-      const size = payloadSize(payload);
-      dbg("← recv", name, "from", peerId, "(" + size + "b)");
-      noteActivity();
-      for (const h of handlers) {
-        try {
-          h(payload, peerId, metadata);
-        } catch (e) {
-          console.error("[Buzz] recv handler threw:", name, e);
-        }
-      }
+  static {
+    makeRoom = (slug, signal) => new ChatRoom(slug, signal);
+  }
+
+  private constructor(slug: string, signal?: AbortSignal) {
+    this.#slug = slug;
+    handles.set(slug, (handles.get(slug) ?? 0) + 1);
+    if (signal?.aborted) void this.leave();
+    else signal?.addEventListener("abort", () => void this.leave(), { once: true });
+  }
+
+  #on(fn: (event: string, data: RoomEventData) => void): void {
+    this.#unsubs.push(onRoomEvent(this.#slug, fn));
+  }
+
+  /** The room's name (a slug: lowercase, dashes). */
+  get name(): string {
+    return this.#slug;
+  }
+
+  /** Whether this handle is still in the room. */
+  get joined(): boolean {
+    return this.#joined && isInRoom(this.#slug);
+  }
+
+  /** The room's topic ("" when none). */
+  get topic(): string {
+    return roomTopic(this.#slug) || "";
+  }
+
+  /** Who founded the room (a public key), or null while nobody has claimed it. */
+  get founder(): string | null {
+    return roomMeta(this.#slug)?.founderPubkey ?? null;
+  }
+
+  /** Whether this is a private room (its lines are encrypted with a password). */
+  get isPrivate(): boolean {
+    return roomMeta(this.#slug)?.isPrivate === true;
+  }
+
+  /** Who is in the room now (not counting this desktop's user). */
+  members(): ChatMember[] {
+    return roomMembers(this.#slug).map((m) => ({
+      pubkey: m.pubkey,
+      screenName: m.screenName,
+    }));
+  }
+
+  /** Whether `pubkey` is the room's founder or one of its ops (who may set the topic and kick). */
+  isOp(pubkey: string): boolean {
+    return isOwnerOrOpOf(this.#slug, pubkey);
+  }
+
+  /**
+   * The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+   *
+   * @wren-int limit
+   */
+  async history(limit = 200): Promise<ChatLine[]> {
+    const me = currentIdentity()?.pubkey;
+    const stored = await messagesFor("room:" + this.#slug, { limit });
+    return stored.map((m) =>
+      line(
+        {
+          msgId: m.msgId,
+          fromPubkey: m.fromPubkey,
+          screenName: m.screenName,
+          body: m.body,
+          ts: m.ts,
+          local: m.local,
+        },
+        me,
+      ),
+    );
+  }
+
+  /** Says `text` in the room, signed as the user (nothing once it is left). */
+  async send(text: string, options: ChatSendOptions = {}): Promise<void> {
+    if (!this.#joined) return;
+    await sendChatMessage(this.#slug, text, {
+      ...(options.action ? { action: true } : {}),
+      ...(options.style ? { style: options.style } : {}),
     });
-  };
-}
-
-// Join (or rejoin) a chat room. Returns the room handle + action senders.
-// Refcounted: the Buzz app and IRC/OSCAR proxy sessions share one Trystero
-// room; leaveChatRoom only tears it down when the last holder releases.
-export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
-  const existing = joinedRooms.get(slug);
-  if (existing) {
-    existing.refs += 1;
-    return existing;
   }
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room = trystero.joinRoom(
-    { appId: APP_ID },
-    ROOM_PREFIX + slug,
-  ) as unknown as ChatRoomHandle;
-  console.log("[Buzz] joined room", slug);
-  const [sendChat, recvChat] = room.makeAction<unknown>("chat");
-  const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");
-  const [sendTopic, recvTopic] = room.makeAction<unknown>("topic");
-  const [sendKick, recvKick] = room.makeAction<unknown>("kick");
-  const [sendBackfillReq, recvBackfillReq] = room.makeAction<unknown>("bfReq");
-  const [sendBackfillResp, recvBackfillResp] = room.makeAction<unknown>("bfResp");
-  const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
-  const entry: JoinedRoomEntry = {
-    slug,
-    room,
-    refs: 1,
-    actions: {
-      sendChat,
-      recvChat: multiRecv(recvChat),
-      sendPresence,
-      recvPresence: multiRecv(recvPresence),
-      sendTopic,
-      recvTopic,
-      sendKick,
-      recvKick,
-      sendBackfillReq,
-      recvBackfillReq: multiRecv(recvBackfillReq),
-      sendBackfillResp,
-      recvBackfillResp: multiRecv(recvBackfillResp),
-      sendRoomMeta,
-      recvRoomMeta,
-    },
-  };
-  joinedRooms.set(slug, entry);
-  return entry;
-}
 
-export function leaveChatRoom(slug: string) {
-  const entry = joinedRooms.get(slug);
-  if (!entry) return;
-  entry.refs = Math.max(0, entry.refs - 1);
-  if (entry.refs > 0) {
-    log("leaveChatRoom: still held (refs=" + entry.refs + ")", slug);
-    return;
+  /** Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent. */
+  async echo(text: string): Promise<void> {
+    if (this.#joined) await localEcho(this.#slug, text);
   }
-  try {
-    entry.room.leave();
-  } catch {}
-  joinedRooms.delete(slug);
+
+  /** Sets the room's topic; false when the user is not its founder or an op. */
+  async setTopic(text: string): Promise<boolean> {
+    return this.#joined ? setTopic(this.#slug, text) : false;
+  }
+
+  /** Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op. */
+  async kick(pubkey: string, reason = ""): Promise<boolean> {
+    return this.#joined ? kickFromRoom(this.#slug, pubkey, reason) : false;
+  }
+
+  /** Leaves the room (the desktop leaves it once no program holds it). */
+  async leave(): Promise<void> {
+    if (!this.#joined) return;
+    this.#joined = false;
+    for (const off of this.#unsubs.splice(0)) off();
+    const left = (handles.get(this.#slug) ?? 1) - 1;
+    if (left > 0) handles.set(this.#slug, left);
+    else {
+      handles.delete(this.#slug);
+      await leaveRoom(this.#slug);
+    }
+  }
+
+  /** A line was said (by anyone, this program included). */
+  onMessage(handler: (line: ChatLine) => void): void {
+    this.#on((event, data) => {
+      if (event === "message") handler(line(data, currentIdentity()?.pubkey));
+    });
+  }
+
+  /** Someone came into the room. */
+  onJoin(handler: (member: ChatMember) => void): void {
+    this.#on((event, data) => {
+      if (event === "system" && data.kind === "joined")
+        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+    });
+  }
+
+  /** Someone left the room. */
+  onLeave(handler: (member: ChatMember) => void): void {
+    this.#on((event, data) => {
+      if (event === "system" && data.kind === "left")
+        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+    });
+  }
+
+  /** Who is in the room, or who runs it (founder, ops), changed. */
+  onMembersChange(handler: () => void): void {
+    this.#on((event) => {
+      if (event === "members" || event === "meta" || event === "kick") handler();
+    });
+  }
+
+  /** The topic changed. */
+  onTopic(handler: (topic: ChatTopic) => void): void {
+    this.#on((event, data) => {
+      if (event === "topic")
+        handler({ text: data.text ?? this.topic, setter: data.setterPubkey ?? null });
+    });
+  }
+
+  /** Someone was kicked (the user included: see `onKicked`). */
+  onKick(handler: (kick: ChatKick) => void): void {
+    this.#on((event, data) => {
+      if (event === "kick")
+        handler({
+          target: data.targetPubkey ?? "",
+          reason: data.reason ?? "",
+          signer: data.signerPubkey ?? "",
+        });
+    });
+  }
+
+  /** The user was kicked from the room: their lines are ignored now. */
+  onKicked(handler: (kick: ChatKick) => void): void {
+    this.#on((event, data) => {
+      if (event === "kicked-self")
+        handler({
+          target: data.targetPubkey ?? "",
+          reason: data.reason ?? "",
+          signer: data.signerPubkey ?? "",
+        });
+    });
+  }
+
+  /** Earlier lines arrived from a peer (the room's history grew: read `history()` again). */
+  onHistory(handler: () => void): void {
+    this.#on((event) => {
+      if (event === "history-loaded") handler();
+    });
+  }
 }
 
-export function listJoinedRooms() {
-  return [...joinedRooms.keys()];
+/**
+ * Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+ *
+ * A program is asked once whether it may chat as the user. A private
+ * room needs its password.
+ */
+export async function join(name: string, options: ChatJoinOptions = {}): Promise<ChatRoom> {
+  const slug = slugify(name);
+  if (!slug) throw new Error(`Chat.join: "${name}" is not a room name.`);
+  await checkProgramMay(options.program, "chat");
+  await joinRoom(slug, options.password ?? null);
+  return makeRoom(slug, options.signal);
 }
 
-export function getJoinedRoom(slug: string) {
-  return joinedRooms.get(slug);
+/** The rooms this desktop is in now, by name. */
+export function rooms(): string[] {
+  return listRooms();
 }
 
-export { sign, verify, newMsgId };
-import { YoreError } from "../std/errors.ts";
+/**
+ * A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+ *
+ * @example
+ * ```wren
+ * import "net/chat" for Chat
+ * System.print(Chat.slugifyRoomName("#Cool Lounge!")) //> cool-lounge
+ * ```
+ */
+export function slugifyRoomName(name: string): string {
+  return slugify(name);
+}
+
+/** The rooms the desktop ships, with their fixed owners (Buzz lists them even when empty). */
+export function curatedRooms(): CuratedRoom[] {
+  return Object.entries(CURATED_ROOMS).map(([name, room]) => ({
+    name,
+    label: room.label,
+    description: room.description,
+    owner: room.ownerPubkey || null,
+  }));
+}

@@ -525,6 +525,12 @@ module or widget.
 
 ### 5.8 Performance and budgets
 
+(Amended in G1.3c: the one 6 000-line number, "bootstrap plus every
+module", was outgrown when the toolkit generated — 6 291 lines, while a
+worker importing everything still booted in 80 ms at load average 76. The
+compile gate now budgets each part a program pays for: the bootstrap below
+1 500 lines and any one module below 6 000, with the 100 ms boot unchanged.)
+
 The compile gate keeps its numbers (100 ms worker boot, 6 000 bootstrap
 lines, measured at 29 ms / 1 278 lines for stdlib + 21 control types) but
 the bootstrap is **assembled per program**, which is what keeps the budget

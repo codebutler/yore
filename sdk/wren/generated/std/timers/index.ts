@@ -3,12 +3,13 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Timers } from "./Timers.ts";
-import { TimerHandle } from "./TimerHandle.ts";
-export { Timers, TimerHandle };
+import { Timer } from "./Timer.ts";
+import { TimerTickEvent } from "./TimerTickEvent.ts";
+export { Timers, Timer, TimerTickEvent };
 
-/** `import "std/timers" for Timers, TimerHandle` */
+/** `import "std/timers" for Timers, Timer, TimerTickEvent` */
 export const MODULE = {
   path: "std/timers",
   file: "sdk/std/timers.ts",
-  descriptors: [Timers, TimerHandle] as readonly AnyDesc[],
+  descriptors: [Timers, Timer, TimerTickEvent] as readonly AnyDesc[],
 } as const;

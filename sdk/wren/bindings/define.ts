@@ -29,6 +29,9 @@
 // Pure and DOM-free. A descriptor module must never import its `.host.ts`.
 
 import type { Window } from "../../gui/toolkit.ts";
+import type { Program } from "../../system/program/internal/program.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { DrawingThread } from "../../platform/drawing/thread.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -45,6 +48,15 @@ export interface Caller {
    *  Wrench form whose code made the call unloads): timers stop, event
    *  subscriptions drop. */
   readonly signal: AbortSignal;
+  /** The calling program itself (its title, its folder, ending it). */
+  readonly program: Program;
+  /** The desktop a floating surface (a Surface, an Overlay, a Popover) opens
+   *  on: the shell's, unless the embedder supplies another. */
+  readonly environment: UiEnvironment;
+  /** Where the calling program draws: its VM's thread (a worker VM), which
+   *  a Canvas hands its surface to for the Paint event's painter. Absent for
+   *  a program that cannot draw (a main-thread VM). */
+  readonly drawing?: DrawingThread | null;
 }
 
 /** Where a member is answered: the host, the VM (a `wren` body), or only
@@ -119,6 +131,10 @@ export interface PropDesc<
   readonly internal?: boolean;
   /** Markdown after the one-line description: prose and examples. */
   readonly docs?: string;
+  /** The class's `bind<Stem>` for this property: assigning a Signal,
+   *  Computed or Fn binds it, so the setter also takes those (its typed
+   *  head says so). */
+  readonly bind?: string;
 }
 
 export interface MethodDesc<
@@ -141,6 +157,13 @@ export interface MethodDesc<
   /** A host method whose TypeScript returns `this`: the Wren method returns
    *  its receiver, so a chain reads the same in both (nothing crosses back). */
   readonly fluent?: boolean;
+  /** A generic method's own type parameters (`each(of T)`), named by its
+   *  params' `t.typeParam`s: bound at a call from what it is given. */
+  readonly typeParams?: readonly TypeParamDesc[];
+  /** A one-way post: the page is told and never answers, so the calling
+   *  fiber does not park (a setter; a `@wren-nowait` member). A failure
+   *  is reported asynchronously, by member name. */
+  readonly nowait?: boolean;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -185,6 +208,7 @@ type PropOptions = {
   readonly design?: PropDesign;
   readonly internal?: boolean;
   readonly docs?: string;
+  readonly bind?: string;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -209,6 +233,7 @@ export function prop<T extends WrenType, const O extends PropOptions = {}>(
     ...(options?.design ? { design: options.design } : {}),
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
+    ...(options?.bind ? { bind: options.bind } : {}),
   };
 }
 
@@ -217,6 +242,8 @@ type MethodOptions = {
   readonly internal?: boolean;
   readonly docs?: string;
   readonly fluent?: boolean;
+  readonly typeParams?: readonly TypeParamDesc[];
+  readonly nowait?: boolean;
 };
 
 export function method<
@@ -239,6 +266,8 @@ export function method<
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.fluent ? { fluent: true } : {}),
+    ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
+    ...(options?.nowait ? { nowait: true } : {}),
   };
 }
 
@@ -311,6 +340,9 @@ export interface ServiceDesc<
   readonly constants: Members<ConstDesc>;
   /** Wren members emitted verbatim into the class (helpers VM members call). */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
 }
 
 /** Who delivers a class's events. "host": `on<Event>(fn)` hands the block to
@@ -345,6 +377,9 @@ export interface ClassDesc<
   readonly constructors: Ctors;
   /** Wren members emitted verbatim into the class. */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
   /** false: the class declares no generated constructor and registers no
    *  proxy maker — its fragment constructs instances and interns them with
    *  `Refs_.add(id, this)` (a Wrench form: made by the user's subclass). */
@@ -358,6 +393,13 @@ export interface ClassDesc<
   /** Wren library classes its VM members use, by module (`std/signal`'s
    *  Signal for a widget's bind and each): the module imports them. */
   readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
+}
+
+/** One type parameter of a generated class: `T`, bounded by a class. */
+export interface TypeParamDesc {
+  readonly name: string;
+  /** The class an argument must be (and an omitted one is). */
+  readonly bound?: string;
 }
 
 export interface ValueDesc<
@@ -382,6 +424,9 @@ export interface ValueDesc<
   readonly wire: string;
   readonly description: string;
   readonly extends: ValueDesc | null;
+  /** Its type parameters (`PressSample(of T as Widget)`): types for the
+   *  editor only; nothing at run time. */
+  readonly typeParams: readonly TypeParamDesc[];
   /** Fields declared here. */
   readonly fields: F;
   /** Inherited fields first, then these. */
@@ -403,6 +448,9 @@ export interface ValueDesc<
   readonly methods: M;
   /** Wren members emitted verbatim into the class. */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
 }
 
 export interface TopicDesc<P extends Params = Params> {
@@ -428,6 +476,7 @@ export function defineService<
     readonly wren?: string;
     readonly module?: string;
     readonly docs?: string;
+    readonly thread?: "vm";
   },
 ): ServiceDesc<M, P> {
   return {
@@ -441,6 +490,7 @@ export function defineService<
     props: (spec.props ?? {}) as P,
     constants: spec.constants ?? {},
     wren: spec.wren ?? "",
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
 }
 
@@ -468,6 +518,7 @@ export function defineClass<
     readonly module?: string;
     readonly docs?: string;
     readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
+    readonly thread?: "vm";
   },
 ): Omit<ClassDesc<P, M, E, L>, "extends" | "constructors"> & {
   readonly extends: X;
@@ -490,7 +541,17 @@ export function defineClass<
     construct: spec.construct ?? spec.extends?.construct ?? true,
     idGetter: spec.idGetter ?? true,
     ...(spec.wrenImports ? { wrenImports: spec.wrenImports } : {}),
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
+}
+
+/** Makes a stand-in value shape answer with `real`'s fields: a value that
+ *  names itself, or two values that name each other, are generated with a
+ *  fields-less stand-in (a descriptor cannot name itself while it is being
+ *  defined), bound here once the real one exists. */
+export function bindShape(shape: ValueDesc, real: ValueDesc): void {
+  Object.defineProperty(shape, "allFields", { get: () => real.allFields, configurable: true });
+  Object.defineProperty(shape, "fields", { get: () => real.fields, configurable: true });
 }
 
 /** A class by name only, for a member of a class that takes or returns
@@ -534,6 +595,7 @@ export function defineValue<
   spec: {
     readonly description: string;
     readonly extends?: X;
+    readonly typeParams?: readonly TypeParamDesc[];
     readonly fields: F;
     readonly fieldDocs?: { readonly [K in keyof F]?: string };
     readonly statics?: S;
@@ -545,6 +607,7 @@ export function defineValue<
     readonly wren?: string;
     readonly module?: string;
     readonly docs?: string;
+    readonly thread?: "vm";
   },
 ): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M, SP> & {
   readonly extends: X;
@@ -558,6 +621,7 @@ export function defineValue<
     wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     extends: parent as X,
+    typeParams: spec.typeParams ?? [],
     fields: spec.fields,
     allFields: { ...parent?.allFields, ...spec.fields } as never,
     statics: (spec.statics ?? {}) as S,
@@ -567,6 +631,7 @@ export function defineValue<
     props: (spec.props ?? {}) as P,
     methods: (spec.methods ?? {}) as M,
     wren: spec.wren ?? "",
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
 }
 
@@ -592,7 +657,22 @@ export function ctorList(entry: CtorDesc | readonly CtorDesc[]): readonly CtorDe
 // ── The inferred implementation contract ─────────────────────────────────
 
 /** What the host returns for a declared return type. */
-type ReturnOf<R> = R extends { readonly type: "void" } ? void : HostOf<R>;
+/** What an implementation may hand back: the host value, with its lists
+ *  (and records' lists) readonly — a TypeScript API may return a readonly
+ *  array, and the binding only reads what it is given. */
+type Outgoing<T> = T extends readonly (infer U)[]
+  ? readonly Outgoing<U>[]
+  : T extends { readonly [INSTANCE]: infer C extends ClassDesc }
+    ? string extends keyof C["props"]
+      ? object // a handle named by name (a value's Run): its class is not known here
+      : T
+    : T extends (...args: never[]) => unknown
+      ? T
+      : T extends object
+        ? { readonly [K in keyof T]: Outgoing<T[K]> }
+        : T;
+
+type ReturnOf<R> = R extends { readonly type: "void" } ? void : Outgoing<HostOf<R>>;
 
 type MethodImpl<D> =
   D extends MethodDesc<infer P, infer R>
@@ -639,7 +719,10 @@ type AllEvents<C, D extends number = 8> = [D] extends [never]
 
 /** `fire.Click({})`, `fire.MouseDown({ button, x, y })`. */
 export type Fire<E> = {
-  readonly [K in keyof E]: E[K] extends EventDesc<infer A> ? (args: ArgsOf<A>) => void : never;
+  // Readonly like a return (`Outgoing`): the binding only reads a sample.
+  readonly [K in keyof E]: E[K] extends EventDesc<infer A>
+    ? (args: Outgoing<ArgsOf<A>>) => void
+    : never;
 };
 
 /** The host members of one record of props. */
@@ -714,7 +797,9 @@ export type ClassImpl<C extends ClassDesc> = {
   /** Events wired LAZILY: `Click` runs once, when a script first gives the
    *  instance a block for Click (subscribing some hooks changes what a
    *  widget does: a press handler makes it the press target). */
-  readonly events?: { readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void };
+  readonly events?: {
+    readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K], caller: Caller) => void;
+  };
 } & ([keyof AllEvents<C>] extends [never]
   ? { readonly wire?: never }
   : // Only a class whose events the host delivers must be wired; an erased
@@ -725,12 +810,18 @@ export type ClassImpl<C extends ClassDesc> = {
         | {
             readonly wire?: never;
             readonly events: {
-              readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void;
+              readonly [K in keyof AllEvents<C>]?: (
+                fire: Fire<AllEvents<C>>[K],
+                caller: Caller,
+              ) => void;
             };
           }
     : [C["listeners"]] extends ["vm"]
       ? { readonly wire?: never }
-      : { readonly wire?: (fire: Fire<AllEvents<C>>) => void | (() => void) });
+      : // Method syntax, so a concrete class's wire (its own events) fits the
+        // erased one: a class naming itself (`classRef`, `Menu.items`) has
+        // an erased ClassDesc as its return type.
+        { wire?(fire: Fire<AllEvents<C>>): void | (() => void) });
 
 const INSTANCE: unique symbol = Symbol("wren-binding-instance");
 

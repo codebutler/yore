@@ -135,7 +135,7 @@ test("checkbox pointer activation updates retained state and semantics without a
     expect(host.tree.scene.get(host.root.id).state.control.checked).toBe(true);
     host.click();
     expect(host.root.isChecked()).toBe(false);
-    host.root.disabled().flush();
+    host.root.enabled(false).flush();
     host.click();
     expect(host.root.isChecked()).toBe(false);
   } finally {
@@ -271,7 +271,7 @@ test("checkbox intrinsic chrome is 14px and checked updates repaint its mark", (
     expect(host.pixels()).not.toEqual(unchecked);
     host.click();
     expect(host.pixels()).toEqual(unchecked);
-    host.root.disabled().flush();
+    host.root.enabled(false).flush();
     expect(host.pixels()).not.toEqual(unchecked);
   } finally {
     host.dispose();

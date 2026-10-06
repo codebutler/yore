@@ -1,0 +1,212 @@
+// Every Toolbox control is its toolkit widget (G1.3c-2b): each type builds
+// from its defaults in both modes, every Properties row the widget answers
+// reads back what was stored, every event names a real hook, and a widget a
+// program made is recognized as its type. The generated designer metadata
+// (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
+
+import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./registry.ts";
+import { designTypeOf } from "./widget-control.ts";
+import { CONTROL_TYPES } from "./registry.ts";
+import { GENERATED_MODULES } from "../../generated/index.ts";
+import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
+import type { PropValue } from "../form-model.ts";
+
+/** A value for a row other than its default, of the row's kind. */
+function another(
+  kind: string,
+  current: PropValue,
+  options?: readonly string[],
+): PropValue | undefined {
+  if (kind === "boolean") return !current;
+  if (kind === "number") return typeof current === "number" ? current + 1 : 7;
+  if (kind === "enum" && options?.length) return options.find((o) => o !== current);
+  if (kind === "text" || kind === "multiline") return "Changed";
+  return undefined;
+}
+
+describe("the Toolbox's controls are the toolkit widgets", () => {
+  test("every type builds from its defaults, in the designer and at run time", () => {
+    expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
+    for (const kind of CONTROL_TYPES) {
+      const props = kind.defaultProps(
+        `${kind.namePrefix[0]!.toLowerCase()}${kind.namePrefix.slice(1)}1`,
+      );
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, props);
+        expect(designTypeOf(instance.widget)).toBe(kind.type);
+        instance.dispose();
+      }
+    }
+  });
+
+  test("a row set on the control reads back as stored", () => {
+    const skipped: string[] = [];
+    for (const kind of CONTROL_TYPES) {
+      for (const spec of kind.props) {
+        if (spec.key === "name" || ["left", "top", "width", "height"].includes(spec.key)) continue;
+        // A fresh control per row: a range's min would clamp its value.
+        const instance = kind.build("run", kind.defaultProps("x1"));
+        const current = instance.get(spec.key);
+        const next = another(
+          spec.kind,
+          current,
+          "options" in spec ? spec.options.map((o) => o.value) : undefined,
+        );
+        if (next === undefined) skipped.push(`${kind.type}.${spec.key}`);
+        else {
+          instance.set(spec.key, next);
+          expect([kind.type, spec.key, instance.get(spec.key)]).toEqual([
+            kind.type,
+            spec.key,
+            next,
+          ]);
+        }
+        instance.dispose();
+      }
+    }
+    // Colours, fonts, lists, paths and sizing are exercised by their own
+    // tests (props.test.ts, the samples); nothing else is left out.
+    expect(skipped.every((s) => !/\.(text|value|checked|enabled|tag)$/.test(s))).toBe(true);
+  });
+
+  test("every event a control lists is one it can raise", () => {
+    for (const kind of CONTROL_TYPES) {
+      const instance = kind.build("run", kind.defaultProps("x1"));
+      for (const event of kind.events)
+        expect(() => instance.on(event.name, () => {})).not.toThrow();
+      instance.dispose();
+    }
+  });
+
+  test("the name stem is the widget's: button1, input1, listBox1", () => {
+    const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
+    expect(stems.Button).toBe("Button");
+    expect(BUILTIN_CONTROLS.type("Input").events[0]?.name).toBe("Input");
+    expect(BUILTIN_CONTROLS.type("ListBox").events[0]?.name).toBe("Change");
+    expect(BUILTIN_CONTROLS.type("Button").events[0]?.name).toBe("Click");
+  });
+
+  test("a Label's Format Markdown formats its text; Text reads back as written", () => {
+    const kind = BUILTIN_CONTROLS.type("Label");
+    const label = kind.build("run", {
+      ...kind.defaultProps("label1"),
+      text: "Saved **report.txt** & `3` warnings",
+      format: "markdown",
+    });
+    // The widget shows it formatted (no ** or backticks); no access key.
+    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
+    // Plain again: shown as written, the & marking an access key as before.
+    label.set("format", "plain");
+    expect(label.widget.getText()).toBe("Saved **report.txt** & `3` warnings");
+    expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
+    label.set("format", "markdown");
+    label.set("useMnemonic", false);
+    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    label.dispose();
+  });
+});
+
+// The G1.5 gate: every public widget a program can make and place is in the
+// Toolbox, with a glyph of its own and a size to draw a new one at — so a
+// widget the SDK adds appears there with no extra step (the generator fails
+// the build for one that lacks its glyph or size).
+describe("every public widget is a Toolbox control", () => {
+  interface Desc {
+    readonly name: string;
+    readonly kind?: string;
+    readonly extends?: Desc;
+    readonly constructors?: Record<string, unknown>;
+  }
+  const lineage = (d: Desc | undefined): string[] => (d ? [d.name, ...lineage(d.extends)] : []);
+  const placeable = GENERATED_MODULES.flatMap((m) => m.descriptors as readonly Desc[]).filter(
+    (d) =>
+      d.kind === "class" &&
+      d.name !== "Widget" &&
+      Object.keys(d.constructors ?? {}).length > 0 &&
+      lineage(d).includes("Widget") &&
+      !lineage(d).includes("Window") &&
+      // A floating surface is a root a program opens, not a form control.
+      !lineage(d).includes("Surface") &&
+      !lineage(d).includes("Popover") &&
+      !lineage(d).includes("Listbox"),
+  );
+
+  test("each placeable widget has designer metadata and a Toolbox tool", () => {
+    expect(placeable.length).toBeGreaterThanOrEqual(28);
+    const designed = new Set(DESIGNER_CONTROLS.map((c) => c.widget));
+    const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
+    expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
+    expect(placeable.map((d) => d.name).filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...designed].filter((n) => !inToolbox.has(n))).toEqual([]);
+  });
+
+  test("each tool has a glyph of its own and a size", () => {
+    const icons = CONTROL_TYPES.map((k) => k.icon);
+    expect(icons.filter((icon) => !iconAsset(icon))).toEqual([]);
+    expect(icons.filter((icon, i) => icons.indexOf(icon) !== i)).toEqual([]);
+    for (const k of CONTROL_TYPES) {
+      expect(k.defaultSize.width).toBeGreaterThan(0);
+      expect(k.defaultSize.height).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("slots (@wren-slot)", () => {
+  test("every slot is a container inside its control's widget, in both modes", () => {
+    const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
+    expect(slotted.map((k) => k.type).sort()).toEqual(["Artboard", "ListDetail", "SplitView"]);
+    for (const kind of slotted)
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, kind.defaultProps("x"));
+        for (const { name } of kind.slots!) {
+          const box = instance.slot?.(name);
+          expect(box, `${kind.type}.${name}`).toBeTruthy();
+          let up = box!.parent;
+          while (up && up !== instance.widget) up = up.parent;
+          expect(up, `${kind.type}.${name} is inside the widget`).toBe(instance.widget);
+        }
+        expect(instance.slot?.("nowhere")).toBeNull();
+        instance.dispose();
+      }
+  });
+
+  test("a setter's slot fills the box its widget sizes; a constructor's is its widget's part", async () => {
+    const { RecordingRenderer } = await import("../../../gui/widget-kernel.ts");
+    const layout = (type: string, slot: string) => {
+      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const instance = kind.build("run", kind.defaultProps("x"));
+      instance.widget.mount(new RecordingRenderer(), "root");
+      return instance.slot!(slot)!.state.layout;
+    };
+    // An Artboard's surface is a block box of the page's size (G7.6): its
+    // slot fills it, or a Canvas placed there has no room and no hits.
+    expect(layout("Artboard", "surface")).toMatchObject({
+      width: { unit: "fill" },
+      height: { unit: "fill" },
+    });
+    // A SplitView's panes are its own flex parts: the split sizes them.
+    expect(layout("SplitView", "b")).toMatchObject({ grow: 1 });
+  });
+
+  test("a TabbedPane has one slot per tab: its Tabs row names them", () => {
+    const kind = CONTROL_TYPES.find((k) => k.type === "TabbedPane")!;
+    expect(kind.slotList).toBe("tabLabels");
+    expect(kind.container).toBe(true);
+    const instance = kind.build("run", { ...kind.defaultProps("tabs1"), tabLabels: "A\nB" });
+    const page = instance.slot!("B")!;
+    expect(instance.slot!("B")).toBe(page);
+    let up = page.parent;
+    while (up && up !== instance.widget) up = up.parent;
+    expect(up).toBe(instance.widget);
+    instance.dispose();
+  });
+
+  test("a container whose widget lays out its own children says so", () => {
+    const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
+    expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
+    for (const type of own) expect(CONTROL_TYPES.find((k) => k.type === type)!.flow).toBe("row");
+  });
+});

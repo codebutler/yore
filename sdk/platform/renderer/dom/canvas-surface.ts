@@ -15,7 +15,7 @@ import {
   validateCanvasSurfaceState,
 } from "../canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../../canvas.ts";
-import { coreFontStackNames } from "../../font-assets.ts";
+import { MONO_FONT_STACK } from "../../font-assets.ts";
 import { schemeAt } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
@@ -30,6 +30,7 @@ import {
   windowHostSize,
 } from "./compositor.ts";
 import { drawableFrameSource } from "../../camera-frame.ts";
+import { floodFill, pickColor, stampLine, strokeEllipse, strokeRect } from "../pixel-editor.ts";
 
 function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value)
@@ -63,7 +64,12 @@ export class DomCanvasSurface {
   readonly #pointerLockChange: () => void;
   readonly #workerFrameDue: () => void;
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
-  readonly profile: CanvasSurfaceState["profile"];
+  /** The realization family. A surface mounted "unclaimed" takes its profile
+   *  once, on the first update that names one (the toolkit Canvas claims its
+   *  mode lazily: a worker transfer or a window mirror can only be claimed
+   *  after mount); after that it never changes. */
+  #profile: CanvasSurfaceState["profile"];
+  readonly #loadCanvasKit: CanvasKitLoader | undefined;
   #disposed = false;
   #skiaGeneration = 0;
   #skia: {
@@ -98,17 +104,26 @@ export class DomCanvasSurface {
     if (state.profile === "skia" && !loadCanvasKit)
       throw new Error("Skia Canvas requires an explicit CanvasKit loader");
     this.#element = element;
-    this.profile = state.profile;
+    this.#profile = state.profile;
+    this.#loadCanvasKit = loadCanvasKit;
     this.#workerFrameDue = onWorkerFrameDue;
     this.#resolveWindow = resolveWindow;
     element.addEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
     element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
-    if (this.profile === "skia") {
-      this.#skiaReady = this.#initializeSkia(loadCanvasKit!);
-      this.#skiaReady.catch(() => {});
-    }
+    if (this.profile === "skia") this.#startSkia();
+  }
+
+  get profile(): CanvasSurfaceState["profile"] {
+    return this.#profile;
+  }
+
+  #startSkia(): void {
+    const load = this.#loadCanvasKit;
+    if (!load) throw new Error("Skia Canvas requires an explicit CanvasKit loader");
+    this.#skiaReady = this.#initializeSkia(load);
+    this.#skiaReady.catch(() => {});
   }
 
   whenReady(): Promise<void> {
@@ -117,8 +132,14 @@ export class DomCanvasSurface {
 
   update(state: CanvasSurfaceState): void {
     validateCanvasSurfaceState(state);
-    if (state.profile !== this.profile)
-      throw new Error("Canvas: mounted surface profile cannot change");
+    if (state.profile !== this.#profile) {
+      if (this.#profile !== "unclaimed")
+        throw new Error("Canvas: mounted surface profile cannot change");
+      if (state.profile === "skia" && !this.#loadCanvasKit)
+        throw new Error("Skia Canvas requires an explicit CanvasKit loader");
+      this.#profile = state.profile;
+      if (state.profile === "skia") this.#startSkia();
+    }
     setCanvasDeclaredOpaque(this.#element, state.opaque === true);
     this.#element.style.display = "block";
     this.#element.style.imageRendering = state.pixelated ? "pixelated" : "auto";
@@ -212,21 +233,6 @@ export class DomCanvasSurface {
         return { type: "none" };
       case "borrow-skia-surface":
         return { type: "canvas-skia-surface", receipt: this.#borrowSkiaSurface() };
-      case "fit-backing": {
-        const box = this.#clientBox();
-        if (box.width > 0 && box.height > 0) {
-          this.#setBacking(Math.round(box.width * box.dpr), Math.round(box.height * box.dpr));
-        }
-        return { type: "canvas-client-box", box };
-      }
-      case "client-box":
-        return { type: "canvas-client-box", box: this.#clientBox() };
-      case "measure-text": {
-        const context = this.#ensureNativeContext();
-        const family = coreFontStackNames(action.family ?? "ui");
-        context.font = `${action.weight ?? "normal"} ${action.size}px ${family}`;
-        return { type: "canvas-text-width", width: context.measureText(action.text).width };
-      }
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
@@ -318,6 +324,97 @@ export class DomCanvasSurface {
         }
         invalidateHostedDescendant(this.#element);
         return { type: "none" };
+      case "pixel-resize":
+        this.#setBacking(action.width, action.height);
+        return { type: "none" };
+      case "pixel-fill": {
+        const context = this.#ensureNativeContext();
+        context.fillStyle = action.color;
+        context.fillRect(0, 0, this.#element.width, this.#element.height);
+        return { type: "none" };
+      }
+      case "pixel-clear":
+        this.#ensureNativeContext().clearRect(0, 0, this.#element.width, this.#element.height);
+        return { type: "none" };
+      case "pixel-stamp-line":
+        stampLine(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-stroke-rect":
+        strokeRect(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-stroke-ellipse":
+        strokeEllipse(
+          this.#ensureNativeContext(),
+          action.x0,
+          action.y0,
+          action.x1,
+          action.y1,
+          action.color,
+          action.size,
+        );
+        return { type: "none" };
+      case "pixel-flood-fill":
+        floodFill(this.#ensureNativeContext(), action.x, action.y, action.color);
+        return { type: "none" };
+      case "pixel-pick-color":
+        return {
+          type: "canvas-color",
+          color: pickColor(this.#ensureNativeContext(), action.x, action.y),
+        };
+      case "pixel-read": {
+        const context = this.#ensureNativeContext();
+        const image = context.getImageData(0, 0, this.#element.width, this.#element.height);
+        return {
+          type: "canvas-pixels",
+          pixels: {
+            width: this.#element.width,
+            height: this.#element.height,
+            data: new Uint8ClampedArray(image.data),
+          },
+        };
+      }
+      case "pixel-overlay": {
+        const context = this.#ensureNativeContext();
+        const overlay = this.#element.ownerDocument.createElement("canvas");
+        overlay.width = action.pixels.width;
+        overlay.height = action.pixels.height;
+        const overlayContext = overlay.getContext("2d");
+        if (!overlayContext) throw new Error("Canvas: pixel overlay unavailable");
+        overlayContext.putImageData(
+          new ImageData(
+            new Uint8ClampedArray(action.pixels.data),
+            action.pixels.width,
+            action.pixels.height,
+          ),
+          0,
+          0,
+        );
+        context.drawImage(overlay, 0, 0);
+        return { type: "none" };
+      }
+      case "pixel-snapshot": {
+        const src = this.#element.toDataURL("image/png");
+        return {
+          type: "canvas-image",
+          image: { type: "image", src, width: this.#element.width, height: this.#element.height },
+        };
+      }
       case "camera-sample": {
         const width = Math.max(1, Math.floor(action.width));
         const height = Math.max(1, Math.floor(action.height));
@@ -359,6 +456,23 @@ export class DomCanvasSurface {
         } else {
           context.fillRect(0, 0, this.#element.width, this.#element.height);
         }
+        context.restore();
+        return { type: "none" };
+      }
+      case "camera-text": {
+        const { lines, cellWidth, cellHeight, size, color, background } = action.grid;
+        const columns = lines.reduce((n, line) => Math.max(n, line.length), 0);
+        const width = Math.max(1, Math.ceil(columns * cellWidth));
+        const height = Math.max(1, Math.ceil(lines.length * cellHeight));
+        this.#setBacking(width, height);
+        const context = this.#ensureNativeContext();
+        context.save();
+        context.fillStyle = resolveCanvasColor(this.#element, background);
+        context.fillRect(0, 0, width, height);
+        context.font = `${size}px ${MONO_FONT_STACK}`;
+        context.textBaseline = "top";
+        context.fillStyle = resolveCanvasColor(this.#element, color);
+        lines.forEach((line, row) => context.fillText(line, 0, row * cellHeight));
         context.restore();
         return { type: "none" };
       }
@@ -492,14 +606,6 @@ export class DomCanvasSurface {
         invalidateHostedDescendant(this.#element);
       },
     });
-  }
-
-  #clientBox(): { width: number; height: number; dpr: number } {
-    return {
-      width: this.#element.clientWidth,
-      height: this.#element.clientHeight,
-      dpr: Math.max(1, globalThis.devicePixelRatio || 1),
-    };
   }
 
   #syncRefocus(enabled: boolean): void {

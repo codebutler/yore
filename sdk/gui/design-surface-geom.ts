@@ -5,22 +5,39 @@
 import type { SizingMode } from "./sizing.ts";
 import { snapToCell } from "./internal/drag-math.ts";
 
+/** A size, in pixels. */
 export interface DesignSize {
+  /** The width, in pixels. */
   width: number;
+  /** The height, in pixels. */
   height: number;
 }
 
+/** A rectangle, in pixels, in its parent's frame. */
 export interface DesignRect extends DesignSize {
+  /** The left edge. */
   x: number;
+  /** The top edge. */
   y: number;
 }
 
+/** One item on a design surface: where it is and how it may be edited. */
 export interface DesignItem extends DesignRect {
+  /** The item's id: what the surface's events report. */
   id: string;
+  /** What the item's widget was built from, when that can change: a new
+   *  key (a different object in the slot) asks for a new widget; the same
+   *  key keeps the widget while the item moves and resizes. */
+  contentKey?: string;
+  /** The narrowest a resize may make it. */
   minWidth?: number;
+  /** The shortest a resize may make it. */
   minHeight?: number;
+  /** Whether it shows resize handles. Default true. */
   resizable?: boolean;
+  /** Whether a click or a marquee selects it. Default true. */
   selectable?: boolean;
+  /** Selectable but never moved or resized. */
   locked?: boolean;
   /** Not drawn, not hit and never edited on the surface, yet it may stay
    *  in the selection: another view (an outline) can still select it. */
@@ -29,6 +46,10 @@ export interface DesignItem extends DesignRect {
    *  item's top-left, it is drawn inside it (clipped to it), and it moves and
    *  hides with it. A missing, unknown or cyclic parent means the surface. */
   parent?: string;
+  /** Which of its container's named child containers it sits in
+   *  (`itemSlot`: a split's pane); x/y are then in that slot's frame. A
+   *  slot the container has not registered means its first. */
+  slot?: string;
   /** Items can be drawn into this one and dropped onto it (a frame). */
   container?: boolean;
   /** A container whose children FLOW (a row or column box) instead of
@@ -44,22 +65,57 @@ export interface DesignItem extends DesignRect {
 
 /** A flow container's layout — the toolkit's row/column box, closed. */
 export interface DesignFlow {
+  /** Children side by side (`row`) or stacked (`column`). */
   direction: "row" | "column";
+  /** The space between children, in pixels. */
   gap: number;
+  /** The space inside the container's edge, in pixels. */
   padding: number;
-  justify: "start" | "center" | "end" | "between";
-  align: "start" | "center" | "end" | "stretch";
+  /** Where the children sit along the flow. */
+  justify: "start" | "center" | "end" | "between" | "around";
+  /** Where the children sit across the flow. */
+  align: "start" | "center" | "end" | "stretch" | "baseline";
 }
 
+/** How each axis of an item is sized. */
 export interface DesignSizing {
+  /** The width's mode. */
   width: SizingMode;
+  /** The height's mode. */
   height: SizingMode;
 }
 
+/** What a press on a design surface does. */
 export type DesignTool =
-  | { kind: "pointer" }
-  | { kind: "create"; token: string }
-  | { kind: "interact"; id: string };
+  | {
+      /** `pointer`: select and move; `create`: draw a new item;
+       *  `interact`: the pointer goes to one item's widget. */
+      kind: "pointer";
+    }
+  | {
+      /** `pointer`: select and move; `create`: draw a new item;
+       *  `interact`: the pointer goes to one item's widget. */
+      kind: "create";
+      /** What to create, reported in the `create` change. */
+      token: string;
+    }
+  | {
+      /** `pointer`: select and move; `create`: draw a new item;
+       *  `interact`: the pointer goes to one item's widget. */
+      kind: "interact";
+      /** The item whose widget takes the pointer. */
+      id: string;
+    };
+
+/** Where one item lands when a move carries it out of a flow. */
+export interface DesignPosition {
+  /** The item. */
+  id: string;
+  /** Its left, in its new parent's frame. */
+  x: number;
+  /** Its top, in its new parent's frame. */
+  y: number;
+}
 
 /** Geometry is in the frame of the item's parent (the surface when it has
  *  none). A `create` or `move` that carries `parent` lands in that container
@@ -74,23 +130,46 @@ export type DesignTool =
  *  out. A resize of a flowed item only means its width/height. */
 export type DesignChange =
   | ({
+      /** What the gesture proposes: `create` a new item (its rect), `move`
+       *  items (by dx/dy), or `resize` one (its new rect). */
       type: "create";
+      /** The create tool's token (what to make). */
       token: string;
+      /** Drawn by a drag (false: a click, the default size). */
       dragged: boolean;
+      /** The container it lands in (null: the surface); absent when it
+       *  stays where it is. */
       parent?: string | null;
+      /** The container's slot it lands in, when the container has slots. */
+      slot?: string;
+      /** Its place among a flow container's children. */
       index?: number;
     } & DesignRect)
   | {
+      /** What the gesture proposes: `create` a new item (its rect), `move`
+       *  items (by dx/dy), or `resize` one (its new rect). */
       type: "move";
+      /** The items moved. */
       ids: string[];
+      /** How far right they move. */
       dx: number;
+      /** How far down they move. */
       dy: number;
+      /** The container it lands in (null: the surface); absent when it
+       *  stays where it is. */
       parent?: string | null;
+      /** The container's slot it lands in, when the container has slots. */
+      slot?: string;
+      /** Its place among a flow container's children. */
       index?: number;
-      positions?: { id: string; x: number; y: number }[];
+      /** Where each item lands, when it leaves a flow container. */
+      positions?: DesignPosition[];
     }
   | ({
+      /** What the gesture proposes: `create` a new item (its rect), `move`
+       *  items (by dx/dy), or `resize` one (its new rect). */
       type: "resize";
+      /** The item resized. */
       id: string;
       /** The handle dragged: which axes the user sized (e/w width, n/s
        *  height, a corner both). */

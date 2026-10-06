@@ -1,6 +1,9 @@
 {
-  "packages": ["solid-js"],
+  "packages": [
+    "solid-js"
+  ],
   "expects": [
+    "batch",
     "createSignal",
     "createMemo",
     "createRenderEffect",

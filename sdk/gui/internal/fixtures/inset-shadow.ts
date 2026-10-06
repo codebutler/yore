@@ -1,5 +1,6 @@
+import { Color } from "../../../std/color.ts";
+import type { BoxShadow } from "../widgets/widget.ts";
 import { Box } from "../widgets/box.ts";
-import type { ShadowState } from "../../../platform/renderer/types.ts";
 
 export const insetShadowCases = [
   {
@@ -55,13 +56,13 @@ export const insetShadowCases = [
 ] as const;
 
 export function insetShadowFixture(entry: (typeof insetShadowCases)[number]) {
-  const shadows: ShadowState[] = [
+  const shadows: BoxShadow[] = [
     {
       offsetX: 3,
       offsetY: 2,
       blur: entry.blur,
       spread: entry.spread,
-      color: { rgb: [255, 0, 0], opacity: 1 },
+      color: Color.rgb(255, 0, 0),
       inset: true,
     },
   ];
@@ -71,13 +72,13 @@ export function insetShadowFixture(entry: (typeof insetShadowCases)[number]) {
       offsetY: 4,
       blur: 0,
       spread: 0,
-      color: { rgb: [0, 0, 255], opacity: 1 },
+      color: Color.rgb(0, 0, 255),
       inset: true,
     });
   return new Box()
     .w(40)
     .h(24)
-    .bg({ rgb: [255, 255, 255], opacity: 1 })
-    .border({ rgb: [0, 0, 0], opacity: 1 }, 2)
+    .background(Color.rgb(255, 255, 255))
+    .border(Color.rgb(0, 0, 0), 2)
     .shadows(shadows);
 }

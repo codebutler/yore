@@ -1,5 +1,7 @@
+import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
-import type { BindContext } from "./bindings/dispatch.ts";
+import type { WatchdogTimers } from "./watchdog.ts";
+import type { BindContext, HostBindings } from "./bindings/dispatch.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -81,9 +83,12 @@ export type WrenEngine = {
    *  1 + an index into REPLACE_FAILURES. Runs between interprets. */
   replaceMethods(target: string, source: string): Promise<{ code: number; detail: string }>;
   alive(): boolean;
-  dispose(): void;
+  /** Settles once the engine's thread is gone (a worker's has exited). */
+  dispose(): Promise<void>;
   debugger?: EngineDebugger;
   watchdog?: WrenWatchdog;
+  /** Where the program's Painter draws: a worker VM's thread. */
+  drawing?: DrawingThread;
 };
 
 /** The engine's debugger: the public one plus what createVM's hotSwap uses
@@ -118,12 +123,18 @@ export type WrenVM = {
   ): Promise<WrenHotSwapResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
-  /** Worker: terminates immediately. Main: frees after the current host call. */
-  dispose(): void;
+  /** Worker: terminates immediately. Main: frees after the current host call.
+   *  Settles once the VM's thread is gone: a worker's has exited (at once in
+   *  a browser; Bun tears it down afterwards), a main VM's at once. Nothing
+   *  needs to wait for it but a measurement of the next boot. */
+  dispose(): Promise<void>;
   /** Present when created with `debug`. */
   debugger?: WrenDebugger;
   /** Present when created with `watchdog`. */
   watchdog?: WrenWatchdog;
+  /** Where the program's Painter draws (a Canvas's Paint event): the VM's
+   *  own thread. Present for a worker VM; a main-thread VM cannot draw. */
+  drawing?: DrawingThread;
 };
 
 /** The answers to "not responding" (Wrench W3), as Windows offers them. */
@@ -152,6 +163,9 @@ export type WrenWatchdogOptions = {
   /** The not-responding spell is over: the script yielded or finished, on its
    *  own or after End. Dismiss whatever onNotResponding showed. */
   onResponding?(): void;
+  /** The clock the budget runs on; the global timers by default. A test passes
+   *  its own to decide when a budget runs out instead of racing wall time. */
+  timers?: WatchdogTimers;
 };
 
 /** One frame of a stopped program, innermost first. */
@@ -232,11 +246,32 @@ export type VMOptions = {
    *  beside the stdlib's own. A module compiles the first time it is
    *  imported; its frames are its own module's, never the caller's. */
   modules?: Readonly<Record<string, string>>;
+  /** The program's own file (a Wrench project's path): a relative
+   *  `import "Contacts.wrench"` in its code is resolved against it
+   *  (module-names.ts). Libraries themselves are passed in `modules`, by
+   *  absolute path. */
+  mainPath?: string;
+  /** Test annotations at run time (the fork's checkAnnotations): an
+   *  annotated method parameter on entry and an annotated result at each
+   *  return; a value that does not fit aborts the fiber with
+   *  `TypeError: expected Contact for 'c', got Num`. Only classes in scope
+   *  are tested (`List(of T)` as List, `A or B`); literals, `Any`, records,
+   *  type parameters and refinements are not. Off by default: Wrench turns
+   *  it on for a debug run whose project asks (design § 5.4). */
+  checkAnnotations?: boolean;
+  /** With `stdlib`: the program this VM runs, as `Program` answers for it
+   *  (its title and folder, read at each call, so a renamed script answers
+   *  with its new name; `Program.end()` disposes the VM). A `hosts` caller
+   *  that names a program of its own wins. */
+  program?: VMProgram;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;
+  /** Main thread only: implementations of `@wren-thread vm` members that
+   *  replace the generated ones (a test's recording double). */
+  localBindings?: readonly ServiceBinding[];
   /** Worker results transfer ownership of their ArrayBuffer to the VM. */
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;
   /** Worker only: a stopped program blocks its thread. Called on each stop.
@@ -260,6 +295,12 @@ export type VMOptions = {
   hosts?: VMHosts;
 };
 
+/** What a VM's embedder says about the program it runs. */
+export type VMProgram = {
+  readonly title: () => string;
+  readonly path?: () => string;
+};
+
 export type VMHosts = {
   readonly bindings: readonly ServiceBinding[];
   readonly callbacks?: BindContext["callbacks"];
@@ -271,6 +312,9 @@ export type VMHosts = {
    *  signal that ends what the call starts (a Wrench run's dispatching
    *  form). What it leaves out defaults: no window, the VM's lifetime. */
   readonly caller?: BindContext["caller"];
+  /** The VM's host bindings, once made: an embedder that hands the VM
+   *  objects it did not ask for (Wrench's controls) interns them here. */
+  readonly onBindings?: (bindings: HostBindings) => void;
 };
 
 export type VMHost = {
@@ -278,7 +322,29 @@ export type VMHost = {
   onError(type: number, module: string, line: number, message: string): void;
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  /** A one-way call (`Host.post`): applied in order with the waited calls,
+   *  never answered; a failure is reported through `onError`, by member
+   *  name. `__wren.flush` begin/end brackets a reactive flush, whose posts
+   *  the page applies as one batch. Absent: posts are dropped. */
+  post?(name: string, arg: string): void;
+  /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
+   *  synchronously in the VM's own thread. The first argument is the
+   *  member's id; a throw aborts the calling fiber with its message. */
+  local?(args: readonly LocalValue[]): LocalValue;
+  /** The argument slots of the local member `wire` that carry raw bytes
+   *  (they arrive as a Uint8Array), or null for none. */
+  localBinary?(wire: string): readonly number[] | null;
+  /** A `LocalRef_` holding `id` was collected: drop the object it named. */
+  releaseLocal?(id: number): void;
+  /** Load a VM-thread module's bindings: `local` threw a `LocalMiss` for it
+   *  (sdk/wren/local-loader.ts), and wren_host.c calls again once this
+   *  settles. */
+  loadLocal?(module: string): Promise<void>;
 };
+
+/** What crosses `LocalHost_.local` either way: typed slots, no JSON.
+ *  `undefined` in is a slot of any other type (a List, an instance). */
+export type LocalValue = number | string | boolean | Uint8Array | null | undefined;
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

@@ -19,7 +19,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { alertDialog, openFileDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { openArchive } from "./engine.ts";
+import { open as openArchive } from "../../sdk/lib/archive.ts";
 import {
   childrenOf,
   segs,
@@ -34,6 +34,7 @@ import {
 } from "./tree.ts";
 import {
   type ArchiveHandle,
+  extractFile,
   joinPath,
   ensureDirChain,
   buildExtractRecord,
@@ -217,9 +218,9 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     if (!handle) return null;
     const mac = entry.mac;
     let rsrc: Blob | null = null;
-    if (mac && mac.rsrcLen && handle.extractResourceFork) {
-      const forkBytes = await handle.extractResourceFork(entry);
-      if (forkBytes && forkBytes.length) rsrc = new Blob([forkBytes]);
+    if (mac && mac.rsrcLen) {
+      const forkBytes = await handle.resourceFork(entry.path);
+      if (forkBytes && forkBytes.length) rsrc = new Blob([new Uint8Array(forkBytes)]);
     }
     const { detectBytes } = await import("../../sdk/system/files/internal/type-detect.ts");
     const det = await detectBytes({
@@ -231,7 +232,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
       rsrc,
       readData: async () => {
         if (!handle || (entry.size || 0) > MAX_ICON_DATA_BYTES) return null;
-        return handle.extractFile(entry);
+        return extractFile(handle, entry);
       },
     });
     const icon = det?.icon;
@@ -330,7 +331,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     selected.set(null);
     archiveOpen.set(false);
     try {
-      handle = (await openArchive(blob)) as unknown as ArchiveHandle;
+      handle = await openArchive(blob);
       entries = await listWithPassword(handle, win);
     } catch (err) {
       console.warn("[archiver] open failed", err);

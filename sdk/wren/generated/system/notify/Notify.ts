@@ -16,11 +16,14 @@ export const Notify = defineService("Notify", {
       {
         text: t.string,
         opts: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            timeout: t.optional(t.num),
-            actions: t.optional(t.list(t.string)),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              timeout: t.optional(t.num),
+              actions: t.optional(t.list(t.string)),
+            },
+            "NotifyOptions",
+          ),
         ),
         onAction: t.optional(t.fn({ label: t.string })),
       },
@@ -34,7 +37,10 @@ export const Notify = defineService("Notify", {
       {
         text: t.string,
         opts: t.optional(
-          t.record({ title: t.optional(t.string), actions: t.optional(t.list(t.string)) }),
+          t.record(
+            { title: t.optional(t.string), actions: t.optional(t.list(t.string)) },
+            "ProgressNotifyOptions",
+          ),
         ),
         onAction: t.optional(t.fn({ label: t.string })),
       },

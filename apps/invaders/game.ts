@@ -14,13 +14,20 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import {
+  BOMB_H,
+  BOMB_W,
+  BULLET_H,
+  BULLET_W,
+  PIXEL,
+  invadersAlienSprite,
+  type InvadersFrame,
+} from "./invaders-frame.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host scopes pointer events to its
 // own surface, so the semantic desktop-chrome flag is false in app mode.
 const INVADERS_OBSTACLES = ["window"] as const;
-const PIXEL = 4;
 const ALIEN_COUNT = 24;
 const ALIEN_W = 8 * PIXEL;
 const ALIEN_H = 8 * PIXEL;
@@ -37,58 +44,12 @@ const PLAYER_H = 5 * PIXEL;
 const PLAYER_BOTTOM = 40;
 const PLAYER_LIVES = 3;
 
-const BULLET_W = 2;
-const BULLET_H = 12;
 const BULLET_SPEED = 540;
-const BOMB_W = 3;
-const BOMB_H = 12;
 const BOMB_SPEED = 260;
 const MAX_BOMBS = 3;
 const BOMB_INTERVAL_MS = 900;
 
 const EXPLOSION_LIFE_MS = 360;
-
-const SPRITE_ALIEN_A0 = [
-  "..XXXX..",
-  ".XXXXXX.",
-  "XXX.XXXX",
-  "XXXXXXXX",
-  "..X..X..",
-  ".X.XX.X.",
-  "X.X..X.X",
-  ".X....X.",
-];
-const SPRITE_ALIEN_A1 = [
-  "..XXXX..",
-  ".XXXXXX.",
-  "XXX.XXXX",
-  "XXXXXXXX",
-  "..X..X..",
-  ".XX..XX.",
-  "X.XXXX.X",
-  ".X....X.",
-];
-const SPRITE_ALIEN_B0 = [
-  "...XX...",
-  "..XXXX..",
-  ".XXXXXX.",
-  "XX.XX.XX",
-  "XXXXXXXX",
-  ".X.XX.X.",
-  "X.X..X.X",
-  ".X....X.",
-];
-const SPRITE_ALIEN_B1 = [
-  "...XX...",
-  "..XXXX..",
-  ".XXXXXX.",
-  "XX.XX.XX",
-  "XXXXXXXX",
-  ".XX..XX.",
-  "X..XX..X",
-  "X.X..X.X",
-];
-const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
 type InvadersPlayer = { x: number; lives: number };
 type InvadersAlien = {
@@ -326,153 +287,34 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
   }
 
-  function drawSprite(
-    primitives: CanvasPrimitive[],
-    sprite: string[],
-    x: number,
-    y: number,
-    scale: number,
-    fill: ReturnType<typeof rgbColor>,
-  ) {
-    for (let row = 0; row < sprite.length; row++) {
-      const line = sprite[row];
-      for (let col = 0; col < line.length; col++) {
-        if (line[col] === "X")
-          primitives.push({
-            type: "rectangle",
-            origin: [x + col * scale, y + row * scale],
-            size: [scale, scale],
-            fill,
-          });
-      }
-    }
-  }
-
+  // The frame its painter worker (invaders-worker.ts) draws.
   function render() {
     if (!game) return;
     const g = game;
-    const W = host.getWidth();
     const H = host.getHeight();
     const playerY = H - PLAYER_BOTTOM - PLAYER_H;
-    const dark = host.isDark();
-    const accent = dark ? rgbColor(220, 240, 255) : rgbColor(20, 50, 120);
-    const accentDim = dark ? rgbColor(220, 240, 255, 0.55) : rgbColor(20, 50, 120, 0.55);
-    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
-    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
-    const text = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
-    const primitives: CanvasPrimitive[] = [];
+    const aliens: number[] = [];
     for (const a of g.aliens) {
-      if (!a.alive) continue;
-      const sprite =
-        a.type === 0
-          ? a.frame
-            ? SPRITE_ALIEN_A1
-            : SPRITE_ALIEN_A0
-          : a.frame
-            ? SPRITE_ALIEN_B1
-            : SPRITE_ALIEN_B0;
-      drawSprite(primitives, sprite, a.x, a.y, PIXEL, accent);
+      if (a.alive) aliens.push(a.x, a.y, invadersAlienSprite(a.type, a.frame));
     }
-
-    if (g.phase !== "gameover") {
-      drawSprite(primitives, SPRITE_SHIP, g.player.x, playerY, PIXEL, accent);
-    }
-
-    for (const b of g.bullets)
-      primitives.push({
-        type: "rectangle",
-        origin: [b.x, b.y],
-        size: [BULLET_W, BULLET_H],
-        fill: accent,
-      });
-    for (const b of g.bombs)
-      primitives.push({
-        type: "rectangle",
-        origin: [b.x, b.y],
-        size: [BOMB_W, BOMB_H],
-        fill: accent,
-      });
-
     const now = performance.now();
-    for (const e of g.explosions) {
-      const age = now - e.t;
-      const k = age / EXPLOSION_LIFE_MS;
-      const r = 4 + k * 22;
-      const explosionColor = dark
-        ? rgbColor(220, 240, 255, 0.7 * (1 - k))
-        : rgbColor(20, 50, 120, 0.7 * (1 - k));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        primitives.push({
-          type: "rectangle",
-          origin: [e.x + Math.cos(a) * r - 1.5, e.y + Math.sin(a) * r - 1.5],
-          size: [3, 3],
-          fill: explosionColor,
-        });
-      }
-    }
-
-    // Score panel + lives glyphs: wallpaper mode only — windowed mode
-    // shows them in yore-statusbar.
-    if (!host.isWindowed) {
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [280, 36],
-        fill: panelBg,
-        stroke: panelBorder,
-      });
-      primitives.push({
-        type: "text",
-        at: [32, 38],
-        text: "INVADERS · SCORE " + g.score,
-        color: text,
-        size: 20,
-        family: "display",
-        align: "left",
-        baseline: "middle",
-      });
-      for (let i = 0; i < g.player.lives; i++) {
-        drawSprite(primitives, SPRITE_SHIP, W - 36 - i * 26, 28, 2, accentDim);
-      }
-    }
-
-    if (g.phase === "gameover" || g.phase === "won") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: g.phase === "won" ? "EARTH SAVED" : "GAME OVER",
-        color: text,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: "Score: " + g.score,
-        color: text,
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Click to restart  ·  ESC to quit",
-        color: text,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const explosions: number[] = [];
+    for (const e of g.explosions) explosions.push(e.x, e.y, (now - e.t) / EXPLOSION_LIFE_MS);
+    const frame: InvadersFrame = {
+      width: host.getWidth(),
+      height: H,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      aliens,
+      ship: g.phase !== "gameover" ? [g.player.x, playerY] : null,
+      bullets: g.bullets.flatMap((b) => [b.x, b.y]),
+      bombs: g.bombs.flatMap((b) => [b.x, b.y]),
+      explosions,
+      score: g.score,
+      lives: g.player.lives,
+      phase: g.phase,
+    };
+    host.paint(frame);
   }
 
   function loop(now: number) {

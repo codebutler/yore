@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { Column } from "../../gui/internal/widgets/column.ts";
@@ -14,6 +15,7 @@ import { YogaLayoutBox } from "./yoga-layout.ts";
 import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 
 const environment: SceneLayoutEnvironment = {
   metrics: {
@@ -338,27 +340,27 @@ test("private collapsed-window layout preserves authored frame and body state", 
     layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
-    const expanded = layout.get(root.frameId()).rect;
-    const authoredRoot = structuredClone(scene.get(root.frameId()).state.layout);
+    const expanded = layout.get(windowSystem(root).frameId()).rect;
+    const authoredRoot = structuredClone(scene.get(windowSystem(root).frameId()).state.layout);
     const authoredBody = structuredClone(scene.get(root.id).state.layout);
 
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.frameId(),
+        rootId: windowSystem(root).frameId(),
         bodyId: root.id,
         expandedWidth: expanded.width,
       },
     });
-    expect(layout.get(root.frameId()).rect).toMatchObject({ width: expanded.width });
-    expect(layout.get(root.frameId()).rect.height).toBeLessThan(expanded.height);
+    expect(layout.get(windowSystem(root).frameId()).rect).toMatchObject({ width: expanded.width });
+    expect(layout.get(windowSystem(root).frameId()).rect.height).toBeLessThan(expanded.height);
     expect(layout.get(root.id).layout.hidden).toBe(true);
-    expect(scene.get(root.frameId()).state.layout).toEqual(authoredRoot);
+    expect(scene.get(windowSystem(root).frameId()).state.layout).toEqual(authoredRoot);
     expect(scene.get(root.id).state.layout).toEqual(authoredBody);
 
     layout.flush(scene, environment);
-    expect(layout.get(root.frameId()).rect).toEqual(expanded);
+    expect(layout.get(windowSystem(root).frameId()).rect).toEqual(expanded);
     expect(layout.get(root.id).layout.hidden).toBe(authoredBody.hidden);
   } finally {
     layout.dispose();
@@ -377,16 +379,20 @@ test("inactive frame opacity is a default beneath authored Window paint", () => 
     layout = new SceneLayout();
   try {
     layout.flush(scene, { ...environment, frameActive: false });
-    expect(layout.get(inherited.frameId()).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
-    expect(layout.get(authored.frameId()).paint.opacity).toBe(0.63);
+    expect(layout.get(windowSystem(inherited).frameId()).paint.opacity).toBe(
+      FRAME_INACTIVE_OPACITY,
+    );
+    expect(layout.get(windowSystem(authored).frameId()).paint.opacity).toBe(0.63);
 
-    scene.apply([{ type: "paint", id: authored.frameId(), changes: { opacity: undefined } }]);
+    scene.apply([
+      { type: "paint", id: windowSystem(authored).frameId(), changes: { opacity: undefined } },
+    ]);
     layout.flush(scene, { ...environment, frameActive: false });
-    expect(layout.get(authored.frameId()).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
+    expect(layout.get(windowSystem(authored).frameId()).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
 
     layout.flush(scene, { ...environment, frameActive: true });
-    expect(layout.get(inherited.frameId()).paint.opacity).toBeUndefined();
-    expect(layout.get(authored.frameId()).paint.opacity).toBeUndefined();
+    expect(layout.get(windowSystem(inherited).frameId()).paint.opacity).toBeUndefined();
+    expect(layout.get(windowSystem(authored).frameId()).paint.opacity).toBeUndefined();
   } finally {
     layout.dispose();
     scene.dispose();
@@ -437,7 +443,7 @@ test("collapsed-window presentation uses the latest authored geometry and body l
     scene.apply([
       {
         type: "layout",
-        id: root.frameId(),
+        id: windowSystem(root).frameId(),
         changes: {
           width: { unit: "px", value: 240 },
           height: { unit: "px", value: 180 },
@@ -445,34 +451,34 @@ test("collapsed-window presentation uses the latest authored geometry and body l
       },
     ]);
     layout.flush(scene, environment);
-    const latest = layout.get(root.frameId()).rect;
+    const latest = layout.get(windowSystem(root).frameId()).rect;
     expect(latest).toMatchObject({ width: 240, height: 180 });
 
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.frameId(),
+        rootId: windowSystem(root).frameId(),
         bodyId: root.id,
         expandedWidth: latest.width,
       },
     });
-    expect(layout.get(root.frameId()).rect.width).toBe(240);
-    expect(layout.get(root.frameId()).rect.height).toBeLessThan(180);
+    expect(layout.get(windowSystem(root).frameId()).rect.width).toBe(240);
+    expect(layout.get(windowSystem(root).frameId()).rect.height).toBeLessThan(180);
 
     const replacement = new Window({ frame: { name: "Replacement", width: 240, height: 180 } });
     const replacementBody = replacement.snapshot();
     const children = frameOf(root)
       .snapshot()
       .children.map((child) => (child.id === root.id ? replacementBody : child));
-    scene.apply([{ type: "children", id: root.frameId(), children }]);
+    scene.apply([{ type: "children", id: windowSystem(root).frameId(), children }]);
     layout.flush(scene, environment);
-    const refreshed = layout.get(root.frameId()).rect;
+    const refreshed = layout.get(windowSystem(root).frameId()).rect;
     layout.flush(scene, {
       ...environment,
       frameCollapsed: true,
       windowPresentation: {
-        rootId: root.frameId(),
+        rootId: windowSystem(root).frameId(),
         bodyId: replacement.id,
         expandedWidth: refreshed.width,
       },
@@ -493,7 +499,7 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     .w(60)
     .h(40)
     .p(5)
-    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+    .border(Color.rgb(40, 60, 120), 2);
   const standaloneScene = new RetainedScene(standalone.snapshot());
   const standaloneLayout = new SceneLayout();
   try {
@@ -512,7 +518,7 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     .w(60)
     .h(40)
     .p(5)
-    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+    .border(Color.rgb(40, 60, 120), 2);
   const root = new Column().w(200).child(nested);
   const nestedScene = new RetainedScene(root.snapshot());
   const nestedLayout = new SceneLayout();

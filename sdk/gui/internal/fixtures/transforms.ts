@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Column } from "../widgets/column.ts";
 
 export function transformFixture() {
@@ -9,7 +10,7 @@ export function transformFixture() {
     .translate(20, 10)
     .scale(2)
     .transformOrigin("left", "top")
-    .bg({ rgb: [0, 0, 255], opacity: 1 });
+    .background(Color.rgb(0, 0, 255));
   const child = new Column()
     .w(10)
     .h(5)
@@ -17,7 +18,7 @@ export function transformFixture() {
     .translate(10, 0)
     .rotate(90)
     .transformOrigin("left", "top")
-    .bg({ rgb: [255, 0, 0], opacity: 1 });
+    .background(Color.rgb(255, 0, 0));
   parent.child(child);
   root.child(parent);
   return { root, parent, child };

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Float wrap on both renderers</title>
+<!-- The theme tokens and faces, so the DOM half paints what the canvas does. -->
+<link rel="stylesheet" href="/css/tokens.css" />
+<link rel="stylesheet" href="/css/fonts.css" />
+<style>
+  body { margin: 0; }
+  #dom { position: fixed; left: 20px; top: 20px; width: 300px; }
+</style>
+<div id="dom"></div>
+<script type="module">
+  import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+  import { floatFlowFixture } from "/sdk/gui/internal/fixtures/float-flow.ts";
+  import { mountCanvasFloatFlowFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
+  import { createCanvasKeyboardOwner } from "/scripts/e2e/fixtures/canvas-keyboard-owner.mjs";
+  const dom = floatFlowFixture();
+  createDomUiEnvironment(document.getElementById("dom")).mount(dom.root);
+  window.__dom = dom;
+  window.__canvas = await mountCanvasFloatFlowFixture(createCanvasKeyboardOwner(window, document));
+  window.__floatFlowReady = true;
+</script>

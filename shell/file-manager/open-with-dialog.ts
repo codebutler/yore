@@ -25,6 +25,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { downloadUrl } from "../../sdk/platform/files.ts";
 
@@ -102,7 +103,7 @@ export async function openWithDialog(
     .lineHeight(1.35)
     .wordBreak("break-word");
 
-  const list = new Box().maxH(260).scrollY().border(fg(0.25)).bg(bgInput());
+  const list = new Box().maxH(260).scrollY().border(fg(0.25)).background(bgInput());
   const body = new Box().child(intro).child(list);
 
   const selectedId = signal<string | null>(apps[0]?.id || null);
@@ -122,11 +123,9 @@ export async function openWithDialog(
       .cursor("pointer")
       .child(new Icon((app.icon || "px-file").replace(/^px-/, "")).size(18).flexNone())
       .child(new Span(app.label))
-      .hover((style) => style.bg(fg(0.08)))
-      .selected(
-        computed(() => selectedId.get() === app.id),
-        (style) => style.bg(accent(0.3)),
-      )
+      .hover(new Style().background(fg(0.08)))
+      .bindSelected(computed(() => selectedId.get() === app.id))
+      .selectedStyle(new Style().background(accent(0.3)))
       .onClick(() => selectedId.set(app.id));
     // Double-click opens immediately through the dialog's retained primary
     // control, without querying its rendered button.

@@ -44,10 +44,17 @@ export const Z_BANDS: Readonly<Record<ZBand, number>> = Object.freeze({
 
 export const EDGE_MARGIN = 8;
 
+/** A box on the screen by its edges, in desktop pixels: where a menu or
+ *  popover hangs from, where the caret is.
+ *  @wren-name ScreenBounds */
 export interface Bounds {
+  /** The left edge, in client pixels. */
   readonly left: number;
+  /** The top edge, in client pixels. */
   readonly top: number;
+  /** The right edge, in client pixels. */
   readonly right: number;
+  /** The bottom edge, in client pixels. */
   readonly bottom: number;
 }
 

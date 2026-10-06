@@ -1,0 +1,31 @@
+sdk/platform/service-storage-host.ts
+  s_d5d1e4926e4765::t_04427472420354 15-17
+scripts/native/desktop.ts
+  s_d5d1e4926e4765::t_04427472420354 331,333,364,368
+sdk/platform/native-service-storage.test.ts
+  s_d5d1e4926e4765::t_a5e336526b7fcf 145-205
+  s_d5d1e4926e4765::t_8dbe3b118c6519 7
+  s_d5d1e4926e4765::t_70b2d20eef7107 206-208
+blog/2026-10-06-when-a-successful-write-vanished.md
+  s_d5d1e4926e4765::t_438a81e1203f92 24-25,33
+sdk/platform/browser-service-storage.ts
+  s_d5d1e4926e4765::t_04427472420354 66-68,70-82,87,128-129,131-132,135-136
+sdk/platform/service-storage-test-fixture.ts
+  s_d5d1e4926e4765::t_04427472420354 18,20,50-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ade4a4b05600240e75c422d07eb9c1605a326597",
+  "prompts": {},
+  "sessions": {
+    "s_d5d1e4926e4765": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-3a22-75e3-a9b1-74fe5d106c1d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

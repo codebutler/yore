@@ -297,8 +297,11 @@ export interface PropertyBinding {
  *  cell, `=` typed on the selected row (`typed`), or Edit Formula…. The
  *  bounds are the row's value cell, to hang a popover from. */
 export interface PropertyFormulaRequest {
+  /** The row's key: the property whose formula to edit. */
   readonly key: string;
+  /** The row's value cell, in window coordinates, to hang a popover from. */
   readonly bounds: Bounds;
+  /** What the user typed after `=` on the selected row, if that opened it. */
   readonly typed?: string;
 }
 

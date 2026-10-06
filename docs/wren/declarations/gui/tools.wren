@@ -1125,10 +1125,13 @@ class DocumentTabs is Box {
 // `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are
 // the row's value cell, to hang a popover from.
 class PropertyFormulaRequest(of T as PropertyGrid) {
+  // The row's key: the property whose formula to edit.
   key as String
 
+  // The row's value cell, in window coordinates, to hang a popover from.
   bounds as ScreenBounds
 
+  // What the user typed after `=` on the selected row, if that opened it.
   typed as String or Null
 
   // The object the event happened to: the one whose handler or block it is.

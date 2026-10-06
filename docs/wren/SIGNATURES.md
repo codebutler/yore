@@ -4964,9 +4964,9 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 
 The grid asking its host to edit a row's formula: a click on a bound cell, `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are the row's value cell, to hang a popover from.
 
-- `key` — `key as String`.
-- `bounds` — `bounds as ScreenBounds`.
-- `typed` — `typed as String or Null`.
+- `key` — `key as String`. The row's key: the property whose formula to edit.
+- `bounds` — `bounds as ScreenBounds`. The row's value cell, in window coordinates, to hang a popover from.
+- `typed` — `typed as String or Null`. What the user typed after `=` on the selected row, if that opened it.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")

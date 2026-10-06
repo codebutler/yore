@@ -18,5 +18,10 @@ export const PropertyFormulaRequest = defineValue("PropertyFormulaRequest", {
     typed: t.optional(t.string),
     source: t.typeParam("T", t.optional(t.handle(classRef("PropertyGrid")))),
   },
-  fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
+  fieldDocs: {
+    key: "The row's key: the property whose formula to edit.",
+    bounds: "The row's value cell, in window coordinates, to hang a popover from.",
+    typed: "What the user typed after `=` on the selected row, if that opened it.",
+    source: "The object the event happened to: the one whose handler or block it is.",
+  },
 });

@@ -7,7 +7,6 @@
 // shares). No widgets, no DOM; the view measures and the worker paints.
 
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import { DESIGNER_CONTROLS } from "../../sdk/wren/generated/designer/index.ts";
 import {
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
@@ -40,17 +39,23 @@ export interface CordSpec {
 /** Names a row's formula may use that are no source on the form. */
 const ROW_NAMES: ReadonlySet<string> = new Set(["item", "index"]);
 
-function rowLabel(type: string, key: string): string {
+/** A row's label when the caller has no registry: the key, capitalised. */
+export function defaultRowLabel(_type: string, key: string): string {
   if (key === REPEATER_ITEMS_KEY) return "Items";
   if (key === REPEATER_SELECTED_KEY) return "Selected";
-  const row = DESIGNER_CONTROLS.find((d) => d.widget === type)?.rows.find((r) => r.key === key);
-  return row?.label ?? key[0]!.toUpperCase() + key.slice(1);
+  return key[0]!.toUpperCase() + key.slice(1);
 }
 
 /** Every cord of a form, in document order: one per source a bound row's
  *  formula names (a control or a tray item of the form, the control itself
- *  left out), and one per source a tray Computed's formula names. */
-export function cordsFor(formId: string, doc: FormDoc): CordSpec[] {
+ *  left out), and one per source a tray Computed's formula names.
+ *  `rowLabel` names a control type's row (the designer's registry knows
+ *  the Properties labels; the default capitalises the key). */
+export function cordsFor(
+  formId: string,
+  doc: FormDoc,
+  rowLabel: (type: string, key: string) => string = defaultRowLabel,
+): CordSpec[] {
   const byName = new Map<string, CordEnd>();
   for (const c of doc.controls) byName.set(c.name, { kind: "control", id: c.id });
   for (const t of doc.tray ?? []) byName.set(t.name, { kind: "tray", id: t.id });

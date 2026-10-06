@@ -212,7 +212,15 @@ import {
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import { anchorsOf, catenary, CORD_CAP, cordsFor, labelPoint, type CordSpec } from "./cords.ts";
+import {
+  anchorsOf,
+  catenary,
+  CORD_CAP,
+  cordsFor,
+  defaultRowLabel,
+  labelPoint,
+  type CordSpec,
+} from "./cords.ts";
 import type { CordsMessage } from "./cords-worker.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
@@ -1930,13 +1938,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     chips: ReadonlyMap<string, Widget>,
   ): { canvas: Canvas; labels: Box } {
     const canvas = new Canvas().absolute().inset(0).noPointer().z(5);
-    const worker = canvasPainterWorker(canvas, new URL("./cords-worker.ts", import.meta.url));
+    // A painter worker needs the desktop; a headless view (the tests'
+    // recording renderer) keeps the labels and draws no cords.
+    let worker: ReturnType<typeof canvasPainterWorker> | null = null;
+    try {
+      worker = canvasPainterWorker(canvas, new URL("./cords-worker.ts", import.meta.url));
+    } catch {
+      worker = null;
+    }
     const labels = new Box().absolute().inset(0).noPointer().z(6).clip();
     const layoutTick = signal(0);
     const bump = () => layoutTick.set(layoutTick.get() + 1);
     stage.onScroll(() => bump());
     canvas.onResize(() => bump());
-    const all = computed(() => cordsFor(formId, form.doc.get()));
+    const rowLabel = (type: string, key: string): string =>
+      (types.get().has(type)
+        ? types
+            .get()
+            .type(type)
+            .props.find((p) => p.key === key)?.label
+        : undefined) ?? defaultRowLabel(type, key);
+    const all = computed(() => cordsFor(formId, form.doc.get(), rowLabel));
     const onCycle = computed(
       () => new Set(bindingCycles(formId, form.doc.get()).flatMap((c) => c.units)),
     );
@@ -2041,6 +2063,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         chip.dispose();
       }
       labels.replaceChildren([...labelById.values()]);
+      if (!worker) return;
       worker.post({ cords: drawn } as unknown as JsonValue);
       canvas.refresh();
     };

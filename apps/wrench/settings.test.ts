@@ -7,6 +7,7 @@ test("normalizeSettings defaults, rounds and clamps", () => {
   expect(normalizeSettings({ gridSize: 7.6, showGrid: false, snapToGrid: false, x: 1 })).toEqual({
     gridSize: 8,
     showGrid: false,
+    showBindings: false,
     snapToGrid: false,
     page: { orientation: "portrait", margin: "normal" },
     showNewProjectDialog: true,

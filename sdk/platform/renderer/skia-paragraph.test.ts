@@ -825,3 +825,48 @@ test("glyph range hit testing identifies both halves of a painted glyph and excl
   expect(() => shape.hitRange(0, 0)).toThrow("disposed");
   expect(text.resourceCount).toBe(0);
 });
+
+test("styled ranges retain inherited numeric font weight and exact caret geometry", () => {
+  const { fonts, text } = makeText();
+  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const weights: number[] = [];
+  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+    const builder = make(...args);
+    const push = builder.pushStyle.bind(builder);
+    builder.pushStyle = (style) => {
+      for (const variation of style.fontVariations ?? [])
+        if (variation.axis === "wght") weights.push(variation.value);
+      push(style);
+    };
+    return builder;
+  };
+  const source = "Hamburgefonts 0123456789";
+  try {
+    for (const weight of [600, 800, 950]) {
+      const style = { family: "ui", size: 30, weight, nowrap: true } as const;
+      const plain = text.editingLayout(source, style, 1000, kit.BLACK);
+      weights.length = 0;
+      const decorated = text.editingLayout(source, style, 1000, kit.BLACK, {
+        state: {
+          text: source,
+          ranges: [{ start: 0, end: source.length, format: { underline: true } }],
+          links: [],
+        },
+      });
+      try {
+        expect(weights).toContain(weight);
+        expect(weights.every((value) => value === weight)).toBe(true);
+        expect(decorated.width).toBeCloseTo(plain.width, 4);
+        for (let at = 0; at <= source.length; at++)
+          expect(decorated.caret(at)).toEqual(plain.caret(at));
+      } finally {
+        decorated.dispose();
+        plain.dispose();
+      }
+    }
+  } finally {
+    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    text.dispose();
+    fonts.dispose();
+  }
+});

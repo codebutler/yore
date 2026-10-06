@@ -935,7 +935,7 @@ export class SkiaParagraphText {
         slant: italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
         weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
       },
-      fontVariations: [{ axis: "wght", value: bold ? 700 : numericWeight(weight) }],
+      fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
       decorationColor: color,

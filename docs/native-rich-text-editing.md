@@ -1006,3 +1006,16 @@ would otherwise increase weight 700 to 900. Structural selection is preserved on
 these no-op commands. Two regression tests cover source/redo retention and mixed
 weights; `probeRichFontIdempotence` passed four browser checks for no-op behavior,
 actual rendered weights and source/redo after undo.
+
+### Shared Skia numeric font weights
+
+Native rendering investigation found that styled paragraph ranges clamped an
+inherited numeric font weight >=600 to 700 on the variation axis. The base
+paragraph already retained the numeric value. Range styles now do the same, so
+adding underline or another range style does not silently change font weight.
+The CanvasKit regression observed the actual builder request (600 incorrectly
+became 700 before the fix), then checks weights 600/800/950 and unchanged caret
+geometry. The paragraph suite passes 18 tests/21,276 assertions. The existing
+native FFI paragraph wrapping/hit-test regression also passes 23 assertions;
+that native regression does not itself prove variable-weight visual parity or
+native Page acceptance. Rich-text admission remains explicitly unsupported.

@@ -866,3 +866,10 @@ CSS: a redundant B inside weight 700 can become weight 900. The command now
 leaves already-satisfied text alone, including original source bytes and redo.
 Mixed-range formatting changes the plain portion without making the bold portion
 heavier. A browser probe verifies the actual weights, not just a boolean flag.
+
+Tracing the native paragraph path exposed a related weight mismatch: styling a
+range replaced inherited numeric weights with 700, while an unstyled paragraph
+kept the original value. A regression captured the real Skia builder request and
+failed on 600 becoming 700. The shared path now preserves the numeric variation
+value. CanvasKit geometry tests and the native wrapping regression pass; native
+Page still requires its document layout and editing integration.

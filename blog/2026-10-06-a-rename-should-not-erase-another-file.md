@@ -90,3 +90,36 @@ boundary is more useful now: file selection, hierarchy, naming and publication
 are shared policy; browser entry enumeration and AppKit promise delivery are
 host mechanisms. The next host should not need to invent another way to copy a
 folder.
+
+
+## Letting the folder leave
+
+Import and Duplicate could handle a directory before export could. The missing
+piece was the prepared snapshot: it still described a flat list of files. A
+folder cannot become that list without losing its hierarchy or its empty
+children.
+
+The snapshot now carries named directory nodes alongside file bytes. Shared
+code captures the selected filesystem and reads the complete tree before either
+host gets it. Browser export turns that same tree into a ZIP in its existing
+worker; native export gives AppKit a folder promise. Descendant names stay
+literal. A file called `notes` inside a project does not gain an extension just
+because a standalone download would.
+
+Writing the native promise adds another publication boundary. The provider
+builds an owned sibling directory, then uses macOS's exclusive rename to publish
+it. A conflicting destination stays untouched. A child that cannot be written
+fails the folder and removes the staging directory. Tests force that failure
+with an overlong child name, after an earlier child has already been written.
+They also mutate the original snapshot after constructing the promise to check
+that the eventual write still uses its own bytes.
+
+The first native GUI run found an unrelated assumption in our earlier test:
+Rename was expected to be disabled forever. Native editing had landed on main
+while this work continued. The expectation now follows the host's explicit
+text-input capability. Folder export itself passed through the rebuilt Bun FFI,
+and direct AppKit callbacks wrote the complete tree. Browser drag-handler
+verification produced a ZIP that an independent decoder read back exactly.
+Physical Finder dragging remains a separate, deferred check. Aliases and VFS
+resource forks still need a deliberate portable representation; this export is
+ordinary file content, not a backup of every Yore record.

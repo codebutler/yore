@@ -1,5 +1,8 @@
 import { createModuleWorker, terminateWorker } from "../../../platform/make-worker.ts";
-import type { FileDragExport } from "../../../platform/renderer/file-transfer-contract.ts";
+import type {
+  FileDragExport,
+  FileDragEntry,
+} from "../../../platform/renderer/file-transfer-contract.ts";
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
   let value = index;
@@ -9,7 +12,32 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
 
 /** Stored ZIP: no compression, exact bytes and UTF-8 names. Chunked CRC work
  * yields between chunks so preparing a large drag cannot monopolize input. */
-export async function encodeTransferZip(files: readonly FileDragExport[]): Promise<FileDragExport> {
+export async function encodeTransferZip(
+  entries: readonly FileDragEntry[],
+): Promise<FileDragExport> {
+  const files: FileDragExport[] = [];
+  function flatten(entries: readonly FileDragEntry[], prefix = "", depth = 0) {
+    if (depth >= 256) throw new Error("Export tree is too deep");
+    const names = new Set<string>();
+    for (const entry of entries) {
+      if (
+        !entry.name ||
+        entry.name === "." ||
+        entry.name === ".." ||
+        /[\\/:]/.test(entry.name) ||
+        entry.name.includes(String.fromCharCode(0)) ||
+        names.has(entry.name)
+      )
+        throw new Error(`Invalid transfer entry: ${entry.name}`);
+      names.add(entry.name);
+      const name = prefix + entry.name;
+      if ("children" in entry) {
+        files.push({ name: name + "/", mime: "", bytes: new Uint8Array() });
+        flatten(entry.children, name + "/", depth + 1);
+      } else files.push({ ...entry, name });
+    }
+  }
+  flatten(entries);
   if (files.length > 65535) throw new Error("Too many files for a transfer ZIP");
   const local: Uint8Array[] = [];
   const central: Uint8Array[] = [];
@@ -42,6 +70,7 @@ export async function encodeTransferZip(files: readonly FileDragExport[]): Promi
     directory.setUint32(0, 0x02014b50, true);
     directory.setUint16(4, 20, true);
     record.set(header.subarray(4, 30), 6);
+    directory.setUint32(38, file.name.endsWith("/") ? 0x10 : 0, true);
     directory.setUint32(42, offset, true);
     record.set(name, 46);
     local.push(header, file.bytes);
@@ -66,7 +95,7 @@ export async function encodeTransferZip(files: readonly FileDragExport[]): Promi
   };
 }
 
-export function transferZip(files: readonly FileDragExport[]): Promise<FileDragExport> {
+export function transferZip(files: readonly FileDragEntry[]): Promise<FileDragExport> {
   return new Promise((resolve, reject) => {
     const worker = createModuleWorker(new URL("./transfer-zip-worker.ts", import.meta.url));
     worker.onmessage = (event: MessageEvent<{ file?: FileDragExport; error?: string }>) => {

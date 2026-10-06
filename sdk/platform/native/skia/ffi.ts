@@ -1,3 +1,4 @@
+import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
 // All owners share the native library's four outstanding paragraph-job slots.
@@ -381,7 +382,7 @@ export interface NativeSkiaWindow {
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
-  exportFiles(files: readonly { name: string; bytes: Uint8Array }[]): boolean;
+  exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
   dispose(): void;
 }
@@ -1260,14 +1261,21 @@ export function createNativeSkia(
       },
       exportFiles(files) {
         assertWindow();
-        const metadata = encoder.encode(
-          JSON.stringify(files.map((file) => ({ name: file.name, size: file.bytes.length }))),
-        );
-        const bytes = new Uint8Array(files.reduce((size, file) => size + file.bytes.length, 0));
+        const chunks: Uint8Array[] = [];
+        type Entry = { name: string; size?: number; children?: Entry[] };
+        function encode(files: readonly FileDragEntry[]): Entry[] {
+          return files.map((file) => {
+            if ("children" in file) return { name: file.name, children: encode(file.children) };
+            chunks.push(file.bytes);
+            return { name: file.name, size: file.bytes.length };
+          });
+        }
+        const metadata = encoder.encode(JSON.stringify(encode(files)));
+        const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
         let offset = 0;
-        for (const file of files) {
-          bytes.set(file.bytes, offset);
-          offset += file.bytes.length;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.length;
         }
         return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
       },

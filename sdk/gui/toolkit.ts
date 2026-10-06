@@ -243,6 +243,7 @@ export type {
   SlideTextEdit,
   ExternalDropFile,
   FileDragExport,
+  FileDragEntry,
   FileDragSnapshot,
   FileDragSource,
   FileDropTarget,

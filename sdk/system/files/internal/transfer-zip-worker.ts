@@ -1,8 +1,8 @@
 import { encodeTransferZip } from "./transfer-zip.ts";
-import type { FileDragExport } from "../../../platform/renderer/file-transfer-contract.ts";
+import type { FileDragEntry } from "../../../platform/renderer/file-transfer-contract.ts";
 
 const scope = globalThis as unknown as {
-  onmessage: (event: MessageEvent<readonly FileDragExport[]>) => void;
+  onmessage: (event: MessageEvent<readonly FileDragEntry[]>) => void;
   postMessage(message: unknown, transfer?: Transferable[]): void;
 };
 scope.onmessage = (event) => {

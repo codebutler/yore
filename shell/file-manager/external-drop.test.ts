@@ -11,7 +11,10 @@ import {
   importDropFilesInto,
 } from "./external-drop.ts";
 import { beginMagicSnifferSession } from "../../sdk/system/files/internal/magic.ts";
-import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
+import {
+  beginFileExports,
+  prepareFileDragSnapshot,
+} from "../../sdk/system/files/internal/file-transfer.ts";
 
 test("shared import preserves folders, collisions and exact bytes; batch export captures the whole selection", async () => {
   const root = await mkdtemp(join(tmpdir(), "yore-directory-import-"));
@@ -19,6 +22,7 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
   const files = applicationVfs(owner);
   await owner.init();
   const unbind = bindFileSystem({ ...files, invalidate: owner.invalidate });
+  const closeExports = beginFileExports();
   const closeImports = beginExternalDropImports();
   const closeMagic = beginMagicSnifferSession();
   try {
@@ -43,13 +47,18 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
     expect(new Uint8Array(await copy!.arrayBuffer())).toEqual(bytes);
     const exported = await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/empty"]);
     expect(exported?.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
-    expect(exported?.files[0].bytes).toEqual(bytes);
-    expect(exported?.files[1].bytes.length).toBe(0);
+    expect(exported && "bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(
+      bytes,
+    );
+    expect(exported && "bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(
+      0,
+    );
     expect(exported?.download.mime).toBe("application/zip");
     expect(
       (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".import-")),
     ).toBe(false);
   } finally {
+    await closeExports();
     await closeImports();
     await closeMagic();
     unbind();

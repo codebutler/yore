@@ -263,3 +263,28 @@ export async function probeRangeSlants() {
       htmlRoundTrip: restored.ranges.every((range, index) => range.format.fontStyle === slants[index] && range.format.weight === 650) };
   } finally { host.remove(); }
 }
+
+export async function probeRichBlockFormat() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    const source = '<P id="first"><b>one</b></P><p>two</p>';
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 7, focus: 0 } } });
+    const formatted = await controller.input({ type: "format-block", tag: "H2" });
+    const rendered = host.innerHTML === '<h2 id="first"><b>one</b></h2><h2>two</h2>';
+    const directional = formatted.state.selection.anchor === 7 && formatted.state.selection.focus === 0;
+    const oneUndo = formatted.undo.join() === "Paragraph format";
+    const restored = await controller.input({ type: "undo" });
+    await controller.input({ type: "format-block", tag: "P" });
+    const redone = await controller.input({ type: "redo" });
+    return { rendered, directional, oneUndo, exactSource: restored.current.source === source,
+      noOpKeepsRedo: redone.current.html === formatted.current.html };
+  } finally { await controller.dispose(); host.remove(); }
+}

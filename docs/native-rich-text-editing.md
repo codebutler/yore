@@ -1294,3 +1294,23 @@ selection, stale rejection, unchanged presentation after failure and undo not
 restoring old local content. Lint, formatting and typecheck pass. Production
 Page remote application still needs to route through this command when the
 retained rich-editor ownership migration lands.
+
+### Shared paragraph/heading formatting
+
+The owner now accepts ordered or revision-bound `format-block` intentions for
+P/DIV/PRE/H1–H6 leaf paragraphs. It retags the existing tree instead of flattening
+inline content, preserving authored attributes, links and exact structural
+selection. Ranges format intersecting leaf paragraphs in one history step;
+collapsed selection uses the exact structural caret, including empty table-cell
+paragraphs. Repeating an already satisfied command preserves source and redo.
+
+This is not yet the full browser formatBlock behavior: root inline content,
+bare list items and mixed ranges needing paragraph normalization explicitly
+reject. List/table structural containers are never retagged as headings. These
+normalization cases remain required before production toolbar migration.
+
+The rich suite passes 132 tests/1,370 assertions. Five real browser
+worker/projection checks pass for rendered heading changes, directional
+selection, one undo, exact-source restoration and no-op redo retention. The
+retained owner integration audit still requires migrating all remaining toolbar
+commands before replacing the browser formatting/undo owner.

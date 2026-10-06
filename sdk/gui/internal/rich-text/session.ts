@@ -1,3 +1,4 @@
+import { formatRichBlock, type RichParagraphTag } from "./block-format.ts";
 import { cloneRichInlineContext, type RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
@@ -36,6 +37,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "format-block"; readonly tag: RichParagraphTag }
   | { readonly type: "receive-document"; readonly source: string }
   | { readonly type: "read-selection-fragment" }
   | { readonly type: "cut-selection" }
@@ -65,6 +67,7 @@ export type RichEditingInput = Extract<
   RichEditingCommand,
   {
     type:
+      | "format-block"
       | "format-font"
       | "break"
       | "delete"
@@ -125,6 +128,7 @@ export class RichEditingSession {
     // Validate at runtime too: an unversioned range/selection must never acquire
     // permission to apply to whatever document happens to exist when received.
     switch (command.type) {
+      case "format-block":
       case "format-font":
       case "break":
       case "delete":
@@ -195,6 +199,9 @@ export class RichEditingSession {
         });
         break;
       }
+      case "format-block":
+        next = formatRichBlock(before, command.tag, this.#options);
+        break;
       case "format-font":
       case "typing-font": {
         const { anchor, focus } = before.current.selection;

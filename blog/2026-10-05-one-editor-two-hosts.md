@@ -978,3 +978,12 @@ tree clears the old local history and retains only clamped flat selection
 positions. Stale updates and updates during composition reject before mutation.
 This is deliberately the semantics of coarse snapshot synchronization; it does
 not claim to transform positions through concurrent rich-text operations.
+
+The ownership cutover also depends on moving toolbar operations. Paragraph and
+heading changes now run as shared tree transactions: retag a leaf paragraph,
+retain its inline children and attributes, and record one undo entry. The same
+structural caret that distinguishes empty table cells selects the right empty
+paragraph here. Root inline text and bare list items still require normalization;
+the command rejects those cases rather than quietly formatting only the part
+it already understands. That remaining behavior is part of the production
+migration, not a reason to leave browser formatting as a second owner.

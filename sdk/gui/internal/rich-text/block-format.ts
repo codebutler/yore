@@ -1,0 +1,105 @@
+import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
+import { richCaretPoint } from "./selection.ts";
+import {
+  transactRichDocument,
+  type RichDocumentOptions,
+  type RichDocumentState,
+} from "./document.ts";
+import type { RichHtmlNode } from "./html.ts";
+
+const paragraphs = new Set(["P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"]);
+export type RichParagraphTag = "P" | "DIV" | "PRE" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6";
+
+/** Retag leaf paragraphs without rebuilding their inline children or identity.
+ * Structural list/table containers must never become headings. */
+export function formatRichBlock(
+  state: RichDocumentState,
+  tag: RichParagraphTag,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  if (!paragraphs.has(tag)) throw new Error("Unsupported rich paragraph tag");
+  const root = state.current.root;
+  const map = buildOffsetMap(root, options.offsets);
+  const { anchor, focus } = state.current.selection;
+  const from = Math.min(anchor, focus),
+    to = Math.max(anchor, focus);
+  const parents = new Map<RichHtmlNode, RichHtmlNode>();
+  const leaves: RichHtmlNode[] = [];
+  const isBlock = (node: RichHtmlNode) =>
+    (options.offsets?.isBlock ?? ((name: string) => BLOCK_TAGS.has(name)))(node.tagName ?? "");
+  const visit = (node: RichHtmlNode): boolean => {
+    if (options.offsets?.isEmbed?.(node)) return false;
+    let nested = false;
+    for (const child of node.childNodes) {
+      parents.set(child, node);
+      nested = visit(child) || nested;
+    }
+    if (
+      node.namespace === "http://www.w3.org/1999/xhtml" &&
+      paragraphs.has(node.tagName ?? "") &&
+      !nested
+    )
+      leaves.push(node);
+    return nested || isBlock(node);
+  };
+  visit(root);
+  const selected = new Set<RichHtmlNode>();
+  if (from === to) {
+    let node = (
+      state.current.treeSelection
+        ? resolveRichTreePoint(root, state.current.treeSelection.focus)
+        : richCaretPoint(
+            root,
+            map,
+            focus,
+            state.current.selection.bidi?.association,
+            options.offsets,
+          ).node
+    ) as RichHtmlNode;
+    while (node !== root && !leaves.includes(node)) node = parents.get(node) ?? root;
+    if (node !== root) selected.add(node);
+  } else {
+    for (const node of leaves) {
+      const span = map.spanOf(node);
+      if (span && span.start < to && span.end > from) selected.add(node);
+    }
+    // Reject uncovered text rather than silently formatting only part of a range.
+    const check = (node: RichHtmlNode, covered: boolean): void => {
+      if (options.offsets?.isEmbed?.(node)) return;
+      covered ||= selected.has(node);
+      const span = map.spanOf(node);
+      if (node.nodeType === 3 && span && span.start < to && span.end > from && !covered)
+        throw new Error("Rich paragraph formatting requires paragraph normalization");
+      for (const child of node.childNodes) check(child, covered);
+    };
+    check(root, false);
+  }
+  if (!selected.size) throw new Error("Rich paragraph formatting requires paragraph normalization");
+  if ([...selected].every((node) => node.tagName === tag)) return state;
+  const change = (node: RichHtmlNode): RichHtmlNode => ({
+    ...node,
+    ...(selected.has(node) ? { tagName: tag } : {}),
+    childNodes: node.childNodes.map(change),
+  });
+  const changed = change(root);
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Paragraph format",
+      edits: [
+        {
+          type: "children",
+          path: [],
+          from: 0,
+          to: root.childNodes.length,
+          children: changed.childNodes,
+        },
+      ],
+      selection: state.current.selection,
+      treeSelection: state.current.treeSelection,
+    },
+    options,
+  );
+}

@@ -742,3 +742,41 @@ the owner window each exercised a different way the operation could stop.
 
 A visible picker was only the start. The useful evidence was the file read back
 from YoreFS, and the absence of authority left behind after a canceled request.
+
+## A six-pixel clue
+
+The next missing control was hiding in the page margins. Surf could scroll,
+but pages, textareas and embedded documents offered no visible scrollbar to
+grab. Measurements showed the same six-pixel gutter in all four cases. That
+consistency pointed below the page's CSS.
+
+Gecko's headless theme chooses its Android scrollbar backend by default. Our
+engine runs headless because its pixels belong in a Surf window, but the window
+still needs desktop controls. Selecting the desktop backend, a 16-pixel width,
+and one arrow at each end restored the native geometry.
+
+My first styling experiment removed the outer scrollbar's native appearance.
+The gutter collapsed, despite an explicit CSS width. Native layout was still
+responsible for that part. Keeping the outer scrollbar native and styling its
+anonymous thumb, track and buttons let Gecko retain scrolling and hit testing.
+The host supplies YoreUI's colors, borders and chevrons. Those arrows now come
+from the same helper as the desktop's generated theme stylesheet, whose output
+stays unchanged.
+
+The diagnostic run exercised arrow clicks, thumb dragging, wheel and keyboard
+input, nested areas and embedded documents. It also changed the accent while
+the page stayed open: light blue, dark purple, then dark green. A scrollbar is
+part of the desktop's visual language, even when the content behind it belongs
+to a different rendering engine.
+
+![The rebuilt engine in Surf follows the dark green YoreUI accent, including the page, a nested scroller, a textarea and an embedded document.](assets/a-browser-inside-a-browser/native-scrollbars.png)
+
+The rebuilt artifact then passed the same 18 checks from a fresh start, without
+changing any preferences through the diagnostic console. A very long page kept
+a 16-pixel thumb to grab. The distinction matters: proving the theme works on
+a running engine is useful, but the shipped startup path must produce it too.
+
+The same disc also passed the existing browser and form-theme checks, native
+saving, and the pixel comparisons for the earlier redraw fix. New scrollbar
+chrome should not cost the text caret, dropdown selection or file destination
+that made Surf usable in the first place.

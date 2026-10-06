@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Gecko scrollbar probe</title>
+<style>
+body{font:16px sans-serif;margin:18px;min-height:1100px;width:850px}
+h1{font-size:22px;margin:0 0 12px}
+#nested{width:380px;height:100px;overflow:auto;border:1px solid #789}
+#content{width:650px;height:260px;background:linear-gradient(#dceafa,#91adc5);color:#162638}
+textarea{display:block;width:380px;height:70px;margin:12px 0}
+iframe{width:380px;height:100px;border:1px solid #789}
+</style>
+<h1>Native YoreUI scrollbars</h1>
+<div id="nested"><div id="content">Nested scroll area<br>Second line<br>Third line<br>Fourth line<br>Fifth line<br>Sixth line<br>Seventh line<br>Eighth line<br>Ninth line</div></div>
+<textarea id="text" wrap="off">Textarea line one has enough words to overflow horizontally as well as vertically.
+line two
+line three
+line four
+line five
+line six
+line seven</textarea>
+<iframe id="frame" srcdoc="<!doctype html><style>body{margin:8px;width:650px;height:400px;font:16px sans-serif}</style>Embedded document scrollbars"></iframe>
+<p>Page continues below.</p>

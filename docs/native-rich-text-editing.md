@@ -1511,3 +1511,23 @@ remain follow-up work; no budgets or test configuration were changed.
 The configured `bun run test` gate passes: 7,100 tests, 45 conditional skips,
 zero failures and 153,083 assertions across 833 files. Lint, format and typecheck
 also pass. These gate results do not supersede the broader-run caveat above.
+
+### Shared list toggles and confirmed toolbar state
+
+`toggle-list` interprets a toolbar intention in the shared input order. It creates
+or converts to the requested kind, or removes selected markers when every
+selected paragraph already belongs to that kind. Each invocation has one shared
+history entry. Worker snapshots now include validated `listKind` (`UL`, `OL`, or
+null), resolved using temporary paragraph normalization and nearest list ancestry.
+Mixed kinds/non-list paragraphs return null; querying does not publish normalized
+markup. Bare items and nested lists are covered. Mixed list/non-list creation
+still requires merging and remains explicitly unsupported.
+
+The rich suite passes 168 tests/1,480 assertions. The browser toggle probe passes
+six checks covering creation, conversion, removal, reversed visible selection,
+confirmed-state undo and exact authored-source restoration. This remains shared
+worker/DOM-projection evidence; production toolbar cutover is outstanding.
+
+Toggle validation also passes lint, format, typecheck and the configured full
+suite: 7,104 passes, 45 conditional skips, zero failures, 153,099 assertions.
+The separate broad-run failures recorded above remain unresolved.

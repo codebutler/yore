@@ -1075,3 +1075,10 @@ replacement typing and two undos, so it checks the selected content still belong
 to the intended item and the authored source can be recovered exactly. The shared
 command is ready for integration; Page's production toolbar still has its old
 owner until that migration is complete.
+
+The list button now has a shared toggle intention and confirmed worker state.
+Clicking the active kind removes selected markers; choosing the other kind
+converts them. The same selection targeting drives the reported kind, including
+bare and nested list items. A browser journey checks both the projected elements
+and the worker's state after every toggle and undo. This prepares the toolbar
+migration without letting DOM formatting queries become a second authority.

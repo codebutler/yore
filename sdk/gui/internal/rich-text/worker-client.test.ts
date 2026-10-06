@@ -345,3 +345,16 @@ test("worker confirms paragraph state through alignment, heading changes and und
     await client.dispose();
   }
 });
+
+test("worker confirms list toggle state and restores it through undo", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    expect((await client.open("<p>item</p>")).listKind).toBeNull();
+    expect((await client.input({ type: "toggle-list", kind: "UL" })).listKind).toBe("UL");
+    expect((await client.input({ type: "toggle-list", kind: "OL" })).listKind).toBe("OL");
+    expect((await client.input({ type: "toggle-list", kind: "OL" })).listKind).toBeNull();
+    expect((await client.input({ type: "undo" })).listKind).toBe("OL");
+  } finally {
+    await client.dispose();
+  }
+});

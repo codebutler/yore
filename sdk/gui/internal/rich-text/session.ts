@@ -1,4 +1,4 @@
-import { createRichList, removeRichList } from "./list-format.ts";
+import { createRichList, removeRichList, toggleRichList } from "./list-format.ts";
 import { alignRichBlock, formatRichBlock, type RichParagraphTag } from "./block-format.ts";
 import { cloneRichInlineContext, type RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
@@ -38,6 +38,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
   | { readonly type: "remove-list" }
   | { readonly type: "create-list"; readonly kind: "UL" | "OL" }
   | { readonly type: "align-block"; readonly alignment: "left" | "center" | "right" | "justify" }
@@ -71,6 +72,7 @@ export type RichEditingInput = Extract<
   RichEditingCommand,
   {
     type:
+      | "toggle-list"
       | "remove-list"
       | "create-list"
       | "align-block"
@@ -135,6 +137,7 @@ export class RichEditingSession {
     // Validate at runtime too: an unversioned range/selection must never acquire
     // permission to apply to whatever document happens to exist when received.
     switch (command.type) {
+      case "toggle-list":
       case "remove-list":
       case "create-list":
       case "align-block":
@@ -209,6 +212,9 @@ export class RichEditingSession {
         });
         break;
       }
+      case "toggle-list":
+        next = toggleRichList(before, command.kind, this.#options);
+        break;
       case "remove-list":
         next = removeRichList(before, this.#options);
         break;

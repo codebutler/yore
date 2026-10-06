@@ -460,3 +460,31 @@ export async function probeRichListRemoval() {
     return { split, numbering, retained, selected, typedInItem, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichListToggle() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p id="item">text</p>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 4, focus: 0 } } });
+    const bullets = await controller.input({ type: "toggle-list", kind: "UL" });
+    const bulleted = bullets.listKind === "UL" && host.firstElementChild.tagName === "UL";
+    const numbers = await controller.input({ type: "toggle-list", kind: "OL" });
+    const numbered = numbers.listKind === "OL" && host.firstElementChild.tagName === "OL";
+    const removed = await controller.input({ type: "toggle-list", kind: "OL" });
+    const unlisted = removed.listKind === null && !host.querySelector("ul,ol,li");
+    const selected = getSelection().toString() === "text" && getSelection().anchorOffset === 4;
+    const undo = await controller.input({ type: "undo" });
+    const restoredState = undo.listKind === "OL" && host.firstElementChild.tagName === "OL";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { bulleted, numbered, unlisted, selected, restoredState, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

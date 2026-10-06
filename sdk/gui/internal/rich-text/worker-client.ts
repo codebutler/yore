@@ -126,6 +126,8 @@ export class RichEditingWorker {
                   )
                 )
                   throw new Error("Invalid rich worker paragraph state");
+                if (![null, "UL", "OL"].includes(value.listKind))
+                  throw new Error("Invalid rich worker list state");
                 for (const document of [value.current, value.presentation]) {
                   if (
                     !document ||

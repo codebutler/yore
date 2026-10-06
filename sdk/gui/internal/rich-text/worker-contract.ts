@@ -12,6 +12,7 @@ export interface RichWorkerSnapshot {
   readonly selectionFragment?: RichSelectionFragment;
   readonly typingFont: RichTypingFont;
   readonly fontFormat: RichFontFormatState;
+  readonly listKind: "UL" | "OL" | null;
   readonly paragraphFormat: RichParagraphFormatState;
   readonly selection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;

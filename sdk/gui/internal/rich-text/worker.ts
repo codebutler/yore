@@ -1,3 +1,4 @@
+import { richListKind } from "./list-format.ts";
 import { richParagraphFormatState } from "./paragraph-state.ts";
 import type { RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
@@ -69,6 +70,7 @@ scope.onmessage = ({ data }) => {
         ...(selectionFragment ? { selectionFragment } : {}),
         typingFont: value.typingFont,
         fontFormat: richFontFormatState(value.presentation, value.typingFont, offsets),
+        listKind: richListKind(value.presentation, offsets),
         paragraphFormat: richParagraphFormatState(value.presentation, offsets),
         selection:
           value.presentation.treeSelection ??

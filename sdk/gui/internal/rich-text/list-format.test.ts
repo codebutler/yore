@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { richListKind } from "./list-format.ts";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
 const options = { policy: wordProcessorPolicy(() => false) };
@@ -177,4 +178,51 @@ test("removing an empty list retains its structural insertion caret", () => {
   expect(typed.document.current.html).toBe("<div><div><p>outside</p></div></div>");
   const reopened = new RichEditingSession(typed.document.current.html, options);
   expect(reopened.snapshot().document.current.html).toBe(typed.document.current.html);
+});
+
+test("list toggle creates, converts and removes through one shared history", () => {
+  const source = '<p id="item">one</p>';
+  const owner = new RichEditingSession(source, options);
+  expect(owner.input({ type: "toggle-list", kind: "UL" }).document.current.html).toBe(
+    '<ul><li><p id="item">one</p></li></ul>',
+  );
+  expect(owner.input({ type: "toggle-list", kind: "OL" }).document.current.html).toBe(
+    '<ol><li><p id="item">one</p></li></ol>',
+  );
+  const removed = owner.input({ type: "toggle-list", kind: "OL" });
+  expect(removed.document.current.html).toBe('<div><div><p id="item">one</p></div></div>');
+  expect(removed.document.undo.map((entry) => entry.label)).toEqual([
+    "Bulleted list",
+    "Numbered list",
+    "Remove list",
+  ]);
+  owner.input({ type: "undo" });
+  owner.input({ type: "undo" });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("toggling a partial list removes only selected markers and retains numbering", () => {
+  const owner = new RichEditingSession(
+    '<ol start="8"><li>a</li><li>b</li><li>c</li></ol>',
+    options,
+  );
+  select(owner, 3, 2);
+  const removed = owner.input({ type: "toggle-list", kind: "OL" });
+  expect(removed.document.current.html).toBe(
+    '<ol start="8"><li>a</li></ol><div><div>b</div></div><ol start="10"><li>c</li></ol>',
+  );
+  expect(removed.state.selection).toEqual({ anchor: 3, focus: 2 });
+});
+
+test("list state handles bare items, nested kinds and mixed selections without mutation", () => {
+  const owner = new RichEditingSession("<ul><li>a<ol><li>b</li></ol></li></ul><p>c</p>", options);
+  select(owner, 0, 1);
+  expect(richListKind(owner.snapshot().document.current)).toBe("UL");
+  const nested = owner.snapshot().state.text.indexOf("b");
+  select(owner, nested, nested + 1);
+  expect(richListKind(owner.snapshot().document.current)).toBe("OL");
+  select(owner, owner.snapshot().state.text.length, 0);
+  const before = owner.snapshot().document;
+  expect(richListKind(before.current)).toBeNull();
+  expect(owner.snapshot().document).toBe(before);
 });

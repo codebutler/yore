@@ -5,6 +5,7 @@ import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
 import {
   transactRichDocument,
+  type RichDocumentSnapshot,
   type RichDocumentState,
   type RichDocumentOptions,
 } from "./document.ts";
@@ -28,10 +29,22 @@ export function removeRichList(
   return changeRichList(state, null, options);
 }
 
+/** Toggle the requested kind off only when every selected paragraph already
+ * belongs to it; otherwise create or convert to that kind in one transaction. */
+export function toggleRichList(
+  state: RichDocumentState,
+  kind: "UL" | "OL",
+  options: RichDocumentOptions,
+): RichDocumentState {
+  if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
+  return changeRichList(state, kind, options, true);
+}
+
 function changeRichList(
   state: RichDocumentState,
   kind: "UL" | "OL" | null,
   options: RichDocumentOptions,
+  toggle = false,
 ): RichDocumentState {
   const normalized = normalizeRichParagraphs(
     state.current.root,
@@ -65,7 +78,10 @@ function changeRichList(
     }
     return undefined;
   });
-  if (kind !== null && existing.every((list) => list?.tagName === kind)) return state;
+  if (kind !== null && existing.length && existing.every((list) => list?.tagName === kind)) {
+    if (!toggle) return state;
+    kind = null;
+  }
   if (existing.some(Boolean)) {
     if (kind !== null && existing.some((list) => !list))
       throw new Error("Extending a rich list across non-list paragraphs requires list merging");
@@ -182,4 +198,41 @@ function changeRichList(
     },
     options,
   );
+}
+
+/** A kind is active only when all selected paragraphs belong to that kind.
+ * Temporary paragraph normalization is used for targeting, never published. */
+export function richListKind(
+  document: RichDocumentSnapshot,
+  offsets: RichDocumentOptions["offsets"] = {},
+): "UL" | "OL" | null {
+  try {
+    const normalized = normalizeRichParagraphs(
+      document.root,
+      document.treeSelection ?? richSelectionPoints(document.root, document.selection, offsets),
+      Math.min(document.selection.anchor, document.selection.focus),
+      Math.max(document.selection.anchor, document.selection.focus),
+      offsets,
+    );
+    const selected = selectedRichParagraphs(
+      {
+        ...document,
+        root: normalized.root,
+        selection: richSelectionOffsets(normalized.root, normalized.selection, offsets),
+        treeSelection: normalized.selection,
+      },
+      offsets,
+    );
+    const kinds = new Set<"UL" | "OL" | null>();
+    const visit = (node: RichHtmlNode, kind: "UL" | "OL" | null): void => {
+      if (offsets.isEmbed?.(node)) return;
+      const current = node.tagName === "UL" || node.tagName === "OL" ? node.tagName : kind;
+      if (selected.has(node)) kinds.add(current);
+      for (const child of node.childNodes) visit(child, current);
+    };
+    visit(normalized.root, null);
+    return kinds.size === 1 ? (kinds.values().next().value ?? null) : null;
+  } catch {
+    return null;
+  }
 }

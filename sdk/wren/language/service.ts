@@ -34,6 +34,7 @@ import type {
 import type { OutlineAttribute, OutlineClass, OutlineMember, Token } from "../outline.ts";
 import {
   analyzeUnit,
+  visibleLocal,
   constructedReturn,
   offsetOf,
   positionOf,
@@ -167,7 +168,13 @@ const analyses = new Map<string, UnitScopes>();
 function analyze(source: string): UnitScopes {
   let a = analyses.get(source);
   if (!a) {
+    const started = performance.now();
     a = analyzeUnit(source);
+    langDebug("analyze", {
+      bytes: source.length,
+      tokens: a.tokens.length,
+      ms: performance.now() - started,
+    });
     analyses.set(source, a);
     // A small cache: the files open in an editor, a few edits deep.
     if (analyses.size > 64) analyses.delete(analyses.keys().next().value!);
@@ -195,22 +202,6 @@ function around<T>(
   }
   const item = best >= 0 ? items[best]! : null;
   return item && offset <= to(item) ? item : null;
-}
-
-/** An analysis's locals by name: resolving a name reads only its own. */
-const localsByName = new WeakMap<UnitScopes, Map<string, LocalName[]>>();
-function localsNamed(scopes: UnitScopes, name: string): readonly LocalName[] {
-  let byName = localsByName.get(scopes);
-  if (!byName) {
-    byName = new Map();
-    for (const l of scopes.locals) {
-      const list = byName.get(l.name);
-      if (list) list.push(l);
-      else byName.set(l.name, [l]);
-    }
-    localsByName.set(scopes, byName);
-  }
-  return byName.get(name) ?? [];
 }
 
 /** Where each name is assigned (`name = …`, not after a dot), per
@@ -988,9 +979,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (!unit) return undefined;
     const scopes = analyze(unit.source);
     const offset = offsetOf(scopes, member.definition.line, member.definition.col);
-    const m = scopes.outline.classes
-      .flatMap((c) => c.members)
-      .find((x) => offset >= x.start && offset <= x.end);
+    // Definitions already identify a source position. Use the same bounded
+    // class/member lookup as normal resolution instead of flattening every
+    // class's members for each getter or method use.
+    const m = contextAt(unit, offset, inferring).member;
     if (!m) return undefined;
     if (member.kind === "method") {
       const made = constructedReturn(scopes, m);
@@ -1069,10 +1061,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       };
     }
     // Locals: the innermost visible declaration before the position.
-    const local = localsNamed(ctx.scopes, name)
-      .filter((l) => ctx.offset >= l.from && ctx.offset <= l.to)
-      .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
-      .sort((a, b) => b.from - a.from)[0];
+    const local = visibleLocal(ctx.scopes, name, ctx.offset);
     if (local) {
       const type = localType(ctx, local);
       return {
@@ -1661,6 +1650,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // What the program declares and every place it is used, resolved by the
   // same rules as the rest of this file.
   const index: SymbolIndex = createSymbolIndex({
+    trace: (phase, details) => langDebug(phase, details),
     provider,
     library: opts.library,
     units: () => provider.units(),

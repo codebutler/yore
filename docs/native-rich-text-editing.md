@@ -3187,3 +3187,32 @@ Wren semantic-token timing comparison: edit median 28.9475 ms versus cold
 28.3304 ms. The two worker-boot checks that failed in the preceding integration
 pass in this run. No budgets or timing flags changed, and the failed full gate
 remains explicit. Logs are `/private/tmp/yore-rich-tree-plan-{shared,native,native-suite,lint,format,typecheck,test}.log`.
+
+
+### Shared language-service timing investigation
+
+The repeated Wren semantic timing failure was investigated with persistent
+`yore.wren.langDebug` phase logs (analysis, declaration world, index declarations,
+resolution and completion), followed by a Bun CPU profile. The suspected
+`declaredAt` scan was not called by the long-module fixture, so it was not changed.
+The profile instead identified per-identifier local filtering/sorting and the
+whole-program member flattening inside return-type inference.
+
+Local lookup now uses an analysis-owned name/scope index, retaining source-order
+ties and the same declaration-before-use rule. Member inference uses the existing
+bounded class/member lookup. It does not reuse stale semantic tokens after an
+edit. Differential checks across every source position cover module locals,
+nested shadowing, loop/block/method parameters and unfinished scopes (1,074
+assertions); the existing language suite passes 101 tests / 426 assertions.
+Three alternating runs against the unchanged Text worktree (matching source
+blob IDs) report semantic edit medians of 28.4/42.6/36.8 ms before and
+23.1/27.2/31.0 ms after. Inlay timings are mixed and are not claimed improved.
+The post-change CPU profile no longer lists member-array flattening as a hot
+operation. Profiling and diagnostic logs are in `/private/tmp/yore-wren-*`.
+
+
+All four standard gates pass after these resolver changes: 7,227 tests passed,
+62 conditional skips, zero failures and 154,989 assertions across 855 files
+(38.58 s). The user-requested full rerun used the standard `bun run test` command
+with unchanged timing assertions and parallelism. Previous failed runs remain
+recorded above. Gate logs: `/private/tmp/yore-wren-resolution-{lint,format,typecheck,full-test}.log`.

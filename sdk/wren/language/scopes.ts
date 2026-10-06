@@ -48,6 +48,55 @@ export interface UnitScopes {
   readonly attributes: ReadonlySet<number>;
 }
 
+interface LocalIndex {
+  readonly locals: readonly LocalName[];
+  /** Furthest visibility end among entries up to this index. */
+  readonly ends: readonly number[];
+}
+const localIndexes = new WeakMap<UnitScopes, ReadonlyMap<string, LocalIndex>>();
+
+/** The innermost visible local, retaining source-order ties. Index by scope
+ * start so a name reused in many disjoint methods does not scan every method
+ * on every identifier. The prefix end also bounds searches through closed scopes. */
+export function visibleLocal(
+  scopes: UnitScopes,
+  name: string,
+  offset: number,
+): LocalName | undefined {
+  let indexes = localIndexes.get(scopes);
+  if (!indexes) {
+    const grouped = new Map<string, { local: LocalName; order: number }[]>();
+    scopes.locals.forEach((local, order) => {
+      const entries = grouped.get(local.name);
+      if (entries) entries.push({ local, order });
+      else grouped.set(local.name, [{ local, order }]);
+    });
+    indexes = new Map(
+      [...grouped].map(([key, entries]) => {
+        entries.sort((a, b) => a.local.from - b.local.from || b.order - a.order);
+        let end = -Infinity;
+        const locals = entries.map(({ local }) => local);
+        return [key, { locals, ends: locals.map((local) => (end = Math.max(end, local.to))) }];
+      }),
+    );
+    localIndexes.set(scopes, indexes);
+  }
+  const index = indexes.get(name);
+  if (!index) return undefined;
+  let low = 0,
+    high = index.locals.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (index.locals[middle]!.from <= offset) low = middle + 1;
+    else high = middle;
+  }
+  for (let at = low - 1; at >= 0 && index.ends[at]! >= offset; at--) {
+    const local = index.locals[at]!;
+    if (local.to >= offset && (local.kind === "module" || local.at.start <= offset)) return local;
+  }
+  return undefined;
+}
+
 /** The tokens of every attribute: `#` (or `#!`), its name, then `= value`
  *  or a parenthesized group of `key` / `key = value` entries. */
 export function attributeTokens(tokens: readonly Token[]): Set<number> {

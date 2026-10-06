@@ -1692,3 +1692,21 @@ That compiler checkpoint passes all 22 native paragraph tests, lint, formatting
 and typechecking. The full suite passes 7,224 tests but still fails the semantic
 timing comparison by about 0.6 ms; the earlier worker-boot failures pass in this
 run. The full gate remains failed, with its original assertions intact.
+
+
+The recurring language timing failure deserved measurement too. Phase logging
+showed that resolving identifiers dominated the edit, but the declaration scan
+I suspected wasn't called at all. A CPU profile pointed to two other operations:
+every name lookup filtered and sorted local declarations again, and return-type
+inference flattened every class's members to find one method. An analysis-owned
+scope index and the existing bounded member search remove those repeated scans.
+Tests compare local resolution at every position through shadowed and unfinished
+scopes. Alternating old/new runs reduced semantic edit times, while inlay timings
+were mixed; the evidence supports the targeted improvement, not a blanket claim
+that every language feature got faster.
+
+
+The next full run passes all four gates: 7,227 tests passed, 62 conditional skips,
+and zero failures. The original timing assertions remain intact, and the earlier
+failed runs stay in the validation record. Native Page's block layout and mounted
+surface are still ahead.

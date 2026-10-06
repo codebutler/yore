@@ -43,14 +43,17 @@ scope.onmessage = ({ data }) => {
       });
     } else {
       if (!owner) throw new Error("Rich worker has no document");
-      owner.apply(
-        {
-          session: owner.snapshot().session,
-          baseRevision: data.operation.baseRevision,
-          command: data.operation.command,
-        },
-        data.operation.readOnly,
-      );
+      if (data.operation.type === "input") {
+        owner.input(data.operation.command, data.operation.readOnly);
+      } else
+        owner.apply(
+          {
+            session: owner.snapshot().session,
+            baseRevision: data.operation.baseRevision,
+            command: data.operation.command,
+          },
+          data.operation.readOnly,
+        );
     }
     const value = owner!.snapshot();
     scope.postMessage({

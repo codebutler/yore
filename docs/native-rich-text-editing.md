@@ -583,3 +583,27 @@ input. That routing remains implementation work.
 All four gates pass: 6,981 tests, 45 conditional skips, 0 failures; 152,155
 assertions across 824 files. The browser matrix is programmatic selection
 evidence, not physical keyboard/IME acceptance or native Page realization.
+
+## Ordered immediate worker input
+
+The worker now accepts a restricted immediate-input command set separately from
+revision-bound requests. Typing resolves the directional selection inside the
+worker when its message is processed. Rapid characters, undo/redo and composition
+updates therefore follow message order without calculating ranges from an older
+host snapshot. Explicit selections, range replacements and marks still require
+the originating revision; delayed clipboard or geometry results must use that
+path. Runtime validation rejects positional commands on the immediate path.
+Read-only, composition admission and mounted-owner retirement checks still apply.
+
+Two real Bun worker tests enqueue entire sequences before receiving any replies:
+reversed-selection replacement with Hebrew, emoji and combining text; stale paste
+rejection; undo/redo; provisional candidates, commit, following typing and rejected
+read-only input. The session test also rejects an unversioned selection and input
+after disposal. The Chromium worker probe adds eight passing ordering checks;
+the six previous worker checks also pass. Evidence is at
+`/private/tmp/yore-rich-input-order-browser.json`. These are programmatic worker
+checks, not physical HID/IME acceptance. Production Page input routing, projection
+echo correlation, render completion and native rich realization remain unfinished.
+
+All four gates pass for this increment: 6,984 tests, 45 conditional skips,
+0 failures; 152,171 assertions across 824 files. No gate or budget changed.

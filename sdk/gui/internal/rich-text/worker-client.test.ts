@@ -155,3 +155,73 @@ test("a malformed success reply rejects and retires the worker instead of publis
   expect(stopped).toBe(true);
   await client.dispose();
 });
+
+test("queued typing uses the preceding caret while delayed replacement retains its revision", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const opened = await client.open("<p><b>old</b></p>");
+    // Queue selection and all characters without awaiting a single worker reply.
+    const selection = client.apply({
+      session: client.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 0 } },
+    });
+    const typed = ["א", "👩🏽‍💻", "e\u0301"].map((text) => client.input({ type: "insert-text", text }));
+    const paste = client
+      .apply({
+        session: client.session,
+        baseRevision: opened.state.revision,
+        command: {
+          type: "replace",
+          label: "Paste",
+          range: { from: 0, to: 0 },
+          content: { type: "text", text: "late" },
+        },
+      })
+      .catch((error: Error) => error.message);
+    await selection;
+    const results = await Promise.all(typed);
+    expect(results.map((result) => result.current.html)).toEqual([
+      "<p><b>א</b></p>",
+      "<p><b>א👩🏽‍💻</b></p>",
+      "<p><b>א👩🏽‍💻e\u0301</b></p>",
+    ]);
+    expect(results.map((result) => result.state.selection.focus)).toEqual([1, 8, 10]);
+    expect(await paste).toBe("Rich editing command has a stale base revision");
+    const undone = await client.input({ type: "undo" });
+    expect(undone.current.html).toBe("<p><b>א👩🏽‍💻</b></p>");
+    expect((await client.input({ type: "redo" })).current.html).toBe(results[2].current.html);
+  } finally {
+    await client.dispose();
+  }
+});
+
+test("queued composition commits before following typing, and rejected input cannot mutate it", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const opened = client.open("<p>x</p>");
+    const first = client.input({ type: "preedit", text: "に", start: 1, length: 0 });
+    const second = client.input({ type: "preedit", text: "日本", start: 2, length: 0 });
+    const rejected = client
+      .input({ type: "insert-text", text: "wrong" })
+      .catch((error: Error) => error.message);
+    const commit = client.input({ type: "commit-composition" });
+    const typed = client.input({ type: "insert-text", text: "語" });
+    await opened;
+    expect((await first).current.source).toBe("<p>x</p>");
+    expect((await second).presentation.html).toBe("<p>日本x</p>");
+    expect(await rejected).toBe("Rich composition must finish before another editing command");
+    expect((await commit).undo).toEqual(["Composition"]);
+    const result = await typed;
+    expect(result.current.html).toBe("<p>日本語x</p>");
+    expect(result.undo).toEqual(["Composition", "Typing"]);
+    expect(
+      await client
+        .input({ type: "insert-text", text: "blocked" }, true)
+        .catch((error: Error) => error.message),
+    ).toBe("Rich editing document is read only");
+    expect((await client.input({ type: "undo" })).current.html).toBe("<p>日本x</p>");
+  } finally {
+    await client.dispose();
+  }
+});

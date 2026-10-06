@@ -1,5 +1,5 @@
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import type { RichEditingCommand } from "./session.ts";
+import type { RichEditingCommand, RichEditingInput } from "./session.ts";
 import type { EditingState } from "../editing-session-contract.ts";
 import type { RichDocumentSnapshot } from "./document.ts";
 
@@ -16,6 +16,11 @@ export type RichWorkerRequest = {
   readonly policyReply: SharedArrayBuffer;
   readonly operation:
     | { readonly type: "open"; readonly source: string }
+    | {
+        readonly type: "input";
+        readonly command: RichEditingInput;
+        readonly readOnly: boolean;
+      }
     | {
         readonly type: "apply";
         readonly baseRevision: number;

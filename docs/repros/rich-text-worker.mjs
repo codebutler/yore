@@ -54,3 +54,39 @@ export async function probeRichWorker() {
     await owner.dispose();
   }
 }
+
+export async function probeRichInputOrdering() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const owner = new RichEditingWorker(() => false);
+  try {
+    const initial = await owner.open("<p><b>old</b></p>");
+    const selection = owner.apply({
+      session: owner.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 0 } },
+    });
+    const typing = ["א", "👩🏽‍💻", "e\u0301"].map((text) => owner.input({ type: "insert-text", text }));
+    const stale = owner.apply({
+      session: owner.session, baseRevision: initial.state.revision,
+      command: { type: "replace", label: "Paste", range: { from: 0, to: 0 }, content: { type: "text", text: "late" } },
+    }).catch((error) => error.message);
+    await selection;
+    const results = await Promise.all(typing);
+    const undo = owner.input({ type: "undo" });
+    const redo = owner.input({ type: "redo" });
+    const candidates = ["に", "日本"].map((text) => owner.input({ type: "preedit", text, start: text.length, length: 0 }));
+    const committed = owner.input({ type: "commit-composition" });
+    const following = owner.input({ type: "insert-text", text: "語" });
+    return {
+      orderedTyping: results[2].current.html === "<p><b>א👩🏽‍💻e\u0301</b></p>",
+      orderedCaret: results.map((result) => result.state.selection.focus).join(",") === "1,8,10",
+      staleRejected: await stale === "Rich editing command has a stale base revision",
+      undo: (await undo).current.html === results[1].current.html,
+      redo: (await redo).current.html === results[2].current.html,
+      provisional: (await Promise.all(candidates)).every((result) => result.current.html === results[2].current.html),
+      committed: (await committed).state.composing === null,
+      following: (await following).current.html === "<p><b>א👩🏽‍💻e\u0301日本語</b></p>",
+    };
+  } finally {
+    await owner.dispose();
+  }
+}

@@ -194,3 +194,16 @@ test("malformed or late composition input cannot partially publish or commit", (
   expect(() => apply(owner, { type: "commit-composition" })).toThrow("inactive mounted session");
   expect(owner.snapshot().document).toBe(before.document);
 });
+
+test("unversioned input rejects positional commands and cannot revive a disposed session", () => {
+  const owner = new RichEditingSession("abc", options);
+  const before = owner.snapshot();
+  expect(() =>
+    owner.input({ type: "select", selection: { anchor: 1, focus: 1 } } as never),
+  ).toThrow("revision-bound request");
+  expect(owner.snapshot()).toEqual(before);
+  owner.dispose();
+  expect(() => owner.input({ type: "insert-text", text: "late" })).toThrow(
+    "inactive mounted session",
+  );
+});

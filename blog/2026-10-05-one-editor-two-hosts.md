@@ -716,3 +716,12 @@ The worker now sends structural endpoints; the host resolves those paths without
 rescanning the document and preserves direction. Its eventual input adapter
 must recognize projection echoes so those normalized positions do not silently
 replace the logical selection.
+
+Moving editing off-thread also changes what a keystroke means. If three characters
+arrive before the first worker reply, calculating all three insertion ranges on
+the host would use the same old caret. Immediate typing now reaches the worker as
+an intention, and the worker resolves it after preceding messages. Delayed paste
+and hit-test results keep their original revision instead: they cannot turn into
+instructions to edit whichever selection exists later. Bun and Chromium probes
+queue Unicode typing and composition without awaiting intermediate replies and
+verify both the resulting caret and rejection of a stale replacement.

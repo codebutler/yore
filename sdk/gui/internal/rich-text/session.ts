@@ -27,6 +27,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "insert-text"; readonly text: string }
   | {
       readonly type: "preedit";
       readonly text: string;
@@ -40,6 +41,15 @@ export type RichEditingCommand =
   | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
   | { readonly type: "undo" | "redo" };
 
+/** Immediate host intentions, interpreted at the caret left by preceding input.
+ * Positions and results of asynchronous work must use RichEditingRequest. */
+export type RichEditingInput = Extract<
+  RichEditingCommand,
+  {
+    type: "insert-text" | "preedit" | "commit-composition" | "cancel-composition" | "undo" | "redo";
+  }
+>;
+
 /** Commands carry the exact mounted owner and document revision that produced
  * them. Async clipboard/geometry work must retain both through its await. */
 export interface RichEditingRequest {
@@ -50,7 +60,7 @@ export interface RichEditingRequest {
 
 /** The rich tree is authoritative. Offset text is a derived protocol projection,
  * never an independently editable flat buffer. This owner is not yet the host
- * input adapter: keyboard structural commands, host composition adapters and worker execution
+ * input adapter: keyboard structural commands and host composition adapters
  * must be connected before replacing the retained browser capability. */
 export class RichEditingSession {
   #document: RichDocumentState;
@@ -80,6 +90,29 @@ export class RichEditingSession {
       presentation: this.#composition?.document.current ?? this.#document.current,
       state: Object.freeze({ ...this.#protocol.semantic }),
     });
+  }
+
+  input(command: RichEditingInput, readOnly = false) {
+    // Validate at runtime too: an unversioned range/selection must never acquire
+    // permission to apply to whatever document happens to exist when received.
+    switch (command.type) {
+      case "insert-text":
+      case "preedit":
+      case "commit-composition":
+      case "cancel-composition":
+      case "undo":
+      case "redo":
+        return this.apply(
+          {
+            session: this.#protocol.session,
+            baseRevision: this.#protocol.semantic.revision,
+            command,
+          },
+          readOnly,
+        );
+      default:
+        throw new Error("Rich editing input requires a revision-bound request");
+    }
   }
 
   apply(request: RichEditingRequest, readOnly = false) {
@@ -132,6 +165,20 @@ export class RichEditingSession {
       case "select":
         next = selectRichDocument(before, before.revision, command.selection, this.#options);
         break;
+      case "insert-text": {
+        const { anchor, focus } = before.current.selection;
+        next = replaceRichDocument(
+          before,
+          {
+            baseRevision: before.revision,
+            label: "Typing",
+            range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+            content: { type: "text", text: command.text },
+          },
+          this.#options,
+        );
+        break;
+      }
       case "replace":
         next = replaceRichDocument(
           before,

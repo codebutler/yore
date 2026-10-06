@@ -5,7 +5,7 @@ import {
   createEditingSessionId,
   createMountedLifetime,
 } from "../editing-session-contract.ts";
-import type { RichEditingRequest } from "./session.ts";
+import type { RichEditingInput, RichEditingRequest } from "./session.ts";
 import type { RichWorkerReply, RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
 
 interface Pending {
@@ -53,6 +53,13 @@ export class RichEditingWorker {
       command: request.command,
       readOnly,
     });
+  }
+
+  /** Enqueue immediate input in worker message order. Never use this after an
+   * async clipboard read or hit test: apply() retains their originating revision. */
+  input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {
+    if (!this.#opened) return Promise.reject(new Error("Rich worker has not been opened"));
+    return this.#send({ type: "input", command, readOnly });
   }
 
   #send(operation: RichWorkerRequest["operation"]): Promise<RichWorkerSnapshot> {

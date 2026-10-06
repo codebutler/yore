@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_512daa6da97b3e::t_e8efadf3564066 370,372-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "262a481dd39b8afad28e59f9c5f29ea55a1fa2a0",
+  "prompts": {},
+  "sessions": {
+    "s_512daa6da97b3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97631b6d-9411-47f5-90ad-9fc41d93b085",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

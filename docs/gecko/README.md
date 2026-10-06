@@ -41,6 +41,36 @@ Surf uses Gecko as its only browser engine; the start and connection screens
 are native YoreUI widgets. The package installs on first navigation.
 Earlier candidate sections below retain their pre-promotion state as history.
 
+## IPv6 socket candidate
+
+The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects
+WasmFS endpoint storage, enables native IPv6 in NSPR's Emscripten build, and
+removes the obsolete IPv6-disable preference. DNS keeps its synthetic address
+mapping. The first candidate, `c1ce7fa`, is rejected: it corrected WasmFS but
+still failed at NSPR's IPv6-to-IPv4 emulation layer.
+
+The corrected [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37397727673)
+and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
+produce [candidate `0d638b2`](./candidate-0d638b2.json),
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes). Puter remains pinned to `f08e4aa`.
+The live channel above has not changed.
+
+The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
+and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).
+Both full magic DNS forms and literal IPv6 URLs render the publisher's page,
+load its fonts, follow relative links and submit GET forms. The peer run uses
+real WebRTC and virtual TCP between separate browser profiles on one host;
+it does not establish cross-NAT behavior.
+
+[Other regressions](./candidate-0d638b2-regressions.json) pass 57 browser/WebGL/theme
+and same-page upgrade checks, 33 picker/font checks, 30 YoreNet document checks,
+and ordinary external HTTPS. The wrapper passes 28 unit/native-sanitizer tests,
+six actual WasmFS socket cases, and twelve blocking/nonblocking NSPR cases.
+See [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge)
+for the baseline, rejected candidate, native tracing, and probe commands.
+Short friendly HTTP hostname routing remains a separate proxy issue.
+
 ## Native input picker refresh
 
 The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.

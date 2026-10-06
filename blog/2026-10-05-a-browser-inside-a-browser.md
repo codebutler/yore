@@ -463,3 +463,56 @@ discovery before Gecko started, and one browser tab became unresponsive during
 an upgrade check; the clean installed-disc control passed. Those limits remain
 in the release evidence. The verified image is now on the live channel, with
 the previous image retained for rollback.
+
+## The address that disappeared at the socket boundary
+
+YoreNet's HTTP gateway could already serve a page at its IPv6 address. A raw
+virtual TCP connection returned the complete document, including the publisher's
+identity marker. Surf could render that same page through a full key-bearing DNS
+name, but entering the bracketed IPv6 URL produced an empty page. The host
+transport never received a connection attempt.
+
+The embedding had two different ideas about IPv6. An old preference disabled it
+because the former SOCKFS WebSocket URL parser could not handle colons. Its
+replacement, the WasmFS socket backend, accepted `AF_INET6` sockets but cast every
+connection address to `sockaddr_in`. Accepting a family at `socket()` did not
+mean its addresses survived `connect()`.
+
+The bridge now stores the complete socket address and passes a textual host to
+JavaScript during the synchronous proxy call. Socket queries retain the original
+family; IPv4-mapped IPv6 addresses become IPv4 only at the transport boundary,
+where Emscripten's synthetic DNS map can recover the original hostname. Address
+replies also respect the caller's buffer capacity. Scoped interface addresses
+are rejected explicitly because neither transport exposes interface selection.
+
+A small WebAssembly program tests the actual patched WasmFS syscalls from a
+pthread. Its test transport echoes the host it received, so the assertion checks
+what crossed the native-to-JavaScript boundary. Literal IPv4, literal IPv6,
+mapped IPv4, and hostname lookup through both families passed. The Surf probe
+also reproduced the old image's failure while its DNS, relative-link, form, and
+font checks passed. But the first full rebuilt engine still failed that same
+browser check. Passing the bridge test had proved only the bridge.
+
+Native Gecko logging showed the full address reaching the socket transport,
+then an immediate NSPR network-unreachable error. Puter's build used NSPR's
+Linux code, whose IPv6 detection recognized glibc and Android but not
+Emscripten's musl environment. Without its native IPv6 flag, NSPR quietly
+inserted an IPv6-to-IPv4 translation layer. That layer rejected YoreNet's real
+IPv6 addresses before the corrected bridge could see them.
+
+A second small WebAssembly test compiles NSPR itself with the engine's actual
+platform definitions. It reproduces the same error before the patch and passes
+IPv6 connections afterward, including the nonblocking API Gecko uses. It also
+caught a resolver trap: enabling the system's newer `getaddrinfo` path broke
+DNS because Emscripten rejects the interface-configuration flag NSPR requests.
+The final configuration enables native IPv6 sockets and keeps the established
+synthetic DNS path. Both levels of socket tests now run before the expensive
+engine build. The rejected candidate remains recorded.
+
+The corrected optimized image now passes the real browser test: the formerly
+blank IPv6 URL renders the publisher's complete page, including its fonts,
+Markdown table, Wren output, relative link and form. All 13 local assertions and
+14 assertions with an independent WebRTC publisher pass. Another 57 browser,
+WebGL, theme and upgrade assertions, 33 picker/font assertions, 30 YoreNet
+assertions, and an ordinary external HTTPS page also pass. The immutable
+candidate is verified; promotion to the live channel remains separate.

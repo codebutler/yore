@@ -1,0 +1,19 @@
+apps/wrench/sample-catalog.ts
+  s_ea4ddc08714bed::t_f0ee7230acedde 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "492bc4d76615c8ca0cfd31421052f5745f3dadb2",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

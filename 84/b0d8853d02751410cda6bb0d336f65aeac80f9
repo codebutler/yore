@@ -1,0 +1,73 @@
+apps/wrench/connect.test.ts
+  s_ee305627db57e4::t_abadfb913cbbb6 1-109
+apps/wrench/connect.ts
+  s_ee305627db57e4::t_6b1756321a106d 1-151
+apps/wrench/cords-physics.test.ts
+  s_ee305627db57e4::t_d667a9c603d036 1-177
+apps/wrench/cords-physics.ts
+  s_ee305627db57e4::t_ae8b1be7b3c72e 1-251
+apps/wrench/cords-worker.ts
+  s_ee305627db57e4::t_ce8342a054fdde 1-13,18-43,46-79,84,91-94,96-283,287-288,290-323
+apps/wrench/index.ts
+  s_ee305627db57e4::t_57d56bbea03aad 1635-1636
+apps/wrench/language-provider.ts
+  s_ee305627db57e4::t_dd47f75a870f35 819
+apps/wrench/project-store.ts
+  s_ee305627db57e4::t_ec4e4475f5bd3a 756-757
+apps/wrench/store.ts
+  s_ee305627db57e4::t_bc1d40027cf681 356-365,1269-1289
+apps/wrench/view.ts
+  s_ee305627db57e4::t_83f1d7b0b7c24b 70,152,182,224,226-227,229-236,238-241,350-353,512-515,851-858,1272,1942,1956-1998,2005-2010,2025-2087,2099-2100,2107,2111-2119,2121,2123,2125-2138,2140-2163,2165-2166,2170,2172-2178,2181-2188,2192-2204,2210,2213-2228,2234,2239-2244,2248-2723,2737-2738,2818-2825,2834,2841-2908,2910,4520-4525
+docs/native-desktop-inventory.json
+  s_ee305627db57e4::t_b0f86933554334 83,107-2497,2500-2592,2836,2842,2845-2846,2854,2859
+docs/wren/SIGNATURES.md
+  s_c4b48ba8b8282d::t_52d295ecf8c054 4962-4964,4976-4977,5119-5129,5210-5215
+docs/wren/declarations/gui/tools.wren
+  s_c4b48ba8b8282d::t_4657bda03bd441 972-985,1026-1036,1348-1369,1487-1492
+sdk/gui/internal/widgets/design-surface.ts
+  s_ee305627db57e4::t_acd27b7b70257c 71-84,231-249,281-284,287-293,756-790,979,1036-1053,1204-1205,1462-1544
+sdk/gui/tools.ts
+  s_ee305627db57e4::t_67dd0041fae4a9 122
+sdk/wren/generated/gui/tools/DesignSurface.ts
+  s_c4b48ba8b8282d::t_59449fa7787a8c 8,16,334-344,390-397
+sdk/wren/generated/gui/tools/host.ts
+  s_c4b48ba8b8282d::t_1ab8e8d10ffba7 525-531,639-648
+sdk/wren/generated/gui/tools/index.ts
+  s_c4b48ba8b8282d::t_1b93b48b9a98c7 28,40,70,82,90,118,130
+sdk/wren/index.ts
+  s_ee305627db57e4::t_a50a6e855ce217 171
+sdk/wren/runtime/binds.test.ts
+  s_ee305627db57e4::t_90e77adf85d449 104,107
+sdk/wren/runtime/prelude.ts
+  s_ee305627db57e4::t_1221437e0db9fc 559-568,582,584-589,1016,1018
+sdk/wren/runtime/repeater.test.ts
+  s_ee305627db57e4::t_f08c7e9c51275d 91,94
+sdk/wren/runtime/runtime.ts
+  s_ee305627db57e4::t_37353b4b5f6971 192,307-313,1961-1988,2305-2310,3541
+sdk/wren/types.ts
+  s_ee305627db57e4::t_67d9b74559aa54 269-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84b0d8853d02751410cda6bb0d336f65aeac80f9",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ee305627db57e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3aaf0394-6289-49c2-8b34-aec45d2484d2",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

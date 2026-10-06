@@ -1,0 +1,45 @@
+sdk/std/signal.test.ts
+  s_a3e416f5011688::t_0d5293166a815b 10,227-251
+docs/wren/desktop/signal.md
+  s_a3e416f5011688::t_24545477296ecf 81-96,102-118,128-146
+  s_a3e416f5011688::t_25e5152896ec0e 147
+sdk/wren/reference.ts
+  s_a3e416f5011688::t_851b55e3df7066 814,816-817
+sdk/std/signal.wren
+  s_a3e416f5011688::t_917a198c5ba02f 171-172
+  s_a3e416f5011688::t_b17de71eeb9aa5 5,11-20,24,43-49,53-58,60,66,72,78-82,133,136,139,167-168,174,176,187-190,193-203,229-238,267-270,275,277,280,284,289-291,294-298,303-313
+sdk/std/signal.ts
+  s_a3e416f5011688::t_851b55e3df7066 78-80,91-92,97-98,115,119,127-144
+  s_a3e416f5011688::t_917a198c5ba02f 21
+  s_a3e416f5011688::t_be6c519a06b397 145-146
+sdk/wren/signal-vm.test.ts
+  s_a3e416f5011688::t_0d5293166a815b 89-165
+apps/help/reference.test.ts
+  s_a3e416f5011688::t_7d6a4aee30e486 127-131
+vendor/solid/SOURCE.md
+  s_a3e416f5011688::t_27bc806f95516f 3
+vendor/solid/build.json
+  s_a3e416f5011688::t_1f3cdf526a82d1 2-4,6
+vendor/solid/entry.mjs
+  s_a3e416f5011688::t_87d15dba3fbf38 13
+vendor/solid/solid.d.mts
+  s_a3e416f5011688::t_2825741d1cce8a 23-43
+vendor/solid/solid.mjs
+  s_a3e416f5011688::t_67fa4dfd88c6bb 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad3196ad77d1ef11c7f703354db191ce933022a3",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

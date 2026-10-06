@@ -855,6 +855,24 @@ export class RichTextSurface {
     return this.editor.innerText || "";
   }
 
+  async historyAction(action: "undo" | "redo"): Promise<string> {
+    this.sharedSnapshot();
+    const snapshot = await this.sharedOwner!.input({ type: action });
+    if (this.disposed) throw this.retiredError;
+    for (const handler of this.sharedInputHandlers)
+      handler({
+        inputType: action === "undo" ? "historyUndo" : "historyRedo",
+        data: null,
+        composing: false,
+      });
+    return snapshot.current.source;
+  }
+
+  history() {
+    if (this.disposed) throw this.retiredError;
+    return this.sharedOwned ? this.sharedSnapshot().history : null;
+  }
+
   length(): number {
     if (this.sharedOwned) return this.sharedSnapshot().state.text.length;
     return this.map().length;

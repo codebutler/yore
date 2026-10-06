@@ -83,6 +83,10 @@ scope.onmessage = ({ data }) => {
           richSelectionPoints(value.presentation.root, value.state.selection, offsets),
         current: value.document.current,
         presentation: value.presentation,
+        history: {
+          undo: value.document.undo.map(({ id, label }) => ({ id, label })),
+          redo: [...value.document.redo].reverse().map(({ id, label }) => ({ id, label })),
+        },
         undo: value.document.undo.map((entry) => entry.label),
         redo: value.document.redo.map((entry) => entry.label),
       },

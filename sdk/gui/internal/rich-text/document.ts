@@ -42,6 +42,7 @@ export type RichTreeEdit =
     };
 
 interface HistoryEntry {
+  readonly id: number;
   readonly label: string;
   readonly before: RichDocumentSnapshot;
   readonly after: RichDocumentSnapshot;
@@ -224,7 +225,12 @@ export function transactRichDocument(
     });
   }
   const current = Object.freeze({ ...parsed, source: parsed.html, selection, treeSelection });
-  const entry = Object.freeze({ label: transaction.label, before: state.current, after: current });
+  const entry = Object.freeze({
+    id: state.revision + 1,
+    label: transaction.label,
+    before: state.current,
+    after: current,
+  });
   return Object.freeze({
     revision: state.revision + 1,
     current,

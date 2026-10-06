@@ -1435,3 +1435,11 @@ a failure rather than becoming the baseline for later writes. The editor's recei
 operation also distinguishes equivalent remote content from an explicit file load,
 retaining exact source bytes for the former. This removes an ownership-cutover
 obstacle; it does not turn Page's whole-document sharing into a fine-grained CRDT.
+
+Page's History panel needs identities as well as labels: two Typing steps are not
+the same row. The shared worker now retains each transaction's identity through
+undo and redo and allocates a new identity when editing branches. Page can present
+that stack directly instead of taking a second set of document snapshots. Its
+shared history actions await presentation before notifying the save funnel. The
+legacy browser path remains intact until ownership cutover; both that path and the
+new adapter were exercised, including undo back to exact original source bytes.

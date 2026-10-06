@@ -1,3 +1,9 @@
+export interface RichTextHistory {
+  readonly undo: readonly { readonly id: number; readonly label: string }[];
+  /** Next redo first. */
+  readonly redo: readonly { readonly id: number; readonly label: string }[];
+}
+
 // Renderer-neutral contract for the retained rich-text capability. The
 // vocabulary is deliberately document-shaped: HTML is Page's persisted codec,
 // while native nodes, ranges, selectors, classes, CSS, and events remain
@@ -195,6 +201,8 @@ export type RichTextAction =
   | { readonly type: "receive-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
+  | { readonly type: "history-action"; readonly action: "undo" | "redo" }
+  | { readonly type: "read-history" }
   | { readonly type: "read-length" }
   | { readonly type: "read-nodes" }
   | { readonly type: "read-selection" }
@@ -263,6 +271,7 @@ export type RichTextAction =
   | { readonly type: "export-pdf" };
 
 export type RichTextResult =
+  | { readonly type: "history"; readonly value: RichTextHistory | null }
   | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
   | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }

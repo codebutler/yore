@@ -5,6 +5,7 @@ import type {
 } from "../../gui/internal/editing-session-contract.ts";
 import type { ThemeColor } from "./types.ts";
 import type {
+  RichTextHistory,
   RichTextTreeNode,
   RichTextTreePoint,
   RichTextTreeSelection,
@@ -188,6 +189,7 @@ export interface RichWorkerSnapshot {
   readonly selection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;
+  readonly history: RichTextHistory;
   readonly undo: readonly string[];
   readonly redo: readonly string[];
 }

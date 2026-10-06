@@ -65,6 +65,29 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "history") {
+        const {pageEditorHistory} = await import("/apps/page/editor-history.ts");
+        const source = "<P>original</P>";
+        await surface.loadHtml(source);
+        const notifications=[];
+        const unsubscribe=surface.onInput(sample=>notifications.push(sample.inputType));
+        const history=pageEditorHistory(surface,()=>true,error=>failures.push(error));
+        await port.input({type:"insert-text",text:"a"});
+        await port.input({type:"insert-text",text:"b"});
+        const steps=history.timeline().steps;
+        const ids=steps.map(step=>step.id);
+        history.jumpTo(0);
+        await port.flush(); await Promise.resolve();
+        const undoExact=surface.getHtml() === source;
+        const redoOrder=history.timeline().steps.map(step=>step.id).join() === ids.join();
+        history.jumpTo(2);
+        await port.flush(); await Promise.resolve();
+        const restored=surface.getHtml() === "<p>aboriginal</p>";
+        const notified=notifications.join() === "historyUndo,historyUndo,historyRedo,historyRedo";
+        const timeline=history.timeline().position === 2 && history.canUndo() && !history.canRedo();
+        unsubscribe();
+        return {undoExact,redoOrder,restored,notified,timeline,noFailures:failures.length === 0};
+      }
       if (inputJourney === "receive") {
         const source = "<P><b>abc</b></P>";
         await surface.loadHtml(source);

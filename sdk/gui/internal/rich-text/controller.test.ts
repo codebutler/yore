@@ -732,3 +732,30 @@ test("immediate cut preserves newer input while publication is pending", async (
     await controller.dispose();
   }
 });
+
+test("rich history step identities survive undo and redo but not a replacement branch", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    await controller.open("original");
+    const first = await controller.input({ type: "insert-text", text: "a" });
+    const second = await controller.input({ type: "insert-text", text: "b" });
+    const ids = second.history.undo.map((step) => step.id);
+    expect(ids.length).toBe(2);
+    expect(new Set(ids).size).toBe(2);
+    const undone = await controller.input({ type: "undo" });
+    expect(undone.history.undo).toEqual(first.history.undo);
+    expect(undone.history.redo[0]).toEqual(second.history.undo[1]);
+    const redone = await controller.input({ type: "redo" });
+    expect(redone.history).toEqual(second.history);
+    await controller.input({ type: "undo" });
+    const branch = await controller.input({ type: "insert-text", text: "c" });
+    expect(branch.history.undo[0]).toEqual(first.history.undo[0]);
+    expect(ids).not.toContain(branch.history.undo[1].id);
+    expect(branch.history.redo).toEqual([]);
+  } finally {
+    await controller.dispose();
+  }
+});

@@ -115,6 +115,20 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  async historyAction(action: "undo" | "redo"): Promise<string> {
+    const result = this.#result({ type: "history-action", action });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no rich-text history receipt");
+    return result.value;
+  }
+
+  /** Null identifies the legacy browser owner, which does not expose its stack. */
+  history() {
+    const result = this.#result({ type: "read-history" });
+    if (result.type !== "history") throw new Error("renderer returned no rich-text history");
+    return result.value;
+  }
+
   setHtml(html: string): this {
     return this.#write({ type: "set-html", html });
   }

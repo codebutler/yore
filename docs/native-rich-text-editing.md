@@ -2564,3 +2564,15 @@ remote operations during unobserve. Tests cover ordering, retirement and exact
 failure identity; the browser `receive` probe covers equivalent bytes, presentation,
 stale input rejection and read-only reception. This remains whole-document sync,
 not the requested eventual fine-grained collaboration implementation.
+
+### Shared history presented to Page
+
+Worker snapshots now carry stable step IDs and named undo/redo entries (redo in
+next-action order). Page selects a history adapter after loading: shared owners
+use the worker stack and awaited history actions, while the legacy browser owner
+continues using its existing snapshot history until cutover. Shared history actions
+notify save hooks only after presentation succeeds. Controller tests prove identity
+across undo/redo and branch replacement; the `history` browser probe exercises Page's
+adapter against the worker, exact-source undo, timeline jumps and notifications.
+The default browser Page undo/redo journey also matches the known-good Text revision.
+Production shared-owner attachment and embed editing remain outstanding.

@@ -1,3 +1,4 @@
+import { pageEditorHistory } from "./editor-history.ts";
 // Page's editing controller — the DOM-free successor to page-window.ts
 // (#627 Phase 5 stage 2, ticket #862). Everything that used to be a
 // contenteditable, an `execCommand`, a `Range`, a `DOMParser` sanitizer, a
@@ -67,7 +68,18 @@ export interface PageShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-export type PageHistory = ReturnType<typeof createHistory>;
+export type PageHistory = Pick<
+  ReturnType<typeof createHistory>,
+  "isEnabled" | "canUndo" | "canRedo" | "timeline" | "subscribe"
+> & {
+  undo(): unknown;
+  redo(): unknown;
+  jumpTo(position: number): unknown;
+  commit?: ReturnType<typeof createHistory>["commit"];
+  labelNext?: ReturnType<typeof createHistory>["labelNext"];
+  sync?: ReturnType<typeof createHistory>["sync"];
+  changed?: () => void;
+};
 
 // The execCommand states the toolbar reflects (must mirror view.ts's cmd sets).
 const STATE_CMDS: readonly RichTextFormatCommand[] = [
@@ -223,7 +235,8 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   function scheduleSave(label?: HistoryLabel): void {
     if (!active()) return;
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
-    entry.history?.commit(label);
+    entry.history?.commit?.(label);
+    entry.history?.changed?.();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(saveInBackground, SAVE_DEBOUNCE_MS);
   }
@@ -231,7 +244,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   // ── formatting ────────────────────────────────────────────────────────────
   // Formatting reaches the save funnel through the editor's own input event;
   // name the step here in case that event carries no recognisable type.
-  const nameNext = (command: string) => entry.history?.labelNext(pageFormatLabel(command));
+  const nameNext = (command: string) => entry.history?.labelNext?.(pageFormatLabel(command));
   function exec(cmd: RichTextFormatCommand): void {
     if (cmd !== "undo" && cmd !== "redo") nameNext(cmd);
     surface.format(cmd);
@@ -709,18 +722,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     updateStatus();
   };
 
-  entry.history = createHistory({
-    snapshot: () => surface.getHtml(),
-    restore: (html: string) => {
-      surface.setHtml(html);
-      scheduleSave();
-      updateStatus();
-    },
-    enabled: () => !entry.shareMod?.isSharing(entry),
-    coalesceMs: 500,
-    max: 100,
-  });
-
   const ready = (async () => {
     if (!entry.isPeer) {
       if (initial === undefined) await loadInto();
@@ -733,10 +734,30 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     } else {
       surface.setEditable(false);
     }
+    entry.history = surface.history()
+      ? pageEditorHistory(
+          surface,
+          () => !entry.shareMod?.isSharing(entry),
+          (error) => {
+            console.error("[page] history failed:", error);
+            notify("Could not apply document history.", { title: "Page", timeout: 5000 });
+          },
+        )
+      : createHistory({
+          snapshot: () => surface.getHtml(),
+          restore: (html: string) => {
+            surface.setHtml(html);
+            scheduleSave();
+            updateStatus();
+          },
+          enabled: () => !entry.shareMod?.isSharing(entry),
+          coalesceMs: 500,
+          max: 100,
+        });
     applyWritability();
     updateStatus();
     refreshActiveState();
-    entry.history!.sync();
+    entry.history?.sync?.();
   })();
 
   const driver: PageDriver = {
@@ -758,7 +779,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     revert: async () => {
       await loadInto();
       updateStatus();
-      entry.history?.sync();
+      entry.history?.sync?.();
     },
     cancelPendingUi,
     focus: () => {
@@ -767,7 +788,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       refreshActiveState();
     },
     applyWritability,
-    syncHistory: () => entry.history?.sync(),
+    syncHistory: () => entry.history?.sync?.(),
   };
   return driver;
 }

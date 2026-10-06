@@ -1,0 +1,398 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
+import { SkiaText } from "../../renderer/skia-text.ts";
+import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
+import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
+import { singleFaceFontAssets } from "../../font-assets.ts";
+import { createNativeSkia } from "./ffi.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const nativeTest = library ? test : test.skip;
+const face = new Uint8Array(
+  readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+).buffer;
+
+nativeTest("native bidi caret affinity selects the requested run edge", () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  const source = "abc אבג xyz\nnext";
+  const shape = text.editingLayout(source, { family: "ui", size: 16 }, 400, owner.kit.BLACK);
+  try {
+    const latin = shape.ranges(3, 4)[0];
+    const hebrew = shape.ranges(4, 5)[0];
+    expect(latin.dir.value).toBe(1);
+    expect(hebrew.dir.value).toBe(0);
+    expect(shape.caret(4, -1).left).toBe(latin.left + latin.width);
+    expect(shape.caret(4, 1).left).toBe(hebrew.left + hebrew.width);
+    expect(shape.caret(4, -1).left).toBeLessThan(shape.caret(4, 1).left);
+    const lastHebrew = shape.ranges(6, 7)[0];
+    const following = shape.ranges(7, 8)[0];
+    expect(shape.caret(7, -1).left).toBe(lastHebrew.left);
+    expect(shape.caret(7, 1).left).toBe(following.left);
+    expect(shape.caret(7, -1).left).toBeLessThan(shape.caret(7, 1).left);
+    expect(shape.caret(12, -1)).toEqual(shape.caret(12, 1));
+    expect(shape.caret(0, -1)).toEqual(shape.caret(0, 1));
+  } finally {
+    shape.dispose();
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "async paragraph jobs preserve shaping and isolate mutable font registries",
+  async () => {
+    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const kit = owner.kit;
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    const style = new kit.ParagraphStyle({
+      textStyle: { fontFamilies: ["late", "job"], fontSize: 14, color: kit.BLACK },
+    });
+    const make = (async: boolean) => {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
+      if (async) builder.prepareAsync!();
+      builder.addText("alpha café e\u0301 😀 אבג\n");
+      builder.pushStyle(
+        new kit.TextStyle({ fontFamilies: ["job"], fontSize: 20, color: kit.BLACK }),
+      );
+      builder.addText("styled tail");
+      builder.pop();
+      return builder;
+    };
+    try {
+      const baselineBuilder = make(false);
+      const baseline = baselineBuilder.build();
+      baselineBuilder.delete();
+      baseline.layout(1000);
+      const builder = make(true);
+      fonts.registerFont(
+        new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)))
+          .buffer,
+        "late",
+      );
+      const pending = builder.buildAsync!({ width: 1000, mode: "fixed" });
+      expect(() => builder.addText("late mutation")).toThrow("transferred");
+      builder.delete();
+      // A fresh collection must see the newly registered family; the original
+      // synchronous collection may retain its prior family-resolution cache.
+      const changedBuilder = make(true);
+      const changedPending = changedBuilder.buildAsync!({ width: 1000, mode: "fixed" });
+      changedBuilder.delete();
+      const [result, changed] = await Promise.all([pending, changedPending]);
+      try {
+        expect(result.getLineMetrics()).toEqual(baseline.getLineMetrics());
+        expect(result.getLineMetrics()).not.toEqual(changed.getLineMetrics());
+        expect(result.getHeight()).toBe(baseline.getHeight());
+        expect(result.getLongestLine()).toBe(baseline.getLongestLine());
+        expect(result.unresolvedCodepoints()).toEqual([]);
+        expect(
+          result.getRectsForRange(0, 8, kit.RectHeightStyle.Max, kit.RectWidthStyle.Tight),
+        ).toEqual(
+          baseline.getRectsForRange(0, 8, kit.RectHeightStyle.Max, kit.RectWidthStyle.Tight),
+        );
+        const pixels = (paragraph: typeof result) => {
+          const surface = kit.MakeSurface(400, 80)!;
+          try {
+            surface.getCanvas().clear(kit.WHITE);
+            surface.getCanvas().drawParagraph(paragraph, 0, 0);
+            return surface.getCanvas().readPixels(0, 0, {
+              width: 400,
+              height: 80,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            });
+          } finally {
+            surface.dispose();
+          }
+        };
+        const expectedPixels = pixels(baseline);
+        expect(expectedPixels).not.toBeNull();
+        expect(pixels(result)).toEqual(expectedPixels);
+      } finally {
+        result.delete();
+        baseline.delete();
+        changed.delete();
+      }
+      fonts.delete();
+      expect(owner.resources).toBe(0);
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+nativeTest("long paragraph jobs yield the main thread and require awaited retirement", async () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const fonts = kit.TypefaceFontProvider.Make();
+  fonts.registerFont(face, "job");
+  const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+    new kit.ParagraphStyle({ textStyle: { fontFamilies: ["job"], fontSize: 14 } }),
+    fonts,
+  );
+  builder.prepareAsync!();
+  builder.addText("long paragraph ".repeat(70000));
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 1);
+  try {
+    const start = performance.now();
+    const pending = builder.buildAsync!({ width: 640, mode: "fixed" });
+    const dispatchMs = performance.now() - start;
+    let early: unknown;
+    try {
+      owner.dispose();
+    } catch (error) {
+      early = error;
+    }
+    const result = await pending;
+    try {
+      expect(dispatchMs).toBeLessThan(50);
+      expect(ticks).toBeGreaterThan(0);
+      expect(early).toBeInstanceOf(AggregateError);
+      expect(
+        (early as AggregateError).errors.some((error: Error) =>
+          error.message.includes("awaited before release"),
+        ),
+      ).toBe(true);
+      expect(result.getNumberOfLines()).toBeGreaterThan(1000);
+      expect(result.getHeight()).toBeGreaterThan(10000);
+    } finally {
+      result.delete();
+    }
+  } finally {
+    clearInterval(timer);
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "async paragraph width policies preserve intrinsic layout and reject invalid dispatch before transfer",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const kit = owner.kit;
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    const style = new kit.ParagraphStyle({
+      applyRoundingHack: false,
+      textStyle: { fontFamilies: ["job"], fontSize: 14 },
+    });
+    try {
+      for (const mode of ["intrinsic", "at-least"] as const) {
+        const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
+        await expect(builder.buildAsync!({ width: 10, mode })).rejects.toThrow(
+          "isolated font state",
+        );
+        builder.prepareAsync!();
+        builder.addText("words that exceed the narrow constraint");
+        await expect(builder.buildAsync!({ width: -1, mode })).rejects.toThrow(
+          "invalid paragraph job layout",
+        );
+        expect(() => builder.prepareAsync!()).toThrow("precede builder commands");
+        const pending = builder.buildAsync!({ width: 10, mode });
+        builder.delete();
+        const paragraph = await pending;
+        try {
+          expect(paragraph.getNumberOfLines()).toBe(1);
+          expect(paragraph.getLongestLine()).toBeGreaterThan(10);
+          expect(paragraph.getLongestLine()).toBeCloseTo(paragraph.getMaxIntrinsicWidth(), 5);
+        } finally {
+          paragraph.delete();
+        }
+      }
+      fonts.delete();
+      expect(owner.resources).toBe(0);
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+nativeTest("layout admission shares native job capacity across owners", async () => {
+  const owners = [createNativeSkia(library!), createNativeSkia(library!)];
+  const providers = owners.map(({ kit }) => {
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    return fonts;
+  });
+  let active = 0;
+  let maximum = 0;
+  try {
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, index) => {
+        const ownerIndex = index % owners.length;
+        const { kit } = owners[ownerIndex]!;
+        return kit.ParagraphBuilder.runAsync!(async () => {
+          active++;
+          maximum = Math.max(maximum, active);
+          const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+            new kit.ParagraphStyle({
+              textStyle: { fontFamilies: ["job"], fontSize: 14, color: kit.BLACK },
+              applyRoundingHack: false,
+            }),
+            providers[ownerIndex]!,
+          );
+          try {
+            builder.prepareAsync!();
+            builder.addText(`Job ${index}: café e\u0301 😀 `.repeat(100));
+            const paragraph = await builder.buildAsync!({ width: 400, mode: "fixed" });
+            try {
+              expect(paragraph.getHeight()).toBeGreaterThan(14);
+            } finally {
+              paragraph.delete();
+            }
+          } finally {
+            builder.delete();
+            active--;
+          }
+        });
+      }),
+    );
+    expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+    expect(maximum).toBe(4);
+    expect(active).toBe(0);
+    providers.forEach((fonts) => fonts.delete());
+    owners.forEach((owner) => expect(owner.resources).toBe(0));
+  } finally {
+    owners.forEach((owner) => owner.dispose());
+  }
+});
+
+nativeTest("shared async editing geometry matches native synchronous shaping", async () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  try {
+    for (const value of ["", "alpha café e\u0301 😀 אבג\nsecond line\n"]) {
+      for (const nowrap of [true, false]) {
+        for (const align of ["left", "center", "right"] as const) {
+          for (const width of [0, 90, 400]) {
+            const style = { family: "ui", size: 16, lineHeight: 1.3, nowrap, align } as const;
+            const styled = {
+              state: {
+                text: value + "\u200b",
+                links: [],
+                ranges: value
+                  ? [{ start: 0, end: 5, format: { weight: "bold" as const, italic: true } }]
+                  : [],
+              },
+            };
+            const sync = text.editingLayout(value, style, width, owner.kit.BLACK, styled);
+            const async = await text.editingLayoutAsync(
+              value,
+              style,
+              width,
+              owner.kit.BLACK,
+              styled,
+            );
+            try {
+              expect(async.width).toBe(sync.width);
+              expect(async.height).toBe(sync.height);
+              expect(async.getLineMetrics()).toEqual(sync.getLineMetrics());
+              expect(async.ranges(0, value.length)).toEqual(sync.ranges(0, value.length));
+              for (const offset of [0, Math.floor(value.length / 2), value.length])
+                expect(async.caret(offset)).toEqual(sync.caret(offset));
+              expect(async.hit(20, 10)).toBe(sync.hit(20, 10));
+              expect(async.hitRange(20, 10)).toEqual(sync.hitRange(20, 10));
+            } finally {
+              async.dispose();
+              sync.dispose();
+            }
+          }
+        }
+      }
+    }
+    const controller = new AbortController();
+    const reason = { superseded: true };
+    const pending = text.editingLayoutAsync(
+      "cancel ".repeat(10000),
+      { family: "ui", size: 16 },
+      400,
+      undefined,
+      null,
+      null,
+      controller.signal,
+    );
+    controller.abort(reason);
+    expect(await pending.catch((error) => error)).toBe(reason);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "native editor cache retires superseded background layouts before host release",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const blocks = new SkiaEditorParagraphs();
+    const style = { family: "ui", size: 16, lineHeight: 1.3, nowrap: true } as const;
+    const create = (value: string) => text.editingLayout(value, style, 400);
+    const background = (value: string, _ranges: readonly unknown[], signal: AbortSignal) =>
+      text.editingLayoutAsync(value, style, 400, undefined, null, null, signal);
+    try {
+      blocks.update("previous ".repeat(20000), [], "same style", create, true, true, background);
+      const obsolete = blocks.prepareAsync(0, 400, [0]);
+      blocks.update("current document", [], "same style", create, true, true, background);
+      const current = blocks.prepareAsync(0, 400, [3]);
+      expect(await obsolete).toBeNull();
+      expect(await current).toBe(0);
+      const baseline = create("current document");
+      try {
+        expect(blocks.caret(3)).toEqual(baseline.caret(3));
+        expect(blocks.width).toBe(baseline.width);
+      } finally {
+        baseline.dispose();
+      }
+      blocks.dispose();
+      await blocks.settled();
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      blocks.dispose();
+      await blocks.settled();
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
+
+nativeTest("text service requires awaited layouts before releasing shared fonts", async () => {
+  const owner = createNativeSkia(library!);
+  const text = new SkiaText(owner.kit, { ui: face });
+  try {
+    expect(text.asyncEditingLayout).toBe(true);
+    const pending = text.editingLayoutAsync(
+      "pending ".repeat(20000),
+      { family: "ui", size: 16 },
+      400,
+    );
+    expect(() => text.dispose()).toThrow("must be awaited");
+    const result = await pending;
+    await text.layoutsSettled();
+    result.dispose();
+    expect(text.resourceCount).toBe(1);
+    text.dispose();
+    expect(text.resourceCount).toBe(0);
+    await expect(text.editingLayoutAsync("late", { family: "ui", size: 16 }, 400)).rejects.toThrow(
+      "disposed",
+    );
+  } finally {
+    await text.layoutsSettled();
+    text.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});

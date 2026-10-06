@@ -46,7 +46,7 @@ interface Piece {
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
 const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
 
-function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
+function collapsePieces(state: StyledTextState, uppercase: boolean, preserve = false): Piece[] {
   const raw: { text: string; range: TextRangeState | null }[] = [];
   let at = 0;
   for (const range of state.ranges) {
@@ -55,6 +55,13 @@ function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
     at = range.end;
   }
   if (at < state.text.length) raw.push({ text: state.text.slice(at), range: null });
+  if (preserve)
+    return raw.map(({ text, range }) => ({
+      text,
+      range,
+      format: range?.format ?? {},
+      kind: "text",
+    }));
   const out: Piece[] = [];
   let pendingSpace = false;
   let started = false;
@@ -176,24 +183,17 @@ export class SkiaParagraphText {
     return this.#disposed ? 0 : this.#paragraphs;
   }
 
-  #layout(
+  #prepare(
     value: string,
     style: TypographyState,
     width: number | undefined,
     color: InputColor,
-    use: (
-      paragraph: Paragraph,
-      metrics: ParagraphMetrics,
-      boxes: readonly Piece[],
-      content: string,
-    ) => void,
-    paintEllipsis = false,
-    styled: StyledParagraph | null = null,
-    paint: StyledParagraphPaint | null = null,
-    canvasText = false,
-    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
+    paintEllipsis: boolean,
+    styled: StyledParagraph | null,
+    canvasText: boolean,
+    editing: boolean,
     range: IndexRange | null = null,
-  ): ParagraphMetrics {
+  ) {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
       size = style.size;
@@ -214,18 +214,25 @@ export class SkiaParagraphText {
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
     if (style.preWrap && value.includes("\t"))
       throw new Error("Paragraph tab-stop layout is not implemented yet");
-    const collapsed = this.#collapse(value, style, styled);
+    const collapsed = editing
+      ? {
+          pieces: styled ? collapsePieces(styled.state, style.uppercase === true, true) : null,
+          content: value,
+        }
+      : this.#collapse(value, style, styled);
     const pieces =
       collapsed.pieces && range
         ? slicePieces(collapsed.pieces, range.from, range.to)
         : collapsed.pieces;
-    const content = pieces
-      ? pieces.map((piece) => piece.text).join("")
-      : canvasText && !style.preWrap
-        ? value.replace(/[\t\n\f\r]/g, " ")
-        : range
-          ? collapsed.content.slice(range.from, range.to)
-          : collapsed.content;
+    const content = editing
+      ? value
+      : pieces
+        ? pieces.map((piece) => piece.text).join("")
+        : canvasText && !style.preWrap
+          ? value.replace(/[\t\n\f\r]/g, " ")
+          : range
+            ? collapsed.content.slice(range.from, range.to)
+            : collapsed.content;
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
     const singleLine = style.nowrap || style.ellipsis;
@@ -303,6 +310,59 @@ export class SkiaParagraphText {
       }),
       this.fonts.provider,
     );
+    return {
+      builder,
+      family,
+      content,
+      pieces,
+      baseTextStyle,
+      vertical,
+      inlineWidth,
+      emergencyWrap,
+      singleLine,
+    };
+  }
+
+  #layout(
+    value: string,
+    style: TypographyState,
+    width: number | undefined,
+    color: InputColor,
+    use: (
+      paragraph: Paragraph,
+      metrics: ParagraphMetrics,
+      boxes: readonly Piece[],
+      content: string,
+    ) => void,
+    paintEllipsis = false,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    canvasText = false,
+    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
+    editing = false,
+    range: IndexRange | null = null,
+  ): ParagraphMetrics {
+    const {
+      builder,
+      family,
+      content,
+      pieces,
+      baseTextStyle,
+      vertical,
+      inlineWidth,
+      emergencyWrap,
+      singleLine,
+    } = this.#prepare(
+      value,
+      style,
+      width,
+      color,
+      paintEllipsis,
+      styled,
+      canvasText,
+      editing,
+      range,
+    );
     let paragraph: Paragraph | undefined;
     let retained = false;
     const errors: unknown[] = [];
@@ -331,6 +391,7 @@ export class SkiaParagraphText {
       // overflow them instead; reject this case until its line-break lowering
       // is implemented rather than silently changing authored word boundaries.
       if (
+        !editing &&
         !emergencyWrap &&
         !singleLine &&
         !unbreakable &&
@@ -358,11 +419,13 @@ export class SkiaParagraphText {
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)
-          : singleLine ||
-              inlineWidth === undefined ||
-              (!emergencyWrap && unbreakable && inlineWidth < minContentWidth)
-            ? maxContentWidth
-            : inlineWidth,
+          : editing && singleLine && style.align && style.align !== "left"
+            ? Math.max(inlineWidth ?? 0, maxContentWidth)
+            : singleLine ||
+                inlineWidth === undefined ||
+                (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
+              ? maxContentWidth
+              : inlineWidth,
       );
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
@@ -485,6 +548,7 @@ export class SkiaParagraphText {
         null,
         false,
         undefined,
+        false,
         { from, to: length },
       );
       return lines;
@@ -612,6 +676,7 @@ export class SkiaParagraphText {
         null,
         false,
         undefined,
+        false,
         { from: segment.start, to: segment.end },
       );
     const metrics: ParagraphMetrics = Object.freeze({
@@ -766,8 +831,196 @@ export class SkiaParagraphText {
               metrics: Object.freeze(metrics),
               cost,
             }),
+      false,
       range,
     );
+  }
+
+  /** A surface-owned shaped paragraph. Caret moves and hit tests reuse it;
+   * the owner must dispose it before replacing the text or unmounting. */
+  editingLayout(
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+  ) {
+    let retained: Paragraph | null = null;
+    const metrics = this.#layout(
+      value + "\u200b",
+      style,
+      width,
+      color,
+      () => {},
+      false,
+      styled,
+      paint,
+      false,
+      (paragraph) => {
+        retained = paragraph;
+        return true;
+      },
+      true,
+    );
+    return this.#editingResult(value, style, retained!, metrics);
+  }
+
+  /** Native background shaping; callers must await before retiring their fonts. */
+  async editingLayoutAsync(
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    signal?: AbortSignal,
+  ) {
+    const factory = this.kit.ParagraphBuilder;
+    if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    return factory.runAsync(async () => {
+      const prepared = this.#prepare(
+        value + "\u200b",
+        style,
+        width,
+        color,
+        false,
+        styled,
+        false,
+        true,
+      );
+      const { builder, pieces, baseTextStyle, content, family, singleLine, inlineWidth, vertical } =
+        prepared;
+      let paragraph: Paragraph | undefined;
+      const errors: unknown[] = [];
+      let lineWidth = 0;
+      let lineHeight = 0;
+      try {
+        if (!builder.prepareAsync || !builder.buildAsync)
+          throw new Error("Asynchronous paragraph builder is unavailable");
+        builder.prepareAsync();
+        if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
+        else builder.addText(content);
+        paragraph = await builder.buildAsync({
+          width: inlineWidth ?? 1,
+          mode:
+            inlineWidth !== undefined && singleLine && style.align && style.align !== "left"
+              ? "at-least"
+              : singleLine || inlineWidth === undefined
+                ? "intrinsic"
+                : "fixed",
+        });
+        this.#paragraphs++;
+        if (signal?.aborted) throw signal.reason;
+        if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+        if (paragraph.unresolvedCodepoints().length)
+          throw new Error(`Missing glyph in paragraph font ${family}`);
+        lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
+        lineHeight = paragraph.getHeight();
+        if (!Number.isFinite(lineWidth) || lineWidth < 0)
+          throw new Error("Paragraph returned an invalid line width");
+      } catch (error) {
+        errors.push(error);
+      }
+      try {
+        builder.delete();
+      } catch (error) {
+        errors.push(error);
+      }
+      if (errors.length) {
+        try {
+          if (paragraph) this.#deleteParagraph(paragraph);
+        } catch (error) {
+          errors.push(error);
+        }
+        throwFailures(errors, "Asynchronous paragraph layout and cleanup failed");
+      }
+      return this.#editingResult(value, style, paragraph!, {
+        width: vertical ? lineHeight : lineWidth,
+        height: vertical ? lineWidth : lineHeight,
+      });
+    }, signal);
+  }
+
+  #editingResult(
+    value: string,
+    style: TypographyState,
+    paragraph: Paragraph,
+    metrics: Pick<ParagraphMetrics, "width" | "height">,
+  ) {
+    let retained: Paragraph | null = paragraph;
+    const current = () => {
+      if (!retained) throw new Error("Editing layout is disposed");
+      return retained;
+    };
+    const ranges = (start: number, end: number) =>
+      current()
+        .getRectsForRange(start, end, this.kit.RectHeightStyle.Max, this.kit.RectWidthStyle.Tight)
+        .map(({ rect, dir }) => ({
+          left: rect[0],
+          top: rect[1],
+          width: rect[2] - rect[0],
+          height: rect[3] - rect[1],
+          dir,
+        }));
+    return {
+      width: metrics.width,
+      height: metrics.height,
+      getLineMetrics: () =>
+        current()
+          .getLineMetrics()
+          .map((line) => ({
+            ...line,
+            startIndex: Math.min(value.length, line.startIndex),
+            endIndex: Math.min(value.length, line.endIndex),
+            endExcludingWhitespaces: Math.min(value.length, line.endExcludingWhitespaces),
+            endIncludingNewline: Math.min(value.length, line.endIncludingNewline),
+          })),
+      ranges,
+      caret: (offset: number, association: -1 | 0 | 1 = 0) => {
+        const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];
+        const previous = offset > 0 ? ranges(offset - 1, offset)[0] : undefined;
+        // Explicit upstream affinity selects the trailing edge of the prior
+        // run. Hard newlines still place the caret on the following line.
+        const trailing = !!previous && (!next || (association < 0 && value[offset - 1] !== "\n"));
+        const box = trailing ? previous : next;
+        if (!box) return { left: 0, top: 0, width: 1, height: Number(style.size) * 1.4 };
+        // SkParagraph's TextDirection enum is kRtl=0, kLtr=1 in both hosts.
+        const rtl = box.dir.value === 0;
+        return {
+          left: box.left + ((trailing ? !rtl : rtl) ? box.width : 0),
+          top: box.top,
+          width: 1,
+          height: box.height,
+        };
+      },
+      hit: (x: number, y: number) =>
+        Math.min(value.length, current().getGlyphPositionAtCoordinate(x, y).pos),
+      hitRange: (x: number, y: number) => {
+        const paragraph = current();
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        const info = paragraph.getClosestGlyphInfoAtCoordinate(x, y);
+        if (!info) return null;
+        const { start, end } = info.graphemeClusterTextRange;
+        const bounds = info.graphemeLayoutBounds;
+        if (
+          start >= value.length ||
+          end <= start ||
+          x < bounds[0] ||
+          x >= bounds[2] ||
+          y < bounds[1] ||
+          y >= bounds[3]
+        )
+          return null;
+        return { start, end: Math.min(value.length, end) };
+      },
+      draw: (canvas: Canvas, x: number, y: number) => canvas.drawParagraph(current(), x, y),
+      dispose: () => {
+        const paragraph = retained;
+        retained = null;
+        if (paragraph) this.#deleteParagraph(paragraph);
+      },
+    };
   }
 
   /** The link under a point, relative to the paragraph's top-left, laid out
@@ -848,6 +1101,7 @@ export class SkiaParagraphText {
       null,
       false,
       undefined,
+      false,
       range,
     );
     return found;
@@ -926,6 +1180,7 @@ export class SkiaParagraphText {
       null,
       false,
       undefined,
+      false,
       range,
     );
     return word;

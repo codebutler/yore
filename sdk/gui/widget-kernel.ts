@@ -1,3 +1,5 @@
+import { TextEditingSession, editingPosition } from "./internal/text-editing.ts";
+import type { EditingRequest, EditingPresentation } from "../platform/renderer/editing-contract.ts";
 // Renderer-independent widget kernel (#950).
 //
 // Widget identity, ownership, lifecycle, typed state, batching, and command
@@ -1317,6 +1319,15 @@ export class WidgetNode {
     merge(this.state.control, changes);
   }
 
+  /** Retain an already-committed domain observation without echoing a patch. */
+  protected updateContentFromRenderer(changes: Partial<ContentState>): void {
+    if (this.lifecycle === "disposed") {
+      if (this._hosted) return;
+      throw new Error(`widget ${this.id} is disposed`);
+    }
+    merge(this.state.content, changes);
+  }
+
   /** Puts a widget inside this one, after its other children. */
   append(child: WidgetNode): this {
     return this.insert(child, this.childNodes.length);
@@ -2062,6 +2073,10 @@ export class WidgetNode {
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   #childrenSources = new Map<WidgetId, WidgetNode>();
+  readonly #editors = new Map<
+    WidgetId,
+    { generation: number; authored: string; session: TextEditingSession }
+  >();
   #tree!: TTree;
   #started = false;
   #stopped = false;
@@ -2204,6 +2219,23 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
     const inputs: WidgetHostInputSink = {
       event: eventSink,
+      editing: (id, request) => this.#editing(id, request),
+      prepareEditingNavigation: async (id, session, right, extend) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        await this.#editors.get(id)!.session.prepareNavigation(right, extend);
+      },
+      retireEditingWork: (work) => {
+        if (!this.environment) throw new Error("Editing effects require an awaited environment");
+        this.environment.retirement.own(work);
+      },
+      prepareEditingPointer: async (id, session, offset) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        return this.#editors.get(id)!.session.pointerRuns(offset);
+      },
+      editingFocused: (id) => {
+        const owner = this.#inputScope?.focus.current();
+        return owner?.root === this && owner.id === id && this.focusEligible(id);
+      },
       userInteractionEligible: (ownerId, targetWidgets) =>
         this.#userInteractionEligible(ownerId, targetWidgets),
       observeFocus: (observation) => {
@@ -2509,8 +2541,28 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       commitSemantic: (_revision, values) => this.#applyCheckValues(values),
       rollbackSemantic: (_revision, values) => this.#applyCheckValues(values),
       eligible: (id) => this.focusEligible(id),
-      requestFocus: (id, complete) => {
-        return this.#requestFocus(id, true, undefined, complete);
+      requestFocus: (id, complete, origin) => {
+        const node = this.#find(id);
+        const generation = node?._attachmentGeneration;
+        return this.#requestFocus(id, true, undefined, (confirmed) => {
+          if (
+            confirmed &&
+            origin === "tab" &&
+            node?.kind === "text-field" &&
+            node._root === this &&
+            node._attachmentGeneration === generation &&
+            this.ownsFocus(id)
+          )
+            this.command({
+              type: "set-text-selection",
+              id,
+              selection: {
+                start: 0,
+                end: String(widgetKernel(node).state.control.value ?? "").length,
+              },
+            });
+          complete(confirmed);
+        });
       },
       activateRadio: (id) => {
         const target = this.#find(id);
@@ -3514,7 +3566,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       }
       if (releasedFocus !== null) this.#releaseHostFocus(releasedFocus);
     } finally {
-      for (const id of ids) this.#retiringInput.delete(id);
+      for (const id of ids) {
+        this.#editors.get(id)?.session.dispose();
+        this.#editors.delete(id);
+        this.#retiringInput.delete(id);
+      }
     }
   }
 
@@ -3655,6 +3711,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
    *  itself. A chord always belongs to traversal. */
   #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
     if (input.ctrl || input.meta || input.alt) return false;
+    if (this.#editors.get(id)?.session.tabFocusMode) return false;
     const node = this.#find(id);
     return !!node && widgetKernel(node).state.control.tabKey === "input";
   }
@@ -3755,9 +3812,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#tabEscapeArmed = null;
       if (!escaping && this.#controlConsumesTab(id, input)) {
         tabDbg("control-input", { focused: id, shift: input.shift });
-        return this.#keyResult(false, "allow", response);
-      }
-      return this.#tabDefault(id, input, response);
+        // Continue to the control's renderer default. Native editors have no
+        // later DOM key listener to execute a Tab reserved for editing.
+      } else return this.#tabDefault(id, input, response);
     }
     const target = this.#find(id);
     if (target?.kind === "slider") {
@@ -3957,7 +4014,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         ? stops.length - 1
         : current - 1
       : (current + 1) % stops.length;
-    const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    const requested = stops[next].root.requestFocus(stops[next].id, () => {}, "tab");
     tabDbg("traverse", {
       from: currentId,
       fromIndex: current,
@@ -4290,6 +4347,105 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
   }
 
+  #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+    const node = this.#find(id);
+    if (!node || this.#stopped || node._root !== this)
+      throw new Error("Editing input targets an inactive widget");
+    const code = widgetKernel(node).state.content.codeEditor;
+    if (node.kind !== "code-editor" && node.kind !== "text-field" && node.kind !== "text-area")
+      throw new Error("Editing requires a text widget");
+    const authored = code?.document ?? widgetKernel(node).state.control.value ?? "";
+    let owner = this.#editors.get(id);
+    if (!owner || owner.generation !== node._attachmentGeneration) {
+      owner?.session.dispose();
+      const generation = node._attachmentGeneration;
+      owner = {
+        generation,
+        authored,
+        session: new TextEditingSession(
+          authored,
+          (input) => {
+            if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
+              this.#editing(id, { input });
+          },
+          () => {
+            if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
+              this.queue({ type: "content", id, changes: {} });
+          },
+          this.environment
+            ? (retirement) => this.environment!.retirement.own(retirement)
+            : undefined,
+        ),
+      };
+      this.#editors.set(id, owner);
+    }
+    if (authored !== owner.authored) {
+      owner.session.synchronize(authored);
+      owner.authored = authored;
+    }
+    const presentation = owner.session.apply(
+      request,
+      code?.readOnly ?? widgetKernel(node).state.control.readOnly ?? false,
+      {
+        singleLine: node.kind === "text-field",
+        maxLength: widgetKernel(node).state.control.maxLength,
+        code: !!code,
+        language: code?.language,
+        codeState: code,
+      },
+    );
+    if (presentation.changed) {
+      owner.authored = presentation.document;
+      if (code) {
+        widgetKernel(node).content({ codeEditor: { ...code, document: presentation.document } });
+        this.#dispatch({
+          type: "code-editor-change",
+          id,
+          document: presentation.document,
+          userEdit: presentation.userEdit,
+        });
+      } else {
+        widgetKernel(node).control({ value: presentation.document });
+        this.#dispatch({ type: "input", id, value: presentation.document });
+      }
+    }
+    if (code && presentation.selectionChanged && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-selection",
+        id,
+        selection: editingPosition(presentation.document, presentation.state.selection.focus),
+      });
+    if (code && presentation.completionChanged && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-completion",
+        id,
+        open: presentation.completion !== null,
+      });
+    if (code && presentation.movedBreakpoints && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-breakpoints-moved",
+        id,
+        lines: presentation.movedBreakpoints,
+      });
+    if (code && presentation.intent && node._root === this && !this.#stopped) {
+      const intent = presentation.intent;
+      this.#dispatch(
+        intent.type === "submit"
+          ? { type: "code-editor-submit", id, document: intent.document }
+          : intent.type === "history"
+            ? { type: "code-editor-history", id, direction: intent.direction }
+            : intent.type === "breakpoint"
+              ? { type: "code-editor-breakpoint", id, line: intent.line }
+              : intent.type === "action"
+                ? { type: "code-editor-code-action", id, line: intent.line, bounds: intent.bounds }
+                : { type: "code-editor-data-tip-link", id, line: intent.line, col: intent.col },
+      );
+    }
+    if (code && presentation.hoverChanged && node._root === this && !this.#stopped)
+      this.#dispatch({ type: "code-editor-hover", id, hover: presentation.hover });
+    return presentation;
+  }
+
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
@@ -4474,6 +4630,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#focusRelease = null;
     for (const complete of this.#focusCompletions.values()) attempt(() => complete(false));
     this.#focusCompletions.clear();
+    for (const owner of this.#editors.values()) owner.session.dispose();
+    this.#editors.clear();
     this.#buttonStates.clear();
     this.#buttonKeyOperations.clear();
     for (const entry of this.#sliders.values()) attempt(() => entry.controller.cancel());

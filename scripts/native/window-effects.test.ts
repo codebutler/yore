@@ -77,7 +77,7 @@ gpuTest(
       mounted.dispose();
       await advance(84);
     } finally {
-      host.dispose();
+      await host.dispose();
     }
     expect(host.native.resources).toBe(0);
   },
@@ -115,10 +115,10 @@ gpuTest("native cube captures each semantic workspace and retires every GPU face
     });
     host.scheduler.advance(16);
     mounted.dispose();
-    host.dispose();
+    await host.dispose();
     expect(await pending).toBe(false);
   } finally {
-    host.dispose();
+    await host.dispose();
   }
   expect(host.native.resources).toBe(0);
 });
@@ -169,9 +169,9 @@ gpuTest("native effect replacement and reentrant sheet removal retire exact capt
     host.window.poll();
     host.scheduler.advance(16);
     expect(await sheet).toBe(false);
-    host.dispose();
+    await host.dispose();
   } finally {
-    host.dispose();
+    await host.dispose();
   }
   expect(host.native.resources).toBe(0);
 });

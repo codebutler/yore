@@ -146,7 +146,10 @@ export function admitSkiaSnapshots(
         required: "canvas-surface",
         owner: "native-renderer:canvas",
       };
-    const requirement = snapshot.kind === "canvas" ? null : unsupportedRequirement(snapshot.kind);
+    const editor = snapshot.state.content.codeEditor;
+    const supportedEditor = snapshot.kind === "code-editor" && !!editor;
+    const requirement =
+      snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement)
       return {
         type: "unsupported-renderer-capability",

@@ -58,6 +58,7 @@ export class TextControl extends Widget {
   ) {
     super(kind, recipe);
     this.control({ enabled: true });
+    this.focusStop();
     this.onInputEvent((event) => {
       // Keep the retained model authoritative after native edits. Callers may
       // synchronously read getValue() from their input callback (Butler,

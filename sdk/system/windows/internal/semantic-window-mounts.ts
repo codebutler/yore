@@ -1,4 +1,5 @@
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
+import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import type {
   WindowPresentationPeer,
   WindowPresentationRequest,
@@ -433,6 +434,8 @@ export function createSemanticWindowMounts(
         appWindow.own(disposeDocumentPolicy);
       }
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
+      if (manifest.sheet && (manifest.sheet.lifecycle !== "mounted" || manifest.sheet.isClosed()))
+        throw new SheetOwnerRetired(manifest.sheet);
       if (
         disposed ||
         !registration.current() ||

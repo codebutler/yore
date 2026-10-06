@@ -1429,6 +1429,10 @@ function textControl(element: HTMLElement): HTMLInputElement | HTMLTextAreaEleme
     : null;
 }
 
+function semanticsControl(attachment: Attachment): HTMLElement {
+  return attachment.codeEditor?.semanticsElement ?? nativeControl(attachment);
+}
+
 function nativeControl(attachment: Attachment): HTMLElement {
   return attachment.controlElement ?? attachment.element;
 }
@@ -2362,7 +2366,7 @@ function applyContent(
   }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
-  }
+  } else if (attachment.codeEditor) attachment.codeEditor.refresh();
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
@@ -2663,7 +2667,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary, attachment.element);
+    applySemantics(semanticsControl(attachment), ordinary, attachment.element);
   } else if (attachment.kind === "slider") {
     const {
       valueNow: _valueNow,
@@ -2671,8 +2675,8 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       valueMax: _valueMax,
       ...ordinary
     } = snapshot.state.semantics;
-    applySemantics(nativeControl(attachment), ordinary, attachment.element);
-  } else applySemantics(nativeControl(attachment), snapshot.state.semantics, attachment.element);
+    applySemantics(semanticsControl(attachment), ordinary, attachment.element);
+  } else applySemantics(semanticsControl(attachment), snapshot.state.semantics, attachment.element);
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   if (attachment.windowFrame) bindWindowFrameChildren(tree, attachment, snapshot.children);
@@ -2857,50 +2861,69 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "code-editor") {
     const state = snapshot.state.content.codeEditor;
     if (!state) throw new Error("retained code editor requires initial state");
-    const surface = new CodeEditorSurface(attachment.element, state, {
-      onChange: (document, userEdit) => {
-        tree.events({
-          type: "code-editor-change",
-          id: attachment.id,
-          document,
-          userEdit,
-        });
+    const surface = new CodeEditorSurface(
+      attachment.element,
+      state,
+      {
+        onChange: (document, userEdit) => {
+          tree.events({
+            type: "code-editor-change",
+            id: attachment.id,
+            document,
+            userEdit,
+          });
+        },
+        onSelectionChange: (selection) => {
+          tree.events({
+            type: "code-editor-selection",
+            id: attachment.id,
+            selection,
+          });
+        },
+        onFocus: () => {
+          tree.events({ type: "code-editor-focus", id: attachment.id });
+        },
+        onToggleBreakpoint: (line) => {
+          tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
+        },
+        onBreakpointsMoved: (lines) => {
+          tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
+        },
+        onHover: (hover) => {
+          tree.events({ type: "code-editor-hover", id: attachment.id, hover });
+        },
+        onDataTipLink: (line, col) => {
+          tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
+        },
+        onCompletionChange: (open) => {
+          tree.events({ type: "code-editor-completion", id: attachment.id, open });
+        },
+        onCodeAction: (line, bounds) => {
+          tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
+        },
+        onSubmit: (document) => {
+          tree.events({ type: "code-editor-submit", id: attachment.id, document });
+        },
+        onHistory: (direction) => {
+          tree.events({ type: "code-editor-history", id: attachment.id, direction });
+        },
       },
-      onSelectionChange: (selection) => {
-        tree.events({
-          type: "code-editor-selection",
-          id: attachment.id,
-          selection,
-        });
+      (request) => {
+        if (!tree.inputs.editing)
+          throw new Error("DOM code editor requires shared editing ownership");
+        return tree.inputs.editing(attachment.id, request);
       },
-      onFocus: () => {
-        tree.events({ type: "code-editor-focus", id: attachment.id });
+      {
+        prepareNavigation: tree.inputs.prepareEditingNavigation
+          ? (session, right, extend) =>
+              tree.inputs.prepareEditingNavigation!(attachment.id, session, right, extend)
+          : undefined,
+        retire: tree.inputs.retireEditingWork,
+        preparePointer: tree.inputs.prepareEditingPointer
+          ? (session, offset) => tree.inputs.prepareEditingPointer!(attachment.id, session, offset)
+          : undefined,
       },
-      onToggleBreakpoint: (line) => {
-        tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
-      },
-      onBreakpointsMoved: (lines) => {
-        tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
-      },
-      onHover: (hover) => {
-        tree.events({ type: "code-editor-hover", id: attachment.id, hover });
-      },
-      onDataTipLink: (line, col) => {
-        tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
-      },
-      onCompletionChange: (open) => {
-        tree.events({ type: "code-editor-completion", id: attachment.id, open });
-      },
-      onCodeAction: (line, bounds) => {
-        tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
-      },
-      onSubmit: (document) => {
-        tree.events({ type: "code-editor-submit", id: attachment.id, document });
-      },
-      onHistory: (direction) => {
-        tree.events({ type: "code-editor-history", id: attachment.id, direction });
-      },
-    });
+    );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -5749,7 +5772,7 @@ export class DomWidgetRenderer
             "checked" in patch.changes
           ) {
             const { checked: _checked, ...ordinary } = patch.changes;
-            applySemantics(nativeControl(current), ordinary, current.element);
+            applySemantics(semanticsControl(current), ordinary, current.element);
           } else if (current.kind === "slider") {
             const {
               valueNow: _valueNow,
@@ -5757,13 +5780,13 @@ export class DomWidgetRenderer
               valueMax: _valueMax,
               ...ordinary
             } = patch.changes;
-            applySemantics(nativeControl(current), ordinary, current.element);
+            applySemantics(semanticsControl(current), ordinary, current.element);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: false,
                 tabIndex: "tabIndex" in ordinary || "focusable" in ordinary,
               });
-          } else applySemantics(nativeControl(current), patch.changes, current.element);
+          } else applySemantics(semanticsControl(current), patch.changes, current.element);
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);

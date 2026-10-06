@@ -1,0 +1,5 @@
+{
+  "packages": ["@lezer/json", "@lezer/html", "@lezer/markdown", "@lezer/javascript", "@lezer/css", "@lezer/highlight", "@lezer/common", "@lezer/lr"],
+  "expects": ["jsonParser", "htmlParser", "markdownParser", "javascriptParser", "cssParser", "highlightTree", "tagHighlighter", "tags", "TreeFragment", "parseMixed"],
+  "tsNoCheck": true
+}

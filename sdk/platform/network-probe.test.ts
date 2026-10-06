@@ -1,0 +1,30 @@
+import { expect, test } from "bun:test";
+import { probeWebRtcConnectivity } from "./network-probe.ts";
+
+test("missing WebRTC is distinguished from a failing host constructor", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "RTCPeerConnection");
+  try {
+    Reflect.deleteProperty(globalThis, "RTCPeerConnection");
+    expect(await probeWebRtcConnectivity([], 10)).toEqual({
+      ok: false,
+      reason: "rtcpc-unavailable",
+      candidates: [],
+    });
+    Object.defineProperty(globalThis, "RTCPeerConnection", {
+      configurable: true,
+      value: class {
+        constructor() {
+          throw new Error("host refused peer allocation");
+        }
+      },
+    });
+    expect(await probeWebRtcConnectivity([], 10)).toEqual({
+      ok: false,
+      reason: "rtcpc-construct-failed",
+      candidates: [],
+    });
+  } finally {
+    if (original) Object.defineProperty(globalThis, "RTCPeerConnection", original);
+    else Reflect.deleteProperty(globalThis, "RTCPeerConnection");
+  }
+});

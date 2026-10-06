@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { CodeEditor } from "./code-editor.ts";
+import { Box } from "./box.ts";
 
 test("CodeEditor retains document-shaped configuration only", () => {
   const editor = new CodeEditor().doc("System.print(1)").language("wren").readOnly(true);
@@ -271,4 +272,39 @@ test("a data tip may carry a detail and a link; the link reports its place", () 
   expect(editor.snapshot()).toMatchObject({
     state: { content: { codeEditor: { dataTip: { link: "Open in Help" } } } },
   });
+});
+
+test("renderer observations survive remount without being echoed as document replacements", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor().doc("original").breakpoints([1]);
+  const first = new Box().child(editor).mount(renderer, "first");
+  first.flush();
+  renderer.batches.length = 0;
+  renderer.emit({
+    type: "code-editor-change",
+    id: editor.id,
+    document: "edited\ntext",
+    userEdit: true,
+  });
+  renderer.emit({ type: "code-editor-breakpoints-moved", id: editor.id, lines: [2] });
+  expect(editor.snapshot().state.content.codeEditor).toMatchObject({
+    document: "edited\ntext",
+    breakpoints: [2],
+  });
+  first.flush();
+  expect(renderer.commands).toEqual([]);
+  expect(renderer.batches).toEqual([]);
+  const destination = new Box();
+  const second = destination.mount(new RecordingRenderer(), "second");
+  destination.child(editor);
+  first.flush();
+  second.flush();
+  renderer.emit({ type: "code-editor-change", id: editor.id, document: "late", userEdit: true });
+  renderer.emit({ type: "code-editor-breakpoints-moved", id: editor.id, lines: [99] });
+  expect(editor.snapshot().state.content.codeEditor).toMatchObject({
+    document: "edited\ntext",
+    breakpoints: [2],
+  });
+  second.dispose();
+  first.dispose();
 });

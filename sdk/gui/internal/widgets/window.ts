@@ -40,6 +40,7 @@ import type {
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
@@ -421,6 +422,11 @@ export class Window extends WindowBody {
     if (value !== null && value !== this.#label) {
       this.#label = value;
       this.#presentation.set(this.#presentation.get() + 1);
+    }
+    const nodes = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node instanceof WindowTitleLabel) node.setLabel(value ?? this.#name);
+      else nodes.push(...node.childNodes);
     }
     // Before it is shown the title waits for the frame (show() carries it).
     if (this.#frame.lifecycle !== "detached") this.#command({ type: "set-title", title: value });
@@ -1003,8 +1009,12 @@ export class Window extends WindowBody {
   }
 
   private beginTitleEdit(edit: WindowFrameTitleEdit): Dispose {
-    const result = this.#command({ type: "begin-title-edit", edit });
-    return result.type === "title-edit" ? result.dispose : () => {};
+    const nodes = [...this.#frame.childNodes];
+    for (const node of nodes) {
+      if (node instanceof WindowTitleLabel) return node.beginEdit(edit);
+      nodes.push(...node.childNodes);
+    }
+    return () => {};
   }
 
   private onFrameEvent(event: WindowFrameEventSink): Dispose {

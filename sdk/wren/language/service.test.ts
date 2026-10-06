@@ -133,6 +133,7 @@ describe("a plain script (Scribe's shape: files only)", () => {
 
   test("completion: scoped locals, typed chains, and the renderer's walk agree", () => {
     const scope = svc().completionScope("main");
+    expect(scope.sourceDocument).toBe(SCRIPT);
     // Inside Greeter `this` is a Greeter; at the top level there is no this.
     expect(completionMembersAt(scope, ["this"], 5)?.map((m) => m.name)).toEqual(
       expect.arrayContaining(["greet", "name"]),

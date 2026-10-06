@@ -1009,6 +1009,130 @@ describe("launch transactions", () => {
     expect(quits).toBe(1);
   });
 
+  test("quit preserves close-policy failure identity and leaves the application available", async () => {
+    for (const failure of [undefined, new Error("close cleanup failed")]) {
+      let quits = 0;
+      const owned = harness(
+        {
+          probe: manifest(async () => ({
+            create: () => ({
+              onQuit: () => {
+                quits++;
+              },
+            }),
+          })),
+        },
+        {
+          close: async () => {
+            throw failure;
+          },
+        },
+      );
+      const instance = await owned.runtime.loadAppModule("probe");
+      const fixture = windowFixture("probe", false);
+      owned.runtime.registerWindow("probe", fixture.semantic);
+      const result = await owned.runtime.quitApp("probe").then(
+        () => ({ ok: true }),
+        (error: unknown) => ({ ok: false, error }),
+      );
+      expect(result).toEqual({ ok: false, error: failure });
+      expect(quits).toBe(0);
+      expect(await owned.runtime.loadAppModule("probe")).toBe(instance);
+      await owned.runtime.dispose();
+      fixture.environment.dispose();
+    }
+  });
+
+  test("graceful quit owns close notifications, awaits lifecycle and preserves falsey failures", async () => {
+    for (const failure of [undefined, new Error("owned quit failed")]) {
+      const release = deferred<void>();
+      let calls = 0;
+      let swept = 0;
+      let owned!: ReturnType<typeof harness>;
+      owned = harness(
+        {
+          probe: manifest(async () => ({
+            create: () => ({
+              onQuit() {
+                calls++;
+                return release.promise;
+              },
+            }),
+          })),
+        },
+        {
+          close: async (window) => {
+            owned.emitClosed(window);
+            return true;
+          },
+        },
+      );
+      await owned.runtime.loadAppModule("probe");
+      const fixture = windowFixture("probe", false);
+      owned.runtime.registerWindow("probe", fixture.semantic);
+      owned.runtime.getProc("probe").registerTeardown(() => swept++);
+      let settled = false;
+      const result = owned.runtime.quitApp("probe").then(
+        () => {
+          settled = true;
+          return { ok: true };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { ok: false, error };
+        },
+      );
+      for (let i = 0; i < 10 && !calls; i++) {
+        await Promise.resolve();
+        owned.scheduler.advance(500);
+      }
+      expect(calls).toBe(1);
+      owned.runtime.maybeQuit("probe");
+      owned.scheduler.advance(500);
+      expect(settled).toBe(false);
+      expect(swept).toBe(0);
+      release.reject(failure);
+      expect(await result).toEqual({ ok: false, error: failure });
+      expect(calls).toBe(1);
+      expect(swept).toBe(1);
+      await owned.runtime.dispose();
+      fixture.environment.dispose();
+    }
+  });
+
+  test("runtime disposal joins an already accepted quit hook instead of invoking it twice", async () => {
+    const release = deferred<void>();
+    let calls = 0;
+    const { runtime, scheduler } = harness({
+      probe: manifest(async () => ({
+        create: () => ({
+          onQuit: () => {
+            calls++;
+            return release.promise;
+          },
+        }),
+      })),
+    });
+    await runtime.loadAppModule("probe");
+    const quit = runtime.quitApp("probe").catch((error: unknown) => error);
+    for (let i = 0; i < 10 && !calls; i++) {
+      await Promise.resolve();
+      scheduler.advance(500);
+    }
+    expect(calls).toBe(1);
+    let disposed = false;
+    const disposal = runtime.dispose().then(() => {
+      disposed = true;
+    });
+    expect(await quit).toBeInstanceOf(AppRuntimeDisposedError);
+    expect(disposed).toBe(false);
+    expect(calls).toBe(1);
+    release.resolve();
+    await disposal;
+    expect(disposed).toBe(true);
+    expect(calls).toBe(1);
+  });
+
   test("disposal releases both a pending quit and its waiting relaunch", async () => {
     let quits = 0;
     const { runtime, scheduler } = harness({

@@ -22,7 +22,25 @@ export interface EditingSelection {
   /** UTF-16 code-unit offsets. Direction is derived from anchor and focus. */
   readonly anchor: number;
   readonly focus: number;
+  /** Visual focus affinity. Levels match the existing selection engine's 0–6 range.
+   * Association selects the preceding (-1) or following (1) run for a caret;
+   * nonempty ranges derive association from their anchor/focus direction. */
+  readonly bidi?: { readonly level: number; readonly association: -1 | 0 | 1 };
 }
+
+export const validEditingBidi = (bidi: EditingSelection["bidi"]): boolean =>
+  bidi === undefined ||
+  (bidi !== null &&
+    Number.isInteger(bidi.level) &&
+    bidi.level >= 0 &&
+    bidi.level <= 6 &&
+    (bidi.association === -1 || bidi.association === 0 || bidi.association === 1));
+
+export const sameEditingSelection = (a: EditingSelection, b: EditingSelection): boolean =>
+  a.anchor === b.anchor &&
+  a.focus === b.focus &&
+  a.bidi?.level === b.bidi?.level &&
+  a.bidi?.association === b.bidi?.association;
 
 export interface EditingRange {
   /** UTF-16 code-unit offsets, ordered start <= end. */
@@ -117,7 +135,8 @@ const validSelection = (selection: EditingSelection, text: string): boolean =>
   selection.anchor >= 0 &&
   selection.focus >= 0 &&
   selection.anchor <= text.length &&
-  selection.focus <= text.length;
+  selection.focus <= text.length &&
+  validEditingBidi(selection.bidi);
 
 const validRange = (range: EditingRange | null, text: string): boolean =>
   range === null ||
@@ -221,8 +240,7 @@ export function acceptEditingReplacementAck(
       ack.sequence === state.lastSequence &&
       (ack.state.text !== state.semantic.text ||
         ack.state.revision !== state.semantic.revision ||
-        ack.state.selection.anchor !== state.semantic.selection.anchor ||
-        ack.state.selection.focus !== state.semantic.selection.focus ||
+        !sameEditingSelection(ack.state.selection, state.semantic.selection) ||
         ack.state.composing?.start !== state.semantic.composing?.start ||
         ack.state.composing?.end !== state.semantic.composing?.end)
     )

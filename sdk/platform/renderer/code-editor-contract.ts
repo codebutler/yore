@@ -93,6 +93,10 @@ export interface CodeEditorCompletionType {
 }
 
 export interface CodeEditorCompletionScope {
+  /** Exact source used to compute positional additionalEdits. When supplied,
+   * edit-bearing options are admitted only if this matches the document when
+   * the scope arrives. Static vocabularies without positional edits may omit it. */
+  readonly sourceDocument?: string;
   readonly symbols: readonly CodeEditorCompletionSymbol[];
   readonly types?: readonly CodeEditorCompletionType[];
 }
@@ -250,24 +254,60 @@ export interface CodeEditorTextEdit {
   readonly text: string;
 }
 
-/** A document with `edits` applied (spans of the ORIGINAL text; they must
- *  not overlap). Pure: the unmounted editor's state and tests use it. */
+/** Resolve one atomic batch against the original document. The mounted editor
+ * supplies its indexed line lookup; detached configuration supplies a string lookup. */
+export function resolveCodeEditorEdits(
+  edits: readonly CodeEditorTextEdit[],
+  offsetAt: (line: number, col: number) => number,
+): { from: number; to: number; text: string }[] {
+  const spans = edits
+    .map((edit) => {
+      if (![edit.line, edit.col, edit.endLine, edit.endCol].every(Number.isInteger))
+        throw new Error("Invalid or overlapping editing changes");
+      return {
+        from: offsetAt(edit.line, edit.col),
+        to: offsetAt(edit.endLine, edit.endCol),
+        text: edit.text,
+      };
+    })
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  let end = -1;
+  for (const span of spans) {
+    if (
+      !Number.isInteger(span.from) ||
+      !Number.isInteger(span.to) ||
+      span.from < 0 ||
+      span.to < span.from ||
+      span.from < end
+    )
+      throw new Error("Invalid or overlapping editing changes");
+    end = span.to;
+  }
+  return spans;
+}
+
+/** Apply non-overlapping edits in their original-coordinate order. */
 export function applyCodeEditorEdits(
   document: string,
   edits: readonly CodeEditorTextEdit[],
 ): string {
   const starts = [0];
   for (let i = 0; i < document.length; i++) if (document.charCodeAt(i) === 10) starts.push(i + 1);
-  const offset = (line: number, col: number) => {
-    const at = starts[Math.max(0, Math.min(line, starts.length) - 1)] ?? 0;
-    return Math.min(document.length, at + Math.max(0, col - 1));
-  };
-  const spans = edits
-    .map((e) => ({ from: offset(e.line, e.col), to: offset(e.endLine, e.endCol), text: e.text }))
-    .sort((a, b) => b.from - a.from);
-  let out = document;
-  for (const s of spans) out = out.slice(0, s.from) + s.text + out.slice(s.to);
-  return out;
+  const spans = resolveCodeEditorEdits(edits, (line, col) => {
+    const index = Math.max(1, Math.min(starts.length, line)) - 1;
+    const from = starts[index];
+    let end = index + 1 < starts.length ? starts[index + 1] - 1 : document.length;
+    if (index + 1 < starts.length && end > from && document[end - 1] === "\r") end--;
+    return from + Math.max(0, Math.min(end - from, col - 1));
+  });
+  const chunks: string[] = [];
+  let end = 0;
+  for (const span of spans) {
+    chunks.push(document.slice(end, span.from), span.text);
+    end = span.to;
+  }
+  chunks.push(document.slice(end));
+  return chunks.join("");
 }
 
 /** A foldable region: `from` is the line that stays visible (a member's

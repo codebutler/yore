@@ -65,6 +65,21 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "empty") {
+        const checks = [];
+        for (const [source, expected] of [["", "X"], ["<P></P>", "<p>X</p>"], ["<p><b></b></p>", "<p><b>X</b></p>"], ["<p></p><p>next</p>", "<p>X</p><p>next</p>"]]) {
+          const before = await port.flush();
+          const received = await port.apply({ session: port.session, baseRevision: before.state.revision, command: { type: "receive-document", source } });
+          receiver.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "X", bubbles: true, cancelable: true }));
+          await surface.flushSharedInput();
+          const typed = await port.flush();
+          receiver.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true }));
+          await surface.flushSharedInput();
+          const undone = await port.flush();
+          checks.push({ source, untouched: received.current.source === source, typed: typed.current.html === expected, undo: undone.current.source === source });
+        }
+        return { checks, allMatch: checks.every(c => c.untouched && c.typed && c.undo), noFailures: failures.length === 0 };
+      }
       if (inputJourney === "geometry") {
         Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif", transformOrigin: "top left" });
         const geometry = [];

@@ -497,3 +497,47 @@ test("typing and composition over the entire document retain the first inline co
     }
   }
 });
+
+test("initial empty paragraph caret keeps typing and composition inside its authored context", () => {
+  for (const [source, expected] of [
+    ["<P></P>", "<p>X</p>"],
+    ["<p><b></b></p>", "<p><b>X</b></p>"],
+    ["<p></p><p>next</p>", "<p>X</p><p>next</p>"],
+    ["<p><!--note--></p><p>next</p>", "<p>X<!--note--></p><p>next</p>"],
+  ]) {
+    for (const composition of [false, true]) {
+      const owner = new RichEditingSession(source, options);
+      expect(owner.snapshot().document.current.source).toBe(source);
+      expect(owner.snapshot().document.current.treeSelection).toBeDefined();
+      if (composition) apply(owner, { type: "preedit", text: "仮", start: 1, length: 0 });
+      const result = apply(
+        owner,
+        composition
+          ? { type: "commit-composition", text: "X" }
+          : { type: "insert-text", text: "X" },
+      );
+      expect(result.document.current.html).toBe(expected);
+      expect(result.document.undo).toHaveLength(1);
+      expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+      owner.dispose();
+    }
+  }
+});
+
+test("receiving an empty document clamps to its editable boundary without retaining an old path", () => {
+  const owner = new RichEditingSession("abc", options);
+  apply(owner, { type: "select", selection: { anchor: 3, focus: 3 } });
+  const received = apply(owner, { type: "receive-document", source: "<p><b></b></p>" });
+  expect(received.document.current.treeSelection).toEqual({
+    anchor: { path: [0, 0], offset: 0 },
+    focus: { path: [0, 0], offset: 0 },
+  });
+  const caret = received.document.current.treeSelection!.focus;
+  expect(Object.isFrozen(caret)).toBe(true);
+  expect(Object.isFrozen(caret.path)).toBe(true);
+  expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(
+    "<p><b>X</b></p>",
+  );
+  expect(owner.input({ type: "undo" }).document.current.source).toBe("<p><b></b></p>");
+  owner.dispose();
+});

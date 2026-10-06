@@ -5,7 +5,7 @@ import type {
   RichTextTreePoint,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { richSelectionOffsets, richTreePoint } from "./selection.ts";
+import { initialRichCaret, richSelectionOffsets, richTreePoint } from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { enforceRichFontMark, setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
@@ -83,12 +83,14 @@ export function createRichDocument(
   options: RichDocumentOptions,
 ): RichDocumentState {
   const parsed = parseRichHtml(source, options.policy);
+  const caret = initialRichCaret(parsed.root, options.offsets);
   return Object.freeze({
     revision: 0,
     current: Object.freeze({
       ...parsed,
       source,
       selection: Object.freeze({ anchor: 0, focus: 0 }),
+      ...(caret ? { treeSelection: Object.freeze({ anchor: caret, focus: caret }) } : {}),
     }),
     undo: Object.freeze([]),
     redo: Object.freeze([]),
@@ -112,7 +114,14 @@ export function receiveRichDocument(
     ...received,
     revision: state.revision + 1,
     current: Object.freeze({
-      ...received.current,
+      html: received.current.html,
+      root: received.current.root,
+      source: received.current.source,
+      ...(Math.min(state.current.selection.anchor, length) === 0 &&
+      Math.min(state.current.selection.focus, length) === 0 &&
+      received.current.treeSelection
+        ? { treeSelection: received.current.treeSelection }
+        : {}),
       selection: Object.freeze({
         anchor: Math.min(state.current.selection.anchor, length),
         focus: Math.min(state.current.selection.focus, length),

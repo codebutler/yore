@@ -181,3 +181,58 @@ export function sameRichTreeSelection(
       a[key].path.every((index, depth) => index === b[key].path[depth]),
   );
 }
+
+/** Empty containers share flat offset zero with later content. Preserve the
+ * first editable structural boundary when opening, without changing source. */
+export function initialRichCaret(
+  root: RichTextTreeNode,
+  options: OffsetMapOpts = {},
+): RichTextTreePoint | undefined {
+  const containers = new Set([
+    "P",
+    "DIV",
+    "PRE",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "LI",
+    "TD",
+    "TH",
+    "BLOCKQUOTE",
+    "SPAN",
+    "A",
+    "B",
+    "STRONG",
+    "I",
+    "EM",
+    "U",
+    "S",
+    "STRIKE",
+    "SUB",
+    "SUP",
+    "FONT",
+  ]);
+  const stack = root.childNodes.map((node, index) => ({ node, path: [index] })).reverse();
+  const map = buildOffsetMap(root, options);
+  const ordinary = map.pointAt(0, "end");
+  while (stack.length) {
+    const { node, path } = stack.pop()!;
+    if (node.nodeType === 8) continue;
+    if (node.tagName === "BR" || options.isEmbed?.(node)) return undefined;
+    if (node.attributes.contenteditable === "false" || node.tagName === "TEMPLATE") continue;
+    if (
+      node.nodeType === 3 ||
+      (containers.has(node.tagName ?? "") && node.childNodes.every((child) => child.nodeType === 8))
+    ) {
+      if (ordinary.node === node && ordinary.offset === 0) return undefined;
+      if (map.offsetOf(node, 0) !== 0) return undefined;
+      return Object.freeze({ path: Object.freeze(path), offset: 0 });
+    }
+    for (let index = node.childNodes.length - 1; index >= 0; index--)
+      stack.push({ node: node.childNodes[index], path: [...path, index] });
+  }
+  return undefined;
+}

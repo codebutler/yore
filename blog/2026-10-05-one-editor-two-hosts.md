@@ -1272,3 +1272,12 @@ surface drag/type journey work; production window routing still requires its own
 acceptance. Pointer receipts also carry their original presentation revision, so
 an intervening edit produces an explicit stale-gesture failure instead of selecting
 unrelated text. Empty line boxes and scrolling remain the next geometry gaps.
+
+Blank documents exposed why a flat offset cannot be the complete selection model.
+Offset zero meant the fragment root for an empty paragraph, so first typing landed
+outside the paragraph. It could also skip an empty first paragraph and edit the
+next one. Opening now retains the first editable tree boundary whenever the flat
+mapping loses that distinction. Empty bold wrappers keep their typing context, and
+undo still returns the original source byte-for-byte. Browser measurements then
+separated the remaining visual problem: the empty nodes have no measured line box.
+Correct ownership is now verified; drawing that empty line remains view work.

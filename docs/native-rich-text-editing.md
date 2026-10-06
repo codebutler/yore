@@ -2098,3 +2098,33 @@ clipping/reveal, production window integration and physical IME candidate accept
 remain outstanding. These browser tests do not establish native Skia realization.
 All four configured gates pass for this change: 7,169 tests, 45 conditional skips,
 zero failures, 153,362 assertions across 843 files.
+
+### Initial structural caret in empty documents
+
+Opening `<p></p>` previously left only flat offset zero, which resolved to the
+fragment root; first typing produced `X<p></p>`. A leading empty paragraph before
+nonempty text was skipped. The shared owner now preserves the first editable
+structural boundary when the ordinary offset mapping would choose a different
+container. Empty inline formatting and table cells retain their context too. The
+boundary and path are immutable; no placeholder bytes are inserted into the source.
+Receiving a remote empty document applies this boundary after clamping the old
+selection, rather than retaining an obsolete structural path.
+
+Typing and composition tests cover empty paragraphs, empty bold wrappers, leading
+empty paragraphs and comment-only paragraphs. Each edit is one history step and
+undo restores the exact source. Existing cell tests now recognize that the first
+cell is already selected on open; selecting that same cell is correctly a no-op.
+The distinct-empty-cell test still exercises multiple actual structural transitions
+at the same flat offset. A receiving-document test verifies clamping, immutable
+paths, typing and exact undo.
+
+The mounted browser probe passes twelve source/typing/undo checks across an empty
+fragment, an empty paragraph, an empty bold paragraph and a leading empty paragraph.
+This fixes document ownership, not the remaining empty-line drawing gap. Measured
+Chromium ranges and empty container boxes have zero height in all four empty
+contexts; the current receiver therefore still hides the caret there. A measured
+empty-line realization is still needed before production activation.
+All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures,
+153,413 assertions across 843 files. The focused rich suite passes 234 tests and
+1,790 assertions. Existing navigation/input/projection and fourteen production Page
+load/save/close/reopen browser checks also pass.

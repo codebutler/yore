@@ -11,7 +11,8 @@ function open() {
     baseRevision: before.state.revision,
     command: { type: "select-tree", selection: { anchor: cellPoint, focus: cellPoint } },
   });
-  expect(selected.selectionChanged).toBe(true);
+  expect(before.document.current.treeSelection).toEqual({ anchor: cellPoint, focus: cellPoint });
+  expect(selected.selectionChanged).toBe(false);
   return owner;
 }
 
@@ -77,7 +78,7 @@ test("equal offsets in different empty cells still produce distinct selection ob
   const owner = new RichEditingSession("<table><tr><td></td><td></td></tr></table>", {
     policy: wordProcessorPolicy(() => false),
   });
-  for (const index of [0, 1]) {
+  for (const index of [1, 0, 1]) {
     const before = owner.snapshot();
     const point = { path: [0, 0, 0, index], offset: 0 };
     const observed = owner.apply({

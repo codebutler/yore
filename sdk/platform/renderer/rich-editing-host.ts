@@ -1,4 +1,9 @@
-import type { RichEditingInput, RichEditingRequest } from "./rich-editing-contract.ts";
+import type {
+  RichEditingCommand,
+  RichEditingInput,
+  RichEditingRequest,
+  RichSelectionFragment,
+} from "./rich-editing-contract.ts";
 import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
 import type { RichTextFormatCommand, RichTextTreePresentation } from "./rich-text-contract.ts";
@@ -17,5 +22,20 @@ export interface RichEditingHost {
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;
+  /** Clipboard work retains the initiating revision and participates in retirement. */
+  copySelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  cutSelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  pasteSelection(
+    baseRevision: number,
+    read: (
+      signal: AbortSignal,
+    ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
+  ): Promise<void>;
   flush(): Promise<RichWorkerSnapshot>;
 }

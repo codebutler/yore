@@ -161,3 +161,114 @@ test("mounted URL admission preserves the application policy failure identity", 
     await environment.retirement.settled();
   }
 });
+
+test("mounted clipboard cut rechecks editability after publication", async () => {
+  const { renderer, environment, editor } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writing = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const opened = await port.open("abc");
+    const selected = await port.apply({
+      session: port.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 0, focus: 2 } },
+    });
+    const cutting = port
+      .cutSelection(selected.state.revision, async (fragment) => {
+        expect(fragment.offsetText).toBe("ab");
+        entered();
+        await held;
+      })
+      .catch((error) => error);
+    await writing;
+    editor.setEditable(false);
+    release();
+    expect(String(await cutting)).toContain("read only");
+    const current = await port.apply({
+      session: port.session,
+      baseRevision: selected.state.revision,
+      command: { type: "read" },
+    });
+    expect(current.current.source).toBe("abc");
+    let copied = "";
+    await port.copySelection(current.state.revision, async (fragment) => {
+      copied = fragment.offsetText;
+    });
+    expect(copied).toBe("ab");
+    let read = false;
+    expect(
+      String(
+        await port
+          .pasteSelection(current.state.revision, async () => {
+            read = true;
+            return { type: "text", text: "replacement" };
+          })
+          .catch((error) => error),
+      ),
+    ).toContain("read only");
+    expect(read).toBe(false);
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
+
+test("mounted clipboard retirement aborts and awaits an accepted read", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reading = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let signal!: AbortSignal;
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const opened = await port.open("abc");
+    const pasting = port
+      .pasteSelection(opened.state.revision, async (lifetime) => {
+        signal = lifetime;
+        entered();
+        await held;
+        return { type: "text", text: "late" };
+      })
+      .catch((error) => error);
+    await reading;
+    mount.unmount();
+    expect(signal.aborted).toBe(true);
+    let retired = false;
+    const retirement = environment.retirement.settled().then(() => {
+      retired = true;
+    });
+    await Promise.resolve();
+    expect(retired).toBe(false);
+    release();
+    expect(await pasting).toBe(signal.reason);
+    await retirement;
+    expect(retired).toBe(true);
+    const failure = await port.flush().catch((error) => error);
+    expect(
+      await port.copySelection(opened.state.revision, async () => {}).catch((error) => error),
+    ).toBe(failure);
+    expect(
+      await port.cutSelection(opened.state.revision, async () => {}).catch((error) => error),
+    ).toBe(failure);
+    expect(
+      await port
+        .pasteSelection(opened.state.revision, async () => ({ type: "text", text: "late" }))
+        .catch((error) => error),
+    ).toBe(failure);
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

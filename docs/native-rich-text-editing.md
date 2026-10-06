@@ -1971,3 +1971,21 @@ reports 7,164 passing tests, 45 conditional skips and zero failures (153,324
 assertions across 843 files). The production Page load and save/close/reopen
 probes also retain all fourteen passing checks. These Page checks exercise the
 existing production path, not an assertion that shared input is activated.
+
+### Mounted clipboard ownership
+
+The mounted rich host now exposes the controller's existing copy, cut and paste
+operations. The host supplies serialization/OS transfer callbacks; the toolkit
+retains revision ownership and checks its current read-only state before and after
+asynchronous transfer. Host ports cannot supply a permissive editability callback.
+Accepted clipboard operations remain part of awaited widget retirement, and old
+ports retain the same retirement failure identity across clipboard methods.
+
+Two additional real-worker mounted tests verify that a cut whose publication
+finishes after editing is disabled leaves document bytes intact, copy still works
+in read-only mode, read-only paste never invokes its reader, and unmount aborts but
+awaits an in-flight reader. The six mounted tests pass 32 assertions. These tests
+use injected transfer callbacks and do not read or alter the OS clipboard.
+All four configured gates pass after this wiring: 7,166 tests, 45 conditional
+skips, zero failures, and 153,337 assertions across 843 files. Native clipboard and
+physical IME acceptance remain separate outstanding requirements.

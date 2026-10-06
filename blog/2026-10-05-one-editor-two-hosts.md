@@ -1226,3 +1226,11 @@ methods reject once authority transfers. That prevents an accidental half-migrat
 where browser commands and a worker each believe they own the same document.
 The mounted browser probe exercises structural selection and edits through the
 shared port; the production input adapter is still the next integration step.
+
+The same mounted boundary now carries clipboard operations. The controller already
+knew how to capture a revision, publish before cutting, and await outstanding host
+work during retirement. Exposing that behavior through the widget-owned port keeps
+a browser or native adapter from supplying its own answer to whether editing is
+allowed. A test pauses publication, makes the widget read-only, then finishes the
+write: the selected bytes remain in the document. Another pauses a paste read and
+unmounts the widget; retirement aborts the operation and waits for its callback.

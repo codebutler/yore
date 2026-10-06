@@ -4192,6 +4192,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         };
       },
     );
+    const canEdit = () => {
+      assertActive();
+      return !(node.state.control.readOnly ?? false);
+    };
     this.#richEditors.set(id, { generation, controller });
     return Object.freeze({
       session: controller.session,
@@ -4210,6 +4214,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       format: async (command, value) => {
         assertActive();
         return controller.format(command, value, node.state.control.readOnly ?? false);
+      },
+      copySelection: async (revision, write) => {
+        assertActive();
+        return controller.copySelection(revision, write);
+      },
+      cutSelection: async (revision, write) => {
+        assertActive();
+        return controller.cutSelection(revision, write, canEdit);
+      },
+      pasteSelection: async (revision, read) => {
+        assertActive();
+        return controller.pasteSelection(revision, read, canEdit);
       },
       flush: async () => {
         assertActive();

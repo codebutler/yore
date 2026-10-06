@@ -914,6 +914,10 @@ export async function startNativeDesktop(options: {
             if (root.role === "window" && kinds.includes("window"))
               result.push({
                 id: `window:${root.rootId}`,
+                kind: "window",
+                // A window's tree is keyed by its frame widget, the root.
+                frame:
+                  tree.scene.get(root.rootId).kind === "application-window" ? root.rootId : null,
                 ...root.measure().rect,
               });
             tree.scene.walk((node) => {
@@ -926,7 +930,7 @@ export async function startNativeDesktop(options: {
               if (!kind || !kinds.includes(kind)) return;
               const rect = tree.rect(node.id);
               if (rect.width > 0 && rect.height > 0)
-                result.push({ id: `${kind}:${node.id}`, ...rect });
+                result.push({ id: `${kind}:${node.id}`, kind, frame: null, ...rect });
             });
           }
           return result;

@@ -106,6 +106,9 @@ class AppWindow {
   // Whether it is minimized.
   minimized as Bool // read-only
 
+  // Whether it is rolled up to its titlebar (`collapse`).
+  collapsed as Bool // read-only
+
   // Whether it is the active window.
   focused as Bool // read-only
 
@@ -133,4 +136,11 @@ class AppWindow {
 
   // Restores it from minimized and raises it.
   restore()
+
+  // Rolls it up to its titlebar, as its titlebar's collapse does (nothing
+  // when it already is).
+  collapse()
+
+  // Rolls it back down from its titlebar (nothing when it is not collapsed).
+  expand()
 }

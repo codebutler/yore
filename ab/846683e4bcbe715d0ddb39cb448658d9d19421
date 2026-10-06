@@ -1,0 +1,33 @@
+apps/surf/tab-view.test.ts
+  s_c4b48ba8b8282d::t_af14800734b38f 14
+apps/surf/index.ts
+  s_c4b48ba8b8282d::t_af14800734b38f 36-37,75
+apps/surf/view.ts
+  s_c4b48ba8b8282d::t_af14800734b38f 136,312
+apps/surf/help.md
+  s_c4b48ba8b8282d::t_4c95a8de18eabb 26-44
+sdk/system/windows/internal/toolkit-app.ts
+  s_c4b48ba8b8282d::t_721f6d249817b5 83-87,94-95,97
+apps/surf/tab-view.ts
+  s_c4b48ba8b8282d::t_af14800734b38f 10-16,62-63,109,186
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_c4b48ba8b8282d::t_5812fb0fa23cca 441-475
+apps/surf/manifest.ts
+  s_c4b48ba8b8282d::t_4c95a8de18eabb 19-20,24,28,34,38,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab846683e4bcbe715d0ddb39cb448658d9d19421",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

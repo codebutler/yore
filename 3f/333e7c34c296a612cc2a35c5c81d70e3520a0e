@@ -1,0 +1,45 @@
+apps/wrench/connect.ts
+  s_ee305627db57e4::t_bc57c2daa2e859 43-54,98-105,147-152
+apps/wrench/view.ts
+  s_ee305627db57e4::t_92cf4b900d09f1 2239-2246,2411-2416,2419-2422,2696
+docs/native-desktop-inventory.json
+  s_ee305627db57e4::t_7e4d506f6dd637 379,2262,2842,2859
+docs/wren/SIGNATURES.md
+  s_ee305627db57e4::t_304038d8369a53 5125-5126
+docs/wren/declarations/gui/tools.wren
+  s_ee305627db57e4::t_ded4ad6c8febeb 1359,1362
+scripts/e2e/wrench-samples-smoke.mjs
+  s_c4b48ba8b8282d::t_75408a3566886b 60-115,334-353,461-532
+sdk/gui/internal/widgets/design-surface.ts
+  s_ee305627db57e4::t_24b6803617bf4d 80,82
+sdk/wren/generated/gui/tools/DesignConnect.ts
+  s_ee305627db57e4::t_2c7727ba5c0201 1-31
+sdk/wren/generated/gui/tools/DesignSurfacePreviewEvent.ts
+  s_c4b48ba8b8282d::t_fd82cce6dcef13 1-15
+sdk/wren/runtime/runtime.ts
+  s_ee305627db57e4::t_e3a193d6b52178 1961-1965,1967,1974-1980,1984-1989
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f333e7c34c296a612cc2a35c5c81d70e3520a0e",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ee305627db57e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3aaf0394-6289-49c2-8b34-aec45d2484d2",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+sdk/gui/toolkit.ts
+  s_c4b48ba8b8282d::t_a8f20793f79012 242,245-246
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_c4b48ba8b8282d::t_b8c11639f80475 328-398,403-408,411-455,463-467,469-520
+  s_c4b48ba8b8282d::t_b0f93d45968063 409-410
+  s_c4b48ba8b8282d::t_a8f20793f79012 399-402
+  s_c4b48ba8b8282d::t_b61d66ebe88e6b 456-462
+  s_c4b48ba8b8282d::t_56f2cbe4874b38 468
+sdk/gui/internal/document-drag.ts
+  s_c4b48ba8b8282d::t_f1a86636df1120 22,34-35
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_a8f20793f79012 105-110
+  s_c4b48ba8b8282d::t_ca235a887a937c 165,167-168,888-889,896,982-986,993,995
+  s_c4b48ba8b8282d::t_f1a86636df1120 26,41-42,59,64,79,93-104,111-118,128,148-149,151-156,191-196,224,227-234,318-330,348-370,442,446-449,451,453-465,539,551-552,725-727,745,747-749,768-771,773,775-778,781-794,817-821,823-826,846-849,851-852,855-859,865-877,879-880,883,886-887,890-895,897-957,1005-1014
+  s_c4b48ba8b8282d::t_b0f93d45968063 157-158,750,822,853-854,860-864
+sdk/gui/internal/document-drag.test.ts
+  s_c4b48ba8b8282d::t_b8c11639f80475 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed6fa2aad1ec6d18ca0cfa431a16f1c5767d1640",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

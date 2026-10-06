@@ -1,0 +1,53 @@
+sdk/wren/generated/designer/Timer.ts
+  s_a3e416f5011688::t_d46fae34a393b6 30,39
+  s_a3e416f5011688::t_d660a462abac6f 1-29,31-38,40-52
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_a3e416f5011688::t_d660a462abac6f 139
+sdk/wren/gen/gen.test.ts
+  s_a3e416f5011688::t_d660a462abac6f 161,163
+sdk/wren/gen/ir.ts
+  s_a3e416f5011688::t_d660a462abac6f 254-256
+sdk/wren/gen/program.ts
+  s_a3e416f5011688::t_d660a462abac6f 1188
+  s_a3e416f5011688::t_d46fae34a393b6 1686-1703
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_a3e416f5011688::t_fac357e0fb686d 17,180-191
+sdk/wren/runtime/tray-model.test.ts
+  s_a3e416f5011688::t_2adb91c8a18fec 17-24,102-116,144-171,175
+  s_a3e416f5011688::t_4b9e5b4a5698ed 172-174
+sdk/wren/gen/tags.ts
+  s_a3e416f5011688::t_d660a462abac6f 84-86,120,259-260,268-278,303
+sdk/wren/runtime/controls/registry.ts
+  s_a3e416f5011688::t_d660a462abac6f 62
+sdk/wren/gen/designer.test.ts
+  s_a3e416f5011688::t_d660a462abac6f 131
+  s_a3e416f5011688::t_0af27a52eb9d94 147-148
+sdk/wren/gen/designer.ts
+  s_a3e416f5011688::t_d660a462abac6f 282-334
+scripts/wrench-coverage/detectors.mjs
+  s_a3e416f5011688::t_d660a462abac6f 109
+sdk/wren/bindings/designer.ts
+  s_a3e416f5011688::t_d660a462abac6f 106-109
+sdk/wren/generated/designer/index.ts
+  s_a3e416f5011688::t_d660a462abac6f 105,221
+sdk/std/timers.ts
+  s_a3e416f5011688::t_d660a462abac6f 83,126-127,137-138
+sdk/wren/runtime/tray-model.ts
+  s_a3e416f5011688::t_d660a462abac6f 14-15,101-144,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91d6249f9034d9a9181cc7e90436680f818cc056",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

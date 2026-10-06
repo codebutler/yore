@@ -180,6 +180,13 @@ export function createGeckoEngine(
       const g = await bootGecko({
         controller: services,
         canvas,
+        onFrame: handlers.onFrame
+          ? () => {
+              if (disposed) return;
+              dbg("frame commit", performance.now());
+              handlers.onFrame?.();
+            }
+          : undefined,
         width: viewport.w,
         height: viewport.h,
         onProgress: progress,

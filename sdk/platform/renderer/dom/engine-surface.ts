@@ -4,6 +4,7 @@ import { createClassicubeEngine } from "../../vendors/classicube.ts";
 import { createDoomEngine } from "../../vendors/doom.ts";
 import { createGeckoEngine } from "../../vendors/gecko.ts";
 import { createTuxRacerEngine } from "../../vendors/tuxracer.ts";
+import { hostsEnabled, invalidateHostedDescendant } from "./compositor.ts";
 import type {
   EngineSurfaceAction,
   EngineSurfaceController,
@@ -24,6 +25,8 @@ export interface EngineSurfaceCallbacks {
 }
 
 export interface EngineSurfaceHandlers {
+  /** Commit actual canvas pixels to a compositing host; absent for direct presentation. */
+  readonly onFrame?: () => void;
   readonly onStatus: (message: string) => void;
   readonly onOverlay: (message: string | null) => void;
   readonly onLocation: (
@@ -156,6 +159,11 @@ export class EngineSurface {
     }[this.#state.kind];
     if (!create) throw new Error(`unsupported engine surface kind: ${this.#state.kind}`);
     this.#engine = create(this.#canvas, {
+      onFrame: hostsEnabled()
+        ? () => {
+            if (!this.#disposed) invalidateHostedDescendant(this.#canvas);
+          }
+        : undefined,
       onStatus: (message) => this.callbacks.onStatus(message),
       onOverlay: (message) => {
         if (message == null) {

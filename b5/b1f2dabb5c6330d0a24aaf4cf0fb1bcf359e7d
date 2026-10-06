@@ -1,0 +1,41 @@
+sdk/wren/runtime/record-model.ts
+  s_a3e416f5011688::t_8d5e1d259fca2b 38-43
+scripts/check-public-imports.mjs
+  s_a3e416f5011688::t_ff4e723ae05dcc 57
+sdk/wren/runtime/tray-model.test.ts
+  s_a3e416f5011688::t_5ec4170e110c41 1-122
+apps/wrench/language-provider.ts
+  s_a3e416f5011688::t_8d5e1d259fca2b 40,538-558
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_a3e416f5011688::t_3b3d60ca334c2c 17,169-182
+sdk/wren/runtime/prelude.ts
+  s_a3e416f5011688::t_8d5e1d259fca2b 74,101-102,123,359-381,449-450,489,535-537,578,598-599,667-683
+  s_a3e416f5011688::t_7384603e62e886 552
+  s_a3e416f5011688::t_419e480d50ce63 538
+sdk/wren/runtime/form-model.ts
+  s_a3e416f5011688::t_4dd0fd2540f59c 40,244-247,322-323,1342
+  s_a3e416f5011688::t_8d5e1d259fca2b 1588-1599,1601
+sdk/wren/runtime/tray-model.ts
+  s_a3e416f5011688::t_c683404cf3a57a 1-49,51-66,68-169,172-185
+  s_a3e416f5011688::t_72284eef693659 50
+  s_a3e416f5011688::t_8d5e1d259fca2b 67,170-171
+apps/wrench/collab-model.ts
+  s_a3e416f5011688::t_d5055976c27f47 180-181
+  s_a3e416f5011688::t_8d5e1d259fca2b 58,142-144,159-163,341-342,400-421,571,576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5b1f2dabb5c6330d0a24aaf4cf0fb1bcf359e7d",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

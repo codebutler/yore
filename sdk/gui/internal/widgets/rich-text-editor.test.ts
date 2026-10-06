@@ -151,3 +151,38 @@ test("RichTextEditor awaits renderer checkpoints and preserves original failures
   });
   expect(await editor.checkpointHtml().catch((error) => error)).toBe(failure);
 });
+
+test("export checkpoints await captured values and preserve renderer failures", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (value: string) => void;
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: {
+      type: "string-task",
+      value: new Promise<string>((done) => {
+        resolve = done;
+      }),
+    },
+  });
+  const html = editor.checkpointStandaloneHtml();
+  expect(renderer.commands.at(-1)).toMatchObject({
+    action: { type: "checkpoint-html", standalone: true },
+  });
+  resolve("<p>exported</p>");
+  expect(await html).toBe("<p>exported</p>");
+  const nodes = Object.freeze([]);
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "nodes-task", value: Promise.resolve(nodes) },
+  });
+  expect(await editor.checkpointNodes()).toBe(nodes);
+  expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "checkpoint-nodes" } });
+  const failure = { code: "EXPORT_CHECKPOINT_FAILURE" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "nodes-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.checkpointNodes().catch((error) => error)).toBe(failure);
+});

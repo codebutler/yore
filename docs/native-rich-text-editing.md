@@ -966,3 +966,18 @@ per-character weight with Chromium execCommand in four forward/backward mixed
 range cases; all four matched and each shared edit had one undo entry. This
 provides a host-neutral command for future toolbar wiring; the production
 RichTextSurface still owns browser editing until the remaining integration lands.
+
+### Production export checkpoints
+
+Reviewing the production adapter identified synchronous HTML/Markdown export
+reads in addition to the previously repaired save boundary. Page's exporter now
+awaits `checkpointStandaloneHtml` or `checkpointNodes`. The retained contract
+returns promised snapshots; the current synchronous DOM surface captures before
+yielding, including standalone theme-color resolution and plain-data node copies.
+This preserves existing output while allowing the future shared owner to await
+accepted editing work. It does not switch production document ownership.
+
+The toolkit test verifies result routing, awaiting and original failure identity.
+`probePageExportCheckpoint` opens an actual Page/VFS document, captures HTML and
+node checkpoints, changes the surface, and verifies both exports retain earlier
+content while the later edit survives (three passing browser checks).

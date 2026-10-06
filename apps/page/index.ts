@@ -137,12 +137,13 @@ export function create() {
           return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        if (format === "html") return toHtmlDocument(entry.path, surface.getStandaloneHtml());
+        if (format === "html")
+          return toHtmlDocument(entry.path, await surface.checkpointStandaloneHtml());
         // A plain-data read-only view of the content tree — no DOM node
         // crosses, so no cast is needed (this call carried an
         // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
         // export.ts's seam was typed against it).
-        return toMarkdown(surface.getNodes());
+        return toMarkdown(await surface.checkpointNodes());
       },
     },
     extraMenuItems: (win) => {

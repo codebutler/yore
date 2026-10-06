@@ -76,6 +76,21 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Await the accepted export snapshot, resolving live theme colors in the host. */
+  async checkpointStandaloneHtml(): Promise<string> {
+    const result = this.#result({ type: "checkpoint-html", standalone: true });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text checkpoint");
+    return result.value;
+  }
+
+  /** Await a plain-data tree snapshot for structured export. */
+  async checkpointNodes(): Promise<readonly RichTextHtmlNode[]> {
+    const result = this.#result({ type: "checkpoint-nodes" });
+    if (result.type !== "nodes-task")
+      throw new Error("renderer returned no rich-text node checkpoint");
+    return result.value;
+  }
+
   getHtml(): string {
     return this.#string({ type: "read-html" });
   }

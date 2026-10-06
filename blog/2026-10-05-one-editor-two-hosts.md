@@ -847,3 +847,10 @@ inside the shared owner. That keeps selection-dependent decisions out of the
 host adapter and gives keyboard shortcuts an ordered input intention. Mixed
 ranges follow the first selected text's formatting in either direction; direct
 Chromium comparisons matched all four cases tested.
+
+The production adapter review found a second asynchronous boundary after saving:
+HTML and Markdown export still read the surface synchronously. They now await
+captured export snapshots. In the browser, changing the document after requesting
+the checkpoints left both exports on the captured content and preserved the later
+edit. This is groundwork for the worker switch, not a claim that the switch has
+already happened.

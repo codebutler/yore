@@ -62,3 +62,24 @@ export async function probePageCheckpoint() {
     await Promise.allSettled([first, second]);
   }
 }
+
+export async function probePageExportCheckpoint() {
+  const files = await import("/sdk/system/files.ts");
+  const apps = await import("/sdk/system/apps.ts");
+  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+  const { toMarkdown } = await import("/apps/page/export.ts");
+  const path = "/Home/Documents/Page export checkpoint verification";
+  const record = await files.write(path, { type: "page", creator: "page", body: "<p><b>Captured</b></p>" });
+  const app = await apps.loadAppModule("page");
+  await app.openFile({ path });
+  const entry = getAllInstanceWindows("page").map(win => getWindowInstance(win, pageWindowInstanceKey))
+    .find(value => value?.id === record.id && !value.win.isClosed());
+  const surface = entry.surface;
+  const html = surface.checkpointStandaloneHtml(), nodes = surface.checkpointNodes();
+  surface.setHtml("<p>Later</p>");
+  return { htmlCaptured: (await html).includes("<b>Captured</b>"),
+    markdownCaptured: toMarkdown(await nodes) === "**Captured**\n",
+    laterEditRetained: surface.getHtml() === "<p>Later</p>" };
+}

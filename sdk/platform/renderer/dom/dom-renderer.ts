@@ -4157,7 +4157,17 @@ function richTextCommand(
       // yielding, so later input cannot change an already requested checkpoint.
       return {
         type: "rich-text",
-        result: { type: "string-task", value: Promise.resolve(surface.getHtml()) },
+        result: {
+          type: "string-task",
+          value: Promise.resolve(
+            action.standalone ? surface.getStandaloneHtml() : surface.getHtml(),
+          ),
+        },
+      };
+    case "checkpoint-nodes":
+      return {
+        type: "rich-text",
+        result: { type: "nodes-task", value: Promise.resolve(surface.getNodes()) },
       };
     case "read-html":
       return {

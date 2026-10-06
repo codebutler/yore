@@ -141,7 +141,7 @@ Structural serialization and initial transactions are described below.
 `rich-text/document.ts` now holds immutable document snapshots and atomic,
 revision-checked transactions for text leaves, attributes and child splices.
 Steps address structural paths in the result of preceding steps. The shared
-serializer repairs the resulting tree and applies the required ingress policy;
+serializer applies the required ingress policy without reparsing live edits;
 selection validation uses that admitted tree and the existing embed-aware offset
 map. A failed step, policy callback or selection check leaves the previous state
 and history intact. Directional selections use the existing editing selection
@@ -204,8 +204,9 @@ physical input acceptance.
 The helper's caret addresses its returned tree. Callers that subsequently repair
 an invalid HTML structure must map that caret through repair; they cannot reuse
 it blindly. This matters for table-boundary insertions, where HTML parsing can
-move text outside the table. Keyboard block joining, paste provenance, selection
-mapping through normalization and session/host command wiring remain pending.
+move text outside the table. The command integration below avoids such reparsing
+for in-memory edits, matching browser Range behavior. Keyboard block joining,
+paste provenance and session/host command wiring remain pending.
 
 Range increment gates pass: lint, format check, configured typecheck, and full
 suite (6,935 pass, 45 conditional skips, 0 failures; 151,542 assertions across
@@ -397,3 +398,34 @@ driver's focus/schedule/flush methods without touching disposed widgets.
 All four gates pass: 6,962 tests, 45 conditional skips, 0 failures; 151,648
 assertions across 821 files. Picker cancellation and sharing are not proven
 complete by this narrower owner test.
+
+## Replacement and semantic formatting commands
+
+`replaceRichDocument` connects text replacement, plain paste and admitted HTML
+insertion to the revision-checked document/history owner. `markRichDocument`
+connects explicit semantic marks to the same owner while retaining directional
+selection. No-op marks add no history step, and undo restores the original
+source snapshot. CSS-aware toggling and collapsed-caret typing marks still need
+the complete command resolver.
+
+Investigation corrected an earlier architectural assumption: live browser Range
+edits do not reparse HTML. Inserting text at a table boundary can leave it inside
+a TR; reparsing moves it before the table and changes text offsets. The codec
+now shares the same scrub/project functions between parsed input and structural
+admission. Transactions use structural admission, preserving the live tree and
+caret; explicit serialization round trips still perform parser repair. HTML
+paste is sanitized before insertion, then the resulting tree is admitted.
+Import/reopen still uses HTML parsing, as the existing browser does.
+
+The expanded `rich-text-range.mjs` probe compares complete document transactions
+against browser Range edits: live markup, offset text and insertion caret all
+match across 1,224 cases, including table boundaries, embeds and Unicode. This
+is detached programmatic browser evidence, not native or physical input
+acceptance. Page has not switched editing authority to these commands yet.
+
+Future hosts must realize the admitted structural tree directly, not re-import
+its HTML on each render; doing so would recreate the same table/caret bug. The
+serialized HTML remains the persistence/export projection. Final command gates
+pass: lint, format, configured typecheck, and 6,965 tests with 45 conditional
+skips, 0 failures and 151,665 assertions across 821 files. The final reloaded
+browser module passes all 1,224 comparisons.

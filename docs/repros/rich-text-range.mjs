@@ -1,3 +1,7 @@
+import {
+  createRichDocument,
+  replaceRichDocument,
+} from "../../sdk/gui/internal/rich-text/document.ts";
 // Browser-only semantic comparison, invoked through pinned agent-browser.
 // Detached Range operations are not physical input or rendering acceptance.
 export async function probeRichTextRanges() {
@@ -95,8 +99,31 @@ export async function probeRichTextRanges() {
           const sameStructure =
             JSON.stringify(result.root.childNodes.map(structure)) ===
             JSON.stringify(Array.from(editor.childNodes).map(structure));
+          const state = createRichDocument(source, { policy, offsets: { isEmbed } });
+          const transaction = replaceRichDocument(
+            state,
+            {
+              baseRevision: 0,
+              label: "Browser comparison",
+              range: { from, to },
+              content:
+                kind === "html"
+                  ? { type: "html", html: "<b>X</b><i>Y</i>" }
+                  : {
+                      type: kind === "paste" ? "paste-text" : "text",
+                      text: kind === "delete" ? "" : kind === "paste" ? "X\r\nY" : "X",
+                    },
+            },
+            { policy, offsets: { isEmbed } },
+          );
+          const sameTransaction =
+            transaction.current.html === editor.innerHTML &&
+            transaction.current.selection.anchor === caret &&
+            transaction.current.selection.focus === caret &&
+            buildOffsetMap(transaction.current.root, { isEmbed }).text ===
+              buildOffsetMap(editor, { isEmbed }).text;
           checks++;
-          if (shared !== browser || result.caret !== caret || !sameStructure)
+          if (shared !== browser || result.caret !== caret || !sameStructure || !sameTransaction)
             failures.push({
               source,
               from,
@@ -107,6 +134,8 @@ export async function probeRichTextRanges() {
               caret,
               sharedCaret: result.caret,
               sameStructure,
+              sameTransaction,
+              transactionHtml: transaction.current.html,
             });
         }
   }

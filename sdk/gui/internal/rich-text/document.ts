@@ -1,8 +1,10 @@
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
+import { setRichInlineMark, type RichInlineMark } from "./marks.ts";
+import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
 import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
 import {
   parseRichHtml,
-  serializeRichHtml,
+  admitRichHtmlTree,
   type RichHtmlNode,
   type RichHtmlPolicy,
 } from "./html.ts";
@@ -160,7 +162,7 @@ export function transactRichDocument(
         ],
       };
     });
-  const parsed = transaction.edits.length ? serializeRichHtml(root, options.policy) : state.current;
+  const parsed = transaction.edits.length ? admitRichHtmlTree(root, options.policy) : state.current;
   const selection = selectionFor(parsed.root, transaction.selection, options);
   if (parsed.html === state.current.html) {
     // Formatting or policy normalization with no semantic change must not turn
@@ -221,4 +223,95 @@ export function redoRichDocument(
     undo: Object.freeze([...state.undo, entry]),
     redo: Object.freeze(state.redo.slice(0, -1)),
   });
+}
+
+/** Programmatic replacement/paste through the same document history owner.
+ * Keyboard block joining and provisional composition use separate commands.
+ * HTML is admitted before insertion, so policy removal cannot invalidate the
+ * computed insertion caret afterward. */
+export function replaceRichDocument(
+  state: RichDocumentState,
+  command: {
+    readonly baseRevision: number;
+    readonly label: string;
+    readonly range: { readonly from: number; readonly to: number };
+    readonly content:
+      | { readonly type: "text" | "paste-text"; readonly text: string }
+      | { readonly type: "html"; readonly html: string };
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  assertRevision(state, command.baseRevision);
+  const content = command.content;
+  const nodes =
+    content.type === "html"
+      ? parseRichHtml(content.html, options.policy).root.childNodes
+      : content.type === "paste-text"
+        ? richPasteNodes(content.text)
+        : content.text
+          ? [richTextLeaf(content.text)]
+          : [];
+  const replaced = replaceRichRange(state.current.root, command.range, nodes, options.offsets);
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: command.baseRevision,
+      label: command.label,
+      edits: [
+        {
+          type: "children",
+          path: [],
+          from: 0,
+          to: state.current.root.childNodes.length,
+          children: replaced.root.childNodes,
+        },
+      ],
+      selection: { anchor: replaced.caret, focus: replaced.caret },
+    },
+    options,
+  );
+}
+
+/** Explicit semantic-mark command. Effective CSS toggling and collapsed-caret
+ * typing marks are resolved by the command owner, not inferred from tag names. */
+export function markRichDocument(
+  state: RichDocumentState,
+  command: {
+    readonly baseRevision: number;
+    readonly label: string;
+    readonly range: { readonly from: number; readonly to: number };
+    readonly mark: RichInlineMark;
+    readonly enabled: boolean;
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  assertRevision(state, command.baseRevision);
+  const root = setRichInlineMark(
+    state.current.root,
+    command.range,
+    command.mark,
+    command.enabled,
+    options.offsets,
+  );
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: command.baseRevision,
+      label: command.label,
+      edits:
+        root === state.current.root
+          ? []
+          : [
+              {
+                type: "children",
+                path: [],
+                from: 0,
+                to: state.current.root.childNodes.length,
+                children: root.childNodes,
+              },
+            ],
+      selection: state.current.selection,
+    },
+    options,
+  );
 }

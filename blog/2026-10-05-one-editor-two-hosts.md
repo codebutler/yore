@@ -662,3 +662,12 @@ mounting, while reopening an existing editor keeps its current buffer. A damaged
 test record rejects with no registered window and opens normally after repair.
 The same ownership audit gave delayed picker/clipboard callbacks and the
 awareness/focus timers a concrete editor lifetime to check or clean up.
+
+The next command integration overturned an assumption in the first transaction
+layer. Reparsing after every edit seemed like a way to keep HTML canonical, but
+the browser does not do it: a Range insertion at a table boundary stays in the
+live table until a later import parses its serialization. Reparsing immediately
+would move the text and invalidate the caret. Structural admission now shares
+the exact sanitizer with HTML import while keeping live edits intact. The
+replacement command can consequently enter named history with its actual caret;
+1,224 full-transaction comparisons agree with browser Range behavior.

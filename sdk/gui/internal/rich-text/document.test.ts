@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
   createRichDocument,
+  replaceRichDocument,
+  markRichDocument,
   transactRichDocument,
   selectRichDocument,
   undoRichDocument,
@@ -71,7 +73,7 @@ test("one structural transaction changes text and marks; undo restores source an
   expect(next.current.root.childNodes[0].childNodes[0].attributes).toEqual({ title: "greeting" });
 });
 
-test("child edits address preceding steps and repaired tree determines selection space", () => {
+test("child edits address preceding steps and admitted tree determines selection space", () => {
   const initial = createRichDocument("<p>a</p>", options);
   const added = parseRichHtml("<ul><li>two</li><li>three</li></ul>", options.policy).root
     .childNodes;
@@ -196,4 +198,90 @@ test("history retains the most recent 100 document transactions", () => {
   expect(undoRichDocument(state, state.revision)).toBe(state);
   for (let i = 0; i < 100; i++) state = redoRichDocument(state, state.revision);
   expect(state.current.source).toBe("105");
+});
+
+test("range command retains live table structure and caret rather than reparsing after editing", () => {
+  const source = "<TABLE><tr><td>A</td><td>B</td></tr></TABLE>";
+  const initial = createRichDocument(source, options);
+  const next = replaceRichDocument(
+    initial,
+    {
+      baseRevision: 0,
+      label: "Replace",
+      range: { from: 4, to: 4 },
+      content: { type: "text", text: "X" },
+    },
+    options,
+  );
+  expect(next.current.html).toBe("<table><tbody><tr><td>A</td><td>B</td>X</tr></tbody></table>");
+  expect(buildOffsetMap(next.current.root).text).toBe("A\nB\nX\n");
+  expect(next.current.selection).toEqual({ anchor: 6, focus: 6 });
+  expect(next.undo.map((entry) => entry.label)).toEqual(["Replace"]);
+  expect(undoRichDocument(next, next.revision).current.source).toBe(source);
+  expect(redoRichDocument(undoRichDocument(next, next.revision), 2).current).toBe(next.current);
+});
+
+test("replacement command admits HTML before caret calculation and keeps paste line endings", () => {
+  const initial = createRichDocument("<p>ab</p>", options);
+  const next = replaceRichDocument(
+    initial,
+    {
+      baseRevision: 0,
+      label: "Paste",
+      range: { from: 1, to: 1 },
+      content: { type: "html", html: '<b onclick="bad()">X</b><script>discard me</script>' },
+    },
+    options,
+  );
+  expect(next.current.html).toBe("<p>a<b>X</b>b</p>");
+  expect(next.current.selection).toEqual({ anchor: 2, focus: 2 });
+  const pasted = replaceRichDocument(
+    next,
+    {
+      baseRevision: 1,
+      label: "Paste text",
+      range: { from: 2, to: 2 },
+      content: { type: "paste-text", text: "א\r\n👩🏽‍💻" },
+    },
+    options,
+  );
+  expect(pasted.current.html).toBe("<p>a<b>Xא<br>👩🏽‍💻</b>b</p>");
+  expect(pasted.current.selection).toEqual({ anchor: 11, focus: 11 });
+  expect(() =>
+    replaceRichDocument(
+      pasted,
+      {
+        baseRevision: 0,
+        label: "Stale",
+        range: { from: 0, to: 0 },
+        content: { type: "text", text: "bad" },
+      },
+      options,
+    ),
+  ).toThrow("stale base revision");
+  expect(initial.current.html).toBe("<p>ab</p>");
+});
+
+test("semantic formatting shares named history and preserves directional selection", () => {
+  const initial = selectRichDocument(
+    createRichDocument("<P>abcd</P>", options),
+    0,
+    { anchor: 3, focus: 1 },
+    options,
+  );
+  const marked = markRichDocument(
+    initial,
+    { baseRevision: 1, label: "Bold", range: { from: 3, to: 1 }, mark: "bold", enabled: true },
+    options,
+  );
+  expect(marked.current.html).toBe("<p>a<b>bc</b>d</p>");
+  expect(marked.current.selection).toEqual(initial.current.selection);
+  expect(marked.undo.map((entry) => entry.label)).toEqual(["Bold"]);
+  const unchanged = markRichDocument(
+    marked,
+    { baseRevision: 2, label: "Bold", range: { from: 1, to: 3 }, mark: "bold", enabled: true },
+    options,
+  );
+  expect(unchanged.undo).toHaveLength(1);
+  expect(undoRichDocument(unchanged, 3).current.source).toBe("<P>abcd</P>");
 });

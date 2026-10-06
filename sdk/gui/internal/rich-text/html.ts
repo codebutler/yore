@@ -58,6 +58,10 @@ export function parseRichHtml(
     if (!body) throw new Error("HTML parser did not produce a document body");
     root = { nodeName: "#document-fragment", childNodes: body.childNodes ?? [] };
   }
+  return admitParsedTree(root, policy);
+}
+
+function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
   const dropped = new Set(policy.dropTags.map((tag) => tag.toLowerCase()));
   const scrub = (parent: ParsedNode): void => {
     parent.childNodes = (parent.childNodes ?? []).filter((node) => {
@@ -110,10 +114,8 @@ export function parseRichHtml(
   return Object.freeze({ html: serialize(root, { scriptingEnabled: false }), root: project(root) });
 }
 
-/** Serialize structural edits through the HTML serializer and ingress policy.
- * The returned codec snapshot is the repaired, policy-admitted tree: callers
- * must use it rather than retain a structurally invalid pre-serialization tree. */
-export function serializeRichHtml(root: RichHtmlNode, policy: RichHtmlPolicy) {
+/** Validate and lower structural nodes without a browser or parser repair. */
+function lowerRichTree(root: RichHtmlNode): ParsedNode {
   const lower = (node: RichHtmlNode, parent?: ParsedNode): ParsedNode => {
     if (![1, 3, 8, 11].includes(node.nodeType)) throw new Error("Unsupported rich HTML node");
     if (
@@ -164,5 +166,23 @@ export function serializeRichHtml(root: RichHtmlNode, policy: RichHtmlPolicy) {
     return result;
   };
   if (root.nodeType !== 11) throw new Error("Rich HTML serialization requires a fragment root");
-  return parseRichHtml(serialize(lower(root), { scriptingEnabled: false }), policy, "fragment");
+  return lower(root);
+}
+
+/** Explicit HTML round trip, including parser repair. Editing transactions use
+ * admitRichHtmlTree instead so their live structural selections remain valid. */
+export function serializeRichHtml(root: RichHtmlNode, policy: RichHtmlPolicy) {
+  return parseRichHtml(
+    serialize(lowerRichTree(root), { scriptingEnabled: false }),
+    policy,
+    "fragment",
+  );
+}
+
+/** Admit a programmatically edited tree without importing its serialization.
+ * DOM Range edits do not invoke the HTML parser: reparsing here would foster
+ * table-adjacent text elsewhere and invalidate the live selection. Scrubbing
+ * and projection are identical to HTML ingress; only parser repair is omitted. */
+export function admitRichHtmlTree(root: RichHtmlNode, policy: RichHtmlPolicy) {
+  return admitParsedTree(lowerRichTree(root), policy);
 }

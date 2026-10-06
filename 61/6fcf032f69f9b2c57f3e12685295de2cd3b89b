@@ -1,0 +1,41 @@
+docs/wren/desktop/query.md
+  s_a86c290019038f::t_8170167f5c39d8 5,10,12-24
+docs/wren/desktop/store.md
+  s_a86c290019038f::t_fa570a74f935c6 12,14-27,52,102,119
+docs/wren/desktop/storehistory.md
+  s_a86c290019038f::t_67a0a1ed5e8837 12,14-26
+sdk/gui/internal/widgets/repeater.test.ts
+  s_a86c290019038f::t_8804701a3ceb66 1-42
+sdk/gui/internal/widgets/repeater.ts
+  s_a86c290019038f::t_37930f0f462fd0 68-73,190-195,204,212,218
+sdk/std/signal.wren
+  s_a86c290019038f::t_3de8dc1a1d1467 242,244-246,249-252,258-262
+sdk/wren/runtime/runtime.ts
+  s_a86c290019038f::t_3cb88995794336 707,719-721,723-724,734,1508,1515
+apps/wrench/language-provider.ts
+  s_a86c290019038f::t_a3db86158a314a 551-555
+apps/wrench/samples.test.ts
+  s_a86c290019038f::t_90d393abcda249 695-705,736-739,750-753
+docs/native-desktop-inventory.json
+  s_a86c290019038f::t_c1421bf00df505 83,143,379,1781-1782,1808-2491,2494-2546,2553-2574,2580,2832,2836,2838-2839,2843
+scripts/e2e/wrench-samples-smoke.mjs
+  s_a86c290019038f::t_79c69afb3338d8 381-383
+sdk/wren/runtime/test-run.ts
+  s_a86c290019038f::t_7582cbc537cafb 628-632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "616fcf032f69f9b2c57f3e12685295de2cd3b89b",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1023,3 +1023,10 @@ The style boundary now replaces the alignment declaration at the winning inline
 priority, preserving other declarations. The browser probe checks computed
 alignment and retained color, rather than trusting the serialized style string.
 Repeating the command does not create another history entry or rewrite source.
+
+A caret between paragraphs is a container boundary, not a text leaf with a
+paragraph ancestor. Toolbar targeting now handles that shape explicitly: prefer
+the following paragraph, or the preceding one at the container's end, while
+leaving the actual caret where it was. The same rule stays inside a table cell.
+The browser probe verifies both which paragraph paints centered and that the
+selection still points to the boundary between nodes afterward.

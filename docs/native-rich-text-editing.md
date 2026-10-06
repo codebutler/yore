@@ -1391,3 +1391,17 @@ The rich suite passes 145 tests/1,407 assertions. Five real browser checks verif
 computed center alignment, retained color and BR, a single undo entry, no-op
 revision stability and exact source restoration. Production toolbar wiring and
 native rich rendering remain outstanding.
+
+### Paragraph commands at container boundaries
+
+Formatting/alignment now resolve exact element-boundary carets that have no
+paragraph ancestor, such as a root position between two P nodes. They prefer
+the first paragraph after the boundary and fall back to the last paragraph
+before it, within that same container. The structural caret itself is retained;
+resolving the toolbar target does not move selection into a text leaf. Tests
+cover root start/middle/end positions and a table-cell boundary without editing
+the other cell.
+
+The rich suite passes 147 tests/1,415 assertions. Seven browser checks pass,
+including computed alignment of the following paragraph and preservation of the
+live DOM root-boundary selection. Production toolbar ownership is unchanged.

@@ -86,19 +86,42 @@ function formatParagraphs(
   visit(root);
   const selected = new Set<RichHtmlNode>();
   if (from === to) {
-    let node = (
-      state.current.treeSelection
-        ? resolveRichTreePoint(root, state.current.treeSelection.focus)
-        : richCaretPoint(
-            root,
-            map,
-            focus,
-            state.current.selection.bidi?.association,
-            options.offsets,
-          ).node
-    ) as RichHtmlNode;
+    const point = state.current.treeSelection
+      ? {
+          node: resolveRichTreePoint(root, state.current.treeSelection.focus),
+          offset: state.current.treeSelection.focus.offset,
+        }
+      : richCaretPoint(
+          root,
+          map,
+          focus,
+          state.current.selection.bidi?.association,
+          options.offsets,
+        );
+    let node = point.node as RichHtmlNode;
     while (node !== root && !leaves.includes(node)) node = parents.get(node) ?? root;
     if (node !== root) selected.add(node);
+    else {
+      // Element-boundary carets have no paragraph ancestor. Prefer the first
+      // paragraph after the boundary, then the last one before it. Stay within
+      // this container: an empty cell must not format a neighboring cell.
+      const find = (nodes: readonly RichHtmlNode[], reverse: boolean): RichHtmlNode | undefined => {
+        const ordered = reverse ? [...nodes].reverse() : nodes;
+        for (const child of ordered) {
+          if (options.offsets?.isEmbed?.(child)) continue;
+          if (leaves.includes(child)) return child;
+          const nested = find(child.childNodes, reverse);
+          if (nested) return nested;
+        }
+      };
+      const container = point.node as RichHtmlNode;
+      if (container.nodeType !== 3 && container.nodeType !== 8) {
+        const paragraph =
+          find(container.childNodes.slice(point.offset), false) ??
+          find(container.childNodes.slice(0, point.offset), true);
+        if (paragraph) selected.add(paragraph);
+      }
+    }
   } else {
     for (const node of leaves) {
       const span = map.spanOf(node);

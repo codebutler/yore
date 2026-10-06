@@ -203,3 +203,32 @@ test("alignment wins over important all while preserving other declarations", ()
     '<p style="all:initial!important;--custom:blue;color:var(--custom);text-align:center!important">one</p>',
   );
 });
+
+test("paragraph commands resolve exact root boundaries without moving the caret", () => {
+  for (const offset of [0, 1, 2]) {
+    const owner = new RichEditingSession('<p id="first">one</p><p id="second">two</p>', options);
+    const point = { path: [], offset };
+    apply(owner, { type: "select-tree", selection: { anchor: point, focus: point } });
+    const aligned = owner.input({ type: "align-block", alignment: "center" });
+    expect(aligned.document.current.html).toBe(
+      offset === 0
+        ? '<p id="first" style="text-align:center">one</p><p id="second">two</p>'
+        : '<p id="first">one</p><p id="second" style="text-align:center">two</p>',
+    );
+    expect(aligned.document.current.treeSelection).toEqual({ anchor: point, focus: point });
+  }
+});
+
+test("a cell container boundary formats its own paragraph", () => {
+  const owner = new RichEditingSession(
+    "<table><tr><td><p>one</p></td><td><p>two</p></td></tr></table>",
+    options,
+  );
+  const point = { path: [0, 0, 0, 1], offset: 0 };
+  apply(owner, { type: "select-tree", selection: { anchor: point, focus: point } });
+  const formatted = owner.input({ type: "format-block", tag: "H2" });
+  expect(formatted.document.current.html).toBe(
+    "<table><tbody><tr><td><p>one</p></td><td><h2>two</h2></td></tr></tbody></table>",
+  );
+  expect(formatted.document.current.treeSelection).toEqual({ anchor: point, focus: point });
+});

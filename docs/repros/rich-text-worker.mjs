@@ -338,7 +338,13 @@ export async function probeRichAlignment() {
     const retained = getComputedStyle(paragraphs[0]).color === "rgb(255, 0, 0)" && paragraphs[0].querySelector("br") !== null;
     const unchanged = await controller.input({ type: "align-block", alignment: "center" });
     const undo = await controller.input({ type: "undo" });
+    const point = { path: [], offset: 1 };
+    await controller.apply({ session: controller.session, baseRevision: undo.state.revision,
+      command: { type: "select-tree", selection: { anchor: point, focus: point } } });
+    await controller.input({ type: "align-block", alignment: "center" });
+    const boundaryTargetsNext = getComputedStyle(host.children[0]).textAlign === "right" && getComputedStyle(host.children[1]).textAlign === "center";
+    const boundaryPreserved = getSelection().anchorNode === host && getSelection().anchorOffset === 1;
     return { computed, retained, oneUndo: aligned.undo.join() === "Paragraph alignment",
-      noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source };
+      noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source, boundaryTargetsNext, boundaryPreserved };
   } finally { await controller.dispose(); host.remove(); }
 }

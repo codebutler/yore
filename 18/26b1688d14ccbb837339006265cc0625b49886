@@ -1,0 +1,24 @@
+sdk/gui/internal/document-drag.ts
+  s_c4b48ba8b8282d::t_19a5082998861f 21-26,58-59,70-72,92,140-150
+sdk/gui/internal/document-drag.test.ts
+  s_c4b48ba8b8282d::t_6c8a9cd390fde4 4,37,127-137
+  s_c4b48ba8b8282d::t_2715c7c8252ab2 138
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_d2a61523655811 1000
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1826b1688d14ccbb837339006265cc0625b49886",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

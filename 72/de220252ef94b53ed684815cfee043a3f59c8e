@@ -1,0 +1,19 @@
+docs/native-desktop-inventory.json
+  s_a86c290019038f::t_110d5ce014dcc9 83,107-16450,16453-18165,18415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72de220252ef94b53ed684815cfee043a3f59c8e",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

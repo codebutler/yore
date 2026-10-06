@@ -1943,3 +1943,31 @@ still need to attach to it. Native rich rendering remains unsupported. The tests
 are synthetic scheduling/worker evidence, not physical HID/IME acceptance.
 All four configured gates pass: 7,164 tests, 45 conditional skips, zero failures,
 153,324 assertions across 843 files.
+
+### Existing DOM surface as a shared-owner projection
+
+RichTextSurface can now transfer authority explicitly before asynchronous work,
+prepare an admitted tree off the mounted document, and commit it with the shared
+structural selection. It exposes revision-bound structural selection observations
+and suppresses projection echoes. The existing surface handles the rendering;
+there is no second rich editor shell.
+
+In this mode browser-native editing stays disabled, and legacy document mutation,
+find-wrapper mutation and HTML persistence reads reject: those paths must route
+through the owner before production activation. The transfer occurs before the
+first preparation begins, closing the window in which native browser input could
+otherwise edit the old content during worker startup. Disposal rejects late view
+operations, and the mounted owner handles awaited worker/preparation retirement.
+
+An actual DOM surface driven through the mounted shared port passes eight browser
+checks: preparation leaves old content intact until commit, rendered replacement,
+backward structural selection/caret, echo suppression, legacy mutation rejection,
+disabled browser mutation, stale-port rejection and confirmed persisted bytes.
+This probe uses programmatic input; it does not claim native browser keyboard/IME,
+production Page cutover, or native Skia rich editing acceptance.
+
+Validation for this adapter: all four configured gates pass; the full suite
+reports 7,164 passing tests, 45 conditional skips and zero failures (153,324
+assertions across 843 files). The production Page load and save/close/reopen
+probes also retain all fourteen passing checks. These Page checks exercise the
+existing production path, not an assertion that shared input is activated.

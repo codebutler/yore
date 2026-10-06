@@ -1218,3 +1218,11 @@ presentation preparation to retire. The import gate caught the first type contra
 reaching parser implementations; separating plain editing data from implementation
 fixed that without moving vendors or weakening the boundary. Existing Page
 load/save/close journeys still pass while its input adapter awaits the cutover.
+
+The existing rich surface can now serve as the shared owner's projection. The
+handoff disables browser mutation before asynchronous loading starts, and the
+prepared tree does not touch the mounted document until commit. Legacy mutation
+methods reject once authority transfers. That prevents an accidental half-migration
+where browser commands and a worker each believe they own the same document.
+The mounted browser probe exercises structural selection and edits through the
+shared port; the production input adapter is still the next integration step.

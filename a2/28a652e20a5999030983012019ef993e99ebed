@@ -1,0 +1,31 @@
+sdk/wren/generated/gui/tools/Artboard.ts
+  s_6c78abb8f62cda::t_974d6f8681ce6d 51
+docs/wren/SIGNATURES.md
+  s_6c78abb8f62cda::t_974d6f8681ce6d 4731
+sdk/gui/internal/widgets/artboard.ts
+  s_6c78abb8f62cda::t_18e896847b92db 114,149-155,298
+  s_6c78abb8f62cda::t_dee6c474f4dd34 203-205
+sdk/gui/internal/widgets/artboard.test.ts
+  s_6c78abb8f62cda::t_8ecdea6f8e37cf 136,138,149,152,200-210,212-218
+  s_6c78abb8f62cda::t_dee6c474f4dd34 21,39
+  s_6c78abb8f62cda::t_ff0d74bbfbf820 211
+  s_6c78abb8f62cda::t_6968ca8349f69f 219
+docs/wren/declarations/gui/tools.wren
+  s_6c78abb8f62cda::t_974d6f8681ce6d 504-506
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a228a652e20a5999030983012019ef993e99ebed",
+  "prompts": {},
+  "sessions": {
+    "s_6c78abb8f62cda": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a9de5fe-2472-4381-a602-bb236b70af3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -7,6 +7,8 @@ import type { RichParagraphSource } from "../../renderer/rich-paragraph-source.t
 import { richBlockFlow, type RichBlockFlow } from "../../renderer/rich-block-flow.ts";
 import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
+import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
+import { parseRichStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -18,6 +20,61 @@ const nativeTest = library ? test : test.skip;
 const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
+
+nativeTest("native rich font metrics preserve point sizes and computed line height", async () => {
+  const owner = createNativeSkia(library!);
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  const metrics = resolveRichTextMetrics(
+    { size: 14, lineHeight: 1.5 },
+    parseRichStyle("font:12pt/150% serif"),
+    {
+      rootSize: 16,
+      absoluteSizes: {
+        "xx-small": 9,
+        "x-small": 10,
+        small: 13,
+        medium: 16,
+        large: 18,
+        "x-large": 24,
+        "xx-large": 32,
+        "xxx-large": 48,
+      },
+    },
+  );
+  try {
+    const rich = await SkiaRichParagraph.prepare(
+      text,
+      "first second",
+      { family: "ui", ...metrics },
+      70,
+      owner.kit.BLACK,
+      [],
+      null,
+      new AbortController().signal,
+    );
+    const reference = text.editingLayout(
+      "first second",
+      { family: "ui", size: 16, lineHeight: { unit: "px", value: 24 } },
+      70,
+    );
+    try {
+      expect(rich.height).toBe(reference.height);
+      expect(rich.width).toBe(reference.width);
+      for (const offset of [0, 5, 6, 12])
+        expect(rich.caret(offset)).toEqual(reference.caret(offset, 1));
+    } finally {
+      rich.dispose();
+      reference.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
 
 nativeTest(
   "native rich tree boundaries preserve forced lines and terminal BR insertion",

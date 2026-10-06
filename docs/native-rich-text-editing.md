@@ -2798,3 +2798,24 @@ native tests (24 assertions; 8 filtered out). Tests cover mixed-content slices,
 original container boundaries, unmodified trees, nested lists and table cell
 paths, explicit breaks and empty paragraphs. Native Page admission remains off;
 style resolution and the remaining specialized layouts are not implemented yet.
+
+### Resolved font metrics
+
+The native style path now has a CSS metric resolver using the existing parser and
+font-shorthand expansion. It resolves point/physical units, percentages, em/rem,
+absolute size keywords supplied by the host, and relative larger/smaller sizes.
+Unitless line height remains an inherited multiplier; percentages and lengths
+become inherited pixel values. Profile defaults and reverted-origin defaults are
+separate inputs, so a heading's `revert` does not accidentally become `inherit`.
+Deferred expressions, font-relative units requiring missing font metrics and
+system-font shorthands reject explicitly. Native zero-size text remains unsupported.
+
+`docs/repros/rich-text-metrics.mjs` compares actual browser computed styles with
+the resolver (36 checks). Focused shared/CanvasKit tests pass (34 tests/21,527
+assertions), as do four selected native tests (32 assertions; eight filtered out).
+The native comparison shapes a resolved 12 pt font with 150% line height against
+an independently specified 16 px/24 px reference. It does not verify named-family
+selection: the role-only native font contract still needs an explicit document
+font resolution path. The absolute-size ladder is host context for the selected
+family, not a replacement for font discovery. Full-suite timing failures remain
+outstanding, and native Page is still not admitted.

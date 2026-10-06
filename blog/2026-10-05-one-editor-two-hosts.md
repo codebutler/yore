@@ -1534,3 +1534,12 @@ Source slices now preserve those parent offsets without moving a node. Structura
 flow also retains quote, list and table ancestry so the next layout stage has the
 information it needs; flattening those wrappers into ordinary text would lose the
 very semantics the native renderer must reproduce.
+
+Font metrics have their own inheritance trap. A line height of `1.5` follows a
+child's font size, while `150%` becomes a length that the child inherits unchanged.
+The resolver keeps that distinction, expands font shorthands through the existing
+CSS parser, and receives explicit host keyword sizes and origin defaults. A
+browser comparison covers 36 computed-style checks; native shaping agrees with
+an independently specified pixel-size reference. Named font selection is still a
+separate host capability, so passing a point-size test does not claim that Page's
+Times New Roman and Arial choices are already realized natively.

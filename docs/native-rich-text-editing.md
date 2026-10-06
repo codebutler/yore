@@ -3382,3 +3382,21 @@ budget failure / 211,805 assertions (52.80 s). No budgets were changed. Logs:
 `/private/tmp/yore-rich-surface-full-test.log`,
 `/private/tmp/yore-rich-surface-final-{lint,format,types}.log` and
 `/private/tmp/yore-rich-refresh-tests.log`.
+
+Native profile compilation must include the actual shared DOM base rules, not
+only `WORD_PROCESSOR_CSS`. Browser measurements on the existing comparison
+fixture show paragraph/list margins and padding are zero because
+`dom/base-styles.ts` resets those tags. The rich root has 16px/20px padding and
+14px Times New Roman with a 21px line box. H1 uses 25.2px text, 37.8px line height,
+and 12.6px/7.56px vertical margins. Blockquote has 4px vertical/12px left padding,
+a 3px left border, and 7px vertical margins. Pre has 8px/10px padding, a 1px
+border, and 6.5px vertical margins.
+
+H2 additionally inherits the older global `h2` rule: Cairo/sans-serif,
+0.15em letter spacing, uppercase display, and foreground opacity 0.45 (0.95
+in the dark media rule). The rich recipe changes its size/weight/margins but
+does not reset these other properties. The current rich typography compiler
+does not yet reproduce that entire context. Do not enable native profile
+admission by assuming all headings inherit Times, nor rewrite document bytes
+to emulate the uppercase display transform. These measurements are native
+compiler requirements; no shared base stylesheet or vendored CSS was changed.

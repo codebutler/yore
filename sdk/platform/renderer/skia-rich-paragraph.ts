@@ -1,8 +1,11 @@
 import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaCanvas } from "./skia-api.ts";
-import type { StyledParagraphPaint } from "./skia-paragraph.ts";
-import type { TextRangeState, TypographyState } from "./types.ts";
+import type {
+  StyledParagraphPaint,
+  ParagraphTypography,
+  ParagraphRangeState,
+} from "./skia-paragraph.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 
@@ -18,10 +21,10 @@ export class SkiaRichParagraph {
   static async prepare(
     text: Pick<SkiaText, "editingLayoutAsync">,
     source: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor,
-    ranges: readonly TextRangeState[],
+    ranges: readonly ParagraphRangeState[],
     paint: StyledParagraphPaint | null,
     signal: AbortSignal,
     whitespace: "normal" | "pre-wrap" = "normal",

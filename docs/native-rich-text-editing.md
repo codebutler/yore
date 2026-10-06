@@ -2836,3 +2836,21 @@ tests pass (29 assertions): missing/invalid families, strict-provider rejection,
 alias collision, Times New Roman regular/bold/italic/bold-italic equivalence to
 direct system-family shaping, and isolation of prepared jobs across admission.
 These are native shaping/resource tests, not GPU-window or physical input evidence.
+
+### Resolved stacks in paragraph layout
+
+`NativeFontCollection.resolveSystemFamily` now owns and caches private aliases
+for installed document families, including explicit null results for missing
+families. Host-only paragraph typography and run formats accept resolved alias
+stacks; toolkit `TypographyState` and font roles are unchanged. Stacks must be
+nonempty and registered in the owning collection. Asynchronous layout captures
+base and run stacks before queueing; document layout also captures each plan's
+stacks before preparing its first paragraph.
+
+An actual native mixed-family test shapes Times New Roman with an Arial bold run,
+compares caret geometry after whitespace projection with an independently shaped
+reference, and mutates the caller's arrays after submission to verify ownership.
+It passes 13 assertions. Three collection tests pass 14 assertions, including
+asset-only host rejection, missing aliases and disposal. Document CSS family-list
+parsing, generic-family mapping and tree-to-style compilation remain outstanding;
+this is the resolved layout input, not a completed native Page implementation.

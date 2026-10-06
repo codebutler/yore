@@ -1,16 +1,20 @@
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaCanvas } from "./skia-api.ts";
-import type { StyledParagraphPaint } from "./skia-paragraph.ts";
-import type { Rect, TextRangeState, TypographyState } from "./types.ts";
+import type {
+  StyledParagraphPaint,
+  ParagraphTypography,
+  ParagraphRangeState,
+} from "./skia-paragraph.ts";
+import type { Rect } from "./types.ts";
 
 /** Host-resolved paragraph boxes, in the admitted tree's document order.
  * Gaps/insets are resolved layout values, not CSS margins to collapse here. */
 export interface RichParagraphPlan {
   readonly source: string;
-  readonly style: TypographyState;
+  readonly style: ParagraphTypography;
   readonly color: InputColor;
-  readonly ranges: readonly TextRangeState[];
+  readonly ranges: readonly ParagraphRangeState[];
   readonly whitespace: "normal" | "pre-wrap";
   readonly hardBreaks?: readonly number[];
   readonly gapBefore: number;
@@ -85,9 +89,18 @@ export class SkiaRichDocument {
     if (!plans.length) throw new Error("Rich document layout requires an empty paragraph");
     const captured = plans.map((plan) => ({
       ...plan,
-      style: { ...plan.style },
+      style: {
+        ...plan.style,
+        fontFamilies: plan.style.fontFamilies && [...plan.style.fontFamilies],
+      },
       hardBreaks: [...(plan.hardBreaks ?? [])],
-      ranges: plan.ranges.map((range) => ({ ...range, format: { ...range.format } })),
+      ranges: plan.ranges.map((range) => ({
+        ...range,
+        format: {
+          ...range.format,
+          fontFamilies: range.format.fontFamilies && [...range.format.fontFamilies],
+        },
+      })),
     }));
     for (const plan of captured) {
       if (

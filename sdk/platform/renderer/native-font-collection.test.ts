@@ -46,3 +46,21 @@ test("native collection rejects malformed stacks before use", () => {
       }),
   ).toThrow("Unknown");
 });
+
+test("document font aliases are captured, validated, and never silently resolved on asset-only hosts", () => {
+  const fonts = new NativeFontCollection(kit, valid);
+  const requested = ["primary"];
+  try {
+    const captured = fonts.captureFamilies(requested);
+    requested[0] = "changed";
+    expect(captured).toEqual(["primary"]);
+    expect(Object.isFrozen(captured)).toBe(true);
+    expect(() => fonts.captureFamilies([])).toThrow("empty");
+    expect(() => fonts.captureFamilies(["Times New Roman"])).toThrow("not registered");
+    expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("unavailable");
+  } finally {
+    fonts.dispose();
+  }
+  expect(() => fonts.captureFamilies(["primary"])).toThrow("disposed");
+  expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("disposed");
+});

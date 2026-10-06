@@ -713,3 +713,67 @@ nativeTest(
     expect(owner.resources).toBe(0);
   },
 );
+
+nativeTest("native rich paragraphs shape resolved base and mixed family stacks", async () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  try {
+    const serif = fonts.resolveSystemFamily("Times New Roman")!;
+    const sans = fonts.resolveSystemFamily("Arial")!;
+    expect(serif).toHaveLength(1);
+    expect(sans).toHaveLength(1);
+    expect(fonts.resolveSystemFamily("Times New Roman")).toBe(serif);
+    expect(fonts.resolveSystemFamily("Yore Missing Font 73c34fa6")).toBeNull();
+    const count = fonts.provider.countFamilies();
+    expect(fonts.resolveSystemFamily("Yore Missing Font 73c34fa6")).toBeNull();
+    expect(fonts.provider.countFamilies()).toBe(count);
+    const base = [...serif],
+      run = [...sans];
+    const source = "Serif  and sans";
+    const pending = SkiaRichParagraph.prepare(
+      text,
+      source,
+      { size: 20, fontFamilies: base },
+      800,
+      owner.kit.BLACK,
+      [{ start: 11, end: source.length, format: { fontFamilies: run, weight: "bold" } }],
+      null,
+      new AbortController().signal,
+    );
+    base[0] = "invalid late mutation";
+    run[0] = "invalid late mutation";
+    const rich = await pending;
+    const reference = text.editingLayout(
+      "Serif and sans",
+      { size: 20, fontFamilies: serif },
+      800,
+      owner.kit.BLACK,
+      {
+        state: {
+          text: "Serif and sans\u200b",
+          links: [],
+          ranges: [{ start: 10, end: 14, format: { fontFamilies: sans, weight: "bold" } }],
+        },
+      },
+    );
+    const uniform = text.editingLayout("Serif and sans", { size: 20, fontFamilies: serif }, 800);
+    try {
+      expect(rich.width).toBe(reference.width);
+      expect(rich.width).not.toBe(uniform.width);
+      expect(rich.height).toBe(reference.height);
+      expect(rich.caret(11)).toEqual(reference.caret(10, 1));
+      expect(rich.caret(source.length)).toEqual(reference.caret(14, 1));
+    } finally {
+      rich.dispose();
+      reference.dispose();
+      uniform.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});

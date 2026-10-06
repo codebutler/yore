@@ -15,9 +15,19 @@ import type {
   TypographyState,
 } from "./types.ts";
 
+/** Host-resolved aliases, private to paragraph rendering (not toolkit styles). */
+export type ParagraphTypography = TypographyState & { readonly fontFamilies?: readonly string[] };
+export type ParagraphRangeFormat = TextRangeFormat & { readonly fontFamilies?: readonly string[] };
+export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
+  readonly format: ParagraphRangeFormat;
+};
+type ParagraphTextState = Omit<StyledTextState, "ranges"> & {
+  readonly ranges: readonly ParagraphRangeState[];
+};
+
 /** Styled ranges over a paragraph's text (sdk/gui/styled-text.ts). */
 export interface StyledParagraph {
-  readonly state: StyledTextState;
+  readonly state: ParagraphTextState;
   /** The link the pointer is over; its hover style applies. */
   readonly hoverLink?: number | null;
 }
@@ -36,16 +46,16 @@ export interface StyledParagraphPaint {
  *  icon, or a raised/lowered run (both inline boxes, i.e. placeholders). */
 interface Piece {
   readonly text: string;
-  readonly range: TextRangeState | null;
-  readonly format: TextRangeFormat;
+  readonly range: ParagraphRangeState | null;
+  readonly format: ParagraphRangeFormat;
   readonly kind: "text" | "icon" | "shift";
 }
 
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
 const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
 
-function collapsePieces(state: StyledTextState, uppercase: boolean, preserve = false): Piece[] {
-  const raw: { text: string; range: TextRangeState | null }[] = [];
+function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve = false): Piece[] {
+  const raw: { text: string; range: ParagraphRangeState | null }[] = [];
   let at = 0;
   for (const range of state.ranges) {
     if (range.start > at) raw.push({ text: state.text.slice(at, range.start), range: null });
@@ -154,7 +164,7 @@ export class SkiaParagraphText {
 
   #prepare(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number | undefined,
     color: InputColor,
     paintEllipsis: boolean,
@@ -165,7 +175,9 @@ export class SkiaParagraphText {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
       size = style.size;
-    const fontFamilies = this.fonts.familiesFor(family);
+    const fontFamilies = style.fontFamilies
+      ? this.fonts.captureFamilies(style.fontFamilies)
+      : this.fonts.familiesFor(family);
     if (typeof size !== "number" || !Number.isFinite(size) || size <= 0)
       throw new Error("Paragraph size must be resolved to positive pixels");
     if (width !== undefined && (!Number.isFinite(width) || width < 0))
@@ -292,7 +304,7 @@ export class SkiaParagraphText {
 
   #layout(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number | undefined,
     color: InputColor,
     use: (
@@ -468,13 +480,13 @@ export class SkiaParagraphText {
 
   measure(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width?: number,
     styled: StyledParagraph | null = null,
     canvasText = false,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    // Every TypographyState field is a primitive or a plain value, so JSON is a
+    // Every ParagraphTypography field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
     const key = `${canvasText ? "canvas" : "css"}\u0000${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
       styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
@@ -509,7 +521,7 @@ export class SkiaParagraphText {
   draw(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     y: number,
     width: number,
@@ -558,7 +570,8 @@ export class SkiaParagraphText {
     const cacheKey = cacheable && cost <= DRAW_CACHE_CODE_UNITS ? key : null;
     const hit = cacheKey === null ? undefined : this.#drawn.get(cacheKey);
     if (hit && cacheKey !== null) {
-      this.fonts.familiesFor(style.family ?? "ui");
+      if (style.fontFamilies) this.fonts.captureFamilies(style.fontFamilies);
+      else this.fonts.familiesFor(style.family ?? "ui");
       // Borrow exclusively: recursive paint, eviction, or disposal cannot
       // delete a paragraph while the current canvas is using it.
       this.#drawn.delete(cacheKey);
@@ -610,7 +623,7 @@ export class SkiaParagraphText {
    * the owner must dispose it before replacing the text or unmounting. */
   editingLayout(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -639,7 +652,7 @@ export class SkiaParagraphText {
   /** Native background shaping; callers must await before retiring their fonts. */
   async editingLayoutAsync(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -648,6 +661,25 @@ export class SkiaParagraphText {
   ) {
     const factory = this.kit.ParagraphBuilder;
     if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    style = {
+      ...style,
+      fontFamilies: style.fontFamilies && this.fonts.captureFamilies(style.fontFamilies),
+    };
+    if (styled)
+      styled = {
+        ...styled,
+        state: {
+          ...styled.state,
+          ranges: styled.state.ranges.map((range) => ({
+            ...range,
+            format: {
+              ...range.format,
+              fontFamilies:
+                range.format.fontFamilies && this.fonts.captureFamilies(range.format.fontFamilies),
+            },
+          })),
+        },
+      };
     return factory.runAsync(async () => {
       const prepared = this.#prepare(
         value + "\u200b",
@@ -714,7 +746,7 @@ export class SkiaParagraphText {
 
   #editingResult(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     paragraph: Paragraph,
     metrics: Pick<ParagraphMetrics, "width" | "height">,
   ) {
@@ -797,7 +829,7 @@ export class SkiaParagraphText {
    *  at width exactly as draw lays it out; null off every link. */
   linkAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph,
     x: number,
@@ -857,7 +889,7 @@ export class SkiaParagraphText {
    *  and hyphens, like the DOM's word lookup. */
   wordAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
@@ -909,8 +941,8 @@ export class SkiaParagraphText {
 
   #rangeTextStyle(
     base: TextStyle,
-    style: TypographyState,
-    range: TextRangeFormat,
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
     paint: StyledParagraphPaint | null,
   ): TextStyle {
     const size = (base.fontSize ?? 16) * (range.scale ?? 1);
@@ -937,9 +969,11 @@ export class SkiaParagraphText {
     const mono = range.family === "mono" || range.family === "code";
     return {
       ...base,
-      fontFamilies: range.family
-        ? [...this.fonts.familiesFor(this.#family(range.family))]
-        : base.fontFamilies,
+      fontFamilies: range.fontFamilies
+        ? [...this.fonts.captureFamilies(range.fontFamilies)]
+        : range.family
+          ? [...this.fonts.familiesFor(this.#family(range.family))]
+          : base.fontFamilies,
       fontSize: size,
       color,
       fontStyle: {
@@ -966,11 +1000,13 @@ export class SkiaParagraphText {
   /** "code" is the program-text spelling of the one monospace face
    *  (dom-fonts.ts); a host that registers no separate code stack draws it
    *  in mono. */
-  #family(family: NonNullable<TypographyState["family"]>): NonNullable<TypographyState["family"]> {
+  #family(
+    family: NonNullable<ParagraphTypography["family"]>,
+  ): NonNullable<ParagraphTypography["family"]> {
     return family === "code" && !this.fonts.has("code") ? "mono" : family;
   }
 
-  #effective(piece: Piece, styled: StyledParagraph | null): TextRangeFormat {
+  #effective(piece: Piece, styled: StyledParagraph | null): ParagraphRangeFormat {
     const link = piece.range?.link;
     const hover =
       link !== undefined && styled?.hoverLink === link
@@ -983,7 +1019,7 @@ export class SkiaParagraphText {
     builder: ParagraphBuilder,
     pieces: readonly Piece[],
     base: TextStyle,
-    style: TypographyState,
+    style: ParagraphTypography,
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint | null,
   ): void {
@@ -1021,7 +1057,11 @@ export class SkiaParagraphText {
   }
 
   /** Typography for a raised/lowered run drawn as its own paragraph. */
-  #shiftTypography(style: TypographyState, range: TextRangeFormat, size: number): TypographyState {
+  #shiftTypography(
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
+    size: number,
+  ): ParagraphTypography {
     return {
       ...style,
       size,
@@ -1030,6 +1070,7 @@ export class SkiaParagraphText {
       lineHeight: undefined,
       align: "left",
       family: range.family ? this.#family(range.family) : style.family,
+      fontFamilies: range.fontFamilies ?? (range.family ? undefined : style.fontFamilies),
       weight: range.weight ?? style.weight,
       italic: range.italic ?? style.italic,
       fontStyle:
@@ -1045,7 +1086,7 @@ export class SkiaParagraphText {
     canvas: Canvas,
     paragraph: Paragraph,
     boxes: readonly Piece[],
-    style: TypographyState,
+    style: ParagraphTypography,
     color: InputColor,
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint,

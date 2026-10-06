@@ -1552,3 +1552,12 @@ weight/slant combinations with direct CoreText shaping and check that an already
 prepared paragraph keeps its prior font registry. The remaining step is to feed
 resolved document stacks into rich layout; this provider capability alone does
 not make native Page ready.
+
+Those aliases now reach the same paragraph shaper used for text measurement,
+painting and editing geometry. Base paragraphs and individual runs can have
+different resolved stacks without expanding toolkit font roles into arbitrary
+CSS. A native serif paragraph with a bold Arial run matches independent caret
+geometry after whitespace collapse. Layout captures the alias arrays when work
+is submitted, so a caller cannot change a queued paragraph's fonts by mutating
+its input. The document style compiler still needs to resolve authored family
+lists into these inputs.

@@ -2128,3 +2128,28 @@ All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures
 153,413 assertions across 843 files. The focused rich suite passes 234 tests and
 1,790 assertions. Existing navigation/input/projection and fourteen production Page
 load/save/close/reopen browser checks also pass.
+
+### Measured empty-line caret
+
+Empty element boundaries and empty text nodes now obtain their glyph box from a
+synchronous zero-width text probe in the actual formatting context. The probe is
+removed in `finally` before returning to the event loop; it is never sent to the
+worker or saved. Existing nonempty ranges continue using their own measured box.
+This supplies browser font metrics without assuming a fixed height or adding a
+persistent placeholder to the admitted tree. Hidden/unmeasurable contexts still
+produce no painted caret rather than an invented geometry result.
+
+The four empty-document cases each pass six checks: original source, typing, exact
+undo, DOM child identity after measurement, visible caret geometry, and suppression
+of selection echoes. A throwing measurement probe verifies exact error identity,
+restored markup, absence of leaked probe nodes, and the controller's latched
+presentation failure. Existing geometry, input/projection and fourteen production
+Page persistence checks pass. The focused empty bold-paragraph screenshot was
+inspected in full at `/private/tmp/yore-rich-empty-caret.png`; it shows the native
+caret, not merely a nonzero geometry receipt.
+
+This supersedes the earlier zero-height empty-caret gap for the verified browser
+cases. Scroll clipping/reveal, production retained-window/Page activation, native
+Skia rich realization, and physical IME candidate acceptance remain outstanding.
+All four configured gates pass: 7,171 tests, 45 conditional skips, zero failures,
+153,413 assertions across 843 files.

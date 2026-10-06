@@ -65,20 +65,39 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "measurement-failure") {
+        const value = await port.flush(), failure = new Error("injected glyph measurement failure");
+        const original = Range.prototype.getBoundingClientRect;
+        let observed;
+        Range.prototype.getBoundingClientRect = function() {
+          if (this.startContainer.nodeType === 3 && this.startContainer.data === "\u200b" && content.contains(this.startContainer)) throw failure;
+          return original.call(this);
+        };
+        try {
+          observed = await port.apply({ session: port.session, baseRevision: value.state.revision, command: { type: "receive-document", source: "<p><b></b></p>" } }).catch(error => error);
+        } finally { Range.prototype.getBoundingClientRect = original; }
+        return { exactFailure: observed === failure, restoredDom: content.innerHTML === "<p><b></b></p>", noProbe: content.querySelector("b").childNodes.length === 0, latchedFailure: await port.flush().catch(error => error) === failure };
+      }
       if (inputJourney === "empty") {
         const checks = [];
         for (const [source, expected] of [["", "X"], ["<P></P>", "<p>X</p>"], ["<p><b></b></p>", "<p><b>X</b></p>"], ["<p></p><p>next</p>", "<p>X</p><p>next</p>"]]) {
           const before = await port.flush();
           const received = await port.apply({ session: port.session, baseRevision: before.state.revision, command: { type: "receive-document", source } });
+          const nodes = [content, ...content.querySelectorAll("*")].map(node => ({ node, children: [...node.childNodes] }));
+          const html = content.innerHTML;
+          content.dispatchEvent(new Event("scroll"));
+          const exactDom = html === content.innerHTML && nodes.every(({node, children}) => children.length === node.childNodes.length && children.every((child, index) => node.childNodes[index] === child));
+          const painted = receiver.getBoundingClientRect().height > 0 && getComputedStyle(receiver).caretColor !== "rgba(0, 0, 0, 0)";
+          const noSelectionEcho = surface.readSharedSelection() === null;
           receiver.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "X", bubbles: true, cancelable: true }));
           await surface.flushSharedInput();
           const typed = await port.flush();
           receiver.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true }));
           await surface.flushSharedInput();
           const undone = await port.flush();
-          checks.push({ source, untouched: received.current.source === source, typed: typed.current.html === expected, undo: undone.current.source === source });
+          checks.push({ source, untouched: received.current.source === source, typed: typed.current.html === expected, undo: undone.current.source === source, exactDom, painted, noSelectionEcho });
         }
-        return { checks, allMatch: checks.every(c => c.untouched && c.typed && c.undo), noFailures: failures.length === 0 };
+        return { checks, allMatch: checks.every(c => c.untouched && c.typed && c.undo && c.exactDom && c.painted && c.noSelectionEcho), noFailures: failures.length === 0 };
       }
       if (inputJourney === "geometry") {
         Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif", transformOrigin: "top left" });

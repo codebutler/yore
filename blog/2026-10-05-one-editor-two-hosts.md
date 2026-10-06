@@ -1281,3 +1281,11 @@ mapping loses that distinction. Empty bold wrappers keep their typing context, a
 undo still returns the original source byte-for-byte. Browser measurements then
 separated the remaining visual problem: the empty nodes have no measured line box.
 Correct ownership is now verified; drawing that empty line remains view work.
+
+An empty paragraph has no glyph rectangle to hand to the input receiver. The view
+now measures a zero-width glyph in that exact formatting context and removes it
+synchronously in a finally block. It never becomes an editing transaction or a
+saved placeholder. Browser checks verify that the same DOM children and selection
+remain afterward, and an injected measurement failure proves cleanup also happens
+on the throwing path. The empty paragraph now has a visible native caret using
+measured font metrics rather than a guessed line height.

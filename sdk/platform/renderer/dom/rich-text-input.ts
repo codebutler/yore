@@ -239,7 +239,7 @@ export class RichTextInputReceiver {
    * its own blinking caret; candidate text remains in the shared projection. */
   presentCaret(range: Range, collapsed: boolean): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
-    const bounds = range.getBoundingClientRect();
+    const bounds = this.#caretBounds(range);
     if (!bounds.height) {
       this.#input.style.caretColor = "transparent";
       return;
@@ -276,6 +276,34 @@ export class RichTextInputReceiver {
       lineHeight: `${bottom.y - top.y}px`,
       caretColor: collapsed ? style.color : "transparent",
     });
+  }
+
+  #caretBounds(range: Range): DOMRect {
+    const bounds = range.getBoundingClientRect();
+    if (bounds.height || !range.collapsed) return bounds;
+    // Empty elements/text have no glyph box. Measure a zero-width glyph in the
+    // actual formatting context, synchronously, then restore the exact DOM.
+    // This is a layout probe, never an editing transaction or persisted byte.
+    const node = range.startContainer;
+    let parent: Node;
+    let before: ChildNode | null;
+    if (node.nodeType === 1) {
+      parent = node;
+      before = node.childNodes[range.startOffset] ?? null;
+    } else if (node.nodeType === 3 && !(node as Text).length && node.parentNode) {
+      parent = node.parentNode;
+      before = node as Text;
+    } else return bounds;
+    const probe = this.#input.ownerDocument.createTextNode("\u200b");
+    try {
+      parent.insertBefore(probe, before);
+      const measured = this.#input.ownerDocument.createRange();
+      measured.setStart(probe, 0);
+      measured.collapse(true);
+      return measured.getBoundingClientRect();
+    } finally {
+      probe.remove();
+    }
   }
 
   observeSelection(work: Promise<unknown>): void {

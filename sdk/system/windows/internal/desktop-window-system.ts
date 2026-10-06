@@ -227,13 +227,13 @@ export class DesktopWindowSystem {
       if (index >= 0) {
         this.#transients.splice(index, 1);
         this.#presentationRevision++;
-        this.#callbacks.windowsChanged();
       }
       this.#activationOperation++;
       if (registration.current()) this.#clearInputLead(win);
       if (previous && previousRegistration?.current() && previous._presentationAlive())
         this.#syncInputLead(previous, previousRegistration.current);
       else this.focusPrevious();
+      if (index >= 0) this.#callbacks.windowsChanged();
     };
     try {
       if (parent) this.setOwner(win, parent);

@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 10,
+    "exactAppDeltas": 11,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -48,6 +48,13 @@
         "count": 1,
         "apps": [
           "terminal"
+        ]
+      },
+      {
+        "type": "awaited-editing-checkpoints",
+        "count": 1,
+        "apps": [
+          "page"
         ]
       }
     ],
@@ -447,6 +454,58 @@
           "typeOnlyEdges": {
             "before": 3,
             "after": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "page-awaited-editing-checkpoints",
+      "status": "reviewed",
+      "owner": "page:source-review",
+      "reason": "Page uses the shared YoreError class to distinguish missing document content and retired editing owners while awaiting persistence and export checkpoints. The extracted collaboration binding adds one type-only Yjs edge. These dependencies preserve failure identity and ordered publication; they do not admit native Page or rich-text-editor support.",
+      "apps": [
+        {
+          "id": "page",
+          "migrationType": "awaited-editing-checkpoints",
+          "sources": [
+            {
+              "path": "apps/page/driver.ts",
+              "beforeSha256": "fa661fc16fae5df484038a7d15b2f89107c3d9170e20cb16d521c04bd06e38f5",
+              "afterSha256": "1424eec880371fadfd7fdae5e35855cd10e2cb642857592540abeefe25693137"
+            },
+            {
+              "path": "apps/page/index.ts",
+              "beforeSha256": "80f0bceb2722207d38ea2f8fe402cead8d74905fedef7230ecb6f0bfd58368bd",
+              "afterSha256": "0da850807ebd5e3ed71eca39f537ac8f5bbb62a21565e22441f08b7170f29e8d"
+            },
+            {
+              "path": "apps/page/share.ts",
+              "beforeSha256": "be16bf2aa420d3dc14770eb78e73763faeaef1e1d9b98ea6949782cb0b566439",
+              "afterSha256": "356aa555de8aeabf223eee3034274f749277f325f3778481812db8e6c5de4b47"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/driver.ts",
+                "target": "sdk/std/errors.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/page/index.ts",
+                "target": "sdk/std/errors.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 8,
+            "after": 9
           }
         }
       ]

@@ -1531,3 +1531,20 @@ worker/DOM-projection evidence; production toolbar cutover is outstanding.
 Toggle validation also passes lint, format, typecheck and the configured full
 suite: 7,104 passes, 45 conditional skips, zero failures, 153,099 assertions.
 The separate broad-run failures recorded above remain unresolved.
+
+### Follow-up: native dependency inventory review
+
+The Page inventory drift from the additional bare-test run is now resolved by
+an exact source review, without rewriting the frozen inventory. The two runtime
+edges are `driver.ts` and `index.ts` importing the public `sdk/std/errors.ts`
+module for missing-content and retired-owner errors; the extra type-only edge
+comes from the extracted Yjs sharing binding. The review pins the existing app
+source hashes and preserves native Page's unsupported status. The regular
+checker and all 16 inventory tests (43 assertions) pass. This corrects the earlier
+blanket attribution of the dependency changes to the sharing extraction.
+
+The native catalog child suite passes independently (17 tests, 139 assertions).
+Running it together with `apps/tic80/index.test.ts` reproduces the failures: that
+file's `toolkitApp` module mock reaches the real catalog imports in the shared
+process. This confirms mock leakage for the catalog failures only; it does not
+classify the other broad-run failures or establish native GPU/input acceptance.

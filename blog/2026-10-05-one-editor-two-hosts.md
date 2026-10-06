@@ -1082,3 +1082,10 @@ converts them. The same selection targeting drives the reported kind, including
 bare and nested list items. A browser journey checks both the projected elements
 and the worker's state after every toggle and undo. This prepares the toolbar
 migration without letting DOM formatting queries become a second authority.
+
+A broader test run also caught a missing dependency review for Page. The new
+runtime edges were ordinary shared error imports used by the persistence fixes,
+not a new renderer dependency. Recording their exact source hashes and purpose
+made the inventory checker pass without changing its immutable baseline or
+claiming native Page support. The sharing extraction separately accounts for a
+new type-only edge.

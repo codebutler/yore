@@ -29,7 +29,12 @@ export function replaceRichRange(
   range: { readonly from: number; readonly to: number },
   replacement: readonly RichHtmlNode[],
   options: OffsetMapOpts = {},
-): { readonly root: RichHtmlNode; readonly caret: number } {
+): {
+  readonly root: RichHtmlNode;
+  readonly caret: number;
+  /** Inserted nodes' offset span, distinct from an element-boundary caret. */
+  readonly inserted: { readonly start: number; readonly end: number } | null;
+} {
   const offsetMap = buildOffsetMap(root, options);
   if (
     ![range.from, range.to].every(
@@ -132,6 +137,7 @@ export function replaceRichRange(
         .filter((child) => retained.has(child)).length;
     }
   }
+  let inserted: MutableNode[] = [];
   if (replacement.length) {
     if (collapsed.node.nodeType === 3) {
       const textNode = collapsed.node;
@@ -147,7 +153,7 @@ export function replaceRichRange(
       parent.childNodes.splice(index + 1, 0, tail);
       collapsed = { node: parent, offset: index + 1 };
     }
-    const inserted = replacement.map((node) => clone(node, collapsed.node));
+    inserted = replacement.map((node) => clone(node, collapsed.node));
     collapsed.node.childNodes.splice(collapsed.offset, 0, ...inserted);
     collapsed.offset += inserted.length;
   }
@@ -159,7 +165,13 @@ export function replaceRichRange(
   });
   const caret = mapped.offsetOf(collapsed.node, collapsed.offset);
   if (caret === null) throw new Error("Rich replacement lost its collapse boundary");
-  return { root: result, caret };
+  const first = inserted.length ? mapped.spanOf(inserted[0]) : null;
+  const last = inserted.length ? mapped.spanOf(inserted[inserted.length - 1]) : null;
+  return {
+    root: result,
+    caret,
+    inserted: first && last ? { start: first.start, end: last.end } : null,
+  };
 }
 
 export function richTextLeaf(data: string): RichHtmlNode {

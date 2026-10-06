@@ -1,3 +1,4 @@
+import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
   acceptEditingObservation,
@@ -7,6 +8,7 @@ import {
   endEditingProtocol,
   sameEditingSelection,
   type EditingProtocolState,
+  type EditingState,
   type EditingSelection,
   type EditingSessionId,
 } from "../editing-session-contract.ts";
@@ -25,6 +27,14 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | {
+      readonly type: "preedit";
+      readonly text: string;
+      readonly start: number;
+      readonly length: number;
+    }
+  | { readonly type: "commit-composition"; readonly text?: string }
+  | { readonly type: "cancel-composition" }
   | { readonly type: "select"; readonly selection: EditingSelection }
   | ({ readonly type: "replace" } & Omit<ReplaceCommand, "baseRevision">)
   | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
@@ -40,10 +50,13 @@ export interface RichEditingRequest {
 
 /** The rich tree is authoritative. Offset text is a derived protocol projection,
  * never an independently editable flat buffer. This owner is not yet the host
- * input adapter: keyboard structural commands/composition and worker execution
+ * input adapter: keyboard structural commands, host composition adapters and worker execution
  * must be connected before replacing the retained browser capability. */
 export class RichEditingSession {
   #document: RichDocumentState;
+  #composition:
+    | (ReturnType<typeof previewRichComposition> & { readonly origin: EditingState })
+    | null = null;
   #protocol: EditingProtocolState;
   readonly #options: RichDocumentOptions;
 
@@ -64,6 +77,7 @@ export class RichEditingSession {
       sequence: this.#protocol.lastSequence,
       ended: this.#protocol.ended,
       document: this.#document,
+      presentation: this.#composition?.document.current ?? this.#document.current,
       state: Object.freeze({ ...this.#protocol.semantic }),
     });
   }
@@ -71,68 +85,113 @@ export class RichEditingSession {
   apply(request: RichEditingRequest, readOnly = false) {
     if (this.#protocol.ended || request.session !== this.#protocol.session)
       throw new Error("Editing input targets an inactive mounted session");
-    if (request.baseRevision !== this.#document.revision)
+    if (request.baseRevision !== this.#protocol.semantic.revision)
       throw new Error("Rich editing command has a stale base revision");
     const { command } = request;
-    if (readOnly && command.type !== "read" && command.type !== "select")
+    if (
+      readOnly &&
+      command.type !== "read" &&
+      command.type !== "select" &&
+      command.type !== "cancel-composition"
+    )
       throw new Error("Rich editing document is read only");
+    if (
+      this.#composition &&
+      !["read", "preedit", "commit-composition", "cancel-composition"].includes(command.type)
+    )
+      throw new Error("Rich composition must finish before another editing command");
     const before = this.#document;
+    const previous = this.#protocol.semantic;
     let next = before;
+    let composition = this.#composition;
     switch (command.type) {
       case "read":
         break;
+      case "preedit":
+        composition = Object.freeze({
+          ...previewRichComposition(
+            before,
+            command.text,
+            command.start,
+            command.length,
+            this.#options,
+          ),
+          origin: this.#composition?.origin ?? previous,
+        });
+        break;
+      case "cancel-composition":
+        composition = null;
+        break;
+      case "commit-composition": {
+        if (!composition) throw new Error("No rich composition is active");
+        const text = command.text ?? composition.text;
+        next = previewRichComposition(before, text, text.length, 0, this.#options).document;
+        composition = null;
+        break;
+      }
       case "select":
-        next = selectRichDocument(before, request.baseRevision, command.selection, this.#options);
+        next = selectRichDocument(before, before.revision, command.selection, this.#options);
         break;
       case "replace":
         next = replaceRichDocument(
           before,
-          { ...command, baseRevision: request.baseRevision },
+          { ...command, baseRevision: before.revision },
           this.#options,
         );
         break;
       case "mark":
         next = markRichDocument(
           before,
-          { ...command, baseRevision: request.baseRevision },
+          { ...command, baseRevision: before.revision },
           this.#options,
         );
         break;
       case "undo":
-        next = undoRichDocument(before, request.baseRevision);
+        next = undoRichDocument(before, before.revision);
         break;
       case "redo":
-        next = redoRichDocument(before, request.baseRevision);
+        next = redoRichDocument(before, before.revision);
         break;
       default:
         throw new Error("Unsupported rich editing command");
     }
-    if (next !== before) {
+    if (next !== before || composition !== this.#composition) {
+      const presentation = composition?.document.current ?? next.current;
       const observed = acceptEditingObservation(this.#protocol, {
         type: "editing-state-observed",
         session: this.#protocol.session,
         sequence: this.#protocol.lastSequence + 1,
         state: {
-          text: buildOffsetMap(next.current.root, this.#options.offsets).text,
-          selection: next.current.selection,
-          composing: null,
-          revision: next.revision,
+          text: buildOffsetMap(presentation.root, this.#options.offsets).text,
+          selection: presentation.selection,
+          composing: composition?.range ?? null,
+          revision: previous.revision + 1,
         },
       });
       if (!observed.accepted) throw new Error("Rich document projection was rejected");
       // Publish both only after policy, transaction, offset and protocol checks
       // succeed. A thrown callback leaves the previous owner snapshot intact.
       this.#document = next;
+      this.#composition = composition;
       this.#protocol = observed.state;
     }
     return Object.freeze({
       ...this.snapshot(),
       documentChanged: next.current.html !== before.current.html,
-      selectionChanged: !sameEditingSelection(next.current.selection, before.current.selection),
+      selectionChanged: !sameEditingSelection(
+        this.#protocol.semantic.selection,
+        previous.selection,
+      ),
     });
   }
 
   dispose(): void {
-    this.#protocol = endEditingProtocol(this.#protocol);
+    // Retire without parsing or invoking policy callbacks. The committed
+    // projection was retained when provisional input began.
+    const semantic = this.#composition
+      ? { ...this.#composition.origin, revision: this.#protocol.semantic.revision }
+      : this.#protocol.semantic;
+    this.#composition = null;
+    this.#protocol = endEditingProtocol({ ...this.#protocol, semantic });
   }
 }

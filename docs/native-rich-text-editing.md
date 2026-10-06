@@ -454,3 +454,33 @@ A duplicate diagnostic-local variable was caught by executing the browser
 module and corrected before collecting the result. Four gates pass: 6,969 tests,
 45 conditional skips, 0 failures and 151,696 assertions across 822 files. The
 owner remains unconnected to production host input pending the work above.
+
+## Provisional rich composition
+
+The rich owner accepts provisional text/selection updates, commit and cancel.
+Each candidate is built from the original committed document and selection;
+`document` remains the persistence/history authority while `presentation` and
+the editing protocol project the candidate. Candidate revisions advance
+independently of committed document revisions, preventing delayed input from
+matching an older candidate. Commit records one Composition history entry;
+cancel restores the exact source/selection and leaves history unchanged.
+Retirement drops provisional input and restores its retained committed protocol
+projection without parsing or invoking policy callbacks.
+
+`replaceRichRange` now also reports the inserted nodes' span. Composition uses
+that span instead of the Range collapse boundary: a table row's closing boundary
+can include a synthetic block newline after the actual inserted text. Candidate
+selection is validated in UTF-16 units. Other editing commands explicitly require
+composition to finish first; host adapters must coordinate that transition.
+Read-only rejects candidates/commits but permits cancellation of an existing
+candidate. Four new model tests cover repeated Japanese candidates and single
+undo, cancellation/directional selection, table offsets, malformed updates,
+stale commits and retirement. These are synthetic model tests, not browser or
+macOS IME/candidate-window acceptance. Host input and worker integration remain
+unfinished.
+
+Composition increment validation: the eight session tests pass with 69 assertions;
+the full suite passes with 6,973 tests, 45 conditional skips, 0 failures and
+151,734 assertions across 822 files. Lint, format and configured typecheck pass.
+The fresh-browser Range/transaction/owner matrix still passes all 1,224 cases.
+This confirms replacement compatibility, not physical composition acceptance.

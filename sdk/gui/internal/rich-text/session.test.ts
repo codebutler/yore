@@ -117,3 +117,80 @@ test("policy failure during HTML insertion preserves exact failure and both owne
   expect(owner.snapshot().state).toEqual(before.state);
   expect(owner.snapshot().sequence).toBe(before.sequence);
 });
+
+test("composition updates remain provisional and commit one history step", () => {
+  const owner = new RichEditingSession("<P><b>abc</b></P>", options);
+  apply(owner, { type: "select", selection: { anchor: 2, focus: 1 } });
+  const original = owner.snapshot().document;
+  const first = apply(owner, { type: "preedit", text: "に", start: 1, length: 0 });
+  expect(first.document).toBe(original);
+  expect(first.documentChanged).toBe(false);
+  expect(first.presentation.html).toBe("<p><b>aにc</b></p>");
+  expect(first.state.composing).toEqual({ start: 1, end: 2 });
+  const second = apply(owner, { type: "preedit", text: "日本", start: 0, length: 2 });
+  expect(second.document).toBe(original);
+  expect(second.presentation.html).toBe("<p><b>a日本c</b></p>");
+  expect(second.state.selection).toEqual({ anchor: 1, focus: 3 });
+  expect(second.state.revision).toBeGreaterThan(first.state.revision);
+  const committed = apply(owner, { type: "commit-composition", text: "日本語" });
+  expect(committed.documentChanged).toBe(true);
+  expect(committed.state.composing).toBeNull();
+  expect(committed.document.current.html).toBe("<p><b>a日本語c</b></p>");
+  expect(committed.document.undo.map((entry) => entry.label)).toEqual(["Composition"]);
+  expect(committed.state.selection).toEqual({ anchor: 4, focus: 4 });
+  const undone = apply(owner, { type: "undo" });
+  expect(undone.document.current).toBe(original.current);
+  expect(undone.state.revision).toBeGreaterThan(committed.state.revision);
+  expect(apply(owner, { type: "redo" }).document.current).toBe(committed.document.current);
+});
+
+test("composition cancellation restores original directional selection and is allowed after readonly", () => {
+  const owner = new RichEditingSession("<P>abc</P>", options);
+  apply(owner, { type: "select", selection: { anchor: 3, focus: 1 } });
+  const original = owner.snapshot().document;
+  apply(owner, { type: "preedit", text: "👩🏽‍💻", start: 7, length: 0 });
+  expect(() => apply(owner, { type: "undo" })).toThrow("composition must finish");
+  expect(() => apply(owner, { type: "commit-composition" }, true)).toThrow("read only");
+  const canceled = apply(owner, { type: "cancel-composition" }, true);
+  expect(canceled.document).toBe(original);
+  expect(canceled.presentation).toBe(original.current);
+  expect(canceled.state.text).toBe("abc\n");
+  expect(canceled.state.selection).toEqual({ anchor: 3, focus: 1 });
+  expect(canceled.state.composing).toBeNull();
+  expect(canceled.documentChanged).toBe(false);
+  expect(canceled.document.undo).toHaveLength(0);
+});
+
+test("composition span tracks inserted text rather than a table's closing boundary", () => {
+  const owner = new RichEditingSession("<table><tr><td>A</td><td>B</td></tr></table>", options);
+  apply(owner, { type: "select", selection: { anchor: 4, focus: 4 } });
+  const preview = apply(owner, { type: "preedit", text: "X", start: 1, length: 0 });
+  expect(preview.state.text).toBe("A\nB\nX\n");
+  expect(preview.state.composing).toEqual({ start: 4, end: 5 });
+  expect(preview.state.selection).toEqual({ anchor: 5, focus: 5 });
+  expect(preview.document.current.html).not.toContain("X");
+});
+
+test("malformed or late composition input cannot partially publish or commit", () => {
+  const owner = new RichEditingSession("ab", options);
+  const before = owner.snapshot();
+  expect(() => apply(owner, { type: "preedit", text: "x", start: 2, length: 0 })).toThrow(
+    "outside provisional text",
+  );
+  expect(owner.snapshot()).toEqual(before);
+  apply(owner, { type: "preedit", text: "x", start: 1, length: 0 });
+  expect(() =>
+    owner.apply({
+      session: before.session,
+      baseRevision: before.state.revision,
+      command: { type: "commit-composition" },
+    }),
+  ).toThrow("stale base revision");
+  expect(owner.snapshot().document).toBe(before.document);
+  owner.dispose();
+  expect(owner.snapshot().state.composing).toBeNull();
+  expect(owner.snapshot().state.text).toBe("ab");
+  expect(owner.snapshot().presentation).toBe(before.document.current);
+  expect(() => apply(owner, { type: "commit-composition" })).toThrow("inactive mounted session");
+  expect(owner.snapshot().document).toBe(before.document);
+});

@@ -678,3 +678,12 @@ carry the session and revision that produced them, and disposal invalidates
 those commands. This gives delayed clipboard or geometry work a place to be
 rejected before it can modify a replacement editor. Failure tests also verify
 that a policy exception changes neither the document nor its protocol view.
+
+Composition needs two views of one document: the source that can be saved and
+the candidate currently shown to the user. The rich owner keeps candidate
+updates out of committed history, builds each from the original selection, and
+commits exactly one undo step. A table-boundary test exposed a subtle geometry
+difference: the Range collapse position can include a synthetic block newline,
+while the IME underline must cover only inserted text. Tracking the inserted
+span solves that without changing the existing programmatic Range caret. Host
+IME adapters and real candidate-window acceptance are still separate work.

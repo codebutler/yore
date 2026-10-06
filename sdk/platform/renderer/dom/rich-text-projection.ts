@@ -93,6 +93,17 @@ export async function buildRichTextProjection(
       sources.set(host, root);
       installed = true;
     },
+    caret(value: RichTextTreePoint): Range {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      const source = resolveRichTreePoint(root, value);
+      const node = nodes.get(source);
+      if (!node) throw new Error("Rich caret has no projected node");
+      const range = document.createRange();
+      range.setStart(node, value.offset);
+      range.collapse(true);
+      return range;
+    },
     select(selection: Selection, value: RichTextTreeSelection): void {
       check();
       if (!installed) throw new Error("Rich projection is not installed");

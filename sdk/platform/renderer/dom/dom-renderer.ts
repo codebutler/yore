@@ -3823,6 +3823,17 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
+    if (!tree.inputs.attachRichEditing) throw new Error("Shared rich editing host is unavailable");
+    surface.attachSharedOwner();
+    const owner = tree.inputs.attachRichEditing(attachment.id, (value, signal) =>
+      surface.preparePresentation(value, signal),
+    );
+    surface.attachSharedInput(owner, (error) =>
+      console.error("[rich-editor] input failed:", error),
+    );
+    void owner
+      .open("")
+      .catch((error: unknown) => console.error("[rich-editor] open failed:", error));
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {

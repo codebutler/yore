@@ -425,15 +425,17 @@ export class RichTextSurface {
       this.embedIds = new WeakMap();
       this.clearEmbedSelection();
       projection.select(selection, value.selection);
-      if (!selection.focusNode) throw new Error("Rich presentation has no caret boundary");
-      const caret = this.editor.ownerDocument.createRange();
-      caret.setStart(selection.focusNode, selection.focusOffset);
-      caret.collapse(true);
+      const caret = projection.caret(value.selection.focus);
       this.sharedView = {
         revision: value.revision,
         projection,
         caret,
-        collapsed: selection.isCollapsed,
+        collapsed:
+          value.selection.anchor.offset === value.selection.focus.offset &&
+          value.selection.anchor.path.length === value.selection.focus.path.length &&
+          value.selection.anchor.path.every(
+            (index, at) => index === value.selection.focus.path[at],
+          ),
       };
       this.refreshSharedCaret(true);
     };
@@ -1639,6 +1641,7 @@ export class RichTextSurface {
   // ── state ──────────────────────────────────────────────────────────────
   setEditable(on: boolean): void {
     this.editable = on;
+    this.editor.setAttribute("aria-readonly", String(!on));
     this.sharedInput?.setEditable(on);
     this.editor.setAttribute("contenteditable", on && !this.sharedOwned ? "true" : "false");
   }

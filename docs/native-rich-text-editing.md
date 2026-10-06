@@ -2658,3 +2658,27 @@ operation at a time. Controller and browser probes cover all three modes, exact
 undo, unrelated declarations, stale IDs and read-only admission. The real Float
 left control was checked with a held receipt; Page remained unchanged while held
 and persisted the completed result. Native wrapping/layout is still outstanding.
+
+### Production DOM ownership integration
+
+The DOM renderer now attaches the existing retained rich editing owner and input
+receiver for production RichTextEditor instances. Peer Page startup awaits its
+initial checkpoint before reading shared history. A real window startup exposed
+an empty browser selection during initial presentation: caret construction now
+uses the worker's projected focus boundary directly, independently of the global
+selection service's current endpoints.
+
+`docs/repros/page-shared-production.mjs` drives production Page with CLI keyboard
+input. Its nine checks cover typing, persisted bytes, exact-source undo, redo,
+awaited app quit, a fresh editor owner, reopened content, reset history and stable
+document identity. Window close alone can retain the cached editor, so the probe
+explicitly quits and relaunches Page to verify fresh ownership. Full screenshots
+were inspected against the known-good Text branch. This is browser automation,
+not physical HID/IME acceptance. Native rich rendering, broader production editing
+journeys and user-visible input failure reporting still need completion.
+
+The comparison caught the editable surface receiving the read-only background:
+the recipe had equated `contenteditable="false"` with application read-only state.
+It now uses the explicit `aria-readonly` state and retains the text cursor for an
+editable shared owner. The nine-check journey was repeated after that correction,
+and the corrected full screenshot matches the reference content and chrome.

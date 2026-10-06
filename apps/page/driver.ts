@@ -783,6 +783,8 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       }
     } else {
       surface.setEditable(false);
+      await surface.checkpointHtml();
+      if (!active()) throw retiredError;
     }
     entry.history = surface.history()
       ? pageEditorHistory(

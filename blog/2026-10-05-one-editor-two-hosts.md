@@ -1485,3 +1485,14 @@ properties. One transaction owns float and margin, keeps unrelated declarations,
 and restores exact source on undo. Projection gives the object a fresh view ID,
 which the popover adopts before moving its controls and saving. A held-receipt
 check on the real Float left button confirmed that the app waits for completion.
+
+The production Page attachment now uses that shared owner. Startup caught a
+dependency the isolated fixture had missed: a newly opening window can have no
+browser selection endpoint yet. The caret belongs to the admitted document, so
+its range now comes directly from the projected worker boundary. Keyboard typing,
+exact-source undo, save and a full quit/relaunch passed through the real Page
+flow. Closing and reopening a cached window was insufficient evidence of editor
+retirement; the repeatable probe checks a genuinely fresh owner and empty history.
+The screenshot comparison caught one more browser assumption: disabling native
+`contenteditable` also painted the document as read-only. Styling now follows the
+actual editing permission, restoring the original background and text cursor.

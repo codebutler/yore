@@ -17,13 +17,14 @@ const WORD_PROCESSOR_CSS = `
   background: var(--bg-input);
   color: rgb(var(--c-fg));
   outline: 0;
+  cursor: var(--cursor-text);
 }
 .write-editor:empty::before {
   content: 'Start typing…';
   color: rgb(var(--c-fg) / 0.45);
   pointer-events: none;
 }
-.write-editor[contenteditable="false"] {
+.write-editor[aria-readonly="true"] {
   background: rgb(var(--c-accent) / 0.04);
   cursor: var(--cursor-default);
 }

@@ -1881,3 +1881,33 @@ and physical IME acceptance remain outstanding.
 
 All four configured gates pass: 7,158 tests, 45 conditional skips, zero failures,
 153,283 assertions across 841 files.
+
+### Existing toolbar vocabulary through the shared controller
+
+`RichEditingController.format` now translates the retained rich-text format
+commands into the same ordered worker input queue used by editing. This covers
+font/decoration/script toggles, alignment, list toggles/indent/outdent, headings,
+font family/size and history. Paragraph and font arguments validate before
+admission. Raw CSS foreColor and unqualified cut/copy reject explicitly; callers
+must use semantic ThemeColor input or the existing awaited clipboard transfers.
+The controller uses its existing worker and history.
+
+Two real-worker controller tests verify concurrent command ordering, confirmed
+state, undo/redo, invalid-input nonmutation, read-only rejection and disposal.
+An initial async rejection-matcher test timed out; an instrumented rerun using
+direct awaited failure capture completed every rejection and disposal stage.
+No runtime workaround or timing budget was added.
+
+Five browser checks pass for rendered formatting, confirmed worker state,
+ordered history, backward structural selection and exact-source undo. The probe
+reads selected document content rather than Selection.toString because the
+temporary host transforms heading text to uppercase. Production retained ports
+still need to call this controller; native rich rendering remains outstanding.
+
+The first full configured test run had one Wren semantic-token timing failure:
+after-edit median 31.9 ms exceeded cold 20.5 ms. The isolated unchanged test passed
+(cold 20.5 ms, after-edit 10.2 ms; nine tests/155 assertions). The full gate was
+rerun unchanged, with no CI flag or relaxed budget. Its result is recorded below.
+
+The unchanged full rerun passes: 7,160 tests, 45 conditional skips, zero failures,
+153,305 assertions across 842 files. Lint, formatting and typechecking also pass.

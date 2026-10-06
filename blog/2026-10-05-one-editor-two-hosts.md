@@ -1202,3 +1202,11 @@ state, and the shared command chooses caret or range editing. Switching scripts
 removes the opposite mark in the same undo entry. Six Chromium comparisons cover
 mixed selection starts, direction and replacing subscript with superscript.
 Unknown authored positioning stays explicit rather than being inferred from tags.
+
+The existing toolbar vocabulary now has one shared translation into editing
+commands. Concurrent formatting requests run in order and return confirmed
+worker state; clipboard and colors keep their dedicated typed paths. One browser
+check initially mistook uppercase heading presentation for changed selection:
+the document still contained `abc` and the backward range still covered it, while
+Selection.toString returned the painted `ABC`. The probe now checks structural
+selection separately from presentation.

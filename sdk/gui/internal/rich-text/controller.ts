@@ -1,3 +1,5 @@
+import { richFormatInput } from "./format-command.ts";
+import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "./clipboard.ts";
 import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
 import { RichEditingWorker } from "./worker-client.ts";
@@ -64,6 +66,16 @@ export class RichEditingController {
 
   input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {
     return this.#afterOpen(() => this.#worker.input(command, readOnly));
+  }
+
+  /** Existing retained toolbar commands enter the same ordered worker queue as
+   * keyboard input. A rejected command cannot bypass read-only or lifetime checks. */
+  async format(
+    command: RichTextFormatCommand,
+    value?: string,
+    readOnly = false,
+  ): Promise<RichWorkerSnapshot> {
+    return this.input(richFormatInput(command, value), readOnly);
   }
 
   apply(request: RichEditingRequest, readOnly = false): Promise<RichWorkerSnapshot> {

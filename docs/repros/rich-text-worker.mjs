@@ -907,3 +907,29 @@ export async function probeRichScriptToggle() {
   }
   return results;
 }
+
+export async function probeRichRetainedFormatCommands() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = "<p>abc</p>";
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor: 3, focus: 0 } } });
+    const operations = [controller.format("bold"), controller.format("formatBlock", "<H2>"), controller.format("justifyCenter"), controller.format("fontName", "monospace"), controller.format("fontSize", "5")];
+    const values = await Promise.all(operations), last = values.at(-1);
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT), text = walker.nextNode();
+    const style = getComputedStyle(text.parentElement), block = getComputedStyle(host.querySelector("h2"));
+    const painted = Number(style.fontWeight) >= 600 && style.fontFamily === "monospace" && block.textAlign === "center";
+    const confirmed = last.fontFormat.bold && last.paragraphFormat.tag === "H2" && last.paragraphFormat.alignment === "center";
+    const ordered = values.every((value, index) => value.undo.length === index + 1);
+    const selected = getSelection().getRangeAt(0).cloneContents().textContent === "abc" && last.state.selection.anchor === 3 && last.state.selection.focus === 0;
+    let undone;
+    for (let i = 0; i < operations.length; i++) undone = await controller.format("undo");
+    return { painted, confirmed, ordered, selected, exactSource: undone.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

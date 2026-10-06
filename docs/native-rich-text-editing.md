@@ -3456,3 +3456,12 @@ cf822fb75 baseline also fails that same gate at 150.5ms (9735 passes, 46 skips).
 This is baseline evidence, not a passing gate; no budget was changed. Logs are
 `/private/tmp/yore-rich-profile-full-test.log` and
 `/private/tmp/yore-rich-profile-main-full-test.log`.
+
+Final checkpoint `e243cfd82`: lint, format and typecheck pass. The full gate
+with localhost access has 10073 passes, 68 conditional skips and the same lone
+Wren boot failure (225.5ms / 100ms), logged in
+`/private/tmp/yore-rich-profile-final-full-test-localhost.log`. Its sandboxed
+attempt additionally failed an audio fixture's ephemeral localhost bind; that
+file passes all six tests with localhost access, as does that test in the full
+rerun. Native geometry tests above explicitly supply the native library; their
+skips in the default full gate are not native acceptance.

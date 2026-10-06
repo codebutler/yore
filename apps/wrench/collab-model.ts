@@ -55,6 +55,7 @@ import {
 } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { renameFormClass } from "../../sdk/wren/runtime/code-model.ts";
 import { parseRecordUnit, type RecordUnit } from "../../sdk/wren/runtime/record-model.ts";
+import { trayItemRecord } from "../../sdk/wren/runtime/tray-model.ts";
 import { builtinControlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { nameKeys } from "../../sdk/wren/runtime/controls/types.ts";
 import {
@@ -138,6 +139,9 @@ export interface FormTypes {
   readonly controls: Y.Map<Field>;
   readonly order: Y.Array<string>;
   readonly code: Y.Text;
+  /** The component tray (F16): item id → Y.Map (one key per field). */
+  readonly tray: Y.Map<Field>;
+  readonly trayOrder: Y.Array<string>;
   /** The titlebar menu (F6). */
   readonly menus: Y.Map<Field>;
   readonly menuOrder: Y.Array<string>;
@@ -152,6 +156,11 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const code = fy.get("code");
   const menus = fy.get("menus");
   const menuOrder = fy.get("menuOrder");
+  // A form written before F16 has no tray: give it one on first use.
+  if (!(fy.get("tray") instanceof Y.Map)) fy.set("tray", new Y.Map());
+  if (!(fy.get("trayOrder") instanceof Y.Array)) fy.set("trayOrder", new Y.Array<string>());
+  const tray = fy.get("tray") as Y.Map<Field>;
+  const trayOrder = fy.get("trayOrder") as Y.Array<string>;
   if (
     !(spec instanceof Y.Map) ||
     !(controls instanceof Y.Map) ||
@@ -168,6 +177,8 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
     code,
     menus: menus as Y.Map<Field>,
     menuOrder: menuOrder as Y.Array<string>,
+    tray,
+    trayOrder,
   };
 }
 
@@ -327,6 +338,8 @@ function newForm(forms: Y.Map<Field>, id: string): Field {
   fy.set("menus", new Y.Map());
   fy.set("menuOrder", new Y.Array<string>());
   fy.set("code", new Y.Text());
+  fy.set("tray", new Y.Map());
+  fy.set("trayOrder", new Y.Array<string>());
   return fy;
 }
 
@@ -382,6 +395,28 @@ function writeForm(
       writeOrder(
         menuOrder,
         next.menus.map((m) => m.id),
+      );
+  }
+  if (!prev || prev.tray !== next.tray) {
+    const before = new Map((prev?.tray ?? []).map((x) => [x.id, x]));
+    const items = next.tray ?? [];
+    for (const item of items) {
+      const was = before.get(item.id);
+      let my = t.tray.get(item.id);
+      const fields = trayItemRecord(item) as Record<string, unknown>;
+      if (!my) {
+        my = new Y.Map<unknown>();
+        t.tray.set(item.id, my);
+        writeRecord(my, undefined, fields);
+      } else if (was !== item)
+        writeRecord(my, was ? (trayItemRecord(was) as Record<string, unknown>) : undefined, fields);
+      before.delete(item.id);
+    }
+    for (const gone of before.keys()) t.tray.delete(gone);
+    if (!prev || !sameIds(prev.tray ?? [], items))
+      writeOrder(
+        t.trayOrder,
+        items.map((x) => x.id),
       );
   }
   if (!prev || prev.code !== next.code) writeCode(t.code, next.code, tight);
@@ -533,10 +568,12 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
   const ids = orderedIds(t.order, [...t.controls.keys()]);
   const menus = t.menus;
   const menuIds = orderedIds(t.menuOrder, [...menus.keys()]);
+  const trayIds = orderedIds(t.trayOrder, [...t.tray.keys()]);
   return parseFormRecord(
     {
       form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
+      ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid)!)) } : {}),
       menus: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
       code: t.code.toString(),
     },

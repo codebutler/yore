@@ -37,6 +37,7 @@ import {
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import { parseTrayItem, trayItemRecord, type TrayItemSpec } from "./tray-model.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
@@ -240,6 +241,10 @@ export interface FormDoc {
   readonly controls: readonly ControlSpec[];
   /** The titlebar menu's items (F6), flat; siblings in list order. */
   readonly menus: readonly MenuItemSpec[];
+  /** The form's component tray (F16 § 4): the Signals, Computeds and Timers
+   *  it owns, made when it loads and reached from its code by name. Absent:
+   *  none (the file leaves the key out). */
+  readonly tray?: readonly TrayItemSpec[];
   /** The form's whole Wren module. */
   readonly code: string;
 }
@@ -314,6 +319,8 @@ export function validateControlName(
     return `There is already a control named ${name} on ${doc.form.name}.`;
   if (doc.menus.some((m) => !m.separator && m.name === name && m.id !== selfId))
     return `There is already a menu item named ${name} on ${doc.form.name}.`;
+  if ((doc.tray ?? []).some((t) => t.name === name && t.id !== selfId))
+    return `There is already a component named ${name} in ${doc.form.name}'s tray.`;
   if (members.has(name)) return `${doc.form.name}'s code already declares a member named ${name}.`;
   return null;
 }
@@ -1332,6 +1339,7 @@ export function formRecord(doc: FormDoc): YamlRecord {
   return {
     form: formSpecRecord(doc.form),
     controls: doc.controls.map((c) => controlRecord(c, isFlowed(doc, c.id))),
+    ...(doc.tray?.length ? { tray: doc.tray.map(trayItemRecord) } : {}),
     menus: doc.menus.map(menuRecord),
     code: doc.code,
   };
@@ -1577,8 +1585,20 @@ export function parseFormRecord(
     const { parent: _dropped, ...rest } = m;
     return rest;
   });
+  // The component tray (F16 § 4): ids and names share the controls'.
+  const rawTray = raw.tray ?? [];
+  if (!Array.isArray(rawTray)) throw new FormParseError(`${at}tray must be an array.`);
+  const tray: TrayItemSpec[] = rawTray.map((entry: unknown, i) =>
+    parseTrayItem(entry, `${at}tray[${i}]`),
+  );
+  for (const t of tray) {
+    if (ids.has(t.id)) throw new FormParseError(`Duplicate id "${t.id}".`);
+    ids.add(t.id);
+    if (controls.some((c) => c.name === t.name) || tray.some((o) => o !== t && o.name === t.name))
+      throw new FormParseError(`Two things on ${form.name} are named "${t.name}".`);
+  }
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return { form, controls, menus, code };
+  return { form, controls, ...(tray.length ? { tray } : {}), menus, code };
 }
 
 // ── Presentation helpers (pure) ───────────────────────────────────────────

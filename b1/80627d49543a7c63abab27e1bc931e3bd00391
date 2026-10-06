@@ -1,0 +1,36 @@
+sdk/wren/main.ts
+  s_a3e416f5011688::t_85bbabb750a34d 13,140-144
+sdk/wren/worker-protocol.ts
+  s_a3e416f5011688::t_85bbabb750a34d 67-68
+sdk/wren/vm-worker.ts
+  s_a3e416f5011688::t_85bbabb750a34d 121
+sdk/wren/worker-client.ts
+  s_a3e416f5011688::t_85bbabb750a34d 186-188
+sdk/wren/host-source.ts
+  s_a3e416f5011688::t_85bbabb750a34d 6-12,32,36-37
+sdk/wren/types.ts
+  s_a3e416f5011688::t_85bbabb750a34d 325-329
+sdk/wren/index.ts
+  s_a3e416f5011688::t_76098026ff2cfe 4,149-153,156-157,160,162-163,170-186,188-189
+  s_a3e416f5011688::t_d212b69bed625f 154-155,158-159,161,164,167-169
+  s_a3e416f5011688::t_c74e4de75e2c07 14-20
+  s_a3e416f5011688::t_94d1c3494cad9b 165-166
+sdk/wren/worker.test.ts
+  s_a3e416f5011688::t_197e683c82fe7a 73-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b180627d49543a7c63abab27e1bc931e3bd00391",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+sdk/platform/renderer/dom/engine-surface.ts
+  s_c4b48ba8b8282d::t_e2e3999a87f150 56-59,252-256
+  s_c4b48ba8b8282d::t_7de55e73888e7a 217-218
+apps/surf/tab-view.ts
+  s_c4b48ba8b8282d::t_025a784b47ef6a 14-17
+sdk/platform/vendors/gecko.ts
+  s_c4b48ba8b8282d::t_7de55e73888e7a 144-149,152,432-446
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "465752c6ddd7e016010ec3ef841a4a12b1cb70c4",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

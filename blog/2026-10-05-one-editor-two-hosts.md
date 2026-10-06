@@ -997,3 +997,12 @@ line must not format the following one. It also exposed a behavior we still
 need to reconcile: Chromium wraps a bare list in a heading, while the shared
 implementation currently keeps the list and inserts the heading inside its
 item. Production has not switched, and that difference remains explicit.
+
+Line splitting now follows BRs through nested inline wrappers. The text nodes
+stay intact while their wrapper ancestry splits, so selection mapping can keep
+following the same text instead of guessing from serialized HTML. Element
+boundary carets need their own mapping too: after-BR and end-of-root positions
+are not text offsets inside a leaf. Browser comparison again exposed behavior
+we should not copy blindly—Chromium duplicated an authored ID across two split
+spans. The shared splitter assigns the ID to the first piece only, and the
+remaining markup differences are recorded for the production parity review.

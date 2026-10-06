@@ -1,3 +1,4 @@
+import { splitRichInlineLines } from "./inline-lines.ts";
 import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
@@ -13,6 +14,9 @@ export function normalizeRichParagraphs(
   to: number,
   options: OffsetMapOpts = {},
 ) {
+  const split = splitRichInlineLines(root, selection, from, to, options);
+  root = split.root;
+  selection = split.selection;
   const map = buildOffsetMap(root, options);
   const points = [selection.anchor, selection.focus].map((point) => ({
     node: resolveRichTreePoint(root, point) as RichHtmlNode,

@@ -1337,3 +1337,21 @@ The rich suite passes 136 tests/1,383 assertions. Nine browser worker/projection
 checks cover root lines, mixed root text and list-item content, one undo and
 exact-source restoration. Additional tests cover empty cells, nested list
 preservation, remapped directional offsets and the after-BR caret.
+
+### Nested inline line splitting
+
+Selected inline runs can now lift nested BRs through inline ancestry before
+paragraph normalization. Text nodes retain identity; split wrappers retain links,
+styles and emphasis, while only the first piece retains an authored ID. Both
+text and element-boundary selections are remapped, including a caret after a
+nested BR and a root end caret. Normalization still commits as one transaction;
+undo restores the original source exactly. Inline ancestry containing block
+containers remains an explicit unsupported split case.
+
+The rich suite passes 139 tests/1,391 assertions. Twelve browser projection checks
+pass across the existing root/list cases and a nested emphasized line. Browser
+comparison found Chromium duplicates an authored span ID when formatting its
+first line; shared splitting deliberately retains a single ID. On the second
+line Chromium also retains the BR inside the preceding formatting wrapper,
+whereas shared normalization lifts it between the split wrappers. These markup
+and potential layout differences remain part of production parity review.

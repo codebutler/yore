@@ -100,3 +100,41 @@ test("a container caret after a root line break formats only the following line"
     "one<br><h2>two</h2>",
   );
 });
+
+test("nested inline line splitting preserves emphasis, links and unique IDs", () => {
+  const source = '<span id="owned"><a href="https://example.com"><b>one<br>two</b></a></span>';
+  const owner = new RichEditingSession(source, options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 2 } });
+  const formatted = owner.input({ type: "format-block", tag: "H2" });
+  expect(formatted.document.current.html).toBe(
+    '<h2><span id="owned"><a href="https://example.com"><b>one</b></a></span></h2><span><a href="https://example.com"><b>two</b></a></span>',
+  );
+  expect(formatted.state.selection).toEqual({ anchor: 1, focus: 2 });
+  expect(formatted.document.undo.length).toBe(1);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("an inline container caret after BR stays on the following line when formatting", () => {
+  const owner = new RichEditingSession('<span id="owned"><b>one<br>two</b></span>', options);
+  const point = { path: [0, 0], offset: 2 };
+  apply(owner, { type: "select-tree", selection: { anchor: point, focus: point } });
+  const formatted = owner.input({ type: "format-block", tag: "H2" });
+  expect(formatted.document.current.html).toBe(
+    '<span id="owned"><b>one</b></span><br><h2><span><b>two</b></span></h2>',
+  );
+  expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(
+    '<span id="owned"><b>one</b></span><br><h2><span><b>Xtwo</b></span></h2>',
+  );
+});
+
+test("a root end caret survives lifting nested line breaks", () => {
+  const owner = new RichEditingSession("<b>one<br>two</b>", options);
+  const point = { path: [], offset: 1 };
+  apply(owner, { type: "select-tree", selection: { anchor: point, focus: point } });
+  expect(owner.input({ type: "format-block", tag: "H2" }).document.current.html).toBe(
+    "<b>one</b><br><h2><b>two</b></h2>",
+  );
+  expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(
+    "<b>one</b><br><h2><b>two</b>X</h2>",
+  );
+});

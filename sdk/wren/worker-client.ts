@@ -183,6 +183,9 @@ export async function createWorkerVM(
         case "callBin":
           void call(data);
           break;
+        case "post":
+          host.post?.(data.name, data.arg);
+          break;
         case "paused":
           paused = true;
           clock?.debugPaused(true);

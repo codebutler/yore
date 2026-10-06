@@ -3,6 +3,13 @@
 // this wrapper. Error polling is LOCAL even in a worker (no second RPC).
 // This bridge-private method name is reserved, never dispatched to the host.
 export const TAKE_ERROR = "__wren.takeError";
+// A one-way host call (`Host.post`): rides the synchronous local foreign, so
+// the fiber never parks; the page applies it in order with the waited calls
+// (one FIFO channel) and reports a failure asynchronously, by member name.
+export const POST = "__wren.post";
+// Where a reactive flush begins and ends (std/signal's hostFlush_): the
+// posts between them land on the page as one batch.
+export const FLUSH = "__wren.flush";
 
 export function hostSource(stdlib = false): string {
   return `
@@ -22,10 +29,12 @@ class Host {
   }
   static call(name, arg) { checked_(RawHost_.call(name, arg)) }
   static callBin(name, arg) { checked_(RawHost_.callBin(name, arg)) }
+  static post(name, arg) { LocalHost_.local("${POST}", name, arg) }
   ${
     stdlib
       ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, JSON_.stringify(arg)))) }
-  static callJSON(name) { Host.callJSON(name, null) }`
+  static callJSON(name) { Host.callJSON(name, null) }
+  static postJSON(name, arg) { Host.post(name, JSON_.stringify(arg)) }`
       : ""
   }
 }

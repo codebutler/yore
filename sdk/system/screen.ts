@@ -15,6 +15,10 @@
 import { viewport } from "../platform/viewport.ts";
 import { CELL } from "./windows/internal/state.ts";
 import { getObstacleRects } from "./wallpaper/internal/desktop-obstacles.ts";
+import { onDesktopPointer, onDesktopRightClick } from "../platform/input.ts";
+import { scheduleFrame } from "../platform/scheduling.ts";
+import { screenPointerAdapter } from "./screen/internal/pointer.ts";
+import type { MouseButtonName } from "../gui/toolkit.ts";
 import { describeObstacles } from "./screen/internal/obstacles.ts";
 import type { AppWindow } from "./scripting/apps.ts";
 
@@ -115,6 +119,103 @@ export async function obstacles(): Promise<ScreenRect[]> {
     windowOf: (frame) => windows.find((w) => windowSystem(w).frameId() === frame) ?? null,
     appWindowOf,
   });
+}
+
+/** The pointer on the desktop, as Screen.onPointer reports it. */
+export interface ScreenPointerEvent {
+  /** It went down, moved, or came up. */
+  readonly phase: "down" | "move" | "up";
+  /** The button that went down or up (null for a move). */
+  readonly button: MouseButtonName | null;
+  /** The buttons held down. */
+  readonly buttons: MouseButtonName[];
+  /** Where it is, in pixels from the desktop's left. */
+  readonly x: number;
+  /** Where it is, in pixels from the desktop's top. */
+  readonly y: number;
+  /** Over a window, the taskbar or an icon (what `obstacles` lists) rather
+   *  than the bare desktop. */
+  readonly overChrome: boolean;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+}
+
+/** A right click on the bare desktop, as Screen.onRightClick reports it. */
+export interface ScreenRightClickEvent {
+  /** Where it was, in pixels from the desktop's left. */
+  readonly x: number;
+  /** Where it was, in pixels from the desktop's top. */
+  readonly y: number;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+}
+
+/** How long a Screen subscription lasts. */
+export interface ScreenListenOptions {
+  /** Ends it when aborted (the calling program ended). */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Calls handler with the pointer's presses, releases and moves anywhere on the desktop, until the program ends.
+ *
+ * A game playing over the desktop that leaves the pointer to the windows
+ * beneath it (Project Properties ▸ App ▸ Pointer: The desktop's) watches it
+ * here: the windows, icons and taskbar keep working, and `overChrome` says
+ * whether the pointer is over one of them. Moves come at most once a
+ * display frame (the latest one).
+ *
+ * @example
+ * ```wren
+ * import "system/screen" for Screen
+ * Screen.onPointer {|e|
+ *   if (e.phase == "down" && !e.overChrome) System.print("%(e.button) at %(e.x),%(e.y)")
+ * }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onPointer(
+  handler: (e: ScreenPointerEvent) => void,
+  options: ScreenListenOptions = {},
+): void {
+  const off = onDesktopPointer(screenPointerAdapter(handler, scheduleFrame));
+  options.signal?.addEventListener("abort", off, { once: true });
+}
+
+/**
+ * Takes right clicks on the bare desktop: calls handler with each, and the desktop's menu does not open for them, until the program ends.
+ *
+ * Right clicks on a window, the taskbar or an icon are left to them. A
+ * game on the desktop that uses the right button (flagging a mine) takes
+ * them here.
+ *
+ * @example
+ * ```wren
+ * import "system/screen" for Screen
+ * Screen.onRightClick {|e| System.print("flag at %(e.x),%(e.y)") }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onRightClick(
+  handler: (e: ScreenRightClickEvent) => void,
+  options: ScreenListenOptions = {},
+): void {
+  const off = onDesktopRightClick(handler);
+  options.signal?.addEventListener("abort", off, { once: true });
 }
 
 const NO_WINDOWS = {

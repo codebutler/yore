@@ -203,6 +203,23 @@ export function projectPropertiesBody(
       setApp({ kind: APP_KINDS.find((k) => k === value) ?? "app" });
     });
 
+  // A game on the desktop takes the pointer, or leaves it to the windows
+  // beneath it and watches it with Screen.onPointer (B4).
+  const pointer = signal<string>(current.app.pointer);
+  const pointerChoice = new Select()
+    .options([
+      { value: "own", label: "The game's (it is on top)" },
+      { value: "desktop", label: "The desktop's (Screen.onPointer)" },
+    ])
+    .bindValue(pointer)
+    .w(240)
+    .ariaLabel("Who gets the pointer while the game plays")
+    .onChange((value) => {
+      pointer.set(value);
+      setApp({ pointer: value === "desktop" ? "desktop" : "own" });
+    });
+  const isGame = computed(() => kind.get() === "game");
+
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
     .options([
@@ -441,6 +458,7 @@ export function projectPropertiesBody(
       note(
         "A game, wallpaper or screensaver shows its startup form on the whole desktop once made (Escape ends a game). Run shows it in a window.",
       ),
+      row("Pointer", pointerChoice).bindVisible(isGame),
       row("Launched again", launchChoice),
       row("Close to tray", toTray),
       error,

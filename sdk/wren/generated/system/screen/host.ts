@@ -21,5 +21,21 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.obstacles();
       return r.map((x) => (x == null ? x : out_ScreenRect(x)) as never);
     },
+    onPointer: (a, c) => {
+      M.onPointer(
+        (p0) => {
+          a.handler({ e: p0 });
+        },
+        { signal: c.signal },
+      );
+    },
+    onRightClick: (a, c) => {
+      M.onRightClick(
+        (p0) => {
+          a.handler({ e: p0 });
+        },
+        { signal: c.signal },
+      );
+    },
   }),
 ];

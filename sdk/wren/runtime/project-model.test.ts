@@ -204,6 +204,17 @@ describe("blank project / parse / serialize", () => {
     expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
+  test("pointer: a game on the desktop may leave the pointer to the windows beneath", () => {
+    expect(DEFAULT_APP_SPEC.pointer).toBe("own");
+    const spec = parseAppSpec({ kind: "game", pointer: "desktop" });
+    expect(spec.pointer).toBe("desktop");
+    expect(appSpecRecord(spec)).toEqual({ kind: "game", pointer: "desktop" });
+    expect(appSpecRecord({ ...spec, pointer: "own" })).toEqual({ kind: "game" });
+    expect(() => parseAppSpec({ pointer: "mouse" })).toThrow(
+      "project.app.pointer must be own or desktop.",
+    );
+  });
+
   test("entries: one project registered as several apps (a twin's desktop game and window)", () => {
     const entries = [
       { id: "twin", label: "Twin", kind: "game", category: "wallpaper", startup: "f_desk" },

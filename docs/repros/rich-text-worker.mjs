@@ -110,6 +110,7 @@ export async function probeRichTypingFont() {
     const typed = getComputedStyle(host.querySelector("span"));
     const typedStyle = typed.fontWeight === "400" && typed.fontStyle === "italic";
     const singleTyping = value.undo.join() === "Typing";
+    const confirmedFont = value.fontFormat.bold === false && value.fontFormat.italic === true;
     const source = value.current.source;
     value = await owner.input({ type: "preedit", text: "候", start: 0, length: 1 });
     host.innerHTML = value.presentation.html;
@@ -120,7 +121,7 @@ export async function probeRichTypingFont() {
     const canceled = value.current.source === source && value.typingFont.italic === true;
     value = await owner.input({ type: "undo" });
     const undone = value.current.source === "<P><B>ab</B></P>" && Object.keys(value.typingFont).length === 0;
-    return { untouched, typedStyle, singleTyping, provisional, canceled, undone };
+    return { untouched, typedStyle, confirmedFont, singleTyping, provisional, canceled, undone };
   } finally {
     host.remove();
     await owner.dispose();

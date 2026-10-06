@@ -1,3 +1,4 @@
+import { richFontFormatState } from "./font-state.ts";
 import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { richSelectionPoints } from "./selection.ts";
 import { RichEditingSession } from "./session.ts";
@@ -63,6 +64,7 @@ scope.onmessage = ({ data }) => {
       snapshot: {
         state: value.state,
         typingFont: value.typingFont,
+        fontFormat: richFontFormatState(value.presentation, value.typingFont, offsets),
         selection:
           value.presentation.treeSelection ??
           richSelectionPoints(value.presentation.root, value.state.selection, offsets),

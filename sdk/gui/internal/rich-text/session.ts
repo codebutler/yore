@@ -1,12 +1,9 @@
-import { richFontAtPoint, richFontRuns } from "./font-state.ts";
-import {
-  richFontMarkActive,
-  type RichTypingFont,
-} from "../../../platform/renderer/rich-text-style.ts";
+import { richFontFormatState } from "./font-state.ts";
+import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import { richSelectionPoints, richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
+import { richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
@@ -185,30 +182,10 @@ export class RichEditingSession {
           throw new Error("Invalid typing font command");
         let enabled = command.enabled;
         if (enabled === undefined) {
-          let active = collapsed ? typingFont[command.mark] : undefined;
-          if (active === undefined) {
-            const points =
-              before.current.treeSelection ??
-              richSelectionPoints(
-                before.current.root,
-                before.current.selection,
-                this.#options.offsets,
-              );
-            const point = anchor <= focus ? points.anchor : points.focus;
-            // Legacy range toggles follow the first selected text's formatting,
-            // independently of selection direction. Empty ranges use the exact
-            // structural insertion context instead of borrowing a nearby run.
-            const run = collapsed
-              ? undefined
-              : richFontRuns(before.current.root, this.#options.offsets).find(
-                  (run) => run.to > Math.min(anchor, focus) && run.from < Math.max(anchor, focus),
-                );
-            const font = run ?? richFontAtPoint(before.current.root, point, this.#options.offsets);
-            const resolved = richFontMarkActive(font, command.mark);
-            if (resolved === null)
-              throw new Error("Typing font toggle requires resolved font context");
-            active = resolved;
-          }
+          const active = richFontFormatState(before.current, typingFont, this.#options.offsets)[
+            command.mark
+          ];
+          if (active === null) throw new Error("Typing font toggle requires resolved font context");
           enabled = !active;
         }
         if (collapsed) typingFont = Object.freeze({ ...typingFont, [command.mark]: enabled });

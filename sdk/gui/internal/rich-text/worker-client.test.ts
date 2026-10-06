@@ -225,3 +225,40 @@ test("queued composition commits before following typing, and rejected input can
     await client.dispose();
   }
 });
+
+test("worker font snapshots follow pending caret style, range formatting and undo", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    let value = await client.open("<b>ab</b>cd");
+    expect(value.fontFormat).toEqual({ bold: true, italic: false });
+    value = await client.input({ type: "format-font", mark: "bold" });
+    expect(value.fontFormat).toEqual({ bold: false, italic: false });
+    expect(value.current.source).toBe("<b>ab</b>cd");
+    value = await client.input({ type: "preedit", text: "X", start: 0, length: 1 });
+    expect(value.fontFormat.bold).toBe(false);
+    value = await client.input({ type: "cancel-composition" });
+    expect(value.fontFormat.bold).toBe(false);
+    value = await client.apply({
+      session: client.session,
+      baseRevision: value.state.revision,
+      command: { type: "select", selection: { anchor: 4, focus: 0 } },
+    });
+    expect(value.fontFormat.bold).toBe(true);
+    value = await client.input({ type: "format-font", mark: "bold" });
+    expect(value.fontFormat.bold).toBe(false);
+    value = await client.input({ type: "undo" });
+    expect(value.fontFormat.bold).toBe(true);
+  } finally {
+    await client.dispose();
+  }
+});
+test("worker reports unresolved font state without rejecting document reads", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const value = await client.open('<span style="font-weight:var(--weight)">ab</span>');
+    expect(value.fontFormat).toEqual({ bold: null, italic: false });
+    expect(value.current.source).toContain("var(--weight)");
+  } finally {
+    await client.dispose();
+  }
+});

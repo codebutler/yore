@@ -101,6 +101,13 @@ export class RichEditingWorker {
               try {
                 const value = data.snapshot;
                 beginEditingProtocol(this.session, value.state);
+                if (
+                  !value.fontFormat ||
+                  ![value.fontFormat.bold, value.fontFormat.italic].every(
+                    (mark) => mark === null || typeof mark === "boolean",
+                  )
+                )
+                  throw new Error("Invalid rich worker font state");
                 for (const document of [value.current, value.presentation]) {
                   if (
                     !document ||

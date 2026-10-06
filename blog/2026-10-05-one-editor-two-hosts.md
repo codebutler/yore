@@ -854,3 +854,9 @@ captured export snapshots. In the browser, changing the document after requestin
 the checkpoints left both exports on the captured content and preserved the later
 edit. This is groundwork for the worker switch, not a claim that the switch has
 already happened.
+
+Formatting state now travels back from the rich worker with each presentation.
+The toolbar-facing values and command toggles use the same resolver, including
+pending caret styles and unknown CSS. The browser probe checked the returned
+values against the rendered result, while worker tests exercised cancellation
+and undo. Production toolbar wiring remains the next integration boundary.

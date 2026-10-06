@@ -1,6 +1,10 @@
+import type { RichDocumentSnapshot } from "./document.ts";
+import { richSelectionPoints } from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import {
   initialRichFontEmphasis,
+  richFontMarkActive,
+  type RichTypingFont,
   resolveRichElementFontEmphasis,
   type RichFontEmphasis,
 } from "../../../platform/renderer/rich-text-style.ts";
@@ -61,4 +65,46 @@ export function richFontAtPoint(
   }
   if (node.nodeType === 8) throw new Error("Rich font boundary is inside a comment");
   return state;
+}
+
+export interface RichFontFormatState {
+  readonly bold: boolean | null;
+  readonly italic: boolean | null;
+}
+
+/** Selection-start emphasis and caret overrides share one query for commands
+ * and toolbar presentation. Null means unresolved or noneditable context. */
+export function richFontFormatState(
+  document: RichDocumentSnapshot,
+  typingFont: RichTypingFont = {},
+  options: OffsetMapOpts = {},
+): RichFontFormatState {
+  const { anchor, focus } = document.selection;
+  const collapsed = anchor === focus;
+  const points =
+    document.treeSelection ?? richSelectionPoints(document.root, document.selection, options);
+  const point = anchor <= focus ? points.anchor : points.focus;
+  const run = collapsed
+    ? undefined
+    : richFontRuns(document.root, options).find(
+        (run) => run.to > Math.min(anchor, focus) && run.from < Math.max(anchor, focus),
+      );
+  let font: RichFontEmphasis | undefined = run;
+  if (!font) {
+    const target = resolveRichTreePoint(document.root, point);
+    let node = document.root;
+    let atomic = !!options.isEmbed?.(node);
+    for (const index of point.path) {
+      node = node.childNodes[index];
+      atomic ||= !!options.isEmbed?.(node);
+    }
+    if (!atomic && target.nodeType !== 8) font = richFontAtPoint(document.root, point, options);
+  }
+  return Object.freeze({
+    bold:
+      (collapsed ? typingFont.bold : undefined) ?? (font ? richFontMarkActive(font, "bold") : null),
+    italic:
+      (collapsed ? typingFont.italic : undefined) ??
+      (font ? richFontMarkActive(font, "italic") : null),
+  });
 }

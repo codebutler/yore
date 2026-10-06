@@ -981,3 +981,18 @@ The toolkit test verifies result routing, awaiting and original failure identity
 `probePageExportCheckpoint` opens an actual Page/VFS document, captures HTML and
 node checkpoints, changes the surface, and verifies both exports retain earlier
 content while the later edit survives (three passing browser checks).
+
+### Worker-confirmed font state
+
+Worker snapshots now include nullable Bold/Italic state derived from the exact
+presentation selection and pending caret overrides. Formatting commands and
+snapshot queries share `richFontFormatState`, removing duplicate toggle logic.
+Mixed ranges use selection-start text; empty carets retain structural context.
+Unresolved CSS and noneditable comment/embed interiors yield unknown state rather
+than claiming normal formatting or making an otherwise valid document unreadable.
+The client validates the new state before publishing a worker reply.
+
+Two real-worker tests cover pending styles, composition cancellation, range
+formatting, undo and unresolved CSS. The browser typing-font probe now also
+compares the confirmed font state with rendered output (seven passing checks).
+The production toolbar has not yet switched from its legacy query path.

@@ -1,3 +1,4 @@
+import type { RichFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichEditingCommand, RichEditingInput } from "./session.ts";
@@ -7,6 +8,7 @@ import type { RichDocumentSnapshot } from "./document.ts";
 export interface RichWorkerSnapshot {
   readonly state: EditingState;
   readonly typingFont: RichTypingFont;
+  readonly fontFormat: RichFontFormatState;
   readonly selection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;

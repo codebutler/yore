@@ -515,4 +515,62 @@ Markdown table, Wren output, relative link and form. All 13 local assertions and
 14 assertions with an independent WebRTC publisher pass. Another 57 browser,
 WebGL, theme and upgrade assertions, 33 picker/font assertions, 30 YoreNet
 assertions, and an ordinary external HTTPS page also pass. The immutable
-candidate is verified; promotion to the live channel remains separate.
+candidate was subsequently promoted to the live channel, with the previous
+image preserved for rollback.
+
+
+## The connection probe that outlived its job
+
+Two remaining failures belonged to the host, rather than Gecko. A computer
+could appear online but discover nobody. And a friendly HTTP hostname could
+resolve to the right IPv6 address while displaying Surf's directory instead
+of the requested page.
+
+Discovery traced back to a missing `await`. YoreNet joins a temporary room to
+check relay reachability. Trystero's `leave()` performs asynchronous cleanup,
+including a short grace period. Application rooms were joining before that
+cleanup finished, inheriting the probe's relay selection and an offer pool
+created without TURN configuration. Waiting for cleanup before publishing
+`online` restored the intended ordering. Persistent opt-in diagnostics now
+show the room lifecycle, so the next discovery report can start with evidence.
+
+The friendly-name failure crossed a different boundary. The socket resolver
+already accepted discovered computer names, while the HTTP proxy only
+understood names carrying a public key. The proxy now resolves friendly Host
+headers through its server roster and checks the full identity against the
+connection's destination IPv6 address. Unknown names still show the directory;
+an ambiguous IPv4 gateway request does not choose an arbitrary publisher.
+
+The real-browser baseline displayed the directory for a friendly name while
+its existing address checks passed. After the fix, two separate browser
+profiles passed 20 checks through ordinary connectivity probes, real discovery,
+WebRTC, and virtual TCP. Friendly names, both full-key DNS forms, and literal
+IPv6 all rendered the publisher's page, loaded its fonts, followed relative
+links, and submitted forms. Those profiles ran on one machine; this is not
+proof of traversal between different NATs.
+
+A successful probe must finish its own cleanup before the operation it is
+supposed to validate begins. And resolving a hostname is only half the job:
+the server still has to understand the Host header that arrives afterward.
+
+
+## When the test driver was part of the failure
+
+The remaining startup stall finally became repeatable: after two successful
+starts, the next reload stopped at Installing engine. The page heartbeat kept
+advancing, with no Gecko workers started in that document. Unrelated requests
+stalled too, including ones outside the service worker's scope, while a direct
+request to the development server returned immediately.
+
+A newer Chrome reproduced it. Ten reloads that loaded the installer modules
+without starting Gecko passed. Explicitly terminating the previous engine's
+workers before reload did not help. Those controls narrowed the failure but
+did not justify an engine patch.
+
+Disconnecting the automation debugger did: the same pending page immediately
+finished loading, without a reload or product-code change. Updating the pinned
+agent-browser from 0.36.0 to 0.38.2, which includes CDP transport fixes, then
+passed the ordinary update and six subsequent reloads. The repeatable probe
+now lives in the repository with heartbeat and module-load evidence capture.
+A test driver is another running program in the experiment; sometimes it
+needs its own control run.

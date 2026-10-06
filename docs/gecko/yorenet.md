@@ -104,14 +104,31 @@ YORE_PROBE_PEERS=1 node scripts/e2e/surf-ipv6-probe.mjs \
 ```
 
 The second command publishes from an independent browser profile and confirms
-the reader has no local fixture. Both modes skip connectivity preflight with
+the reader has no local fixture. By default both modes skip connectivity preflight with
 `mocknet=1`; the peer mode still uses actual relay discovery, WebRTC and virtual
-TCP. No HTTP response is mocked. This is not a cross-NAT test. The optional
+TCP. Set `YORE_PROBE_PREFLIGHT=1` to exercise the ordinary connectivity probes
+and assert that probe-room cleanup finishes before application rooms join. No HTTP response is mocked. This is not a cross-NAT test. The optional
 `GECKO_PROBE_ISO_URL` serves the exact hash-verified candidate from a local URL.
 
-Short friendly HTTP hostnames are a separate known gap: name resolution reaches
-the target IPv6 node, but the proxy does not select its page from that Host
-header and returns the directory. This socket fix does not change proxy routing.
+Friendly HTTP names now select a publisher from the live server roster. The
+proxy checks that its full key matches the destination YoreNet IPv6 address;
+an unknown or mismatched name still gets the directory. The IPv4 gateway
+accepts a unique roster name and refuses ambiguous names. Key-bearing hosts
+never fall back to friendly-name routing after an identity mismatch.
+
+The same probe exercises friendly names, both full-key DNS forms, and literal
+IPv6 with font loads, relative links, and GET forms. The normal-preflight
+pair passed [all 20 checks](./host-followups.json) using the live `0d638b2` engine. The baseline passed
+its 13 existing checks but displayed the directory for the friendly name.
+The host fix requires no engine rebuild.
+
+YoreNet now awaits the probe room's asynchronous `leave()` before declaring
+the network online. Otherwise application rooms inherit the probe's relay
+selection and its offer pool without TURN configuration. Opt-in diagnostics
+at `localStorage["yore.network.discoveryDebug"] = "1"` log probe cleanup,
+state transitions, room joins, relay states, and peer events. Expect
+`relay-probe-left` before `room-join`. Logs contain peer identifiers and
+should be reviewed before sharing.
 
 The shipped-image baseline passes 9 checks locally and 10 with an independent
 publisher; both runs fail only literal IPv6 rendering. See the
@@ -146,4 +163,6 @@ Its [immutable pointer](./candidate-0d638b2.json) identifies the tested image:
 57 WebGL/browser/theme/upgrade checks, 33 picker/font checks, 30 YoreNet document
 checks, and an external HTTPS page through Surf's ordinary Connect flow.
 The complete IPv6 page was visually checked against the shipped image's blank
-result. The live channel is unchanged; promotion is a separate operation.
+result. [Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
+published this verified image on 2026-10-06 UTC. A fresh profile installed its
+exact hash through the normal installer and rendered the literal-IPv6 page.

@@ -1,0 +1,21 @@
+apps/surf/tabs.test.ts
+  s_c4b48ba8b8282d::t_a3f5d2e2bffbfd 1-45
+apps/surf/tabs.ts
+  s_c4b48ba8b8282d::t_c39c22c2118449 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0612b740cc8e7376f581677abafabf1034e2b2c",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -192,3 +192,53 @@ test("arrange places a layout's tabs as given", () => {
   editor.layout.arrange(want);
   expect(shape(editor.layout.value().root)).toEqual(shape(want.root));
 });
+
+test("a layout disposed while its windows reopen settles quietly", async () => {
+  store({
+    version: 1,
+    main: documentLayout(["x"]),
+    windows: [{ rect: { x: 10, y: 20, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
+  });
+  const h = harness();
+  let release!: () => void;
+  h.holdOpens(new Promise((resolve) => (release = resolve)));
+  const main = h.mount("A", ["x", "w1"], { persistKey: "p", host: true });
+  const done = main.layout.restore();
+  h.flush();
+  expect(h.opened).toHaveLength(1);
+  main.win.dispose();
+  release();
+  const outcome = await Promise.race([
+    done.then(
+      () => "resolved",
+      (error: unknown) => `rejected: ${String(error)}`,
+    ),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+  ]);
+  expect(outcome).toBe("resolved");
+});
+
+test("a restore that never mounts settles when the layout is disposed, building nothing after", async () => {
+  store({
+    version: 1,
+    main: documentLayout(["x"]),
+    windows: [{ rect: { x: 10, y: 20, width: 400, height: 300 }, value: documentLayout(["w1"]) }],
+  });
+  const built: string[] = [];
+  const layout = new DocumentLayout<Doc>({ key: "k", persistKey: "p" })
+    .bindTabs(signal<readonly Doc[]>([doc("x"), doc("w1")]))
+    .pane((tab) => {
+      built.push(tab.id);
+      return new Box();
+    })
+    .windowHost({ open: () => Promise.resolve() });
+  const done = layout.restore();
+  const before = built.length;
+  layout.dispose();
+  const outcome = await Promise.race([
+    done.then(() => "resolved"),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), 50)),
+  ]);
+  expect(outcome).toBe("resolved");
+  expect(built.length).toBe(before);
+});

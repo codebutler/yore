@@ -430,13 +430,25 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       ),
     );
     return new Promise((resolve) => {
+      // Once: when the windows have opened, or when the layout goes first
+      // (then nothing is synced or built on it, and nothing waits forever).
+      let settled = false;
+      let gone = false;
       const finish = () => {
+        if (settled) return;
+        settled = true;
         this.#restoring = false;
         this.#held.clear();
-        this.#syncTabs(untrack(() => this.#tabs.get()));
-        this.#queueWrite();
+        if (!gone && this.lifecycle !== "disposed") {
+          this.#syncTabs(untrack(() => this.#tabs.get()));
+          this.#queueWrite();
+        }
         resolve();
       };
+      this.own(() => {
+        gone = true;
+        finish();
+      });
       if (!windows.length) {
         finish();
         return;

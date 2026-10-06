@@ -463,10 +463,17 @@ export function editorWindowHost<T extends DocumentTab>(
           return layout;
         },
       );
+      // The owner closed while this window mounted (a project closed as its
+      // stored windows reopened): the close guard below would never fire.
+      if (owner.lifecycle !== "mounted" || owner.isClosed()) {
+        if (win.lifecycle === "mounted") destroyWindowGroup(win);
+        return;
+      }
       desktopWindowSystem().setOwner(win, owner);
       win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
       let first = true;
+      let shown = false;
       const stopFollowing = effect(() => {
         const away = owner.suspended.get();
         untrack(() => {
@@ -476,7 +483,11 @@ export function editorWindowHost<T extends DocumentTab>(
           if (action === "hide") hideSingleWindow(win);
           else if (action === "show" || action === "show-and-restore-owner") {
             showSingleWindow(win);
-            if (action === "show-and-restore-owner") desktopWindowSystem().bringToFront(owner);
+            // Only a reopened window's first show gives the owner back its
+            // place; coming back from minimize or another desktop raises
+            // nothing (and so steals no focus from what is in front).
+            if (request.restore && !shown) desktopWindowSystem().bringToFront(owner);
+            shown = true;
           }
           first = false;
         });

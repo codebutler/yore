@@ -17,6 +17,7 @@ import { constructorsOf, implement, instanceOf, stub, type Instance } from "../b
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
+import { FileWatch } from "../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
@@ -216,6 +217,12 @@ export interface TestRun {
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
+  /** Another program writes a file: `files` takes it and every Files.watch
+   *  over its folder hears a write at the path. */
+  writeFile(path: string, text: string): Promise<void>;
+  /** A tray Store's history as its window's History panel last heard it
+   *  (F16 § 10.5): null until the Store posted one. */
+  storeHistory(formId: string, trayId: string): unknown;
   /** A PictureBox's picture as it last committed it (the PictureCommand[]
    *  its canvas shows), by control name: its drawing is committed a moment
    *  after the last draw call, so this waits for it. */
@@ -273,6 +280,10 @@ export interface TestRun {
   ref(name: string): ObjectRef;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
+  /** The user types `text` into a text control (by name or id): its value,
+   *  then the input event its widget reports — what a linked cell hears —
+   *  then the blocks and handlers it fired. */
+  input(name: string, text: string): Promise<number>;
   /** Pick a menu item (by name) on its form, the way a titlebar click or
    *  its shortcut does; returns the interpret's result code. */
   menu(name: string): Promise<number>;
@@ -613,6 +624,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  /** Files.watch blocks: fired by `writeFile` (an outside write). */
+  const watches: {
+    prefix: string;
+    fn: WrenCallback<{ change: { path: string } }>;
+    active: boolean;
+  }[] = [];
+  /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
+  const storeHistories = new Map<string, unknown>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
   /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
   const fileTypes = new Map<string, string>(
@@ -814,13 +833,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       : {}),
   });
   let debug: WrenDebugger | undefined;
+  /** The generated lines before the project's first unit (the forms' base
+   *  classes): a step that lands there steps on, as runtime.ts does. */
+  let prefixLines = 0;
   const vm = await createTestVM({
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(stepInto
       ? {
           thread: "worker" as const,
-          debug: { onPause: (pause: WrenDebugPause) => stepInto(pause, debug!) },
+          debug: {
+            onPause: (pause: WrenDebugPause) => {
+              if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
+                debug!.resume("stepInto");
+              else stepInto(pause, debug!);
+            },
+          },
         }
       : {}),
     stdlib: true,
@@ -913,6 +941,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return null;
       }),
       "wrench.hostStep": json(() => null),
+      // A tray Store's history timeline (F16 § 10.5): kept per form and tray
+      // item, for a test to read (storeHistory).
+      "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
+        storeHistories.set(`${fid}/${id}`, timeline);
+        return null;
+      }),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
@@ -996,6 +1030,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             files.set(path, text);
             fileTypes.set(path, "txt");
             return { path, id: "v_1", type: "txt", body: text };
+          },
+          // A watch hears what `writeFile` (the test's "another program")
+          // writes under its prefix; the run's own writes are not reported.
+          watch: ({ prefix, fn }) => {
+            const w = { prefix, fn, active: true };
+            watches.push(w);
+            return instanceOf(FileWatch, {
+              props: { active: { get: () => w.active } },
+              methods: { cancel: () => void (w.active = false) },
+            });
           },
           // A record written whole (a made app's own file type), a folder,
           // and a folder's listing: what Sticky Notes uses.
@@ -1408,7 +1452,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       },
     })),
   };
-  const compiled = await vm.interpret(projectSource(runnable).source);
+  const source = projectSource(runnable);
+  prefixLines = source.prefixLines;
+  const compiled = await vm.interpret(source.source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
     const cls = findClass(outline(f.doc.code), f.doc.form.name);
@@ -1490,6 +1536,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     clipboard,
     calls,
+    async writeFile(path, text) {
+      files.set(path, text);
+      fileTypes.set(path, /\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "txt");
+      const folder = path.slice(0, path.lastIndexOf("/")) || "/";
+      for (const w of watches.slice())
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
+          await w.fn({ change: { path } });
+      await settled();
+    },
+    storeHistory(formId, trayId) {
+      return storeHistories.get(`${formId}/${trayId}`) ?? null;
+    },
     printed,
     tones,
     audio,
@@ -1678,6 +1736,20 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     ref: (name) => widgetRef(all.get(idOf(name))!),
     type(name, key, value) {
       all.get(idOf(name))!.instance.set(key, value);
+    },
+    async input(name, text) {
+      const control = all.get(idOf(name))!;
+      control.instance.set("value", text);
+      const widget = control.instance.widget;
+      const shown = windows.find((w) => contains(w.window, widget.id));
+      const onForm = shown
+        ? null
+        : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      const event = { type: "input" as const, id: widget.id, value: text };
+      if (shown) shown.renderer.emit(event);
+      else renderer.emit(event, trees.get(onForm![0])!);
+      return settled();
     },
     popups,
     async menu(name) {

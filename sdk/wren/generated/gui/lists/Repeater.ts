@@ -110,7 +110,7 @@ export const Repeater = defineClass("Repeater", {
       t.void,
       "Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.",
       {
-        wren: "Signal.link_(this, cell, Fn.new {|v| this.selectedIndex(v) }, Fn.new { this.getSelectedIndex() }) {|fn| this.onSelectionChange(fn) }\nreturn this",
+        wren: 'Signal.link_(this, "selectedIndex", cell, Fn.new {|v| this.selectedIndex(v) }, Fn.new { this.getSelectedIndex() }) {|fn| this.onSelectionChange(fn) }\nreturn this',
         fluent: true,
       },
     ),

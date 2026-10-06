@@ -18,5 +18,6 @@ export const STDLIB_FILES = [
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
   "std/signal": "sdk/std/signal.wren",
+  "lib/store": "sdk/lib/store.wren",
   "wren/stdlib/folder-action": "sdk/wren/stdlib/folder-action.wren",
 };

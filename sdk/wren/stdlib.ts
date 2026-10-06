@@ -43,6 +43,7 @@ export const FOLDER_ACTION_MODULE = "wren/stdlib/folder-action";
 export const JSON_MODULE = "std/json";
 /** Signal's module (sdk/std/signal.wren): the reactive values widgets bind to. */
 export const SIGNAL_MODULE = "std/signal";
+const STORE_MODULE = "lib/store";
 
 /** The site root: stdlib-files.ts names repo-relative paths. */
 const SITE = new URL("../../", import.meta.url);
@@ -88,6 +89,7 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
   out[SIGNAL_MODULE] = await fetchText(STDLIB_MODULE_FILES[SIGNAL_MODULE]!);
+  out[STORE_MODULE] = await fetchText(STDLIB_MODULE_FILES[STORE_MODULE]!);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);

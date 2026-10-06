@@ -210,6 +210,18 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "music",
   },
   {
+    file: "rolodex.wrench",
+    title: "Rolodex",
+    description: "Master/detail over a Store: linked detail boxes, rules as problems, History.",
+    icon: "user",
+  },
+  {
+    file: "habits.wrench",
+    title: "Habits",
+    description: "A Store, a Timer and queries: one-way row formulas, a module's streak.",
+    icon: "check-double",
+  },
+  {
     file: "todo-form.wrench",
     title: "Todo (Form)",
     description: "The to-do list designed: a Repeater over a tray Signal of Todo records.",

@@ -14,7 +14,7 @@ import {
 } from "../../sdk/wren/runtime/project-model.ts";
 import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import { formArg } from "../../sdk/wren/runtime/prelude.ts";
+import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
 import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -120,6 +120,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "flashcards.wrench",
     "front-porch.wrench",
     "glyph-finder.wrench",
+    "habits.wrench",
     "hashtag-wall.wrench",
     "hello.wrench",
     "jotter.wrench",
@@ -135,6 +136,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "reaction-test.wrench",
     "resizable-notes.wrench",
     "review-controls.wrench",
+    "rolodex.wrench",
     "serpent.wrench",
     "shelf.wrench",
     "signature.wrench",
@@ -653,6 +655,142 @@ describe("Stopwatch", () => {
     expect(sample.get("readout", "text")).toBe("0.0");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Rolodex", () => {
+  test("a Store in the tray: Add selects a new contact, linked detail boxes edit its cells, rules show as problems, History undoes, persist saves and reloads", async () => {
+    const files = new Map<string, string>();
+    const sample = await run(loadProject("rolodex.wrench"), { files });
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.rows("list")).toEqual([]);
+      expect(sample.get("status", "text")).toBe("0 contacts");
+      expect(sample.get("deleteButton", "enabled")).toBe(false);
+      // Nothing selected: the chain through null shows the row's default.
+      expect(sample.get("nameBox", "enabled")).toBe(false);
+      expect(sample.get("nameBox", "value")).toBe("");
+      await sample.fire("addButton", "Click");
+      expect(sample.vm.errors()).toEqual([]);
+      let rows = sample.rows("list");
+      expect(rows.length).toBe(1);
+      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("(no name)");
+      expect(sample.get("status", "text")).toBe("1 contact");
+      expect(sample.get("nameBox", "enabled")).toBe(true);
+      expect(sample.get("deleteButton", "enabled")).toBe(true);
+      expect(sample.get("problems", "visible")).toBe(true);
+      expect(sample.get("problems", "text")).toBe("A contact needs a name.");
+      // The detail box is linked to the selected contact's cell: typing
+      // writes the record, and the row and the rules follow.
+      await sample.input("nameBox", "Ada");
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("Ada");
+      expect(sample.get("problems", "visible")).toBe(false);
+      await sample.input("emailBox", "ada");
+      expect(sample.get("problems", "text")).toBe("An email needs an @.");
+      await sample.input("emailBox", "ada@lovelace.net");
+      expect(sample.get("problems", "visible")).toBe(false);
+      // Every change is a history step (a field's edits coalesce), posted
+      // to the window's History panel.
+      const timeline = () =>
+        sample.storeHistory("f_1", "t_rolodex") as {
+          steps: { label: string }[];
+          position: number;
+          reset: { label: string } | null;
+        };
+      expect(timeline().steps.map((s) => s.label)).toEqual([
+        "Add",
+        "name → Ada",
+        "email → ada@lovelace.net",
+      ]);
+      // Undo through the mirror's path: the cell goes back, and so does the box.
+      await sample.vm.interpret(storeHistorySource("f_1", "t_rolodex", "undo"), { library: true });
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get("emailBox", "value")).toBe("");
+      expect(timeline().position).toBe(2);
+      // persist: the save lands 400 ms after the last change.
+      const save = sample.timers().find((t) => t.kind === "after");
+      expect(save).toBeDefined();
+      await sample.tick(save!.id);
+      expect(JSON.parse(files.get("/Home/Documents/Rolodex.json")!)).toEqual([
+        { name: "Ada", phone: "", email: "" },
+      ]);
+      // A second contact, then Delete removes the selected one.
+      await sample.fire("addButton", "Click");
+      expect(sample.rows("list").length).toBe(2);
+      await sample.fire("deleteButton", "Click");
+      rows = sample.rows("list");
+      expect(rows.length).toBe(1);
+      expect(sample.get(rows[0]!.nameLabel!, "text")).toBe("Ada");
+      expect(sample.get("nameBox", "enabled")).toBe(false);
+      // Another program writes the file: the Store reloads and its history
+      // starts over, saying so.
+      await sample.writeFile(
+        "/Home/Documents/Rolodex.json",
+        JSON.stringify([
+          { name: "Grace", phone: "", email: "grace@navy.mil" },
+          { name: "Ada", phone: "", email: "" },
+        ]),
+      );
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.rows("list").map((r) => sample.get(r.nameLabel!, "text"))).toEqual([
+        "Grace",
+        "Ada",
+      ]);
+      expect(timeline().steps).toEqual([]);
+      expect(timeline().reset?.label).toBe("Reloaded from Rolodex.json");
+      expect(sample.get("status", "text")).toBe("2 contacts");
+    } finally {
+      sample.vm.dispose();
+    }
+    // A fresh run reads the file back.
+    const again = await run(loadProject("rolodex.wrench"), { files });
+    try {
+      expect(again.vm.errors()).toEqual([]);
+      expect(again.rows("list").map((r) => again.get(r.nameLabel!, "text"))).toEqual([
+        "Grace",
+        "Ada",
+      ]);
+    } finally {
+      again.vm.dispose();
+    }
+  });
+});
+
+describe("Habits", () => {
+  test("a Store, a Timer and queries: a row's one-way Checked follows the habit's days, its Change handler writes them, a streak names the module", async () => {
+    const sample = await run(loadProject("habits.wrench"));
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get("status", "text")).toBe("0 of 0 done today");
+      const tick = sample.timers().find((t) => t.kind === "timer");
+      expect(tick).toMatchObject({ ms: 60000, enabled: true });
+      sample.type("entry", "value", "Run");
+      await sample.fire("entry", "KeyDown", { key: "Enter" });
+      sample.type("entry", "value", "Read");
+      await sample.fire("entry", "KeyDown", { key: "Enter" });
+      expect(sample.vm.errors()).toEqual([]);
+      const rows = sample.rows("list");
+      expect(rows.map((r) => sample.get(r.doneBox!, "text"))).toEqual(["Run", "Read"]);
+      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(false);
+      expect(sample.get(rows[0]!.streak!, "text")).toBe("0 day streak");
+      // Ticking the box adds today to the habit's days: the one-way formula
+      // over the days and the query in the status follow.
+      await sample.click(rows[0]!.doneBox!);
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(true);
+      expect(sample.get(rows[0]!.streak!, "text")).toBe("1 day streak");
+      expect(sample.get("status", "text")).toBe("1 of 2 done today");
+      await sample.click(rows[0]!.doneBox!);
+      expect(sample.get(rows[0]!.doneBox!, "checked")).toBe(false);
+      expect(sample.get("status", "text")).toBe("0 of 2 done today");
+      // The Timer re-reads today: nothing moves within the minute.
+      await sample.tick(tick!.id);
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get("status", "text")).toBe("0 of 2 done today");
+    } finally {
+      sample.vm.dispose();
+    }
   });
 });
 

@@ -519,11 +519,12 @@ export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc 
   return mapTrayItem(doc, id, (t) => (t.name === name ? t : { ...t, name }));
 }
 
-/** One row's value: `type`, `value` and `formula` are the item's own text
- *  (an empty text drops the key); any other key is one of its kind's props. */
+/** One row's value: `type`, `of`, `value` and `formula` are the item's own
+ *  text (an empty text drops the key); any other key is one of its kind's
+ *  props. */
 export function setTrayField(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
   return mapTrayItem(doc, id, (t) => {
-    if (key === "type" || key === "value" || key === "formula") {
+    if (key === "type" || key === "of" || key === "value" || key === "formula") {
       const text = value === null ? "" : String(value);
       if ((t[key] ?? "") === text) return t;
       const { [key]: _was, ...rest } = t;

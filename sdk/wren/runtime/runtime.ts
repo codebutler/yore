@@ -114,6 +114,7 @@ import {
   createDraft,
   installAuxiliaryTitleMenu,
   isDraftPath,
+  showDocumentHistory,
   markDocumentEdited,
   noteDocumentParticipants,
   restoreDrafts,
@@ -123,7 +124,10 @@ import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
+  type WindowHistory,
 } from "../../system/windows/internal/window-policy-state.ts";
+import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
+import { standardShortcut } from "../../gui/shortcuts.ts";
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
@@ -205,6 +209,7 @@ import {
   type EventData,
   type EventRoute,
   closeFormSource,
+  storeHistorySource,
   type ObjectRef,
   preludeForms,
   preludeSource,
@@ -556,6 +561,21 @@ interface RunForm {
   /** The UserControls on it, while it is loaded (F15): each a run form of
    *  its own, embedded in one of this form's containers (or itself). */
   parts: RunForm[];
+  /** Its first tray Store's history, mirrored from the VM for the window's
+   *  History panel and Ctrl+Z (F16 § 10.5); null until the Store posts. */
+  storeHistory: StoreHistoryMirror | null;
+}
+
+/** A tray Store's history as the page holds it (F16 § 10.5): the VM posts
+ *  the timeline after every change (wrench.storeHistory); undo, redo and
+ *  jumpTo go back into the VM, which answers with the next timeline. */
+interface StoreHistoryMirror {
+  readonly trayId: string;
+  timeline: HistoryTimeline;
+  readonly listeners: Set<() => void>;
+  readonly history: WindowHistory;
+  /** setWindowHistory has been given it (the window existed). */
+  installed: boolean;
 }
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
@@ -644,10 +664,85 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       inode: null,
       userClose: false,
       parts: [],
+      storeHistory: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
+  }
+  /** A tray Store posted its history (F16 § 10.5): the first Store of a form
+   *  is the window's history; a second one's posts are not shown (one panel
+   *  per window). */
+  function storeHistoryPost(f: RunForm, trayId: string, timeline: HistoryTimeline): void {
+    let m = f.storeHistory;
+    if (m && m.trayId !== trayId) return;
+    if (!m) {
+      const step = (op: "undo" | "redo" | "jumpTo", arg: number | null = null) => {
+        if (state !== "running") return;
+        void interpret(storeHistorySource(f.id, trayId, op, arg), true);
+      };
+      const mirror: StoreHistoryMirror = {
+        trayId,
+        timeline,
+        listeners: new Set(),
+        installed: false,
+        history: {
+          canUndo: () => mirror.timeline.position > 0,
+          canRedo: () => mirror.timeline.position < mirror.timeline.steps.length,
+          undo: () => step("undo"),
+          redo: () => step("redo"),
+          timeline: () => mirror.timeline,
+          jumpTo: (position) => step("jumpTo", position),
+          subscribe: (listener) => {
+            mirror.listeners.add(listener);
+            return () => void mirror.listeners.delete(listener);
+          },
+        },
+      };
+      m = f.storeHistory = mirror;
+    } else {
+      m.timeline = timeline;
+    }
+    installStoreHistory(f);
+    for (const listener of Array.from(m.listeners)) listener();
+  }
+  function installStoreHistory(f: RunForm): void {
+    const m = f.storeHistory;
+    if (!m || m.installed || !f.win || f.document) return;
+    m.installed = true;
+    setWindowHistory(f.win, m.history);
+  }
+  function hasTrayStore(f: RunForm): boolean {
+    return (f.doc.tray ?? []).some((t) => t.kind === "Store");
+  }
+  /** The titlebar menu's Undo / Redo / History rows for a form with a tray
+   *  Store (what a document window's menu carries); `refresh` reads their
+   *  enabled state, for the menu's onOpen. */
+  function storeHistoryRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
+    const h = () => f.storeHistory?.history ?? null;
+    const undo = new Menu("Undo").shortcutHint(standardShortcut("undo")).onClick(() => h()?.undo());
+    const redo = new Menu("Redo").shortcutHint(standardShortcut("redo")).onClick(() => h()?.redo());
+    const history = new Menu("History").onClick(() => {
+      if (f.win) showDocumentHistory(f.win);
+    });
+    const refresh = () => {
+      undo.enabled(h()?.canUndo() ?? false);
+      redo.enabled(h()?.canRedo() ?? false);
+      history.enabled(!!h());
+    };
+    refresh();
+    return { rows: [undo, redo, history], refresh };
+  }
+  /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on a form with a tray Store, outside a
+   *  text field (its own undo wins there). */
+  function storeHistoryKey(f: RunForm, sample: KeyStrokeSample): boolean {
+    const h = f.storeHistory?.history;
+    if (!h || sample.inText || !(sample.ctrl || sample.meta)) return false;
+    const k = (sample.key || "").toLowerCase();
+    if (k !== "z" && k !== "y") return false;
+    if (k === "y" || sample.shift) h.redo();
+    else h.undo();
+    return true;
   }
   /** How many copies each designer form's class has made (`Note.new()`). */
   const copies = new Map<string, number>();
@@ -1314,7 +1409,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // window's is the document menu, with the form's menus in it.
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
-          : f.doc.menus.length
+          : f.doc.menus.length || hasTrayStore(f)
             ? { titleMenu: true }
             : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
@@ -1399,14 +1494,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setWindowHistory(win, f.document.history);
       setWindowRevert(win, f.document.revert);
     }
+    // A tray Store's history (F16 § 10.5): the window's history, so the
+    // titlebar menu's Undo / Redo / History and Ctrl+Z reach it.
+    installStoreHistory(f);
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (f.doc.menus.length && f.menus && !f.document)
-      installAuxiliaryTitleMenu(win, f.menus.root, {
+    if (!f.document && (hasTrayStore(f) || (f.doc.menus.length && f.menus))) {
+      // The form's own menus, with a tray Store's Undo / Redo / History
+      // rows in front of them (a document window's menu has the same).
+      let root = f.menus?.root ?? new Menu();
+      if (hasTrayStore(f)) {
+        const { rows, refresh } = storeHistoryRows(f);
+        if (f.menus) {
+          rows.forEach((row, i) => root.add(row, i));
+          root.add(new Menu().separator(), rows.length);
+        } else {
+          root = new Menu().replaceItems(rows);
+        }
+        root.onOpen(refresh);
+      }
+      installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || !f.menus,
+        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory),
       });
+    }
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =
@@ -1651,6 +1763,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.lastFrame = null;
     f.pointer = null;
     f.menus = null;
+    f.storeHistory = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -2147,6 +2260,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
       repeaterRows(formById(fid), designed, keys),
     ),
+    // A tray Store's history changed (F16 § 10.5): its timeline, for the
+    // form window's History panel.
+    "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
+      storeHistoryPost(formById(fid), trayId, timeline);
+      return null;
+    }),
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
     // (the form's getter for it).
@@ -2643,6 +2762,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (f.document && !sample.inText)
         if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
           return true;
+      if (!f.document && storeHistoryKey(f, sample)) return true;
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
@@ -2989,17 +3109,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // A new, removed or re-aritied handler: the form's base class's raise_
       // table must list them.
       if (changed) {
+        // The base class compiles with the project's text (projectSource),
+        // so it is swapped as a user class is: on fresh lines past the text.
+        const baseStart = nextSwapLine;
+        const base = formBaseSource({
+          id: f.id,
+          name: f.form.name,
+          handlers: [...next].map(([method, arity]) => ({ method, arity })),
+          // The getters, the tray, the bound rows and the Repeaters (F16)
+          // stay on the swapped base.
+          ...bootFormParts(f.doc),
+        });
+        nextSwapLine = baseStart + base.split("\n").length + 1;
         const raise = await running.hotSwap(
-          formBaseSource({
-            id: f.id,
-            name: f.form.name,
-            handlers: [...next].map(([method, arity]) => ({ method, arity })),
-            // The getters, the tray, the bound rows and the Repeaters (F16)
-            // stay on the swapped base.
-            ...bootFormParts(f.doc),
-          }),
+          "\n".repeat(baseStart - 1) + base,
           formBaseName(f.form.name),
-          { library: true },
         );
         if (raise.status !== "ok" && !over())
           cb.output({
@@ -3054,12 +3178,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const at = f.library ? null : place(f.line);
       const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
       const inLib = lib ? locateLibraryLine(lib, f.line) : null;
+      // A line of the project's text that is no unit's — a form's generated
+      // base class (projectSource's prefix) — is library code to the user.
+      const library = f.library || (!at && !inLib);
       return {
         index,
         function: f.function,
         unit: at?.unit ?? null,
         line: inLib?.line ?? at?.line ?? f.line,
-        library: f.library,
+        library,
         ...(lib && inLib
           ? {
               imported: {
@@ -3112,6 +3239,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     }
     const next = toRunPause(raw);
+    // A step that landed in a form's generated base class — lines of the
+    // project's text no unit owns — steps on, as the engine does through
+    // the bootstrap's lines, until it reaches the program's own.
+    if (next.reason === "step" && next.unit === null && !libraryFrame(raw.frames)) {
+      vm?.debugger?.resume("stepInto");
+      return;
+    }
     // An import of a library that does not compile: its compile error, not
     // this stop, says why (errorReports), so let the import fail.
     if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {

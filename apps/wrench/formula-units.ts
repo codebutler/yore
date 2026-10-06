@@ -153,14 +153,11 @@ export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
         unit: formulaUnitId({ formId, objectId: c.id, key }),
         names: headNames(bind.formula),
       });
-      // Two-way: the cell follows the row too.
-      if (bind.twoWay) {
-        const cell = headNames(bind.formula)[0];
-        for (const target of cell ? (byName.get(cell) ?? []) : []) {
-          const n = nodes.get(target)!;
-          nodes.set(target, { ...n, names: [...n.names, c.name] });
-        }
-      }
+      // A two-way row writes the cell its chain lands on (`store.selection`,
+      // `item.done`), never the object the chain starts from, and nothing a
+      // formula reads can be written by a row except that cell — so the
+      // write-back adds no edge. (Modelled as head → row it made every
+      // Repeater whose Selected links into the Store its Items read a cycle.)
     }
   const edges = (id: string): string[] =>
     (nodes.get(id)?.names ?? []).flatMap((name) => byName.get(name) ?? []).filter((x) => x !== id);

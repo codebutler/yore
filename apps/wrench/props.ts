@@ -424,6 +424,8 @@ export function readTrayProp(item: TrayItemSpec, key: string): PropValue {
       return item.name;
     case "type":
       return item.type ?? "";
+    case "of":
+      return item.of ?? "";
     case "value":
       return item.value ?? "";
     case "formula":

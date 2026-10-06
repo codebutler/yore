@@ -23,6 +23,8 @@ export interface TrayItemSpec {
   readonly kind: string;
   readonly name: string;
   readonly type?: string;
+  /** A Store's record class (the project's Record it holds): `Todo`. */
+  readonly of?: string;
   readonly value?: string;
   readonly formula?: string;
   readonly props: Readonly<Record<string, PropValue>>;
@@ -99,6 +101,44 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
     ],
     events: [],
   },
+  {
+    kind: "Store",
+    label: "Store",
+    icon: "archive",
+    description:
+      "The form's records, kept live: a list of one of the project's Records that a Repeater's Items, a count label and a selection follow, saved to a file, with undo in the window's History.",
+    module: "lib/store",
+    className: "Store",
+    rows: [
+      {
+        key: "of",
+        label: "Of",
+        kind: "text",
+        description: "The Record it holds (Todo): one of the project's Records.",
+      },
+      {
+        key: "persist",
+        label: "Persist",
+        kind: "path",
+        description:
+          "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only.",
+      },
+    ],
+    events: [
+      {
+        name: "Ready",
+        params: ["e"],
+        description: "The Store has read its file (or has no file) and can be changed.",
+        sample: null,
+      },
+      {
+        name: "Failed",
+        params: ["e"],
+        description: "The Store could not read its file; e is why.",
+        sample: "String",
+      },
+    ],
+  },
 ];
 
 /** A generated kind's row as a Properties row. */
@@ -165,6 +205,13 @@ export function trayMakerSource(item: TrayItemSpec): string {
       return `Signal.new(${item.value?.trim() || "null"})`;
     case "Computed":
       return `Signal.computed(Fn.new { ${item.formula?.trim() || "null"} }, ${JSON.stringify(item.name)})`;
+    case "Store": {
+      const of = item.of?.trim();
+      if (!of || !/^[A-Z][A-Za-z0-9]*$/.test(of))
+        return `Fiber.abort(${JSON.stringify(`${item.name}: a Store needs one of the project's Records in its Of row.`)})`;
+      const path = typeof item.props.persist === "string" ? item.props.persist.trim() : "";
+      return path ? `Store.new(${of}).persist(${JSON.stringify(path)})` : `Store.new(${of})`;
+    }
     default: {
       // A generated kind: its class's constructor takes its rows as a map.
       const entries = Object.entries(item.props).map(
@@ -182,6 +229,7 @@ export function trayItemRecord(item: TrayItemSpec): YamlRecord {
     kind: item.kind,
     name: item.name,
     ...(item.type ? { type: item.type } : {}),
+    ...(item.of ? { of: item.of } : {}),
     ...(item.value !== undefined ? { value: item.value } : {}),
     ...(item.formula !== undefined ? { formula: item.formula } : {}),
     ...(Object.keys(item.props).length ? { props: { ...item.props } } : {}),
@@ -231,6 +279,7 @@ export function parseTrayItem(raw: unknown, at: string): TrayItemSpec {
     kind,
     name,
     ...(raw.type !== undefined ? { type: str(raw.type, `${at}.type`) } : {}),
+    ...(raw.of !== undefined ? { of: str(raw.of, `${at}.of`) } : {}),
     ...(raw.value !== undefined ? { value: str(raw.value, `${at}.value`) } : {}),
     ...(raw.formula !== undefined ? { formula: str(raw.formula, `${at}.formula`) } : {}),
     props,

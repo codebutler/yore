@@ -141,18 +141,28 @@ export function repeaterItemType(
       readonly id: string;
       readonly binds?: Readonly<Record<string, { readonly formula: string }>>;
     }[];
-    readonly tray?: readonly { readonly name: string; readonly type?: string }[];
+    readonly tray?: readonly {
+      readonly name: string;
+      readonly kind?: string;
+      readonly type?: string;
+      readonly of?: string;
+    }[];
   },
   repeaterId: string,
 ): string | null {
   const formula = doc.controls
     .find((c) => c.id === repeaterId)
     ?.binds?.[REPEATER_ITEMS_KEY]?.formula.trim();
-  if (!formula || !/^[a-z_][A-Za-z0-9_]*$/.test(formula)) return null;
-  const type = doc.tray
-    ?.find((t) => t.name === formula)
-    ?.type?.replace(/\s+/g, " ")
-    .trim();
+  if (!formula) return null;
+  // A tray item's name, or a query over a tray Store (`todos.where {…}`):
+  // the item's type says what the rows hold.
+  const head = /^([a-z_][A-Za-z0-9_]*)(?:\.(?:where|sortBy)\b.*)?$/.exec(formula)?.[1];
+  if (!head) return null;
+  const item = doc.tray?.find((t) => t.name === head);
+  if (!item) return null;
+  if (item.kind === "Store") return item.of?.trim() || null;
+  if (head !== formula) return null;
+  const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
   return m ? m[1]! : null;

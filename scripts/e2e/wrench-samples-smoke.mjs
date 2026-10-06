@@ -369,6 +369,25 @@ results.push(
   "todo-form: Enter adds a Repeater row per Todo, the bound status counts, a row's Remove gets its item",
 );
 
+await start("rolodex.wrench");
+// A tray Store: Add makes a contact and selects it; the linked Name box
+// writes its cell, so the Repeater row shows the name.
+ab("press", "Enter"); // Add is the Default button
+await until("a row", () => /\(no name\)/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("type", "Ada Lovelace");
+await until("the row follows the cell", () => /Ada Lovelace/.test(window.__smokeRunText()));
+assert.match(evaluate(runText), /1 contact/, "the status counts the Store");
+results.push("rolodex: Add selects a new contact; a linked detail box writes its cell; the row follows");
+
+await start("habits.wrench");
+evaluate(focusField, 0);
+ab("type", "Stretch");
+ab("press", "Enter");
+await until("a row", () => /Stretch/.test(window.__smokeRunText()));
+assert.match(evaluate(runText), /0 of 1 done today/, "the status counts a query");
+results.push("habits: Enter adds a habit row over the Store; the status counts a query");
+
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
 await until("green", () => /Now!/.test(window.__smokeRunText()));

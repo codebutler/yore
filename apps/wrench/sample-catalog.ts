@@ -212,14 +212,14 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "rolodex.wrench",
     title: "Rolodex",
-    description: "Master/detail over a Store of Contact records: a Repeater links the selection, detail boxes link its cells, rules show as problems, History undoes.",
-    icon: "contact",
+    description: "Master/detail over a Store: linked detail boxes, rules as problems, History.",
+    icon: "user",
   },
   {
     file: "habits.wrench",
     title: "Habits",
-    description: "A Store, a Timer and queries: each row's Checked follows the habit's days one way, a streak names a module's static, and a query counts.",
-    icon: "calendar-check",
+    description: "A Store, a Timer and queries: one-way row formulas, a module's streak.",
+    icon: "check-double",
   },
   {
     file: "todo-form.wrench",

@@ -280,6 +280,10 @@ export interface TestRun {
   ref(name: string): ObjectRef;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
+  /** The user types `text` into a text control (by name or id): its value,
+   *  then the input event its widget reports — what a linked cell hears —
+   *  then the blocks and handlers it fired. */
+  input(name: string, text: string): Promise<number>;
   /** Pick a menu item (by name) on its form, the way a titlebar click or
    *  its shortcut does; returns the interpret's result code. */
   menu(name: string): Promise<number>;
@@ -1535,6 +1539,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       for (const w of watches.slice())
         if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
           await w.fn({ change: { path } });
+      await settled();
     },
     storeHistory(formId, trayId) {
       return storeHistories.get(`${formId}/${trayId}`) ?? null;
@@ -1727,6 +1732,20 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     ref: (name) => widgetRef(all.get(idOf(name))!),
     type(name, key, value) {
       all.get(idOf(name))!.instance.set(key, value);
+    },
+    async input(name, text) {
+      const control = all.get(idOf(name))!;
+      control.instance.set("value", text);
+      const widget = control.instance.widget;
+      const shown = windows.find((w) => contains(w.window, widget.id));
+      const onForm = shown
+        ? null
+        : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      const event = { type: "input" as const, id: widget.id, value: text };
+      if (shown) shown.renderer.emit(event);
+      else renderer.emit(event, trees.get(onForm![0])!);
+      return settled();
     },
     popups,
     async menu(name) {

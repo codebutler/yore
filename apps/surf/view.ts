@@ -20,30 +20,32 @@ import {
   ToolButton,
   NavGroup,
   Span,
-  Form,
+  FieldGroup,
   Sidebar,
   Throbber,
   EmptyState,
-  DocumentLayout,
-  type DocumentAdoptRequest,
-  type DocumentTab,
-  type DocumentWindowHost,
   type SidebarGroup,
   type SidebarItemSpec,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   percent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { getServers, onServersChanged } from "../../sdk/system/web.ts";
 import type { ServerInfo } from "./store.ts";
 import { createSurfTabs } from "./tabs.ts";
+import {
+  DocumentLayout,
+  type DocumentAdoptRequest,
+  type DocumentLayoutTab,
+  type DocumentWindowHost,
+} from "../../sdk/gui/document-layout.ts";
 import { createSurfTab, type SurfTabView } from "./tab-view.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Sidebar visibility and drag width both persist on the splitter's own
 // `persistKey`, so they are global across Surf's windows (it is multi-
@@ -59,7 +61,7 @@ export interface TabHome {
 }
 
 /** One tab's record: what the layout draws, and the live page. */
-export interface SurfTab extends DocumentTab {
+export interface SurfTab extends DocumentLayoutTab {
   readonly id: string;
   readonly title: ReadSignal<string>;
   readonly icon: ReadSignal<string>;
@@ -134,7 +136,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     let record: SurfTab | null = null;
     const view = createSurfTab({
       name: id,
-      engine: { gecko: createGeckoController(() => record?.home.window ?? null) },
       openTab: (url) => record?.home.openBeside(url, id),
     });
     record = {
@@ -225,9 +226,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     return {
       id: value,
       label: new Span(label).ellipsis().maxW(percent(100)),
-      // Server rows stack name-over-host (classic flex-direction override on
-      // the light-DOM host element).
-      configure: (w) => void w.flexCol().items("start").gap(0),
+      // Server rows stack name-over-host.
+      stacked: true,
     };
   }
 
@@ -255,14 +255,15 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
               .padY(4)
               .padX(12)
               .size(12)
-              .color(fg(0.5))
+              .foreground(fg(0.5))
               .align("left")
           : undefined,
     });
 
-    return new Sidebar(groups, activeValue, {
-      onChange: (value) => void navigate("yore://" + value + "/"),
-    })
+    return new Sidebar(groups)
+      .bindValue(activeValue)
+      .onChange((value) => activeValue.set(value))
+      .onChange((value) => void navigate("yore://" + value + "/"))
       .wFull()
       .h(percent(100));
   });
@@ -274,11 +275,14 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     return servers().filter((s) => !s.isSelf).length;
   });
 
-  const toggleBtn = new StatusToggle(sidebarShown, {
+  const toggleBtn = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  }).mR(6);
+  })
+    .bindPressed(sidebarShown)
+    .onToggle((on) => sidebarShown.set(on))
+    .mR(6);
 
   // ── Pages ───────────────────────────────────────────────────────────
 
@@ -288,9 +292,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .inlineFlex()
     .justify("center")
     .borderLeft(fg(0.1))
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .cursor("pointer")
-    .hover((s) => s.color(fg()).bg(fg(0.08)))
+    .hover(new Style().foreground(fg()).background(fg(0.08)))
     .ariaLabel("New tab")
     .tooltip("New Tab")
     .child(new Icon("plus").size(15))
@@ -318,7 +322,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         .get()
         .map((group) => group.active),
     );
-    const away = cx.window.suspended.get();
+    const away = cx.window.isSuspended();
     for (const tab of tabs.tabs.get()) untrack(() => tab.view.setShown(!away && shown.has(tab.id)));
   });
 
@@ -328,23 +332,15 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
   const front = () => untrack(() => focused.get())?.view;
 
-  const navGroup = new NavGroup({
-    variant: "icon",
-    back: {
-      tooltip: "Back",
-      enabled: computed(() => focused.get()?.view.canBack.get() ?? false),
-      onClick: () => void front()?.goBack(),
-    },
-    forward: {
-      tooltip: "Forward",
-      enabled: computed(() => focused.get()?.view.canForward.get() ?? false),
-      onClick: () => void front()?.goForward(),
-    },
-  });
+  const navGroup = new NavGroup({ variant: "icon" })
+    .bindBackEnabled(computed(() => focused.get()?.view.canBack.get() ?? false))
+    .bindForwardEnabled(computed(() => focused.get()?.view.canForward.get() ?? false))
+    .onBack(() => void front()?.goBack())
+    .onForward(() => void front()?.goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => void front()?.reload());
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
-  const urlForm = new Form()
+  const urlForm = new FieldGroup()
     .grow()
     .flexRow()
     .items("stretch")
@@ -356,8 +352,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   const throbber = new Throbber("globe")
     .flexNone()
     .padX(10)
-    .color(accent(0.85))
-    .bg(accent(0.1))
+    .foreground(accent(0.85))
+    .background(accent(0.1))
     .borderLeft(accent(0.4))
     .borderBottom(accent(0.3))
     .boxBorder()
@@ -423,7 +419,10 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     defaultPx: 168,
     min: 120,
     max: 360,
-  }).bindShowA(sidebarShown, { persist: true, legacyKey: SIDEBAR_SHOWN_KEY });
+    persistShown: true,
+  });
+  sidebarShown.set(content.storedShown("a", SIDEBAR_SHOWN_KEY) ?? sidebarShown.get());
+  content.bindShowA(sidebarShown);
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

@@ -8,6 +8,7 @@
 // sdk/net/yorelink/internal/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -138,11 +139,10 @@ export function create() {
     extraMenuItems: (win) => {
       const entry = getWindowInstance(win, sheetWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        new Menu().separator(),
+        new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };

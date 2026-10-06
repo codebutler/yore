@@ -9,8 +9,8 @@ import {
 import { copyControls, duplicateControls, pasteControls, pasteName } from "./clipboard.ts";
 
 function doc2(): FormDoc {
-  const a = addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  return addControl(a.doc, "label", { rect: { x: 200, y: 100 }, id: "c_b" }).doc;
+  const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
+  return addControl(a.doc, "Label", { rect: { x: 200, y: 100 }, id: "c_b" }).doc;
 }
 
 describe("clipboard", () => {
@@ -28,7 +28,7 @@ describe("clipboard", () => {
     const pasted = first.doc.controls.at(-1)!;
     expect(first.ids).toEqual([pasted.id]);
     expect(pasted.id).not.toBe("c_a");
-    expect(pasted).toMatchObject({ name: "button2", type: "button", x: 50, y: 70, tabIndex: 2 });
+    expect(pasted).toMatchObject({ name: "button2", type: "Button", x: 50, y: 70, tabIndex: 2 });
     expect(pasted.props.text).toBe("button1"); // VB6 keeps the caption
     // A second paste cascades rather than stacking.
     const second = pasteControls(first.doc, payload);
@@ -51,15 +51,15 @@ describe("clipboard", () => {
       renameControl(doc2(), "c_b", "free"),
       "class Form1 is Form {\n  total { 0 }\n}\n",
     );
-    expect(pasteName({ name: "free", type: "label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "total", type: "label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "Old", type: "label" }, doc)).toBe("label1");
-    expect(pasteName({ name: "kept", type: "label" }, doc)).toBe("kept");
+    expect(pasteName({ name: "free", type: "Label" }, doc)).toBe("label1");
+    expect(pasteName({ name: "total", type: "Label" }, doc)).toBe("label1");
+    expect(pasteName({ name: "Old", type: "Label" }, doc)).toBe("label1");
+    expect(pasteName({ name: "kept", type: "Label" }, doc)).toBe("kept");
   });
 
   test("a paste the edge would clamp back onto itself cascades up-left instead", () => {
     // Flush against the default form's bottom-right (button 100×30, form 480×320).
-    const edge = addControl(blankForm(), "button", { rect: { x: 380, y: 290 }, id: "c_edge" }).doc;
+    const edge = addControl(blankForm(), "Button", { rect: { x: 380, y: 290 }, id: "c_edge" }).doc;
     expect(duplicateControls(edge, ["c_edge"]).doc.controls.at(-1)).toMatchObject({
       name: "button2",
       x: 370,
@@ -69,7 +69,7 @@ describe("clipboard", () => {
     // of it must not stack on the first.
     const big = addControl(
       { ...blankForm(), form: { ...blankForm().form, width: 900, height: 700 } },
-      "button",
+      "Button",
       { rect: { x: 800, y: 600 }, id: "c_far" },
     ).doc;
     const payload = copyControls(big, ["c_far"])!;
@@ -82,7 +82,7 @@ describe("clipboard", () => {
   test("paste clamps copies from a larger form into this one", () => {
     const big = addControl(
       { ...blankForm(), form: { ...blankForm().form, width: 900, height: 700 } },
-      "button",
+      "Button",
       { rect: { x: 800, y: 600 }, id: "c_far" },
     ).doc;
     const into = pasteControls(blankForm(), copyControls(big, ["c_far"])!).doc;
@@ -99,11 +99,11 @@ describe("clipboard", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    let doc = addControl(blankForm(), "groupbox", {
+    let doc = addControl(blankForm(), "GroupBox", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
     }).doc;
-    doc = addControl(doc, "radio", { rect: { x: 10, y: 20 }, id: "r", parent: "g" }).doc;
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 20 }, id: "r", parent: "g" }).doc;
     return doc;
   }
 
@@ -115,14 +115,14 @@ describe("containers (F8)", () => {
     expect(out.ids).toHaveLength(1);
     const copy = out.doc.controls.find((c) => c.id === out.ids[0])!;
     const kid = out.doc.controls.find((c) => c.parent === copy.id)!;
-    expect(kid).toMatchObject({ type: "radio", x: 10, y: 20 });
+    expect(kid).toMatchObject({ type: "Radio", x: 10, y: 20 });
     expect(kid.id).not.toBe("r");
     // Cascaded one step so it is visible; the child did not move with it twice.
     expect(copy.x).toBe(110);
   });
 
   test("a paste lands in the given container; duplicate stays in the original's", () => {
-    const doc = addControl(framed(), "button", { rect: { x: 350, y: 10 }, id: "b" }).doc;
+    const doc = addControl(framed(), "Button", { rect: { x: 350, y: 10 }, id: "b" }).doc;
     const into = pasteControls(doc, copyControls(doc, ["b"])!, 10, "g");
     const pasted = into.doc.controls.find((c) => c.id === into.ids[0])!;
     expect(pasted.parent).toBe("g");

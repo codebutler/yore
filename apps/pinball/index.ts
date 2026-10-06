@@ -39,7 +39,7 @@ export function create(context: AppFactoryContext) {
       driver = createPinballDriver(view.stageHost, {
         setScore: (n) => view.setScore(n),
         setBalls: (text) => view.setBalls(text),
-        isActive: () => window.visible.get(),
+        isActive: () => window.isShowing(),
       });
       return view;
     },

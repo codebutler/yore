@@ -19,11 +19,6 @@ export const manifest = {
     },
   ],
   module: () => import("./index.ts"),
-  // The run-time object model as data, for Help's Wren ▸ Wrench Object Model
-  // pages — the same description the prelude, completion and the Object
-  // Browser read.
-  objectModel: () =>
-    import("../../sdk/wren/runtime/object-model.ts").then((m) => m.wrenchClasses()),
 
   verbs: {
     new: {
@@ -41,6 +36,54 @@ export const manifest = {
     save: {
       description: "Flush the frontmost project's pending edits to disk.",
       args: {},
+    },
+    // The IDE's add-in surface (F12.3): an add-in is any script that calls
+    // these. Each acts on the frontmost project, as one named undo step.
+    open: {
+      description: "Open the Wrench project at a path in its own window.",
+      args: { path: { type: "string" } },
+      returns: { type: "string", description: "The project's path" },
+      jsMethod: "openPath",
+    },
+    addControl: {
+      description:
+        "Add a control of a Toolbox type (Button, Label, ListBox…) below the form's others; returns its name.",
+      args: {
+        type: { type: "string" },
+        name: { type: "string", optional: true },
+        form: { type: "string", optional: true },
+      },
+      returns: { type: "string" },
+    },
+    setProperty: {
+      description:
+        "Set a property of a control (by name), or of the form when no object is given, as the Properties window would.",
+      args: {
+        object: { type: "string", optional: true },
+        property: { type: "string" },
+        value: { type: "any" },
+        form: { type: "string", optional: true },
+      },
+    },
+    insertCode: {
+      description:
+        "Put lines of code into a form's or module's code (into: its name), before a 1-based line or at the end; returns the line it starts at.",
+      args: {
+        code: { type: "string" },
+        into: { type: "string", optional: true },
+        line: { type: "int", optional: true },
+      },
+      returns: { type: "int" },
+    },
+    run: {
+      description: "Start the frontmost project (as F5 does).",
+      args: {},
+      jsMethod: "startProject",
+    },
+    end: {
+      description: "End the frontmost project's run.",
+      args: {},
+      jsMethod: "endProject",
     },
   },
 };

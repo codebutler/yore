@@ -1,24 +1,30 @@
 // Closed semantic contract for renderer-owned engine surfaces.
 
-/** Built-in engine realizations. The renderer owns the native surface and
- * vendor lifecycle for each kind; programs select a semantic capability. */
+/** Which engine a surface runs: the DOOM, ClassiCube or Tux Racer game, or the Gecko web browser. */
 export type EngineSurfaceKind = "doom" | "classicube" | "tuxracer" | "gecko";
-export type DoomMode = "sp" | "host" | "join";
 
-/** App policy supplied to an engine without exposing its native host. */
-export interface DoomSurfaceController {
-  readonly prepare: (mode: DoomMode) => Promise<DoomBootPolicy | null>;
-  readonly shutdown: () => Promise<void>;
+/** A WAD file DOOM loads, given as its name and bytes. */
+export interface DoomWad {
+  /** The file's path, relative to the folder it was read from. */
+  readonly path: string;
+  /** The file's contents. */
+  readonly bytes: Uint8Array;
 }
 
+/** How DOOM starts: the command-line arguments and the WAD files it loads. */
 export interface DoomBootPolicy {
+  /** Extra chocolate-doom arguments (`-server`, `-connect 1`…). */
   readonly extraArgs?: readonly string[];
+  /** Load `userWads` in place of the shareware episode. */
   readonly useUserWads?: boolean;
-  readonly userWads?: readonly { readonly path: string; readonly bytes: Uint8Array }[];
+  /** WAD files to load when `useUserWads` is on. */
+  readonly userWads?: readonly DoomWad[];
 }
 
+/** The desktop services an engine needs and a program does not supply: the
+ *  Gecko browser's disc, sockets and dialogs. The composition root installs
+ *  them (sdk/gui/internal/engine-services.ts). */
 export interface EngineSurfaceController {
-  readonly doom?: DoomSurfaceController;
   readonly gecko?: GeckoSurfaceController;
 }
 
@@ -87,7 +93,7 @@ export interface GeckoContextMenuActions {
   readonly paste: () => void;
   readonly navigate: (displayUrl: string) => void;
   readonly newWindow: (displayUrl: string) => void;
-  readonly saveUrl: (displayUrl: string) => void;
+  readonly saveUrl: (displayUrl: string, options?: { document?: boolean }) => void;
 }
 
 /** A context-menu request crosses the engine boundary without a DOM target. */
@@ -129,6 +135,20 @@ export type GeckoPickerReply =
       }[];
     };
 
+export interface GeckoSaveRequest {
+  readonly name: string;
+  readonly title?: string;
+  readonly type?: string;
+  readonly url?: string;
+}
+
+/** Destination authority stays in the host; the engine receives only a name. */
+export interface GeckoSaveTarget {
+  readonly name: string;
+  write(data: Blob): Promise<void>;
+  error(message: string): Promise<void>;
+}
+
 export interface GeckoSurfaceController {
   readonly resources: () => Promise<{
     readonly bundleUrl: string;
@@ -142,7 +162,15 @@ export interface GeckoSurfaceController {
     request: GeckoPickerRequest,
     signal: AbortSignal,
   ) => Promise<GeckoPickerReply>;
-  readonly onPrompt?: (request: GeckoPromptRequest) => Promise<GeckoPromptReply>;
+  readonly onSave?: (
+    request: GeckoSaveRequest,
+    signal: AbortSignal,
+  ) => Promise<GeckoSaveTarget | null>;
+  readonly onSaveError?: (message: string, signal: AbortSignal) => Promise<void>;
+  readonly onPrompt?: (
+    request: GeckoPromptRequest,
+    signal: AbortSignal,
+  ) => Promise<GeckoPromptReply>;
   readonly onContextMenu?: (
     request: GeckoContextMenuRequest,
     actions: GeckoContextMenuActions,
@@ -153,18 +181,30 @@ export interface GeckoSurfaceController {
   ) => () => void;
 }
 
+/**
+ * Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`),
+ * the web (`http`) or something else (`unknown`).
+ *
+ * @wren-value
+ */
 export type EngineSurfaceLocation =
   | {
+      /** What kind of place it is: "yore", "file", "http" or "unknown". */
       readonly kind: "yore";
+      /** The address as the desktop writes it. */
       readonly url: string;
+      /** A YoreNet site's name. */
       readonly hostname: string;
+      /** The path within the site, or the desktop file's path. */
       readonly path: string;
+      /** A YoreNet site's owner. */
       readonly pubkey: string;
     }
   | { readonly kind: "file"; readonly url: string; readonly path: string }
   | { readonly kind: "http"; readonly url: string }
   | { readonly kind: "unknown"; readonly url: string };
 
+/** How the engine got to a location: the same page, a redirect, a navigation, or the address it was given. */
 export type EngineSurfaceLocationChange = "same" | "redirect" | "navigate" | "seed";
 
 export interface EngineSurfaceState {
@@ -173,10 +213,16 @@ export interface EngineSurfaceState {
   readonly controller?: EngineSurfaceController;
 }
 
+/** What an engine surface loads: an address, and for DOOM how it starts. */
 export interface EngineSurfaceLoad {
+  /** The address (`doom://sp`, `classicube://game`, `tuxracer://game`, or a page for Gecko). */
   readonly url: string;
+  /** Gecko: the YoreNet site's owner, for a `yore://` address. */
   readonly pubkey?: string | null;
+  /** Gecko: the proxy DNS zone to reach the site through (the first one by default). */
   readonly zone?: string;
+  /** DOOM: its arguments and WAD files (none: the shareware episode, single player). */
+  readonly doom?: DoomBootPolicy;
 }
 
 export type EngineSurfaceAction =

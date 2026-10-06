@@ -1,8 +1,10 @@
 // Value-only adapters between the VFS and the GUI file-transfer contract.
 // Browser DataTransfer and object-URL details belong to the platform renderer.
 
-import { readBlob, stat } from "../../files.ts";
-import type { FileDragExport } from "../../../gui/toolkit.ts";
+import { boundFileSystem } from "./files-binding.ts";
+import type { AppVfs } from "./vfs-instance.ts";
+import { transferZip } from "./transfer-zip.ts";
+import type { FileDragExport, FileDragEntry, FileDragSnapshot } from "../../../gui/toolkit.ts";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",
@@ -37,20 +39,121 @@ function downloadName(path: string, mime: string): string {
   return extension ? `${name}.${extension}` : name;
 }
 
-export async function prepareFileDragExport(path: string): Promise<FileDragExport | null> {
-  try {
-    const entry = await stat(path);
-    if (!entry || entry.type === "folder" || entry.type === "alias") return null;
-    const blob = await readBlob(path);
-    if (!blob) return null;
-    const mime = blob.type || "application/octet-stream";
-    return {
-      name: downloadName(path, mime),
-      mime,
-      bytes: new Uint8Array(await blob.arrayBuffer()),
-    };
-  } catch (error) {
-    console.warn("[file-transfer] drag export failed for", path, error);
-    return null;
+export async function prepareFileDragExport(
+  path: string,
+  files: AppVfs = boundFileSystem(),
+): Promise<FileDragExport | null> {
+  const entry = await files.stat(path);
+  if (!entry || entry.type === "folder" || entry.type === "alias") return null;
+  const blob = await files.readBlob(path);
+  if (!blob) throw new Error(`Cannot read export bytes: ${path}`);
+  const mime = blob.type || "application/octet-stream";
+  return { name: downloadName(path, mime), mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
+}
+
+function checkName(name: string): void {
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    /[\\/:]/.test(name) ||
+    name.includes(String.fromCharCode(0))
+  )
+    throw new Error(`Cannot export this filename: ${name}`);
+}
+
+async function snapshotEntry(
+  path: string,
+  owner: AppVfs,
+  nested = false,
+  depth = 0,
+): Promise<FileDragEntry> {
+  if (depth >= 256) throw new Error("Export tree is too deep");
+  const entry = await owner.stat(path);
+  if (!entry) throw new Error(`Export item no longer exists: ${path}`);
+  if (entry.type === "alias") throw new Error(`Alias export is not supported: ${path}`);
+  const name = basename(path);
+  checkName(name);
+  if (entry.type === "folder") {
+    const children: FileDragEntry[] = [];
+    for (const child of await owner.list(path)) {
+      const childName = child.name || basename(child.path || "");
+      checkName(childName);
+      children.push(await snapshotEntry(`${path}/${childName}`, owner, true, depth + 1));
+    }
+    return { name, children };
   }
+  const file = await prepareFileDragExport(path, owner);
+  if (!file) throw new Error(`Export item changed while reading: ${path}`);
+  // Descendant names are literal directory entries; MIME extensions apply only
+  // to standalone downloads, where that has always been the export policy.
+  return { ...file, name: nested ? name : file.name };
+}
+
+async function snapshotFiles(
+  paths: readonly string[],
+  owner: AppVfs,
+): Promise<FileDragSnapshot | null> {
+  if (!paths.length) return null;
+  const files: FileDragEntry[] = [];
+  const names = new Set<string>();
+  for (const path of paths) {
+    const file = await snapshotEntry(path, owner);
+    let name = file.name;
+    for (let suffix = 2; names.has(name); suffix++) {
+      const dot = "children" in file ? -1 : file.name.lastIndexOf(".");
+      name =
+        dot > 0
+          ? `${file.name.slice(0, dot)} (${suffix})${file.name.slice(dot)}`
+          : `${file.name} (${suffix})`;
+    }
+    names.add(name);
+    files.push({ ...file, name });
+  }
+  const first = files[0];
+  const download = files.length === 1 && !("children" in first) ? first : await transferZip(files);
+  if (files.length === 1 && "children" in first)
+    return { files, download: { ...download, name: `${first.name}.zip` } };
+  return { files, download };
+}
+
+function createExportSession() {
+  const pending = new Set<Promise<FileDragSnapshot | null>>();
+  let closing: Promise<void> | null = null;
+  return {
+    get closing() {
+      return closing !== null;
+    },
+    prepare(paths: readonly string[]): Promise<FileDragSnapshot | null> {
+      if (closing) return Promise.reject(new Error("File export session has ended"));
+      const result = snapshotFiles([...paths], boundFileSystem());
+      pending.add(result);
+      void result.then(
+        () => pending.delete(result),
+        () => pending.delete(result),
+      );
+      return result;
+    },
+    dispose(): Promise<void> {
+      return (closing ??= Promise.resolve().then(async () => {
+        const settled = await Promise.allSettled(pending);
+        const errors = settled.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (errors.length === 1) throw errors[0];
+        if (errors.length) throw new AggregateError(errors, "File export cleanup failed");
+      }));
+    },
+  };
+}
+let exportSession = createExportSession();
+export function beginFileExports(): () => Promise<void> {
+  if (exportSession.closing) exportSession = createExportSession();
+  const owned = exportSession;
+  return () => owned.dispose();
+}
+export function prepareFileDragSnapshot(
+  paths: readonly string[],
+): Promise<FileDragSnapshot | null> {
+  return exportSession.prepare(paths);
 }

@@ -1,5 +1,5 @@
 import type { RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
-import { validateCanvasSurfaceState, validateCanvasSceneState } from "./canvas-surface-contract.ts";
+import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
   | "assistant-character"
@@ -8,7 +8,6 @@ export type SkiaUnsupportedDomainKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "html-document"
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
@@ -26,7 +25,6 @@ export type SkiaRequiredCapability =
   | "code-editor-surface"
   | "media-player-surface"
   | "web-content-surface"
-  | "html-document-surface"
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
@@ -43,7 +41,6 @@ export type SkiaCapabilityOwner =
   | "native-editor:code"
   | "native-runtime:media"
   | "native-runtime:web-content"
-  | "native-renderer:html-document"
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
@@ -87,10 +84,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "code-editor": { required: "code-editor-surface", owner: "native-editor:code" },
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
-  "html-document": {
-    required: "html-document-surface",
-    owner: "native-renderer:html-document",
-  },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },
@@ -125,7 +118,6 @@ export function admitSkiaSnapshots(
     if (snapshot.kind === "canvas" && canvas)
       try {
         validateCanvasSurfaceState(canvas);
-        validateCanvasSceneState(canvas.profile, snapshot.state.content.canvasScene);
       } catch {
         validCanvasState = false;
       }
@@ -133,7 +125,9 @@ export function admitSkiaSnapshots(
       snapshot.kind === "canvas" &&
       (!validCanvasState ||
         !canvas ||
-        (canvas.profile !== "scene" &&
+        // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
+        // until it claims one, so it is admitted.
+        (canvas.profile !== "unclaimed" &&
           canvas.profile !== "mirror" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
@@ -152,7 +146,10 @@ export function admitSkiaSnapshots(
         required: "canvas-surface",
         owner: "native-renderer:canvas",
       };
-    const requirement = snapshot.kind === "canvas" ? null : unsupportedRequirement(snapshot.kind);
+    const editor = snapshot.state.content.codeEditor;
+    const supportedEditor = snapshot.kind === "code-editor" && !!editor;
+    const requirement =
+      snapshot.kind === "canvas" || supportedEditor ? null : unsupportedRequirement(snapshot.kind);
     if (requirement)
       return {
         type: "unsupported-renderer-capability",

@@ -2,7 +2,7 @@
 // The retained widget describes content and placement; the platform adapter
 // owns desktop-layer insertion and the layout-subtree canvas fallback.
 
-import { PreviewStamp } from "../sdk/gui/toolkit.ts";
+import { PreviewStamp } from "../sdk/gui/desktop.ts";
 import { mountWidgetPreviewStamp } from "../sdk/platform/renderer/dom/widget-preview-stamp.ts";
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 

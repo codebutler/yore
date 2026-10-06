@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import type { EngineSurfaceController } from "../../sdk/gui/toolkit.ts";
 import { createSurfTab } from "./tab-view.ts";
 
 const loads = (renderer: RecordingRenderer) =>
@@ -12,7 +11,6 @@ function tab() {
   const opened: string[] = [];
   const view = createSurfTab({
     name: "t",
-    engine: { gecko: {} } as unknown as EngineSurfaceController,
     openTab: (url) => opened.push(url),
     frames: () => Promise.resolve(),
   });

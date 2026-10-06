@@ -22,19 +22,20 @@ const key = (value: string): KeyInput => ({
 });
 
 function fixture() {
-  const items = signal<readonly SelectListItem[]>([
+  const items = signal<readonly SelectListItem<string>[]>([
     { id: "a", label: "A" },
     { id: "b", label: "B" },
     { id: "c", label: "C" },
   ]);
   const current = signal<string | null>(null);
   const changes: string[] = [];
-  const list = new SelectList(items, current, {
-    onChange: (id) => {
+  const list = new SelectList<string>()
+    .bindRows(items)
+    .bindValue(current)
+    .onChange((id) => {
       changes.push(id);
       current.set(id);
-    },
-  });
+    });
   const renderer = new RecordingRenderer();
   const before = new WidgetNode("button");
   const after = new WidgetNode("button");
@@ -81,17 +82,18 @@ test("navigation keys move the selection through onChange and reveal the row", (
 });
 
 test("a double-click reports onDblClick from the same press as onChange", () => {
-  const items = signal<readonly SelectListItem[]>([{ id: "a", label: "A" }]);
+  const items = signal<readonly SelectListItem<string>[]>([{ id: "a", label: "A" }]);
   const current = signal<string | null>(null);
   const changes: string[] = [];
   const doubles: string[] = [];
-  const list = new SelectList(items, current, {
-    onChange: (id) => {
+  const list = new SelectList<string>()
+    .bindRows(items)
+    .bindValue(current)
+    .onChange((id) => {
       changes.push(id);
       current.set(id);
-    },
-    onDblClick: (id) => doubles.push(id),
-  });
+    })
+    .onItemDoubleClick((id) => void doubles.push(id));
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "window");
   const row = list.childNodes[0];
@@ -133,21 +135,22 @@ test("PageDown pages by the rows that fit in the scrolling viewport", () => {
 });
 
 test("selectOnPress picks the row on pointer-down; its click only reports a double-click", () => {
-  const items = signal<readonly SelectListItem[]>([
+  const items = signal<readonly SelectListItem<string>[]>([
     { id: "a", label: "A" },
     { id: "b", label: "B" },
   ]);
   const current = signal<string | null>(null);
   const changes: string[] = [];
   const doubles: string[] = [];
-  const list = new SelectList(items, current, {
-    selectOnPress: true,
-    onChange: (id) => {
+  const list = new SelectList<string>()
+    .bindRows(items)
+    .bindValue(current)
+    .selectOnPress()
+    .onChange((id) => {
       changes.push(id);
       current.set(id);
-    },
-    onDblClick: (id) => doubles.push(id),
-  });
+    })
+    .onItemDoubleClick((id) => void doubles.push(id));
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "window");
   const row = list.childNodes[1]!;
@@ -196,5 +199,16 @@ test("selectOnPress picks the row on pointer-down; its click only reports a doub
   // A secondary button does not pick.
   pointer("down", 2);
   expect(changes).toEqual(["b", "b"]);
+  mounted.dispose();
+});
+
+test("the empty row shows the text `empty` sets, whenever it is set", () => {
+  const list = new SelectList<string>().empty("Nothing here");
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "window");
+  expect(list.childNodes[0]!.state.content.text).toBe("Nothing here");
+  list.empty("");
+  mounted.flush();
+  expect(list.childNodes[0]!.state.content.text).toBe("");
   mounted.dispose();
 });

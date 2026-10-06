@@ -11,6 +11,7 @@ import {
   disable,
   isEnabled,
   getStatus,
+  applyWanPrefs,
 } from "../../sdk/system/vnet.ts";
 import {
   validateConfig,
@@ -22,13 +23,12 @@ import {
 } from "../../sdk/system/vnet/internal/config.ts";
 import type { VnetConfig } from "../../sdk/system/vnet/internal/config.ts";
 import { formatProxyNodeUrl } from "../../sdk/system/vnet/internal/proxy/dns.ts";
-import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../sdk/system/vnet/wan/config.ts";
+import { loadWanPrefs, type WanPrefs } from "../../sdk/system/vnet/wan/config.ts";
 import {
   CUSTOM_PROVIDER_ID,
   WAN_PROVIDERS,
   getProvider,
   udpCapability,
-  validateWispUrl,
   type WanProvider,
 } from "../../sdk/system/vnet/internal/wan/providers.ts";
 
@@ -156,28 +156,10 @@ export function loadWan(): WanPrefs {
   return loadWanPrefs();
 }
 
-/** Persist the uplink prefs; re-cycle the stack (if up) so enable() re-resolves
- *  the provider and rebuilds the wan tap with the new config. Returns an error
- *  string or null. A custom relay's URL is vetted here rather than at cycle
- *  time so a typo reads as "that isn't a URL", not "the uplink failed". */
+/** Persist the uplink prefs and re-cycle the stack if it is up (vnet's
+ *  applyWanPrefs). Returns an error string or null. */
 export async function saveWan(prefs: WanPrefs): Promise<string | null> {
-  if (prefs.enabled && prefs.provider === CUSTOM_PROVIDER_ID) {
-    const checked = validateWispUrl(prefs.custom?.url ?? "");
-    if (!checked.ok) {
-      saveWanPrefs(prefs); // keep what they typed; just don't cycle on it
-      return checked.error;
-    }
-  }
-  saveWanPrefs(prefs);
-  if (isEnabled()) {
-    try {
-      await disable({ persist: false });
-      await enable({ persist: false });
-    } catch (err) {
-      return err instanceof Error ? err.message : String(err);
-    }
-  }
-  return null;
+  return applyWanPrefs(prefs);
 }
 
 export { isEnabled, getStatus };

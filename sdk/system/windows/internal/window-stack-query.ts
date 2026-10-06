@@ -4,6 +4,7 @@
 // sdk/platform/window-stack.ts by the shell.
 
 import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 /** What the query needs of a window — values only. */
 export interface StackedWindow {
@@ -39,9 +40,9 @@ export function frontmostAt(
 
 export function stackedWindow(win: Window): StackedWindow {
   return {
-    frameId: () => String(win.frameId()),
-    shown: () => win._presentationAlive() && !win.suspended.get(),
+    frameId: () => String(windowSystem(win).frameId()),
+    shown: () => win._presentationAlive() && !win.isSuspended(),
     frame: () => win.frame(),
-    z: () => win.authoredGeometry().zIndex ?? 0,
+    z: () => windowSystem(win).authoredGeometry().zIndex ?? 0,
   };
 }

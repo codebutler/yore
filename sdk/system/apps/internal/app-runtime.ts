@@ -1,10 +1,12 @@
 import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import type {
   AppCatalogContext,
   AppCatalogMetadata,
   AppCatalogVerbMetadata,
   AppFactoryContext,
   AppInstance,
+  AppContextItem,
   AppManifest,
   AppModule,
   AppProcessScope,
@@ -235,15 +237,23 @@ export function createAppRuntime({
       fileIcon: string;
       description: string;
       module: () => Promise<{
-        create: () => {
-          show: () => Promise<void>;
-          hide: () => void;
-          isVisible: () => boolean;
-          openFile(entry: unknown): Promise<void>;
-          onQuit: () => void;
-        };
+        create: () =>
+          | {
+              show: () => Promise<void>;
+              hide: () => void;
+              isVisible: () => boolean;
+              openFile(entry: unknown): Promise<void>;
+              openUrl?(url: string | URL, params?: unknown): unknown;
+              onQuit: () => void;
+            }
+          // A visual kind (game, wallpaper, saver): started and stopped.
+          | { start: () => void; stop: () => void; isActive: () => boolean };
       }>;
-    },
+      contextItems?: () => readonly AppContextItem[];
+    } & Pick<
+      AppManifest,
+      "scheme" | "opens" | "openExts" | "creates" | "packages" | "verbs" | "events" | "scripting"
+    >,
   ) {
     if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
     if (APPS[id] && !APPS[id]._dynamic) {
@@ -260,7 +270,7 @@ export function createAppRuntime({
     notifyProcessesChanged();
   }
 
-  // Full-screen-visual kinds: any of these takes over the grid canvas.
+  // Full-screen-visual kinds: any of these takes over the desktop layer.
   // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
   // spans this whole set — they can't coexist visually.
   const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
@@ -377,6 +387,24 @@ export function createAppRuntime({
   // settles. This is the only disposed-state exception: no replacement record
   // can be created while these captured records quiesce.
   const quiescingRecords = new Set<ProcessRecord>();
+  const quitReceipts = new WeakMap<ProcessRecord, Promise<void>>();
+  function retireInstance(rec: ProcessRecord, instance: AppInstance | null = rec.instance) {
+    const existing = quitReceipts.get(rec);
+    if (existing) return existing;
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const receipt = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    quitReceipts.set(rec, receipt);
+    try {
+      Promise.resolve(instance?.onQuit?.()).then(resolve, reject);
+    } catch (error) {
+      reject(error);
+    }
+    return receipt;
+  }
   // Vite-only module overrides. Production never populates this map; in
   // development an accepted app update lands here so the next factory instance
   // comes from the revised native-ESM graph rather than the manifest thunk's
@@ -626,7 +654,7 @@ export function createAppRuntime({
   /** True when the app has at least one open (connected, not closed) window
    *  that isn't minimized. */
   function isAppWindowVisible(id: string): boolean {
-    return appWindows(id).some((w) => !w.frameState().minimized);
+    return appWindows(id).some((w) => !windowSystem(w).frameState().minimized);
   }
 
   function registerTrayIcon(trayId: string, token: object, onOwnerTeardown?: () => void) {
@@ -645,6 +673,12 @@ export function createAppRuntime({
 
   function trayOwnerFor(trayId: string) {
     if (APPS[trayId]) return trayId;
+    // "<appId>:<anything>" is one of that app's dynamic icons — an emulated
+    // guest's notification-area icons, a program's own (sdk/system/tray.ts).
+    // The longest app id wins: a made app's id has a colon of its own
+    // (`droplet:Notes:main` is droplet:Notes's).
+    for (let colon = trayId.lastIndexOf(":"); colon > 0; colon = trayId.lastIndexOf(":", colon - 1))
+      if (APPS[trayId.slice(0, colon)]) return trayId.slice(0, colon);
     for (const [appId, entry] of Object.entries(APPS)) {
       if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
         return appId;
@@ -789,7 +823,7 @@ export function createAppRuntime({
     rec.operationRevision++;
     if (invokeLifecycle) {
       try {
-        const completion = instance?.onQuit?.();
+        const completion = retireInstance(rec, instance);
         if (completion && typeof completion.then === "function")
           void completion.catch((error) => console.error("[registry] onQuit rejected:", id, error));
       } catch (e) {
@@ -828,21 +862,37 @@ export function createAppRuntime({
       if (!rec || rec.quitting) return;
       rec.quitting = new Promise<void>((resolve) => (settle = resolve));
       const revision = ++rec.operationRevision;
-      const leads = systemWindows(id).filter((w) => !w.group() || w.isGroupLead());
+      const leads = systemWindows(id).filter(
+        (w) => !windowSystem(w).group() || windowSystem(w).isGroupLead(),
+      );
       for (const w of leads) {
-        let closed = false;
-        try {
-          closed = await raceOperation(operation, windowPolicy.close(w));
-        } catch (error) {
-          if (error instanceof AppRuntimeDisposedError) throw error;
-          console.error("[registry] quit close threw:", id, error);
-        }
+        const closed = await raceOperation(operation, windowPolicy.close(w));
         if (disposed || processes.get(id) !== rec || rec.operationRevision !== revision) return;
         if (!closed) return;
       }
       await raceOperation(operation, delayOperation(windowPolicy.showHideMilliseconds));
       assertOperation(operation);
-      if (processes.get(id) === rec && rec.operationRevision === revision) discardRecord(id, rec);
+      if (processes.get(id) === rec && rec.operationRevision === revision) {
+        const failures: unknown[] = [];
+        try {
+          await raceOperation(operation, retireInstance(rec));
+        } catch (error) {
+          if (error instanceof AppRuntimeDisposedError) throw error;
+          failures.push(error);
+        }
+        assertOperation(operation);
+        if (processes.get(id) === rec && rec.operationRevision === revision) {
+          if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
+            try {
+              rec.instance?.stop?.();
+            } catch (error) {
+              failures.push(error);
+            }
+          discardRecord(id, rec, rec.instance, false, failures);
+        }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length > 1) throw new AggregateError(failures, "Application quit failed");
+      }
     } finally {
       if (settle && rec) {
         rec.quitting = null;
@@ -867,7 +917,7 @@ export function createAppRuntime({
   function maybeQuit(id: string) {
     assertLive();
     const rec = processes.get(id);
-    if (!rec) return;
+    if (!rec || rec.quitting) return;
     if (rec.keepsRunning()) return;
     discardRecord(id, rec);
   }
@@ -1061,8 +1111,8 @@ export function createAppRuntime({
       // the instanceKey cache and rebuilds into the same frame (sdk/system/windows/toolkit-app.ts
       // releaseInstanceWindowForDevelopment). Any other instance-keyed window
       // (folders, notes, IM peers) has no generic open verb: full reload.
-      if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
-        if (!windows.every((win) => win.isDocument())) return false;
+      if (windows.length > 0 && windows.every((win) => windowSystem(win).instanceKey() != null)) {
+        if (!windows.every((win) => windowSystem(win).isDocument())) return false;
         const development = await raceOperation(runtimeOperation, loadDevelopmentHost());
         assertCurrent();
         if (!windows.every(development.isInstanceWindow)) return false;
@@ -1078,7 +1128,7 @@ export function createAppRuntime({
             : null;
           assertCurrent();
           if (!entry) return false;
-          targets.push({ win, entry, minimized: win.frameState().minimized });
+          targets.push({ win, entry, minimized: windowSystem(win).frameState().minimized });
         }
         const activeBefore = development.activeWindow();
         const next: AppInstance = createNextInstance();
@@ -1158,7 +1208,8 @@ export function createAppRuntime({
         return true;
       }
 
-      if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+      if (windows.length > 1 || windows.some((win) => windowSystem(win).instanceKey() != null))
+        return false;
 
       const previousSeam = developmentSeamOf(previous);
       let probed: AppInstance | null = null;
@@ -1195,7 +1246,7 @@ export function createAppRuntime({
         }
       }
 
-      const wasVisible = windows.some((win) => !win.frameState().minimized);
+      const wasVisible = windows.some((win) => !windowSystem(win).frameState().minimized);
       const frameRect = windows[0]?.frame() ?? null;
       const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
       const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
@@ -1244,7 +1295,7 @@ export function createAppRuntime({
   // Cooperative stop for a visual. Visuals have no onQuit() hook and
   // own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
   // fit. Used by launchApp's toggle and the mutual-exclusion sweep when
-  // another visual takes over the grid canvas. Also clears any resources
+  // another visual takes over the desktop layer. Also clears any resources
   // the visual registered through proc.* so an uncooperative stop() can't
   // leak.
   function unloadVisual(id: string) {
@@ -1288,7 +1339,7 @@ export function createAppRuntime({
     if (!rec?.windows.has(appWindow)) return;
     if (settlement.disposition === "detached") unregisterWindow(id, appWindow);
     scheduleOperation(() => {
-      if (processes.get(id) === rec && !rec.keepsRunning()) discardRecord(id, rec);
+      if (processes.get(id) === rec && !rec.quitting && !rec.keepsRunning()) discardRecord(id, rec);
     }, 0);
   });
 
@@ -1544,7 +1595,7 @@ export function createAppRuntime({
   // All ids eligible for the screensaver pool — only `kind: 'saver'`.
   // Games and wallpapers stay out of the saver rotation, but the visual
   // mutual exclusion in launchApp/startApp/currentVisualId still spans
-  // all three because they share the grid canvas.
+  // all three because they share the full-desktop layer (one at a time).
   function eligibleSaverIds() {
     return Object.entries(APPS)
       .filter(([, entry]) => entry.kind === "saver")
@@ -1748,7 +1799,7 @@ export function createAppRuntime({
         recordsToDispose.map(async ([, rec]) => {
           const recordFailures: unknown[] = [];
           try {
-            await rec.instance?.onQuit?.();
+            await retireInstance(rec);
           } catch (error) {
             recordFailures.push(error);
           }

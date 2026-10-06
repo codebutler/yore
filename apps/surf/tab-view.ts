@@ -23,7 +23,6 @@ import {
   Box,
   Label,
   EngineSurface,
-  type EngineSurfaceController,
   type Widget,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -61,8 +60,6 @@ function dbg(...values: unknown[]): void {
 export interface SurfTabOptions {
   /** The tab's name in traces (its id). */
   readonly name: string;
-  /** The engine's host services (Gecko's resources, pickers, prompts). */
-  readonly engine: EngineSurfaceController;
   /** The page asked for a new window (target=_blank, a middle-click). */
   openTab(url: string): void;
   /** Wait for layout to settle before the engine reads its size (two frames
@@ -146,20 +143,22 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .inset(0)
     .overflow("auto")
     .p(32)
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(
       new Box()
         .flexCol()
         .gap(12)
         .maxW(640)
-        .color(fg(0.85))
+        .foreground(fg(0.85))
         .child(messageHeading)
         .child(messageBody),
     );
 
   // The engine starts parked and boots only when an address is opened and
   // the tab is on screen.
-  const engineView = new EngineSurface("gecko", options.engine)
+  // Its pickers and prompts belong to the window it is in when they open
+  // (the surface finds it), so they follow the tab to another window.
+  const engineView = new EngineSurface("gecko")
     .absolute()
     .inset(0)
     .onStatus((msg) => {
@@ -173,7 +172,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
         setLabel(cur?.hostname || cur?.url || null);
       }
     })
-    .onLocation((info, kind) => recordEngineLocation(info, kind))
+    .onLocation(({ location, change }) => recordEngineLocation(location, change))
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })

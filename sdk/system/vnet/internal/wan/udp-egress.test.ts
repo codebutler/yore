@@ -5,8 +5,8 @@
 // (1) — accept-all) instead of forwarding it out the wan0 TUN, so guest DNS to a
 // foreign resolver / QUIC / any UDP app silently died. This drives a guest UDP
 // datagram end to end: forwarded out the TUN, re-originated as a Wisp UDP stream,
-// and the reply routed back to the guest. Same node-loader dodge + shape as
-// integration.test.ts (the TCP round-trip proof).
+// and the reply routed back to the guest. Same shape as integration.test.ts
+// (the TCP round-trip proof).
 import { test, expect, beforeAll } from "bun:test";
 import {
   createEthEncoderBuf,
@@ -21,13 +21,7 @@ import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "../../wan/conf
 
 let tcpip;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
 });
 
 const enc = createEthEncoderBuf();

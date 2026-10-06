@@ -42,8 +42,8 @@ The original static roster was frozen to the 92 `APPS` entries in `sdk/system/ap
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
 the final branch regress changes that landed meanwhile. The reviewed integration
-inventory now contains 94 apps; the original 92-row matrix below remains a
-historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
+inventory now contains 93 apps (94 until Chopper was removed by Eric's decision,
+2026-10-01); the original 92-row matrix below remains a historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
 droplets are not extra frozen roster entries, but their registration, launch,
 persistence, and teardown behavior is part of the shell acceptance suite.
 
@@ -632,7 +632,7 @@ Exit gates:
 
 Networking is a runtime/domain service, not a renderer command. Inventory and
 preserve the wire-level behavior in `js/network`, `sdk/system/web/internal`, `sdk/system/neighbors/internal`,
-`sdk/system/vnet/internal`, `sdk/net/yorelink/internal`, `sdk/system/shell-server/internal`, Buzz, Wire, Chirp, Cards, Chopper,
+`sdk/system/vnet/internal`, `sdk/net/yorelink/internal`, `sdk/system/shell-server/internal`, Buzz, Wire, Chirp, Cards,
 Doom, Mail/Calendar invites, collaboration, guest networking, and engine socket
 bridges.
 
@@ -851,7 +851,6 @@ content is provisioned according to its current package/user-content policy.
 | `teapot` | Worker-owned Canvas/display pacing, semantic suspension, resize/scale, input if present, worker failure/restart and teardown. |
 | `pinball` | Canvas game, pointer/keyboard including global key-up semantics, physics/timing/audio, pause/restart/close and focus loss. |
 | `glider` | Canvas game, pointer/keyboard, sprites/audio, level/state lifecycle, resize/scale and complete play flow. |
-| `chopper` | Canvas radar/battlefield, pointer lock/input, audio, peer/lobby/network path, disconnect/reconnect, restart and complete play flow. |
 | `classicube` | EngineSurface, packaged/provisioned engine assets, worker/WASM, Canvas/input/pointer lock/audio/network, failure/restart and offline provisioned boot. |
 | `doom` | EngineSurface, worker/WASM, Canvas/input/pointer lock/audio and multiplayer/network path, package policy, restart and teardown. |
 | `wine` | Wine/BoxedWine engines, workers/SAB/futex, rootless multiwindow Canvas, guest chrome/menu/input/IME/clipboard, audio/network/VFS overlays, packages, freeze diagnostics, save/restart and crash recovery. |

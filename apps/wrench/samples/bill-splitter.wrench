@@ -1,4 +1,4 @@
-version: 7
+version: 9
 project:
   name: Bill Splitter
   description: ""
@@ -10,9 +10,11 @@ forms:
       text: Bill Splitter
       width: 780
       height: 500
+      handlers:
+        Load: formLoad
     controls:
       - id: c_main
-        type: column
+        type: Column
         name: main
         x: 10
         y: 10
@@ -20,28 +22,23 @@ forms:
         height: 480
         tabIndex: 0
         props:
+          gap: 8
           heightSizing: fill
-          padding: 0
-          spacing: 8
+          items: start
           widthSizing: fill
       - id: c_peoplerow
-        type: row
+        type: Row
         name: peopleRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 1
         parent: c_main
         props:
-          align: center
-          padding: 0
+          gap: 6
           widthSizing: fill
       - id: c_peoplelabel
-        type: label
+        type: Label
         name: peopleLabel
-        x: 0
-        y: 0
         width: 60
         height: 24
         tabIndex: 2
@@ -49,72 +46,66 @@ forms:
         props:
           text: People
       - id: c_personname
-        type: textbox
+        type: Input
         name: personName
-        x: 0
-        y: 0
         width: 120
         height: 26
         tabIndex: 3
         parent: c_peoplerow
+        handlers:
+          KeyDown: personNameKeyDown
         props:
-          text: ""
-          toolTip: A name, then Enter
           heightSizing: fill
+          tooltip: A name, then Enter
           widthSizing: fill
       - id: c_addpersonbutton
-        type: button
+        type: Button
         name: addPersonButton
-        x: 0
-        y: 0
         width: 120
         height: 28
         tabIndex: 4
         parent: c_peoplerow
+        handlers:
+          Click: addPersonButtonClick
         props:
           text: "&Add Person"
       - id: c_removepersonbutton
-        type: button
+        type: Button
         name: removePersonButton
-        x: 0
-        y: 0
         width: 100
         height: 28
         tabIndex: 5
         parent: c_peoplerow
+        handlers:
+          Click: removePersonButtonClick
         props:
           text: Re&move
       - id: c_lists
-        type: row
+        type: Row
         name: lists
-        x: 0
-        y: 0
         width: 760
         height: 100
         tabIndex: 6
         parent: c_main
         props:
+          gap: 6
           heightSizing: fill
-          padding: 0
+          items: start
           widthSizing: fill
       - id: c_left
-        type: column
-        name: left
-        x: 0
-        y: 0
+        type: Column
+        name: whoColumn
         width: 240
         height: 100
         tabIndex: 7
         parent: c_lists
         props:
+          gap: 4
           heightSizing: fill
-          padding: 0
-          spacing: 4
+          items: start
       - id: c_wholabel
-        type: label
+        type: Label
         name: whoLabel
-        x: 0
-        y: 0
         width: 100
         height: 20
         tabIndex: 8
@@ -123,36 +114,31 @@ forms:
           text: Who pays
           widthSizing: fill
       - id: c_totals
-        type: listbox
+        type: ListBox
         name: totals
-        x: 0
-        y: 0
         width: 120
         height: 100
         tabIndex: 9
         parent: c_left
         props:
+          font: default 14px
           heightSizing: fill
           widthSizing: fill
       - id: c_right
-        type: column
-        name: right
-        x: 0
-        y: 0
+        type: Column
+        name: itemsColumn
         width: 400
         height: 100
         tabIndex: 10
         parent: c_lists
         props:
+          gap: 4
           heightSizing: fill
-          padding: 0
-          spacing: 4
+          items: start
           widthSizing: fill
       - id: c_itemslabel
-        type: label
+        type: Label
         name: itemsLabel
-        x: 0
-        y: 0
         width: 100
         height: 20
         tabIndex: 11
@@ -161,121 +147,104 @@ forms:
           text: Items
           widthSizing: fill
       - id: c_items
-        type: listbox
-        name: items
-        x: 0
-        y: 0
+        type: ListBox
+        name: itemList
         width: 120
         height: 100
         tabIndex: 12
         parent: c_right
         props:
+          font: default 14px
           heightSizing: fill
           widthSizing: fill
       - id: c_itemrow
-        type: row
+        type: Row
         name: itemRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 13
         parent: c_main
         props:
-          align: center
-          padding: 0
+          gap: 6
           widthSizing: fill
       - id: c_itemname
-        type: textbox
+        type: Input
         name: itemName
-        x: 0
-        y: 0
         width: 120
         height: 26
         tabIndex: 14
         parent: c_itemrow
         props:
-          text: ""
-          toolTip: What it was
           heightSizing: fill
+          tooltip: What it was
           widthSizing: fill
       - id: c_itemamount
-        type: textbox
+        type: Input
         name: itemAmount
-        x: 0
-        y: 0
         width: 80
         height: 26
         tabIndex: 15
         parent: c_itemrow
         props:
-          text: ""
-          toolTip: How much, like 12.50
-          alignment: right
+          textAlign: right
+          tooltip: How much, like 12.50
       - id: c_splitmode
-        type: combobox
+        type: ComboBox
         name: splitMode
-        x: 0
-        y: 0
         width: 150
         height: 26
         tabIndex: 16
         parent: c_itemrow
+        handlers:
+          Change: splitModeChange
         props:
-          toolTip: Who pays for it
+          font: default 14px
+          tooltip: Who pays for it
       - id: c_splitparts
-        type: textbox
+        type: Input
         name: splitParts
-        x: 0
-        y: 0
         width: 140
         height: 26
         tabIndex: 17
         parent: c_itemrow
         props:
-          text: ""
           enabled: false
-          toolTip: Shares or amounts per person
+          tooltip: Shares or amounts per person
       - id: c_additembutton
-        type: button
+        type: Button
         name: addItemButton
-        x: 0
-        y: 0
         width: 100
         height: 28
         tabIndex: 18
         parent: c_itemrow
+        handlers:
+          Click: addItemButtonClick
         props:
           text: Add &Item
       - id: c_removeitembutton
-        type: button
+        type: Button
         name: removeItemButton
-        x: 0
-        y: 0
         width: 120
         height: 28
         tabIndex: 19
         parent: c_itemrow
+        handlers:
+          Click: removeItemButtonClick
         props:
           text: Remo&ve Item
       - id: c_taxrow
-        type: row
+        type: Row
         name: taxRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 20
         parent: c_main
         props:
-          align: center
-          padding: 0
+          gap: 6
           widthSizing: fill
       - id: c_taxlabel
-        type: label
+        type: Label
         name: taxLabel
-        x: 0
-        y: 0
         width: 34
         height: 24
         tabIndex: 21
@@ -283,48 +252,40 @@ forms:
         props:
           text: Tax
       - id: c_taxvalue
-        type: textbox
+        type: Input
         name: taxValue
-        x: 0
-        y: 0
         width: 70
         height: 26
         tabIndex: 22
         parent: c_taxrow
         handlers:
-          Change: settingsChanged
+          Input: settingsChanged
         props:
-          text: ""
-          alignment: right
+          textAlign: right
       - id: c_taxmode
-        type: combobox
+        type: ComboBox
         name: taxMode
-        x: 0
-        y: 0
         width: 56
         height: 26
         tabIndex: 23
         parent: c_taxrow
         handlers:
           Change: settingsChanged
-        props: {}
+        props:
+          font: default 14px
       - id: c_tiplabel
-        type: label
+        type: Label
         name: tipLabel
-        x: 0
-        y: 0
         width: 50
         height: 24
         tabIndex: 24
         parent: c_taxrow
         props:
           text: "  Tip"
-          alignment: right
+          textAlign: right
       - id: c_tip15
-        type: radio
+        type: Radio
         name: tip15
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 25
@@ -334,10 +295,8 @@ forms:
         props:
           text: "15%"
       - id: c_tip18
-        type: radio
+        type: Radio
         name: tip18
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 26
@@ -347,10 +306,8 @@ forms:
         props:
           text: "18%"
       - id: c_tip20
-        type: radio
+        type: Radio
         name: tip20
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 27
@@ -360,10 +317,8 @@ forms:
         props:
           text: "20%"
       - id: c_tipcustom
-        type: radio
+        type: Radio
         name: tipCustom
-        x: 0
-        y: 0
         width: 80
         height: 24
         tabIndex: 28
@@ -373,25 +328,20 @@ forms:
         props:
           text: O&ther
       - id: c_tipcustomvalue
-        type: textbox
+        type: Input
         name: tipCustomValue
-        x: 0
-        y: 0
         width: 50
         height: 26
         tabIndex: 29
         parent: c_taxrow
         handlers:
-          Change: settingsChanged
+          Input: settingsChanged
         props:
-          text: ""
           enabled: false
-          alignment: right
+          textAlign: right
       - id: c_tipaftertax
-        type: checkbox
+        type: Checkbox
         name: tipAfterTax
-        x: 0
-        y: 0
         width: 130
         height: 24
         tabIndex: 30
@@ -400,93 +350,88 @@ forms:
           Click: settingsChanged
         props:
           text: "&After tax"
-          toolTip: Tip on the total after tax, not just the items
+          tooltip: Tip on the total after tax, not just the items
       - id: c_summary
-        type: label
+        type: Label
         name: summary
-        x: 0
-        y: 0
         width: 100
         height: 24
         tabIndex: 31
         parent: c_main
         props:
           text: ""
-          fontBold: true
+          font: default 14px bold
           widthSizing: fill
       - id: c_status
-        type: label
+        type: Label
         name: status
-        x: 0
-        y: 0
         width: 100
         height: 22
         tabIndex: 32
         parent: c_main
         props:
           text: ""
-          foreColor: "#b03030"
+          foreground: "#b03030"
           widthSizing: fill
       - id: c_actions
-        type: row
+        type: Row
         name: actions
-        x: 0
-        y: 0
         width: 760
         height: 32
         tabIndex: 33
         parent: c_main
         props:
-          align: center
+          gap: 6
           justify: end
-          padding: 0
           widthSizing: fill
       - id: c_newbutton
-        type: button
+        type: Button
         name: newButton
-        x: 0
-        y: 0
         width: 80
         height: 28
         tabIndex: 34
         parent: c_actions
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New"
       - id: c_openbutton
-        type: button
+        type: Button
         name: openButton
-        x: 0
-        y: 0
         width: 90
         height: 28
         tabIndex: 35
         parent: c_actions
+        handlers:
+          Click: openButtonClick
         props:
           text: "&Open…"
       - id: c_savebutton
-        type: button
+        type: Button
         name: saveButton
-        x: 0
-        y: 0
         width: 90
         height: 28
         tabIndex: 36
         parent: c_actions
+        handlers:
+          Click: saveButtonClick
         props:
           text: "&Save…"
       - id: c_copybutton
-        type: button
+        type: Button
         name: copyButton
-        x: 0
-        y: 0
         width: 140
         height: 28
         tabIndex: 37
         parent: c_actions
+        handlers:
+          Click: copyButtonClick
         props:
           text: "&Copy Summary"
     menus: []
     code: |
+      import "gui/form" for Form, FormLoadEvent
+
       // Bill Splitter: who owes what for a shared meal. The Bill module does the
       // money; this form shows it and turns what the user does into Bill calls.
       // Everything re-splits after every change, so the totals are always the
@@ -494,12 +439,16 @@ forms:
       import "system/files" for Files
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
+      import "gui/toolkit" for PressSample, Button, KeySample, Input
+      import "gui/lists" for ComboBoxChangeEvent, ComboBox
 
       class BillSplitter is Form {
-        Form_Load() {
-          splitMode.items = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
+        _bill as Bill
+
+        formLoad(e as FormLoadEvent) {
+          splitMode.options = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
           splitMode.selectedIndex = 1
-          taxMode.items = ["\%", "$"]
+          taxMode.options = ["\%", "$"]
           taxMode.selectedIndex = 0
           // Something to look at: three friends and a dinner.
           _bill = Bill.new()
@@ -507,31 +456,33 @@ forms:
           _bill.addItem("Pizza", 2400, "even", null)
           _bill.addItem("Wine", 3200, "shares", [1, 1, 0])
           _bill.addItem("Salad", 1150, "person", [0, 0, 1])
-          taxValue.text = "8.875"
+          taxValue.value = "8.875"
           _bill.setTax("percent", 8.875)
-          tip18.value = true
+          tip18.checked = true
           show_()
         }
 
         // ── People ──────────────────────────────────────────────────────────────
 
-        addPersonButton_Click() {
-          if (try_ { _bill.addPerson(personName.text) }) {
-            personName.text = ""
+        addPersonButtonClick(e as PressSample(of Button)) { addPerson_() }
+
+        addPerson_() {
+          if (try_ { _bill.addPerson(personName.value) }) {
+            personName.value = ""
             show_()
           }
-          personName.setFocus()
+          personName.focus()
         }
 
         // Enter in the name box adds the person, and stays out of the text.
-        personName_KeyDown(e) {
+        personNameKeyDown(e as KeySample(of Input)) {
           if (e.key == "Enter") {
             e.preventDefault()
-            this.addPersonButton_Click()
+            addPerson_()
           }
         }
 
-        removePersonButton_Click() {
+        removePersonButtonClick(e as PressSample(of Button)) {
           var index = totals.selectedIndex
           if (index == null) return say_("Pick someone in the list to remove.")
           if (try_ { _bill.removePerson(index) }) show_()
@@ -539,18 +490,18 @@ forms:
 
         // ── Items ───────────────────────────────────────────────────────────────
 
-        addItemButton_Click() {
-          var cents = Bill.cents(itemAmount.text)
-          if (cents == null) return say_("How much was %(itemName.text.trim() == "" ? "it" : itemName.text.trim())? Type an amount like 12.50.")
+        addItemButtonClick(e as PressSample(of Button)) {
+          var cents = Bill.cents(itemAmount.value)
+          if (cents == null) return say_("How much was %(itemName.value.trim() == "" ? "it" : itemName.value.trim())? Type an amount like 12.50.")
           var split = ["person", "even", "shares", "fixed"][splitMode.selectedIndex]
           var parts = parts_(split)
           if (parts == false) return
-          if (try_ { _bill.addItem(itemName.text, cents, split, parts) }) {
-            itemName.text = ""
-            itemAmount.text = ""
-            splitParts.text = ""
+          if (try_ { _bill.addItem(itemName.value, cents, split, parts) }) {
+            itemName.value = ""
+            itemAmount.value = ""
+            splitParts.value = ""
             show_()
-            itemName.setFocus()
+            itemName.focus()
           }
         }
 
@@ -567,7 +518,7 @@ forms:
             }
             return (0...people.count).map {|i| i == who ? 1 : 0 }.toList
           }
-          var words = splitParts.text.split(",").map {|w| w.trim() }.toList
+          var words = splitParts.value.split(",").map {|w| w.trim() }.toList
           if (words.count != people.count) {
             say_("Type one %(split == "shares" ? "share" : "amount") per person, in order, with commas: %(people.join(", ")).")
             return false
@@ -584,14 +535,14 @@ forms:
           return parts
         }
 
-        splitMode_Change() {
+        splitModeChange(e as ComboBoxChangeEvent(of ComboBox)) {
           var split = splitMode.selectedIndex
           splitParts.enabled = split == 2 || split == 3
-          splitParts.toolTip = split == 2 ? "Shares per person, like 1, 2, 1" : "Amounts per person, like 10, 12.50, 7.50"
+          splitParts.tooltip = split == 2 ? "Shares per person, like 1, 2, 1" : "Amounts per person, like 10, 12.50, 7.50"
         }
 
-        removeItemButton_Click() {
-          var index = items.selectedIndex
+        removeItemButtonClick(e as PressSample(of Button)) {
+          var index = itemList.selectedIndex
           if (index == null) return say_("Pick an item to remove.")
           _bill.removeItem(index)
           show_()
@@ -600,22 +551,22 @@ forms:
         // ── Tax and tip: every control here shares one handler ──────────────────
 
         settingsChanged(e) {
-          var tax = taxMode.selectedIndex == 0 ? Num.fromString(taxValue.text.trim()) : Bill.cents(taxValue.text)
-          if (taxValue.text.trim() == "") tax = 0
+          var tax = taxMode.selectedIndex == 0 ? Num.fromString(taxValue.value.trim()) : Bill.cents(taxValue.value)
+          if (taxValue.value.trim() == "") tax = 0
           if (tax == null) return say_("The tax is a %(taxMode.selectedIndex == 0 ? "percent, like 8.875" : "dollar amount, like 4.50").")
-          var tip = tip15.value ? 15 : tip18.value ? 18 : tip20.value ? 20 : null
-          if (tipCustom.value) tip = Num.fromString(tipCustomValue.text.trim())
-          tipCustomValue.enabled = tipCustom.value
+          var tip = tip15.checked ? 15 : tip18.checked ? 18 : tip20.checked ? 20 : null
+          if (tipCustom.checked) tip = Num.fromString(tipCustomValue.value.trim())
+          tipCustomValue.enabled = tipCustom.checked
           if (tip == null) return say_("Type the tip as a percent, like 22.")
           if (try_ {
             _bill.setTax(taxMode.selectedIndex == 0 ? "percent" : "amount", tax)
-            _bill.setTip(tip, tipAfterTax.value)
+            _bill.setTip(tip, tipAfterTax.checked)
           }) show_()
         }
 
         // ── File and clipboard ──────────────────────────────────────────────────
 
-        newButton_Click() {
+        newButtonClick(e as PressSample(of Button)) {
           var answer = Dialog.show("Start a new bill? This one is not kept unless you saved it.", {
             "title": "Bill Splitter",
             "buttons": ["New Bill", "Cancel"],
@@ -626,14 +577,14 @@ forms:
           show_()
         }
 
-        saveButton_Click() {
+        saveButtonClick(e as PressSample(of Button)) {
           var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
           if (path == null) return
           Files.writeText(path, _bill.toJson)
           say_("Saved %(path).")
         }
 
-        openButton_Click() {
+        openButtonClick(e as PressSample(of Button)) {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
           if (path == null) return
           var read = Fiber.new { Bill.fromJson(Files.readText(path)) }
@@ -645,21 +596,21 @@ forms:
           _bill = bill
           // The tax and tip controls show what the file says.
           taxMode.selectedIndex = _bill.tax["mode"] == "percent" ? 0 : 1
-          taxValue.text = _bill.tax["mode"] == "percent" ? _bill.tax["value"].toString : Bill.money(_bill.tax["value"])[1..-1]
+          taxValue.value = _bill.tax["mode"] == "percent" ? _bill.tax["value"].toString : Bill.money(_bill.tax["value"])[1..-1]
           var percent = _bill.tip["percent"]
-          tip15.value = percent == 15
-          tip18.value = percent == 18
-          tip20.value = percent == 20
-          var preset = tip15.value || tip18.value || tip20.value
-          tipCustom.value = !preset
-          tipCustomValue.text = preset ? "" : percent.toString
+          tip15.checked = percent == 15
+          tip18.checked = percent == 18
+          tip20.checked = percent == 20
+          var preset = tip15.checked || tip18.checked || tip20.checked
+          tipCustom.checked = !preset
+          tipCustomValue.value = preset ? "" : percent.toString
           tipCustomValue.enabled = !preset
-          tipAfterTax.value = _bill.tip["afterTax"]
+          tipAfterTax.checked = _bill.tip["afterTax"]
           show_()
           say_("Opened %(path).")
         }
 
-        copyButton_Click() {
+        copyButtonClick(e as PressSample(of Button)) {
           if (try_ { Clipboard.write(_bill.summary) }) say_("Copied the summary.")
         }
 
@@ -669,9 +620,9 @@ forms:
           var shares = []
           if (!_bill.people.isEmpty) shares = _bill.split()
           var at = totals.selectedIndex
-          totals.items = shares.map {|s| "%(s["name"]): %(Bill.money(s["total"]))" }
+          totals.options = shares.map {|s| "%(s["name"]): %(Bill.money(s["total"]))" }.toList
           if (at != null && at < shares.count) totals.selectedIndex = at
-          items.items = _bill.items.map {|item| describe_(item) }
+          itemList.options = _bill.items.map {|item| describe_(item) }.toList
           summary.text = "Items %(Bill.money(_bill.subtotal))  ·  Tax %(Bill.money(_bill.taxCents))  ·  Tip %(Bill.money(_bill.tipCents))  ·  Total %(Bill.money(_bill.total))"
           say_(_bill.people.isEmpty ? "Add the people who are paying." : "")
         }
@@ -730,7 +681,7 @@ modules:
           _tip = {"percent": 18, "afterTax": false}
         }
 
-        people { _people }
+        people as List(of String) { _people }
         items { _items }
         tax { _tax }
         tip { _tip }
@@ -931,7 +882,7 @@ modules:
         }
 
         // A bill saved with toJson. A file that isn't one aborts with why.
-        static fromJson(text) {
+        static fromJson(text) as Bill {
           var data = JSON.parse(text)
           if (!(data is Map) || !(data["people"] is List) || !(data["items"] is List)) {
             Fiber.abort("That is not a saved bill.")

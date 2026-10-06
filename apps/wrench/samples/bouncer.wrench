@@ -1,0 +1,78 @@
+version: 9
+project:
+  name: Bouncer
+  description: "A game that takes the whole desktop: a square bounces off its edges until Escape."
+  startup: f_1
+  icon: gamepad
+  app:
+    kind: game
+forms:
+  - id: f_1
+    form:
+      name: Bouncer
+      width: 400
+      height: 300
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_field
+        type: Canvas
+        name: field
+        x: 0
+        y: 0
+        width: 400
+        height: 300
+        tabIndex: 0
+        handlers:
+          Paint: fieldPaint
+          Update: fieldUpdate
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+      import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
+
+      // Made (Project Properties ▸ App ▸ Type: Game), Bouncer takes the whole
+      // desktop and Escape ends it. Run shows it in a window, like any form.
+      // The canvas fills the form, so it is as big as whatever shows it.
+      class Bouncer is Form {
+        formLoad(e as FormLoadEvent) {
+          _x = 40
+          _y = 40
+          _dx = 220
+          _dy = 160
+          _size = 48
+          _w = 400
+          _h = 300
+          _square = Paint.new().color(Color.accent)
+          _text = Paint.new().color(Color.foreground)
+          field.animate = true
+        }
+
+        fieldUpdate(e as CanvasUpdateEvent(of Canvas)) {
+          _x = _x + _dx * e.elapsed
+          _y = _y + _dy * e.elapsed
+          if (_x < 0 || _x > _w - _size) {
+            _dx = -_dx
+            _x = _x.clamp(0, _w - _size)
+          }
+          if (_y < 0 || _y > _h - _size) {
+            _dy = -_dy
+            _y = _y.clamp(0, _h - _size)
+          }
+        }
+
+        fieldPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          _w = p.width
+          _h = p.height
+          p.clear(Color.window)
+          p.drawRect(_x, _y, _size, _size, _square)
+          p.drawText("Escape ends the game", 12, p.height - 14, _text)
+        }
+      }
+modules: []

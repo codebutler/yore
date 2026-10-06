@@ -11,7 +11,10 @@ import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
 } from "../sdk/system/apps/internal/app-runtime-events.ts";
-import { createDesktopWindowMounts } from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import {
+  createDesktopWindowMounts,
+  setTitleMenu,
+} from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
 import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
@@ -56,6 +59,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   // Finish already accepted imports while the host's VFS binding is still live.
   cleanup.push(
     (await import("./file-manager/external-drop.ts")).beginExternalDropImports(),
+    (await import("../sdk/system/files/internal/file-transfer.ts")).beginFileExports(),
     (await import("../sdk/system/speech/internal/lifetime.ts")).beginSpeechSession(),
     (await import("../sdk/platform/media.ts")).beginAudioMediaSession(),
     (await import("../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
@@ -68,6 +72,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       } catch (error) {
         errors.push(error);
       }
+    }
+    try {
+      await options.environment.retirement.settled();
+    } catch (error) {
+      errors.push(error);
     }
     if (errors.length) throw new AggregateError(errors, "Desktop runtime cleanup failed");
   };
@@ -174,7 +183,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const unbindMounts = bindWindowMounts(windowMounts);
     cleanup.splice(2, 0, unbindMounts);
     const unsetPresenter = setWindowPresenter({
-      present(win, { owner, title, bodySize }) {
+      present(win, { owner, title, bodySize, position, sheet, center, closeRequest, menu }) {
         const app = owner?.app() ?? "system";
         void windowMounts
           .mountExistingWindow(
@@ -186,15 +195,27 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
               ...(bodySize
                 ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
                 : { width: 600, height: 420 }),
+              ...(sheet && owner ? { sheet: owner } : {}),
+              ...(center ? { center: true } : {}),
+              ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+              ...(menu ? { titleMenu: true } : {}),
             },
             runtime.captureProcessScope(app),
           )
           .then(
-            () => win.title(win.getTitle()),
+            () => {
+              // Its frame was made before it knew its title (and the title
+              // may have changed while it was being mounted).
+              win.title(win.getTitle());
+              if (position) win.setGeometry(position);
+              const current = win.getMenu();
+              if (current) setTitleMenu(win, current);
+            },
             (error: unknown) =>
               console.warn("[mountWindow] a window built in code failed to show:", error),
           );
       },
+      titleMenu: (win, menu) => setTitleMenu(win, menu),
     });
     cleanup.splice(2, 0, unsetPresenter);
     const unregisterProvider = registerAppProvider(() =>

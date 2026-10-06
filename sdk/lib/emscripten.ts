@@ -3,11 +3,7 @@
 // that cancels a superseded boot. Implementation lives under
 // emscripten/internal/.
 
-export {
-  EngineBusyError,
-  acquireSlot,
-  releaseSlot,
-} from "./emscripten/internal/emscripten-slot.ts";
+export { EngineBusyError, acquireSlot, releaseSlot } from "../platform/emscripten-slot.ts";
 export {
   BootCancelledError,
   createBootGate,

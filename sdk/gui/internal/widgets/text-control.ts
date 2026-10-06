@@ -22,9 +22,29 @@ export type TextControlKeySample = TextKeyEvent & {
   readonly meta: boolean;
   /** Whether the focus is in a text field. */
   readonly inText: boolean;
+  /**
+   * Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs
+   * the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   preventDefault(): void;
+  /**
+   * Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs
+   * the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   consume(): void;
 };
+
+/** A span of text: from the first character up to (not including) to. */
+export interface TextRange {
+  /** Where it starts, a character offset. */
+  from: number;
+  /** Where it ends (exclusive), a character offset. */
+  to: number;
+}
 
 /**
  * The base of Input and TextArea: an editable text value, with its editing events.
@@ -38,6 +58,7 @@ export class TextControl extends Widget {
   ) {
     super(kind, recipe);
     this.control({ enabled: true });
+    this.focusStop();
     this.onInputEvent((event) => {
       // Keep the retained model authoritative after native edits. Callers may
       // synchronously read getValue() from their input callback (Butler,
@@ -50,7 +71,11 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Sets the text in the field. */
+  /**
+   * Sets the text in the field (a dropped field starts empty).
+   *
+   * @wren-design
+   */
   value(value: string): this {
     return this.control({ value });
   }
@@ -65,14 +90,31 @@ export class TextControl extends Widget {
     return this.state.control.value ?? "";
   }
 
-  /** Sets the grey text shown while the field is empty. */
+  /**
+   * Sets the grey text shown while the field is empty.
+   *
+   * @wren-design
+   */
   placeholder(value: string): this {
     return this.control({ placeholder: value });
   }
+  /** The hint shown while the field is empty. */
+  getPlaceholder(): string {
+    return this.state.control.placeholder ?? "";
+  }
 
-  /** Sets the most characters the field takes. */
+  /**
+   * Sets the most characters the field takes (0: no limit).
+   *
+   * @wren-design label=MaxLength
+   */
   maxLen(value: number): this {
-    return this.control({ maxLength: value });
+    return this.control({ maxLength: value > 0 ? value : undefined });
+  }
+
+  /** The most characters the field takes (0: no limit). */
+  getMaxLen(): number {
+    return this.state.control.maxLength ?? 0;
   }
 
   /** Sets whether the browser may offer earlier entries: "on" or "off". */
@@ -92,9 +134,18 @@ export class TextControl extends Widget {
     return this.control({ spellcheck: value });
   }
 
-  /** Makes the text read-only (or, given false, editable again). */
+  /**
+   * Makes the text read-only (or, given false, editable again).
+   *
+   * @wren-design
+   */
   readOnly(value = true): this {
     return this.control({ readOnly: value });
+  }
+
+  /** Whether the text is read-only. */
+  isReadOnly(): boolean {
+    return this.state.control.readOnly === true;
   }
 
   /** Sets the on-screen keyboard to use ("numeric"). */
@@ -107,16 +158,6 @@ export class TextControl extends Widget {
     return this.own(effect(() => this.value(value.get())));
   }
 
-  /** Follows a signal with whether the field is greyed out. */
-  bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.disabled(value.get())));
-  }
-
-  /** Greys the field out so the user cannot use it (or, given false, enables it again). */
-  disabled(value = true): this {
-    return this.control({ enabled: !value });
-  }
-
   /** Follows a signal with whether the text is read-only. */
   bindReadOnly(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.readOnly(value.get())));
@@ -127,14 +168,18 @@ export class TextControl extends Widget {
     return this.onInput(handler);
   }
 
-  /** The user typed or deleted something: the new text. */
+  /**
+   * The user typed or deleted something: the new text.
+   *
+   * @wren-design
+   */
   onInput(handler: (value: string) => void): this {
     this.#inputHandlers.push(handler);
     return this;
   }
 
   /** The selected characters, from and to (null when the field has no focus). */
-  getSelection(): { from: number; to: number } | null {
+  getSelection(): TextRange | null {
     const selection = this.textSelection();
     return selection ? { from: selection.start, to: selection.end } : null;
   }
@@ -149,23 +194,6 @@ export class TextControl extends Widget {
     this.value(value).setSelectionRange(start, end);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
-  }
-
-  onKeyDown(
-    handler: (info: { key: string; shift: boolean; preventDefault: () => void }) => void,
-  ): this {
-    return this.onKeyEvent((event) => {
-      if (event.kind !== "down") return;
-      let prevented = false;
-      handler({
-        key: event.key,
-        shift: event.modifiers.shift,
-        preventDefault: () => {
-          prevented = true;
-        },
-      });
-      if (prevented) return { type: "prevent-default" };
-    });
   }
 
   /** The user pressed Enter: the text. */
@@ -186,15 +214,8 @@ export class TextControl extends Widget {
     });
   }
 
-  onKey(
-    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
-  ): this {
-    return this.onKeyEvent(handler);
-  }
-
-  /** Compatibility key sample for fields that need imperative consume /
-   * preventDefault hooks. New code can use onKey() and return a retained
-   * event response directly. */
+  /** A key went down or up in the field: `preventDefault()` stops what it
+   *  does by default, `consume()` keeps it from the widgets around. */
   onKeys(handler: (event: TextControlKeySample) => void): this {
     return this.onKeyEvent((event) => {
       let requested: WidgetEventResponse | undefined;
@@ -228,18 +249,13 @@ export class TextControl extends Widget {
   }
 
   /** The field lost the focus: its text. */
-  onBlur(handler: (value: string) => void): this {
+  override onBlur(handler: (value: string) => void): this {
     return this.onFocusEvent((event) => {
       if (!event.focused) handler(this.state.control.value ?? "");
     });
   }
 
   /** The field got the focus. */
-  onFocus(handler: () => void): this {
-    return this.onFocusEvent((event) => {
-      if (event.focused) handler();
-    });
-  }
 
   /** Empties the field. */
   clearValue(): this {

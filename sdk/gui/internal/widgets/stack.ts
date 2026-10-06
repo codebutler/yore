@@ -2,6 +2,7 @@
 
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, insets } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 export class Stack extends Widget {
   constructor() {
@@ -10,7 +11,7 @@ export class Stack extends Widget {
   }
 
   override append(child: WidgetNode): this {
-    child.layout({ position: "absolute", inset: insets(0) });
+    widgetKernel(child).layout({ position: "absolute", inset: insets(0) });
     return super.append(child);
   }
 }

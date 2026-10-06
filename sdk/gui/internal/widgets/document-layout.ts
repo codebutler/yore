@@ -43,7 +43,9 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../../std/signal.ts";
-import { openContextMenu, type MenuItem } from "../../menu.ts";
+import { openContextMenu } from "../../menu.ts";
+import { Menu } from "../menu-tree.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import {
   activateTab,
   documentLayout,
@@ -90,10 +92,10 @@ import {
 import { findPath, isSplit, type SplitPath } from "../split-tree.ts";
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
-import { readTabTitle, type DocumentTab } from "./document-tab-row.ts";
+import { readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
 import { Label } from "./label.ts";
 import { Surface } from "./surface.ts";
-import { Window } from "./window.ts";
+import { Window, windowSystem } from "./window.ts";
 import { type Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
@@ -158,7 +160,7 @@ interface PaneEntry {
   dispose: (() => void) | null;
 }
 
-interface GroupEntry<T extends DocumentTab> {
+interface GroupEntry<T extends DocumentLayoutTab> {
   readonly frame: DocumentGroupFrame<T>;
   readonly tabs: Signal<readonly T[]>;
   readonly active: Signal<string | null>;
@@ -196,7 +198,7 @@ interface DragOverlay {
   readonly outline: Box;
 }
 
-export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
+export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> extends Box {
   readonly #options: DocumentLayoutOptions;
   readonly #shellHost: Box;
   /** Where a pane waits, laid out but invisible, while its tab moves to
@@ -216,7 +218,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #onClose: ((id: string) => void) | null = null;
   #onEmpty: (() => void) | null = null;
   readonly #onActivate: ((id: string) => void)[] = [];
-  #tabMenuItems: ((id: string) => readonly MenuItem[]) | null = null;
+  #tabMenuItems: ((id: string) => readonly Menu[]) | null = null;
   #drag: DragState | null = null;
   #overlay: DragOverlay | null = null;
   #groupList!: ReadSignal<readonly DocumentLayoutGroup[]>;
@@ -284,7 +286,9 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
         unregister ??= this.#coordinator().register(peer);
         // A window moved or resized: the persisting layout stores its frame.
         const win = this.#ownerWindow();
-        if (win) offs.push(win.onGeometryChange(() => this.#coordinator().changed(peer.key)));
+        win?.onGeometryChange(() => {
+          if (this.lifecycle === "mounted") this.#coordinator().changed(peer.key);
+        });
         if (options.persistKey)
           offs.push(this.#coordinator().onChange(peer.key, () => this.#queueWrite()));
       });
@@ -390,7 +394,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   }
 
   /** Rows the app adds to a tab's right-click menu, after the layout's own. */
-  tabMenuItems(fn: (id: string) => readonly MenuItem[]): this {
+  tabMenuItems(fn: (id: string) => readonly Menu[]): this {
     this.#tabMenuItems = fn;
     return this;
   }
@@ -484,6 +488,16 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   arrange(value: DocumentLayoutValue): this {
     const ids = untrack(() => this.#tabs.get()).map((tab) => tab.id);
     return this.#apply(() => reconcile(normalize(value), ids));
+  }
+
+  /** A press landed anywhere in the layout — a strip, a pane, a divider —
+   *  even one a pane consumes (capture phase). An app whose panels follow
+   *  "the window you are working in" listens here. */
+  onPress(handler: () => void): this {
+    this.onPointerEvent((event) => {
+      if (event.phase === "down") handler();
+    }, "capture");
+    return this;
   }
 
   /** Say where a tab the app is about to add should land: right after
@@ -843,7 +857,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     let entry = this.#panes.get(id);
     if (!entry) {
       entry = {
-        host: new Box().absolute().inset(0).semantics({ role: "tabpanel" }),
+        host: widgetKernel(new Box().absolute().inset(0)).semantics({ role: "tabpanel" }),
         content: null,
         dispose: null,
       };
@@ -883,52 +897,46 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     openContextMenu(x, y, this.tabMenu(tab), this.environment);
   }
 
-  /** The rows a tab's right-click menu shows. */
-  tabMenu(tab: string): MenuItem[] {
+  /** A tab's right-click menu. */
+  tabMenu(tab: string): Menu {
+    const menu = new Menu();
     const value = this.value();
     const own = groupsIn(value.root).find((group) => group.tabs.includes(tab));
-    if (!own) return [];
+    if (!own) return menu;
     const record = untrack(() => this.#tabs.get()).find((candidate) => candidate.id === tab);
     const others = own.tabs.filter((id) => id !== tab);
     const groups = untrack(() => this.groups().get());
-    const items: MenuItem[] = [
-      ...(record?.closable === false
-        ? []
-        : [{ label: "Close", iconName: "close", action: () => this.#onClose?.(tab) }]),
-      {
-        label: "Close Others",
-        disabled: !others.length,
-        action: () => {
-          for (const id of others) this.#onClose?.(id);
-        },
-      },
-      { separator: true },
-      {
-        label: "Split Right",
-        disabled: own.tabs.length < 2,
-        action: () => this.splitTab(tab, "right"),
-      },
-      {
-        label: "Split Down",
-        disabled: own.tabs.length < 2,
-        action: () => this.splitTab(tab, "bottom"),
-      },
-      {
-        label: "Move to Group",
-        disabled: groups.length < 2,
-        items: groups
-          .filter((group) => group.id !== own.id)
-          .map((group) => ({
-            label: group.label,
-            action: () => this.moveTabToGroup(tab, group.id),
-          })),
-      },
-      ...(this.#windowHost && this.#ownerWindow()
-        ? [{ label: "Move to New Window", action: () => this.moveTabToNewWindow(tab) }]
-        : []),
-    ];
+    if (record?.closable !== false)
+      menu.add(new Menu("Close").icon("close").onClick(() => this.#onClose?.(tab)));
+    menu.add(
+      new Menu("Close Others").enabled(others.length > 0).onClick(() => {
+        for (const id of others) this.#onClose?.(id);
+      }),
+    );
+    menu.add(new Menu().separator());
+    menu.add(
+      new Menu("Split Right")
+        .enabled(own.tabs.length > 1)
+        .onClick(() => this.splitTab(tab, "right")),
+    );
+    menu.add(
+      new Menu("Split Down")
+        .enabled(own.tabs.length > 1)
+        .onClick(() => this.splitTab(tab, "bottom")),
+    );
+    const move = new Menu("Move to Group").enabled(groups.length > 1);
+    for (const group of groups)
+      if (group.id !== own.id)
+        move.add(new Menu(group.label).onClick(() => this.moveTabToGroup(tab, group.id)));
+    menu.add(move);
+    if (this.#windowHost && this.#ownerWindow())
+      menu.add(new Menu("Move to New Window").onClick(() => this.moveTabToNewWindow(tab)));
     const extra = this.#tabMenuItems?.(tab) ?? [];
-    return extra.length ? [...items, { separator: true }, ...extra] : items;
+    if (extra.length) {
+      menu.add(new Menu().separator());
+      for (const item of extra) menu.add(item);
+    }
+    return menu;
   }
 
   // ── Drag ──────────────────────────────────────────────────────────────────
@@ -1175,7 +1183,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
 
   #ownerFrameId(): string | null {
     const win = this.#ownerWindow();
-    return win ? String(win.frameId()) : null;
+    return win ? String(windowSystem(win).frameId()) : null;
   }
 
   #makePeer(key: string): LayoutPeer {
@@ -1216,21 +1224,25 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #openOverlay(tab: string): void {
     if (this.#overlay || !this.environment) return;
     const record = untrack(() => this.#tabs.get()).find((candidate) => candidate.id === tab);
-    const tint = new Box().absolute().bg(accentColor(0.22)).border(accentColor(0.7)).hidden();
+    const tint = new Box()
+      .absolute()
+      .background(accentColor(0.22))
+      .border(accentColor(0.7))
+      .hidden();
     const ghost = new Box()
       .absolute()
       .padX(10)
       .padY(4)
-      .bg(buttonColor())
+      .background(buttonColor())
       .border(accentColor(0.7))
-      .color(foregroundColor())
+      .foreground(foregroundColor())
       .opacity(0.9)
       .hidden()
       .child(new Label().bindText(record ? readTabTitle(record) : { get: () => tab }).size(15));
     const outline = new Box()
       .absolute()
       .border(accentColor(0.9), 2, "dashed")
-      .bg(accentColor(0.08))
+      .background(accentColor(0.08))
       .hidden();
     const surface = new Surface()
       .fixed()

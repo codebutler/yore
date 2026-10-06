@@ -1,465 +1,641 @@
-// Generic Yjs↔Trystero session shim. Joins a Trystero room keyed by
-// roomId, runs the state-vector handshake on peer-join, broadcasts
-// local Y.Doc updates, broadcasts/receives awareness state (in-text
-// cursors), and maintains an app-visible member list via
-// installPresenceProtocol.
-//
-// Apps construct their own Y.Doc (with whatever shape — Y.Text,
-// Y.Array, etc.) and an Awareness, then hand both in here. The shim
-// is data-type-agnostic; what gets sync'd is whatever the Y.Doc holds.
-//
-// Public surface:
-//   joinSession({ roomId, password, expectHostPubkey, appId, role, ydoc, awareness, hooks }) → { leave }
-//
-// Apps own:
-//   - editor ↔ Y.Doc binding (Y.Text observer / Y.Array observer etc.)
-//   - cursor rendering (read from awareness.getStates() on rAF)
-//   - at-most-one-session enforcement (the shim is reentrant)
-
-import {
-  syncProtocol,
-  awarenessProtocol,
-  encoding,
-  decoding,
-  type Y,
-} from "../../vendor/yjs/yjs.mjs";
-import { ensureOnline, getTrystero, networkState } from "../system/yorenet.ts";
-import { installPresenceProtocol } from "../system/presence/internal/protocol.ts";
-import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
-} from "../system/identity/internal/keys.ts";
-import { signRoomNonce, verifyRoomNonce, randomNonce } from "./yorelink/invite.ts";
-
-// Connection state surfaced to the app via onStatusChange:
-//   'connecting'   — peer joined, no host seen yet (read-only)
-//   'connected'    — a host is present (editable)
-//   'disconnected' — host left or never appeared (read-only)
-// The host is always 'connected'. Peers flip live as the host comes and
-// goes (auto-recover); a peer that never finds a host within
-// CONNECT_TIMEOUT_MS gives up to 'disconnected'.
-const CONNECT_TIMEOUT_MS = 8000;
+// YoreLink sessions, as a program holds one: named shared values (maps,
+// lists, texts of plain values) that everyone in the session edits
+// together. A Session is a Y.Doc over the document route's transport
+// (./yorelink/doc.ts joinSession: host verification, members, the
+// connecting → connected → disconnected state machine), so it keeps the
+// host/server model Text and Brush use: whoever holds the invite may join,
+// and a peer edits only while a verified host is present. TypeScript editors
+// that bind their own Y.Doc keep using joinSession; Wren's YoreLink is
+// generated from this file.
 
 /**
- * @param {{
- *   roomId: string,
- *   password?: string,
- *   expectHostPubkey?: string,
- *   docName?: string,
- *   appId: string,
- *   role?: 'host' | 'peer',
- *   ydoc: Y.Doc,
- *   awareness: awarenessProtocol.Awareness,
- *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean, pubkey?: string }> }) => void,
- *     onTeardown?: () => void,
- *   },
- * }} opts
+ * YoreLink: share live values with other people — host a session, send the invite, edit together.
+ *
+ * A session holds named shared values: maps, lists and texts of plain values
+ * (Maps, Lists, Strings, Nums, Bools and null). Everyone in it sees every
+ * change, and changes made at once merge. The host starts a session and
+ * shares its `invite`; a peer joins with it and may edit once the host is
+ * there and has proved who they are (`waitForHost`). Trust is the invite:
+ * give it only to the people you mean. The first time a program hosts or
+ * joins, the user is asked whether it may share as them. A session is left
+ * when the program ends.
+ *
+ * The invite is a `yorelink:` link a program passes on itself (in a chat
+ * line, a letter, a clipboard). A program with a URL scheme of its own (a
+ * made app's Project Properties ▸ App ▸ Scheme) can host with `scheme`, so
+ * the invite is a `<scheme>:join?…` link that opens the program; it joins
+ * with the same `scheme`.
+ *
+ * @example
+ * ```wren
+ * import "net/yorelink" for YoreLink
+ * var session = YoreLink.host({"name": "Scores"})
+ * var scores = session.map("scores")
+ * scores.set("ada", 3)
+ * System.print(scores.get("ada")) //> 3
+ * System.print(session.role) //> host
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { host, join } from "../../sdk/net/yorelink.ts";
+ * const session = await host({ name: "Scores" });
+ * session.map("scores").set("ada", 3);
+ * const guest = await join(session.invite);
+ * if (await guest.waitForHost()) guest.list("moves").add("e4");
+ * ```
+ *
+ * @wren-service YoreLink
  */
-export async function joinSession(opts: {
-  roomId: string;
-  password?: string;
-  expectHostPubkey?: string;
-  docName?: string;
-  appId: string;
-  role?: "host" | "peer";
-  ydoc: Y.Doc;
-  awareness: awarenessProtocol.Awareness;
-  hooks?: {
-    onStatusChange?: (s: {
-      state: string;
-      memberCount: number;
-      role: string;
-      hostName: string;
-      hostDocName: string;
-      participants: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
-    }) => void;
-    onTeardown?: () => void;
-  };
-}) {
-  const role = opts.role === "peer" ? "peer" : "host";
-  const { appId, ydoc, awareness, hooks = {} } = opts;
-  const expectHostPubkey = opts.expectHostPubkey || null;
-  const docName = opts.docName || ""; // host's document name, shown to peers
-  if (!appId || !ydoc || !awareness)
-    throw new Error("y-session: appId, ydoc, awareness are required");
-  const roomId = opts.roomId;
-  if (!roomId) throw new Error("y-session: roomId is required");
-  const password = opts.password || undefined;
 
-  await loadIdentity();
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room = trystero.joinRoom({ appId, password }, roomId);
+import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+import type { JsonValue } from "../std/json-value.ts";
+import type { Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
+import { current as currentKeys } from "../system/identity/internal/keys.ts";
+import { joinSession } from "./yorelink/doc.ts";
+import { buildJoinUrl, parseJoinParams, randomSecret, roomIdForSecret } from "./yorelink/invite.ts";
+import { applyTextDiff } from "./yorelink/internal/text-diff.ts";
+import {
+  sessionMaker,
+  type LinkStatus,
+  type SessionLink,
+} from "./yorelink/internal/session-link.ts";
 
-  type Member = { pubkey: string; screenName: string; role: string; docName: string; ts: number };
+/** The Trystero namespace every program session shares. */
+const SESSION_APP = "yore-session";
+/** The scheme of a program session's invite. */
+const INVITE_SCHEME = "yorelink";
 
-  const members: Map<string, Member> = new Map(); // peerId → { pubkey, screenName, role, ts }
+/** How to host a session. */
+export interface HostOptions {
+  /** The session's name, shown to the people who join ("" for none). */
+  readonly name?: string;
+  /** The invite's URL scheme: the program's own, so opening the invite
+   *  opens the program ("yorelink" when absent). */
+  readonly scheme?: string;
+  /** Leaves the session when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+  /** The program hosting (the caller supplies it). */
+  readonly program?: Program;
+}
 
-  let stopped = false;
-  let netUnsub: (() => boolean) | null = null;
-  let presence: { stop: () => void } | null = null;
-  let onYUpdate: ((update: Uint8Array, origin: string) => void) | null = null;
-  let onAwarenessChange:
-    | ((changes: { added: number[]; updated: number[]; removed: number[] }, origin: string) => void)
-    | null = null;
+/** How to join a session. */
+export interface SessionJoinOptions {
+  /** The scheme of an invite the program minted with its own (see
+   *  `HostOptions.scheme`); a `yorelink:` invite is always accepted. */
+  readonly scheme?: string;
+  /** Leaves the session when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+  /** The program joining (the caller supplies it). */
+  readonly program?: Program;
+}
 
-  // Peer connection state. Host is fixed at 'connected'; peers start
-  // 'connecting' and resolve once host presence is known.
-  let status = role === "host" ? "connected" : "connecting";
-  let verifiedHostName = ""; // set once the host passes the challenge/response
-  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+/** Someone in a session. */
+export interface SessionMember {
+  /** Their screen name. */
+  readonly name: string;
+  /** Their public key, or null when they have not said. */
+  readonly pubkey: string | null;
+  /** "host" or "peer". */
+  readonly role: string;
+  /** Whether this is the user. */
+  readonly isSelf: boolean;
+}
 
-  const memberCount = () => {
-    // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
-    const byPubkey = new Set();
-    for (const m of members.values()) byPubkey.add(m.pubkey);
-    return byPubkey.size + 1;
-  };
+/** Where a session is. */
+export interface SessionStatus {
+  /** "connecting", "connected", "disconnected" or "left". */
+  readonly state: string;
+  /** The host's screen name, once they have proved who they are ("" before). */
+  readonly hostName: string;
+  /** How many people are in it, the user included. */
+  readonly memberCount: number;
+}
 
-  const hostPresent = () => {
-    if (role === "host") return true;
-    for (const m of members.values()) if (m.role === "host") return true;
-    return false;
-  };
+/** A key of a shared map changed. */
+export interface SharedMapChange {
+  /** The key. */
+  readonly key: string;
+  /** Its value now, or null when it was deleted. */
+  readonly value: JsonValue | null;
+  /** Whether this program's user made the change (false: someone else in the session). */
+  readonly local: boolean;
+}
 
-  // Full participant roster for the share-info UI: self first, then each
-  // remote member de-duped by pubkey (a peer in two tabs = one person).
-  const participants = () => {
-    const id = currentIdentity();
-    const list: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }> = [
-      { name: id?.screenName || "You", role, isSelf: true, pubkey: id?.signingPubkey },
-    ];
-    const seen = new Set();
-    if (id?.signingPubkey) seen.add(id.signingPubkey);
-    for (const m of members.values()) {
-      if (m.pubkey && seen.has(m.pubkey)) continue;
-      if (m.pubkey) seen.add(m.pubkey);
-      list.push({
-        name: m.screenName || "Anonymous",
-        role: m.role || "peer",
-        isSelf: false,
-        pubkey: m.pubkey || undefined,
-      });
-    }
-    return list;
-  };
+/** A shared list or text changed. */
+export interface SharedChange {
+  /** Whether this program's user made the change (false: someone else in the session). */
+  readonly local: boolean;
+}
 
-  // The (verified) host's document name, for the peer's window title.
-  const hostDocName = () => {
-    if (role === "host") return docName;
-    for (const m of members.values()) {
-      if (m.role !== "host") continue;
-      if (expectHostPubkey && m.pubkey !== expectHostPubkey) continue;
-      return m.docName || "";
-    }
-    return "";
-  };
+let makeMap: (session: Session, map: Y.Map<JsonValue>) => SharedMap;
+let makeList: (session: Session, list: Y.Array<JsonValue>) => SharedList;
+let makeText: (session: Session, text: Y.Text) => SharedText;
+let checkWrite: (session: Session) => void;
+let track: (session: Session, off: () => void) => void;
 
-  const fireStatus = () => {
-    try {
-      hooks.onStatusChange?.({
-        state: status,
-        memberCount: memberCount(),
-        role,
-        hostName: verifiedHostName,
-        hostDocName: hostDocName(),
-        participants: participants(),
-      });
-    } catch (e) {
-      console.error("[y-session] onStatusChange threw:", e);
-    }
-  };
+/**
+ * A map of plain values everyone in a session shares, by key.
+ *
+ * @example
+ * ```wren
+ * import "net/yorelink" for YoreLink
+ * var board = YoreLink.host().map("board")
+ * board.onChange {|e| System.print("%(e.key) = %(e.value)") }
+ * board.set("4", "X")
+ * System.print(board.keys()) //> [4]
+ * //> 4 = X
+ * ```
+ */
+export class SharedMap {
+  readonly #session: Session;
+  readonly #map: Y.Map<JsonValue>;
 
-  // Recompute peer state from membership, then notify. Host stays
-  // 'connected'. Peer: host present (and verified, if an invite link was
-  // used) → 'connected'; host gone after we'd connected → 'disconnected';
-  // a host reappearing flips back to 'connected' (auto-recover).
-  // 'connecting' holds until host appears or the connect timer gives up.
-  const recomputeAndFire = () => {
-    if (role === "peer") {
-      const hostOk = expectHostPubkey ? hostPresent() && !!verifiedHostName : hostPresent();
-      if (hostOk) status = "connected";
-      else if (status === "connected") status = "disconnected";
-    }
-    fireStatus();
-  };
-
-  async function leave() {
-    if (stopped) return;
-    // Announce our departure FIRST — onAwarenessChange must still be
-    // active to broadcast it. Then flip `stopped` and tear down.
-    try {
-      awarenessProtocol.removeAwarenessStates(awareness, [awareness.clientID], "local");
-    } catch {}
-    stopped = true;
-    if (connectTimer) {
-      clearTimeout(connectTimer);
-      connectTimer = null;
-    }
-    if (netUnsub) {
-      netUnsub();
-      netUnsub = null;
-    }
-    if (presence) {
-      presence.stop();
-      presence = null;
-    }
-    try {
-      if (onAwarenessChange) awareness.off("update", onAwarenessChange);
-    } catch {}
-    try {
-      if (onYUpdate) ydoc.off("update", onYUpdate);
-    } catch {}
-    try {
-      room.leave();
-    } catch {}
-    try {
-      hooks.onTeardown?.();
-    } catch (e) {
-      console.error("[y-session] onTeardown threw:", e);
-    }
+  static {
+    makeMap = (session, map) => new SharedMap(session, map);
   }
 
-  // Network drop → tear down. Skip the initial fire (prev === undefined).
-  netUnsub = networkState.on((next: string, prev: string) => {
-    if (prev === undefined) return;
-    if (prev === "online" && next !== "online") leave();
-  });
-
-  // ── Sync ─────────────────────────────────────────────────────────────
-  // Canonical y-protocols/sync envelope on a single channel. Each
-  // payload is a Uint8Array whose first byte is the y-protocols message
-  // type (step1 = state vector, step2 = response diff, update = post-
-  // handshake update). syncProtocol.writeSyncStep1/2/Update + lib0/
-  // encoding produce the bytes; syncProtocol.readSyncMessage consumes
-  // them. Same envelope every y-websocket / y-webrtc connector uses.
-  const [sendSync, recvSync] = room.makeAction("y-sync");
-
-  /** @type {Set<string>} */
-  const syncStep1SentTo: Set<string> = new Set();
-
-  function sendSyncStep1To(peerId: string) {
-    if (stopped) return;
-    try {
-      const enc = encoding.createEncoder();
-      syncProtocol.writeSyncStep1(enc, ydoc);
-      sendSync(encoding.toUint8Array(enc), peerId);
-      syncStep1SentTo.add(peerId);
-    } catch (e) {
-      console.warn("[y-session] writeSyncStep1 failed:", e);
-    }
+  private constructor(session: Session, map: Y.Map<JsonValue>) {
+    this.#session = session;
+    this.#map = map;
   }
 
-  recvSync((bytes, peerId) => {
-    if (stopped || !(bytes instanceof Uint8Array)) return;
-    try {
-      const decoder = decoding.createDecoder(bytes);
-      const replyEnc = encoding.createEncoder();
-      // readSyncMessage dispatches by message type:
-      //   step1 → writes step2 into replyEnc
-      //   step2 / update → applies to ydoc (with the 'remote' origin we
-      //                    pass below), writes nothing
-      // We also want to send our own step1 on first contact so peers
-      // can reply with what we don't have.
-      const messageType = syncProtocol.readSyncMessage(decoder, replyEnc, ydoc, "remote");
-      if (encoding.length(replyEnc) > 0) {
-        sendSync(encoding.toUint8Array(replyEnc), peerId);
+  /** The value at `key`, or null when there is none. */
+  get(key: string): JsonValue | null {
+    return this.#map.has(key) ? (this.#map.get(key) ?? null) : null;
+  }
+
+  /** Whether `key` has a value. */
+  has(key: string): boolean {
+    return this.#map.has(key);
+  }
+
+  /** Sets `key` to `value` for everyone (a peer only once the host is there). */
+  set(key: string, value: JsonValue): void {
+    checkWrite(this.#session);
+    this.#map.set(key, value);
+  }
+
+  /** Deletes `key` for everyone. */
+  delete(key: string): void {
+    checkWrite(this.#session);
+    this.#map.delete(key);
+  }
+
+  /** Deletes every key for everyone. */
+  clear(): void {
+    checkWrite(this.#session);
+    this.#map.doc?.transact(() => this.#map.clear());
+  }
+
+  /** The keys that have values. */
+  keys(): string[] {
+    return [...this.#map.keys()];
+  }
+
+  /** How many keys have values. */
+  get count(): number {
+    return this.#map.size;
+  }
+
+  /** Every key and value, as a Map. */
+  toMap(): JsonValue {
+    return Object.fromEntries(this.#map.entries());
+  }
+
+  /** A key changed (anyone's change, this program's included): one call per key. */
+  onChange(handler: (change: SharedMapChange) => void): void {
+    const fn = (event: Y.YMapEvent<JsonValue>) => {
+      for (const key of event.keysChanged)
+        handler({ key, value: this.get(key), local: event.transaction.local });
+    };
+    this.#map.observe(fn);
+    track(this.#session, () => this.#map.unobserve(fn));
+  }
+}
+
+/**
+ * A list of plain values everyone in a session shares, in order.
+ *
+ * @example
+ * ```wren
+ * import "net/yorelink" for YoreLink
+ * var moves = YoreLink.host().list("moves")
+ * moves.add("e4")
+ * moves.add("c5")
+ * moves.insert(0, "start")
+ * System.print(moves.toList()) //> [start, e4, c5]
+ * ```
+ */
+export class SharedList {
+  readonly #session: Session;
+  readonly #list: Y.Array<JsonValue>;
+
+  static {
+    makeList = (session, list) => new SharedList(session, list);
+  }
+
+  private constructor(session: Session, list: Y.Array<JsonValue>) {
+    this.#session = session;
+    this.#list = list;
+  }
+
+  /** How many items it holds. */
+  get count(): number {
+    return this.#list.length;
+  }
+
+  /**
+   * The item at `index`, or null past the end.
+   *
+   * @wren-int index
+   */
+  get(index: number): JsonValue | null {
+    return index >= 0 && index < this.#list.length ? (this.#list.get(index) ?? null) : null;
+  }
+
+  /** Adds `value` at the end, for everyone. */
+  add(value: JsonValue): void {
+    checkWrite(this.#session);
+    this.#list.push([value]);
+  }
+
+  /**
+   * Inserts `value` at `index` (0 is the front), for everyone.
+   *
+   * @wren-int index
+   */
+  insert(index: number, value: JsonValue): void {
+    checkWrite(this.#session);
+    this.#list.insert(Math.max(0, Math.min(index, this.#list.length)), [value]);
+  }
+
+  /**
+   * Replaces the item at `index` with `value`, for everyone.
+   *
+   * @wren-int index
+   */
+  set(index: number, value: JsonValue): void {
+    checkWrite(this.#session);
+    if (index < 0 || index >= this.#list.length)
+      throw new RangeError(`SharedList.set: index ${index} is out of range.`);
+    this.#list.doc?.transact(() => {
+      this.#list.delete(index, 1);
+      this.#list.insert(index, [value]);
+    });
+  }
+
+  /**
+   * Removes the item at `index`, for everyone.
+   *
+   * @wren-int index
+   */
+  removeAt(index: number): void {
+    checkWrite(this.#session);
+    if (index >= 0 && index < this.#list.length) this.#list.delete(index, 1);
+  }
+
+  /** Removes every item, for everyone. */
+  clear(): void {
+    checkWrite(this.#session);
+    if (this.#list.length > 0) this.#list.delete(0, this.#list.length);
+  }
+
+  /** Every item, in order, as a List. */
+  toList(): JsonValue[] {
+    return this.#list.toArray();
+  }
+
+  /** The list changed (anyone's change, this program's included). */
+  onChange(handler: (change: SharedChange) => void): void {
+    const fn = (event: Y.YArrayEvent<JsonValue>) => handler({ local: event.transaction.local });
+    this.#list.observe(fn);
+    track(this.#session, () => this.#list.unobserve(fn));
+  }
+}
+
+/**
+ * A text everyone in a session edits together: edits made at once merge, character by character.
+ *
+ * @example
+ * ```wren
+ * import "net/yorelink" for YoreLink
+ * var notes = YoreLink.host().text("notes")
+ * notes.value = "hello"
+ * notes.insert(5, ", world")
+ * System.print(notes.value) //> hello, world
+ * ```
+ */
+export class SharedText {
+  readonly #session: Session;
+  readonly #text: Y.Text;
+
+  static {
+    makeText = (session, text) => new SharedText(session, text);
+  }
+
+  private constructor(session: Session, text: Y.Text) {
+    this.#session = session;
+    this.#text = text;
+  }
+
+  /** The text now. Setting it changes only what differs, so others' edits elsewhere survive. */
+  get value(): string {
+    return this.#text.toString();
+  }
+
+  set value(text: string) {
+    checkWrite(this.#session);
+    applyTextDiff(this.#text, this.#text.toString(), text);
+  }
+
+  /** How many characters it holds. */
+  get count(): number {
+    return this.#text.length;
+  }
+
+  /**
+   * Inserts `text` at `index` (0 is the start), for everyone.
+   *
+   * @wren-int index
+   */
+  insert(index: number, text: string): void {
+    checkWrite(this.#session);
+    this.#text.insert(Math.max(0, Math.min(index, this.#text.length)), text);
+  }
+
+  /**
+   * Deletes `count` characters from `index`, for everyone.
+   *
+   * @wren-int index
+   * @wren-int count
+   */
+  delete(index: number, count: number): void {
+    checkWrite(this.#session);
+    const from = Math.max(0, Math.min(index, this.#text.length));
+    const n = Math.max(0, Math.min(count, this.#text.length - from));
+    if (n > 0) this.#text.delete(from, n);
+  }
+
+  /** The text changed (anyone's change, this program's included). */
+  onChange(handler: (change: SharedChange) => void): void {
+    const fn = (event: Y.YTextEvent) => handler({ local: event.transaction.local });
+    this.#text.observe(fn);
+    track(this.#session, () => this.#text.unobserve(fn));
+  }
+}
+
+/**
+ * A YoreLink session this program is in: its people, its state, and its shared values.
+ *
+ * @example
+ * ```wren
+ * import "net/yorelink" for YoreLink
+ * var session = YoreLink.host({"name": "Board"})
+ * System.print(session.name) //> Board
+ * System.print(session.invite.startsWith("yorelink:join?")) //> true
+ * session.leave()
+ * System.print(session.state) //> left
+ * ```
+ */
+export class Session {
+  readonly #doc: Y.Doc;
+  readonly #link: SessionLink;
+  readonly #name: string;
+  readonly #values = new Map<string, SharedMap | SharedList | SharedText>();
+  readonly #offs: (() => void)[] = [];
+  readonly #statusFns: ((status: SessionStatus) => void)[] = [];
+  readonly #memberFns: (() => void)[] = [];
+  #left = false;
+  #lastMembers = "";
+
+  static {
+    sessionMaker.make = (doc, link, name, signal) => new Session(doc, link, name, signal);
+    checkWrite = (session) => {
+      if (session.#left) throw new Error("YoreLink: this session was left.");
+      if (!session.canEdit)
+        throw new Error("YoreLink: not connected to the session's host yet (see waitForHost).");
+    };
+    track = (session, off) => void session.#offs.push(off);
+  }
+
+  private constructor(doc: Y.Doc, link: SessionLink, name: string, signal?: AbortSignal) {
+    this.#doc = doc;
+    this.#link = link;
+    this.#name = name;
+    this.#lastMembers = this.#memberKey();
+    link.onStatus(() => {
+      if (this.#left) return;
+      const status = this.#status();
+      for (const fn of this.#statusFns) fn(status);
+      const key = this.#memberKey();
+      if (key !== this.#lastMembers) {
+        this.#lastMembers = key;
+        for (const fn of this.#memberFns) fn();
       }
-      if (!syncStep1SentTo.has(peerId)) sendSyncStep1To(peerId);
-      void messageType; // suppress unused-var lint if any
-    } catch (e) {
-      console.warn("[y-session] readSyncMessage failed:", e);
-    }
-  });
+    });
+    if (signal?.aborted) void this.leave();
+    else signal?.addEventListener("abort", () => void this.leave(), { once: true });
+  }
 
-  // Broadcast every local update. origin === 'remote' updates came in
-  // via readSyncMessage above; don't echo them back.
-  onYUpdate = (update: Uint8Array<ArrayBufferLike>, origin: string) => {
-    if (stopped) return;
-    if (origin === "remote") return;
-    try {
-      const enc = encoding.createEncoder();
-      syncProtocol.writeUpdate(enc, update);
-      sendSync(encoding.toUint8Array(enc));
-    } catch (e) {
-      console.warn("[y-session] writeUpdate failed:", e);
-    }
-  };
-  ydoc.on("update", onYUpdate);
+  #memberKey(): string {
+    return this.members()
+      .map((m) => `${m.pubkey}|${m.name}|${m.role}`)
+      .join(",");
+  }
 
-  // On peer-join, kick the handshake.
-  room.onPeerJoin((peerId: string) => {
-    if (stopped) return;
-    sendSyncStep1To(peerId);
-  });
+  #status(): SessionStatus {
+    return { state: this.state, hostName: this.hostName, memberCount: this.members().length };
+  }
 
-  // On peer-leave, clear the step1-sent tracking so a reconnecting
-  // peer re-handshakes cleanly.
-  room.onPeerLeave((peerId: string) => {
-    syncStep1SentTo.delete(peerId);
-  });
+  #value<T extends SharedMap | SharedList | SharedText>(key: string, make: () => T): T {
+    let value = this.#values.get(key);
+    if (!value) this.#values.set(key, (value = make()));
+    return value as T;
+  }
 
-  // ── Awareness ───────────────────────────────────────────────────────
-  // y-protocols/awareness produces a Uint8Array via encodeAwarenessUpdate.
-  // Pass it as the TOP-LEVEL payload to sendAware (NOT wrapped in an
-  // object) — same Trystero binary-only-at-top-level rule as the sync
-  // channel above.
-  const [sendAware, recvAware] = room.makeAction("y-aware");
+  /** "host" when this program started the session, "peer" when it joined one. */
+  get role(): string {
+    return this.#link.role;
+  }
 
-  onAwarenessChange = (
-    changes: { added: number[]; updated: number[]; removed: number[] },
-    origin: string,
-  ) => {
-    if (stopped) return;
-    if (origin === "remote") return; // don't echo remote-driven changes
-    const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
-    if (changedClients.length === 0) return;
-    try {
-      const update = awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients);
-      sendAware(update);
-    } catch (e) {
-      console.warn("[y-session] awareness broadcast failed:", e);
-    }
-  };
-  awareness.on("update", onAwarenessChange);
+  /** The invite that joins this session: pass it on to the people you want in. */
+  get invite(): string {
+    return this.#link.invite;
+  }
 
-  recvAware((msg) => {
-    if (stopped || !(msg instanceof Uint8Array)) return;
-    try {
-      awarenessProtocol.applyAwarenessUpdate(awareness, msg, "remote");
-    } catch (e) {
-      console.warn("[y-session] applyAwarenessUpdate failed:", e);
-    }
-  });
+  /** The session's name as its host gave it ("" for none, or while a peer has not heard). */
+  get name(): string {
+    return this.#link.role === "host" ? this.#name : this.#link.status().hostDocName;
+  }
 
-  // On peer-join, send our current awareness so the new peer sees us
-  // without waiting for our next setLocalState call.
-  room.onPeerJoin((peerId: string) => {
-    if (stopped) return;
-    const localId = awareness.clientID;
-    try {
-      const update = awarenessProtocol.encodeAwarenessUpdate(awareness, [localId]);
-      sendAware(update, peerId);
-    } catch (e) {
-      console.warn("[y-session] initial awareness send failed:", e);
-    }
-  });
+  /** "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left". */
+  get state(): string {
+    return this.#left ? "left" : this.#link.status().state;
+  }
 
-  // ── Presence (member list) ──────────────────────────────────────────
-  // Distinct from awareness — this drives the chrome's "Editing: Alice"
-  // badge, not in-text cursors. Same shape Paint has always used.
-  presence = installPresenceProtocol(room, {
-    action: "presence",
-    build: () => {
-      const id = currentIdentity();
-      if (!id) return null;
-      return {
-        pubkey: id.signingPubkey,
-        screenName: id.screenName,
-        role,
-        docName,
-        ts: Date.now(),
+  /** The host's screen name, once they have proved who they are ("" before). */
+  get hostName(): string {
+    return this.#link.status().hostName;
+  }
+
+  /** Whether this program may change the session's values now (the host always; a peer while connected). */
+  get canEdit(): boolean {
+    return !this.#left && (this.#link.role === "host" || this.state === "connected");
+  }
+
+  /** Who is in the session, the user first. */
+  members(): SessionMember[] {
+    return this.#link.status().participants.map((p) => ({
+      name: p.name,
+      pubkey: p.pubkey ?? null,
+      role: p.role,
+      isSelf: p.isSelf,
+    }));
+  }
+
+  /** Waits until the host is there (true) or the session gave up on them (false). The host is there at once. */
+  waitForHost(): Promise<boolean> {
+    if (this.#left) return Promise.resolve(false);
+    if (this.state === "connected") return Promise.resolve(true);
+    if (this.state === "disconnected") return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const fn = (status: SessionStatus) => {
+        if (status.state === "connecting") return;
+        this.#statusFns.splice(this.#statusFns.indexOf(fn) >>> 0, 1);
+        resolve(status.state === "connected");
       };
-    },
-    recv: (
-      // Wire payload from a remote peer — only `pubkey` is checked before
-      // use, so the rest is treated as optional/untrusted like `docName`/`ts`
-      // already were.
-      payload: {
-        pubkey?: string;
-        screenName?: string;
-        role?: string;
-        docName?: string;
-        ts?: number;
+      this.#statusFns.push(fn);
+      this.#offs.push(() => resolve(false));
+    });
+  }
+
+  /** The shared map called `name` (the same one for everyone in the session, made on first use). */
+  map(name: string): SharedMap {
+    return this.#value("m:" + name, () => makeMap(this, this.#doc.getMap<JsonValue>("m:" + name)));
+  }
+
+  /** The shared list called `name` (the same one for everyone in the session, made on first use). */
+  list(name: string): SharedList {
+    return this.#value("l:" + name, () =>
+      makeList(this, this.#doc.getArray<JsonValue>("l:" + name)),
+    );
+  }
+
+  /** The shared text called `name` (the same one for everyone in the session, made on first use). */
+  text(name: string): SharedText {
+    return this.#value("t:" + name, () => makeText(this, this.#doc.getText("t:" + name)));
+  }
+
+  /** Leaves the session: its values stop changing here, and the others see you go. */
+  async leave(): Promise<void> {
+    if (this.#left) return;
+    this.#left = true;
+    for (const off of this.#offs.splice(0)) off();
+    const status = this.#status();
+    for (const fn of this.#statusFns.splice(0)) fn(status);
+    this.#memberFns.length = 0;
+    await this.#link.leave();
+    this.#doc.destroy();
+  }
+
+  /** The session's state changed (a peer connected, the host left, the session was left). */
+  onStatusChange(handler: (status: SessionStatus) => void): void {
+    this.#statusFns.push(handler);
+  }
+
+  /** Someone came into the session or left it. */
+  onMembersChange(handler: () => void): void {
+    this.#memberFns.push(handler);
+  }
+}
+
+async function connect(
+  role: "host" | "peer",
+  secret: string,
+  hostPubkey: string | null,
+  name: string,
+  signal: AbortSignal | undefined,
+  scheme: string,
+): Promise<Session> {
+  const doc = new Y.Doc();
+  const awareness = new awarenessProtocol.Awareness(doc);
+  let latest: LinkStatus = {
+    state: role === "host" ? "connected" : "connecting",
+    hostName: "",
+    hostDocName: "",
+    participants: [],
+  };
+  const fns: ((status: LinkStatus) => void)[] = [];
+  const transport = await joinSession({
+    roomId: await roomIdForSecret(secret),
+    password: secret,
+    appId: SESSION_APP,
+    role,
+    docName: name,
+    ...(hostPubkey ? { expectHostPubkey: hostPubkey } : {}),
+    ydoc: doc,
+    awareness,
+    hooks: {
+      onStatusChange: (status) => {
+        latest = status;
+        for (const fn of fns) fn(status);
       },
-      peerId: string,
-    ) => {
-      if (!payload || !payload.pubkey) return;
-      members.set(peerId, {
-        pubkey: payload.pubkey,
-        screenName: payload.screenName || "",
-        role: payload.role === "host" ? "host" : "peer",
-        docName: payload.docName || "",
-        ts: payload.ts || Date.now(),
-      });
-      recomputeAndFire();
-      maybeChallengeHost(peerId, members.get(peerId));
+      onTeardown: () => {
+        if (latest.state === "disconnected") return;
+        latest = { ...latest, state: "disconnected" };
+        for (const fn of fns) fn(latest);
+      },
     },
   });
+  const pubkey = hostPubkey ?? currentKeys()?.signingPubkey ?? "";
+  const link: SessionLink = {
+    role,
+    invite: buildJoinUrl({ scheme, secret, hostPubkey: pubkey }),
+    status: () => latest,
+    onStatus: (fn) => void fns.push(fn),
+    leave: () => transport.leave(),
+  };
+  return sessionMaker.make!(doc, link, name, signal);
+}
 
-  room.onPeerLeave((peerId: string) => {
-    challenges.delete(peerId);
-    const wasHost = members.get(peerId)?.role === "host";
-    if (members.delete(peerId)) {
-      if (wasHost) verifiedHostName = ""; // force re-verify if a host reconnects
-      recomputeAndFire();
-    }
-  });
+/**
+ * Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+ *
+ * A program is asked once whether it may share as the user.
+ */
+export async function host(options: HostOptions = {}): Promise<Session> {
+  await checkProgramMay(options.program, "yorelink");
+  const scheme = inviteScheme(options.scheme);
+  return connect("host", randomSecret(), null, options.name ?? "", options.signal, scheme);
+}
 
-  // ── Host verification (peer challenges, host signs) ───────────────────
-  // Only engaged when a peer was given the host's expected pubkey via the
-  // invite link. Defeats a fellow secret-holder spoofing the host: the
-  // signature is over a fresh nonce, so it can't be replayed.
-  const [sendChal, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
-  const [sendResp, recvResp] = room.makeAction("hv-resp"); // host → peer: sig bytes (top-level)
-  const challenges: Map<string, string> = new Map(); // peerId → nonce we sent them
-
-  if (role === "host") {
-    recvChal(async (msg, peerId) => {
-      if (stopped || !msg || typeof msg !== "object") return;
-      const nonce = (msg as { nonce?: unknown }).nonce;
-      if (typeof nonce !== "string") return;
-      const id = currentIdentity();
-      if (!id) return;
-      try {
-        const sig = await signRoomNonce(id.signingPrivateKey, roomId, nonce);
-        sendResp(sig, peerId);
-      } catch (e) {
-        console.warn("[y-session] sign challenge failed:", e);
-      }
-    });
+/**
+ * Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+ *
+ * A program is asked once whether it may share as the user.
+ */
+export async function join(invite: string, options: SessionJoinOptions = {}): Promise<Session> {
+  const scheme = inviteScheme(options.scheme);
+  let params: { secret: string; hostPubkey: string } | null = null;
+  try {
+    const url = new URL(invite.trim());
+    const protocol = url.protocol.slice(0, -1).toLowerCase();
+    if (protocol === INVITE_SCHEME || protocol === scheme) params = parseJoinParams(url);
+  } catch {
+    params = null;
   }
+  if (!params) throw new Error("YoreLink.join: that is not a YoreLink invite.");
+  await checkProgramMay(options.program, "yorelink");
+  return connect("peer", params.secret, params.hostPubkey, "", options.signal, scheme);
+}
 
-  if (role === "peer" && expectHostPubkey) {
-    recvResp(async (sig, peerId) => {
-      if (stopped || !(sig instanceof Uint8Array)) return;
-      const nonce = challenges.get(peerId);
-      const m = members.get(peerId);
-      if (!nonce || !m || m.role !== "host") return;
-      if (m.pubkey !== expectHostPubkey) return;
-      const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig as BufferSource);
-      if (ok) {
-        verifiedHostName = m.screenName || "";
-        recomputeAndFire();
-      }
-    });
-  }
-
-  // Challenge any host we learn about (called from the presence recv handler).
-  function maybeChallengeHost(peerId: string, m: Member | undefined) {
-    if (role !== "peer" || !expectHostPubkey) return;
-    if (!m || m.role !== "host" || challenges.has(peerId)) return;
-    const nonce = randomNonce();
-    challenges.set(peerId, nonce);
-    try {
-      sendChal({ nonce }, peerId);
-    } catch {}
-  }
-
-  // A peer that never sees a host gives up 'connecting' → 'disconnected'.
-  if (role === "peer") {
-    connectTimer = setTimeout(() => {
-      connectTimer = null;
-      if (!stopped && status === "connecting") {
-        status = "disconnected";
-        fireStatus();
-      }
-    }, CONNECT_TIMEOUT_MS);
-  }
-
-  // Initial fire so the app's chrome shows state immediately.
-  fireStatus();
-
-  return { leave };
+/** An invite scheme as given, checked; "yorelink" when none. */
+function inviteScheme(scheme: string | undefined): string {
+  if (!scheme) return INVITE_SCHEME;
+  const lower = scheme.toLowerCase();
+  if (!/^[a-z][a-z0-9+.-]*$/.test(lower))
+    throw new Error(`YoreLink: "${scheme}" is not a URL scheme.`);
+  return lower;
 }

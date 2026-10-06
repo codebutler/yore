@@ -26,16 +26,21 @@
  * System.print(Apps.windowCount("calc")) //> 1
  * ```
  *
+ * @example
+ * ```ts
+ * import { isRunning, launch, windowCount } from "../../sdk/system/scripting/apps.ts";
+ * if (!(await isRunning("calc"))) await launch("calc");
+ * console.log(await windowCount("calc")); // 1
+ * ```
+ *
  * @wren-service
  */
-
-import { semanticWindowHandle } from "../windows/internal/semantic-window.ts";
-import type { Window } from "../../gui/toolkit.ts";
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { createAppDispatcher } from "../../wren/app-dispatch.ts";
 import { createScriptPermissionGate } from "./internal/permissions.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
+import { provideAppWindows } from "./internal/app-windows.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal. */
 export interface CallerOptions {
@@ -92,11 +97,7 @@ function deps() {
         activateWindow: wmIndex.activateWindow,
         restoreWindow: actions.restoreWindow,
         frontmostWindow: guiApp.frontmostAppWindow,
-        clampToViewport: (win: Window, left: number, top: number) => {
-          const frame = semanticWindowHandle(win);
-          if (!frame) throw new Error("Window is not mounted");
-          return wmIndex.clampToViewport(frame, left, top);
-        },
+        clampToViewport: wmIndex.clampToViewport,
       },
       serialize: safeJsonable,
       dictionary: { getVerbDecl: dictionary.getVerbDecl, validateArgs: dictionary.validateArgs },
@@ -131,6 +132,12 @@ const json = (value: unknown): JsonValue => (value ?? null) as JsonValue;
  * ```wren
  * import "system/scripting/apps" for Apps
  * for (a in Apps.list()) if (a.id == "calc") System.print(a.label) //> Calculator
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { list } from "../../sdk/system/scripting/apps.ts";
+ * for (const app of await list()) if (app.isRunning) console.log(app.label);
  * ```
  */
 export async function list(): Promise<AppInfo[]> {
@@ -190,6 +197,12 @@ export async function isVisible(id: string): Promise<boolean> {
  * import "system/scripting/apps" for Apps
  * for (w in Apps.windows("calc")) System.print(w.label) //> Calculator
  * ```
+ *
+ * @example
+ * ```ts
+ * import { windows } from "../../sdk/system/scripting/apps.ts";
+ * for (const w of await windows("calc")) console.log(w.label); // "Calculator"
+ * ```
  */
 export async function windows(id: string): Promise<AppWindow[]> {
   const d = await dispatcher(undefined);
@@ -218,6 +231,16 @@ export async function windowCount(id: string): Promise<number> {
  * var fiber = Fiber.new { Apps.tell("calc", "press", {"key": "7"}) }
  * fiber.try()
  * if (fiber.error != null) System.print("Couldn't use Calc: %(fiber.error)")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tell } from "../../sdk/system/scripting/apps.ts";
+ * try {
+ *   await tell("calc", "press", { key: "7" }, { timeout: 2000 });
+ * } catch (error) {
+ *   console.log(`Couldn't use Calc: ${String(error)}`); // TIMEOUT: …
+ * }
  * ```
  */
 export async function tell(
@@ -256,6 +279,13 @@ let windowFor: (snapshot: WindowSnapshot) => AppWindow;
  * w.setBounds([40, 40, 300, 400])
  * System.print(w.bounds) //> [40, 40, 300, 400]
  * ```
+ *
+ * @example
+ * ```ts
+ * import { windows } from "../../sdk/system/scripting/apps.ts";
+ * const [calc] = await windows("calc");
+ * if (calc) await calc.setBounds([40, 40, 300, 400]);
+ * ```
  */
 export class AppWindow {
   #snapshot: WindowSnapshot;
@@ -276,6 +306,10 @@ export class AppWindow {
       windowObjects.set(key, win);
       return win;
     };
+    provideAppWindows(async (win) => {
+      const snapshot = (await dispatcher(undefined)).windowSnapshot(win);
+      return snapshot ? windowFor(snapshot) : null;
+    });
   }
 
   #ref() {
@@ -301,6 +335,10 @@ export class AppWindow {
   /** Whether it is minimized. */
   get minimized(): boolean {
     return this.#snapshot.minimized;
+  }
+  /** Whether it is rolled up to its titlebar (`collapse`). */
+  get collapsed(): boolean {
+    return this.#snapshot.collapsed;
   }
   /** Whether it is the active window. */
   get focused(): boolean {
@@ -343,5 +381,13 @@ export class AppWindow {
   /** Restores it from minimized and raises it. */
   async restore(options: CallerOptions = {}): Promise<void> {
     await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "restore");
+  }
+  /** Rolls it up to its titlebar, as its titlebar's collapse does (nothing when it already is). */
+  async collapse(options: CallerOptions = {}): Promise<void> {
+    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "collapse");
+  }
+  /** Rolls it back down from its titlebar (nothing when it is not collapsed). */
+  async expand(options: CallerOptions = {}): Promise<void> {
+    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "expand");
   }
 }

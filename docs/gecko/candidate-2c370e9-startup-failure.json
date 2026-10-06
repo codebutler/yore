@@ -1,0 +1,15 @@
+{
+  "session": "reload-c01f562726b9-33281",
+  "mode": "upgrade",
+  "candidateChannel": true,
+  "startupDiagnostics": false,
+  "driver": "agent-browser 0.38.2",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed.iso",
+    "bytes": 70451200,
+    "sha256": "3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed"
+  },
+  "rounds": [],
+  "errors": ["Error: Timed out waiting for desktop, installer, or Gecko page"],
+  "phase": "reload after seeding old disc"
+}

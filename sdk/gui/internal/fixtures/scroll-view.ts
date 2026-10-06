@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Column } from "../widgets/column.ts";
 import { ScrollView } from "../widgets/scroll-view.ts";
 import { Box } from "../widgets/box.ts";
@@ -55,7 +56,7 @@ export function roundedOverflowFixture() {
     .h(20)
     .overflow("hidden")
     .rounded(10)
-    .border({ rgb: [0, 0, 0], opacity: 1 }, 2);
+    .border(Color.rgb(0, 0, 0), 2);
   const child = new Box().w(40).h(40).flexNone();
   root.child(child);
   return { root, child };
@@ -69,7 +70,7 @@ export function transformedScrollFixture(kind: (typeof transformedScrollCases)[n
     .w(20)
     .h(20)
     .flexNone()
-    .bg({ rgb: [255, 0, 0], opacity: 1 });
+    .background(Color.rgb(255, 0, 0));
   if (kind === "negative") {
     root.children([new Box().w(20).h(60).flexNone(), child.translate(0, -60)]);
   } else if (kind === "nested") {

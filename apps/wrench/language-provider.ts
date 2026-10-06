@@ -1,14 +1,14 @@
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
-// modules' code, the run-time object model (Form, every control type, Menu,
-// the library: Event, Program, Color…), every control and menu item as the
+// modules' code, the run-time object model (every control type, the Event
+// family), every control and menu item as the
 // member of its form it is at run time (M2: a getter on the form's run
 // class — `names` inside Book's code, `Forms.Book.names` anywhere else),
-// `Forms.<Name>` for each form, and a form's handler names before they are
-// written.
+// `Forms.<Name>` for each form, a form's handler names before they are
+// written, and the projects it imports (F12: each library module a unit of
+// another module, and a problem with an import marked on its line).
 
 import {
-  type CodeAction,
   type Definition,
   type LangClass,
   type LangDiagnostic,
@@ -18,76 +18,98 @@ import {
   type LanguageProvider,
   type SourceUnit,
   type SymbolInfo,
-  type TypeRef,
+  type Type,
 } from "../../sdk/wren/language/types.ts";
-import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
-import { controlClass, menuClass, wrenchClasses } from "../../sdk/wren/runtime/object-model.ts";
-import { WRENCH_DESCRIPTORS } from "../../sdk/wren/runtime/model/index.ts";
-import { bindingLangClass } from "../../sdk/wren/language/library.ts";
-import { eventObjects, menuObjects, unreachableHandlers } from "../../sdk/wren/runtime/prelude.ts";
-import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
-import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
+import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
+import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
+import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  libraryControlsOf,
+  projectControls,
+  registryUserControls,
+} from "../../sdk/wren/runtime/controls/project-controls.ts";
+import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  forwardedTarget,
+  userControlEventClass,
+  type UserControlUnit,
+} from "../../sdk/wren/runtime/controls/user-control.ts";
+import type { ParamType } from "../../sdk/wren/runtime/params.ts";
+import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
-import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  exportNeedsMethod,
+  projectNames,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
+import {
+  libraryUnitId,
+  parseLibraryUnit,
+  type ResolvedLibraries,
+} from "../../sdk/wren/runtime/libraries.ts";
 
-/** The code action command that adds a control to a form (view.ts runs
- *  it): args `unit` (the form), `type`, `name`. */
-export const ADD_CONTROL_COMMAND = "wrench.addControl";
+/** A library unit's id, and the library and unit one names (libraries.ts). */
+export { libraryUnitId, parseLibraryUnit };
 
-/** The control type a new control handling `event` gets: a Button for a
- *  Click, else the first type in the Toolbox that raises it. */
-export function controlTypeFor(event: string): string | null {
-  const raises = (type: string) => controlType(type).events.some((e) => e.name === event);
-  if (raises("button")) return "button";
-  return CONTROL_TYPES.find((t) => t.events.some((e) => e.name === event))?.type ?? null;
-}
-
-/** Fixes for a handler no event reaches (the provider's own rule): the
- *  form's own event (`Form1_Load` → `Form_Load`), or a control that has the
- *  event — the one the name was probably meant for, renamed to, or a new
- *  one by that name. */
-export function unreachableHandlerFixes(
-  project: ProjectDoc,
-  unit: string,
-  diagnostic: LangDiagnostic,
-): CodeAction[] {
-  const form = project.forms.find((f) => f.id === unit);
-  if (!form || diagnostic.code !== "unreachable-handler") return [];
-  const method = form.doc.code.slice(diagnostic.start, diagnostic.end);
-  const shape = /^([A-Za-z_][A-Za-z0-9_]*)_([A-Z][A-Za-z0-9]*)$/.exec(method);
-  if (!shape) return [];
-  const [, object, event] = shape as unknown as [string, string, string];
-  const at = { line: diagnostic.line, col: diagnostic.col };
-  const renameTo = (name: string, preferred = false): CodeAction => ({
-    title: `Rename to ${name}`,
-    kind: "quickfix",
-    diagnostic,
-    ...(preferred ? { preferred } : {}),
-    rename: { unit, at, name },
-  });
-  if (object === form.doc.form.name) return [renameTo(handlerName(FORM_OBJECT, event), true)];
-  const out: CodeAction[] = [];
-  const objects = eventObjects(form.doc.controls, form.doc.menus).filter(
-    (o) => o.name !== FORM_OBJECT && o.events.includes(event),
-  );
-  for (const name of closestNames(
-    object,
-    objects.map((o) => o.name),
-  ))
-    out.push(renameTo(handlerName(name, event), out.length === 0));
-  const type = controlTypeFor(event);
-  if (type && !validateControlName(form.doc, object))
-    out.push({
-      title: `Add a ${controlType(type).label} named ${object}`,
-      kind: "quickfix",
-      diagnostic,
-      command: { id: ADD_CONTROL_COMMAND, args: { unit, type, name: object } },
-    });
+/** Every module and UserControl of every library as a unit of another
+ *  module. */
+export function libraryUnits(resolved: ResolvedLibraries | null): SourceUnit[] {
+  const out: SourceUnit[] = [];
+  for (const lib of resolved?.libraries.values() ?? []) {
+    const imported = { module: lib.path, library: `the ${lib.title} library` };
+    for (const m of lib.project.modules)
+      out.push({
+        id: libraryUnitId(lib.path, m.id),
+        source: m.code,
+        label: `${lib.title} › ${m.name}`,
+        imported,
+      });
+    // Its UserControls' classes too (F15.5), under the ids the run uses.
+    for (const u of lib.controls)
+      out.push({
+        id: u.id,
+        source: u.doc.code,
+        label: `${lib.title} › ${u.doc.form.name}`,
+        imported,
+      });
+  }
   return out;
 }
 
-/** Help documents Wrench's classes under this object model. */
-export const WRENCH_OBJECT_MODEL = "wrench";
+/** The project's import problems on one of its units, as diagnostics on
+ *  the import's path. */
+export function libraryImportProblems(
+  project: ProjectDoc,
+  resolved: ResolvedLibraries | null,
+  unit: string,
+): LangDiagnostic[] {
+  const code =
+    designed(project).find((f) => f.id === unit)?.doc.code ??
+    project.modules.find((m) => m.id === unit)?.code;
+  if (code === undefined || !resolved) return [];
+  return resolved.problems
+    .filter((p) => p.from === null && p.unit === unit)
+    .map((p): LangDiagnostic => {
+      const lineStart = code.lastIndexOf("\n", p.start - 1) + 1;
+      const col = p.start - lineStart + 1;
+      return {
+        unit,
+        start: p.start,
+        end: p.end,
+        line: p.line,
+        col,
+        endCol: col + (p.end - p.start),
+        severity: "error",
+        code: "library-import",
+        message: p.message,
+      };
+    });
+}
+
+/** Every unit with a designer: the forms, then the UserControls (F15). */
+function designed(project: ProjectDoc) {
+  return [...project.forms, ...project.userControls];
+}
 
 /** A provider definition naming a control in its form's designer. */
 export function controlRef(formId: string, controlId: string): string {
@@ -110,33 +132,17 @@ export function wrenchRenameRule(
 ): string | null {
   if (symbol.definition?.kind === "provider") {
     const ref = parseControlRef(symbol.definition.ref);
-    const form = ref ? project.forms.find((f) => f.id === ref.formId) : undefined;
+    const form = ref ? designed(project).find((f) => f.id === ref.formId) : undefined;
     if (!ref || !form) return `${symbol.name} can't be renamed from code.`;
     return name === null ? null : validateControlName(form.doc, name, ref.controlId);
   }
   if (symbol.kind === "class" && name !== null) {
-    const form = project.forms.find((f) => f.doc.form.name === symbol.name);
+    const form = designed(project).find((f) => f.doc.form.name === symbol.name);
     if (form) return validateClassName(name, undefined, projectNames(project, form.id));
     const mod = project.modules.find((m) => m.name === symbol.name);
     if (mod) return validateClassName(name, undefined, projectNames(project, mod.id), "a module");
   }
   return null;
-}
-
-/** Wrench's run-time classes, from the binding descriptors the prelude
- *  emits and the runtime dispatches (model/*.ts, each control's class):
- *  Form, Control and every control type, Menu, the Event family and the
- *  library. Inheritance, typed properties and constructors come with them.
- *  Help documents the ones a program names (not Control's bases). */
-export function wrenchLangClasses(): LangClass[] {
-  const documented = new Set(wrenchClasses().map((c) => c.name));
-  return WRENCH_DESCRIPTORS.map((desc) => ({
-    ...bindingLangClass(desc, null, "model"),
-    ...(documented.has(desc.name)
-      ? { help: { wrenClass: desc.name, objectModel: WRENCH_OBJECT_MODEL } }
-      : { help: undefined }),
-    library: "Wrench object model",
-  }));
 }
 
 /** `Forms`: each form of the project by its class name. */
@@ -146,21 +152,202 @@ function formsClass(project: ProjectDoc): LangClass {
     origin: "model",
     superclass: "Object",
     description: "Every form of the project by name: Forms.Detail.show().",
-    members: project.forms.map(
-      (f): LangMember => ({
-        name: f.doc.form.name,
-        kind: "getter",
+    members: [
+      ...project.forms.map(
+        (f): LangMember => ({
+          name: f.doc.form.name,
+          kind: "getter",
+          isStatic: true,
+          display: f.doc.form.name,
+          description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
+          returns: { kind: "class", name: f.doc.form.name },
+          definition: formDefinition(project, f.id),
+        }),
+      ),
+      {
+        name: "find",
+        kind: "method",
         isStatic: true,
-        display: f.doc.form.name,
-        description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
-        returns: { className: f.doc.form.name },
-        definition: formDefinition(project, f.id),
-      }),
-    ),
-    help: { wrenClass: "Form", objectModel: WRENCH_OBJECT_MODEL },
+        display: "find(formClass, key)",
+        typed: "find(formClass: Class, key) → Form",
+        description:
+          "The loaded copy of a form whose key is key, or null: var note = Forms.find(Note, path).",
+        params: [{ name: "formClass" }, { name: "key" }],
+      },
+    ],
+    help: { wrenClass: "Form" },
     definition: { kind: "declaration", className: "Forms" },
     library: "Wrench object model",
   };
+}
+
+/** `UserControl`: what a UserControl's class is (`class Rating is
+ *  UserControl`). Each placed one is an object of its class, embedded in the
+ *  form that places it (F15). */
+function userControlClass(): LangClass {
+  const widgets: Type = { kind: "class", name: "List", args: [{ kind: "class", name: "Widget" }] };
+  return {
+    name: "UserControl",
+    origin: "model",
+    superclass: "Object",
+    description:
+      "A control made of controls: its surface is designed like a form, and each one a form places is an object of its class, with its own controls and fields.",
+    members: [
+      {
+        name: "controls",
+        kind: "getter",
+        isStatic: false,
+        display: "controls",
+        typed: "controls: List<Widget>",
+        description: "Every control on its surface, in Tab order, as a List.",
+        returns: widgets,
+      },
+      {
+        name: "group",
+        kind: "method",
+        isStatic: false,
+        display: "group(name)",
+        typed: "group(name: string) → List<Widget>",
+        description: "Every control on its surface whose Group is name, in Tab order, as a List.",
+        params: [{ name: "name" }],
+        returns: widgets,
+      },
+      // The placing control's own members (prelude.ts PLACED_MEMBERS).
+      ...(
+        [
+          [
+            "visible",
+            "Bool",
+            "Whether it shows on the form that placed it (its Visible row there).",
+          ],
+          ["enabled", "Bool", "Whether it takes clicks, keys and focus (its Enabled row there)."],
+          [
+            "width",
+            "Num",
+            "Its width on the form that placed it, in pixels (its Width row there).",
+          ],
+          [
+            "height",
+            "Num",
+            "Its height on the form that placed it, in pixels (its Height row there).",
+          ],
+          ["tag", null, "A value of your own kept with it (its Tag row there)."],
+        ] as const
+      ).flatMap(([n, type, about]): LangMember[] => [
+        {
+          name: n,
+          kind: "getter",
+          isStatic: false,
+          display: n,
+          typed: `${n}: ${type ?? "any"}`,
+          description: about,
+          ...(type ? { returns: { kind: "class" as const, name: type } } : {}),
+        },
+        {
+          name: n,
+          kind: "setter",
+          isStatic: false,
+          display: `${n}=(value)`,
+          typed: `${n}=(value: ${type ?? "any"})`,
+          description: about,
+          params: [{ name: "value" }],
+        },
+      ]),
+      {
+        name: "raise",
+        kind: "method",
+        isStatic: false,
+        display: "raise(event, fields)",
+        typed: "raise(event: string, fields: Map)",
+        description:
+          'Raises one of the events it declares (its Raises list) to the form that placed it: raise("Changed", {"value": 3}). The form\'s handler gets the fields and e.source.',
+        params: [{ name: "event" }, { name: "fields" }],
+      },
+      {
+        name: "raise",
+        kind: "method",
+        isStatic: false,
+        display: "raise(event)",
+        typed: "raise(event: string)",
+        description: "Raises one of the events it declares, carrying nothing but e.source.",
+        params: [{ name: "event" }],
+      },
+    ],
+    definition: { kind: "declaration", className: "UserControl" },
+    library: "Wrench object model",
+  };
+}
+
+/** A typed parameter's Wren class (G3's words), or null for any value. */
+function paramClass(type: ParamType): Type | undefined {
+  const name = {
+    string: "String",
+    int: "Num",
+    num: "Num",
+    bool: "Bool",
+    list: "List",
+    record: "Map",
+  }[type as Exclude<ParamType, "any">];
+  return name ? { kind: "class", name } : undefined;
+}
+
+/** The Wren class a Properties row edits (a forwarded property's type). */
+function rowClass(kind: string): Type | undefined {
+  const name = {
+    text: "String",
+    multiline: "String",
+    number: "Num",
+    boolean: "Bool",
+    enum: "String",
+    color: "Color",
+    font: "Font",
+    list: "String",
+    path: "String",
+  }[kind];
+  return name ? { kind: "class", name } : undefined;
+}
+
+/** Each event a UserControl raises, as the class its handler's e is
+ *  (`RatingChangedEvent`: source, then the fields it carries). */
+function userControlEventClasses(units: readonly UserControlUnit[]): LangClass[] {
+  return units.flatMap((u) =>
+    (u.doc.form.raises ?? []).map(
+      (e): LangClass => ({
+        name: userControlEventClass(u.doc.form.name, e.name),
+        origin: "model",
+        superclass: "Object",
+        description: `What a form's handler for ${u.doc.form.name}'s ${e.name} gets.`,
+        members: [
+          {
+            name: "source",
+            kind: "getter",
+            isStatic: false,
+            display: "source",
+            typed: `source: ${u.doc.form.name}`,
+            description: `The ${u.doc.form.name} that raised it.`,
+            returns: { kind: "class", name: u.doc.form.name },
+          },
+          ...e.params.map((p): LangMember => {
+            const returns = paramClass(p.type);
+            return {
+              name: p.name,
+              kind: "getter",
+              isStatic: false,
+              display: p.name,
+              typed: `${p.name}: ${p.type}`,
+              description: `The ${p.name} it carries.`,
+              ...(returns ? { returns } : {}),
+            };
+          }),
+        ],
+        definition: {
+          kind: "declaration",
+          className: userControlEventClass(u.doc.form.name, e.name),
+        },
+        library: "Wrench object model",
+      }),
+    ),
+  );
 }
 
 /** A form's class in its code, or its designer when the code has none. */
@@ -174,54 +361,180 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
   return { kind: "source", unit: formId, line, col };
 }
 
-/** The Event subclass a handler of `event` receives (Event.of_ and the
- *  drag runtime in prelude.ts). */
-export function eventClass(event: string): string | null {
-  // Form_Load(arg) receives what showDialog(arg) passed, not an Event.
-  if (event === "Load") return null;
-  if (event === "KeyDown" || event === "KeyUp") return "KeyEvent";
-  if (event.startsWith("Mouse")) return "MouseEvent";
-  if (event.startsWith("Drag") || event === "Drop") return "DragEvent";
-  return "Event";
-}
-
-function eventTypeRef(event: string): TypeRef | null {
-  const className = eventClass(event);
-  return className ? { className } : null;
+/** What every form's run class adds to the toolkit Form (prelude.ts's
+ *  FORM_RUN_MEMBERS): Wrench's designer-bound members, until the control
+ *  list is toolkit API. */
+export function formRunMembers(): LangMember[] {
+  const widgets: Type = { kind: "class", name: "List", args: [{ kind: "class", name: "Widget" }] };
+  const member = (
+    name: string,
+    kind: "getter" | "setter" | "method",
+    params: readonly string[],
+    typed: string,
+    description: string,
+    returns?: Type,
+  ): LangMember => ({
+    name,
+    kind,
+    isStatic: false,
+    display:
+      kind === "method"
+        ? `${name}(${params.join(", ")})`
+        : kind === "setter"
+          ? `${name}=(value)`
+          : name,
+    typed,
+    description,
+    ...(returns ? { returns } : {}),
+    params: params.map((p) => ({ name: p })),
+  });
+  return [
+    member(
+      "key",
+      "getter",
+      [],
+      "key: any",
+      "Which copy of the form this is, as the program names it (a note's path); null until set.",
+    ),
+    member(
+      "key",
+      "setter",
+      ["value"],
+      "key=(value: any)",
+      "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
+    ),
+    member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
+      kind: "class",
+      name: "Bool",
+    }),
+    member(
+      "visible",
+      "setter",
+      ["value"],
+      "visible=(value: bool)",
+      "Shows the form (true) or hides it (false).",
+    ),
+    member(
+      "controls",
+      "getter",
+      [],
+      "controls: List<Widget>",
+      "Every control on the form, in Tab order (run-time ones included), as a List.",
+      widgets,
+    ),
+    member(
+      "group",
+      "method",
+      ["name"],
+      "group(name: string) → List<Widget>",
+      'Every control on the form whose Group is name, in Tab order, as a List: for (key in this.group("digits")) …',
+      widgets,
+    ),
+    member(
+      "add",
+      "method",
+      ["control"],
+      "add(control: Widget) → Widget",
+      "Puts a control made at run time (Button.new()) on the form at its left and top.",
+      { kind: "class", name: "Widget" },
+    ),
+    member(
+      "add",
+      "method",
+      ["control", "container"],
+      "add(control: Widget, container: Widget) → Widget",
+      "Puts a control made at run time inside a container on the form (in its first slot: a SplitView's first pane, a TabbedPane's first tab).",
+      { kind: "class", name: "Widget" },
+    ),
+    member(
+      "add",
+      "method",
+      ["control", "container", "slot"],
+      "add(control: Widget, container: Widget, slot: String) → Widget",
+      'Puts a control made at run time in one slot of a container on the form: a SplitView\'s "a" or "b", a TabbedPane\'s tab.',
+      { kind: "class", name: "Widget" },
+    ),
+    member(
+      "remove",
+      "method",
+      ["control"],
+      "remove(control: Widget)",
+      "Takes a control off the form. It keeps its properties and blocks and can be added again.",
+    ),
+    {
+      name: "live",
+      kind: "method",
+      isStatic: false,
+      display: "live(fn)",
+      typed: "live(of R)(fn as Fn() as R) as Computed(of R)",
+      description:
+        'A live formula: a Computed worked out from what the block reads, and again whenever that changes. A property given one follows it: status.text = live { "%(left.value) left" }.',
+      params: [
+        { name: "fn", type: { kind: "fn", params: [], returns: { kind: "param", name: "R" } } },
+      ],
+      typeParams: [{ name: "R" }],
+      returns: { kind: "class", name: "Computed", args: [{ kind: "param", name: "R" }] },
+    },
+  ];
 }
 
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
-export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
-  const classes = wrenchLangClasses();
-  // A control's description builds its whole object-model page: once per
-  // control name and type, not once per query.
-  const descriptions = new Map<string, string>();
-  const controlDescription = (type: string, name: string) => {
-    const id = `${type}:${name}`;
-    let text = descriptions.get(id);
-    if (text === undefined) descriptions.set(id, (text = controlClass(type, name).description));
-    return text;
-  };
-  const menuDescription = menuClass().description;
+export function wrenchLanguageProvider(
+  project: () => ProjectDoc,
+  libraries: () => ResolvedLibraries | null = () => null,
+): LanguageProvider {
+  // A control's hover: its class's description. The library UserControls
+  // (F15.5) are control types like the project's own.
+  const libraryControls = () => libraryControlsOf(libraries());
+  const types = () => projectControls(project(), libraryControls());
+  /** Every UserControl a form can place: the project's, then its
+   *  libraries' (registryUserControls). */
+  const userControls = () => registryUserControls(project(), libraryControls());
+  const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
+  const menuDescription = MENU_DESCRIPTION;
   return {
     units(): SourceUnit[] {
       const p = project();
       return [
         ...p.forms.map((f) => ({ id: f.id, source: f.doc.code, label: f.doc.form.name })),
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
+        ...p.userControls.map((u) => ({ id: u.id, source: u.doc.code, label: u.doc.form.name })),
+        ...libraryUnits(libraries()),
       ];
     },
-    classes: () => [...classes, formsClass(project())],
+    classes: () => {
+      const units = userControls();
+      return [
+        formsClass(project()),
+        ...(units.length ? [userControlClass()] : []),
+        ...userControlEventClasses(units),
+      ];
+    },
     // A form's controls and menu items are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.
+    // A UserControl's controls are members of its class the same way; they
+    // are private to it (F15 Decision 6): no other class reaches them.
     classMembers(className): LangMember[] {
-      const form = project().forms.find((f) => f.doc.form.name === className);
+      const form = [...project().forms, ...userControls()].find(
+        (f) => f.doc.form.name === className,
+      );
       if (!form) return [];
+      // A library's UserControl is designed in its own project: its
+      // controls have no designer here to go to.
+      const inLibrary = parseLibraryUnit(form.id) !== null;
+      const controlDefinition = (id: string) =>
+        inLibrary
+          ? {}
+          : { definition: { kind: "provider" as const, ref: controlRef(form.id, id) } };
+      // A UserControl's controls are its own (F15 Decision 6): only its
+      // class's code reaches them; a form reaches it through what it exposes.
+      const own = form.doc.form.userControl ? { private: true as const } : {};
       return [
+        ...(form.doc.form.userControl ? [] : formRunMembers()),
         ...form.doc.controls.map((c): LangMember => {
-          const type = controlType(c.type).label;
+          const type = controlShape(c.type).label;
           return {
             name: c.name,
             kind: "getter",
@@ -229,8 +542,9 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             display: c.name,
             typed: `${c.name}: ${type}`,
             description: controlDescription(c.type, c.name),
-            returns: { className: type },
-            definition: { kind: "provider", ref: controlRef(form.id, c.id) },
+            returns: { kind: "class", name: type },
+            ...controlDefinition(c.id),
+            ...own,
           };
         }),
         ...menuObjects(form.doc.menus).map(
@@ -241,10 +555,42 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             display: m.name,
             typed: `${m.name}: Menu`,
             description: menuDescription,
-            returns: { className: "Menu" },
-            definition: { kind: "provider", ref: controlRef(form.id, m.id) },
+            returns: { kind: "class", name: "Menu" },
+            ...controlDefinition(m.id),
+            ...own,
           }),
         ),
+        // A UserControl's forwarded properties (F15.3), typed by the row of
+        // the control property they forward.
+        ...(form.doc.form.exposed ?? []).flatMap((e): LangMember[] => {
+          const target = forwardedTarget(types(), form.doc, e);
+          if (!target) return [];
+          const returns = rowClass(target.spec.kind);
+          const about = `${target.control.name}.${target.spec.label}, forwarded: ${target.spec.description}`;
+          const ref = controlDefinition(target.control.id);
+          return [
+            {
+              name: e.name,
+              kind: "getter",
+              isStatic: false,
+              display: e.name,
+              typed: `${e.name}: ${returns?.kind === "class" ? returns.name : "any"}`,
+              description: about,
+              ...(returns ? { returns } : {}),
+              ...ref,
+            },
+            {
+              name: e.name,
+              kind: "setter",
+              isStatic: false,
+              display: `${e.name}=(value)`,
+              typed: `${e.name}=(value)`,
+              description: about,
+              params: [{ name: "value" }],
+              ...ref,
+            },
+          ];
+        }),
       ];
     },
     globals(): LangGlobal[] {
@@ -252,7 +598,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
         {
           name: "Forms",
           kind: "class",
-          type: { className: "Forms", static: true },
+          type: { kind: "class", name: "Forms", static: true },
           detail: "Forms",
           description:
             "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
@@ -260,50 +606,207 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       ];
     },
     handlers(unit): LangHandler[] {
-      const form = project().forms.find((f) => f.id === unit);
+      const form = designed(project()).find((f) => f.id === unit);
       if (!form) return [];
-      return eventObjects(form.doc.controls, form.doc.menus).flatMap((o) =>
-        o.events.map((event) => ({
-          name: handlerName(o.name, event),
-          params: o.params?.[event] ?? [],
-          paramTypes: [eventTypeRef(event)],
-          description: `The handler for ${o.name}'s ${event} event.`,
-          // A control's or menu item's handler follows its name.
-          ...(o.name === FORM_OBJECT ? {} : { object: o.name }),
-        })),
+      return eventObjects(types(), form.doc).flatMap((o) =>
+        o.events.map(
+          (event): LangHandler => ({
+            object: o.name,
+            ...(o.own ? { own: true } : {}),
+            event,
+            method: o.wired[event] ?? null,
+            sample: o.samples[event] ?? null,
+            description: `${o.own ? form.doc.form.name : o.name}'s ${event} event.`,
+          }),
+        ),
       );
     },
     checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
-    codeActions: (unit, diagnostic) => unreachableHandlerFixes(project(), unit, diagnostic),
     // A new handler goes in the form's class; a module has none.
-    handlerClass: (unit) => project().forms.find((f) => f.id === unit)?.doc.form.name ?? null,
+    handlerClass: (unit) => designed(project()).find((f) => f.id === unit)?.doc.form.name ?? null,
     classRole(className) {
       const p = project();
       if (p.forms.some((f) => f.doc.form.name === className)) return "form";
+      if (userControls().some((u) => u.doc.form.name === className)) return "usercontrol";
       return p.modules.some((m) => m.name === className) ? "module" : null;
     },
-    // A handler-shaped method no object's event calls (M1.1): its name is
-    // Wrench's convention, so the rule is Wrench's. The service's own rules
-    // cover a misspelt control and a member a control hides.
-    diagnostics(unit): LangDiagnostic[] {
-      const form = project().forms.find((f) => f.id === unit);
-      if (!form) return [];
-      const code = form.doc.code;
-      return unreachableHandlers({ name: form.doc.form.name, ...form.doc }).map((w) => {
-        const lineStart = code.lastIndexOf("\n", w.start - 1) + 1;
-        const col = w.start - lineStart + 1;
-        return {
-          unit,
-          start: w.start,
-          end: w.end,
-          line: w.line,
-          col,
-          endCol: col + (w.end - w.start),
-          severity: "warning",
-          code: "unreachable-handler",
-          message: w.message,
-        };
-      });
-    },
+    // Wrench's own rules: a verb the project declares that nothing answers,
+    // and a problem with an import. (The service checks the wiring:
+    // missing-handler, handler-mismatch.)
+    diagnostics: (unit) => [
+      ...unansweredVerbs(project(), unit),
+      ...unansweredExports(project(), unit),
+      ...libraryImportProblems(project(), libraries(), unit),
+      ...unknownControlTypes(project(), unit, types()),
+      ...userControlProblems(project(), unit, types()),
+    ],
   };
+}
+
+/** The project's declared verbs (Project Properties ▸ Scripting) that no
+ *  `Verbs` static method answers, marked on unit `unit` if it is where they
+ *  belong: the `class Verbs` line, or — with no Verbs class anywhere — the
+ *  startup form's (or first module's) class line. */
+export function unansweredVerbs(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  return unansweredStatics(
+    project,
+    unit,
+    "Verbs",
+    project.project.app.verbs.map((v) => v.name),
+    () => true,
+    (name) => ({
+      code: "unanswered-verb",
+      message: `The app declares the verb ${name}, but nothing answers it: add \`static ${name}(args)\` to class Verbs.`,
+    }),
+  );
+}
+
+/** A document app's Export formats (Project Properties ▸ Document) that
+ *  need the program's `Exports.<format>(value)` and have none. */
+export function unansweredExports(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  const doc = project.project.app.document;
+  if (!doc) return [];
+  return unansweredStatics(
+    project,
+    unit,
+    "Exports",
+    [...doc.exports],
+    (format, answered) => exportNeedsMethod(doc.content, format, answered),
+    (name) => ({
+      code: "unanswered-export",
+      message: `The document exports ${name}, but nothing answers it: add \`static ${name}(value)\` to class Exports, returning the file's text.`,
+    }),
+  );
+}
+
+/** Names a class's static methods must answer and do not, marked on `unit`
+ *  if it is where they belong: the class's line, or — with no such class
+ *  anywhere — the startup form's (or first module's) class line. */
+function unansweredStatics(
+  project: ProjectDoc,
+  unit: string,
+  className: string,
+  names: readonly string[],
+  needs: (name: string, answered: ReadonlySet<string>) => boolean,
+  say: (name: string) => { code: LangDiagnostic["code"]; message: string },
+): LangDiagnostic[] {
+  if (!names.length) return [];
+  const units = [
+    ...project.forms.map((f) => ({ id: f.id, code: f.doc.code, name: f.doc.form.name })),
+    ...project.modules.map((m) => ({ id: m.id, code: m.code, name: m.name })),
+    ...project.userControls.map((u) => ({ id: u.id, code: u.doc.code, name: u.doc.form.name })),
+  ];
+  const answered = new Set(verbMethods(units, className).keys());
+  const missing = names.filter((n) => !answered.has(n) && needs(n, answered));
+  if (!missing.length) return [];
+  const home =
+    units.find((u) => findClass(outline(u.code), className)) ??
+    units.find((u) => u.id === project.project.startup) ??
+    units[0];
+  if (!home || home.id !== unit) return [];
+  const cls = findClass(outline(home.code), className) ?? findClass(outline(home.code), home.name);
+  const at = cls ? home.code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = home.code.lastIndexOf("\n", at - 1) + 1;
+  const line = home.code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  return missing.map(
+    (name): LangDiagnostic => ({
+      unit,
+      start: at,
+      end: at + width,
+      line,
+      col,
+      endCol: col + width,
+      severity: "warning",
+      ...say(name),
+    }),
+  );
+}
+
+/** A form's controls whose type the project cannot provide (F15.1): marked
+ *  on the form class's name in its code. The designer draws each as a
+ *  placeholder, and Start refuses to build it. */
+export function unknownControlTypes(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry = projectControls(project),
+): LangDiagnostic[] {
+  const form = designed(project).find((f) => f.id === unit);
+  if (!form) return [];
+  const missing = form.doc.controls.filter((c) => !types.has(c.type));
+  if (!missing.length) return [];
+  const code = form.doc.code;
+  const cls = findClass(outline(code), form.doc.form.name);
+  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
+  const line = code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  return missing.map(
+    (c): LangDiagnostic => ({
+      unit,
+      start: at,
+      end: at + width,
+      line,
+      col,
+      endCol: col + width,
+      severity: "error",
+      code: "unknown-control-type",
+      message: `${c.name} is a ${c.type}, which no UserControl or imported library of this project provides.`,
+    }),
+  );
+}
+
+/** A UserControl's own problems (F15.3), marked on its class's name: a
+ *  getter/setter pair a form cannot set (no usable annotation — a hint) and
+ *  a forwarded property whose control or property is gone. */
+export function userControlProblems(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry = projectControls(project),
+): LangDiagnostic[] {
+  const u = project.userControls.find((x) => x.id === unit);
+  if (!u) return [];
+  const doc = u.doc;
+  const code = doc.code;
+  const cls = findClass(outline(code), doc.form.name);
+  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
+  const line = code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  const mark = (
+    code: LangDiagnostic["code"],
+    severity: LangDiagnostic["severity"],
+    message: string,
+  ): LangDiagnostic => ({
+    unit,
+    start: at,
+    end: at + width,
+    line,
+    col,
+    endCol: col + width,
+    severity,
+    code,
+    message,
+  });
+  return [
+    ...codeProperties(doc).unannotated.map((name) =>
+      mark(
+        "unannotated-property",
+        "info",
+        `${name} has a getter and a setter, but its setter's parameter has no type a form can set: write ${name}=(value as String) (or Num, Bool, Color, Font, "a" or "b") to give it a Properties row.`,
+      ),
+    ),
+    ...(doc.form.exposed ?? [])
+      .filter((e) => !forwardedTarget(types, doc, e))
+      .map((e) =>
+        mark(
+          "dangling-forward",
+          "warning",
+          `${e.name} forwards to a control or property ${doc.form.name} no longer has: fix or remove it in the UserControl's Exposed list.`,
+        ),
+      ),
+  ];
 }

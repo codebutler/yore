@@ -2,16 +2,31 @@
 
 import { MediaPlayer } from "./media-player.ts";
 
+/**
+ * Plays a video, scaled to fit its box, with the player's own controls.
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for VideoPlayer
+ * var clip = VideoPlayer.new().source("/Home/Movies/intro.mp4").fit("cover")
+ * ```
+ *
+ * @wren-control icon=video size=320x180 min=80x60 event=PlayingChange
+ * @wren-category Content
+ */
 export class VideoPlayer extends MediaPlayer {
+  /** A player with nothing loaded; the picture fits inside its box. */
   constructor() {
     super("video");
     this.fill().content({ mediaFit: "contain", mediaPixelated: true });
   }
 
+  /** How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`). */
   fit(value: "contain" | "cover" | "fill"): this {
     return this.content({ mediaFit: value });
   }
 
+  /** Scales the picture up without smoothing (for pixel art). */
   override pixelated(value = true): this {
     return this.content({ mediaPixelated: value });
   }

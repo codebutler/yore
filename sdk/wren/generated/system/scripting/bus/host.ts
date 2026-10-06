@@ -43,9 +43,12 @@ export const bindings: readonly ServiceBinding[] = [
       wrapSubscription.after(r, "cancel", () => a.handler.release());
       return wrapSubscription.wrap(r);
     },
-    emit: (a, _c) => {
-      M.emit(a.topic, opt(a.payload));
+    emit: (a, c) => {
+      M.emit(a.topic, opt(a.payload), { program: c.program });
     },
-    publicTopics: (_a, _c) => M.publicTopics(),
+    publicTopics: (_a, _c) => {
+      const r = M.publicTopics();
+      return [...r];
+    },
   }),
 ];

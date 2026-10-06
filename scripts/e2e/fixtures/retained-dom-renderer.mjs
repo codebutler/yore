@@ -1368,7 +1368,10 @@ export function mountRetainedRailFilterContract() {
   )
     .w(180)
     .h(238);
-  const search = new SearchField(query, { placeholder: "Search programs" }).w(290);
+  const search = new SearchField({ placeholder: "Search programs" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
+    .w(290);
   const content = new Box()
     .grow()
     .p(12)

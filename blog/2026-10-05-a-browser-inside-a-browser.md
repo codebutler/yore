@@ -574,3 +574,226 @@ passed the ordinary update and six subsequent reloads. The repeatable probe
 now lives in the repository with heartbeat and module-load evidence capture.
 A test driver is another running program in the experiment; sometimes it
 needs its own control run.
+
+## The browser that survived its window
+
+Closing Surf removed its window, but it did not end the browser inside it.
+The wrapper's `destroy()` explicitly left the Wasm module running. A browser
+probe counted 39 Gecko workers before closing the window and the same 39
+afterward. The module and its worker script URL were still retained too.
+The earlier reload stall had a different cause; ruling out those workers in
+that investigation did not make their lifetime correct.
+
+The fix crosses two ownership boundaries. Surf must retain a starting engine
+so it can destroy it before `init()` finishes. The wrapper must then stop the
+runtime itself: pthreads, the main-thread mailbox wait, sockets, clocks, media
+resources, input handlers, paint callbacks, and queued commands. A pending
+connection must release its callbacks immediately even if its dial finishes
+later. Otherwise the network can keep a dead browser's heap reachable.
+
+Teardown also exposes the callbacks that arrive too late. A host picker or
+prompt can complete after the engine has stopped. Its native bridge must
+check the runtime lifetime before allocating a result or waking a Gecko
+thread. Cancelling the host dialog alone is not enough. Likewise, the coarse
+clock and audio state must belong to one module, so closing one Surf window
+does not stop or retain another.
+
+The shutdown is terminal rather than a graceful XPCOM exit. Worker termination
+can be asynchronous, so freeing their native structures immediately would be
+unsafe. The wrapper stops the producers and releases the complete runtime for
+garbage collection. Pending Gecko application state is not guaranteed to be
+flushed to its profile by that operation.
+
+The first candidate caught a mistake in the cleanup itself. Emscripten uses an
+array for GL contexts without threads, but an object table with pthreads. The
+unit fixture used the array. The real build threw while iterating the object,
+after stopping the workers but before revoking the script URL. Seeing the
+shared heap collected was not enough: teardown still raised a desktop error.
+The correction handles both table layouts, and wrapper cleanup continues even
+if a runtime hook fails. The tests now cover both configurations.
+
+The filesystem-provider bridge had the same late-reply problem in another
+form. Its host could return a file after the waiting Gecko thread was gone.
+Tests against the real bridge functions showed that they still allocated and
+finished the native proxy call. Provider operations now race their host promise
+against disposal, then check the runtime lifetime before touching native state.
+The host can finish its own I/O independently; Gecko no longer waits for it or
+accepts its late result.
+
+Repeated reopen found a less obvious owner. The third closed engine had no
+workers, sockets, queued commands, or script URL left, but its heap still could
+not be collected. A Chromium heap snapshot traced the reference through V8's
+allocation-site feedback, an object shape, and an Emscripten export getter.
+The runtime options began as an object literal; Emscripten's generated accessors
+changed its shape and captured the runtime. Making that mutable module a
+dictionary avoids sharing those shape descriptors. Counting workers alone
+would have missed the retained heap.
+
+The published candidate passes 79 lifecycle checks across twelve engine instances. It
+keeps one window playing silent test audio while another closes, interrupts
+startup and filesystem calls, withdraws dialogs, and confirms that each closed
+engine's current shared heap can be collected. The imported engine factory and
+immutable bundle assets still belong to the page's module cache; opening and
+closing windows must not accumulate separate live runtimes behind them.
+
+The broader published-disc matrix passes 246 checks, but its history is not a
+clean sweep. Earlier YoreNet navigations stalled with both the candidate and
+the shipped engine on the updated host. Unchanged-main controls and the final
+untraced replay passed. Those results are recorded together: the cause is not
+isolated, and a passing replay does not turn an intermittent failure into a fix.
+
+## The pixels that waited for a resize
+
+The next report had an unusually useful clue: selecting text or typing into a
+field appeared to do nothing, but resizing the window revealed every change.
+Gecko had received the input. It had also drawn it. The stale image belonged to
+the desktop around it.
+
+Yore's HTML-in-canvas compositor keeps a snapshot of each window. Gecko renders
+through an OffscreenCanvas owned by a worker, whose pixel changes do not look
+like DOM mutations to the outer window. A direct-canvas control showed the
+selection and typed text immediately. With the desktop compositor enabled,
+one trace counted 186 Gecko presents and just one host paint.
+
+The decisive experiment was smaller than a resize. After typing, the actual
+engine canvas contained the new text while the screenshot still showed the old
+value. Calling the existing descendant-invalidation API once made the text
+appear. The automated baseline measured 801 differing pixels in the input,
+6,102 in the textarea selection, and 4,800 in the page selection. The one-call
+repair reduced the input difference to zero.
+
+![Before: the input still displays Before after typing UPDATED.](assets/a-browser-inside-a-browser/repaint-before.png)
+
+The wrapper already had a worker-to-main notification for startup. It stopped
+after 600 presents because its only consumer was waiting for the first visible
+frame. A compositing embedder needs those notifications for the entire lifetime
+of the canvas. The new optional callback subscribes to actual presents and
+routes them through the renderer's ordinary invalidation path. Software uploads
+signal the same callback after copying pixels. Directly displayed canvases keep
+the limited startup notification, and destroyed instances ignore late replies.
+
+The regression probe therefore checks two things that the earlier input tests
+did not: what pixels reached the desktop, and whether those pixels keep changing
+after startup. It types with real keyboard events, drags a selection, checks a
+checkbox, and leaves an animation running past the old notification limit. It
+also records resize calls, so the test cannot accidentally cure the bug it is
+trying to detect. A correct DOM value is evidence that input worked; it says
+nothing about the final image a person can see.
+
+The optimized candidate passes all thirteen repaint checks. Every sampled
+region matches the engine canvas exactly, including text and textarea selection,
+and the host continues painting beyond frame 600. No resize was needed.
+
+![After: the rebuilt engine and host display Before UPDATED without a resize.](assets/a-browser-inside-a-browser/repaint-after.png)
+
+The lifecycle evidence remains less tidy. One local run missed its bounded
+heap-collection check after closing one of two audio-playing windows, although
+workers, sockets and audio had stopped. An unchanged repeat and the published
+disc each passed all 79 lifecycle checks with compositing enabled. The failed
+attempt stays in the report; passing it later does not explain why collection
+was missed earlier.
+
+## A destination belongs to the desktop
+
+The next missing piece was deceptively small: Save Page appeared in Surf's
+context menu, but selecting it only wrote a debug message. File inputs could
+open Yore files; the browser could not save one back.
+
+The dialog was already available. Yore's shared save picker supplied the folder
+browser, filename field, accent colors and window ownership. The harder choice
+was where the download belonged. Fetching the URL again from the outer browser
+would lose the engine's response, cookies and security context. Gecko therefore
+keeps the download. The desktop supplies a destination, represented to the
+engine by an opaque request and a basename. Its actual YoreFS path stays in a
+host closure.
+
+The first rebuilt engine saved a text resource correctly, including its accented
+letter and emoji. The next test, a six-byte binary download, opened the same
+picker and then reported that the completed file could not be read. The transfer
+had finished, but our code was looking for the wrong file.
+
+Firefox's helper-app launcher writes a temporary `.part` file. Its normal
+download frontend moves that file to the chosen destination after receiving the
+completion notification. That frontend is absent from our minimal GRE. The
+custom transfer listener must retain the temporary file supplied at initialization
+and export those completed bytes, then remove it. A unit fixture that treated
+the target path as the payload had missed this distinction; the real download
+made it unavoidable.
+
+There are two separate boundaries here. Gecko supplies bytes with browser
+semantics intact. Yore asks before replacing a file, rejects folder collisions,
+and reports filesystem failures. Navigation and window closure withdraw the
+request's authority. The payload crosses in bounded chunks, and a worker
+assembles the final Blob so a large save does not serialize or copy its entire
+contents on the desktop thread.
+
+Page saving also needs an honest name. The supported format is HTML with
+absolute links, not a complete offline archive of every referenced resource.
+The chooser says “HTML only.” That limitation should be visible where someone
+chooses the file, rather than discovered after disconnecting from the network.
+
+The corrected engine passed 23 real-browser save checks. A binary fixture kept
+its zero and high-bit bytes; an eight-megabyte payload kept its SHA-256 digest.
+Saved HTML reopened in a second Surf window. Cancel, overwrite refusal, a
+read-only disc, a folder collision, navigation from the page itself, and closing
+the owner window each exercised a different way the operation could stop.
+
+![The native Gecko save request uses YoreUI's shared destination picker, shown with the green accent in dark mode.](assets/a-browser-inside-a-browser/native-save.png)
+
+A visible picker was only the start. The useful evidence was the file read back
+from YoreFS, and the absence of authority left behind after a canceled request.
+
+## A six-pixel clue
+
+The next missing control was hiding in the page margins. Surf could scroll,
+but pages, textareas and embedded documents offered no visible scrollbar to
+grab. Measurements showed the same six-pixel gutter in all four cases. That
+consistency pointed below the page's CSS.
+
+Gecko's headless theme chooses its Android scrollbar backend by default. Our
+engine runs headless because its pixels belong in a Surf window, but the window
+still needs desktop controls. Selecting the desktop backend, a 16-pixel width,
+and one arrow at each end restored the native geometry.
+
+My first styling experiment removed the outer scrollbar's native appearance.
+The gutter collapsed, despite an explicit CSS width. Native layout was still
+responsible for that part. Keeping the outer scrollbar native and styling its
+anonymous thumb, track and buttons let Gecko retain scrolling and hit testing.
+The host supplies YoreUI's colors, borders and chevrons. Those arrows now come
+from the same helper as the desktop's generated theme stylesheet, whose output
+stays unchanged.
+
+The diagnostic run exercised arrow clicks, thumb dragging, wheel and keyboard
+input, nested areas and embedded documents. It also changed the accent while
+the page stayed open: light blue, dark purple, then dark green. A scrollbar is
+part of the desktop's visual language, even when the content behind it belongs
+to a different rendering engine.
+
+![The rebuilt engine in Surf follows the dark green YoreUI accent, including the page, a nested scroller, a textarea and an embedded document.](assets/a-browser-inside-a-browser/native-scrollbars.png)
+
+The rebuilt artifact then passed the same 18 checks from a fresh start, without
+changing any preferences through the diagnostic console. A very long page kept
+a 16-pixel thumb to grab. The distinction matters: proving the theme works on
+a running engine is useful, but the shipped startup path must produce it too.
+
+The same disc also passed the existing browser and form-theme checks, native
+saving, and the pixel comparisons for the earlier redraw fix. New scrollbar
+chrome should not cost the text caret, dropdown selection or file destination
+that made Surf usable in the first place.
+
+## Testing the disc people receive
+
+The final package combined native saves and scrollbars. Its public ISO passed
+144 feature checks on the deployed desktop, followed by the real fresh-install
+and upgrade dialogs. Comparing the installed SHA-256 with the release manifest
+kept those results tied to the bytes users would receive.
+
+The rollout also clarified an older white-page observation. The pinned browser
+driver's reload command reproduced it on a plain desktop with no Gecko installed.
+Its reported document time moved backward to the non-isolated bootstrap page.
+Opening the same URL normally, then asking the page to reload itself, produced
+new isolated documents in the same browser. The installer probe now checks that
+its real reload advanced the document clock before opening Surf. That sequence
+passed the production upgrade and six more reloads. The driver's underlying
+reload behavior remains a separate follow-up; the engine did not need a startup
+workaround.

@@ -1,4 +1,3 @@
-import type { ObjectModelClass } from "../../scripting/internal/object-model-doc.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { FileActionSpec } from "../../files/internal/file-handlers.ts";
@@ -171,11 +170,31 @@ export interface AppManifest {
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
-  objectModel?: () => Promise<readonly ObjectModelClass[]>;
   contextItems?: () => readonly AppContextItem[];
   scriptClass?: string;
+  /** The app's own Wren module, named after its id (`import "buzz" for
+   *  Chat`): the source of what the app's script VMs import. Editors read
+   *  it for completion and types; only the app's own VMs can run it. */
+  wrenModule?: () => Promise<string>;
   proxy?: ProxyManifest;
+  /** The Wrench project a built-in made app runs (its URL, beside its
+   *  manifest): see BuiltInAppManifest. */
+  wrench?: string;
   _dynamic?: boolean;
+}
+
+/** An app that ships as a Wrench project in its own folder (a built-in
+ *  made app). Its manifest is the usual data — label, kind, category,
+ *  icon, scheme, help, keywords — plus `wrench`, the project's URL
+ *  (`new URL("./tetris.wrench", import.meta.url).href`); the shell gives it
+ *  the made-app runtime as its module, so the app has no code of its own.
+ *  The registration claims must agree with the project's app block
+ *  (shell/built-in-apps.ts checks it). */
+export interface BuiltInAppManifest extends Omit<
+  AppManifest,
+  "module" | "scripting" | "contextItems" | "wrench"
+> {
+  readonly wrench: string;
 }
 
 export interface AppContextItem {

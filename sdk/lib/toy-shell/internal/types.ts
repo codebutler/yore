@@ -8,7 +8,7 @@ import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 //
 // #627 Phase 3 §2 — ToyHost v2. toy-shell.ts is DOM-free (composes
 // HTMLElement/platform/toolkit; its own file names no DOM type), so this module's
-// shapes are DOM-free too: a canvas hand-out is a `CanvasSurface` (never
+// shapes are DOM-free too: a canvas hand-out is a `ToySurface` (never
 // `HTMLCanvasElement`/a 2D context you'd get from one), key/pointer
 // callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
 // `PointerEvent`), and an obstacle is a plain `Rect` (no `.el` — the survey
@@ -22,7 +22,8 @@ import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 // createGame(host, opts) → { destroy, restart, togglePause? } shape every
 // game shares.
 
-import type { CanvasSurface } from "../../../platform/canvas.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import type {
   KeySample,
   PointerStreamOpts,
@@ -45,10 +46,29 @@ export interface ObstacleRect extends Rect {
  *  "Host shape" comment — this interface mirrors it exactly). Both
  *  `makeWallpaperHost` and `makeWindowedHost` return this shape; the
  *  windowed variant's obstacle queries are always empty. */
+/** What a toy game blits pixels through, when it draws pixels rather than a
+ *  picture (Turing): its own backing size and the pixels. */
+export interface ToySurface {
+  blitPixels(
+    data: CanvasPixels,
+    x: number,
+    y: number,
+    dirty?: readonly [number, number, number, number],
+  ): void;
+  /** Draws at a fixed width × height pixels, scaled to the playfield. */
+  setBacking(width: number, height: number): void;
+  /** Where the playfield is on the screen (mapping a pointer into it). */
+  clientRect(): Rect;
+}
+
 export interface ToyHost {
-  /** Draw surface — semantic pixel blits plus backing-store and box values.
-   * Never the canvas element or a native drawing context. */
-  readonly surface: CanvasSurface;
+  /** Pixel blits and the playfield's rectangle. Never the canvas element or
+   *  a native drawing context. */
+  readonly surface: ToySurface;
+  /** Shows a frame: posts it to the game's painter worker (the host's
+   *  `painter`), which draws it with a Painter, and asks for a Paint. The
+   *  frame is the game's own plain-JSON snapshot of what to draw. */
+  paint(frame: JsonValue): void;
   readonly isWindowed: boolean;
   getWidth(): number;
   getHeight(): number;
@@ -91,8 +111,13 @@ export interface ToyShellFrame {
 
 export interface MakeWallpaperHostOpts {
   id: string;
-  profile: "scene" | "blit";
+  /** What it is on the desktop layer: a game over everything (default), or a
+   *  wallpaper behind the windows (Turing). */
+  kind?: "game" | "wallpaper";
   pointerEvents?: "auto" | "none";
+  /** The game's painter worker module, which draws the frames `paint` posts
+   *  (none: the game blits pixels). */
+  painter?: URL;
 }
 
 export interface MakeWindowedHostOpts {
@@ -100,6 +125,8 @@ export interface MakeWindowedHostOpts {
   /** The semantic application window that owns the playfield. */
   win: Window;
   pointerEvents?: "auto" | "none";
+  /** The game's painter worker module (see MakeWallpaperHostOpts). */
+  painter?: URL;
 }
 
 /** The typed shape of sdk/lib/toy-shell.ts. Real exports now (toy-shell.ts is

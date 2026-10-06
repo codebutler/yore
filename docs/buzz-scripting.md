@@ -103,7 +103,7 @@ If no script claims the alias, the leading-slash message goes out verbatim (pres
 
 ## 4. Scripting API (Wren prelude)
 
-The prelude is a string constant defining `Chat`, `Sys`, `Storage` classes — adopted into every script VM before the user source runs. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
+The prelude is Buzz's own Wren module, `"buzz"`, defining the `Chat`, `Sys` and `Storage` classes. Every script VM has it beside the Desktop Library, and a script imports what it uses: `import "buzz" for Chat, Sys`. (Its `Chat` is Buzz's, not the Desktop Library's `net/chat` one; the import says which.) The Wren editors read the same module, so Scribe completes and types a Buzz script. A script that uses a class without importing it gets a console line naming the import to add. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
 
 ### `Chat` — chat actions, events, identifiers
 
@@ -235,7 +235,7 @@ Handler ordering: insertion order, all matching handlers fire for a given event.
 **Load order:**
 
 1. On Buzz launch: scripts module reads `/Home/Library/Buzz/Scripts/*.wren` from VFS.
-2. For each file: `createVM` → `interpret(prelude)` → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
+2. For each file: `createVM` (with the `"buzz"` module) → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
 3. Scripts module subscribes to `rooms.js` events once (one bus subscription regardless of script count).
 4. Composer send hook installed once (intercept point in `chat-room-view`).
 
@@ -359,6 +359,8 @@ On first launch, if `/Home/Library/Buzz/Scripts/` doesn't exist, the init code c
 
 ### `slap.wren`
 ```wren
+import "buzz" for Chat
+
 Chat.alias("slap") {
   var target = Chat.arg(0)
   if (target == "") target = "themselves"
@@ -368,6 +370,8 @@ Chat.alias("slap") {
 
 ### `dice.wren`
 ```wren
+import "buzz" for Chat, Sys
+
 Chat.alias("roll") {
   var spec = Chat.arg(0)
   if (spec == "") spec = "1d6"
@@ -382,6 +386,8 @@ Chat.alias("roll") {
 
 ### `8ball.wren`
 ```wren
+import "buzz" for Chat, Sys
+
 var ANSWERS = [
   "It is certain.", "Reply hazy, try again.", "Don't count on it.",
   "Outlook good.", "My sources say no.", "Cannot predict now.",
@@ -400,6 +406,8 @@ Chat.alias("8ball") {
 
 ### `greet.wren`
 ```wren
+import "buzz" for Chat
+
 Chat.on("join") {
   Chat.msg(Chat.chan, "welcome, %(Chat.nick)")
 }
@@ -407,6 +415,8 @@ Chat.on("join") {
 
 ### `highlight.wren`
 ```wren
+import "buzz" for Chat, Sys
+
 Chat.on("text") {
   if (Chat.text.contains(Chat.me)) {
     Chat.flash(Chat.chan)

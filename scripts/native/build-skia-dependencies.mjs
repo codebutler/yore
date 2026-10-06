@@ -51,7 +51,10 @@ function prepare(cache, fetchAllowed) {
   const browser = JSON.parse(
     readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
   );
-  if (browser.sourceCommit !== manifest.commit || browser.patchSha256 !== manifest.patch.sha256)
+  // The browser build carries more than one patch (CanvasKit's heap, for one);
+  // native Skia shares only the CSS line-height patch.
+  const browserCssPatch = browser.patches?.["css-line-height.patch"] ?? browser.patchSha256;
+  if (browser.sourceCommit !== manifest.commit || browserCssPatch !== manifest.patch.sha256)
     throw new Error("Browser/native Skia source or CSS patch mismatch");
   if (!existsSync(join(skia, ".git"))) {
     if (!fetchAllowed) throw new Error("Offline cache lacks Skia sources; use --fetch explicitly");

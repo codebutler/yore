@@ -1,17 +1,21 @@
 // sdk/system/nostr/internal/audit.test.ts
-import { describe, expect, test, beforeEach } from "bun:test";
+import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import {
   recordUpload,
   listUploads,
   markUploadDeleted,
   removeUploadRow,
   getUpload,
-  _resetAuditDbForTests,
 } from "./audit.ts";
 
-beforeEach(async () => {
-  await _resetAuditDbForTests();
+import { bindServiceStorageHost } from "../../../platform/service-storage-host.ts";
+import { createTestServiceStorage } from "../../../platform/service-storage-test-fixture.ts";
+
+let release: () => void;
+beforeEach(() => {
+  release = bindServiceStorageHost(createTestServiceStorage());
 });
+afterEach(() => release());
 
 describe("nostr upload audit", () => {
   test("recordUpload then listUploads newest-first", async () => {

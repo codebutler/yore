@@ -4,7 +4,10 @@
 // service's store/protocol (the envelope shape), and exercised headless by
 // mail-model.test.ts.
 
-export interface MailEnvelope {
+/** A message as it is stored and travels: flat, with the transport's own
+ *  fields (sig, attempts, lastAttemptAt) beside the letter's. Programs see
+ *  `MailEnvelope` (publicEnvelope). */
+export interface StoredEnvelope {
   v?: number;
   msgId?: string;
   from?: string;
@@ -20,29 +23,99 @@ export interface MailEnvelope {
   [k: string]: unknown;
 }
 
-export interface MailItem {
-  id: string;
-  envelope: MailEnvelope;
+/** A letter: who sent it to whom, its subject and body, and when. */
+export interface MailEnvelope {
+  /** Its id, the same on every copy (sender's Outbox, recipient's Inbox). */
+  readonly msgId: string;
+  /** The sender's public key ("" for the desktop's own welcome letter). */
+  readonly from: string;
+  /** The sender's screen name when it was sent. */
+  readonly fromName: string;
+  /** The recipient's public key. */
+  readonly to: string;
+  /** The recipient's name, as the sender knew it. */
+  readonly toName: string;
+  /** The subject line. */
+  readonly subject: string;
+  /** The body text. */
+  readonly body: string;
+  /** When it was sent (a draft: when it was last saved), in milliseconds since 1970. */
+  readonly sentAt: number;
+  /** When it was first read here, or null while unread. */
+  readonly readAt: number | null;
+  /** What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter. */
+  readonly kind: string | null;
+  /**
+   * How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+   *
+   * @wren-int
+   */
+  readonly attempts: number;
 }
 
+/** A message in a mailbox folder. */
+export interface MailItem {
+  /** Its id in the mailbox (the file's id under /Home/Library/Mail). */
+  readonly id: string;
+  /** The letter. */
+  readonly envelope: MailEnvelope;
+}
+
+/** The letter a stored message holds. */
+export function publicEnvelope(s: StoredEnvelope): MailEnvelope {
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    msgId: text(s.msgId),
+    from: text(s.from),
+    fromName: text(s.fromName),
+    to: text(s.to),
+    toName: text(s.toName),
+    subject: text(s.subject),
+    body: text(s.body),
+    sentAt: typeof s.sentAt === "number" ? s.sentAt : 0,
+    readAt: typeof s.readAt === "number" && s.readAt > 0 ? s.readAt : null,
+    kind: typeof s.kind === "string" && s.kind ? s.kind : null,
+    attempts: typeof s.attempts === "number" ? s.attempts : 0,
+  };
+}
+
+/** A mailbox folder. */
 export type MailFolder = "Inbox" | "Outbox" | "Sent" | "Drafts";
 
+/**
+ * A public key shortened for a list: its first 12 hex digits and an ellipsis.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * System.print(Mail.shortPub("0123456789abcdef" * 4)) //> 0123456789ab…
+ * ```
+ */
 export function shortPub(p: string | undefined | null): string {
   if (!p) return "";
   return p.slice(0, 12) + "…";
 }
 
-// The list's leading column: sender in Inbox, "To: <recipient>" elsewhere.
-export function fromText(item: MailItem, folder: string): string {
+/** A message list's leading column: the sender in the Inbox, "To: <recipient>" in any other folder. */
+export function fromText(item: MailItem, folder: MailFolder): string {
   const env = item.envelope;
   return folder === "Inbox"
     ? env.fromName || shortPub(env.from)
     : "To: " + (env.toName || shortPub(env.to));
 }
 
-// Relative timestamp for the "Received" column ("just now" / "5m ago" / …).
-// `nowMs` is injectable so the test isn't wall-clock-dependent.
-export function relTime(ts: number | undefined, nowMs: number): string {
+/**
+ * How long ago `ts` was, as a list shows it: "just now", "5m ago", "3h ago", "2d ago", then the date ("" for 0).
+ *
+ * `nowMs` is the time to measure from (pass the clock's now).
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * System.print(Mail.relTime(1000, 1000 + 5 * 60000)) //> 5m ago
+ * ```
+ */
+export function relTime(ts: number, nowMs: number): string {
   if (!ts) return "";
   const diff = nowMs - ts;
   const mins = Math.floor(diff / 60_000);
@@ -55,19 +128,27 @@ export function relTime(ts: number | undefined, nowMs: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-// "Re: <subject>" without double-prefixing.
+/**
+ * A reply's subject: "Re: " before it, once.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * System.print(Mail.replySubject("Re: lunch")) //> Re: lunch
+ * ```
+ */
 export function replySubject(subject: string | undefined): string {
   const s = subject || "";
   return s.startsWith("Re: ") ? s : "Re: " + s;
 }
 
-// "Fwd: <subject>" without double-prefixing.
+/** A forward's subject: "Fwd: " before it, once. */
 export function forwardSubject(subject: string | undefined): string {
   const s = subject || "";
   return s.startsWith("Fwd: ") ? s : "Fwd: " + s;
 }
 
-// The quoted reply body (attribution line + `> `-prefixed original).
+/** A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ". */
 export function replyBody(env: MailEnvelope, whenText: string): string {
   const quoted = (env.body || "")
     .split("\n")
@@ -77,7 +158,7 @@ export function replyBody(env: MailEnvelope, whenText: string): string {
   return "\n\nOn " + whenText + ", " + who + " wrote:\n" + quoted;
 }
 
-// The forwarded-message body (header block + original).
+/** A forward's body: a "Forwarded message" header (from, date, subject), then the letter. */
 export function forwardBody(env: MailEnvelope, whenText: string): string {
   const header =
     "---------- Forwarded message ----------\nFrom: " +
@@ -92,6 +173,16 @@ export function forwardBody(env: MailEnvelope, whenText: string): string {
   return header + (env.body || "");
 }
 
+/**
+ * Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * System.print(Mail.isMailPubkey("ab" * 32)) //> true
+ * System.print(Mail.isMailPubkey("ada")) //> false
+ * ```
+ */
 export function isMailPubkey(s: string | undefined | null): boolean {
   return /^[0-9a-f]{64}$/.test(String(s || ""));
 }

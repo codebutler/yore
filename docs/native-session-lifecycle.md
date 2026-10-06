@@ -17,10 +17,11 @@ bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native 
 ```
 
 First boot shows **Log On to Yore** before desktop services start. Accept the
-suggested name or choose another using the shuffle button. Ordinary native
-input editing remains a separate milestone; this revision explicitly displays
-the saved/generated name when the host does not advertise text-input support.
-The browser retains its editable name field.
+suggested name, type a replacement, or choose another using the shuffle button.
+Native and browser hosts advertise ordinary text editing and select the suggested
+name. Hosts without text-input support display the saved/generated name with
+Shuffle. Native routed-input tests verify replacement and persistence through
+restart; physical keyboard and OS IME acceptance remain separate verification.
 
 Start → **Log Off…** provides:
 

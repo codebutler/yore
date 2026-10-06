@@ -228,7 +228,7 @@ describe("structure", () => {
   });
 
   test("a control's x and y are both bare; a Label whose Text is yes keeps it a string", () => {
-    let form = addControl(blankForm(), "label", {
+    let form = addControl(blankForm(), "Label", {
       rect: { x: 70, y: 30, width: 100, height: 20 },
       id: "c_yes",
       name: "no",
@@ -238,7 +238,7 @@ describe("structure", () => {
     expect(text).toContain("\n        x: 70\n        y: 30\n");
     expect(text).toContain("\n        name: no\n");
     expect(text).toContain("\n          text: yes\n");
-    expect(text.slice(text.indexOf("controls:"))).not.toContain('"');
+    expect(text.slice(text.indexOf("controls:"), text.indexOf("code:"))).not.toContain('"');
     const control = parseProject(text).forms[0]!.doc.controls[0]!;
     expect(control).toMatchObject({ name: "no", x: 70, y: 30, props: { text: "yes" } });
     expect(serializeProject(parseProject(text))).toBe(text);

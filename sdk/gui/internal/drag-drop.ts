@@ -1,0 +1,443 @@
+// Drag and drop between widgets, and files dropped on them — the toolkit's
+// one live drag (drag-rules.ts says what each step raises). A draggable
+// widget's press-and-move becomes a drag. It follows the window's own
+// pointer reports (one listener on the window's root), never a pointer
+// capture, which would take a list row's own press away; a move with no
+// button held means it was let go outside the window, which cancels. The
+// targets are the widgets that allow drops of its kind in the same window,
+// hit-tested against the boxes they had when it began. The click the
+// releasing press makes is part of the drag (swallowsClick). A dashed outline follows the pointer: accent over a target, dim
+// elsewhere. Files dragged in from Filer or the desktop drop on a widget
+// whose filter takes files (the renderer's file-drop target): Drop only.
+//
+// Nothing here waits for a handler: acceptance is allowDrop + dropFilter, so
+// a script's handler (a worker VM's) may run after the step that raised it.
+// The session is per window today (candidates share the source's root); a
+// drag that crosses a program's windows changes only which candidates are
+// gathered and how the pointer is followed across frames.
+
+import type { JsonValue } from "../../std/json-value.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
+import type { Rect } from "../../platform/renderer/types.ts";
+import type { Widget } from "./widgets/widget.ts";
+import {
+  dragEndSteps,
+  dragMoveSteps,
+  pastThreshold,
+  takes,
+  targetAt,
+  type DragKind,
+  type DragState,
+  type DragStep,
+  type DropCandidate,
+  type DropFilter,
+} from "./drag-rules.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+
+/** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
+ *  that arms it, each pointer report it follows, the targets it gathered,
+ *  and every event it raises (`[gui-drag]`). */
+export const DRAG_DEBUG = "yore.gui.dragDebug";
+const dbg = (...values: unknown[]) => flagLog(DRAG_DEBUG, "gui-drag", ...values);
+const who = (w: Widget | null) => (w ? `${w.constructor.name}#${w.id}` : "null");
+
+/** A drag of the widget began (it was pressed and moved). */
+export interface DragStartSample {
+  /** Where the press was, in pixels from the widget's left edge. */
+  readonly x: number;
+  /** Where the press was, in pixels from the widget's top edge. */
+  readonly y: number;
+  /**
+   * Stops the drag. From Wren it is recorded, and the embedder that runs the
+   * handler honours it after the handler returns (a block cannot: use the
+   * widget's `cancelDrag()`).
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+}
+
+/** A drag is over the widget. */
+export interface DragOverSample {
+  /** "enter" as the drag arrives, "over" as it moves, "leave" as it goes. */
+  readonly state: DragState;
+  /** Where the pointer is, in pixels from the widget's left edge. */
+  readonly x: number;
+  /** Where the pointer is, in pixels from the widget's top edge. */
+  readonly y: number;
+  /** The widget being dragged. */
+  readonly dragSource: Widget | null;
+  /** What the drag carries: the dragged widget's dragData. */
+  readonly data: JsonValue;
+}
+
+/** Something was dropped on the widget. */
+export interface DropSample {
+  /** Where it was dropped, in pixels from the widget's left edge. */
+  readonly x: number;
+  /** Where it was dropped, in pixels from the widget's top edge. */
+  readonly y: number;
+  /** The widget dragged here (null for files). */
+  readonly dragSource: Widget | null;
+  /** What the drag carried: the dragged widget's dragData when it dropped
+   *  (read `dragSource.dragData` for what it holds now). */
+  readonly data: JsonValue;
+  /** Files dropped from Filer or the desktop: their full paths (empty for a
+   *  widget's drag). */
+  readonly paths: string[];
+}
+
+/** A drag of the widget ended. */
+export interface DragEndSample {
+  /** Whether it was dropped on something that allows drops of it. */
+  readonly dropped: boolean;
+  /** The widget it was dropped on (null when nothing took it). */
+  readonly target: Widget | null;
+}
+
+type Handlers = {
+  start: ((e: DragStartSample) => void)[];
+  over: ((e: DragOverSample) => void)[];
+  drop: ((e: DropSample) => void)[];
+  end: ((e: DragEndSample) => void)[];
+};
+
+const handlers = new WeakMap<Widget, Handlers>();
+function handlersOf(widget: Widget): Handlers {
+  let h = handlers.get(widget);
+  if (!h) handlers.set(widget, (h = { start: [], over: [], drop: [], end: [] }));
+  return h;
+}
+
+/** Subscribe to one of a widget's drag events. */
+export function onDragHandler<K extends keyof Handlers>(
+  widget: Widget,
+  kind: K,
+  handler: Handlers[K][number],
+): void {
+  (handlersOf(widget)[kind] as Handlers[K][number][]).push(handler);
+}
+
+/** Every widget that allows drops now (each with its filter). */
+const targets = new Map<Widget, DropFilter>();
+
+/** The widget takes drops of `filter`'s kinds, or (null) none. */
+export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
+  if (filter === null) targets.delete(widget);
+  else targets.set(widget, filter);
+  widgetKernel(widget).fileDropTarget(
+    filter !== null && takes(filter, "files")
+      ? {
+          dropEffect: "copy",
+          onDrop: (paths, point) => dropFiles(widget, paths, point),
+        }
+      : null,
+  );
+}
+
+/** Forget a disposed widget. */
+export function forgetDragWidget(widget: Widget): void {
+  targets.delete(widget);
+  if (live?.source === widget) finish(false);
+}
+
+// ── The live drag ────────────────────────────────────────────────────────
+
+interface Session {
+  readonly source: Widget;
+  readonly pointerId: number;
+  readonly start: { readonly x: number; readonly y: number };
+  /** Where in the source the press was (the outline keeps its place). */
+  readonly grab: { readonly x: number; readonly y: number };
+  readonly size: { readonly width: number; readonly height: number };
+  /** False until the press moves past the threshold. */
+  begun: boolean;
+  candidates: DropCandidate<Widget>[];
+  target: Widget | null;
+  at: { x: number; y: number };
+  ghost: Ghost | null;
+}
+
+interface Ghost {
+  move(left: number, top: number, over: boolean): void;
+  close(): void;
+}
+
+let live: Session | null = null;
+
+type PointerReport = {
+  readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+  readonly pointerId: number;
+  readonly button: number;
+  readonly buttons: number;
+  readonly clientX: number;
+  readonly clientY: number;
+};
+
+/** A press on the draggable `source` (or inside it) arms a drag. */
+export function pressOnDraggable(
+  source: Widget,
+  e: PointerReport & { readonly bounds: Rect },
+): void {
+  if (e.phase !== "down" || e.button !== 0) return;
+  if (live) finish(false);
+  // Its box, not a descendant's (the report may come up from a list row).
+  const box = measure(source) ?? e.bounds;
+  dbg("press", who(source), { pointer: e.pointerId, x: e.clientX, y: e.clientY, box });
+  followRoot(rootOf(source));
+  live = {
+    source,
+    pointerId: e.pointerId,
+    start: { x: e.clientX, y: e.clientY },
+    grab: { x: e.clientX - box.left, y: e.clientY - box.top },
+    size: { width: box.width, height: box.height },
+    begun: false,
+    candidates: [],
+    target: null,
+    at: { x: e.clientX, y: e.clientY },
+    ghost: null,
+  };
+}
+
+/** Roots with the listener that follows a drag across their window. */
+const followed = new WeakSet<Widget>();
+function followRoot(root: Widget): void {
+  if (followed.has(root)) return;
+  followed.add(root);
+  widgetKernel(root).onPointerEvent((e) => {
+    pointerInWindow(e);
+  }, "capture");
+}
+
+function pointerInWindow(e: PointerReport): void {
+  const s = live;
+  if (!s) return;
+  if (e.pointerId !== s.pointerId) {
+    dbg("other pointer", e.phase, e.pointerId, "≠", s.pointerId);
+    return;
+  }
+  if (e.phase === "enter" || e.phase === "leave" || e.phase === "down") return;
+  if (!s.begun || e.phase !== "move")
+    dbg("report", e.phase, { buttons: e.buttons, x: e.clientX, y: e.clientY });
+  // A move with no button held: it was let go where the window could not see.
+  if (e.phase === "cancel" || (e.phase === "move" && e.buttons === 0)) {
+    if (!s.begun) live = null;
+    else finish(false);
+    return;
+  }
+  s.at = { x: e.clientX, y: e.clientY };
+  if (e.phase === "move") {
+    if (!s.begun) {
+      if (pastThreshold(s.start, s.at)) begin(s);
+      return;
+    }
+    move(s);
+    return;
+  }
+  // Up.
+  if (!s.begun) {
+    live = null;
+    return;
+  }
+  move(s);
+  finish(true);
+}
+
+let swallowUntil = 0;
+/** Whether a click now is the one the release that ended a drag makes (it
+ *  is part of the drag, not a click). */
+export function swallowsClick(): boolean {
+  return swallowUntil > 0 && performance.now() <= swallowUntil;
+}
+
+/** Whether a drag is running now (its window's Mouse events are the drag's). */
+export function dragging(): boolean {
+  return live !== null && live.begun;
+}
+
+/** Stop the drag `source` started, if one runs: its target hears leave, and
+ *  it hears DragEnd (not dropped). */
+export function cancelDragOf(source: Widget): void {
+  if (live?.source === source) finish(false);
+}
+
+function begin(s: Session): void {
+  s.begun = true;
+  let stopped = false;
+  const sample: DragStartSample = {
+    x: s.grab.x,
+    y: s.grab.y,
+    preventDefault: () => void (stopped = true),
+  };
+  for (const fn of handlersOf(s.source).start.slice()) fn(sample);
+  if (stopped || live !== s) {
+    dbg("start stopped", who(s.source), { stopped, replaced: live !== s });
+    if (live === s) live = null;
+    return;
+  }
+  s.candidates = candidatesFor(s.source, "widgets");
+  s.target = targetAt(s.candidates, s.at.x, s.at.y);
+  dbg(
+    "begin",
+    who(s.source),
+    { data: s.source.getDragData(), target: who(s.target) },
+    s.candidates.map((c) => [who(c.target), c.rect]),
+  );
+  void openGhost(s);
+  raise(s, dragMoveSteps<Widget>(null, s.target));
+}
+
+function move(s: Session): void {
+  const target = targetAt(s.candidates, s.at.x, s.at.y);
+  const steps = dragMoveSteps(s.target, target);
+  s.target = target;
+  s.ghost?.move(s.at.x - s.grab.x, s.at.y - s.grab.y, target !== null);
+  raise(s, steps);
+}
+
+function finish(drop: boolean): void {
+  const s = live;
+  live = null;
+  if (!s || !s.begun) return;
+  // The release's click comes in this same turn, or the next.
+  if (drop) swallowUntil = performance.now() + 50;
+  s.ghost?.close();
+  s.ghost = null;
+  const target = s.target;
+  dbg("finish", who(s.source), { drop, target: who(target) });
+  raise(s, dragEndSteps(target, drop));
+  const end: DragEndSample = {
+    dropped: drop && target !== null,
+    target: drop ? target : null,
+  };
+  for (const fn of handlersOf(s.source).end.slice()) fn(end);
+}
+
+function raise(s: Session, steps: readonly DragStep<Widget>[]): void {
+  const data = s.source.getDragData();
+  for (const step of steps) {
+    const at = local(s, step.target);
+    if (step.event === "Drop" || step.state !== "over")
+      dbg("raise", step.event === "Drop" ? "Drop" : step.state, who(step.target), at, { data });
+    if (step.event === "Drop") {
+      const sample: DropSample = { ...at, dragSource: s.source, data, paths: [] };
+      for (const fn of handlersOf(step.target).drop.slice()) fn(sample);
+    } else {
+      const sample: DragOverSample = { state: step.state, ...at, dragSource: s.source, data };
+      for (const fn of handlersOf(step.target).over.slice()) fn(sample);
+    }
+  }
+}
+
+/** The pointer in `target`'s coordinates (its box when the drag began). */
+function local(s: Session, target: Widget): { x: number; y: number } {
+  const rect = s.candidates.find((c) => c.target === target)?.rect;
+  return {
+    x: Math.round(s.at.x - (rect?.left ?? 0)),
+    y: Math.round(s.at.y - (rect?.top ?? 0)),
+  };
+}
+
+/** The widgets in `source`'s window that take a drag of `kind` and show. */
+function candidatesFor(source: Widget, kind: DragKind): DropCandidate<Widget>[] {
+  const root = rootOf(source);
+  const out: DropCandidate<Widget>[] = [];
+  for (const [widget, filter] of targets) {
+    if (!takes(filter, kind) || rootOf(widget) !== root || !showing(widget)) continue;
+    const rect = measure(widget);
+    if (rect) out.push({ target: widget, rect, path: pathOf(widget) });
+  }
+  return out;
+}
+
+function rootOf(widget: Widget): Widget {
+  let at = widget;
+  while (at.parent) at = at.parent as Widget;
+  return at;
+}
+
+function showing(widget: Widget): boolean {
+  for (let at: Widget | null = widget; at; at = at.parent as Widget | null)
+    if (!at.isVisible()) return false;
+  return true;
+}
+
+function pathOf(widget: Widget): number[] {
+  const path: number[] = [];
+  for (let at: Widget = widget; at.parent; at = at.parent as Widget)
+    path.unshift(at.parent.childNodes.indexOf(at));
+  return path;
+}
+
+function measure(widget: Widget): Rect | null {
+  if (widget.lifecycle !== "mounted") return null;
+  try {
+    return widget.measure();
+  } catch {
+    return null;
+  }
+}
+
+async function openGhost(s: Session): Promise<void> {
+  const [{ Surface }, { Box }, { accentColor, foregroundColor }, { Z_BANDS }] = await Promise.all([
+    import("./widgets/surface.ts"),
+    import("./widgets/box.ts"),
+    import("./widgets/widget.ts"),
+    import("./floating-layer.ts"),
+  ]);
+  if (live !== s || s.source.lifecycle !== "mounted") return;
+  const outline = new Box().absolute().w(s.size.width).h(s.size.height);
+  const surface = new Surface()
+    .fixed()
+    .inset(0)
+    .noPointer()
+    .z(Z_BANDS.dockGuide)
+    .ariaHidden()
+    .children([outline]);
+  surface.open(widgetKernel(s.source).requireEnvironment());
+  s.ghost = {
+    move(left, top, over) {
+      outline
+        .left(Math.round(left))
+        .top(Math.round(top))
+        // Accent over something that takes it; dim otherwise.
+        .border(over ? accentColor(0.9) : foregroundColor(0.45), 2, "dashed");
+    },
+    close: () => surface.close(),
+  };
+  s.ghost.move(s.at.x - s.grab.x, s.at.y - s.grab.y, s.target !== null);
+}
+
+/** Files landed on `widget` (the renderer found it, innermost first). */
+function dropFiles(
+  widget: Widget,
+  paths: readonly string[],
+  point: { readonly x: number; readonly y: number },
+): void {
+  const rect = measure(widget);
+  dbg("files", who(widget), paths);
+  const sample: DropSample = {
+    x: Math.round(point.x - (rect?.left ?? 0)),
+    y: Math.round(point.y - (rect?.top ?? 0)),
+    dragSource: null,
+    data: null,
+    paths: [...paths],
+  };
+  for (const fn of handlersOf(widget).drop.slice()) fn(sample);
+}
+
+/** Test seam: raise one drag event on a widget as a live drag would. */
+export const fireDrag = {
+  start(widget: Widget, sample: DragStartSample): void {
+    for (const fn of handlersOf(widget).start.slice()) fn(sample);
+  },
+  over(widget: Widget, sample: DragOverSample): void {
+    for (const fn of handlersOf(widget).over.slice()) fn(sample);
+  },
+  drop(widget: Widget, sample: DropSample): void {
+    for (const fn of handlersOf(widget).drop.slice()) fn(sample);
+  },
+  end(widget: Widget, sample: DragEndSample): void {
+    for (const fn of handlersOf(widget).end.slice()) fn(sample);
+  },
+};

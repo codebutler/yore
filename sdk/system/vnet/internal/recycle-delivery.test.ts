@@ -15,15 +15,7 @@ import { encodeQuery, parseFirstA } from "./wan/dns.ts";
 
 let vnet;
 beforeAll(async () => {
-  // Same vendored-bundle node-loader dodge as pool-exhaustion.test.js — index.ts
-  // statically imports vendor/tcpip/tcpip.mjs, so the dodge wraps that import.
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    vnet = await import("../../vnet.ts");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  vnet = await import("../../vnet.ts");
 });
 
 afterEach(async () => {

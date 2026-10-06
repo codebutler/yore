@@ -11,6 +11,7 @@ import { readBlob, stat } from "../../system/files.ts";
 import { Color } from "../../std/color.ts";
 import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { blobBase64 } from "../../platform/files.ts";
 import type {
   GeckoPickerReply,
@@ -32,7 +33,12 @@ export async function handlePicker(
         signal,
       });
       return color && !signal.aborted
-        ? { value: resolveColorHex(color, parent?.requireEnvironment() ?? desktopEnvironment()) }
+        ? {
+            value: resolveColorHex(
+              color,
+              parent ? widgetKernel(parent).requireEnvironment() : desktopEnvironment(),
+            ),
+          }
         : null;
     }
     if (request.kind === "date") {

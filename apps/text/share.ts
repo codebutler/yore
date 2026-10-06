@@ -1,15 +1,8 @@
-// Text's sharing surface. Owns the Y.Doc + Awareness lifecycle and installs
-// the official CodeMirror⇆Yjs binding (y-codemirror.next's yCollab) into the
-// shared editor. Hands sync transport off to sdk/net/yorelink.js.
-//
-// At most one share per process — matches Paint's posture. Trying to share a
-// second window while one is active leaves the first.
-//
-// yCollab subsumes everything the textarea-era binding hand-rolled here:
-// the Y.Text⇆editor diff (was diffApply + onObserve), the local-caret →
-// awareness push, and the remote-cursor rendering (was a textarea clone +
-// per-character caret coords math). All gone — y-codemirror owns those.
+// Text owns Yjs document/awareness and transport retirement. The shared
+// editing session owns the binding and cursor projection in both renderers.
 
+import { ShareStarts } from "./share-starts.ts";
+import { shareRetirement } from "./share-retirement.ts";
 import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -17,13 +10,14 @@ import {
   type CodeEditorCollaboration,
 } from "../../sdk/platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
-import { joinSession } from "../../sdk/net/yorelink.ts";
+import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { currentIdentity, publicIdentity as loadIdentity } from "../../sdk/system/identity.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 
 const APP_ID = "yore-text";
+const starts = new ShareStarts<ShareEntry>();
 
 // Structural shape share.ts needs off an app's window entry — Text's
 // TextEntry (apps/text/index.ts) satisfies this via its `.editor` alias.
@@ -49,7 +43,8 @@ let session: {
   awareness: awarenessProtocol.Awareness;
   undoManager: Y.UndoManager;
   collaboration: CodeEditorCollaboration;
-  transport: { leave: () => Promise<void> } | null;
+  joining: Promise<{ leave: () => Promise<void> } | null>;
+  retirement: Promise<void> | null;
   memberCount: number;
   state: string;
   role: string;
@@ -76,93 +71,97 @@ export function currentText(entry: ShareEntry) {
 // Start sharing `entry`'s editor. Mints a fresh secret, derives the
 // room id, seeds the Y.Doc from the current editor content, and joins
 // as host. Returns the invite link.
-export async function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
-  if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
-  if (session) await leaveSession();
-  await loadIdentity();
-  const id = currentIdentity();
-  if (!id?.pubkey) throw new Error("[text/share] identity unavailable — cannot start sharing");
-  const secret = randomSecret();
-  const roomId = await roomIdForSecret(secret);
-  const ydoc = new Y.Doc();
-  const yText = ydoc.getText("content");
-  const initial = entry.editor.getValue();
-  if (initial)
-    ydoc.transact(() => {
-      yText.insert(0, initial);
-    }, "local-init");
-  const awareness = new awarenessProtocol.Awareness(ydoc);
-  setLocalAwarenessUser(awareness);
-  await beginSession(
-    entry,
-    { roomId, password: secret, role: "host" },
-    ydoc,
-    yText,
-    awareness,
-    hooks,
-  );
-  const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.pubkey });
-  if (typeof hooks.onStart === "function") {
-    try {
-      hooks.onStart(link);
-    } catch (e) {
-      console.error("[text/share] onStart threw:", e);
+export function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
+  return starts.run(entry, async (signal) => {
+    await leaveSession();
+    signal.throwIfAborted();
+    await loadIdentity();
+    signal.throwIfAborted();
+    const id = currentIdentity();
+    if (!id?.pubkey) throw new Error("[text/share] identity unavailable — cannot start sharing");
+    const secret = randomSecret();
+    const roomId = await roomIdForSecret(secret);
+    signal.throwIfAborted();
+    const ydoc = new Y.Doc();
+    const yText = ydoc.getText("content");
+    const initial = entry.editor.getValue();
+    if (initial)
+      ydoc.transact(() => {
+        yText.insert(0, initial);
+      }, "local-init");
+    const awareness = new awarenessProtocol.Awareness(ydoc);
+    setLocalAwarenessUser(awareness);
+    await beginSession(
+      entry,
+      { roomId, password: secret, role: "host" },
+      ydoc,
+      yText,
+      awareness,
+      hooks,
+      signal,
+    );
+    const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.pubkey });
+    if (typeof hooks.onStart === "function") {
+      try {
+        hooks.onStart(link);
+      } catch (e) {
+        console.error("[text/share] onStart threw:", e);
+      }
     }
-  }
-  return link;
+    return link;
+  });
 }
 
 // Start a peer session — joins WITHOUT seeding the Y.Text; sync step 2 will
 // populate it from the owner, and yCollab's ySync will drop the host's
 // content into the editor as it lands. `descriptor` is { roomId, secret,
 // hostPubkey }.
-export async function startPeerSession(
+export function startPeerSession(
   entry: ShareEntry,
   descriptor: { roomId: string; secret: string; hostPubkey: string },
   hooks: ShareHooks = {},
 ) {
-  if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
-  if (session) await leaveSession();
+  return starts.run(entry, async (signal) => {
+    await leaveSession();
+    signal.throwIfAborted();
 
-  await loadIdentity();
-  const ydoc = new Y.Doc();
-  const yText = ydoc.getText("content");
-  const awareness = new awarenessProtocol.Awareness(ydoc);
-  setLocalAwarenessUser(awareness);
+    await loadIdentity();
+    signal.throwIfAborted();
+    const ydoc = new Y.Doc();
+    const yText = ydoc.getText("content");
+    const awareness = new awarenessProtocol.Awareness(ydoc);
+    setLocalAwarenessUser(awareness);
 
-  await beginSession(
-    entry,
-    {
-      roomId: descriptor.roomId,
-      password: descriptor.secret,
-      role: "peer",
-      expectHostPubkey: descriptor.hostPubkey,
-    },
-    ydoc,
-    yText,
-    awareness,
-    hooks,
-  );
+    await beginSession(
+      entry,
+      {
+        roomId: descriptor.roomId,
+        password: descriptor.secret,
+        role: "peer",
+        expectHostPubkey: descriptor.hostPubkey,
+      },
+      ydoc,
+      yText,
+      awareness,
+      hooks,
+      signal,
+    );
+  });
 }
 
-export async function stopSharing(entry: ShareEntry) {
-  if (sharedEntry !== entry) return;
-  const hooks = session?.hooks;
-  await leaveSession();
-  if (typeof hooks?.onStop === "function") {
-    try {
-      hooks.onStop();
-    } catch (e) {
-      console.error("[text/share] onStop threw:", e);
-    }
-  }
+export function stopSharing(entry: ShareEntry): Promise<void> {
+  return shareRetirement([
+    () => starts.cancel(entry),
+    async () => {
+      if (sharedEntry === entry) await leaveSession();
+    },
+  ])();
 }
 
 // Public escape hatch for app onQuit() — stops the active session
 // regardless of which entry owns it. Idempotent.
-export async function stopActiveSession() {
-  if (!sharedEntry) return;
-  await stopSharing(sharedEntry);
+export function stopActiveSession(): Promise<void> {
+  return shareRetirement([() => starts.cancel(), () => leaveSession()])();
 }
 
 // ── Internals ──────────────────────────────────────────────────────────
@@ -193,99 +192,122 @@ async function beginSession(
   yText: Y.Text,
   awareness: awarenessProtocol.Awareness,
   hooks: ShareHooks,
+  signal: AbortSignal,
 ) {
-  sharedEntry = entry;
-
-  // yCollab default-creates a Y.UndoManager(ytext) per binding; we pass one in
-  // so leaveSession can destroy it explicitly (a leaked UndoManager would keep
-  // the Y.Doc alive across share/stop/share cycles).
+  // The application owns Yjs resources; the shared editor owns its binding.
   const undoManager = new Y.UndoManager(yText);
+  let collaboration: CodeEditorCollaboration | undefined;
+  try {
+    collaboration = await createCodeEditorCollaboration({ text: yText, awareness, undoManager });
+    signal.throwIfAborted();
+    if (entry.win?.isClosed()) throw new Error("Text sharing window closed during startup");
+    entry.editor.collaboration(collaboration.id);
+  } catch (error) {
+    const retire = shareRetirement([
+      () => collaboration?.dispose(),
+      () => undoManager.destroy(),
+      () => awareness.destroy(),
+      () => ydoc.destroy(),
+    ]);
+    try {
+      await retire();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Text sharing setup and cleanup failed");
+    }
+    throw error;
+  }
 
-  // The platform adapter owns y-codemirror and its extension objects. Text
-  // retains only a branded registration id and its Yjs session lifecycle.
-  const collaboration = await createCodeEditorCollaboration({
-    text: yText,
-    awareness,
-    undoManager,
-  });
-  entry.editor.collaboration(collaboration.id);
-
-  session = {
+  const owned: NonNullable<typeof session> = {
     ydoc,
     yText,
     awareness,
     undoManager,
     collaboration,
     role: conn.role,
-    transport: null,
+    joining: Promise.resolve(null),
+    retirement: null,
     memberCount: 1,
     state: conn.role === "host" ? "connected" : "connecting",
     leaving: false,
     hooks,
   };
 
-  session.transport = await joinSession({
-    roomId: conn.roomId,
-    appId: APP_ID,
-    password: conn.password,
-    role: conn.role,
-    expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === "host" ? entry.win?.label() || "" : "",
-    ydoc,
-    awareness,
-    hooks: {
-      onStatusChange: (s: { state: string; memberCount: number }) => {
-        if (!session) return;
-        session.state = s.state;
-        session.memberCount = s.memberCount;
-        // Forward the whole status (participants, hostDocName, …); only
-        // the role is ours to pin.
-        hooks.onStatus?.({ ...s, role: conn.role });
+  sharedEntry = entry;
+  session = owned;
+  owned.joining = Promise.resolve().then(() =>
+    joinSession({
+      roomId: conn.roomId,
+      appId: APP_ID,
+      password: conn.password,
+      role: conn.role,
+      expectHostPubkey: conn.expectHostPubkey,
+      docName: conn.role === "host" ? entry.win?.label() || "" : "",
+      ydoc,
+      awareness,
+      hooks: {
+        onStatusChange: (s: { state: string; memberCount: number }) => {
+          if (session !== owned || owned.leaving) return;
+          owned.state = s.state;
+          owned.memberCount = s.memberCount;
+          // Forward the whole status (participants, hostDocName, …); only
+          // the role is ours to pin.
+          hooks.onStatus?.({ ...s, role: conn.role });
+        },
+        onTeardown: () => {
+          if (session !== owned || owned.leaving) return;
+          void leaveSession(owned, entry).catch(reportRetirementFailure);
+        },
       },
-      onTeardown: () => {
-        // Guard: if stopSharing already kicked off leaveSession, skip to
-        // prevent double-firing onStop.
-        if (!session || session.leaving) return;
-        if (sharedEntry) {
-          leaveSession().then(() => {
-            if (typeof hooks.onStop === "function") {
-              try {
-                hooks.onStop();
-              } catch {}
-            }
-          });
-        }
-      },
-    },
-  });
+    }),
+  );
+  try {
+    await owned.joining;
+    signal.throwIfAborted();
+  } catch (error) {
+    try {
+      await leaveSession(owned, entry);
+    } catch (cleanupError) {
+      if (cleanupError !== error)
+        throw new AggregateError([error, cleanupError], "Text sharing startup and cleanup failed");
+    }
+    throw error;
+  }
+  if (owned.leaving) {
+    await owned.retirement;
+    throw new Error("Text sharing stopped during startup");
+  }
 }
 
-async function leaveSession() {
-  if (!session || session.leaving) return;
-  session.leaving = true;
-  const { ydoc, awareness, undoManager, collaboration } = session;
-  // Detach the registered binding BEFORE destroying the Y.Doc so the
-  // renderer-owned y-codemirror plugin unobserves still-live objects.
-  try {
-    sharedEntry?.editor?.collaboration(null);
-  } catch {}
-  try {
-    collaboration.dispose();
-  } catch {}
-  try {
-    await session.transport?.leave();
-  } catch {}
-  try {
-    undoManager?.destroy();
-  } catch {}
-  try {
-    awareness.destroy();
-  } catch {}
-  try {
-    ydoc.destroy();
-  } catch {}
-  session = null;
-  sharedEntry = null;
+function reportRetirementFailure(error: unknown): void {
+  console.error("[text/share] retirement failed:", error);
+}
+
+function leaveSession(owned = session, entry = sharedEntry): Promise<void> {
+  if (!owned) return Promise.resolve();
+  if (owned.retirement) return owned.retirement;
+  owned.leaving = true;
+  const retire = shareRetirement([
+    () => {
+      entry?.editor.collaboration(null);
+    },
+    () => owned.collaboration.dispose(),
+    async () => {
+      const transport = await owned.joining;
+      await transport?.leave();
+    },
+    () => owned.undoManager.destroy(),
+    () => owned.awareness.destroy(),
+    () => owned.ydoc.destroy(),
+    () => {
+      if (session === owned) {
+        session = null;
+        sharedEntry = null;
+      }
+    },
+    () => owned.hooks.onStop?.(),
+  ]);
+  owned.retirement = retire();
+  return owned.retirement;
 }
 
 // Re-arm awareness if network state changes during a session. The y-session
@@ -296,6 +318,6 @@ async function leaveSession() {
 networkState.on((next: string, prev: string) => {
   if (prev === undefined) return;
   if (prev === "online" && next !== "online" && sharedEntry) {
-    leaveSession();
+    void leaveSession().catch(reportRetirementFailure);
   }
 });

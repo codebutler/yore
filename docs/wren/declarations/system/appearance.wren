@@ -1,0 +1,82 @@
+// import "system/appearance" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+// The desktop's look: its accent colour, window effects and snap-to-grid.
+class Appearance {
+  // The accent colours the desktop offers, in the Appearance panel's order.
+  static accentSwatches() as List(of AccentSwatch)
+
+  // The close effects a window can play (`fade` is the plain close).
+  static closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")
+
+  // Whether the window effects can play in this browser (they need windows
+  // drawn as textures).
+  static effectsAvailable() as Bool
+
+  // The colour a collaborator's cursor is drawn in, the same on every desktop
+  // for one public key.
+  static cursorColorForPubkey(pubkey as String) as String
+
+  // Where the pointer is now, in desktop pixels.
+  static cursorPosition() as CursorPosition
+
+  // Which dissolve plays when a window closes; `fade` is the plain close.
+  // Reads storage each time (a close is rare and the read is trivial) so the
+  // panel, the console and another tab always agree. Migrates the old
+  // `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire,
+  // one who had switched it off gets the plain fade — as does everyone else,
+  // since fade is the default now (wipe while Cyber FX is on).
+  static closeEffect() as "fade" or "burn" or "dust" or "wipe"
+
+  // Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from
+  // storage each time (like `closeEffect`) so the panel, the console and
+  // another tab always agree — the reads happen at gesture starts, not per
+  // frame.
+  static fxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds") as Bool
+
+  // Chooses the effect a window plays as it closes (remembered); an unknown
+  // one is `fade`.
+  static setCloseEffect(style as "fade" or "burn" or "dust" or "wipe") as "fade" or "burn" or "dust" or "wipe"
+
+  // Turns the effect `name` on or off (remembered); it answers the setting it
+  // stored.
+  static setFxEnabled(name as "wobbly" or "genie" or "cyber" or "cyberSounds", on as Bool) as Bool
+
+  // The desktop's accent colour, by id ("blue", "green"…).
+  static accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+
+  // Changes the accent colour everywhere at once (remembered); an unknown id
+  // is blue.
+  static setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+
+  // Whether windows snap to the desktop's 10-pixel grid as they move and
+  // resize.
+  static snapEnabled() as Bool
+
+  // Turns snapping windows to the grid on or off (remembered).
+  static setSnapEnabled(on as Bool) as Bool
+}
+
+// One accent colour the desktop offers.
+class AccentSwatch {
+  // Its id, what `setAccent` takes.
+  id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+
+  // Its name, as the Appearance panel shows it.
+  label as String
+
+  // Its picker colour as `#rrggbb` (the live theme derives its own shades
+  // from the id).
+  color as String
+}
+
+// Where the pointer is on the desktop, in pixels from its top left.
+class CursorPosition {
+  // Across, in desktop pixels.
+  x as Num
+
+  // Down, in desktop pixels.
+  y as Num
+}

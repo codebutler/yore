@@ -1,6 +1,6 @@
-version: 7
+version: 9
 project:
-  name: ""
+  name: Analog Clock
   description: ""
   startup: f_1
 forms:
@@ -12,20 +12,24 @@ forms:
       height: 310
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_face
-        type: picturebox
+        type: PictureBox
         name: face
         x: 20
         y: 16
         width: 240
         height: 240
         tabIndex: 0
+        handlers:
+          Paint: facePaint
         props:
-          borderStyle: none
-          drawWidth: 2
+          bordered: false
+          penWidth: 2
       - id: c_digital
-        type: label
+        type: Label
         name: digital
         x: 20
         y: 268
@@ -34,32 +38,33 @@ forms:
         tabIndex: 1
         props:
           text: ""
-          fontName: display
-          fontSize: 22
-          alignment: center
+          font: display 22px
+          textAlign: center
     menus: []
     code: |
+      import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
+      import "gui/pictures" for PictureBoxPaintEvent, PictureBox
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           Timers.every(1000) { face.refresh() }
         }
 
-        face_Paint() {
+        facePaint(e as PictureBoxPaintEvent(of PictureBox)) {
           var cx = face.width / 2
           var cy = face.height / 2
           var r = cx.min(cy) - 4
-          face.cls()
-          face.drawWidth = 2
+          face.clear()
+          face.penWidth = 2
           face.circle(cx, cy, r)
           for (i in 0...60) {
             var a = i * Num.pi / 30
             var inner = i % 5 == 0 ? r - 14 : r - 6
-            face.drawWidth = i % 5 == 0 ? 3 : 1
+            face.penWidth = i % 5 == 0 ? 3 : 1
             face.line(cx + inner * a.sin, cy - inner * a.cos, cx + r * a.sin, cy - r * a.cos)
           }
           // One read of the clock, so the three hands always agree.
@@ -75,7 +80,7 @@ forms:
         }
 
         hand_(cx, cy, angle, length, width, color) {
-          face.drawWidth = width
+          face.penWidth = width
           var x = cx + length * angle.sin
           var y = cy - length * angle.cos
           if (color == null) {

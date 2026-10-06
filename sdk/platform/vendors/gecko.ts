@@ -100,8 +100,10 @@ export function createGeckoEngine(
     controller: services,
   };
   let engine: GeckoInstance | null = null;
+  let startingEngine: GeckoInstance | null = null;
   let booting: Promise<GeckoInstance> | null = null;
   let disposed = false;
+  const lifetime = new AbortController();
   let theme: ReturnType<typeof connectGeckoTheme> | null = null;
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -169,6 +171,7 @@ export function createGeckoEngine(
   }
 
   function boot(): Promise<GeckoInstance> {
+    if (disposed) return Promise.reject(new Error("Gecko host is closed"));
     return (booting ??= (async () => {
       viewport = {
         w: Math.max(1, canvas.clientWidth || canvas.width || 1),
@@ -177,6 +180,13 @@ export function createGeckoEngine(
       const g = await bootGecko({
         controller: services,
         canvas,
+        onFrame: handlers.onFrame
+          ? () => {
+              if (disposed) return;
+              dbg("frame commit", performance.now());
+              handlers.onFrame?.();
+            }
+          : undefined,
         width: viewport.w,
         height: viewport.h,
         onProgress: progress,
@@ -203,8 +213,11 @@ export function createGeckoEngine(
         },
         onPicker: (request, { signal }) =>
           services.onPicker?.(request as GeckoPickerRequest, signal) ?? Promise.resolve(null),
+        onSave: (request, { signal }) =>
+          services.onSave?.(request, signal) ?? Promise.resolve(null),
         onPrompt: (req) =>
-          services.onPrompt?.(req as GeckoPromptReq) ?? Promise.resolve({ ok: false }),
+          services.onPrompt?.(req as GeckoPromptReq, lifetime.signal) ??
+          Promise.resolve({ ok: false }),
         onContextMenu: (raw) => {
           const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());
           dbg("onContextMenu", info.flags, info.pageUrl, info.linkUrl);
@@ -269,8 +282,17 @@ export function createGeckoEngine(
                 void navigate(engineUrl, "Loading…");
               }
             },
-            saveUrl: (displayUrl) => {
-              dbg("saveUrl (no picker yet)", displayUrl);
+            saveUrl: (displayUrl, options) => {
+              const url =
+                (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) ||
+                (displayUrl === info.imageUrl ? info.imageEngineUrl : undefined) ||
+                (displayUrl === info.mediaUrl ? info.mediaEngineUrl : undefined) ||
+                (displayUrl === info.pageUrl ? info.pageEngineUrl : undefined) ||
+                displayUrl;
+              dbg("save", url);
+              void engine?.save(url, options).catch((error) => {
+                if (!disposed) void services.onSaveError?.(String(error), lifetime.signal);
+              });
             },
           };
           const w = Math.max(1, canvas.clientWidth || canvas.width || 1);
@@ -284,7 +306,9 @@ export function createGeckoEngine(
           );
         },
       });
+      startingEngine = g;
       try {
+        if (disposed) throw new Error("Gecko host closed while starting");
         await g.init();
         if (!disposed && g.setTheme) {
           theme = connectGeckoTheme((value) => g.setTheme!(value));
@@ -295,6 +319,8 @@ export function createGeckoEngine(
         theme = null;
         g.destroy();
         throw error;
+      } finally {
+        if (startingEngine === g) startingEngine = null;
       }
       if (disposed) {
         g.destroy();
@@ -312,17 +338,22 @@ export function createGeckoEngine(
     lastEngineUrl = engineUrl;
     try {
       await services.warmGateway?.();
+      if (disposed) return;
       const g = engine ?? (await boot());
+      if (disposed) return;
       noteLoadStarted(poll);
       progress(label);
       await g.load(engineUrl);
-      // First Necko dial sometimes races DNS (0x804b0003 UNKNOWN_HOST) and
-      // lands on about:neterror even though a retry succeeds. Detect and reload once.
+      if (disposed) return;
+      // An initial Necko load can land on an error page even though a retry
+      // succeeds. Warm the gateway and reload once; the error alone does not
+      // identify a DNS failure (0x804b0003 means NS_BINDING_REDIRECTED).
       try {
         const href = await g.evalChrome(EVAL_LOCATION);
         if (/about:neterror|about:certerror/i.test(href)) {
           console.warn("[gecko] neterror after load — retrying once:", href.slice(0, 80));
           await services.warmGateway?.();
+          if (disposed) return;
           await g.load(engineUrl);
         }
       } catch {
@@ -332,14 +363,20 @@ export function createGeckoEngine(
       // (SwiftShader / CI) those can land many seconds after load stop — or
       // stall. Don't leave the overlay up forever: race a generous timeout
       // so a successfully loaded document still uncovers.
+      let paintTimeout: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
           g.firstPaint ?? Promise.resolve(),
-          new Promise<void>((resolve) => setTimeout(resolve, 30_000)),
+          new Promise<void>((resolve) => {
+            paintTimeout = setTimeout(resolve, 30_000);
+          }),
         ]);
       } catch {
         /* ignore */
+      } finally {
+        clearTimeout(paintTimeout);
       }
+      if (disposed) return;
       noteLoadSettled(poll);
       // Seed poller from the URL we asked for (evalChrome may lag).
       classifyLocationChange(poll, engineUrl);
@@ -349,6 +386,7 @@ export function createGeckoEngine(
       if (poll.title) geckoHandlers.onTitle?.(poll.title);
     } catch (err) {
       booting = null;
+      if (disposed) return;
       noteLoadSettled(poll);
       const msg = err instanceof Error ? err.message : String(err);
       status(`Error: ${msg}`);
@@ -392,11 +430,15 @@ export function createGeckoEngine(
       }
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
+      lifetime.abort();
       theme?.dispose();
       theme = null;
       stopPoll();
       popupHost.destroy();
+      startingEngine?.destroy();
+      startingEngine = null;
       engine?.destroy();
       engine = null;
       booting = null;

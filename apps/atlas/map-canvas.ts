@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
-// that stays in platform per #627 Phase 3 (uses CanvasSurface + onPointerStream
+// that stays in platform per #627 Phase 3 (uses CanvasSurface + pointerStream
 // + onWheel capability seams); the toolbar/search/statusbar CHROME lives in
 // view.ts as real widgets, and drives/reads this engine only through the plain
 // functions below plus the reactive `AtlasState` signals it writes into (store.ts).
@@ -19,20 +19,7 @@ import { promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import {
-  accentColor,
-  Box,
-  Canvas,
-  foregroundColor,
-  Icon,
-  rgbColor,
-  windowColor,
-} from "../../sdk/gui/toolkit.ts";
-import type {
-  CanvasPrimitive,
-  CanvasPathCommand,
-  ThemeColor,
-} from "../../sdk/platform/renderer/types.ts";
+import { Menu, Box, Canvas } from "../../sdk/gui/toolkit.ts";
 import {
   worldX,
   worldY,
@@ -59,6 +46,9 @@ import {
   disableOverlay,
   CancelError,
 } from "./data-source.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import type { MapInk, MapStep } from "./map-frame.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -156,13 +146,14 @@ export interface AtlasEngine {
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
   // The pushpin-label prompt is about this map — a sheet on Atlas's window.
-  const canvasEl = new Canvas("scene").wFull().hFull().cursor("grab").touchAction("none");
+  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
-
-  // The view is built before its retained root mounts. Claim the imperative
-  // surface on the first mounted resize/draw instead of reaching through the
-  // renderer during construction.
-  let scene: CanvasPrimitive[] = [];
+  // The map draws in its painter worker (map-worker.ts): each draw posts the
+  // view as a list of steps in screen pixels. The canvas's laid-out size is
+  // kept here for the projection.
+  const painter = canvasPainterWorker(canvasEl, new URL("./map-worker.ts", import.meta.url));
+  const size = { width: 0, height: 0 };
+  let steps: MapStep[] = [];
   let data: AtlasData | null = null;
   let fitPending = false;
 
@@ -178,7 +169,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = size;
     return [
       (worldX(lon) - view.cx) * view.scale + W / 2,
       (worldY(lat) - view.cy) * view.scale + H / 2,
@@ -186,7 +177,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
   function unproject(sx: number, sy: number): [number, number] {
     const K = Math.cos((38 * Math.PI) / 180);
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = size;
     const wx = (sx - W / 2) / view.scale + view.cx;
     const wy = (sy - H / 2) / view.scale + view.cy;
     return [wx / K, -wy];
@@ -196,9 +187,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const [minLon, minLat, maxLon, maxLat] = data!.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
-    const box = canvasEl.clientBox();
-    const W = box.width || 800;
-    const H = box.height || 500;
+    const W = size.width || 800;
+    const H = size.height || 500;
     view.scale = Math.min(W / w, H / h) * 0.96;
     view.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     view.cy = (worldY(minLat) + worldY(maxLat)) / 2;
@@ -227,8 +217,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   function draw(): void {
     if (!data) return;
     const d = data;
-    const { width: W, height: H } = canvasEl.clientBox();
-    scene = [];
+    const { width: W, height: H } = size;
+    steps = [];
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
     // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
@@ -250,60 +240,49 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       return null;
     };
 
-    const land = windowColor();
-    const water = accentColor(0.2);
-    const border = foregroundColor(0.35);
-    const road = accentColor(0.85);
-    const ink = foregroundColor();
-    borderColor = border;
-
     // water backdrop
-    scene.push({ type: "rectangle", origin: [0, 0], size: [W, H], fill: water });
+    steps.push({ op: "fill", ink: "water" });
 
     // global backdrop: land fill + faint country borders under the US detail.
     // Land comes from the finest overlay providing it, else the simple
     // whole-planet world.json layer.
     const landSrc = provider("land");
-    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, true, land, 0.5);
-    else if (d.world) for (const f of d.world.land) drawRings(f.rings, true, land, 0.5);
+    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5);
+    else if (d.world) for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
     if (d.world) {
-      for (const f of d.world.countries) drawRings(f.rings, false, land, 0.5);
+      for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
     }
 
     // states (land fill + borders)
-    for (const st of d.states) drawRings(st.rings, true, land, 1);
+    for (const st of d.states) drawRings(st.rings, "land", 1);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
     // to be legible) — thin hairlines under the road network.
     if (d.counties && view.scale > 80) {
-      for (const co of d.counties) drawRings(co.rings, false, land, 0.4);
+      for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top
     // (polygon water composes: a worldwide terrain lake and a regional NHD
     // waterbody are both correct; drawing both just refines the fill).
-    if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, true, water, 0.6);
-    for (const lk of d.lakes) drawRings(lk.rings, true, water, 0.6);
+    if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
+    for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
     for (const o of overlays)
       if (o.provides.includes("water"))
-        for (const w of o.src.water) drawRings(w.rings, true, water, 0.6);
+        for (const w of o.src.water) drawRings(w.rings, "water", 0.6);
 
     // rivers — line water does NOT compose (two sources double-stroke the same
     // river), so the finest loaded provider wins, else the coarse world set.
     const riverSrc = provider("rivers");
     const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
     if (riverList && riverList.length) {
-      for (const r of riverList) {
-        scene.push({
-          type: "path",
-          commands: lineCommands(r.pts),
-          stroke: water,
-          strokeWidth: Math.max(0.6, Math.min(2, view.scale / 200)),
-          cap: "round",
-          join: "round",
-        });
-      }
+      steps.push({
+        op: "line",
+        lines: riverList.map((r) => linePoints(r.pts)),
+        ink: "water",
+        width: Math.max(0.6, Math.min(2, view.scale / 200)),
+      });
     }
 
     // highways — tiled editions carry a CFCC class per road (P primary / S
@@ -312,17 +291,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const roadsToDraw = d.tiled ? d.tiled.roads : d.roads;
     const baseW = Math.max(0.5, Math.min(2.4, view.scale / 70));
     const strokeRoads = (list: RoadFeature[], mul: number) => {
-      for (const r of list) {
-        const pts = r.pts;
-        scene.push({
-          type: "path",
-          commands: roadCommands(pts, W, H),
-          stroke: road,
-          strokeWidth: baseW * mul,
-          cap: "round",
-          join: "round",
-        });
-      }
+      steps.push({
+        op: "line",
+        lines: list.flatMap((r) => roadPieces(r.pts, W, H)),
+        ink: "road",
+        width: baseW * mul,
+      });
     };
     if (d.tiled) {
       const groups: Record<string, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
@@ -334,181 +308,59 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       strokeRoads(roadsToDraw, 1);
     }
 
-    drawRoute();
-    drawCities(ink);
-    drawPins(ink);
-    drawRouteEndpoints();
-    canvasEl.scene(scene, W, H);
-  }
-
-  function drawRings(
-    rings: [number, number][][],
-    fill: boolean,
-    fillColor: ThemeColor,
-    strokeWidth: number,
-  ): void {
-    const commands: CanvasPathCommand[] = [];
-    for (const ring of rings) {
-      for (let i = 0; i < ring.length; i++) {
-        const [sx, sy] = project(ring[i][0], ring[i][1]);
-        commands.push({ type: i === 0 ? "move" : "line", to: [sx, sy] });
-      }
-      commands.push({ type: "close" });
-    }
-    scene.push({
-      type: "path",
-      commands,
-      fill: fill ? fillColor : undefined,
-      stroke: borderColor,
-      strokeWidth,
-      fillRule: "evenodd",
+    if (routePath)
+      steps.push({ op: "line", lines: [linePoints(routePath.coords)], ink: "route", width: 3.2 });
+    drawCities();
+    steps.push({
+      op: "pins",
+      pins: pins.map((p) => {
+        const [x, y] = project(p.lon, p.lat);
+        return [x, y, p.label];
+      }),
     });
+    steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
+    painter.post({ steps });
+    canvasEl.refresh();
   }
 
-  let borderColor: ThemeColor = foregroundColor(0.35);
-  function lineCommands(points: [number, number][]): CanvasPathCommand[] {
-    return points.map((p, i) => {
-      const [x, y] = project(p[0], p[1]);
-      return { type: i === 0 ? "move" : "line", to: [x, y] };
-    });
+  function drawRings(rings: [number, number][][], fill: MapInk | null, width: number): void {
+    steps.push({ op: "rings", rings: rings.map((ring) => linePoints(ring)), fill, width });
   }
 
-  function roadCommands(points: [number, number][], W: number, H: number): CanvasPathCommand[] {
-    const commands: CanvasPathCommand[] = [];
-    let started = false;
+  function linePoints(points: [number, number][]): number[] {
+    const flat: number[] = [];
+    for (const p of points) flat.push(...project(p[0], p[1]));
+    return flat;
+  }
+
+  // A road as the pieces that are on (or near) the screen.
+  function roadPieces(points: [number, number][], W: number, H: number): number[][] {
+    const pieces: number[][] = [];
+    let piece: number[] | null = null;
     for (const point of points) {
       const [x, y] = project(point[0], point[1]);
       if (x < -50 || x > W + 50 || y < -50 || y > H + 50) {
-        started = false;
+        piece = null;
         continue;
       }
-      commands.push({ type: started ? "line" : "move", to: [x, y] });
-      started = true;
+      if (!piece) pieces.push((piece = []));
+      piece.push(x, y);
     }
-    return commands;
+    return pieces;
   }
 
-  function drawCities(ink: ThemeColor): void {
-    const { width: W, height: H } = canvasEl.clientBox();
-    // declutter: walk biggest-first, keep labels that don't overlap
-    const occupied: [number, number, number, number][] = [];
-    // label budget grows with zoom, capped so the O(n²) declutter stays cheap
-    // at the much higher zoom levels
-    const budget = Math.min(90, Math.round(8 + view.scale / 18));
-    let labeled = 0;
+  function drawCities(): void {
+    const { width: W, height: H } = size;
+    // Labels are placed by the worker (it can measure text): biggest-first,
+    // keeping labels that don't overlap. The budget grows with zoom, capped
+    // so the O(n²) declutter stays cheap at the much higher zoom levels.
+    const cities: [number, number, boolean, string][] = [];
     for (const c of data!.tiled ? data!.tiled!.cities : data!.cities) {
       const [sx, sy] = project(c.lon, c.lat);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
-      // dot
-      const r = c.cap ? 3 : 2;
-      scene.push({ type: "circle", center: [sx, sy], radius: r, fill: ink });
-      if (c.cap) {
-        scene.push({ type: "circle", center: [sx, sy], radius: 5, stroke: ink, strokeWidth: 1 });
-      }
-      if (labeled >= budget) continue;
-      const tw = canvasEl.measureText(c.name, 13, "display");
-      const lx = sx + 5;
-      const ly = sy - 7;
-      const rect: [number, number, number, number] = [lx, ly - 7, tw, 14];
-      if (occupied.some((o) => overlap(o, rect))) continue;
-      occupied.push(rect);
-      labeled++;
-      scene.push({
-        type: "rectangle",
-        origin: [lx - 1, ly - 7],
-        size: [tw + 2, 14],
-        fill: rgbColor(255, 255, 255, 0.72),
-      });
-      scene.push({
-        type: "text",
-        at: [lx, ly],
-        text: c.name,
-        color: ink,
-        size: 13,
-        family: "display",
-        baseline: "middle",
-      });
+      cities.push([sx, sy, !!c.cap, c.name]);
     }
-  }
-
-  function overlap(
-    a: [number, number, number, number],
-    b: [number, number, number, number],
-  ): boolean {
-    return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
-  }
-
-  function drawPins(ink: ThemeColor): void {
-    for (const p of pins) {
-      const [sx, sy] = project(p.lon, p.lat);
-      // a little flag-on-a-pole pushpin
-      scene.push({ type: "line", from: [sx, sy], to: [sx, sy - 16], color: ink, width: 1.5 });
-      scene.push({
-        type: "path",
-        commands: [
-          { type: "move", to: [sx, sy - 16] },
-          { type: "line", to: [sx + 11, sy - 13] },
-          { type: "line", to: [sx, sy - 10] },
-          { type: "close" },
-        ],
-        fill: rgbColor(210, 59, 59),
-      });
-      if (p.label) {
-        const tw = canvasEl.measureText(p.label, 13, "display");
-        scene.push({
-          type: "rectangle",
-          origin: [sx + 3, sy - 2],
-          size: [tw + 2, 14],
-          fill: rgbColor(255, 255, 255, 0.8),
-        });
-        scene.push({
-          type: "text",
-          at: [sx + 4, sy + 5],
-          text: p.label,
-          color: ink,
-          size: 13,
-          family: "display",
-          baseline: "middle",
-        });
-      }
-    }
-  }
-
-  function drawRoute(): void {
-    if (!routePath) return;
-    const coords = routePath.coords;
-    scene.push({
-      type: "path",
-      commands: lineCommands(coords),
-      stroke: rgbColor(43, 108, 212),
-      strokeWidth: 3.2,
-      cap: "round",
-      join: "round",
-    });
-  }
-
-  function drawRouteEndpoints(): void {
-    routePts.forEach((p, i) => {
-      const [sx, sy] = project(p.lon, p.lat);
-      scene.push({
-        type: "circle",
-        center: [sx, sy],
-        radius: 6,
-        fill: i === 0 ? rgbColor(46, 158, 79) : rgbColor(210, 59, 59),
-        stroke: rgbColor(255, 255, 255),
-        strokeWidth: 2,
-      });
-      scene.push({
-        type: "text",
-        at: [sx, sy + 1],
-        text: i === 0 ? "A" : "B",
-        color: rgbColor(255, 255, 255),
-        size: 12,
-        family: "display",
-        align: "center",
-        baseline: "middle",
-      });
-    });
+    steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
   }
 
   // ---- routing (graph build/search is pure logic in store.ts) --------------
@@ -593,7 +445,6 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   function resize(): void {
-    canvasEl.fitBackingToClientBox();
     if (!data) return;
     if (fitPending) {
       fitPending = false;
@@ -608,7 +459,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     let lastX = 0;
     let lastY = 0;
 
-    canvasEl.onPointerStream({
+    pointerStream(canvasEl, {
       capture: true,
       onDown: (p) => {
         dragging = true;
@@ -619,7 +470,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       },
       onMove: (p) => {
         if (data) {
-          const r = canvasEl.clientRect();
+          const r = canvasEl.measure();
           const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
           setCoords(lon, lat);
         }
@@ -642,14 +493,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         dragging = false;
         if (mode() === "pan") canvasEl.cursor("grab");
         if (!moved) {
-          const r = canvasEl.clientRect();
+          const r = canvasEl.measure();
           handleClick(p.clientX - r.left, p.clientY - r.top);
         }
       },
     });
 
     canvasEl.onWheel((s) => {
-      const r = canvasEl.clientRect();
+      const r = canvasEl.measure();
       zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
       return { type: "consume" };
     });
@@ -692,33 +543,31 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const activeId = data?.edition || getActiveEditionId();
     // A not-yet-installed source shows a right-aligned download glyph
     // (installing happens on first pick, via the Setup wizard).
-    const needsInstall = (has: boolean) => (has ? undefined : new Icon("download"));
-    const items = [
-      { header: "Roads" },
-      ...(ROAD_SOURCES as SourceRow[]).map((s) => ({
-        label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
-        indicator: "radio" as const,
-        current: activeId === s.id,
-        trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
-        action: () => selectEdition(s.id),
-      })),
-      // No explicit separator here — a non-first .yore-context-menu-header
-      // draws its own top border (sdk/platform/renderer/dom/styles/yore-menu.css), so adding one doubles it.
-      { header: "Overlays" },
+    const needsInstall = (has: boolean) => (has ? null : "download");
+    const items: Menu[] = [
+      new Menu("Roads").header(),
+      ...(ROAD_SOURCES as SourceRow[]).map((s) =>
+        new Menu(s.builtin ? s.label : `${s.label} — ${s.sub}`)
+          .indicator("radio")
+          .checked(activeId === s.id)
+          .trailingIcon(s.builtin ? null : needsInstall(installed.has(s.id)))
+          .onClick(() => void selectEdition(s.id)),
+      ),
+      // No explicit separator here — a non-first header draws its own top
+      // border, so adding one doubles it.
+      new Menu("Overlays").header(),
       ...(await Promise.all(
         (OVERLAY_SOURCES as SourceRow[]).map(async (s) => {
           const has = await overlayInstalled(s.id);
-          return {
-            label: `${s.label} — ${s.sub}`,
-            indicator: "check" as const,
-            current: overlayEnabled(s.id) && has,
-            trailingIcon: needsInstall(has),
-            action: () => toggleOverlay(s.id),
-          };
+          return new Menu(`${s.label} — ${s.sub}`)
+            .indicator("check")
+            .checked(overlayEnabled(s.id) && has)
+            .trailingIcon(needsInstall(has))
+            .onClick(() => void toggleOverlay(s.id));
         }),
       )),
     ];
-    openMenu({ x, y, items }, desktopEnvironment());
+    openMenu({ menu: new Menu().replaceItems(items), x, y }, desktopEnvironment());
   }
 
   // Toggle a streamed overlay on/off by catalog id.
@@ -810,7 +659,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
   // ---- boot -------------------------------------------------------------
   wirePointer();
-  canvasEl.onResize(() => resize());
+  canvasEl.onResize(({ id, width, height }) => {
+    if (id !== canvasEl.id) return;
+    size.width = width;
+    size.height = height;
+    resize();
+  });
 
   loadActive()
     .then(async (d: unknown) => {
@@ -829,8 +683,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   return {
     setMode,
     zoomAt: (dir: "in" | "out") => {
-      const box = canvasEl.clientBox();
-      zoomAt(box.width / 2, box.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
+      zoomAt(size.width / 2, size.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
     },
     clearAll,
     openEditionMenu,

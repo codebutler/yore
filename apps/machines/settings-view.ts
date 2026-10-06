@@ -10,7 +10,6 @@
 import {
   Box,
   Span,
-  Icon,
   Button,
   Input,
   Select,
@@ -18,7 +17,6 @@ import {
   FormRow,
   Panel,
   foregroundColor as fg,
-  windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -67,19 +65,6 @@ export interface SettingsViewOpts {
 
 // The same section frame as the manager's details pane (view.ts's
 // detailSection): fg-bordered Panel with an icon+title header band.
-function section(icon: string, title: string, body: Box): Panel {
-  return new Panel()
-    .gap(0)
-    .padX(0)
-    .padY(0)
-    .border(fg(0.15))
-    .rounded(3)
-    .clip()
-    .bg(bgWindow())
-    .headerBand([new Icon(icon).w(16).h(16), new Span(title)])
-    .child(body);
-}
-
 function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsViewHandle, "dispose"> {
   const LABEL_W = 110;
 
@@ -131,8 +116,8 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
   }
 
   const body = new Box().grow().minH(0).scroll().flexCol().gap(10).p(10);
-  body.child(section("info-box", "General", generalBody));
-  if (opts.fields.length) body.child(section("cpu", "System", systemBody));
+  body.child(new Panel().section("info-box", "General").child(generalBody));
+  if (opts.fields.length) body.child(new Panel().section("cpu", "System").child(systemBody));
   if (opts.onResetDisk) {
     const storageBody = new Box()
       .flexCol()
@@ -152,7 +137,7 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
           .padY(3)
           .onClick(() => opts.onResetDisk?.()),
       );
-    body.child(section("hdd", "Storage", storageBody));
+    body.child(new Panel().section("hdd", "Storage").child(storageBody));
   }
 
   // ── Footer (same recipe as gallery-view's Cancel/OK strip) ──

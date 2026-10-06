@@ -1,4 +1,5 @@
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
+import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import type {
   WindowPresentationPeer,
   WindowPresentationRequest,
@@ -27,6 +28,7 @@ import {
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
   /** The sole host responsibility: realize one semantic root. Browser
@@ -76,7 +78,11 @@ export interface DesktopWindowComposition {
    * browser adapter; native compositions explicitly install what they own. */
   readonly transients?: boolean;
   readonly documents?: {
-    install(appWindow: Window, config: DocumentCfg): Dispose;
+    install(
+      appWindow: Window,
+      config: DocumentCfg,
+      options: { readonly ownerClose?: () => void },
+    ): Dispose;
   };
 }
 
@@ -121,7 +127,7 @@ export function environmentDesktopWindowComposition(
           size: () => appWindow.frame(),
           observeSize: (listener) => {
             let active = true;
-            appWindow.onResizeEvent(() => {
+            appWindow.onResize(() => {
               if (!active || appWindow.lifecycle !== "mounted") return;
               const size = appWindow.frame();
               listener(size.width, size.height);
@@ -137,7 +143,10 @@ export function environmentDesktopWindowComposition(
           nextPosition: () => cascadePosition(cascadeIndex++),
           geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
           isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
-          onGeometrySettled: (listener) => appWindow.onGeometryChange(listener),
+          onGeometrySettled: (listener) =>
+            frameSystem(appWindow).onFrameEvent((event) => {
+              if (event.type === "geometry-settled") listener();
+            }),
           geometry: { load: loadGeom, save: saveGeom },
         };
         initializeWindowSize(appWindow, request, placement);
@@ -253,8 +262,6 @@ export function assertNormalWindowManifest(
     throw new Error("This desktop window composition admits normal application windows only");
   if (manifest.document && !options.documents)
     throw new Error("This desktop window composition does not provide document policy");
-  if (manifest.document && manifest.onClose)
-    throw new Error("Document windows cannot also install an independent close action");
 }
 
 /** Renderer-neutral normal-window mount/cache owner. Concrete root placement
@@ -379,14 +386,16 @@ export function createSemanticWindowMounts(
       if (disposed || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
-      appWindow.configure({
+      frameSystem(appWindow).configure({
         app: manifest.app,
         instanceKey: manifest.instanceKey,
         trayId: manifest.trayId,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
-      setWindowCloseAction(appWindow, manifest.onClose ?? null);
+      // A document window's own close (onClose) runs after the document
+      // chrome has asked about a draft (closeDocumentWindow hands it back).
+      setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));
       setWindowUserClosed(appWindow, manifest.userClosed === true);
       if (manifest.width != null || manifest.height != null)
         appWindow.setGeometry({
@@ -416,10 +425,17 @@ export function createSemanticWindowMounts(
         registration.unregister();
       });
       if (manifest.document) {
-        const disposeDocumentPolicy = composition.documents!.install(appWindow, manifest.document);
+        const ownerClose = manifest.onClose;
+        const disposeDocumentPolicy = composition.documents!.install(
+          appWindow,
+          manifest.document,
+          ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
+        );
         appWindow.own(disposeDocumentPolicy);
       }
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
+      if (manifest.sheet && (manifest.sheet.lifecycle !== "mounted" || manifest.sheet.isClosed()))
+        throw new SheetOwnerRetired(manifest.sheet);
       if (
         disposed ||
         !registration.current() ||

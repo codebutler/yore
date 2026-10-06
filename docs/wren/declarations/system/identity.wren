@@ -1,0 +1,42 @@
+// import "system/identity" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+// Who this desktop's user is: the public key that signs what they send, their
+// screen name and profile.
+class Identity {
+  // This user's public key, screen name and profile.
+  static me() as IdentityCard
+
+  // This user's public key, screen name and profile if the desktop has loaded
+  // them, or null.
+  static current() as IdentityCard or Null
+
+  // Changes the user's screen name: what Buzz, Mail and the log-on panel
+  // show.
+  static setScreenName(name as String)
+
+  // Changes the user's profile text (Buzz's Get Info shows it).
+  static setProfile(text as String)
+
+  // Signs `message` as the user: the BIP-340 Schnorr signature by the user's
+  // key, as 128 hex digits.
+  static sign(message as Bytes) as String
+
+  // Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of
+  // `message`.
+  static verify(pubkey as String, message as Bytes, signature as String) as Bool
+}
+
+// The public half of the identity: what a script may read.
+class IdentityCard {
+  // The public key, 64 hex digits: the stable id others know this user by.
+  pubkey as String
+
+  // The screen name, or null before the user has chosen one.
+  screenName as String or Null
+
+  // The profile text ("" when empty).
+  profile as String
+}

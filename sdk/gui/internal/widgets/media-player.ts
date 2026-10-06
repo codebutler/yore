@@ -3,6 +3,10 @@
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
+/**
+ * What `AudioPlayer` and `VideoPlayer` share: a source, the transport
+ * (play, pause, seek), and the playback clock as events.
+ */
 export class MediaPlayer extends Widget {
   #requestSequence = 0;
   #currentTime = 0;
@@ -13,7 +17,8 @@ export class MediaPlayer extends Widget {
     { resolve: () => void; reject: (error: Error) => void }
   >();
 
-  constructor(readonly mediaType: "audio" | "video") {
+  /** A player of one media type; make an `AudioPlayer` or `VideoPlayer`. */
+  protected constructor(readonly mediaType: "audio" | "video") {
     super("media-player");
     this.content({ mediaType, mediaControls: true });
     this.onMediaTimeEvent((event) => {
@@ -38,23 +43,28 @@ export class MediaPlayer extends Widget {
     });
   }
 
+  /** Plays from this address (null: nothing loaded). */
   source(value: string | null): this {
     return this.content({ mediaSource: value ?? undefined });
   }
 
+  /** Follows a signal with the source address. */
   bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
   }
 
+  /** Shows the player's own controls (play, the seek bar, volume). */
   controls(value = true): this {
     return this.content({ mediaControls: value });
   }
 
+  /** Loads an address (the same as `source`), finishing once it is set. */
   load(url: string): Promise<void> {
     this.source(url);
     return Promise.resolve();
   }
 
+  /** Starts playing; finishes when playback has started, or fails with why it could not (the player is not on screen, the media will not play). */
   play(): Promise<void> {
     if (this.lifecycle !== "mounted") {
       return Promise.reject(new Error("media player is not mounted"));
@@ -78,6 +88,7 @@ export class MediaPlayer extends Widget {
     });
   }
 
+  /** Pauses playback. */
   pause(): this {
     if (this.lifecycle !== "mounted") return this;
     const result = this.invokeRenderer({
@@ -89,6 +100,7 @@ export class MediaPlayer extends Widget {
     return this;
   }
 
+  /** Moves the playhead to a time, in seconds from the start. */
   seek(seconds: number): this {
     if (this.lifecycle !== "mounted") return this;
     const result = this.invokeRenderer({
@@ -100,26 +112,44 @@ export class MediaPlayer extends Widget {
     return this;
   }
 
+  /** Whether it is playing now. */
   isPlaying(): boolean {
     return this.#playing;
   }
 
+  /** The playhead's time, in seconds. */
   currentTime(): number {
     return this.#currentTime;
   }
 
+  /** The media's length in seconds (0 until it is known). */
   duration(): number {
     return this.#duration;
   }
 
+  /**
+   * The media loaded and can play.
+   *
+   * @wren-design
+   */
   onLoaded(handler: () => void): this {
     return this.onMediaLoadedEvent(() => handler());
   }
 
+  /**
+   * The playhead moved: its time and the media's length, in seconds.
+   *
+   * @wren-design
+   */
   onTime(handler: (currentTime: number, duration: number) => void): this {
     return this.onMediaTimeEvent((event) => handler(event.currentTime, event.duration));
   }
 
+  /**
+   * Playback started or stopped.
+   *
+   * @wren-design
+   */
   onPlayingChange(handler: (playing: boolean) => void): this {
     return this.onMediaPlayingEvent((event) => handler(event.playing));
   }

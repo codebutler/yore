@@ -22,6 +22,7 @@ import {
   percent,
   type Window,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -44,7 +45,7 @@ function modeButton(
   return new ToolButton()
     .child(new Icon(icon))
     .tooltip(tip)
-    .bindActive(computed(() => current.get() === mode))
+    .bindPressed(computed(() => current.get() === mode))
     .onClick(() => engine.setMode(mode));
 }
 
@@ -74,7 +75,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     new ToolButton()
       .child(new Icon("database"))
       .tooltip("Map layers")
-      .bindActive(state.editionActive)
+      .bindPressed(state.editionActive)
       .onClick((e) => engine.openEditionMenu(e.bounds.left, e.bounds.bottom)),
   ]);
 
@@ -84,7 +85,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .padY(3)
       .nowrap()
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.25)))
+      .hover(new Style().background(accent(0.25)))
       .onClick(() => {
         state.query.set(c.name);
         engine.goToCity(c);
@@ -99,12 +100,14 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     .minW(170)
     .maxH(240)
     .scrollY()
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.3))
     .shadow(accent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
-  const search = new SearchField(state.query, { placeholder: "Find a city…" })
+  const search = new SearchField({ placeholder: "Find a city…" })
+    .bindValue(state.query)
+    .onInput((value) => state.query.set(value))
     .w(190)
     .relative()
     .onEnter((v) => engine.searchEnter(v))

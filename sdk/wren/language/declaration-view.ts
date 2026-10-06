@@ -85,12 +85,12 @@ export function buildDeclarationView(
     .children([
       new Label(`${decl.className} — read-only declaration, generated from its reference.`)
         .size(13)
-        .color(fg(0.7)),
+        .foreground(fg(0.7)),
       new Spacer(),
       ...(help
         ? [
             new GhostButton("Open in Help")
-              .color(accent())
+              .foreground(accent())
               .ariaLabel(`Open ${decl.className} in Help`)
               .onClick(() => opts.openHelp(help)),
           ]
@@ -100,7 +100,7 @@ export function buildDeclarationView(
     .flexCol()
     .grow()
     .minH(0)
-    .bg(bgInput())
+    .background(bgInput())
     .ariaLabel(`${decl.className} declaration`)
     .children([band, new Box().flexCol().grow().minH(0).clip().child(editor)]);
   return {

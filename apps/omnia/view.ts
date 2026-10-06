@@ -6,14 +6,12 @@
 // logic (index/search/loadEntry over the disc volumes) lives in sections.ts
 // (pure); the surrounding data model — Home/section/entry navigation
 // history, the Article of the Day picker, list status/hint formatting, and
-// the Home splash HTML — lives in store.ts (also pure; see .claude/rules/
+// the Home splash's links — lives in store.ts (also pure; see .claude/rules/
 // gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
-// content itself — an HtmlView widget rendering rendered corpus/splash HTML
-// inside its own nested shadow root, styled by a content-scoped stylesheet —
-// lives in content.ts; keyed media hydration and dictionary lookup live in
-// reader-host.ts, while HtmlView's renderer owns native realization. This
-// file keeps ONLY widget construction, signal wiring, and consuming what
-// those modules expose (issue #438).
+// content itself — the article MarkdownView and the toolkit-built Home
+// splash — lives in content.ts; keyed media hydration and dictionary lookup
+// live in reader-host.ts. This file keeps ONLY widget construction, signal
+// wiring, and consuming what those modules expose (issue #438).
 
 import {
   Box,
@@ -36,6 +34,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -49,11 +48,12 @@ import {
   type Entry,
   type Section,
 } from "./sections.ts";
-import { CancelError } from "../../sdk/system/packages.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { createReaderHost } from "./reader-host.ts";
-import { createOmniaContent, homeSplashHtml } from "./content.ts";
+import { createOmniaContent } from "./content.ts";
 import {
   createOmniaHistory,
+  homeSplashLinks,
   pickOfTheDay,
   sectionSupportsFullText,
   FULL_TEXT_UNAVAILABLE_HINT,
@@ -127,20 +127,15 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // Standard toolbar buttons (ToolButton = the shared .yore-toolbar-btn face);
   // base.css's [disabled] rule supplies the dimmed/inert treatment.
   const navGroup = new NavGroup({
-    back: {
-      icon: "chevron-left",
-      tooltip: "Back (Alt+←)",
-      enabled: canBack,
-      onClick: () => void go(-1),
-    },
-    forward: {
-      icon: "chevron-right",
-      tooltip: "Forward (Alt+→)",
-      enabled: canForward,
-      onClick: () => void go(1),
-    },
-    home: { tooltip: "Home (Alt+Home)", onClick: () => goHome() },
-  });
+    back: { icon: "chevron-left", tooltip: "Back (Alt+←)" },
+    forward: { icon: "chevron-right", tooltip: "Forward (Alt+→)" },
+    home: { tooltip: "Home (Alt+Home)" },
+  })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => void go(-1))
+    .onForward(() => void go(1))
+    .onHome(() => goHome());
 
   const toolbar = new Toolbar().child(navGroup).child(searchInput);
 
@@ -153,9 +148,10 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     { items: [{ id: "home", label: "Home" }] },
     { header: "Library", items: SECTIONS.map((s) => ({ id: s.key, label: s.label })) },
   ];
-  const sidebar = new Sidebar(groups, railValue, {
-    onChange: (value) => void selectSection(value),
-  })
+  const sidebar = new Sidebar(groups)
+    .bindValue(railValue)
+    .onChange((value) => railValue.set(value))
+    .onChange((value) => void selectSection(value))
     .wFull()
     .hFull()
     .scrollY()
@@ -170,14 +166,16 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // programmatic mode reset immediately — the classic delayed the face until
   // the next render, a quirk not worth keeping). Always visible; on Home the
   // collapsed 0-width middle column hides it anyway.
-  const scopeRow = new Segmented(
+  const scopeRow = new Segmented<"titles" | "fulltext">(
     [
       { value: "titles" as const, label: "Titles" },
       { value: "fulltext" as const, label: "Full text" },
     ],
-    searchMode,
-    { variant: "pill", onChange: () => void renderList() },
+    { variant: "pill" },
   )
+    .bindValue(searchMode)
+    .onChange((value) => searchMode.set(value))
+    .onChange(() => void renderList())
     .flexNone()
     .padX(4)
     .padT(4)
@@ -208,11 +206,12 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .size(13)
         .lineHeight(1.2)
         .noBorder()
-        .bg(transparent())
-        .color(fg(0.7))
+        .background(transparent())
+        .foreground(fg(0.7))
         .cursor("pointer")
-        .hover((s) => s.bg(fg(0.1)))
-        .selectedSolid(computed(() => selectedLetter.get() === L))
+        .hover(new Style().background(fg(0.1)))
+        .bindSelected(computed(() => selectedLetter.get() === L))
+        .selectedSolid()
         .onClick(() => {
           setQuery("");
           activeLetter.set(L);
@@ -228,25 +227,39 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // a bespoke fg(0.06) hover/border-bottom instead of the shared accent
   // washes, accent(0.25) instead of accent(0.2) for selected) — converging
   // onto ListRow is the fix, not something to preserve.
-  const vlist = new VirtualList(
-    items,
-    {
-      estimateSize: 26,
-      key: (entry) => entry.id ?? entry.word ?? entry.label,
-    },
-    (entry) =>
-      new ListRow({
-        selected: computed(() => selectedId.get() === (entry.get().id ?? entry.get().word)),
-        onClick: () => void openEntry(entry.get()),
-        borderBottom: true,
-      })
-        .h(26)
-        .boxBorder()
-        .lineHeight(px(17))
-        .ellipsis()
-        .child(new Span().bindText(computed(() => entry.get().label)).ellipsis()),
-  ).grow();
-  const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
+  const itemsByKey = new Map<string, Entry>();
+  const itemKeys = computed(() => {
+    itemsByKey.clear();
+    return items.get().map((entry) => {
+      const key = entry.id ?? entry.word ?? entry.label;
+      itemsByKey.set(key, entry);
+      return key;
+    });
+  });
+  const vlist: VirtualList = new VirtualList({ estimateSize: 26 })
+    .bindKeys(itemKeys)
+    .onRowNeeded(({ key }) => {
+      const entry = itemsByKey.get(key);
+      if (!entry) return;
+      vlist.setRow(
+        key,
+        new ListRow({ borderBottom: true })
+          .bindSelected(computed(() => selectedId.get() === (entry.id ?? entry.word)))
+          .onClick(() => void openEntry(entry))
+          .h(26)
+          .boxBorder()
+          .lineHeight(px(17))
+          .ellipsis()
+          .child(new Span(entry.label).ellipsis()),
+      );
+    })
+    .grow();
+  const hint = new Box()
+    .p(10)
+    .foreground(fg(0.6))
+    .italic()
+    .bindText(hintText)
+    .bindVisible(hintShown);
   vlist.child(hint);
 
   const listCol = new Box()
@@ -264,7 +277,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // content.ts owns the article MarkdownView, the splash HtmlView and the
+  // content.ts owns the article MarkdownView, the Home splash and the
   // empty placeholder; this view only composes it and gives reader-host.ts
   // value-only resource and dictionary work.
   let host!: ReturnType<typeof createReaderHost>;
@@ -322,7 +335,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
 
   const root = cx.window;
-  root.fill().bg(bgWindow()).child(toolbar).child(main).child(statusbar);
+  root.fill().background(bgWindow()).child(toolbar).child(main).child(statusbar);
 
   // ── List rendering ──────────────────────────────────────────────────
 
@@ -468,7 +481,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
     const aotd = idx.length ? pickOfTheDay(idx) : null;
 
-    content.loadHome(homeSplashHtml(idx.length, aotd));
+    content.loadHome(homeSplashLinks(idx.length, aotd));
     status.set("Contents");
     recordView({ type: "home" });
   }
@@ -498,13 +511,22 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   cx.window.onKey((e) => {
     if (e.key === "Escape" && host.hasPopover()) {
       host.closePopover();
-      return true;
+      e.consume();
+      return;
     }
-    if (!e.alt || e.ctrl || e.meta) return false;
-    if (e.key === "ArrowLeft") return cx.dispatch("nav-back");
-    if (e.key === "ArrowRight") return cx.dispatch("nav-forward");
-    if (e.key === "Home") return cx.dispatch("nav-home");
-    return false;
+    if (!e.alt || e.ctrl || e.meta) return;
+    if (e.key === "ArrowLeft") {
+      if (cx.dispatch("nav-back")) e.consume();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      if (cx.dispatch("nav-forward")) e.consume();
+      return;
+    }
+    if (e.key === "Home") {
+      if (cx.dispatch("nav-home")) e.consume();
+      return;
+    }
   });
 
   // Install the corpus disc on launch rather than deferring to the first
@@ -514,7 +536,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   function onShown(): void {
     corpusBase().then(
       () => {
-        if (cx.window.visible.get() && modeSig.get() === "home") void renderHome();
+        if (cx.window.isShowing() && modeSig.get() === "home") void renderHome();
       },
       (err: unknown) => {
         if (!(err instanceof CancelError)) console.error(err);

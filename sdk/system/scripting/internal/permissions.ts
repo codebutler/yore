@@ -18,6 +18,7 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
+import { programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -45,10 +46,13 @@ export function createPermissionGate({
   load,
   save,
   ask,
+  denied = (appId, verb) => `scripts are not allowed to control ${appId} ("${verb}" denied)`,
 }: {
   load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
   save(map: PermissionsMap): unknown;
   ask(appId: string, label: unknown): unknown;
+  /** The refusal's message (default: the app-control wording). */
+  denied?: (key: string, verb: string) => string;
 }) {
   const onceGrants = new Set<string>(); // appIds granted "Once" for this gate's lifetime
   const pending = new Map<string, Promise<unknown>>(); // appId → in-flight ask() promise
@@ -62,9 +66,7 @@ export function createPermissionGate({
     const map: PermissionsMap = (await load()) || {};
     const saved = map[appId];
     if (saved === "always") return;
-    if (saved === "never") {
-      throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
-    }
+    if (saved === "never") throw new PermissionError(denied(appId, verb));
     if (onceGrants.has(appId)) return;
 
     let prompt = pending.get(appId);
@@ -83,10 +85,78 @@ export function createPermissionGate({
     }
     if (answer === "never") await persist(appId, "never");
     // "never" and dismissal both deny this call; only "never" persists.
-    throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
+    throw new PermissionError(denied(appId, verb));
   }
 
   return { check };
+}
+
+/** The saved decisions, from identity prefs (one map for every kind). */
+async function loadSaved(): Promise<PermissionsMap | undefined> {
+  const identity = await import("../../identity/internal/keys.ts");
+  // The prefs store's declared value type predates object-valued prefs.
+  return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
+    | PermissionsMap
+    | undefined;
+}
+
+async function saveSaved(map: PermissionsMap): Promise<void> {
+  const identity = await import("../../identity/internal/keys.ts");
+  await identity.setPref(
+    PERMISSIONS_PREF_KEY,
+    // setPref's value type predates object-valued prefs; the pref store
+    // persists any JSON-able value at runtime.
+    map as unknown as Parameters<typeof identity.setPref>[1],
+  );
+}
+
+/** The Always / Never / Once prompt, screen modal. `transient` asks about a
+ *  program with no file to remember it by: Allow / Don't Allow, for its run. */
+async function askPermission(
+  title: string,
+  lead: string,
+  subject: string,
+  tail: string,
+  transient = false,
+): Promise<unknown> {
+  const { customDialog } = await import("../../dialog.ts");
+  const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
+  const body = new Box()
+    .child(new TextLabel(lead, run(subject).bold(), tail))
+    .child(
+      new TextLabel()
+        .text(
+          transient
+            ? "It has no file yet, so the answer lasts until it ends."
+            : "“Always” and “Never” are remembered — change them later in Security settings.",
+        )
+        .dialogNote(),
+    );
+  if (transient)
+    return await customDialog({
+      title,
+      body,
+      cancel: false,
+      okLabel: "Allow",
+      extraButtons: [{ label: "Don’t Allow", value: "deny" }],
+    })
+      .result()
+      .then((v) => (v === true ? "once" : "deny"));
+  // Screen modal by design: a permission is a system-level grant, and the
+  // program may be running with no window of its own at all. Esc / ×
+  // resolve false → fall through to dismissal (deny once).
+  return await customDialog({
+    title,
+    body,
+    cancel: false,
+    okLabel: "Always",
+    extraButtons: [
+      { label: "Never", value: "never" },
+      { label: "Once", value: "once" },
+    ],
+  })
+    .result()
+    .then((v) => (v === true ? "always" : v));
 }
 
 /**
@@ -96,49 +166,127 @@ export function createPermissionGate({
  */
 export function createScriptPermissionGate() {
   return createPermissionGate({
-    load: async () => {
-      const identity = await import("../../identity/internal/keys.ts");
-      // The prefs store's declared value type predates object-valued prefs.
-      return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
-        | PermissionsMap
-        | undefined;
-    },
-    save: async (map: PermissionsMap) => {
-      const identity = await import("../../identity/internal/keys.ts");
-      await identity.setPref(
-        PERMISSIONS_PREF_KEY,
-        // setPref's value type predates object-valued prefs; the pref store
-        // persists any JSON-able value at runtime.
-        map as unknown as Parameters<typeof identity.setPref>[1],
-      );
-    },
-    ask: async (appId: string, label: string) => {
-      const { customDialog } = await import("../../dialog.ts");
-      const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
-      const body = new Box()
-        .child(new TextLabel("Allow scripts to control ", run(label).bold(), "?"))
-        .child(
-          new TextLabel()
-            .text("“Always” and “Never” are remembered — change them later in Security settings.")
-            .dialogNote(),
-        );
-      // Screen modal by design: a script's permission request is a system-level
-      // grant, and the script may be running with no window of its own at all.
-      // Esc / × resolve false → fall through to dismissal (deny once).
-      return await customDialog({
-        title: "Script Permission",
-        body,
-        cancel: false,
-        okLabel: "Always",
-        extraButtons: [
-          { label: "Never", value: "never" },
-          { label: "Once", value: "once" },
-        ],
-      })
-        .result()
-        .then((v) => (v === true ? "always" : v));
-    },
+    load: loadSaved,
+    save: saveSaved,
+    ask: (_appId: string, label: unknown) =>
+      askPermission("Script Permission", "Allow scripts to control ", String(label), "?"),
   });
+}
+
+/** The saved-decision key for a program doing `action` as the user:
+ *  `<action>:<folder>/<title>`, like `signingKey` (`mail:`, `nostr:`). */
+export function programActionKey(action: string, program: { title: string; path: string }): string {
+  return `${action}:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
+}
+
+/**
+ * Every way a program may act as the user, and how it is asked: the dialog's
+ * title and the end of "Allow <program> to …?". The Security panel words its
+ * rows from the same table, and Wren's `Security.grants` names them by key.
+ */
+export const PROGRAM_ACTIONS = {
+  sign: { title: "Sign as You", doing: "sign messages as you" },
+  mail: { title: "Send Mail as You", doing: "send mail as you" },
+  nostr: { title: "Post to Nostr as You", doing: "post to Nostr as you" },
+  "nostr-account": {
+    title: "Change Your Nostr Account",
+    doing: "change your Nostr profile, follows and lists, and delete your notes and media",
+  },
+  "nostr-dms": { title: "Read Your Direct Messages", doing: "read your Nostr direct messages" },
+  "nostr-settings": {
+    title: "Change Nostr Settings",
+    doing: "change the relays and media servers your Nostr account uses",
+  },
+  chat: { title: "Chat as You", doing: "chat in rooms as you" },
+  yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  network: {
+    title: "Change Network Settings",
+    doing: "change your network settings and what this desktop shares",
+  },
+  sync: {
+    title: "Pair Folders",
+    doing: "sync your folders with other desktops, and read their invites",
+  },
+  packages: {
+    title: "Install Programs",
+    doing: "install and remove packages (large downloads and their data)",
+  },
+} as const;
+
+/** A way a program may act as the user (a `PROGRAM_ACTIONS` key). */
+export type ProgramAction = keyof typeof PROGRAM_ACTIONS;
+
+/** Whether `action` is one of `PROGRAM_ACTIONS`. */
+export function isProgramAction(action: string): action is ProgramAction {
+  return Object.hasOwn(PROGRAM_ACTIONS, action);
+}
+
+/**
+ * A gate a program passes to act as the user in one way: the same saved
+ * decisions, keyed by `programActionKey`. One instance per program, so
+ * "Once" lasts its run. A `transient` gate (a program with no file, so no
+ * stable name to remember an answer by) never saves one: it asks each run.
+ */
+function createProgramActionGate(action: ProgramAction, transient: boolean) {
+  const { title, doing } = PROGRAM_ACTIONS[action];
+  return createPermissionGate({
+    load: transient ? () => ({}) : loadSaved,
+    save: transient ? () => {} : saveSaved,
+    ask: (_key: string, label: unknown) =>
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`, transient),
+    denied: (key) =>
+      `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
+  });
+}
+
+const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createProgramActionGate>>>();
+
+/**
+ * Asks once per program (and run, for "Once") whether it may do `action` as
+ * the user; the desktop's own code passes no program and is not asked. A
+ * refusal, or a program with no name at all, is a PermissionError. A program
+ * with a name but no file (an unsaved project) is asked every run: two
+ * unsaved "Form1"s must not share a grant.
+ */
+export async function checkProgramMay(
+  program: Program | undefined,
+  action: ProgramAction,
+): Promise<void> {
+  if (!program) return;
+  const spec = programSpec(program);
+  if (!spec.title && !spec.path)
+    throw new PermissionError(
+      `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,
+    );
+  let gates = actionGates.get(action);
+  if (!gates) actionGates.set(action, (gates = new WeakMap()));
+  let gate = gates.get(program);
+  if (!gate) gates.set(program, (gate = createProgramActionGate(action, !spec.path)));
+  await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
+}
+
+/** Who a saved decision is about: an app scripts control, or a program acting as the user. */
+export type SavedDecisionSubject =
+  | { readonly kind: "app"; readonly appId: string }
+  | {
+      readonly kind: "program";
+      readonly action: ProgramAction;
+      /** The program's folder ("" when it has none). */
+      readonly path: string;
+      /** The program's name. */
+      readonly title: string;
+    };
+
+/** Reads a saved decision's key (`mail`, `chat:/Home/Documents/Wrench/Lounge`). */
+export function decisionSubject(key: string): SavedDecisionSubject {
+  const colon = key.indexOf(":");
+  const action = colon > 0 ? key.slice(0, colon) : "";
+  if (!isProgramAction(action)) return { kind: "app", appId: key };
+  const who = key.slice(colon + 1);
+  const slash = who.lastIndexOf("/");
+  return slash > 0
+    ? { kind: "program", action, path: who.slice(0, slash), title: who.slice(slash + 1) }
+    : { kind: "program", action, path: "", title: who };
 }
 
 /** A saved permission choice ("ask" is the absence of one). */

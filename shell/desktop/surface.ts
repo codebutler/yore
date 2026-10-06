@@ -1,4 +1,6 @@
-import { screensaverActive } from "../../sdk/system/environment/internal/screensaver-state.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
+import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
 import {
@@ -6,12 +8,11 @@ import {
   Surface,
   Glyph,
   IconGridLabel,
-  SelectionMarquee,
   accentColor,
   foregroundColor,
-  signal,
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
+import { SelectionMarquee } from "../../sdk/gui/desktop.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type {
   DesktopArea,
@@ -26,6 +27,7 @@ import {
   shouldRepositionUncaughtDesktopDrop,
 } from "./drag.ts";
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 export function desktopIconSurface(environment: UiEnvironment, options: DesktopIconSurfaceOptions) {
@@ -61,7 +63,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   function paintSelection() {
     for (const [id, view] of views) {
       const active = selected.has(id);
-      view.root.semantics({ selected: active }).bg(active ? accentColor(0.18) : transparentColor());
+      widgetKernel(view.root)
+        .semantics({ selected: active })
+        .background(active ? accentColor(0.18) : transparentColor());
       if (active) view.root.outline(accentColor(0.55), 1, 0, "dashed");
       else view.root.noOutline();
     }
@@ -131,7 +135,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       ),
     );
   }
-  root.fileDropTarget({
+  widgetKernel(root).fileDropTarget({
     accepts: (paths, itemId) => paths.length > 0 || (!!itemId && models.has(itemId)),
     get dropEffect() {
       return dropEffect;
@@ -153,9 +157,13 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       const imported = paths.filter((path) => !isDesktopVfsPath(path));
       if (imported.length) return options.onDesktopDrop?.(imported, point);
     },
+    onExternalDropError: (error) =>
+      notify(
+        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+      ),
     onExternalDrop: options.onExternalDrop,
   });
-  root.bindOutsidePress(signal(true), () => selectMany(new Set()));
+  root.outsidePress(true).onOutsidePress(() => selectMany(new Set()));
   root.onPointer((event) => {
     if (event.phase === "down") marqueeAllowed = event.button === 0;
   });
@@ -225,7 +233,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         .items("center")
         .gap(2)
         .p(4)
-        .color(foregroundColor(0.85))
+        .foreground(foregroundColor(0.85))
         .uiFont()
         .size(13)
         .letterSpacing(0.03)
@@ -254,8 +262,12 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
           if (event.phase === "down")
             grab = { x: event.clientX - event.bounds.left, y: event.clientY - event.bounds.top };
         });
-        tile.fileDragSource({
+        widgetKernel(tile).fileDragSource({
           prepareExport: model.prepareExport,
+          onExportError: (error) =>
+            notify(
+              `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           paths: () =>
             model.srcPath
               ? selected.has(model.id) && selected.size > 1
@@ -285,19 +297,23 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
         });
       }
       if (model.folderDropPath || model.onDrop) {
-        tile.fileDropTarget({
+        widgetKernel(tile).fileDropTarget({
           accepts: (paths) =>
             paths.length > 0 && !(model.folderDropPath && paths.includes(model.id)),
           dropEffect: model.onDrop ? "copy" : "move",
           onOver: () => {
             hideDropSlots();
-            tile.bg(accentColor(0.28)).outline(accentColor(0.8), 1, 0, "dashed");
+            tile.background(accentColor(0.28)).outline(accentColor(0.8), 1, 0, "dashed");
           },
           onLeave: paintSelection,
           onDrop: (paths) => {
             paintSelection();
             return model.onDrop?.(paths);
           },
+          onExternalDropError: (error) =>
+            notify(
+              `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+            ),
           onExternalDrop: model.onExternalDrop
             ? (files) => {
                 paintSelection();
@@ -403,7 +419,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     dispose,
     beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {
       const label = views.get(id)?.label;
-      if (label && !disposed) label.beginRename({ onCommit, width: label.rect().width });
+      if (label && !disposed) void commitIconGridLabelRename(label, onCommit, label.rect().width);
     },
     install() {
       if (disposed || installed) return () => {};

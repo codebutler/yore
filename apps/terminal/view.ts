@@ -8,15 +8,18 @@
 // layout's `pane()` seam.
 
 import {
-  DocumentLayout,
   GhostButton,
   Icon,
   foregroundColor,
   windowColor,
+  type Window,
+  Style,
+} from "../../sdk/gui/toolkit.ts";
+import {
+  DocumentLayout,
   type DocumentAdoptRequest,
   type DocumentWindowHost,
-  type Window,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/document-layout.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 export interface MenuBounds {
@@ -57,9 +60,9 @@ export function buildTerminalView(
     .inlineFlex()
     .justify("center")
     .borderLeft(foregroundColor(0.1))
-    .color(foregroundColor(0.6))
+    .foreground(foregroundColor(0.6))
     .cursor("pointer")
-    .hover((s) => s.color(foregroundColor()).bg(foregroundColor(0.08)))
+    .hover(new Style().foreground(foregroundColor()).background(foregroundColor(0.08)))
     .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
@@ -80,6 +83,6 @@ export function buildTerminalView(
     .trailing(newBtn);
 
   const root = window;
-  root.flexCol().boxBorder().fill().bg(windowColor()).child(tabs);
+  root.flexCol().boxBorder().fill().background(windowColor()).child(tabs);
   return { root, tabs };
 }

@@ -10,9 +10,10 @@
   import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
   import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
   import { mountCanvasStyledTextFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
+  import { createCanvasKeyboardOwner } from "/scripts/e2e/fixtures/canvas-keyboard-owner.mjs";
   const dom = styledTextFixture();
   createDomUiEnvironment(document.getElementById("dom")).mount(dom.root);
   window.__dom = dom;
-  window.__canvas = await mountCanvasStyledTextFixture();
+  window.__canvas = await mountCanvasStyledTextFixture(createCanvasKeyboardOwner(window, document));
   window.__styledTextReady = true;
 </script>

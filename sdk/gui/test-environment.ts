@@ -7,6 +7,7 @@ import { UiEnvironment } from "../platform/ui-environment.ts";
 import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
 import { UiKeyboard } from "../platform/ui-keyboard.ts";
 import { themePalette } from "../platform/theme-palette.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 /** Deterministic recording host for behavioral tests; never a runtime fallback. */
 export function recordingEnvironment(width = 320, reducedMotion = true) {
@@ -32,7 +33,7 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
       fonts: { ready: async () => {} },
       links: { open: (href) => links.push(href) },
     },
-    (root, owner, options) => root.mount(renderer, "recording", owner, options),
+    (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
     () => {
       scheduler.dispose();
       keyboard.dispose();

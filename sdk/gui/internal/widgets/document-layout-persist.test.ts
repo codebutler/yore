@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { recordingWindowEnvironment } from "../../test-environment.ts";
 import {
   activateTab,
@@ -14,11 +14,11 @@ import {
   type StoredDocumentLayout,
 } from "../document-layout-model.ts";
 import { Box } from "./box.ts";
-import type { DocumentTab } from "./document-tab-row.ts";
+import type { DocumentLayoutTab } from "./document-tab-row.ts";
 import { DocumentLayout, type DocumentWindowRequest } from "./document-layout.ts";
 import { Window } from "./window.ts";
 
-interface Doc extends DocumentTab {
+interface Doc extends DocumentLayoutTab {
   readonly id: string;
   readonly title: string;
 }
@@ -31,17 +31,12 @@ function shape(node: DocTree): unknown {
 
 const STORE = "yore-doc-layout.p";
 let values: Map<string, string>;
+let releaseStorage = () => {};
 beforeEach(() => {
   values = new Map();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage = bindTestStorage(values);
 });
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
 
 const stored = () => parseStoredLayout(values.get(STORE));
 const store = (value: StoredDocumentLayout) => values.set(STORE, serializeStoredLayout(value));

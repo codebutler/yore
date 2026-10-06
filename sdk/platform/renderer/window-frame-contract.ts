@@ -17,10 +17,15 @@ export type { WindowFramePaperAppearance, WindowFramePaperPalette } from "./type
 
 export type WindowFrameDispose = () => void;
 
+/** A window frame's place and size on the desktop, in pixels. */
 export interface WindowFrameRect {
+  /** The frame's left edge. */
   readonly left: number;
+  /** The frame's top edge. */
   readonly top: number;
+  /** The frame's width. */
   readonly width: number;
+  /** The frame's height. */
   readonly height: number;
 }
 
@@ -291,18 +296,29 @@ export interface WindowFrameIdentity {
 }
 
 /** Renderer-owned appearance and stacking policy for a mounted window. */
+/** How a window's frame and taskbar button look and stack; a field left out stays as it is. */
 export interface WindowFrameAppearance {
+  /** Whether the window draws its own title bar (the desktop draws none). */
   readonly clientDecorated?: boolean;
+  /** Whether the window stacks on its own rather than with its group. */
   readonly independentStack?: boolean;
+  /** Whether the window is detached from its group's cluster. */
   readonly detached?: boolean;
+  /** The group of windows it belongs to (null: none). */
   readonly group?: string | null;
+  /** Whether it leads its group (the group's taskbar button is its). */
   readonly groupLead?: boolean;
+  /** Whether closing it leaves the rest of its group open. */
   readonly independentClose?: boolean;
+  /** The rule between it and the window above it in a stacked (mobile) group. */
   readonly mobileClusterSeparator?: "subtle" | "strong" | null;
+  /** Its icon: a `px-` glyph name (null: its app's). */
   readonly icon?: string | null;
+  /** An image to use as its icon, by URL (null: none). */
   readonly iconImage?: string | null;
   /** The window's own icon as pixels (a guest program's), shown where `iconImage` would be. */
   readonly iconPixels?: CanvasPixels | null;
+  /** What its taskbar button says (null: its title). */
   readonly taskLabel?: string | null;
 }
 

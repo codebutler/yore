@@ -8,6 +8,27 @@
 //
 // Headless and DOM-free: it imports cleanly under `bun test`.
 
+/**
+ * Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
+ *
+ * A document is a plain value; make one from markdown, or from blocks.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-document" for StyledDocument
+ * var doc = StyledDocument.markdown("# Notes\n\n- one\n- two")
+ * System.print(StyledDocument.documentText(doc).split("\n")[0]) //> Notes
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { markdownDocument } from "../../sdk/gui/styled-document.ts";
+ * const doc = markdownDocument("# Notes\n\n- one\n- two");
+ * ```
+ *
+ * @wren-service
+ */
+
 import { marked } from "../../vendor/marked/marked.mjs";
 import { run, type Run } from "./styled-text.ts";
 import { inlineRuns } from "./internal/markdown-runs.ts";
@@ -15,50 +36,94 @@ import { inlineRuns } from "./internal/markdown-runs.ts";
 /** Horizontal alignment of a table column. */
 export type ColumnAlign = "left" | "center" | "right";
 
-/** One item of a list: its own blocks, and a checkbox state for a task. */
+/**
+ * One item of a list: its own blocks, and a checkbox state for a task.
+ *
+ * @wren-value
+ */
 export interface ListItem {
+  /** The item's blocks. */
   readonly blocks: readonly Block[];
   /** true/false for a task-list item, absent for an ordinary one. */
   readonly checked?: boolean;
 }
 
-/** Space around a paragraph or heading, in pixels, when it differs from the
- *  document look's (a word processor's "space before/after"). */
+/**
+ * Space around a paragraph or heading, in pixels, when it differs from the
+ * document look's (a word processor's "space before/after").
+ *
+ * @wren-value
+ */
 export interface BlockSpacing {
+  /** Space above, in pixels. */
   readonly before?: number;
+  /** Space below, in pixels. */
   readonly after?: number;
 }
 
-/** One block of a styled document. */
+/** An image beside the text on the right: its width, and at most this tall. */
+export interface BlockFloat {
+  /** Its width, in pixels. */
+  readonly width: number;
+  /** The tallest it may be, in pixels; none: its own height. */
+  readonly maxHeight?: number;
+}
+
+/**
+ * One block of a styled document; `kind` says which, and which fields it has.
+ *
+ * @wren-value
+ */
 export type Block =
-  | { readonly kind: "paragraph"; readonly text: Run; readonly spacing?: BlockSpacing }
+  | {
+      /** What the block is: `paragraph`, `heading`, `list`, `code`, `quote`, `table`, `rule`, `image` or `embed`. */
+      readonly kind: "paragraph";
+      /** A paragraph's or heading's text. */
+      readonly text: Run;
+      /** Space before and after a paragraph or heading, when it differs from the look's. */
+      readonly spacing?: BlockSpacing;
+    }
   | {
       readonly kind: "heading";
+      /** A heading's level, 1 to 6. */
       readonly level: 1 | 2 | 3 | 4 | 5 | 6;
       readonly text: Run;
       readonly spacing?: BlockSpacing;
     }
   | {
       readonly kind: "list";
+      /** Whether a list is numbered. */
       readonly ordered: boolean;
       /** The first number of an ordered list. */
       readonly start?: number;
+      /** A bulleted list's marker: `disc` or `square`. */
       readonly marker?: "disc" | "square";
       /** Items whose paragraphs keep their space (blank lines between them). */
       readonly loose?: boolean;
+      /** A list's items. */
       readonly items: readonly ListItem[];
     }
-  | { readonly kind: "code"; readonly language: string; readonly text: string }
+  | {
+      readonly kind: "code";
+      /** A code block's language (for its colouring; empty for none). */
+      readonly language: string;
+      /** A code block's text. */
+      readonly code: string;
+    }
   | {
       readonly kind: "quote";
+      /** A quote's blocks. */
       readonly blocks: readonly Block[];
       /** A tinted callout panel rather than a plain quotation rule. */
       readonly callout?: boolean;
     }
   | {
       readonly kind: "table";
+      /** Each column's alignment (null: the default). */
       readonly align: readonly (ColumnAlign | null)[];
+      /** A table's header cells. */
       readonly header: readonly Run[];
+      /** A table's rows of cells. */
       readonly rows: readonly (readonly Run[])[];
     }
   | { readonly kind: "rule" }
@@ -67,20 +132,27 @@ export type Block =
       /** An address the view shows directly, or a resource key the host
        *  resolves (`MarkdownView.resources`). */
       readonly source: string;
+      /** An image's description (read aloud, shown if it cannot load). */
       readonly alt: string;
+      /** An image's caption. */
       readonly caption?: Run;
       /** Beside the text on the right, at this width (and no taller than
        *  maxHeight, scaled to fit), instead of in the flow. */
-      readonly float?: { readonly width: number; readonly maxHeight?: number };
+      readonly float?: BlockFloat;
     }
   | {
-      /** A place the host fills with its own widget (`MarkdownView.embed`). */
       readonly kind: "embed";
+      /** An embed's key: the host fills it with its own widget (`MarkdownView.embed`). */
       readonly key: string;
     };
 
-/** A document: its blocks in reading order. */
+/**
+ * A document: its blocks in reading order.
+ *
+ * @wren-value
+ */
 export interface StyledDocument {
+  /** Its blocks, in reading order. */
   readonly blocks: readonly Block[];
 }
 
@@ -106,7 +178,7 @@ export function documentText(document: StyledDocument): string {
           walk(block.blocks);
           break;
         case "code":
-          out.push(block.text);
+          out.push(block.code);
           break;
         case "table":
           out.push(block.header.map((cell) => cell.text).join("\t"));
@@ -181,7 +253,7 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
         });
         break;
       case "code":
-        out.push({ kind: "code", language: token.lang ?? "", text: token.text ?? "" });
+        out.push({ kind: "code", language: token.lang ?? "", code: token.text ?? "" });
         break;
       case "blockquote":
         out.push({ kind: "quote", blocks: blocksFrom(token.tokens ?? []) });
@@ -224,6 +296,8 @@ function blocksFrom(tokens: readonly BlockToken[]): Block[] {
 /**
  * A document from markdown (GitHub-flavoured: tables, task lists, fenced
  * code, strikethrough). Explicit: a plain string is never parsed.
+ *
+ * @wren-name markdown
  */
 export function markdownDocument(source: string): StyledDocument {
   return { blocks: blocksFrom(marked.lexer(String(source ?? "")) as readonly BlockToken[]) };

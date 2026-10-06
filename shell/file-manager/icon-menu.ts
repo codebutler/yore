@@ -1,3 +1,9 @@
+import {
+  duplicateFile,
+  renameFile,
+  reportFileOperation,
+  confirmEmptyTrash,
+} from "./file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
@@ -7,7 +13,6 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
-  renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
   remove as vfsRemove,
@@ -35,11 +40,11 @@ import {
   findPinByTarget,
 } from "../taskbar/quick-launch.ts";
 import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { Icon } from "../../sdk/gui/toolkit.ts";
+import { Menu } from "../../sdk/gui/toolkit.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, items: Menu[]) {
+  const menu = new Menu().replaceItems(items);
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 // The slice of a VFS entry the icon menus read. Callers (desktop, Filer,
@@ -123,13 +128,9 @@ function renameEntry(
   onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
 ) {
   if (onRename) {
-    onRename(async (next) => {
-      try {
-        await vfsRenameById(entry.id || entry.path, { name: next, parentId: undefined });
-      } catch (error) {
-        console.error("[icon-menu] rename failed:", error);
-      }
-    });
+    onRename((next) =>
+      reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+    );
     return;
   }
   // Surface owners provide the inline editor callback. A caller that does
@@ -138,12 +139,10 @@ function renameEntry(
 
 // Build the dynamic "New ▸" submenu items from the registry's
 // `creates:` entries — same source the desktop right-click menu uses.
-function newItemsFor(parentPath: string) {
-  return creatableFiles().map((spec) => ({
-    label: spec.label,
-    icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
-    action: () => createFile(spec, parentPath),
-  }));
+function newItemsFor(parentPath: string): Menu[] {
+  return creatableFiles().map((spec) =>
+    new Menu(spec.label).icon(spec.icon ?? null).onClick(() => void createFile(spec, parentPath)),
+  );
 }
 
 // Types whose entries are launchable and worth a Quick Launch pin.
@@ -216,22 +215,19 @@ export async function openIconMenu(
   const alreadyPinned = pinTarget ? await isQlPinned(pinTarget) : false;
   const pinItem = pinTarget
     ? alreadyPinned
-      ? {
-          label: "Unpin from Taskbar",
-          action: async () => {
-            const pinPath = await findPinByTarget(pinTarget);
+      ? new Menu("Unpin from Taskbar").onClick(() => {
+          void findPinByTarget(pinTarget).then((pinPath) => {
             if (pinPath) unpinFromQuickLaunch(pinPath);
-          },
-        }
-      : {
-          label: "Pin to Taskbar",
-          action: () =>
-            pinToQuickLaunch({
+          });
+        })
+      : new Menu("Pin to Taskbar").onClick(
+          () =>
+            void pinToQuickLaunch({
               name: entry.label || entry.name,
               target: pinTarget,
               icon: glyphForEntry(entry),
             }),
-        }
+        )
     : null;
 
   // "Open With ▸" — only when a secondary handler (an app that declared
@@ -240,14 +236,13 @@ export async function openIconMenu(
   // routing through openEntryWith → the app's openFile().
   const candidates = candidateAppsFor(entry);
   const openWithItem = candidates.some((c) => !c.isDefault)
-    ? {
-        label: "Open With",
-        items: candidates.map((c) => ({
-          label: c.isDefault ? `${c.label} (default)` : c.label,
-          icon: c.icon ? new Icon(c.icon.slice(3)) : undefined,
-          action: () => openEntryWith(c.id, entry, parent),
-        })),
-      }
+    ? new Menu("Open With").replaceItems(
+        candidates.map((c) =>
+          new Menu(c.isDefault ? `${c.label} (default)` : c.label)
+            .icon(c.icon ?? null)
+            .onClick(() => void openEntryWith(c.id, entry, parent)),
+        ),
+      )
     : null;
 
   // Plugin-contributed file actions (e.g. Archiver's "Extract"). Resolved
@@ -256,14 +251,14 @@ export async function openIconMenu(
   // this file"). Each row loads the owning app lazily on click.
   const actionItems = inTrash
     ? []
-    : collectFileActions(entry).map((a) => ({
-        label: a.label,
-        // The contributing app's glyph sits on the FAR RIGHT of the row
-        // (trailing slot) so plugin actions read as distinct from the
-        // shell's own left-icon verbs (Open, Quick Look, …).
-        trailingIcon: a.icon ? new Icon(a.icon.slice(3)) : undefined,
-        action: () => runFileAction(a.appId, a.id, entry),
-      }));
+    : collectFileActions(entry).map((a) =>
+        new Menu(a.label)
+          // The contributing app's glyph sits on the FAR RIGHT of the row
+          // (trailing slot) so plugin actions read as distinct from the
+          // shell's own left-icon verbs (Open, Quick Look, …).
+          .trailingIcon(a.icon ?? null)
+          .onClick(() => void runFileAction(a.appId, a.id, entry)),
+      );
 
   // Version history exists only for userFS-backed content records —
   // /Home subtree, real inode id (not a synthesized listing: id), and a
@@ -281,13 +276,9 @@ export async function openIconMenu(
   // from Open which edits the script in Scribe.
   const runItem =
     entry.type === "wren" && !inTrash
-      ? {
-          label: "Run",
-          action: async () => {
-            const { runWrenEntry } = await import("../../sdk/wren/droplets.ts");
-            runWrenEntry(entry);
-          },
-        }
+      ? new Menu("Run").onClick(() => {
+          void import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) => runWrenEntry(entry));
+        })
       : null;
 
   // The app's own right-click verbs (manifest `contextItems`, e.g. a made
@@ -299,72 +290,73 @@ export async function openIconMenu(
   // ejectable thing; entries inside it are not. The mounter catalog
   // routes to whichever mount service owns the volume.
   const ejectItem = isVolumeRoot
-    ? {
-        label: "Eject",
-        icon: new Icon("eject"),
-        action: async () => {
-          const { ejectVolume } = await import("../../sdk/system/files/internal/mounters.ts");
-          await ejectVolume(entry.path);
-        },
-      }
+    ? new Menu("Eject").icon("eject").onClick(() => {
+        void import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
+          ejectVolume(entry.path),
+        );
+      })
     : null;
 
-  const items = [
-    { label: "Open", action: () => onOpen?.(entry) },
+  const items: Menu[] = [
+    new Menu("Open").onClick(() => void onOpen?.(entry)),
     ...(runItem ? [runItem] : []),
-    ...appItems.map((item) => ({
-      label: item.label,
-      ...(item.icon ? { icon: new Icon(item.icon) } : {}),
-      action: () => void item.action(),
-    })),
+    ...appItems.map((item) =>
+      new Menu(item.label).icon(item.icon ?? null).onClick(() => void item.action()),
+    ),
     ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     ...actionItems,
-    { label: "Quick Look", action: () => openQuickLook(entry) },
-    { separator: true },
-    {
-      label: "Rename",
-      action: () => renameEntry(entry, onRename),
+    new Menu("Quick Look").onClick(() => void openQuickLook(entry)),
+    new Menu().separator(),
+    new Menu("Rename")
       // Host folders can't be renamed — the File System Access API has
       // no directory move(); files rename fine.
-      disabled: !writable || inTrash || (isHost && entry.type === "folder"),
-    },
-    { label: "Make Alias", action: () => makeAlias(entry), disabled: !canMakeAlias },
+      .enabled(
+        desktopEnvironment().services.textInput === true &&
+          !!onRename &&
+          writable &&
+          !inTrash &&
+          !(isHost && entry.type === "folder"),
+      )
+      .onClick(() => void renameEntry(entry, onRename)),
+    new Menu("Duplicate")
+      .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
+      .onClick(() =>
+        reportFileOperation("Couldn’t duplicate file", () => duplicateFile(entry.path)),
+      ),
+    new Menu("Make Alias").enabled(canMakeAlias).onClick(() => void makeAlias(entry)),
     ...(pinItem ? [pinItem] : []),
     inTrash
-      ? { label: "Restore", action: () => vfsRestoreFromTrash(entry.path) }
+      ? new Menu("Restore").onClick(() =>
+          reportFileOperation("Couldn’t restore file", () => vfsRestoreFromTrash(entry.path)),
+        )
       : isHost
-        ? {
-            // Trash is a move into /Home/Trash — it can't cross the
-            // mount boundary. Host entries get a real delete instead,
-            // gated on a confirm since there's no undo.
-            label: "Delete",
-            action: async () => {
-              const name = entry.label || entry.name || "this item";
-              const ok = await confirmDialog(
-                `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
-                { parent, title: "Delete", okLabel: "Delete" },
-              );
-              if (!ok) return;
-              try {
-                await vfsRemove(entry.path);
-              } catch (err) {
-                console.error("[icon-menu] host delete failed:", err);
-              }
-            },
-            disabled: !writable,
-          }
-        : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
-    { separator: true },
+        ? // Trash is a move into /Home/Trash — it can't cross the mount
+          // boundary. Host entries get a real delete instead, gated on a
+          // confirm since there's no undo.
+          new Menu("Delete").enabled(writable).onClick(async () => {
+            const name = entry.label || entry.name || "this item";
+            const ok = await confirmDialog(
+              `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
+              { parent, title: "Delete", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await reportFileOperation("Couldn’t delete file", () => vfsRemove(entry.path));
+          })
+        : new Menu("Move to Trash")
+            .enabled(writable)
+            .onClick(() =>
+              reportFileOperation("Couldn’t move file to Trash", () => vfsMoveToTrash(entry.path)),
+            ),
+    new Menu().separator(),
     ...(canShowVersions
       ? [
-          {
-            label: "Version History",
-            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
-          },
+          new Menu("Version History").onClick(
+            () => void openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
+          ),
         ]
       : []),
-    { label: "Info", action: () => showProperties(entry) },
+    new Menu("Info").onClick(() => void showProperties(entry)),
   ];
   openContextMenu(x, y, items);
 }
@@ -374,22 +366,23 @@ export function openFolderMenu(
   x: number,
   y: number,
   folderPath: string,
-  { onRefresh }: { onRefresh?: () => void } = {},
+  { onRefresh, parent = null }: { onRefresh?: () => void; parent?: DialogParent } = {},
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.
+  // "New" fills as it opens, so each open re-reads the registry — it picks
+  // up any newly installed app's `creates:` without a menu rebuild here.
+  const newMenu = new Menu("New").enabled(writable);
+  newMenu.onOpen(() => newMenu.replaceItems(newItemsFor(folderPath)));
   const items = [
-    {
-      label: "New",
-      disabled: !writable,
-      // Lazy so each open re-reads the registry — picks up any newly
-      // installed app's `creates:` without a menu rebuild here.
-      items: () => newItemsFor(folderPath),
-    },
-    { separator: true },
-    { label: "Refresh", action: () => onRefresh?.() },
+    ...(folderPath === "/Home/Trash"
+      ? [new Menu("Empty Trash").onClick(() => confirmEmptyTrash(parent)), new Menu().separator()]
+      : []),
+    newMenu,
+    new Menu().separator(),
+    new Menu("Refresh").onClick(() => void onRefresh?.()),
   ];
   openContextMenu(x, y, items);
 }

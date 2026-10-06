@@ -4,36 +4,110 @@
 // Every generated module's host bindings. Imports the TypeScript modules
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
+import { bindings as m_gui_bars } from "./gui/bars/host.ts";
+import { bindings as m_gui_card_table } from "./gui/card-table/host.ts";
+import { bindings as m_gui_content } from "./gui/content/host.ts";
+import { bindings as m_gui_document } from "./gui/document/host.ts";
+import { bindings as m_gui_engines } from "./gui/engines/host.ts";
+import { bindings as m_gui_form } from "./gui/form/host.ts";
+import { bindings as m_gui_lists } from "./gui/lists/host.ts";
+import { bindings as m_gui_pictures } from "./gui/pictures/host.ts";
+import { bindings as m_gui_printer } from "./gui/printer/host.ts";
+import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
+import { bindings as m_gui_status } from "./gui/status/host.ts";
+import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
+import { bindings as m_gui_tools } from "./gui/tools/host.ts";
+import { bindings as m_gui_values } from "./gui/values/host.ts";
+import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
-import { bindings as m_std_color } from "./std/color/host.ts";
-import { bindings as m_std_font } from "./std/font/host.ts";
+import { bindings as m_lib_archive } from "./lib/archive/host.ts";
+import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
+import { bindings as m_net_chat } from "./net/chat/host.ts";
+import { bindings as m_net_http } from "./net/http/host.ts";
+import { bindings as m_net_rooms } from "./net/rooms/host.ts";
+import { bindings as m_net_socket } from "./net/socket/host.ts";
+import { bindings as m_net_yorelink } from "./net/yorelink/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
+import { bindings as m_system_appearance } from "./system/appearance/host.ts";
+import { bindings as m_system_audio } from "./system/audio/host.ts";
 import { bindings as m_system_clipboard } from "./system/clipboard/host.ts";
 import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
 import { bindings as m_system_identity } from "./system/identity/host.ts";
+import { bindings as m_system_mail } from "./system/mail/host.ts";
+import { bindings as m_system_midi } from "./system/midi/host.ts";
+import { bindings as m_system_network } from "./system/network/host.ts";
+import { bindings as m_system_nostr } from "./system/nostr/host.ts";
 import { bindings as m_system_notify } from "./system/notify/host.ts";
+import { bindings as m_system_packages } from "./system/packages/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
+import { bindings as m_system_presence } from "./system/presence/host.ts";
+import { bindings as m_system_program } from "./system/program/host.ts";
+import { bindings as m_system_screen } from "./system/screen/host.ts";
+import { bindings as m_system_screensaver } from "./system/screensaver/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
 import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
+import { bindings as m_system_security } from "./system/security/host.ts";
+import { bindings as m_system_sharing } from "./system/sharing/host.ts";
+import { bindings as m_system_speech } from "./system/speech/host.ts";
+import { bindings as m_system_sync } from "./system/sync/host.ts";
+import { bindings as m_system_tray } from "./system/tray/host.ts";
+import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
+  ...m_gui_bars,
+  ...m_gui_card_table,
+  ...m_gui_content,
+  ...m_gui_document,
+  ...m_gui_engines,
+  ...m_gui_form,
+  ...m_gui_lists,
+  ...m_gui_pictures,
+  ...m_gui_printer,
+  ...m_gui_sheet,
+  ...m_gui_status,
+  ...m_gui_styled_document,
   ...m_gui_styled_text,
   ...m_gui_toolkit,
+  ...m_gui_tools,
+  ...m_gui_values,
+  ...m_gui_vector,
   ...m_gui_widget_kernel,
-  ...m_std_color,
-  ...m_std_font,
+  ...m_lib_archive,
+  ...m_lib_markdown,
+  ...m_net_chat,
+  ...m_net_http,
+  ...m_net_rooms,
+  ...m_net_socket,
+  ...m_net_yorelink,
   ...m_std_time,
   ...m_std_timers,
+  ...m_system_appearance,
+  ...m_system_audio,
   ...m_system_clipboard,
   ...m_system_dialog,
   ...m_system_files,
   ...m_system_identity,
+  ...m_system_mail,
+  ...m_system_midi,
+  ...m_system_network,
+  ...m_system_nostr,
   ...m_system_notify,
+  ...m_system_packages,
   ...m_system_prefs,
+  ...m_system_presence,
+  ...m_system_program,
+  ...m_system_screen,
+  ...m_system_screensaver,
   ...m_system_scripting_apps,
   ...m_system_scripting_bus,
+  ...m_system_security,
+  ...m_system_sharing,
+  ...m_system_speech,
+  ...m_system_sync,
+  ...m_system_tray,
+  ...m_system_yorenet,
 ];

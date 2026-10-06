@@ -13,6 +13,7 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
 } from "../../sdk/system/tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
@@ -67,7 +68,8 @@ export function createTasksTray({ onClick }: { onClick: () => void }): TasksTray
     ensure() {
       if (installed) return;
       installed = true;
-      addTray({ id: "tasks", label: "Tasks", icon: "px-list-box", onClick });
+      addTray({ id: "tasks", label: "Tasks", icon: "px-list-box" });
+      onTrayClick("tasks", onClick);
       refresh();
       offChange = onChange(() => refresh());
       scheduleDailyTick();

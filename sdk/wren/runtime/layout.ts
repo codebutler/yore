@@ -38,12 +38,12 @@ export interface FlowProps {
   readonly direction: "row" | "column";
   readonly gap: number;
   readonly padding: number;
-  readonly justify: "start" | "center" | "end" | "between";
-  readonly align: "start" | "center" | "end";
+  readonly justify: "start" | "center" | "end" | "between" | "around";
+  readonly align: "start" | "center" | "end" | "stretch" | "baseline";
 }
 
-const JUSTIFY = ["start", "center", "end", "between"] as const;
-const ALIGN = ["start", "center", "end"] as const;
+const JUSTIFY = ["start", "center", "end", "between", "around"] as const;
+const ALIGN = ["start", "center", "end", "stretch", "baseline"] as const;
 
 function pick<T extends string>(value: PropValue, options: readonly T[], fallback: T): T {
   return options.includes(value as T) ? (value as T) : fallback;
@@ -62,10 +62,11 @@ export function flowOf(
 ): FlowProps {
   return {
     direction,
-    gap: count(props.spacing ?? null, 6),
-    padding: count(props.padding ?? null, 6),
+    // The Row's or Column's own members (a toolkit Row/Column's defaults).
+    gap: count(props.gap ?? null, 0),
+    padding: count(props.padding ?? null, 0),
     justify: pick(props.justify ?? null, JUSTIFY, "start"),
-    align: pick(props.align ?? null, ALIGN, "start"),
+    align: pick(props.items ?? null, ALIGN, "center"),
   };
 }
 

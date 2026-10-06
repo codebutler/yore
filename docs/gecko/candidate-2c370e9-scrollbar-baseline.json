@@ -1,0 +1,18 @@
+{
+  "session": "scrollbars-c01f562726b9-39883",
+  "mode": "baseline",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.iso",
+    "bytes": 70516736,
+    "sha256": "36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6"
+  },
+  "checks": [],
+  "errors": [],
+  "metrics": {
+    "color": "auto",
+    "frame": 6,
+    "nested": 6,
+    "root": 6,
+    "textarea": 6
+  }
+}

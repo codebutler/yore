@@ -5,6 +5,7 @@ export const SESSION_DATABASES = [
   "yore-preferences.sqlite3",
   "yore-identity.sqlite3",
   "yore-user-fs.sqlite3",
+  "yore-service-storage.sqlite3",
 ] as const;
 
 /** Called by the launcher only after the session has exited naturally. Never

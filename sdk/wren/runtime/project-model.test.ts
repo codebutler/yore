@@ -1,12 +1,22 @@
+import { formatParams, parseParams } from "./params.ts";
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, setHandler } from "./form-model.ts";
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,
   WRONG_VERSION,
+  DEFAULT_APP_SPEC,
+  appSpecRecord,
+  parseAppSpec,
   addForm,
+  appSpecProblem,
+  shareProject,
+  splitExts,
+  splitList,
   addModule,
   blankProject,
+  codeOnlyProject,
   hasMainRun,
   locateLine,
   parseProject,
@@ -30,7 +40,7 @@ const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text)
 
 function twoForms(): ProjectDoc {
   let p = blankProject();
-  const withButton = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_a" });
+  const withButton = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_a" });
   p = replaceForm(p, "f_1", withButton.doc);
   p = addForm(p, "f_2").project;
   p = addModule(p, "m_1").project;
@@ -59,7 +69,7 @@ describe("blank project / parse / serialize", () => {
   });
 
   test("a file of any other version is refused, never upgraded", () => {
-    for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
+    for (const version of [1, 2, 3, PROJECT_VERSION - 1, PROJECT_VERSION + 1, "4", undefined])
       expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);
   });
 
@@ -107,6 +117,124 @@ describe("blank project / parse / serialize", () => {
     expect(setProjectInfo(withIcon, { icon: "clock" })).toBe(withIcon);
   });
 
+  test("the app block round-trips; the defaults write no key", () => {
+    const p = twoForms();
+    expect(readFile(serializeProject(p)).project).not.toHaveProperty("app");
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    };
+    const withApp = setProjectInfo(p, { app });
+    const text = serializeProject(withApp);
+    expect(readFile(text).project.app).toEqual({
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    });
+    expect(parseProject(text).project.app).toEqual(app);
+    // An equal spec is no change; identity survives a re-share.
+    expect(setProjectInfo(withApp, { app: { ...app } })).toBe(withApp);
+    expect(shareProject(withApp, parseProject(text)).project).toBe(withApp.project);
+  });
+
+  test("verbs and events round-trip; their parameters read as name: type", () => {
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      verbs: [
+        {
+          name: "newNote",
+          description: "Makes a note.",
+          args: [{ name: "text", type: "string" as const }],
+          returns: "string" as const,
+        },
+      ],
+      events: [
+        { name: "saved", description: "", payload: [{ name: "path", type: "string" as const }] },
+      ],
+    };
+    const p = setProjectInfo(twoForms(), { app });
+    expect(parseProject(serializeProject(p)).project.app).toEqual(app);
+    expect(parseParams("text: string, count: int, any")).toEqual([
+      { name: "text", type: "string" },
+      { name: "count", type: "int" },
+      { name: "any", type: "any" },
+    ]);
+    expect(parseParams("text: str")).toContain("is not a type");
+    expect(parseParams("a, a")).toContain("named twice");
+    expect(formatParams(app.verbs[0]!.args)).toBe("text: string");
+    expect(appSpecProblem({ ...app, verbs: [app.verbs[0]!, app.verbs[0]!] })).toContain(
+      "Two verbs",
+    );
+    expect(appSpecProblem({ ...app, events: [{ ...app.events[0]!, name: "Saved" }] })).toContain(
+      "event name",
+    );
+  });
+
+  test("an app block that says something impossible is refused", () => {
+    const bad = (app: string) =>
+      [
+        "version: 9",
+        "project:",
+        "  name: X",
+        "  startup: f_1",
+        "  app:",
+        ...app.split("\n").map((l) => "    " + l),
+        "forms: []",
+      ].join("\n");
+    expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
+    expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
+    expect(() => parseProject(bad("kind: widget"))).toThrow("app, game, wallpaper, saver");
+    expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
+    // An app says nothing; a visual says what it is.
+    expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();
+    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "game" })).toEqual({ kind: "game" });
+    const doc = parseAppSpec({ document: { form: "f_1", label: "Notes", type: "note" } }).document;
+    expect(appSpecProblem({ ...DEFAULT_APP_SPEC, kind: "wallpaper", document: doc })).toContain(
+      "Type must be App",
+    );
+    expect(() => parseProject(bad("opens: note"))).toThrow("list of strings");
+    expect(appSpecProblem({ ...DEFAULT_APP_SPEC, openExts: [".txt"] })).toContain("extension");
+    expect(splitExts(".txt, md")).toEqual(["txt", "md"]);
+    expect(splitList("a, b a")).toEqual(["a", "b"]);
+  });
+
+  test("pointer: a game on the desktop may leave the pointer to the windows beneath", () => {
+    expect(DEFAULT_APP_SPEC.pointer).toBe("own");
+    const spec = parseAppSpec({ kind: "game", pointer: "desktop" });
+    expect(spec.pointer).toBe("desktop");
+    expect(appSpecRecord(spec)).toEqual({ kind: "game", pointer: "desktop" });
+    expect(appSpecRecord({ ...spec, pointer: "own" })).toEqual({ kind: "game" });
+    expect(() => parseAppSpec({ pointer: "mouse" })).toThrow(
+      "project.app.pointer must be own or desktop.",
+    );
+  });
+
+  test("entries: one project registered as several apps (a twin's desktop game and window)", () => {
+    const entries = [
+      { id: "twin", label: "Twin", kind: "game", category: "wallpaper", startup: "f_desk" },
+      { id: "twin-app", label: "Twin", kind: "app", category: "game-beta", startup: "f_win" },
+    ];
+    const spec = parseAppSpec({ entries });
+    expect(spec.entries).toEqual(entries as unknown as typeof spec.entries);
+    expect(appSpecRecord(spec)).toEqual({ entries });
+    expect(DEFAULT_APP_SPEC.entries).toEqual([]);
+    expect(appSpecProblem({ ...spec, entries: [spec.entries[0]!, spec.entries[0]!] })).toBe(
+      'Two entries are registered as "twin".',
+    );
+    expect(appSpecProblem({ ...spec, entries: [{ ...spec.entries[0]!, id: "Twin App" }] })).toBe(
+      '"Twin App" is not an app id (lowercase letters, digits and -).',
+    );
+    expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
+      "project.app.entries[0].kind must be one of app, game, wallpaper, saver.",
+    );
+  });
+
   test("projectFromRead never turns a failed read into a blank project", () => {
     expect(projectFromRead({ ok: false, error: new Error("disk gone") })).toEqual({
       ok: false,
@@ -121,7 +249,7 @@ describe("forms and modules", () => {
   test("add picks free names across the whole project", () => {
     let p = twoForms();
     expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1", "Form2"]);
-    expect(p.forms[1]!.doc.code).toBe("class Form2 is Form {\n}\n");
+    expect(p.forms[1]!.doc.code).toBe(`import "gui/form" for Form\n\nclass Form2 is Form {\n}\n`);
     expect(p.modules.map((m) => m.name)).toEqual(["Module1"]);
     expect(p.modules[0]!.code).toBe("class Module1 {\n}\n");
     p = renameModule(p, "m_1", "Form3");
@@ -188,15 +316,15 @@ describe("one compile for the project", () => {
     const { source, units } = projectSource(p);
     expect(units.map((u) => [u.name, u.startLine, u.lineCount])).toEqual([
       ["Module1", 1, 3],
-      ["Form1", 4, 2],
-      ["Form2", 6, 2],
+      ["Form1", 4, 4],
+      ["Form2", 8, 4],
     ]);
-    expect(source.split("\n")[3]).toBe("class Form1 is Form {");
+    expect(source.split("\n")[5]).toBe("class Form1 is Form {");
     expect(locateLine(units, 2)).toEqual({ unit: units[0]!, line: 2 });
     expect(locateLine(units, 5)).toEqual({ unit: units[1]!, line: 2 });
-    expect(locateLine(units, 6)).toEqual({ unit: units[2]!, line: 1 });
+    expect(locateLine(units, 8)).toEqual({ unit: units[2]!, line: 1 });
     // Past the end (an unterminated string): the last unit's last line.
-    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 2 });
+    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 4 });
     expect(locateLine(units, 0)).toBeNull();
   });
 });
@@ -204,10 +332,161 @@ describe("one compile for the project", () => {
 describe("shared handlers in the file", () => {
   test("a control's handlers round-trip; a control with none writes none", () => {
     const p = twoForms();
-    const q = replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick"));
+    const q = replaceForm(
+      p,
+      "f_1",
+      setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_a"], "Click", "digitClick"),
+    );
     const text = serializeProject(q);
     expect(readFile(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
     expect(parseProject(text)).toEqual(q);
     expect(serializeProject(p)).not.toContain('"handlers"');
+  });
+});
+
+test("a code-only project: no forms, Main.run() the startup, round-trips and compiles", () => {
+  const p = codeOnlyProject();
+  expect(p.forms).toEqual([]);
+  expect(p.project.startup).toBe(STARTUP_MAIN);
+  expect(hasMainRun(p)).toBe(true);
+  expect(parseProject(serializeProject(p))).toEqual(p);
+  expect(projectSource(p).source).toContain("class Main {");
+});
+
+describe("UserControls (F15.2)", () => {
+  test("round-trip; left out when there are none; names are project-wide", async () => {
+    const pm = await import("./project-model.ts");
+    const { blankForm, renameForm, setFormProp } = await import("./form-model.ts");
+    const plain = pm.blankProject();
+    expect(pm.serializeProject(plain)).not.toContain("userControls");
+    const surface = setFormProp(
+      setFormProp(renameForm(blankForm(), "Rating"), "width", 160),
+      "height",
+      40,
+    );
+    const p = {
+      ...plain,
+      userControls: [{ id: "u_1", doc: { ...surface, code: pm.userControlCode("Rating") } }],
+    };
+    const text = pm.serializeProject(p);
+    expect(text).toContain("userControls:");
+    const back = pm.parseProject(text);
+    expect(back.userControls.map((u) => [u.id, u.doc.form.name, u.doc.code])).toEqual([
+      ["u_1", "Rating", "class Rating is UserControl {\n}\n"],
+    ]);
+    expect(pm.serializeProject(back)).toBe(text);
+    expect(pm.projectNames(back).get("Rating")).toBe("the UserControl Rating");
+    expect(pm.projectSource(back).units.map((u) => u.kind)).toEqual(["usercontrol", "form"]);
+    // A UserControl may not share a name with a form.
+    expect(() => pm.parseProject(text.replace("name: Rating", "name: Form1"))).toThrow(
+      /are named "Form1"/,
+    );
+  });
+
+  test("the file keeps a surface's own spec: no Text, menus or window switches", async () => {
+    const pm = await import("./project-model.ts");
+    const { project, id } = pm.addUserControl(pm.blankProject());
+    expect(project.userControls.map((u) => [u.id, u.doc.form.name])).toEqual([
+      [id, "UserControl1"],
+    ]);
+    const text = pm.serializeProject(project);
+    const section = text.slice(text.indexOf("userControls:"));
+    expect(section).toContain(
+      "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n",
+    );
+    expect(section).not.toContain("menus");
+    expect(section).not.toContain("text:");
+    // A surface may be smaller than a form (FORM_MIN is 100x60).
+    const small = pm.parseProject(text.replace("height: 40", "height: 20"));
+    expect(small.userControls[0]!.doc.form.height).toBe(20);
+    expect(pm.removeUserControl(project, id).userControls).toEqual([]);
+  });
+
+  test("forwarded properties and raised events round-trip in the control record (F15.3)", async () => {
+    const pm = await import("./project-model.ts");
+    const { setFormProp } = await import("./form-model.ts");
+    const { project, id } = pm.addUserControl(pm.blankProject());
+    const unit = project.userControls[0]!;
+    let doc = setFormProp(unit.doc, "exposed", [
+      { name: "color", control: "c_score", prop: "foreground" },
+    ]);
+    doc = setFormProp(doc, "raises", [
+      { name: "Changed", params: [{ name: "value", type: "num" }] },
+      { name: "Cleared", params: [] },
+    ]);
+    const p = { ...project, userControls: [{ id, doc }] };
+    const text = pm.serializeProject(p);
+    expect(text).toContain(
+      "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n      exposed:\n",
+    );
+    const back = pm.parseProject(text).userControls[0]!.doc.form;
+    expect(back.exposed).toEqual([{ name: "color", control: "c_score", prop: "foreground" }]);
+    expect(back.raises).toEqual([
+      { name: "Changed", params: [{ name: "value", type: "num" }] },
+      { name: "Cleared", params: [] },
+    ]);
+    expect(pm.serializeProject(pm.parseProject(text))).toBe(text);
+    expect(() => pm.parseProject(text.replace("name: Changed", "name: changed"))).toThrow(
+      /not an event name/,
+    );
+  });
+
+  test("a UserControl placed inside itself, directly or through another", async () => {
+    const pm = await import("./project-model.ts");
+    const place = (type: string, id: string) => ({
+      id,
+      type,
+      name: id,
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+      tabIndex: 0,
+      props: {},
+    });
+    const a = pm.addUserControl(pm.blankProject(), "u_a");
+    const ab = pm.addUserControl(a.project, "u_b").project;
+    const named = (p: typeof ab, id: string, controls: ReturnType<typeof place>[]) => ({
+      ...p,
+      userControls: p.userControls.map((u) =>
+        u.id === id ? { ...u, doc: { ...u.doc, controls: [...u.doc.controls, ...controls] } } : u,
+      ),
+    });
+    const [nameA, nameB] = ab.userControls.map((u) => u.doc.form.name);
+    expect(pm.selfPlacingUserControl(ab)).toBeNull();
+    // A places B: fine; B cannot then be given A.
+    const aHoldsB = named(ab, "u_a", [place(nameB!, "c_b")]);
+    expect(pm.selfPlacingUserControl(aHoldsB)).toBeNull();
+    expect([...pm.userControlsPlacing(aHoldsB, "u_b")].sort()).toEqual(["u_a", "u_b"]);
+    expect(pm.selfPlacingUserControl(named(aHoldsB, "u_b", [place(nameA!, "c_a")]))?.id).toBe(
+      "u_a",
+    );
+    expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA!, "c_self")]))?.id).toBe("u_a");
+  });
+});
+
+describe("project.typing (T8b, § 5.3)", () => {
+  test("round-trips when set, and a Standard project writes nothing", () => {
+    const plain = blankProject();
+    expect(serializeProject(plain)).not.toContain("typing");
+    const strict = setProjectInfo(plain, { typing: "strict" });
+    expect(parseProject(serializeProject(strict)).project.typing).toBe("strict");
+    expect(setProjectInfo(strict, { typing: "strict" })).toBe(strict);
+    expect(serializeProject(setProjectInfo(strict, { typing: "standard" }))).not.toContain(
+      "typing",
+    );
+  });
+});
+
+describe("project.checkTypes (T11, § 5.4)", () => {
+  test("round-trips when on, and an unchecked project writes nothing", () => {
+    const plain = blankProject();
+    expect(serializeProject(plain)).not.toContain("checkTypes");
+    const checked = setProjectInfo(plain, { checkTypes: true });
+    expect(parseProject(serializeProject(checked)).project.checkTypes).toBe(true);
+    expect(setProjectInfo(checked, { checkTypes: true })).toBe(checked);
+    expect(serializeProject(setProjectInfo(checked, { checkTypes: false }))).not.toContain(
+      "checkTypes",
+    );
   });
 });

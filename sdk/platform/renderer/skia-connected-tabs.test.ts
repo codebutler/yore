@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -32,9 +33,12 @@ for (const scheme of ["light", "dark"] as const) {
         { value: "a", label: "First" },
         { value: "b", label: "Second" },
       ],
-      current,
-    ).pane("a", new Box().h(40));
-    const root = new Column().w(W).h(H).p(8).bg({ token: "window" }).children([tabs, tabs.panes]);
+      { variant: "connected" },
+    )
+      .bindValue(current)
+      .onChange((value) => current.set(value))
+      .pane("a", new Box().h(40));
+    const root = new Column().w(W).h(H).p(8).background(Color.window).children([tabs]);
     const surface = kit.MakeSurface(W, H)!;
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();
@@ -62,8 +66,8 @@ for (const scheme of ["light", "dark"] as const) {
       tree.flush();
       renderer.draw(tree);
       const rect = (id: string) => tree.layout.get(id)!.rect;
-      const [first, second] = tabs.childNodes;
-      const strip = rect(tabs.id);
+      const [first, second] = tabs.strip.childNodes;
+      const strip = rect(tabs.strip.id);
       const selected = rect(first.id);
       const other = rect(second.id);
       // Selected: two pixels taller and one pixel over the rule.

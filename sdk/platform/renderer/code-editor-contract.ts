@@ -2,17 +2,20 @@
 // Documents, languages, selections, and editing operations cross this seam;
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
 
-export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | null;
+export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | "typescript" | null;
 export type CodeEditorCollaborationId = string & {
   readonly __codeEditorCollaborationId: unique symbol;
 };
 
 /** One named step of the editor's undo history (the History panel). */
 export interface CodeEditorHistoryStep {
+  /** The step's id (what `jumpTo` names). */
   readonly id: number;
+  /** What the step did ("Typing", "Paste", a rename). */
   readonly label: string;
 }
 
+/** An editor's undo history: the steps it can undo and redo. */
 export interface CodeEditorHistory {
   /** Applied events, oldest first. */
   readonly undo: readonly CodeEditorHistoryStep[];
@@ -20,15 +23,20 @@ export interface CodeEditorHistory {
   readonly redo: readonly CodeEditorHistoryStep[];
 }
 
+/** A place in the text: a line and column, 1-based. */
 export interface CodeEditorSelection {
+  /** The line, from 1. */
   readonly line: number;
+  /** The column, from 1. */
   readonly col: number;
 }
 
 /** The main selection's extent, 1-based, `from` before `to` whichever way
  *  it was made; equal when nothing is selected (the caret). */
 export interface CodeEditorSelectionRange {
+  /** Where it starts. */
   readonly from: CodeEditorSelection;
+  /** Where it ends (the same place for a caret). */
   readonly to: CodeEditorSelection;
 }
 
@@ -44,6 +52,16 @@ export interface CodeEditorCompletionMember {
   /** The scope `types` entry whose members follow `<chain>.<name>.` —
    *  `Forms.Card.` offers Card's members. None: the chain stops here. */
   readonly type?: string;
+  /** The `types` entry after `<chain>.<name>(…).` when a call gives back
+   *  something else than reading the name — a property's fluent setter
+   *  (`b.text("OK").` offers the Button's members). None: `type`. */
+  readonly callType?: string;
+}
+
+/** 1-based lines from `from` to `to`, inclusive. */
+export interface CodeEditorLineRange {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** A top-level completable name — what an editor offers on a bare word. */
@@ -58,7 +76,7 @@ export interface CodeEditorCompletionSymbol {
   readonly type?: string;
   /** Only visible on these 1-based lines (a local, a parameter, `this` in
    *  one class). A scoped symbol shadows an unscoped one of its name. */
-  readonly lines?: { readonly from: number; readonly to: number };
+  readonly lines?: CodeEditorLineRange;
   /** Edits made with the name when it is accepted, in the document as the
    *  scope was computed (a class's `import` line). They must not overlap
    *  the word being completed. */
@@ -75,8 +93,38 @@ export interface CodeEditorCompletionType {
 }
 
 export interface CodeEditorCompletionScope {
+  /** Exact source used to compute positional additionalEdits. When supplied,
+   * edit-bearing options are admitted only if this matches the document when
+   * the scope arrives. Static vocabularies without positional edits may omit it. */
+  readonly sourceDocument?: string;
   readonly symbols: readonly CodeEditorCompletionSymbol[];
   readonly types?: readonly CodeEditorCompletionType[];
+}
+
+/** One value a place in the text takes: an argument's literal (`"left"`),
+ *  a record's key. */
+export interface CodeEditorContextOption {
+  readonly label: string;
+  /** What accepting it writes, when not the label (`"title": `). */
+  readonly apply?: string;
+  readonly kind: "value" | "key";
+  readonly detail?: string;
+}
+
+/** Completions the app worked out for ONE place: the values an argument
+ *  takes where the caret is. They are offered from 1-based `line`/`col`
+ *  (where the word being completed starts: after the quote, inside a
+ *  string) while the caret stays on that line past it with only a word
+ *  typed — inside a string literal too, where the vocabulary scope offers
+ *  nothing. The app pushes a new value as the caret moves; null offers none. */
+export interface CodeEditorContextCompletion {
+  readonly line: number;
+  readonly col: number;
+  /** The place is inside a string literal: the typed word has no quote. */
+  readonly inString: boolean;
+  /** Only these; otherwise they lead the scope's own names. */
+  readonly exclusive: boolean;
+  readonly options: readonly CodeEditorContextOption[];
 }
 
 /** A marker in the gutter plus a squiggle under a span of one line, its
@@ -157,7 +205,8 @@ export type CodeEditorSemanticType =
   | "parameter"
   | "variable"
   | "object"
-  | "module";
+  | "module"
+  | "type";
 
 /** How a classified name is drawn beyond its type: its declaration, the
  *  class side, the library's, the host's (a generated binding, a `foreign`
@@ -189,6 +238,10 @@ export interface CodeEditorInlayHint {
   readonly col: number;
   readonly kind: "parameter" | "type";
   readonly label: string;
+  /** Double-clicking the hint writes this into the text at its place, as
+   *  one ordinary edit (a type hint's annotation); absent, the hint is only
+   *  drawn. */
+  readonly insert?: string;
 }
 
 /** A replacement of one span of the document, 1-BASED lines and columns
@@ -201,24 +254,60 @@ export interface CodeEditorTextEdit {
   readonly text: string;
 }
 
-/** A document with `edits` applied (spans of the ORIGINAL text; they must
- *  not overlap). Pure: the unmounted editor's state and tests use it. */
+/** Resolve one atomic batch against the original document. The mounted editor
+ * supplies its indexed line lookup; detached configuration supplies a string lookup. */
+export function resolveCodeEditorEdits(
+  edits: readonly CodeEditorTextEdit[],
+  offsetAt: (line: number, col: number) => number,
+): { from: number; to: number; text: string }[] {
+  const spans = edits
+    .map((edit) => {
+      if (![edit.line, edit.col, edit.endLine, edit.endCol].every(Number.isInteger))
+        throw new Error("Invalid or overlapping editing changes");
+      return {
+        from: offsetAt(edit.line, edit.col),
+        to: offsetAt(edit.endLine, edit.endCol),
+        text: edit.text,
+      };
+    })
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  let end = -1;
+  for (const span of spans) {
+    if (
+      !Number.isInteger(span.from) ||
+      !Number.isInteger(span.to) ||
+      span.from < 0 ||
+      span.to < span.from ||
+      span.from < end
+    )
+      throw new Error("Invalid or overlapping editing changes");
+    end = span.to;
+  }
+  return spans;
+}
+
+/** Apply non-overlapping edits in their original-coordinate order. */
 export function applyCodeEditorEdits(
   document: string,
   edits: readonly CodeEditorTextEdit[],
 ): string {
   const starts = [0];
   for (let i = 0; i < document.length; i++) if (document.charCodeAt(i) === 10) starts.push(i + 1);
-  const offset = (line: number, col: number) => {
-    const at = starts[Math.max(0, Math.min(line, starts.length) - 1)] ?? 0;
-    return Math.min(document.length, at + Math.max(0, col - 1));
-  };
-  const spans = edits
-    .map((e) => ({ from: offset(e.line, e.col), to: offset(e.endLine, e.endCol), text: e.text }))
-    .sort((a, b) => b.from - a.from);
-  let out = document;
-  for (const s of spans) out = out.slice(0, s.from) + s.text + out.slice(s.to);
-  return out;
+  const spans = resolveCodeEditorEdits(edits, (line, col) => {
+    const index = Math.max(1, Math.min(starts.length, line)) - 1;
+    const from = starts[index];
+    let end = index + 1 < starts.length ? starts[index + 1] - 1 : document.length;
+    if (index + 1 < starts.length && end > from && document[end - 1] === "\r") end--;
+    return from + Math.max(0, Math.min(end - from, col - 1));
+  });
+  const chunks: string[] = [];
+  let end = 0;
+  for (const span of spans) {
+    chunks.push(document.slice(end, span.from), span.text);
+    end = span.to;
+  }
+  chunks.push(document.slice(end));
+  return chunks.join("");
 }
 
 /** A foldable region: `from` is the line that stays visible (a member's
@@ -233,8 +322,11 @@ export interface CodeEditorFoldRange {
  *  the word the pointer is on (`text1.text`, `this.count`, `_total`), with
  *  the 1-based line and column it starts at. */
 export interface CodeEditorHover {
+  /** The expression under the pointer (a dotted chain up to the word). */
   readonly expression: string;
+  /** Its line, from 1. */
   readonly line: number;
+  /** Its column, from 1. */
   readonly col: number;
 }
 
@@ -251,6 +343,9 @@ export interface CodeEditorState {
   readonly wrap: boolean;
   /** Completion vocabulary, or null for no completion at all. */
   readonly completions: CodeEditorCompletionScope | null;
+  /** Completions for the place the caret is (an argument's values), or
+   *  null (the default: none). */
+  readonly contextCompletions: CodeEditorContextCompletion | null;
   /** Current markers. Empty (the default) shows no lint gutter at all, so an
    *  editor that never diagnoses is pixel-identical to one without them. */
   readonly diagnostics: readonly CodeEditorDiagnostic[];
@@ -371,8 +466,12 @@ export type CodeEditorResult =
 
 /** A box in the page's client coordinates. */
 export interface CodeEditorBounds {
+  /** The left edge, in desktop pixels. */
   readonly left: number;
+  /** The top edge. */
   readonly top: number;
+  /** The right edge. */
   readonly right: number;
+  /** The bottom edge. */
   readonly bottom: number;
 }

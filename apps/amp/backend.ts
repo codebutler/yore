@@ -1,5 +1,6 @@
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { createAudioTask, soundFontUrl } from "../../sdk/system/audio.ts";
+import { soundFontUrl } from "../../sdk/system/audio.ts";
+import { createAudioTask } from "../../sdk/system/audio/backends.ts";
 // MIDI playback backend abstraction.
 //
 // A backend hides the differences between MIDI engines from the scheduler
@@ -16,7 +17,7 @@ import { createAudioTask, soundFontUrl } from "../../sdk/system/audio.ts";
 // their own files and are dynamically imported by name so the unused one
 // isn't downloaded.
 
-import type { MidiFile } from "../../sdk/system/midi.ts";
+import type { MidiFile } from "../../sdk/system/midi-playback.ts";
 
 export type AmpMidi = MidiFile;
 

@@ -47,20 +47,36 @@ import type {
   DesignSize,
   DesignTool,
 } from "../../sdk/gui/design-surface-geom.ts";
-import type { PropertyEdit, PropertySection, PropertyValues } from "../../sdk/gui/toolkit.ts";
+import type {
+  PropertyEdit,
+  PropertySection,
+  PropertyValue,
+  PropertyValues,
+} from "../../sdk/gui/toolkit.ts";
 import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
-  ensureHandler as ensureHandlerIn,
+  FORM_OBJECT,
   ensureMember,
+  findClass,
+  handlerParams,
+  outline,
   renameFormClass,
-  renameHandlers,
+  suggestedHandlerName,
   type Caret,
   type EventObject,
   type ProcedureKind,
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
-import { controlType, type PropSpec } from "../../sdk/wren/runtime/controls/registry.ts";
+import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
+import { importInsertion } from "../../sdk/wren/language/imports.ts";
+import { tokenize } from "../../sdk/wren/outline.ts";
+import {
+  BUILTIN_CONTROLS,
+  controlShape,
+  type ControlRegistry,
+  type PropSpec,
+} from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   copyControls,
   duplicateControls,
@@ -78,13 +94,11 @@ import {
   GRID,
   absoluteRect,
   addControl,
-  validateControlName,
   bringToFront,
   deleteControls,
   applyRects,
   controlById as controlIn,
   flowOfControl,
-  isContainerType,
   isFlowed,
   isLocked,
   moveControls,
@@ -104,8 +118,10 @@ import {
   setCode as withCode,
   setTabIndex as setTabIndexIn,
   setFormProp,
+  setFormHandler,
   setHandler,
   shareForm,
+  validateControlName,
   type ControlSpec,
   type DesignFlag,
   type FormDoc,
@@ -148,8 +164,6 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
-/** A shared handler's one parameter: the Event (`digitClick(e)`). */
-export const SHARED_PARAM = "e";
 const PREVIEW: EditInfo = { preview: true };
 /** The Object selector's value while several controls are selected. */
 export const MULTI_OBJECT = "*multi";
@@ -226,6 +240,14 @@ export interface WrenchStoreOptions {
    *  edit time; null (or absent) renames the object here. The engine returns
    *  a refusal, or null when done. */
   readonly rename?: () => ((objectId: string, name: string) => string | null) | null;
+  /** The control types the project can use (F15): read at edit time. The
+   *  project store always gives it; absent, the Toolbox's alone. */
+  readonly controls?: () => ControlRegistry;
+  /** The import a placed `type` needs in this form's code (F15.5: one from
+   *  a Controls pack or a library the form does not import for it yet), or
+   *  null; placing it adds the import to the code. Like a handler stub's,
+   *  the line is code: undoing the placement leaves it. */
+  readonly libraryImport?: (type: string) => { path: string; name: string } | null;
 }
 
 /** The designer's half of a rename the engine planned and has already
@@ -235,25 +257,34 @@ export interface ModelRename {
   readonly objectId?: string;
   readonly name?: string;
   readonly method?: { readonly from: string; readonly to: string };
+  /** A UserControl renamed (F15): the controls placing it take its new name
+   *  as their type. */
+  readonly retype?: { readonly from: string; readonly to: string };
 }
 
 /** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
 export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
   let changed = false;
-  const controls = doc.controls.map((c) => {
-    if (!c.handlers || !Object.values(c.handlers).includes(from)) return c;
+  const repoint = (handlers: Readonly<Record<string, string>>) => {
     changed = true;
-    const handlers = Object.fromEntries(
-      Object.entries(c.handlers).map(([event, method]) => [event, method === from ? to : method]),
+    return Object.fromEntries(
+      Object.entries(handlers).map(([event, method]) => [event, method === from ? to : method]),
     );
-    return { ...c, handlers };
-  });
+  };
+  const wires = (h: Readonly<Record<string, string>> | undefined): h is Record<string, string> =>
+    !!h && Object.values(h).includes(from);
+  const form = wires(doc.form.handlers)
+    ? { ...doc.form, handlers: repoint(doc.form.handlers) }
+    : doc.form;
+  const controls = doc.controls.map((c) =>
+    wires(c.handlers) ? { ...c, handlers: repoint(c.handlers) } : c,
+  );
   const menus = doc.menus.map((m) => {
     if (m.handler !== from) return m;
     changed = true;
     return { ...m, handler: to };
   });
-  return changed ? { ...doc, controls, menus } : doc;
+  return changed ? { ...doc, form, controls, menus } : doc;
 }
 
 export interface WrenchStore {
@@ -279,7 +310,7 @@ export interface WrenchStore {
    *  same-type selection change is a values-only push (no row rebuild). */
   readonly sections: ReadSignal<readonly PropertySection[]>;
   readonly values: ReadSignal<PropertyValues>;
-  readonly mixed: ReadSignal<ReadonlySet<string>>;
+  readonly mixed: ReadSignal<readonly string[]>;
   /** Each row's value on a fresh object of the selection's type; the grid
    *  bolds what differs. */
   readonly defaults: ReadSignal<PropertyValues>;
@@ -376,21 +407,31 @@ export interface WrenchStore {
   serialize(): string;
   // ── Code (F4) ────────────────────────────────────────────────────────
   readonly code: ReadSignal<string>;
-  /** Objects code can handle events of: `Form`, then every control. */
+  /** Objects code can handle events of: `Form`, then every control, then
+   *  every named menu item — each with its wiring. */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   /** A user edit in the code editor (not a model undo step). */
   setCode(code: string): void;
-  /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
-   *  while the document is read-only. */
+  /** The method `object`'s `event` runs (the form, a control or a menu
+   *  item, by name): written when it is not yet, and wired first — to a new
+   *  method named after the object and the event — when nothing is (one
+   *  step). The caret for its body, or null while the document is
+   *  read-only. */
   ensureHandler(object: string, event: string): Caret | null;
-  /** Events row ▸ New handler…: hand `event` of every selected control to a
-   *  new method `name(e)` (one step), and write its stub. The caret for its
-   *  body, or the message to show when refused. */
+  /** Events row ▸ New handler…: wire `event` of every selected control (or
+   *  of the form, with none selected) to a new method `name(e as …)` and
+   *  write it, in one step. The caret for its body, or the message to show
+   *  when refused. */
   newHandler(event: string, name: string): { caret: Caret } | { error: string };
-  /** A code action's Add Control: a `type` named `name`, below the form's
-   *  other controls (one step, "Add <name>"). The message to show when the
-   *  name is refused, or null. */
-  addNamedControl(type: string, name: string): string | null;
+  /** The same for a script (`Wrench.addControl`): `name` may be left out
+   *  (the Toolbox's next name, `button3`). The control's id and name, or the
+   *  message to show when refused. */
+  addControlBelow(type: string, name?: string): { id: string; name: string } | { error: string };
+  /** Set one property of the form ("") or a control, as the Properties
+   *  window's commit does (the same checks, one named step), without
+   *  touching the selection. `name` renames through the rename engine. The
+   *  refusal, or null. */
+  setObjectProperty(id: string, key: string, value: PropertyValue): string | null;
   /** Tab-order view: give a control the next place in the Tab order (one
    *  undo step). */
   setTabIndex(id: string, index: number): boolean;
@@ -429,8 +470,9 @@ export interface WrenchStore {
   canStepMenu(id: string, step: MenuStep): boolean;
   /** Set one property of an item; the message to show when it is refused. */
   setMenuProp(id: string, key: MenuPropKey, value: string | boolean | null): string | null;
-  /** Find or insert the method that handles the item's Click — its Handler
-   *  when set, else `<Name>_Click(event)`; the caret for its body. */
+  /** The method the item's Click runs: its Handler, written when it is not
+   *  yet — and wired first to a new method when it has none (one step). The
+   *  caret for its body. */
   ensureMenuHandler(id: string): Caret | null;
 
   /** Fires after every mutation with the new document. `info` says what kind:
@@ -721,27 +763,93 @@ export function propertyStepName(spec: PropSpec | undefined, value: unknown): st
   return `${label} → ${shown || "(none)"}`;
 }
 
+/** A rename in the designer carries into the code what it names: the
+ *  form's class. (A control's handlers are methods like any other: their
+ *  names do not follow the control's.) */
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   if (next === prev || next.code !== prev.code) return next;
-  let code = next.code;
-  const renamed = (before: readonly { id: string; name: string }[], after: typeof before) => {
-    const old = new Map(before.map((o) => [o.id, o.name]));
-    for (const o of after) {
-      const was = old.get(o.id);
-      if (was !== undefined && was !== o.name)
-        code = renameHandlers(code, prev.form.name, was, o.name);
-    }
-  };
-  renamed(prev.controls, next.controls);
-  if (prev.menus !== next.menus) renamed(namedMenus(prev.menus), namedMenus(next.menus));
-  if (prev.form.name !== next.form.name)
-    code = renameFormClass(code, prev.form.name, next.form.name);
+  if (prev.form.name === next.form.name) return next;
+  const code = renameFormClass(next.code, prev.form.name, next.form.name);
   return code === next.code ? next : { ...next, code };
+}
+
+/** Wire `event` of `object` (the form, or a control or menu item by name)
+ *  to `method`. */
+export function wireEvent(
+  types: ControlRegistry,
+  doc: FormDoc,
+  object: string,
+  event: string,
+  method: string,
+): FormDoc {
+  if (object === FORM_OBJECT) return setFormHandler(doc, event, method);
+  const control = doc.controls.find((c) => c.name === object);
+  if (control) return setHandler(types, doc, [control.id], event, method);
+  const item = namedMenus(doc.menus).find((m) => m.name === object);
+  return item ? setMenuPropIn(doc, item.id, "handler", method) : doc;
+}
+
+/** `base`, or `base2`, `base3`… — the first name no member of the form's
+ *  class has. */
+export function freeMethodName(doc: FormDoc, base: string): string {
+  const taken = new Set(
+    findClass(outline(doc.code), doc.form.name)?.members.map((m) => m.name) ?? [],
+  );
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
+/** The handler `name` in the form's class, written when it is not yet —
+ *  taking the event (`name(e as PressSample(of Button))`), with the imports
+ *  its type names. An existing method is only found: its head and the
+ *  imports are left alone. */
+export function writeHandler(
+  doc: FormDoc,
+  name: string,
+  sample: string | null,
+): { source: string; caret: Caret } {
+  const params = handlerParams(sample);
+  const found = ensureMember(doc.code, doc.form.name, "method", name, params);
+  if (found.source === doc.code) return found;
+  const imported = ensureImports(doc.code, sample ? typeClassNames(sample) : []);
+  return ensureMember(imported, doc.form.name, "method", name, params);
+}
+
+/** The stub type for a handler of `event` on the controls `ids`: their
+ *  event's class, with their type when they share one; untyped when their
+ *  events pass different classes. */
+function sharedSample(
+  types: ControlRegistry,
+  doc: FormDoc,
+  ids: readonly string[],
+  event: string,
+): string | null {
+  const samples = new Set<string | null>();
+  for (const o of eventObjects(types, doc))
+    if (
+      doc.controls.some((c) => ids.includes(c.id) && c.name === o.name) &&
+      o.events.includes(event)
+    )
+      samples.add(o.samples[event] ?? null);
+  if (samples.size === 1) return [...samples][0]!;
+  const classes = new Set([...samples].map((x) => x?.replace(/\(of .*\)$/, "") ?? null));
+  return classes.size === 1 ? [...classes][0]! : null;
 }
 
 export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
+  const types = options.controls ?? (() => BUILTIN_CONTROLS);
+  /** `next` (a control of `type` just added) with the import it needs. */
+  const withImport = (next: FormDoc, type: string): FormDoc => {
+    const needed = options.libraryImport?.(type);
+    if (!needed) return next;
+    const code = next.code;
+    const at = importInsertion(code, tokenize(code), needed.path, needed.name);
+    return { ...next, code: code.slice(0, at.start) + at.text + code.slice(at.end) };
+  };
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
   /** The project's other form and module names: what renaming the form
@@ -773,13 +881,20 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     const parents = parentMap(next.controls);
     const list = next.controls.map((control) => {
       const parent = parents.get(control.id) ?? undefined;
-      const container = isContainerType(control.type);
-      const flow = flowOfControl(control) ?? undefined;
+      // Whether it takes dropped controls is the registry's to say: a
+      // UserControl does only when it has slots (F15.6).
+      const container = types().type(control.type).container === true;
+      // A Toolbar lays its controls out itself: the designer gives its
+      // widget as the slot they flow in (view.ts), not a flow box of its own.
+      const flow = controlShape(control.type).ownFlow
+        ? undefined
+        : (flowOfControl(control) ?? undefined);
+      const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
       keep.add(control.id);
-      const min = controlType(control.type).minSize;
+      const min = controlShape(control.type).minSize;
       let item = retained.get(control.id);
       if (!item) {
         item = {
@@ -794,6 +909,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           locked: isLocked(next, control),
           hidden: control.hidden === true,
           ...(parent ? { parent } : {}),
+          ...(slot !== undefined ? { slot } : {}),
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
           sizing,
@@ -808,6 +924,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.locked = isLocked(next, control);
         item.hidden = control.hidden === true;
         item.parent = parent;
+        item.slot = slot;
+        item.container = container || undefined;
         item.flow = flow;
         item.sizing = sizing;
         item.resizable = resizable;
@@ -915,7 +1033,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     const key = sectionsSignature(doc.get(), ids);
     let built = sectionCache.get(key);
     if (!built) {
-      built = sectionsFor(specsFor(doc.get(), ids));
+      built = sectionsFor(specsFor(types(), doc.get(), ids));
       sectionCache.set(key, built);
     }
     return built;
@@ -928,12 +1046,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridState = computed(() => {
     refresh.get();
     layoutTick.get();
-    return valuesFor(doc.get(), selectedIds.get(), laidOut);
+    return valuesFor(types(), doc.get(), selectedIds.get(), laidOut);
   });
   const propertySpec = computed(() => {
     const key = propertyKey.get();
     if (key === null) return null;
-    return specsFor(doc.get(), selectedIds.get()).find((p) => p.key === key) ?? null;
+    return specsFor(types(), doc.get(), selectedIds.get()).find((p) => p.key === key) ?? null;
   });
   const objects = computed<readonly ObjectOption[]>(() => {
     const d = doc.get();
@@ -941,10 +1059,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return [
       // A multi-selection is no single object; the selector says so.
       ...(count > 1 ? [{ value: MULTI_OBJECT, label: `(${count} controls)` }] : []),
-      { value: "", label: `${d.form.name}  Form` },
+      { value: "", label: `${d.form.name}  ${d.form.userControl ? "UserControl" : "Form"}` },
       ...d.controls.map((c) => ({
         value: c.id,
-        label: `${c.name}  ${controlType(c.type).label}`,
+        label: `${c.name}  ${controlShape(c.type).label}`,
       })),
     ];
   });
@@ -1017,7 +1135,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     sections,
     values: computed(() => gridState.get().values),
     mixed: computed(() => gridState.get().mixed),
-    defaults: computed(() => defaultsFor(doc.get(), selectedIds.get())),
+    defaults: computed(() => defaultsFor(types(), doc.get(), selectedIds.get())),
     propertyKey,
     propertySpec,
     objects,
@@ -1042,6 +1160,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         try {
           commit(
             applyPropertyEdit(
+              types(),
               doc.get(),
               ids,
               key,
@@ -1076,6 +1195,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       let next: FormDoc;
       try {
         next = applyPropertyEdit(
+          types(),
           base,
           ids,
           key,
@@ -1095,14 +1215,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(
         next,
         propertyStepName(
-          specsFor(base, ids).find((p) => p.key === key),
+          specsFor(types(), base, ids).find((p) => p.key === key),
           value,
         ),
       );
       return null;
     },
     typeToEditKey() {
-      return typeToEditKey(specsFor(doc.get(), selectedIds.get()), propertyKey.get());
+      return typeToEditKey(specsFor(types(), doc.get(), selectedIds.get()), propertyKey.get());
     },
 
     applyChange(change) {
@@ -1110,15 +1230,23 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (change.type === "create") {
         const added = addControl(current, change.token, {
           parent: change.parent ?? null,
+          ...(change.slot !== undefined ? { slot: change.slot } : {}),
+          // A click places it at its type's size (a UserControl's is its
+          // surface's, which only the registry knows).
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
-            : { x: change.x, y: change.y },
+            : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
         });
         // Drawn into a Row/Column: at its place among the controls there.
+        // A UserControl from a pack it does not import yet brings its import
+        // (F15.5).
         record(
-          change.index === undefined
-            ? added.doc
-            : placeInStack(added.doc, [added.control.id], change.index),
+          withImport(
+            change.index === undefined
+              ? added.doc
+              : placeInStack(added.doc, [added.control.id], change.index),
+            change.token,
+          ),
           `Add ${added.control.name}`,
         );
         selection.set([added.control.id]);
@@ -1134,6 +1262,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
                 change.parent,
                 positions ? 0 : change.dx,
                 positions ? 0 : change.dy,
+                change.slot,
               )
             : moveControls(current, change.ids, change.dx, change.dy);
         // Out of a Row/Column: where each was laid out, in the new frame.
@@ -1192,12 +1321,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       );
     },
     armCreate(type, keep = false) {
-      controlType(type); // throws on an unknown type
+      if (!types().has(type)) throw new Error(`Unknown control type "${type}"`);
       sticky.set(keep);
       tool.set({ kind: "create", token: type });
     },
     lockTool(type) {
-      controlType(type);
+      if (!types().has(type)) throw new Error(`Unknown control type "${type}"`);
       sticky.set(true);
       tool.set({ kind: "create", token: type });
     },
@@ -1245,7 +1374,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (!payload) return false;
       // VB6 pastes into the selected container (a Frame), else the form.
       const [only, ...more] = selected.get();
-      const into = only && !more.length && isContainerType(only.type) ? only.id : null;
+      const into =
+        only && !more.length && types().type(only.type).container === true ? only.id : null;
       const pasted = pasteControls(doc.get(), payload, gridStep(), into);
       return recordAndSelect(pasted.doc, pasted.ids, "Paste");
     },
@@ -1300,6 +1430,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       let next: FormDoc;
       try {
         next = applyPropertyEdit(
+          types(),
           doc.get(),
           id ? [id] : [],
           "name",
@@ -1315,7 +1446,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(next, `Rename ${old} → ${name}`);
       return null;
     },
-    applyRename({ objectId, name, method }, label) {
+    applyRename({ objectId, name, method, retype }, label) {
       if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       dropPreview();
@@ -1327,6 +1458,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
+        if (retype)
+          next = {
+            ...next,
+            controls: next.controls.map((c) =>
+              c.type === retype.from ? { ...c, type: retype.to } : c,
+            ),
+          };
       } catch (err) {
         return (err as Error).message;
       }
@@ -1396,25 +1534,32 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       history.sync();
     },
     code: computed(() => doc.get().code),
-    eventObjects: computed(() => eventObjects(doc.get().controls, doc.get().menus)),
+    eventObjects: computed(() => eventObjects(types(), doc.get())),
     setCode(code) {
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
       if (readOnly.get()) return null;
       const d = doc.get();
-      // A control whose event is handed to a shared handler opens THAT
-      // method (inserting it when it is not written yet).
-      const shared = d.controls.find((c) => c.name === object)?.handlers?.[event];
-      if (shared) {
-        const edit = ensureMember(d.code, d.form.name, "method", shared, [SHARED_PARAM]);
-        commit(withCode(d, edit.source));
+      const target = eventObjects(types(), d).find((o) => o.name === object);
+      if (!target?.events.includes(event)) return null;
+      const sample = target.samples[event] ?? null;
+      const wired = target.wired[event];
+      // Wired: open that method, writing it when it is not yet (code).
+      if (wired) {
+        const edit = writeHandler(d, wired, sample);
+        if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
-      const target = eventObjects(d.controls, d.menus).find((o) => o.name === object);
-      const params = target?.params?.[event] ?? [];
-      const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
-      commit(withCode(d, edit.source));
+      // Not wired: a new method and its wiring, one step.
+      if (running.get()) return null;
+      dropPreview();
+      const name = freeMethodName(d, suggestedHandlerName(object, event));
+      const edit = writeHandler(d, name, sample);
+      record(
+        withCode(wireEvent(types(), d, object, event, name), edit.source),
+        `${object} ${event} → ${name}`,
+      );
       return edit.caret;
     },
     setTabIndex(id, index) {
@@ -1427,38 +1572,78 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get() || running.get())
         return { error: "The program is running. End it to edit the form." };
       dropPreview();
+      const d = doc.get();
+      const ids = selectedIds.get();
       let next: FormDoc;
       try {
-        next = setHandler(doc.get(), selectedIds.get(), event, name);
+        next = ids.length
+          ? setHandler(types(), d, ids, event, name)
+          : setFormHandler(d, event, name);
       } catch (err) {
         return { error: (err as Error).message };
       }
-      record(next, `${event} → ${name}`);
-      // The stub is code (outside the model's undo, like a double-click's).
-      const d = doc.get();
-      const edit = ensureMember(d.code, d.form.name, "method", name, [SHARED_PARAM]);
-      commit(withCode(d, edit.source));
+      const sample = ids.length
+        ? sharedSample(types(), d, ids, event)
+        : (eventObjects(types(), d)[0]!.samples[event] ?? null);
+      // The wiring and the method it runs are one step.
+      const edit = writeHandler(next, name, sample);
+      record(withCode(next, edit.source), `${event} → ${name}`);
       return { caret: edit.caret };
     },
-    addNamedControl(type, name) {
+    addControlBelow(type, name) {
       if (readOnly.get() || running.get())
-        return "The program is running. End it to edit the form.";
+        return { error: "The program is running. End it to edit the form." };
       dropPreview();
       const current = doc.get();
-      const refused = validateControlName(current, name);
-      if (refused) return refused;
+      const refused = name === undefined ? null : validateControlName(current, name);
+      if (refused) return { error: refused };
       // Below every control on the form itself, at the grid's first column;
       // the form grows to hold it.
       const bottom = current.controls
         .filter((c) => !c.parent)
         .reduce((y, c) => Math.max(y, c.y + c.height), 0);
       const y = bottom + 10;
-      const height = y + controlType(type).defaultSize.height + 10;
+      const size = types().type(type).defaultSize;
+      const height = y + size.height + 10;
       const base =
         current.form.height < height ? { ...current, form: { ...current.form, height } } : current;
-      const added = addControl(base, type, { rect: { x: 10, y }, name });
-      record(added.doc, `Add ${name}`);
+      const added = addControl(base, type, {
+        rect: { x: 10, y, ...size },
+        ...(name ? { name } : {}),
+      });
+      record(withImport(added.doc, type), `Add ${added.control.name}`);
       selection.set([added.control.id]);
+      return { id: added.control.id, name: added.control.name };
+    },
+    setObjectProperty(id, key, value) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      if (key === "name") return this.renameObject(id, String(value));
+      dropPreview();
+      const base = doc.get();
+      const ids = id ? [id] : [];
+      const spec = specsFor(types(), base, ids).find((p) => p.key === key);
+      if (!spec) {
+        const keys = specsFor(types(), base, ids).map((p) => p.key);
+        return `${id ? (base.controls.find((c) => c.id === id)?.name ?? id) : base.form.name} has no property ${key}. Its properties are ${keys.join(", ")}.`;
+      }
+      let next: FormDoc;
+      try {
+        next = applyPropertyEdit(
+          types(),
+          base,
+          ids,
+          key,
+          value,
+          "commit",
+          reservedNames,
+          elsewhere(),
+          laidOut,
+        );
+      } catch (err) {
+        return (err as Error).message;
+      }
+      record(next, propertyStepName(spec, value));
       return null;
     },
     addProcedure(kind, name, params = []) {
@@ -1576,11 +1761,17 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get()) return null;
       const d = doc.get();
       const item = findMenu(d.menus, id)?.item;
-      if (!item || item.separator) return null;
-      const edit = item.handler
-        ? ensureMember(d.code, d.form.name, "method", item.handler, ["e"])
-        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["e"]);
-      commit(withCode(d, edit.source));
+      if (!item || item.separator || !item.name) return null;
+      if (item.handler) {
+        const edit = writeHandler(d, item.handler, "MenuClickEvent");
+        if (edit.source !== d.code) commit(withCode(d, edit.source));
+        return edit.caret;
+      }
+      if (running.get()) return null;
+      const name = freeMethodName(d, suggestedHandlerName(item.name, "Click"));
+      const edit = writeHandler(d, name, "MenuClickEvent");
+      const wired = setMenuPropIn(d, id, "handler", name);
+      record(withCode(wired, edit.source), `${item.name} Click → ${name}`);
       return edit.caret;
     },
     snapshot: () => doc.get(),

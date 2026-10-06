@@ -17,21 +17,31 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
-import type { Token } from "../outline.ts";
+import { className, isStaticType, label, widenLiterals } from "../typing/ops.ts";
+import { findClass, typeEnd, type Token } from "../outline.ts";
+import { parseType } from "../typing/parse.ts";
+import { nonNull, type Field } from "../typing/model.ts";
+import { printType } from "../typing/print.ts";
+import { memberTypes } from "./declared.ts";
+import { tokenIndexFrom } from "./scopes.ts";
+import { receiverClasses } from "../typing/ops.ts";
 import { importSpans } from "./imports.ts";
+import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
+  TypingLevel,
   DiagnosticCode,
   DiagnosticRepair,
   DiagnosticSeverity,
   LangClass,
+  LangHandler,
   LangDiagnostic,
   LangMember,
   LanguageProvider,
   Resolution,
   SourceUnit,
-  TypeRef,
+  Type,
 } from "./types.ts";
 
 /** What the rules need from the language service. */
@@ -52,15 +62,15 @@ export interface DiagnosticsHost {
   /** Run `fn` as one query whose types are only the certain ones. */
   strict<T>(fn: () => T): T;
   /** The class of the value the expression ending at token `end` has. */
-  valueBefore(unit: SourceUnit, end: number): TypeRef | undefined;
+  valueBefore(unit: SourceUnit, end: number): Type | undefined;
   /** What `this` is at an offset: the enclosing class (its class object in
    *  a static member), else the provider's receiver; null for none. */
-  receiverAt(unit: SourceUnit, offset: number): TypeRef | null;
+  receiverAt(unit: SourceUnit, offset: number): Type | null;
   resolveAt(unit: SourceUnit, offset: number, parts: readonly string[]): Resolution | null;
   /** Every member of a class (inherited ones included) on one side, or null
    *  when its lineage has a class the service does not know — a member
    *  missing from an unknown class is no finding. */
-  membersOf(type: TypeRef): readonly { owner: LangClass; member: LangMember }[] | null;
+  membersOf(type: Type): readonly { owner: LangClass; member: LangMember }[] | null;
   /** How many arguments a method takes; null when it cannot be counted
    *  (variadic, or an app verb's args map). */
   arityOf(owner: LangClass, member: LangMember): number | null;
@@ -69,6 +79,145 @@ export interface DiagnosticsHost {
   /** The names a class's descendants declare (a value typed as the class
    *  may be one of them). */
   definedBelow(className: string): ReadonlySet<string>;
+  /** The unit's objects' events and the methods wired to them. */
+  handlers(unit: string): readonly LangHandler[];
+  /** A class's name and its ancestors', or null when one is not known. */
+  ancestry(className: string): readonly string[] | null;
+  /** Every name a type can be: the classes, the program's records, and
+   *  the notation's own (`Any`, `Int`, …) — for did-you-mean. */
+  typeNames(): readonly string[];
+  /** The certain type of the expression that is exactly tokens [from, to). */
+  valueIn(unit: SourceUnit, from: number, to: number): Type | undefined;
+  /** A parameter's declared type as a receiver sees it (its owner's type
+   *  parameters replaced), or undefined when it has none. */
+  paramType(
+    found: { owner: LangClass; member: LangMember },
+    via: Type,
+    index: number,
+  ): Type | undefined;
+  /** Whether a value of `from` may go where `to` is declared (lenient
+   *  wherever the types cannot settle it: typing/assign.ts). */
+  assignable(from: Type, to: Type): boolean;
+  /** How much the program's types are checked (§ 5.3). */
+  typing(): TypingLevel;
+  /** A record type's fields (a named record's read from its declaration),
+   *  or null when the type is no record. */
+  recordFields(type: Type): Readonly<Record<string, Field>> | null;
+  /** What a name in an annotation means other than a class: a record. */
+  named(name: string): Type | null;
+}
+
+/** The rules a typing level governs (§ 5.3); the rest are always on. */
+const TYPE_CODES: ReadonlySet<DiagnosticCode> = new Set([
+  "type-mismatch",
+  "possibly-null",
+  "not-callable",
+  "untyped",
+  "unknown-key",
+  "missing-key",
+]);
+
+/** A finding at the program's level: Off drops the type rules; Strict makes
+ *  a mismatch an error and possibly-null a warning, and reports untyped
+ *  declarations; Standard leaves untyped out. */
+function atLevel(d: LangDiagnostic, level: TypingLevel): LangDiagnostic | null {
+  if (!TYPE_CODES.has(d.code)) return d;
+  if (level === "off") return null;
+  if (level === "standard") return d.code === "untyped" ? null : d;
+  if (d.code === "type-mismatch" || d.code === "unknown-key") return { ...d, severity: "error" };
+  if (d.code === "possibly-null") return { ...d, severity: "warning" };
+  return d;
+}
+
+/** A name in a type position that no class, record, type parameter or
+ *  built-in type answers (unknown-type). A class a module defines but the
+ *  program does not import is not-imported's, which offers the import. */
+function unknownTypeRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+) {
+  let known: readonly string[] | null = null;
+  for (const [start, role] of scopes.typeNames) {
+    if (role !== "use") continue;
+    const tok = scopes.tokens[tokenIndexFrom(scopes.tokens, start)];
+    if (!tok || tok.start !== start) continue;
+    if (host.resolveAt(unit, start, [tok.text])) continue;
+    known ??= host.typeNames();
+    const guess = closestNames(tok.text, known);
+    report(
+      start,
+      tok.end,
+      "error",
+      "unknown-type",
+      `No class, record or type parameter is named ${tok.text}.${didYouMean(guess)}`,
+      guess,
+    );
+  }
+}
+
+/** Wired events: a method the handler class does not declare
+ *  (missing-handler), and a wired method that cannot take its event
+ *  (handler-mismatch) — more than one parameter, or a parameter annotated
+ *  with a class the event's value is not. An unannotated parameter, or one
+ *  whose type is more than a class (a union), is not checked. */
+function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, report: Report) {
+  const wired = host.handlers(unitId).filter((h) => h.method !== null);
+  if (!wired.length) return;
+  const className = host.provider.handlerClass?.(unitId) ?? null;
+  const cls = className ? findClass(scopes.outline, className) : null;
+  if (!cls) return;
+  const whose = (h: LangHandler) =>
+    h.own ? `${cls.name}'s ${h.event}` : `${h.object}'s ${h.event}`;
+  const missing = new Set<string>();
+  for (const h of wired) {
+    const method = h.method!;
+    const m = cls.members.find((x) => x.name === method && x.kind === "method" && !x.isStatic);
+    if (!m) {
+      if (missing.has(method)) continue;
+      missing.add(method);
+      report(
+        cls.nameStart,
+        cls.nameStart + cls.name.length,
+        "error",
+        "missing-handler",
+        `${whose(h)} is wired to ${method}, which ${cls.name} does not declare.`,
+        [],
+        { kind: "handler-stub", method, sample: h.sample },
+      );
+      continue;
+    }
+    if (m.parameters.length > 1) {
+      report(
+        m.start,
+        m.start + method.length,
+        "warning",
+        "handler-mismatch",
+        `${method} handles ${whose(h)}, which passes one value: a handler takes one parameter.`,
+      );
+      continue;
+    }
+    const param = m.parameters[0];
+    const classOf = (text: string) => {
+      const t = parseType(text);
+      const classes = t ? receiverClasses(t) : null;
+      return classes?.length === 1 ? classes[0]!.name : undefined;
+    };
+    const want = param?.type ? classOf(param.type.text) : undefined;
+    const got = h.sample ? classOf(h.sample) : undefined;
+    if (!param?.type || !want || !got) continue;
+    const ancestry = host.ancestry(got);
+    if (!ancestry || ancestry.includes(want)) continue;
+    report(
+      param.type.start,
+      param.type.end,
+      "warning",
+      "handler-mismatch",
+      `${whose(h)} passes a ${got}, which is not a ${want}.`,
+      h.sample ? [h.sample] : [],
+    );
+  }
 }
 
 /** The iterator protocol every Sequence answers; the library documents it
@@ -83,6 +232,9 @@ function baseName(name: string): string {
 }
 
 // ── Did you mean ──────────────────────────────────────────────────────────
+
+/** Where a program's own classes come from (not the core's or the desktop's). */
+const OWN_ORIGINS: ReadonlySet<string> = new Set(["user", "project", "model"]);
 
 /** Edit distance with adjacent transpositions (`txet` → `text` is one). */
 export function editDistance(a: string, b: string): number {
@@ -181,7 +333,13 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     hiddenMembers(host, scopes, report);
     importRule(host, scopes, report);
     notImportedRule(host, unitId, scopes, report);
-    return found;
+    unknownTypeRule(host, unit, scopes, report);
+    handlerRule(host, unitId, scopes, report);
+    assignRule(host, unit, scopes, report);
+    keyRule(host, unit, scopes, report);
+    if (host.typing() === "strict") untypedRule(scopes, report);
+    const level = host.typing();
+    return found.flatMap((d) => atLevel(d, level) ?? []);
   });
   out.push(...(host.provider.diagnostics?.(unitId) ?? []));
   out.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -292,15 +450,17 @@ function memberRules(
   /** Check a use of `name` against the members of `via` that bear it. */
   const checkShape = (
     at: Token,
-    via: TypeRef,
+    via: Type,
     members: readonly { owner: LangClass; member: LangMember }[],
     use: Use,
   ): void => {
     const overloads: { arity: number; params: readonly string[] }[] = [];
     const name = at.text;
-    const who = via.className;
+    // Only a receiver of one class is checked: a union is never reported.
+    const who = className(via);
+    if (!who) return;
     // A subclass may declare the name again with another shape.
-    if (!via.static && host.definedBelow(via.className).has(name)) return;
+    if (!isStaticType(via) && host.definedBelow(who).has(name)) return;
     const methods: { owner: LangClass; member: LangMember }[] = [];
     const getters: LangMember[] = [];
     const setters: LangMember[] = [];
@@ -390,6 +550,108 @@ function memberRules(
     }
   };
 
+  /** Each argument of a call against the one overload its count picks
+   *  (type-mismatch): only a certain argument type, only a declared
+   *  parameter type, only a receiver of one class. */
+  const checkArguments = (
+    at: Token,
+    via: Type,
+    named: readonly { owner: LangClass; member: LangMember }[],
+    use: Use,
+  ): void => {
+    if (use.kind !== "call" || !className(via)) return;
+    const fits = named.filter(
+      (x) =>
+        (x.member.kind === "method" || x.member.kind === "constructor") &&
+        host.arityOf(x.owner, x.member) === use.args,
+    );
+    if (fits.length !== 1) return;
+    const found = fits[0]!;
+    // A trailing block (`list.each {|a, b| … }`) against the Fn it is
+    // given: more parameters than it is called with is not-callable.
+    const block =
+      use.close !== undefined
+        ? trailingBlock(tokens, use.close)
+          ? use.close + 1
+          : -1
+        : tokens.indexOf(at) + 1;
+    if (block > 0 && tokens[block]?.text === "{") checkBlock(at, found, via, use.args - 1, block);
+    if (use.open === undefined || use.close === undefined) return;
+    const names = host.paramNames(found.member);
+    argumentSpans(tokens, use.open, use.close).forEach(([from, to], i) => {
+      const declared = host.paramType(found, via, i);
+      if (!declared) return;
+      if (mapLiteralFor(host, unit, tokens, from, to, declared, report)) return;
+      const given = host.valueIn(unit, from, to);
+      const actual = given && mismatch(host, tokens, from, to, given, declared);
+      if (!actual) return;
+      reportMismatch(
+        tokens,
+        from,
+        to,
+        actual,
+        declared,
+        `${at.text}'s ${names[i] ?? `argument ${i + 1}`}`,
+        report,
+      );
+    });
+  };
+
+  /** A block literal at `open` passed as parameter `index` of `found`. */
+  const checkBlock = (
+    at: Token,
+    found: { owner: LangClass; member: LangMember },
+    via: Type,
+    index: number,
+    open: number,
+  ): void => {
+    if (tokens[open + 1]?.text !== "|") return;
+    // Each parameter is the first name after `|` or a `,` (an annotation's
+    // words — `n as Num or Null` — are not parameters).
+    const names: Token[] = [];
+    let close = open + 2;
+    let expecting = true;
+    let depth = 0;
+    for (; close < tokens.length && tokens[close]!.text !== "|"; close++) {
+      const x = tokens[close]!;
+      if (x.text === "(") depth++;
+      else if (x.text === ")") depth--;
+      else if (x.text === "," && depth === 0) expecting = true;
+      else if (expecting && x.kind === "ident") {
+        names.push(x);
+        expecting = false;
+      }
+    }
+    const declared = host.paramType(found, via, index);
+    const fn = declared && (nonNull(declared) ?? declared);
+    if (fn?.kind !== "fn" || names.length <= fn.params.length) return;
+    const given = fn.params.length;
+    const kept = names.slice(0, given).map((n) => n.text);
+    report(
+      tokens[open + 1]!.start,
+      tokens[close]!.end,
+      "warning",
+      "not-callable",
+      `${at.text} calls its block with ${given === 0 ? "nothing" : `${given} value${given === 1 ? "" : "s"}`}; this block takes ${names.length}.`,
+      [],
+      {
+        kind: "edits",
+        fixes: [
+          {
+            title: given === 0 ? "Remove the block's parameters" : `Keep |${kept.join(", ")}|`,
+            spans: [
+              {
+                start: tokens[open + 1]!.start,
+                end: tokens[close]!.end,
+                text: given === 0 ? "" : `|${kept.join(", ")}|`,
+              },
+            ],
+          },
+        ],
+      },
+    );
+  };
+
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k]!;
     if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
@@ -400,6 +662,9 @@ function memberRules(
     if (dotted) {
       const via = host.valueBefore(unit, k - 2);
       if (!via) continue;
+      possiblyNull(host, unit, scopes, k, via, report);
+      const viaName = className(via);
+      if (!viaName) continue;
       const all = host.membersOf(via);
       if (!all) continue;
       const use = useAt(tokens, k, true);
@@ -407,12 +672,12 @@ function memberRules(
       const named = all.filter((x) => baseName(x.member.name) === t.text);
       if (named.length === 0) {
         if (PROTOCOL.has(t.text)) continue;
-        if (!via.static && host.definedBelow(via.className).has(t.text)) continue;
+        if (!isStaticType(via) && host.definedBelow(viaName).has(t.text)) continue;
         const names = all
           .map((x) => baseName(x.member.name))
           .filter((n) => /^[A-Za-z_]/.test(n) && !n.endsWith("_"));
         const guess = closestNames(t.text, names);
-        const what = via.static ? `class ${via.className}` : via.className;
+        const what = isStaticType(via) ? `class ${viaName}` : viaName;
         report(
           t.start,
           t.end,
@@ -423,35 +688,64 @@ function memberRules(
         );
         continue;
       }
+      // Only its own class reaches a private member (F15 Decision 6).
+      if (named.every((x) => x.member.private)) {
+        const owner = named[0]!.owner.name;
+        const self = host.receiverAt(unit, t.start);
+        if (!self || className(self) !== owner) {
+          report(
+            t.start,
+            t.end,
+            "error",
+            "private-member",
+            `${t.text} is ${owner}'s own: only ${owner}'s code reaches it. Expose what a form needs (${owner}'s Exposed list, or a property in its code).`,
+          );
+          continue;
+        }
+      }
       checkShape(t, via, named, use);
+      checkArguments(t, via, named, use);
       continue;
     }
     // A bare name: Wren sends a lowercase name nothing declares to `this`.
     if (!/^[a-z]/.test(t.text)) continue;
     const self = host.receiverAt(unit, t.start);
-    if (!self) continue;
+    const selfName = self ? className(self) : undefined;
+    if (!self || !selfName) continue;
     if (o.key.startsWith("send:")) {
       if (declaredNear(t.text, t.start)) continue;
       const mine = host.membersOf(self);
-      const other = host.membersOf({ className: self.className, static: !self.static });
+      const other = host.membersOf(
+        isStaticType(self)
+          ? { kind: "class", name: selfName }
+          : { kind: "class", name: selfName, static: true },
+      );
       if (!mine || !other) continue;
       // Wren resolves the send at run time on either side it is written
       // from; the service's implicit this looks at both, so does this.
       if ([...mine, ...other].some((x) => baseName(x.member.name) === t.text)) continue;
-      if (host.definedBelow(self.className).has(t.text)) continue;
-      const names = [
-        ...mine.map((x) => baseName(x.member.name)),
-        ...scopes.locals
-          .filter((l) => l.kind !== "module" && l.from <= t.start && t.start <= l.to)
-          .map((l) => l.name),
-      ].filter((n) => /^[a-z]/.test(n) && !n.endsWith("_"));
-      const guess = closestNames(t.text, names);
+      if (host.definedBelow(selfName).has(t.text)) continue;
+      const callable = (n: string) => /^[a-z]/.test(n) && !n.endsWith("_");
+      const locals = scopes.locals
+        .filter((l) => l.kind !== "module" && l.from <= t.start && t.start <= l.to)
+        .map((l) => l.name);
+      // The program's own names (its members, a designer's controls, the
+      // locals in scope) are the likelier slip than the library's, which
+      // every widget inherits by the hundred: offer those only when none of
+      // the program's is close.
+      const own = [
+        ...mine.filter((x) => OWN_ORIGINS.has(x.owner.origin)).map((x) => baseName(x.member.name)),
+        ...locals,
+      ].filter(callable);
+      const all = [...mine.map((x) => baseName(x.member.name)), ...locals].filter(callable);
+      const near = closestNames(t.text, own);
+      const guess = near.length ? near : closestNames(t.text, all);
       report(
         t.start,
         t.end,
         "error",
         "unknown-name",
-        `${self.className} has no member named ${t.text}; this line fails when it runs.${didYouMean(guess)}`,
+        `${selfName} has no member named ${t.text}; this line fails when it runs.${didYouMean(guess)}`,
         guess,
       );
       continue;
@@ -460,16 +754,605 @@ function memberRules(
     if (tokens[k + 1]?.text !== "(") continue;
     const r = host.resolveAt(unit, t.start, [t.text]);
     if (r?.kind !== "member" || !r.member) continue;
-    const side: TypeRef = {
-      className: self.className,
-      ...(onClass(r.member) ? { static: true } : {}),
-    };
+    const side: Type = onClass(r.member)
+      ? { kind: "class", name: selfName, static: true }
+      : { kind: "class", name: selfName };
     const all = host.membersOf(side);
     const use = useAt(tokens, k, false);
     if (!all || !use) continue;
     const named = all.filter((x) => baseName(x.member.name) === t.text);
-    if (named.length) checkShape(t, side, named, use);
+    if (named.length) {
+      checkShape(t, side, named, use);
+      checkArguments(t, side, named, use);
+    }
   }
+}
+
+/** Each argument's token range [from, to) between a call's parentheses. */
+function argumentSpans(tokens: readonly Token[], open: number, close: number): [number, number][] {
+  const out: [number, number][] = [];
+  if (close <= open + 1) return out;
+  let from = open + 1;
+  let depth = 0;
+  for (let k = open + 1; k < close; k++) {
+    const x = tokens[k]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") depth--;
+    else if (x === "," && depth === 0) {
+      out.push([from, k]);
+      from = k + 1;
+    }
+  }
+  out.push([from, close]);
+  return out;
+}
+
+/** Whether `actual` going where `declared` is checked is a mismatch the
+ *  checker can settle. A lone literal token is checked as that literal
+ *  (`"round"` fits `"butt" or "round"`); a String or Num whose value is not
+ *  known fits a union of their literals (it may be one of them); and Null
+ *  is possibly-null's, not this rule's (Standard). */
+function mismatch(
+  host: DiagnosticsHost,
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+  actual: Type,
+  declared: Type,
+): Type | null {
+  let value = nonNull(actual) ?? actual;
+  const lone = to === from + 1 ? tokens[from]! : null;
+  if (lone?.kind === "string" && !lone.text.includes("%(") && lone.text.startsWith('"'))
+    value = { kind: "literal", value: lone.text.slice(1, -1) };
+  else if (lone?.kind === "number" && Number.isFinite(Number(lone.text)))
+    value = { kind: "literal", value: Number(lone.text) };
+  // A value that is not a lone literal may be any of its class's values:
+  // it is checked against the literals widened to their classes (a
+  // `List(of String)` fits a `List(of "bold" or "italic")`).
+  const target = unrecorded(value.kind === "literal" ? declared : widenLiterals(declared));
+  if (host.assignable(value, target)) return null;
+  return value;
+}
+
+/** `type` with every record shape made `Any`: a record's keys are T9's
+ *  (unknown-key, missing-key), and a value class of the same shape (a
+ *  generated `DesignItem`) crosses where one is declared. */
+function unrecorded(type: Type): Type {
+  switch (type.kind) {
+    case "record":
+      return { kind: "any" };
+    case "union":
+      return { kind: "union", of: type.of.map(unrecorded) };
+    case "class":
+      return type.args?.length ? { ...type, args: type.args.map(unrecorded) } : type;
+    case "fn":
+      return type.returns
+        ? { kind: "fn", params: type.params.map(unrecorded), returns: unrecorded(type.returns) }
+        : { kind: "fn", params: type.params.map(unrecorded) };
+    default:
+      return type;
+  }
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A map literal (exactly tokens [from, to)) where a record is expected
+ *  (§ 3.5): each string-literal key against the record's fields
+ *  (unknown-key, with did you mean), each value against its field's type,
+ *  and each required field it lacks (missing-key, with Add the key). True
+ *  when it was such a literal, so the caller checks nothing more. */
+function mapLiteralFor(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+  declared: Type,
+  report: Report,
+): boolean {
+  if (tokens[from]?.text !== "{" || closer(tokens, from) !== to - 1) return false;
+  const fields = host.recordFields(declared);
+  if (!fields) return false;
+  const seen = new Set<string>();
+  let entryStart = from + 1;
+  const entries: [number, number][] = [];
+  for (let k = from + 1, depth = 0; k < to - 1; k++) {
+    const x = tokens[k]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") depth--;
+    else if (x === "," && depth === 0) {
+      entries.push([entryStart, k]);
+      entryStart = k + 1;
+    }
+  }
+  if (entryStart < to - 1) entries.push([entryStart, to - 1]);
+  const names = Object.keys(fields);
+  for (const [a, b] of entries) {
+    const key = tokens[a];
+    if (key?.kind !== "string" || tokens[a + 1]?.text !== ":" || key.text.includes("%(")) continue;
+    const name = key.text.slice(1, -1);
+    seen.add(name);
+    const field = fields[name];
+    if (!field) {
+      const guess = closestNames(name, names);
+      report(
+        key.start,
+        key.end,
+        "warning",
+        "unknown-key",
+        `${recordName(declared)} has no key "${name}".${didYouMean(guess.map((g) => `"${g}"`))}`,
+        guess.map((g) => `"${g}"`),
+      );
+      continue;
+    }
+    if (a + 2 >= b) continue;
+    const value = host.valueIn(unit, a + 2, b);
+    const actual = value && mismatch(host, tokens, a + 2, b, value, field.type);
+    if (actual) reportMismatch(tokens, a + 2, b, actual, field.type, `"${name}"`, report);
+  }
+  const missing = names.filter((n) => !fields[n]!.optional && !seen.has(n));
+  if (missing.length) {
+    const close = tokens[to - 1]!;
+    const added = missing.map((n) => `"${n}": ${placeholder(fields[n]!.type)}`).join(", ");
+    report(
+      tokens[from]!.start,
+      tokens[from]!.end,
+      "warning",
+      "missing-key",
+      `${recordName(declared)} needs ${missing.map((n) => `"${n}"`).join(", ")}.`,
+      [],
+      {
+        kind: "edits",
+        fixes: [
+          {
+            title: `Add ${missing.map((n) => `"${n}"`).join(", ")}`,
+            spans: [
+              {
+                start: close.start,
+                end: close.start,
+                text: `${entries.length ? ", " : ""}${added}`,
+              },
+            ],
+          },
+        ],
+      },
+    );
+  }
+  return true;
+}
+
+/** A record's name for a message: its declaration's, else "This record". */
+function recordName(type: Type): string {
+  const t = nonNull(type) ?? type;
+  return t.kind === "record" && t.name ? t.name : "This record";
+}
+
+/** A value to fill a missing key with, by its type. */
+function placeholder(type: Type): string {
+  const t = nonNull(type) ?? type;
+  if (t.kind === "literal") return JSON.stringify(t.value);
+  if (t.kind === "union") {
+    const lit = t.of.find((x) => x.kind === "literal");
+    if (lit?.kind === "literal") return JSON.stringify(lit.value);
+  }
+  if (t.kind !== "class") return "null";
+  if (t.name === "String" || t.name === "FilePath") return '""';
+  if (t.name === "Num" || t.name === "Int") return "0";
+  if (t.name === "Bool") return "false";
+  if (t.name === "List") return "[]";
+  if (t.name === "Map") return "{}";
+  return "null";
+}
+
+/** `x["key"]` on a record where `key` is no field of it (unknown-key). */
+function keyRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+): void {
+  const tokens = scopes.tokens;
+  for (let k = 1; k < tokens.length - 2; k++) {
+    if (tokens[k]!.text !== "[") continue;
+    const key = tokens[k + 1]!;
+    if (key.kind !== "string" || tokens[k + 2]!.text !== "]" || key.text.includes("%(")) continue;
+    const before = tokens[k - 1]!;
+    // A subscript follows a value; `[` after anything else opens a list.
+    if (
+      !(
+        before.kind === "ident" ||
+        before.kind === "string" ||
+        before.text === ")" ||
+        before.text === "]"
+      )
+    )
+      continue;
+    if (WREN_KEYWORDS.has(before.text) && before.text !== "this") continue;
+    const via = host.valueBefore(unit, k - 1);
+    const fields = via && host.recordFields(via);
+    if (!fields) continue;
+    const name = key.text.slice(1, -1);
+    // An empty key is one being typed.
+    if (!name || fields[name]) continue;
+    const guess = closestNames(name, Object.keys(fields));
+    report(
+      key.start,
+      key.end,
+      "warning",
+      "unknown-key",
+      `${recordName(via!)} has no key "${name}".${didYouMean(guess.map((g) => `"${g}"`))}`,
+      guess.map((g) => `"${g}"`),
+    );
+  }
+}
+
+/** A value's class as a message says it: a literal is its class. */
+function said(type: Type): string {
+  if (type.kind === "literal") return typeof type.value === "string" ? "String" : "Num";
+  return label(type);
+}
+
+/** The one conversion that is obvious: a String wanted, a Num or Bool
+ *  given — `.toString` (parenthesized when the value is more than a chain). */
+function conversion(
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+  actual: Type,
+  declared: Type,
+): { title: string; spans: { start: number; end: number; text: string }[] } | null {
+  const wanted = nonNull(declared) ?? declared;
+  const text = wanted.kind === "class" && !wanted.static ? wanted.name : "";
+  if (text !== "String" && text !== "FilePath") return null;
+  const given =
+    actual.kind === "literal" ? said(actual) : actual.kind === "class" ? actual.name : "";
+  if (given !== "Num" && given !== "Int" && given !== "Bool") return null;
+  const chain = tokens
+    .slice(from, to)
+    .every((t) => t.kind !== "punct" || t.text === "." || t.text === "(" || t.text === ")");
+  const start = tokens[from]!.start;
+  const end = tokens[to - 1]!.end;
+  return {
+    title: "Convert with .toString",
+    spans: chain
+      ? [{ start: end, end, text: ".toString" }]
+      : [
+          { start, end: start, text: "(" },
+          { start: end, end, text: ").toString" },
+        ],
+  };
+}
+
+function reportMismatch(
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+  actual: Type,
+  declared: Type,
+  where: string,
+  report: Report,
+  annotation?: { start: number; end: number },
+): void {
+  const fixes: { title: string; spans: { start: number; end: number; text: string }[] }[] = [];
+  const convert = conversion(tokens, from, to, actual, declared);
+  if (convert) fixes.push(convert);
+  if (annotation) {
+    const written = printType(
+      actual.kind === "literal" ? { kind: "class", name: said(actual) } : actual,
+    );
+    fixes.push({
+      title: `Change the annotation to ${written}`,
+      spans: [{ start: annotation.start, end: annotation.end, text: written }],
+    });
+  }
+  report(
+    tokens[from]!.start,
+    tokens[to - 1]!.end,
+    "warning",
+    "type-mismatch",
+    `${capitalized(article(said(actual)))} does not fit ${where}, which is ${article(said(declared))}.`,
+    [],
+    fixes.length ? { kind: "edits", fixes } : undefined,
+  );
+}
+
+/** The token range [from, to) of a value that runs to its line's end
+ *  (brackets balanced), from token `k`. */
+function valueToLineEnd(tokens: readonly Token[], k: number): [number, number] {
+  const line = tokens[k]?.line;
+  let depth = 0;
+  let j = k;
+  for (; j < tokens.length && tokens[j]!.line === line; j++) {
+    const x = tokens[j]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") {
+      if (depth === 0) break;
+      depth--;
+    }
+  }
+  return [k, j];
+}
+
+/** Whether the `{` at `open` is a block literal (`list.each {`, `Fn.new {`,
+ *  `{|x| …}`), not a control structure's or a member's body: a `return`
+ *  inside one returns from the block. */
+function isBlockLiteral(tokens: readonly Token[], open: number): boolean {
+  if (tokens[open + 1]?.text === "|") return true;
+  const before = tokens[open - 1];
+  if (!before) return false;
+  if (before.text === "else") return false;
+  if (before.text === ")") {
+    // `if (…) {`, `while (…) {`, `for (…) {` — or a call's `f(x) {`.
+    let depth = 0;
+    for (let j = open - 1; j >= 0; j--) {
+      const x = tokens[j]!.text;
+      if (x === ")") depth++;
+      else if (x === "(" && --depth === 0) {
+        const head = tokens[j - 1]?.text;
+        return !(head === "if" || head === "while" || head === "for");
+      }
+    }
+    return false;
+  }
+  return before.kind === "ident" && !WREN_KEYWORDS.has(before.text);
+}
+
+/** Annotated variables, fields and results (type-mismatch): `var x as T =
+ *  v`, `x = v` and `_f = v` where the declaration says a type, and
+ *  `return v` in a member whose head says what it returns. */
+function assignRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+): void {
+  const tokens = scopes.tokens;
+  for (const l of scopes.locals) {
+    if (!l.annotation || !l.init) continue;
+    const declared = host.resolveAt(unit, l.at.start, [l.name])?.type;
+    if (declared && mapLiteralFor(host, unit, tokens, l.init[0], l.init[1], declared, report))
+      continue;
+    const found = declared && host.valueIn(unit, l.init[0], l.init[1]);
+    const actual = found && mismatch(host, tokens, l.init[0], l.init[1], found, declared!);
+    if (!declared || !actual) continue;
+    reportMismatch(tokens, l.init[0], l.init[1], actual, declared, l.name, report, l.annotation);
+  }
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]!;
+    // `x = v` / `_f = v` (not `==`, not a member `.x = v`, not `var x =`).
+    if (
+      t.kind === "ident" &&
+      tokens[k + 1]?.text === "=" &&
+      tokens[k - 1]?.text !== "." &&
+      tokens[k - 1]?.text !== "var"
+    ) {
+      const [from, to] = valueToLineEnd(tokens, k + 2);
+      if (from >= to) continue;
+      let declared: Type | undefined;
+      let annotation: { start: number; end: number } | undefined;
+      if (t.text.startsWith("_")) {
+        const cls = scopes.outline.classes.find(
+          (c) => t.start >= c.open && t.start <= (c.close ?? c.end),
+        );
+        const field = cls && scopes.fields.get(cls.name)?.find((f) => f.name === t.text);
+        if (!field?.annotation) continue;
+        declared = host.resolveAt(unit, t.start, [t.text])?.type;
+        annotation = field.annotation;
+      } else {
+        const decl = scopes.locals
+          .filter(
+            (l) =>
+              l.name === t.text &&
+              t.start >= l.from &&
+              t.start <= l.to &&
+              (l.kind === "module" || l.at.start <= t.start),
+          )
+          .sort((a, b) => b.from - a.from)[0];
+        if (!decl?.annotation) continue;
+        // The declared type, not a narrowed one: an assignment may undo it.
+        declared = host.resolveAt(unit, decl.at.start, [decl.name])?.type;
+        annotation = decl.annotation;
+      }
+      if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
+      const found = declared && host.valueIn(unit, from, to);
+      const actual = found && mismatch(host, tokens, from, to, found, declared!);
+      if (!declared || !actual) continue;
+      reportMismatch(tokens, from, to, actual, declared, t.text, report, annotation);
+      continue;
+    }
+    if (t.text !== "return") continue;
+    const cls = scopes.outline.classes.find(
+      (c) => t.start >= c.open && t.start <= (c.close ?? c.end),
+    );
+    const m = cls?.members.find(
+      (x) => x.bodyStart !== null && t.start > x.bodyStart && t.start < (x.bodyEnd ?? x.end),
+    );
+    if (!cls || !m?.returns) continue;
+    // A return inside a block literal returns from the block.
+    let inBlock = false;
+    for (let j = k - 1, depth = 0; j >= 0 && tokens[j]!.start >= (m.bodyStart ?? 0); j--) {
+      const x = tokens[j]!.text;
+      if (x === "}") depth++;
+      else if (x === "{") {
+        if (depth > 0) depth--;
+        else if (isBlockLiteral(tokens, j)) {
+          inBlock = true;
+          break;
+        }
+      }
+    }
+    if (inBlock) continue;
+    const [from, to] = valueToLineEnd(tokens, k + 1);
+    if (from >= to || tokens[from]!.line !== t.line) continue;
+    const declared = memberTypes(cls, m, (name) => host.named(name)).returns;
+    if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
+    const found = declared && host.valueIn(unit, from, to);
+    const actual = found && mismatch(host, tokens, from, to, found, declared!);
+    if (!declared || !actual) continue;
+    reportMismatch(tokens, from, to, actual, declared, `${m.name}'s result`, report, m.returns);
+  }
+}
+
+/** The named members a null answers: Object's (`toString`, `type`, `is`). */
+const NULL_MEMBERS = new Set(["toString", "type", "is"]);
+
+/** Strict (§ 5.3): a method's parameter, a field, or a public method's or
+ *  getter's result with no type written. Each is info with Add annotation:
+ *  ` as ` where the type goes (type completion opens after `as `). An
+ *  override's are its overridden member's (§ 3.9), a setter's result and
+ *  a constructor's are not results, and a `_`-private member is its
+ *  class's business. */
+function untypedRule(scopes: UnitScopes, report: Report): void {
+  const add = (at: number, name: string, what: string) =>
+    report(at, at + name.length, "info", "untyped", `${what} has no type.`, [], {
+      kind: "edits",
+      fixes: [
+        {
+          title: "Add annotation…",
+          spans: [{ start: at + name.length, end: at + name.length, text: " as " }],
+        },
+      ],
+    });
+  for (const cls of scopes.outline.classes) {
+    for (const m of cls.members) {
+      if (m.name.replace(/=$/, "").endsWith("_")) continue;
+      for (const p of m.parameters) if (!p.type) add(p.start, p.name, `Parameter ${p.name}`);
+      const result =
+        m.kind === "method" ||
+        m.kind === "getter" ||
+        (m.kind === "static" && !m.name.endsWith("="));
+      if (result && !m.returns && m.bodyStart !== null) {
+        // After the head: the parameter list's close, or the name.
+        const head = scopes.tokens.find(
+          (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),
+        );
+        if (!head) continue;
+        let end = scopes.tokens.indexOf(head);
+        if (scopes.tokens[end + 1]?.text === "(") {
+          let depth = 0;
+          for (let j = end + 1; j < scopes.tokens.length; j++) {
+            const x = scopes.tokens[j]!.text;
+            if (x === "(") depth++;
+            else if (x === ")" && --depth === 0) {
+              end = j;
+              break;
+            }
+          }
+        }
+        const tok = scopes.tokens[end]!;
+        report(head.start, head.end, "info", "untyped", `${m.name}'s result has no type.`, [], {
+          kind: "edits",
+          fixes: [
+            { title: "Add annotation…", spans: [{ start: tok.end, end: tok.end, text: " as " }] },
+          ],
+        });
+      }
+    }
+    for (const f of scopes.fields.get(cls.name) ?? [])
+      if (!f.annotation && !f.name.endsWith("_")) add(f.at.start, f.name, `Field ${f.name}`);
+  }
+}
+
+/** Tokens that end a line in the middle of a statement: the next line
+ *  continues it, so no guard can be put before it. */
+const LINE_CONTINUES = new Set([
+  ",",
+  "(",
+  "[",
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "&&",
+  "||",
+  "?",
+  ":",
+  "=",
+  "==",
+  "!=",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  ".",
+  "..",
+  "...",
+]);
+
+/** `x.name` where `x` — a local or parameter, the variables that narrow
+ *  (§ 5.2) — may be null here and the member is not one Null has. A module
+ *  variable or field is never reported: nothing the code writes can prove
+ *  it non-null (any method may assign it), so the warning could not be
+ *  answered. The fix puts `if (x == null) return` before the statement, in
+ *  a member body, when the statement starts its line. */
+function possiblyNull(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  k: number,
+  via: Type,
+  report: Report,
+): void {
+  const tokens = scopes.tokens;
+  const recv = tokens[k - 2];
+  const member = tokens[k]!;
+  if (!recv || recv.kind !== "ident" || tokens[k - 3]?.text === ".") return;
+  // An explicit `or Null`: Any may be null too, but says nothing.
+  const nullable =
+    via.kind === "union" && via.of.some((x) => x.kind === "class" && x.name === "Null");
+  if (!nullable || !nonNull(via)) return;
+  const decl = scopes.locals
+    .filter(
+      (l) =>
+        l.name === recv.text &&
+        recv.start >= l.from &&
+        recv.start <= l.to &&
+        (l.kind === "module" || l.at.start <= recv.start),
+    )
+    .sort((a, b) => b.from - a.from)[0];
+  if (!decl || decl.kind === "module") return;
+  // What a null answers (Null's and Object's named members, the core's).
+  if (NULL_MEMBERS.has(member.text)) return;
+  const source = unit.source;
+  const lineStart = source.lastIndexOf("\n", recv.start - 1) + 1;
+  const indent = /^[ \t]*/.exec(source.slice(lineStart))![0];
+  const first = tokens.findIndex((t) => t.start >= lineStart);
+  const inMember = scopes.outline.classes.some((c) =>
+    c.members.some(
+      (m) => m.bodyStart !== null && recv.start > m.bodyStart && recv.start < (m.bodyEnd ?? m.end),
+    ),
+  );
+  const startsLine =
+    first >= 0 &&
+    !LINE_CONTINUES.has(tokens[first]!.text) &&
+    !(
+      first > 0 &&
+      LINE_CONTINUES.has(tokens[first - 1]!.text) &&
+      tokens[first - 1]!.line < tokens[first]!.line
+    );
+  const guard = `if (${recv.text} == null) return`;
+  report(
+    member.start,
+    member.end,
+    "info",
+    "possibly-null",
+    `${recv.text} may be null here: its type is ${label(via)}.`,
+    [],
+    inMember && startsLine
+      ? {
+          kind: "edits",
+          fixes: [
+            {
+              title: `Add ${guard}`,
+              spans: [{ start: lineStart, end: lineStart, text: `${indent}${guard}\n` }],
+            },
+          ],
+        }
+      : undefined,
+  );
 }
 
 /** A `var` inside a block that nothing reads or writes. Not a parameter —
@@ -537,16 +1420,21 @@ const PURE_PUNCT = new Set([
   "...",
 ]);
 
-/** The statement `var name [= value]` whose name is token `k`: where it
- *  starts and ends, where its value is, and whether that value is pure
- *  (literals, names and operators — dropping it drops no effect). */
+/** The statement `var name [as Type] [= value]` whose name is token `k`:
+ *  where it starts and ends, where its value is, and whether that value is
+ *  pure (literals, names and operators — dropping it drops no effect). */
 function unusedRepair(scopes: UnitScopes, k: number): DiagnosticRepair {
   const tokens = scopes.tokens;
   const source = scopes.source;
   const start = tokens[k - 1]!.start;
-  if (tokens[k + 1]?.text !== "=")
-    return { kind: "unused", start, end: tokens[k]!.end, value: null, pure: true };
-  const first = k + 2;
+  // The `=` follows the name, or its annotation.
+  const eq =
+    tokens[k + 1]?.text === "as" && tokens[k + 1]!.line === tokens[k]!.line
+      ? Math.max(typeEnd(tokens, k + 2), k + 2)
+      : k + 1;
+  if (tokens[eq]?.text !== "=")
+    return { kind: "unused", start, end: tokens[eq - 1]!.end, value: null, pure: true };
+  const first = eq + 1;
   let depth = 0;
   let last = first;
   for (let j = first; j < tokens.length; j++) {
@@ -627,7 +1515,9 @@ function hiddenMembers(host: DiagnosticsHost, scopes: UnitScopes, report: Report
         (t) => t.start >= m.start && t.start < (m.bodyStart ?? m.end) && t.text === name,
       );
       if (!tok) continue;
-      const what = hit.returns ? article(hit.returns.className) : "an object";
+      const what = hit.returns
+        ? article(className(hit.returns) ?? label(hit.returns))
+        : "an object";
       report(
         tok.start,
         tok.end,
@@ -684,6 +1574,9 @@ function importRule(host: DiagnosticsHost, scopes: UnitScopes, report: Report): 
     const path = tokens[k + 1];
     if (path?.kind !== "string" || path.text.startsWith('"""')) continue;
     const name = path.text.slice(1, path.text.endsWith('"') ? -1 : undefined);
+    // Another project (a `.wrench` library) is a file, not a module the VM
+    // links: the editor that knows where the program lives resolves it.
+    if (isLibraryImport(name)) continue;
     const names = importable[name];
     if (!names) {
       const guess = closestNames(name, modules);

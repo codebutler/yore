@@ -1,0 +1,170 @@
+// FileList — the files in a folder that match a pattern, as a list the user
+// picks from. It reads the folder through the FileSource seam, lazily and
+// again on `reload()`; the selection is the list's own and follows the user.
+
+import { signal } from "../../../std/signal.ts";
+import { fileRows, normalizePath } from "../file-rows.ts";
+import { listFolder } from "../file-source.ts";
+import { SelectList, type SelectListItem } from "./select-list.ts";
+import { Widget, foregroundColor } from "./widget.ts";
+
+/**
+ * The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*`
+ * lists them all), sorted by name, for the user to pick from. `value` is the
+ * picked file's name.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for FileList
+ * var files = FileList.new("/Home/Documents", "*.txt")
+ * files.onChange {|e| System.print("picked %(e.value)") }
+ * System.print(files.pattern) //> *.txt
+ * ```
+ *
+ * @wren-control icon=wrench-filelist size=160x120 min=30x30 event=Change
+ * @wren-category Lists
+ */
+export class FileList extends Widget {
+  #list = new SelectList<number>()
+    .empty("")
+    .grow()
+    .minH(0)
+    .scrollY()
+    .size("inherit")
+    .boxBorder()
+    .border(foregroundColor(0.35));
+  #rows = signal<readonly SelectListItem<number>[]>([]);
+  #folder: string;
+  #pattern: string;
+  #files: readonly string[] = [];
+  #value: string | null = null;
+  #generation = 0;
+  #loaded = false;
+  #change: ((value: string | null) => void)[] = [];
+  #doubleClick: ((value: string) => void)[] = [];
+  #load: ((files: string[]) => void)[] = [];
+
+  /** Makes a list of the files in a folder that match a pattern. */
+  constructor(folder = "/Home/Documents", pattern = "*.*") {
+    super("box");
+    this.#folder = normalizePath(folder);
+    this.#pattern = pattern;
+    this.flexCol().size(16).append(this.#list);
+    this.#list
+      .bindRows(this.#rows)
+      .onChange((index) => {
+        this.#show(this.#files[index] ?? null);
+        for (const fn of this.#change) fn(this.#value);
+      })
+      .onItemDoubleClick((index) => {
+        const name = this.#files[index];
+        if (name !== undefined) for (const fn of this.#doubleClick) fn(name);
+      });
+    this.reload();
+  }
+
+  /**
+   * Lists the files in that folder.
+   *
+   * @wren-design row=path
+   */
+  folder(path: string): this {
+    const next = normalizePath(path);
+    if (next === this.#folder) return this;
+    this.#folder = next;
+    return this.reload();
+  }
+
+  /** The folder whose files are listed. */
+  getFolder(): string {
+    return this.#folder;
+  }
+
+  /**
+   * Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
+   *
+   * @wren-design
+   */
+  pattern(value: string): this {
+    if (value === this.#pattern) return this;
+    this.#pattern = value;
+    return this.reload();
+  }
+
+  /** Which files are listed. */
+  getPattern(): string {
+    return this.#pattern;
+  }
+
+  /** The names of the files listed, in order. */
+  getFiles(): string[] {
+    return [...this.#files];
+  }
+
+  /** Selects the file with that name (null: none; a name not listed selects none). */
+  value(name: string | null): this {
+    return this.#show(name);
+  }
+
+  /** The selected file's name, or null. */
+  getValue(): string | null {
+    return this.#value;
+  }
+
+  /** Gives the list the keyboard focus. */
+  override focus(preventScroll = false): this {
+    this.#list.focus(preventScroll);
+    return this;
+  }
+
+  /** Reads the folder again (files added or removed since show up). */
+  reload(): this {
+    const at = ++this.#generation;
+    const folder = this.#folder;
+    const pattern = this.#pattern;
+    void listFolder(folder).then((entries) => {
+      if (at !== this.#generation || this.lifecycle === "disposed") return;
+      this.#files = fileRows(entries, pattern);
+      this.#loaded = true;
+      this.#rows.set(this.#files.map((name, index) => ({ id: index, label: name })));
+      this.#show(this.#value);
+      for (const fn of this.#load) fn([...this.#files]);
+    });
+    return this;
+  }
+
+  /**
+   * The user picked a file: its name (null when the pick cleared it).
+   *
+   * @wren-design
+   */
+  onChange(handler: (value: string | null) => void): this {
+    this.#change.push(handler);
+    return this;
+  }
+
+  /**
+   * The user double-clicked a file: its name.
+   *
+   * @wren-design
+   */
+  onItemDoubleClick(handler: (value: string) => void): this {
+    this.#doubleClick.push(handler);
+    return this;
+  }
+
+  /** The folder was read: the names of the files now listed. */
+  onLoad(handler: (files: string[]) => void): this {
+    this.#load.push(handler);
+    return this;
+  }
+
+  #show(name: string | null): this {
+    // A name asked for before the folder is first read waits for it; after
+    // that, a name that is not listed selects none.
+    const index = name === null ? -1 : this.#files.indexOf(name);
+    this.#value = !this.#loaded || index >= 0 ? name : null;
+    this.#list.value(index >= 0 ? index : null);
+    return this;
+  }
+}

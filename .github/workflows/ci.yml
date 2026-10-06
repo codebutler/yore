@@ -8,7 +8,11 @@ name: CI
 # up as a "failing" row on every PR. `pull_request_target` fires exactly once
 # for EVERY PR (app-created and normal alike — it's the event that already ran
 # on the app-created #427 via pr-preview.yml), so there is one CI run per PR and
-# no duplicate to cancel. `push: main` keeps post-merge coverage. Generated
+# no duplicate to cancel. `push: main` keeps post-merge coverage, and
+# `push: wrench-integration` gives the long-lived Wrench branch the same net:
+# stacked PRs merge there without update-branch, so a bad combination of two
+# green PRs is caught on the branch (a burst of merges collapses into one run
+# on the newest commit via cancel-in-progress). Generated
 # catalogs (blog/feed.xml, Help's sdk-index.json) are rebuilt on main by
 # rebuild-catalogs.yml — they are not PR gates.
 #
@@ -25,6 +29,7 @@ on:
   push:
     branches:
       - main
+      - wrench-integration
 
 permissions:
   contents: read
@@ -98,10 +103,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bun run test
 
+      # Through scripts/test.mjs like the unit tests, so a test that only
+      # timed out under the shared runner's load is retried serially too.
       - name: Browser-free calculator scenarios
         if: ${{ !cancelled() }}
         run: |
-          bun test scripts/renderer/
+          bun run test:renderer
           bun scripts/renderer/check-calculator.mjs --out "$RUNNER_TEMP/calculator-renderer"
       - name: Calculator renderer evidence
         if: ${{ !cancelled() }}

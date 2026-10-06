@@ -26,6 +26,7 @@ import {
   rgbColor as rgb,
   type ShareStatusInfo,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
@@ -72,25 +73,23 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
           .flexRow()
           .items("center")
           .justify("center")
-          .bg(bgWindow())
+          .background(bgWindow())
           .border(accent(0.4))
           .cursor("pointer")
           .tooltip(sz.label)
-          .child(new Box().w("80%").h(sz.bar).bg(fg(0.85)).rounded(1))
-          .hover((s) => s.bg(accent(0.08)))
-          .selected(
-            computed(() => activeSize.get() === sz.size),
-            (s) => s.bg(accent(0.22)),
-          )
+          .child(new Box().w("80%").h(sz.bar).background(fg(0.85)).rounded(1))
+          .hover(new Style().background(accent(0.08)))
+          .bindSelected(computed(() => activeSize.get() === sz.size))
+          .selectedStyle(new Style().background(accent(0.22)))
           .onClick(() => opts.onSizePick(sz.size)),
       ),
     );
 
-  const toolbox = new ToolPalette({
-    groups: [TOOLS],
-    value: activeTool,
-    onPick: (tool) => opts.onToolPick(tool),
-  }).options(sizePips);
+  const toolbox = new ToolPalette()
+    .groups([{ items: TOOLS }])
+    .bindValue(activeTool)
+    .onPick((tool) => opts.onToolPick(tool))
+    .options(sizePips);
 
   // ── Canvas host: the toolkit Artboard (sunken backdrop, resize handles);
   // brush-window.ts fills it with the stacked canvases and owns the size ────
@@ -124,7 +123,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
           new Box()
             .w(14)
             .h(14)
-            .bg(hexColor(color))
+            .background(hexColor(color))
             .border(rgb(0, 0, 0, 0.55))
             .cursor("pointer")
             .onRightClick(() => {})
@@ -145,7 +144,7 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .items("center")
     .gap(8)
     .border(accent(0.4))
-    .bg(bgButton())
+    .background(bgButton())
     .padX(6)
     .padY(4)
     .minH(36)
@@ -169,13 +168,13 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .children([toolbox, rightCol]);
 
   // ── Statusbar ───────────────────────────────────────────────────────────
-  const statusLabel = new Label().minW(60).color(fg(0.85)).bindText(statusText);
-  const coordsLabel = new Label().minW(70).color(fg(0.55)).tabularNums().bindText(coordsText);
+  const statusLabel = new Label().minW(60).foreground(fg(0.85)).bindText(statusText);
+  const coordsLabel = new Label().minW(70).foreground(fg(0.55)).tabularNums().bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);
 
-  cx.window.flexCol().fill().bg(bgWindow());
+  cx.window.flexCol().fill().background(bgWindow());
   const root = cx.window.children([workspace, statusbar]);
 
   return {

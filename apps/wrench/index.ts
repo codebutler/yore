@@ -6,6 +6,7 @@ import * as vfs from "../../sdk/system/files.ts";
 // project store (project-store.ts, one form store each) and hands it to the
 // view (view.ts); the pure models are project-model.ts and form-model.ts.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -19,7 +20,11 @@ import {
   list as vfsList,
   checkpointById,
   listVersionsById,
+  readText as vfsReadText,
+  watch as vfsWatch,
 } from "../../sdk/system/files.ts";
+import { CONTROLS_FOLDER, watchControlPacks, watchLibraries } from "./library-watch.ts";
+import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -59,7 +64,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
-import { Label } from "../../sdk/gui/toolkit.ts";
+import { Menu, Label } from "../../sdk/gui/toolkit.ts";
 import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
@@ -97,10 +102,12 @@ import {
 } from "../../sdk/wren/runtime/print-model.ts";
 import {
   blankProject,
+  codeOnlyProject,
   locateLine,
   projectFromRead,
   projectSource,
   serializeProject,
+  appSpecRecord,
   type ProjectDoc,
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -215,9 +222,15 @@ const APPLY_DELAY_MS = 800;
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
 
 /** A menu row's key hint, from the table the key mapper is tested against. */
-function keyOf(command: string): { shortcut?: string } {
+function keyOf(command: string): string | null {
   const chord = wrenchShortcut(command);
-  return chord ? { shortcut: formatShortcut(chord) } : {};
+  return chord ? formatShortcut(chord) : null;
+}
+
+/** `localStorage["yore.wrench.draftDebug"]="1"` traces each launch, draft
+ *  restore, draft creation and window mount as `[wrench-draft]` lines. */
+function draftDebug(...args: unknown[]): void {
+  if (storage.get("yore.wrench.draftDebug") === "1") console.debug("[wrench-draft]", ...args);
 }
 
 function readSettings(): WrenchSettings {
@@ -324,100 +337,78 @@ export function create() {
     // The titlebar document menu is Wrench's only menu: panel visibility and
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
-      { separator: true },
+      new Menu().separator(),
       // VB6's Run menu, as rows of the one document menu.
-      {
-        label: "Start",
-        iconName: "play",
-        ...keyOf("run"),
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Start")
+        .icon("play")
+        .shortcutHint(keyOf("run"))
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) run(entry);
-        },
-      },
-      {
-        label: "End",
-        iconName: "stop",
-        disabled: !isRunning(entryOf(win)),
-        action: () => entryOf(win)?.run?.end(),
-      },
-      {
-        label: "Restart",
-        iconName: "reload",
-        ...keyOf("restart"),
-        disabled: !isRunning(entryOf(win)),
-        action: () => {
+        }),
+      new Menu("End")
+        .icon("stop")
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => entryOf(win)?.run?.end()),
+      new Menu("Restart")
+        .icon("reload")
+        .shortcutHint(keyOf("restart"))
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void restart(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Project menu.
-      {
-        label: "Add Form",
-        iconName: "window-frame",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addForm(),
-      },
-      {
-        label: "Add Module",
-        iconName: "file-text",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addModule(),
-      },
-      {
-        // The form's titlebar menu (F6): the Menu Editor panel.
-        label: "Menu Editor",
-        iconName: "menu",
-        action: () => entryOf(win)?.view.dock.show("menus"),
-      },
-      {
-        label: "Project Properties…",
-        iconName: "settings-cog",
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Add Form")
+        .icon("window-frame")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addForm()),
+      new Menu("Add Module")
+        .icon("file-text")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addModule()),
+      // The form's titlebar menu (F6): the Menu Editor panel.
+      new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
+      new Menu("Project Properties…")
+        .icon("settings-cog")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openProjectProperties(entry);
-        },
-      },
-      {
-        label: "Make App…",
-        iconName: "archive",
-        disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
-        action: () => {
+        }),
+      new Menu("Make App…")
+        .icon("archive")
+        .enabled(!(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openMakeApp(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Debug menu (F18), as a submenu of the one document menu.
-      { label: "Edit", items: () => entryOf(win)?.view.editMenuItems() ?? [] },
-      { label: "Code", items: () => entryOf(win)?.view.codeMenuItems() ?? [] },
-      { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
-      { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
-      { label: "View", items: () => entryOf(win)?.view.viewMenuItems() ?? [] },
-      { label: "Options…", iconName: "gear", action: () => void openOptions(win) },
-      { separator: true },
+      liveMenu("Edit", () => entryOf(win)?.view.editMenuItems() ?? []),
+      liveMenu("Code", () => entryOf(win)?.view.codeMenuItems() ?? []),
+      liveMenu("Debug", () => entryOf(win)?.view.debugMenuItems() ?? []),
+      liveMenu("Format", () => entryOf(win)?.view.formatMenuItems() ?? []),
+      liveMenu("View", () => entryOf(win)?.view.viewMenuItems() ?? []),
+      new Menu("Options…").icon("gear").onClick(() => void openOptions(win)),
+      new Menu().separator(),
       // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
-      {
-        label: "Print…",
-        iconName: "printer",
-        ...keyOf("print"),
-        action: () => void openPrint(win),
-      },
-      { label: "Print Setup…", action: () => void openPrintSetup(win) },
-      { separator: true },
-      {
-        label: sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…",
-        iconName: "handshake",
-        action: () => {
+      new Menu("Print…")
+        .icon("printer")
+        .shortcutHint(keyOf("print"))
+        .onClick(() => void openPrint(win)),
+      new Menu("Print Setup…").onClick(() => void openPrintSetup(win)),
+      new Menu().separator(),
+      new Menu(sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…")
+        .icon("handshake")
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void onShareClick(entry);
-        },
-      },
-      { separator: true },
-      { label: "Wrench Help", iconName: "book", action: () => void openHelp() },
+        }),
+      new Menu().separator(),
+      new Menu("Wrench Help").icon("book").onClick(() => void openHelp()),
     ],
     // The document menu's New… is the New Project dialog, a sheet here.
     newDocument: (win: WinHandle) => void newProjectFromDialog(win),
@@ -461,38 +452,68 @@ export function create() {
     await openProject(path);
   }
 
+  // The cold launch in flight: the draft restore, then the New Project
+  // dialog. A launch that arrives meanwhile joins it instead of starting a
+  // second one. Two restores mounted every draft twice and shared
+  // `unreadableDrafts`, so all but one launch threw; and a second dialog
+  // replaces the first, whose launch then fell through to a blank Draft.
+  let coldLaunch: Promise<boolean> | null = null;
+
   /** Open `path` (or, with none, restore the drafts / start a new one).
    *  Resolves whether a window opened, which restoreDrafts counts. */
   async function openProject(path?: string): Promise<boolean> {
     bindLifecycleListeners();
-    let target = path;
-    if (!target) {
-      // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
-      if (liveWindows().length === 0) {
-        unreadableDrafts = [];
-        let opened = 0;
-        try {
-          opened = await restoreDrafts(wrenchDocumentCfg);
-        } finally {
-          const trashed = unreadableDrafts;
-          unreadableDrafts = null;
-          if (trashed.length)
-            await alertDialog(trashedDraftsNotice(trashed), {
-              title: "Wrench",
-              signal: proc.signal,
-            });
-        }
-        // A launch always ends with a window: when no draft opened, fall
-        // through to a fresh one (this call, so exactly one, whatever failed).
-        if (opened > 0 && liveWindows().length > 0) return true;
-        // Nothing to restore: ask what to start with (unless that is turned
-        // off). Cancel, Help, or an open that fails still gets the blank
-        // project below.
-        if (settings.get().showNewProjectDialog && (await startFromDialog())) return true;
-      }
-      target = await createDraft(wrenchDocumentCfg);
+    draftDebug("openProject", path ?? "(launch)", "live", liveWindows().length);
+    if (path) return openFileAt(path);
+    if (coldLaunch) {
+      draftDebug("joining the launch in flight");
+      return coldLaunch;
     }
+    if (liveWindows().length === 0) {
+      coldLaunch = coldStart().finally(() => {
+        coldLaunch = null;
+      });
+      return coldLaunch;
+    }
+    return openFileAt(await createBlankDraft());
+  }
+
+  /** Cold launch: restore every persisted draft as its own window. */
+  async function coldStart(): Promise<boolean> {
+    const { restoreDrafts } = await import("../../sdk/system/documents.ts");
+    unreadableDrafts = [];
+    let opened = 0;
+    try {
+      draftDebug("restore start");
+      opened = await restoreDrafts(wrenchDocumentCfg);
+      draftDebug("restore opened", opened, "live", liveWindows().length);
+    } finally {
+      const trashed = unreadableDrafts;
+      unreadableDrafts = null;
+      if (trashed.length)
+        await alertDialog(trashedDraftsNotice(trashed), {
+          title: "Wrench",
+          signal: proc.signal,
+        });
+    }
+    // A launch always ends with a window: when no draft opened, fall
+    // through to a fresh one (this call, so exactly one, whatever failed).
+    if (opened > 0 && liveWindows().length > 0) return true;
+    // Nothing to restore: ask what to start with (unless that is turned
+    // off). Cancel, Help, or an open that fails still gets the blank
+    // project below.
+    if (settings.get().showNewProjectDialog && (await startFromDialog())) return true;
+    return openFileAt(await createBlankDraft());
+  }
+
+  async function createBlankDraft(): Promise<string> {
+    const { createDraft } = await import("../../sdk/system/documents.ts");
+    const target = await createDraft(wrenchDocumentCfg);
+    draftDebug("created blank draft", target);
+    return target;
+  }
+
+  async function openFileAt(target: string): Promise<boolean> {
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
       if (!isWritablePath(target)) {
@@ -510,6 +531,7 @@ export function create() {
     const cached = liveWindows()
       .map((w) => entryOf(w))
       .find((e) => e?.id === id);
+    draftDebug("mount", startPath, "id", id, cached ? "(cached entry)" : "(new entry)");
     let project: ProjectDoc = blankProject();
     if (!cached) {
       // A failed read must not become a blank Form1. flushSave writes the
@@ -539,6 +561,7 @@ export function create() {
         reservedNames: appClasses,
         grid: () => settings.get().gridSize,
         snap: () => settings.get().snapToGrid,
+        filePath: () => pathSignal.get(),
       });
     const pathSignal = cached?.pathSignal ?? signal(startPath);
     let winRef: WinHandle | null = null;
@@ -602,9 +625,10 @@ export function create() {
       });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
+      draftDebug("entry set", startPath, "label", win.label());
       checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
-    }
+    } else draftDebug("entry kept", startPath, "label", win.label());
     showWindowGroup(win);
     return true;
   }
@@ -619,6 +643,24 @@ export function create() {
     if (unreadableDrafts) unreadableDrafts.push(message);
     else
       await alertDialog(trashedDraftsNotice([message]), { title: "Wrench", signal: proc.signal });
+  }
+
+  /** Open a project another imports (F12) in its own window — at a
+   *  module's line for Go to Definition into it. A missing file is said, not
+   *  created. */
+  async function openLibrary(
+    path: string,
+    at?: { moduleId: string; line: number; col: number },
+  ): Promise<void> {
+    if (!(await vfsStat(path).catch(() => null))) {
+      await alertDialog(`There is no project at ${path}.`, { title: "Wrench" });
+      return;
+    }
+    if (!(await openProject(path)) || !at) return;
+    const entry = liveWindows()
+      .map((w) => entryOf(w))
+      .find((e) => e?.pathSignal.get() === path);
+    entry?.view.showCode(at.moduleId, at.line);
   }
 
   /** A window's state (an owner's, or a YoreLink peer's). */
@@ -663,8 +705,10 @@ export function create() {
         // `Printer` resolve as they will at run time. It re-validates
         // whenever the controls change.
         checker: createWrenChecker(async () => {
-          const forms = preludeForms(store.snapshot().forms);
-          return `${await loadStdlib()}\n${preludeSource(forms)}`;
+          const snapshot = store.snapshot();
+          const forms = preludeForms(snapshot.forms);
+          const parts = preludeForms(snapshot.userControls);
+          return `${await loadStdlib()}\n${preludeSource(forms, parts)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
@@ -704,6 +748,29 @@ export function create() {
         if (entry) void applyCode(entry, true);
       },
       library,
+      watchLibraries: () =>
+        watchLibraries({
+          project: store.project,
+          path,
+          read: (p) => vfsReadText(p).catch(() => null),
+          watch: (p, changed) => {
+            const w = vfsWatch(p, () => changed());
+            return () => w.cancel();
+          },
+        }),
+      watchControlPacks: () =>
+        watchControlPacks({
+          list: async () =>
+            (await vfsList(CONTROLS_FOLDER).catch(() => [])).flatMap((e) =>
+              e.path && /\.wrench$/i.test(e.path) ? [e.path] : [],
+            ),
+          read: (p) => vfsReadText(p).catch(() => null),
+          watch: (changed) => {
+            const w = vfsWatch(CONTROLS_FOLDER, () => changed());
+            return () => w.cancel();
+          },
+        }),
+      onOpenLibrary: (p, at) => void openLibrary(p, at),
       projectTitle: title,
       onProjectProperties: () => {
         const entry = entryOf();
@@ -785,7 +852,7 @@ export function create() {
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
         promptDialog(
-          `A method of the form that handles ${event}. It gets one Event: e.sender is the control.`,
+          `A method of the form that handles ${event}. It gets the event: e.source is the control.`,
           {
             title: "New Handler",
             defaultValue: suggestion,
@@ -899,6 +966,30 @@ export function create() {
     return { action: "cancel" };
   }
 
+  /** A shipped sample's project text. */
+  async function sampleText(file: string): Promise<string> {
+    const response = await fetch(new URL(`./samples/${file}`, import.meta.url));
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return response.text();
+  }
+
+  /** Put the libraries a sample imports where its imports name them, unless
+   *  a file is already there (it is the user's: an edited library stays). */
+  async function installSampleLibraries(file: string): Promise<void> {
+    const { SAMPLES } = await import("./sample-catalog.ts");
+    const libraries = SAMPLES.find((s) => s.file === file)?.libraries ?? {};
+    const { exists, mkdir, write } = await import("../../sdk/system/files.ts");
+    for (const [path, sample] of Object.entries(libraries)) {
+      if (await exists(path)) continue;
+      const parts = path.split("/").slice(1, -1);
+      for (let i = 2; i <= parts.length; i++) {
+        const folder = "/" + parts.slice(0, i).join("/");
+        if (!(await exists(folder))) await mkdir(folder);
+      }
+      await write(path, { ...WRENCH_RECORD, body: await sampleText(sample) });
+    }
+  }
+
   /** Open what the dialog chose: a template or a sample as a new draft (the
    *  shipped sample is only read), or a saved project in place. Resolves
    *  whether a window opened. */
@@ -906,16 +997,18 @@ export function create() {
     bindLifecycleListeners();
     if (choice.kind === "file") return openProject(choice.path);
     let body = "";
+    if (choice.kind === "template" && choice.id === "code")
+      body = serializeProject(codeOnlyProject());
     if (choice.kind === "sample") {
-      const response = await fetch(new URL(`./samples/${choice.file}`, import.meta.url));
-      if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
-      body = await response.text();
+      body = await sampleText(choice.file);
+      await installSampleLibraries(choice.file);
     }
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft({
       ...wrenchDocumentCfg,
       draftBody: { ...WRENCH_RECORD, body },
     });
+    draftDebug("created draft from", choice.kind, target);
     return openProject(target);
   }
 
@@ -939,7 +1032,9 @@ export function create() {
    *  opens a blank project when it did not, so a launch always ends with one. */
   async function startFromDialog(): Promise<boolean> {
     try {
+      draftDebug("startup dialog");
       const result = await askNewProject(null);
+      draftDebug("startup dialog answered", result.action);
       if (result.action === "help") {
         // The blank project first, so Help opens in front of it.
         const opened = await openChoice({ kind: "template", id: "blank" });
@@ -1027,14 +1122,10 @@ export function create() {
     saveSettings({ ...settings.get(), page: dialog.value() });
   }
 
-  /** Wrench's help page, or Help's page for a class, read in Wrench's object
-   *  model first (Help decides which page that is). */
+  /** Wrench's help page, or Help's page for a class (Help decides which
+   *  page that is: a control's is its toolkit class in the API Reference). */
   async function openHelp(page?: HelpRef): Promise<void> {
-    // Wrench's own classes are documented under its object model.
-    await openWrenHelp(
-      page ? { ...page, objectModel: page.objectModel ?? "wrench" } : null,
-      "wrench",
-    );
+    await openWrenHelp(page ?? null, "wrench");
   }
 
   /** Project Properties — a sheet on the IDE window; OK applies it. */
@@ -1045,13 +1136,16 @@ export function create() {
       entry.store.snapshot(),
       pathLabel(entry.path).replace(/\.wrench$/i, ""),
     );
-    const ok = await customDialog({
+    const pending = customDialog({
       title: "Project Properties",
       body: dialog.body,
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: entry.win,
-    }).result();
+    });
+    const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
+    const ok = await pending.result();
+    gate();
     if (ok === true) entry.store.setInfo(dialog.value());
   }
 
@@ -1104,14 +1198,25 @@ export function create() {
       const icon = picked.icon === "wrench" ? "" : picked.icon;
       // The name and icon are the project's own; the app is built from the
       // project as it is now, saved or not.
+      // The libraries it imports go with it, as they are now.
+      const { snapshotLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
+      const { readText } = await import("../../sdk/system/files.ts");
+      const libraries = await snapshotLibraries(project, entry.path, (p) =>
+        readText(p).catch(() => null),
+      );
+      const problem = libraries.problems[0];
+      if (problem) throw new Error(`The app could not be made: ${problem.message}`);
       entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
       const { updated } = await droplets.makeApp({
+        sourcePath: entry.path,
+        libraries: libraries.texts,
         sourceId: entry.id,
         name: picked.name,
         body: serializeProject(entry.store.snapshot()),
         icon,
         startMenu: picked.startMenu,
         desktop: picked.desktop,
+        app: appSpecRecord(entry.store.snapshot().project.app),
       });
       entry.view.output({
         kind: "info",
@@ -1148,25 +1253,31 @@ export function create() {
     if (isRunning(entry)) return;
     const project = entry.store.snapshot();
     const form = project.forms.find((f) => f.id === unit);
+    const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
-    if (!form && !mod) return;
-    if (form && project.forms.length <= 1) {
-      await alertDialog("A project keeps at least one form.", {
-        title: "Wrench",
-        parent: entry.win,
-      });
-      return;
-    }
-    const name = form ? form.doc.form.name : mod!.name;
+    if (!form && !control && !mod) return;
+    const name = form ? form.doc.form.name : control ? control.doc.form.name : mod!.name;
+    const placed = control
+      ? [...project.forms, ...project.userControls].reduce(
+          (n, f) => n + f.doc.controls.filter((c) => c.type === name).length,
+          0,
+        )
+      : 0;
     const ok = await confirmDialog(
       form
         ? `Remove the form ${name} from the project? Its controls and its code go with it.`
-        : `Remove the module ${name} from the project? Its code goes with it.`,
+        : control
+          ? `Remove the UserControl ${name} from the project? Its controls and its code go with it.${
+              placed
+                ? ` The ${placed === 1 ? "one" : placed} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
+                : ""
+            }`
+          : `Remove the module ${name} from the project? Its code goes with it.`,
       { title: "Remove", okLabel: "Remove", parent: entry.win },
     );
     if (!ok) return;
-    if (form) {
-      const message = entry.store.removeForm(unit);
+    if (form || control) {
+      const message = form ? entry.store.removeForm(unit) : entry.store.removeUserControl(unit);
       if (message) {
         await alertDialog(message, { title: "Wrench", parent: entry.win });
         return;
@@ -1528,6 +1639,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
@@ -1752,5 +1864,50 @@ export function create() {
     await flushSave(frontEntry());
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit, newProject, content, save };
+  // ── The add-in verbs (F12.3; the edits are verbs.ts, over the store) ──
+  async function openPath(args: { path: string }): Promise<string> {
+    if (!(await vfsStat(args.path).catch(() => null)))
+      throw new YoreError(`There is no project at ${args.path}.`, "BAD_ARGS");
+    if (!(await openProject(args.path)))
+      throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
+    return args.path;
+  }
+  function addControl(args: { type: string; name?: string; form?: string }): string {
+    return verbs.addControl(frontEntry().store, args);
+  }
+  function setProperty(args: {
+    object?: string;
+    property: string;
+    value: unknown;
+    form?: string;
+  }): void {
+    verbs.setProperty(frontEntry().store, args);
+  }
+  function insertCode(args: { code: string; into?: string; line?: number }): number {
+    return verbs.insertCode(frontEntry().store, args);
+  }
+  function startProject(): void {
+    run(frontEntry());
+  }
+  function endProject(): void {
+    frontEntry().run?.end();
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    openFile,
+    openUrl,
+    onQuit,
+    newProject,
+    content,
+    save,
+    openPath,
+    addControl,
+    setProperty,
+    insertCode,
+    startProject,
+    endProject,
+  };
 }

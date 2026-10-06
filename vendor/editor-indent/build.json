@@ -1,0 +1,39 @@
+{
+  "packages": [
+    "@codemirror/autocomplete",
+    "@codemirror/lang-css",
+    "@codemirror/lang-html",
+    "@codemirror/lang-javascript",
+    "@codemirror/lang-json",
+    "@codemirror/lang-markdown",
+    "@codemirror/language",
+    "@codemirror/state",
+    "@codemirror/view",
+    "@lezer/common",
+    "@lezer/css",
+    "@lezer/highlight",
+    "@lezer/html",
+    "@lezer/javascript",
+    "@lezer/json",
+    "@lezer/lr",
+    "@lezer/markdown",
+    "@marijn/find-cluster-break",
+    "crelt",
+    "style-mod",
+    "w3c-keyname"
+  ],
+  "expects": [
+    "EditorState",
+    "IndentContext",
+    "getIndentation",
+    "indentString",
+    "ensureSyntaxTree",
+    "Language",
+    "indentNodeProp",
+    "jsonLanguage",
+    "htmlLanguage",
+    "markdownLanguage",
+    "parseMixed"
+  ],
+  "tsNoCheck": true
+}

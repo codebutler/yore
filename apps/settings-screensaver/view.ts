@@ -2,7 +2,7 @@
 // sdk/platform/renderer/dom/styles/yore-screensaver.css window rules moved in here as fluent styles). Lists
 // every registry entry eligible as a saver with an inclusion checkbox; clicking
 // a row selects it as the Preview target (double-click previews immediately).
-// Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/
+// Config reads/writes flow through the orchestrator (`getConfig`/`setIdleTimeout`/`setSaverEnabled`/
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
 import { signal, computed } from "../../sdk/std/signal.ts";
@@ -19,21 +19,23 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
-import { getConfig, setConfig, previewSaver } from "../../sdk/system/screensaver.ts";
+import {
+  getConfig,
+  setIdleTimeout,
+  setSaverEnabled,
+  previewSaver,
+} from "../../sdk/system/screensaver.ts";
 import { saverOptedOut } from "../../sdk/system/environment.ts";
 
-// The registry/orchestrator are inferred-typed .js modules keyed by dynamic app
-// ids — widen once at the boundary instead of casting at every lookup.
+// The registry is keyed by dynamic app ids — widen once at the boundary
+// instead of casting at every lookup.
 const APP_LABELS = APPS as Record<string, { label: string }>;
-interface SaverConfig {
-  timeoutSec: number | null;
-  enabled: Record<string, boolean>;
-}
-const readConfig = (): SaverConfig => getConfig() as SaverConfig;
+const readConfig = getConfig;
 
 const TIMEOUT_OPTIONS: ReadonlyArray<[number | null, string]> = [
   [15, "15 seconds"],
@@ -98,17 +100,18 @@ function screensaverView(
           .bindChecked(computed(() => !!enabledMap.get()[id]))
           .onClick(() => ({ type: "stop-propagation" }))
           .onChange((on) => {
-            setConfig({ enabled: { [id]: on } });
+            setSaverEnabled(id, on);
             enabledMap.set({ ...enabledMap.get(), [id]: on });
           }),
-        selected: isSelected,
-        onClick: () => selected.set(id),
       })
+        .bindSelected(isSelected)
+        .onClick(() => selected.set(id))
         // App-specific extra: a 1px accent ring around the selected row (on top
         // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
         // the same width so selecting/deselecting doesn't shift layout.
         .border(transparent())
-        .selected(isSelected, (s) => s.border(accent(0.45)))
+        .bindSelected(isSelected)
+        .selectedStyle(new Style().border(accent(0.45)))
         .onDoubleClick(() => preview(id))
         .child(
           // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph
@@ -130,7 +133,7 @@ function screensaverView(
     .maxH(240)
     .scrollY()
     .border(fg(0.15))
-    .bg(fg(0.03))
+    .background(fg(0.03))
     .p(4)
     .children(ids.map(saverRow));
 
@@ -141,7 +144,7 @@ function screensaverView(
     .child(pool)
     .child(
       new Label()
-        .color(accent(0.9))
+        .foreground(accent(0.9))
         .opacity(0.85)
         .size(16)
         .text("Enable at least one saver to run when idle.")
@@ -154,7 +157,7 @@ function screensaverView(
   const previewBtn = new Button()
     .text("Preview")
     .tint()
-    .bindDisabled(computed(() => selected.get() == null || previewBlocked))
+    .bindEnabled(computed(() => !(selected.get() == null || previewBlocked)))
     .bindOpacity(computed(() => (selected.get() == null || previewBlocked ? 0.5 : 1)))
     .onClick(() => preview(selected.get()));
 
@@ -173,14 +176,14 @@ function screensaverView(
         .bindValue(timeoutValue)
         .onChange((raw) => {
           timeoutValue.set(raw);
-          setConfig({ timeoutSec: raw === "null" ? null : Number(raw) });
+          setIdleTimeout(raw === "null" ? null : Number(raw));
         }),
     );
 
   refresh();
 
   const root = cx.window;
-  root.title("Screen Saver").gap(14).padY(12).padX(14).size(16).minW(300).color(fg(0.9));
+  root.title("Screen Saver").gap(14).padY(12).padX(14).size(16).minW(300).foreground(fg(0.9));
   root
     .child(poolSection)
     .child(new Box().flexRow().justify("end").gap(8).child(previewBtn))

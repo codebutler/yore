@@ -1,13 +1,9 @@
-import type { DesktopObstacleKind } from "../../desktop-obstacles.ts";
-// Native desktop obstacle realization. Callers receive only stable geometry
-// and ids; selector and window mechanics stay inside the browser renderer.
-export interface ObstacleRect {
-  readonly id: string;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-}
+// Native desktop obstacle realization. Callers receive only stable geometry,
+// ids, kinds and window frame ids; selector and window mechanics stay inside
+// the browser renderer.
+import type { DesktopObstacleKind, DesktopObstacleRect } from "../../desktop-obstacles.ts";
+import { windowFrameIdOf } from "./window-frame-ids.ts";
+
 const SELECTORS: Record<DesktopObstacleKind, string> = {
   window: ".yore-window:not(.minimized)",
   taskbar: "#yore-taskbar",
@@ -22,14 +18,18 @@ function idFor(element: Element): string {
   ids.set(element, id);
   return id;
 }
-export function desktopObstacleRects(kinds: readonly DesktopObstacleKind[]): ObstacleRect[] {
-  const result: ObstacleRect[] = [];
+export function desktopObstacleRects(kinds: readonly DesktopObstacleKind[]): DesktopObstacleRect[] {
+  const result: DesktopObstacleRect[] = [];
+  // Headless (a test, a worker): there is no desktop in front of anything.
+  if (typeof document === "undefined") return result;
   for (const kind of kinds)
     for (const element of document.querySelectorAll(SELECTORS[kind])) {
       const bounds = element.getBoundingClientRect();
       if (bounds.width && bounds.height)
         result.push({
           id: idFor(element),
+          kind,
+          frame: kind === "window" ? windowFrameIdOf(element) : null,
           left: bounds.left,
           top: bounds.top,
           right: bounds.right,

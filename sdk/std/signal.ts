@@ -18,6 +18,7 @@
 // toolkit and View layer consume today; widen it when a real caller appears.
 
 import {
+  batch as solidBatch,
   createSignal,
   createMemo,
   createRenderEffect,
@@ -35,12 +36,31 @@ export interface ReadSignal<T> {
   get(): T;
 }
 
-/** A mutable reactive value. */
+/**
+ * A mutable reactive value.
+ *
+ * @example
+ * ```ts
+ * import { signal, type Signal } from "../../sdk/std/signal.ts";
+ * const count: Signal<number> = signal(0);
+ * count.set(count.get() + 1);
+ * ```
+ */
 export interface Signal<T> extends ReadSignal<T> {
   set(value: T): void;
 }
 
-/** Create a writable signal. */
+/**
+ * Create a writable signal.
+ *
+ * @example
+ * ```ts
+ * import { effect, signal } from "../../sdk/std/signal.ts";
+ * const name = signal("Ada");
+ * effect(() => console.log(`Hello, ${name.get()}`)); // now, and on each change
+ * name.set("Grace");
+ * ```
+ */
 export function signal<T>(initial: T): Signal<T> {
   const [get, set] = createSignal<T>(initial);
   return {
@@ -54,22 +74,49 @@ export function signal<T>(initial: T): Signal<T> {
   };
 }
 
-/** Derive a read-only value; re-computes lazily when its deps change. */
-export function computed<T>(fn: () => T): ReadSignal<T> {
-  const memo = createMemo(fn);
+/**
+ * Derive a read-only value; re-computes lazily when its deps change. An
+ * optional `label` names it (Wren's engine reports it in a CycleError when
+ * a formula reaches itself; Solid keeps it as the memo's debug name).
+ *
+ * @example
+ * ```ts
+ * import { computed, signal } from "../../sdk/std/signal.ts";
+ * const items = signal(["milk", "eggs"]);
+ * const summary = computed(() => `${items.get().length} items`);
+ * items.set([...items.get(), "bread"]);
+ * console.log(summary.get()); // "3 items"
+ * ```
+ */
+export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
+  const memo = createMemo(fn, undefined, label ? { name: label } : undefined);
   return { get: memo };
 }
 
 /** Run a side effect now (synchronously) and again whenever the signals it
- *  reads change. Returns a disposer that stops it and runs any onCleanup it
+ *  reads change. An optional `label` names it (a debug name here; Wren's
+ *  engine reports it in its errors). Returns a disposer that stops it and runs any onCleanup it
  *  registered. If created inside an ownership scope (a `root`/View), it ALSO
  *  auto-disposes when that scope tears down — so callers can rely on the return
- *  value, the owner, or both (disposal is idempotent). */
-export function effect(fn: () => void): Dispose {
+ *  value, the owner, or both (disposal is idempotent).
+ *
+ * @example
+ * ```ts
+ * import { effect, onCleanup, signal } from "../../sdk/std/signal.ts";
+ * const seconds = signal(5);
+ * const stop = effect(() => {
+ *   const n = seconds.get();
+ *   const id = setTimeout(() => seconds.set(n - 1), 1000);
+ *   onCleanup(() => clearTimeout(id)); // runs before the next run, and on stop
+ * });
+ * stop();
+ * ```
+ */
+export function effect(fn: () => void, label?: string): Dispose {
   let dispose!: Dispose;
   createRoot((d) => {
     dispose = d;
-    createRenderEffect(fn);
+    createRenderEffect(fn, undefined, label ? { name: label } : undefined);
   });
   // createRoot restores the caller's owner on return; attach there so an
   // enclosing scope's disposal cascades into this (detached) effect root.
@@ -77,11 +124,43 @@ export function effect(fn: () => void): Dispose {
   return dispose;
 }
 
+/** Run `fn` as one change: every set inside it is applied, and the effects
+ *  they would each have run run once, after `fn` returns. A change already
+ *  inside a flush joins it.
+ *
+ * @example
+ * ```ts
+ * import { batch, effect, signal } from "../../sdk/std/signal.ts";
+ * const first = signal("Ada");
+ * const last = signal("Lovelace");
+ * effect(() => console.log(`${first.get()} ${last.get()}`)); // Ada Lovelace
+ * batch(() => {
+ *   first.set("Grace");
+ *   last.set("Hopper");
+ * }); // Grace Hopper — once, not "Grace Lovelace" first
+ * ```
+ */
+export function batch(fn: () => void): void {
+  solidBatch(fn);
+}
+
 // ── ownership-tree primitives (used by the View layer + retained lists) ──
 
 /** Open an ownership scope. Effects/memos created inside auto-register their
  *  cleanup; calling the passed `dispose` (or returning it) tears the whole
- *  subtree down — no hand-threaded disposer arrays. */
+ *  subtree down — no hand-threaded disposer arrays.
+ *
+ * @example
+ * ```ts
+ * import { effect, root, signal } from "../../sdk/std/signal.ts";
+ * const level = signal(1);
+ * const dispose = root((dispose) => {
+ *   effect(() => console.log("level", level.get()));
+ *   return dispose;
+ * });
+ * dispose(); // stops every effect made inside
+ * ```
+ */
 export function root<T>(fn: (dispose: Dispose) => T): T {
   return createRoot(fn);
 }

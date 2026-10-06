@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
@@ -16,32 +17,21 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility, loadAppModule } from "../../sdk/system/apps.ts";
-import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
+import { moveToTrash, pathFor, removeById } from "../../sdk/system/files.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
-  moveToTrash,
-  pathFor,
-  removeById,
-  move as vfsMove,
-  stat as vfsStat,
-} from "../../sdk/system/files.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import {
-  listFolder,
+  list as listFolder,
   markRead,
-  ensureAllFolders,
-  seedDefaultsIfNeeded,
-  writeMessage,
-  updateEnvelope,
-  readEnvelope,
-  start as startNet,
-  registerKnownPeer,
-  getKnownPeers,
-  retryAllPending,
-  TOPIC_RECEIVED,
-  TOPIC_SENT,
-  TOPIC_OUTBOX,
-  TOPIC_ROSTER,
-  signEnvelopeAsMe,
+  saveDraft,
+  read as readMessage,
+  send as sendMail,
+  connect as connectMail,
+  addPeer as registerKnownPeer,
+  peers as getKnownPeers,
+  watch as watchMail,
+  type MailFolder,
+  type MailWatch,
   newMsgId,
   shortPub,
   replySubject,
@@ -51,6 +41,7 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
+  type MailDraft,
 } from "../../sdk/system/mail.ts";
 import {
   currentIdentity as loadedIdentity,
@@ -75,12 +66,11 @@ const AUTOSAVE_MS = 400;
 export function create(context: AppFactoryContext) {
   let view: MailViewHandle | undefined;
   let preview: MailPreview | undefined;
-  let currentFolder = "Inbox";
+  let currentFolder: MailFolder = "Inbox";
   let currentList: MailItem[] = [];
   let selectedId: string | null = null;
   let selectedEnv: MailEnvelope | null = null;
-  const busUnsubs: Array<() => void> = [];
-  let busWired = false;
+  let mailWatch: MailWatch | null = null;
   let pageHideUnbind: (() => void) | null = null;
   const tray = createMailTray({ onClick: () => toggleAppVisibility("mail") });
 
@@ -128,9 +118,7 @@ export function create(context: AppFactoryContext) {
   );
 
   async function show(): Promise<void> {
-    const me = await loadIdentity();
-    await ensureAllFolders();
-    await seedDefaultsIfNeeded(me);
+    await loadIdentity();
     await app.show();
     tray.ensure();
     wireBusOnce();
@@ -141,38 +129,38 @@ export function create(context: AppFactoryContext) {
     }
     await refreshList();
     await refreshUnread();
-    startNet().catch((e: unknown) => console.error("[mail] net start:", e));
+    connectMail().catch((e: unknown) => console.error("[mail] net start:", e));
   }
 
   function wireBusOnce(): void {
-    if (busWired) return;
-    busWired = true;
-    busUnsubs.push(
-      busOn(TOPIC_RECEIVED, async ({ envelope }: { envelope?: MailEnvelope }) => {
-        if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
-        await refreshUnread();
-        if (app.isVisible() && currentFolder === "Inbox") await refreshList();
-        busEmit("mail.received", {
-          from: envelope?.from || "",
-          subject: envelope?.subject || "",
-          body: typeof envelope?.body === "string" ? envelope.body : "",
-        });
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_SENT, async () => {
-        if (app.isVisible() && (currentFolder === "Outbox" || currentFolder === "Sent"))
-          await refreshList();
-      }),
-    );
-    busUnsubs.push(
-      busOn(TOPIC_OUTBOX, async () => {
-        if (app.isVisible() && currentFolder === "Outbox") await refreshList();
-      }),
-    );
+    if (mailWatch) return;
+    mailWatch = watchMail((change) => void onMailChange(change.kind, change.item?.envelope));
   }
 
-  async function selectFolder(folder: string): Promise<void> {
+  // Compose windows follow the "peers" changes (their recipient label).
+  const rosterListeners = new Set<() => void>();
+
+  async function onMailChange(kind: string, envelope: MailEnvelope | undefined): Promise<void> {
+    if (kind === "received") {
+      if (envelope?.from) registerKnownPeer(envelope.from, envelope.fromName || "");
+      await refreshUnread();
+      if (app.isVisible() && currentFolder === "Inbox") await refreshList();
+      busEmit("mail.received", {
+        from: envelope?.from || "",
+        subject: envelope?.subject || "",
+        body: envelope?.body || "",
+      });
+    } else if (kind === "sent") {
+      if (app.isVisible() && (currentFolder === "Outbox" || currentFolder === "Sent"))
+        await refreshList();
+    } else if (kind === "outbox") {
+      if (app.isVisible() && currentFolder === "Outbox") await refreshList();
+    } else if (kind === "peers") {
+      for (const fn of rosterListeners) fn();
+    }
+  }
+
+  async function selectFolder(folder: MailFolder): Promise<void> {
     currentFolder = folder;
     selectedId = null;
     selectedEnv = null;
@@ -206,7 +194,9 @@ export function create(context: AppFactoryContext) {
     preview?.setBody(item.envelope);
     if (currentFolder === "Inbox" && !item.envelope.readAt) {
       await markRead(id);
-      item.envelope.readAt = Date.now();
+      const read = { ...item, envelope: { ...item.envelope, readAt: Date.now() } };
+      currentList = currentList.map((x) => (x.id === id ? read : x));
+      selectedEnv = read.envelope;
       view?.setSelected(id);
       await refreshUnread();
     }
@@ -371,7 +361,9 @@ export function create(context: AppFactoryContext) {
     };
     composeWindows.set(sessionId, entry);
     entryRef = entry;
-    entry.rosterUnsub = busOn(TOPIC_ROSTER, () => refreshToLabel(entry));
+    const onRoster = () => refreshToLabel(entry);
+    rosterListeners.add(onRoster);
+    entry.rosterUnsub = () => rosterListeners.delete(onRoster);
     cview.setSubject(subject || "");
     cview.setBody(body || "");
     if (to) {
@@ -428,33 +420,40 @@ export function create(context: AppFactoryContext) {
       .filter((p) => !bookKeys.has((p.pubkey || "").toLowerCase()))
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
-    const items: MenuItem[] = [];
+    const items: Menu[] = [];
     if (bookEntries.length > 0) {
-      items.push({ header: "Address Book" });
+      items.push(new Menu("Address Book").header());
       for (const c of bookEntries) {
         const name = c.title || "(unnamed)";
-        items.push({
-          label: `${name} · ${c.mailPubkey.slice(0, 12)}…`,
-          action: () => setRecipient(entry, c.mailPubkey, name),
-        });
+        items.push(
+          new Menu(`${name} · ${c.mailPubkey.slice(0, 12)}…`).onClick(() =>
+            setRecipient(entry, c.mailPubkey, name),
+          ),
+        );
       }
     }
     if (peers.length > 0) {
-      items.push({ header: bookEntries.length > 0 ? "Other peers" : "Known peers" });
+      items.push(new Menu(bookEntries.length > 0 ? "Other peers" : "Known peers").header());
       for (const p of peers) {
         const isSelf = p.pubkey === me.pubkey;
         const name = p.screenName || "(unnamed)";
-        items.push({
-          label: `${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`,
-          action: () => setRecipient(entry, p.pubkey, p.screenName || ""),
-        });
+        items.push(
+          new Menu(`${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`).onClick(
+            () => setRecipient(entry, p.pubkey, p.screenName || ""),
+          ),
+        );
       }
     }
     if (bookEntries.length === 0 && peers.length === 0)
-      items.push({ header: "No known peers yet" });
-    items.push({ separator: true });
-    items.push({ label: "Paste pubkey…", action: () => void promptForPubkey(entry) });
-    openContextMenu(bounds.left, bounds.bottom + 2, items, desktopEnvironment());
+      items.push(new Menu("No known peers yet").header());
+    items.push(new Menu().separator());
+    items.push(new Menu("Paste pubkey…").onClick(() => void promptForPubkey(entry)));
+    openContextMenu(
+      bounds.left,
+      bounds.bottom + 2,
+      new Menu().replaceItems(items),
+      desktopEnvironment(),
+    );
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {
@@ -493,18 +492,12 @@ export function create(context: AppFactoryContext) {
     );
   }
 
-  function composeEnvelope(entry: ComposeEntry): MailEnvelope {
-    const me = currentIdentity();
+  function composeDraft(entry: ComposeEntry): MailDraft {
     return {
-      v: 1,
       msgId: entry.msgId,
-      from: me.pubkey,
-      fromName: me.screenName || "",
       to: entry.toValue || "",
-      toName: "",
       subject: entry.cview.getSubject() || "",
       body: entry.cview.getBody() || "",
-      sentAt: Date.now(),
     };
   }
 
@@ -514,19 +507,13 @@ export function create(context: AppFactoryContext) {
       entry.saveTimer = null;
     }
     if (entry.sent || entry.discarded || !entry.dirty) return;
-    const envelope = composeEnvelope(entry);
-    if (entry.draftId) {
-      await updateEnvelope(entry.draftId, envelope);
-    } else {
-      const { id } = await writeMessage("Drafts", envelope);
-      entry.draftId = id;
-    }
+    entry.draftId = await saveDraft(composeDraft(entry), entry.draftId ?? undefined);
     entry.dirty = false;
     if (!quiet) entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
   }
 
   async function loadDraftInto(entry: ComposeEntry, draftId: string): Promise<void> {
-    const env = await readEnvelope(draftId);
+    const env = (await readMessage(draftId))?.envelope;
     if (!env) return;
     entry.msgId = env.msgId || entry.msgId;
     entry.cview.setSubject(env.subject || "");
@@ -561,40 +548,17 @@ export function create(context: AppFactoryContext) {
     entry.cview.setSending(true);
     entry.cview.setStatus("queueing…");
     await flushDraft(entry);
-    const envelope: MailEnvelope = {
-      ...composeEnvelope(entry),
-      to,
-      attempts: 0,
-      lastAttemptAt: 0,
-    };
-    envelope.sig = await signEnvelopeAsMe(envelope);
-    if (entry.draftId) {
-      await updateEnvelope(entry.draftId, envelope);
-      const srcPath = await pathFor(entry.draftId);
-      if (srcPath) {
-        const sanitized =
-          (envelope.subject || "(no subject)").replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() ||
-          "(no subject)";
-        await vfsMove(srcPath, await uniqueOutboxPath(sanitized));
-      }
-    } else {
-      await writeMessage("Outbox", envelope);
+    try {
+      await sendMail({ ...composeDraft(entry), to }, { draftId: entry.draftId ?? undefined });
+    } catch (e) {
+      entry.sending = false;
+      entry.cview.setSending(false);
+      entry.cview.setStatus("could not send: " + (e instanceof Error ? e.message : String(e)));
+      return;
     }
     entry.sent = true;
     entry.cview.setStatus("queued");
-    busEmit(TOPIC_OUTBOX);
-    retryAllPending().catch((e: unknown) => console.error("[mail] kick retry:", e));
     cleanupCompose(entry);
-  }
-
-  async function uniqueOutboxPath(name: string): Promise<string> {
-    const base = "/Home/Library/Mail/Outbox/" + name;
-    if (!(await vfsStat(base).catch(() => null))) return base;
-    for (let i = 2; i < 1000; i++) {
-      const candidate = base + "-" + i;
-      if (!(await vfsStat(candidate).catch(() => null))) return candidate;
-    }
-    return base;
   }
 
   function cleanupCompose(entry: ComposeEntry): void {
@@ -635,14 +599,9 @@ export function create(context: AppFactoryContext) {
       void flushDraft(entry, true).catch((e) => console.error("[mail] flush on quit:", e));
       cleanupCompose(entry);
     }
-    for (const un of busUnsubs) {
-      try {
-        un();
-      } catch {
-        /* ignore */
-      }
-    }
-    busUnsubs.length = 0;
+    mailWatch?.cancel();
+    mailWatch = null;
+    rosterListeners.clear();
     pageHideUnbind?.();
     pageHideUnbind = null;
     tray.dispose();

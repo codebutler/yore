@@ -1,6 +1,6 @@
 // apps/beacon/service/net.ts
-// Beacon's networking. Joins the dedicated `yore-beacon` Trystero room and
-// is the only Beacon module that touches Trystero.
+// Beacon's networking. Joins the dedicated `yore-beacon` YoreNet room
+// (sdk/net/rooms.ts) and is the only Beacon module that touches the network.
 //
 // Live tier: `post()` broadcasts a signed event on the `evt` action; online
 // followers receive it, verify + cache it, and surface it via onEvent — the
@@ -10,31 +10,32 @@
 // subscribe). `freq`/`fresp` let a follower backfill an author's feed on
 // reconnect, so posts published while you were offline arrive on catch-up.
 //
-// Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp.
+// Channel names must fit the 12-byte limit: evt, hello, freq, fresp.
 
-import { ensureOnline, getTrystero, noteActivity } from "../../../sdk/system/yorenet.ts";
+import { noteActivity } from "../../../sdk/system/yorenet.ts";
+import { join, type Room, type RoomChannel } from "../../../sdk/net/rooms.ts";
+import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import {
   publicIdentity as loadOrCreate,
   currentIdentity as current,
 } from "../../../sdk/system/identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
-import { signAsUser } from "../../../sdk/system/identity/internal/user-signature.ts";
+import { sign } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
-// Loose structural shape of the Trystero room + its action pairs — this
-// module only ever calls these members, so a narrow local interface (rather
-// than importing Trystero's full types) is the right level of typing here.
-type BeaconAction<T = unknown> = [
+// One channel as this module speaks it: its payload typed on the way out,
+// narrowed by the handler on the way in (peers send what they like).
+type BeaconAction<T> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,
 ];
-type BeaconRoom = {
-  onPeerJoin: (cb: () => void) => void;
-  onPeerLeave: (cb: (peerId: string) => void) => void;
-  leave: () => void;
-  makeAction: <T = unknown>(name: string) => BeaconAction<T>;
-};
+function action<T>(channel: RoomChannel): BeaconAction<T> {
+  return [
+    (data, peerId) => channel.send(data as unknown as JsonValue, peerId),
+    (fn) => channel.onMessage((m) => fn(m.data as unknown as T, m.from)),
+  ];
+}
 type HelloPayload = { pubkey?: string; screenName?: string };
 type FreqPayload = { reqId: string; sinceTs?: number };
 type FrespPayload = { reqId: string; events?: BeaconEvent[] };
@@ -47,7 +48,7 @@ type BeaconActions = {
 type RosterEntry = { peerId: string; pubkey: string; screenName: string };
 type PendingReq = { resolve: (n: number) => void; events: BeaconEvent[] };
 
-let room: BeaconRoom | null = null;
+let room: Room | null = null;
 let actions: BeaconActions | null = null;
 let started = false;
 let handlers: {
@@ -85,16 +86,14 @@ export async function start(
 ) {
   handlers = { onEvent: opts.onEvent, onRoster: opts.onRoster };
   if (started) return;
-  await ensureOnline();
   await loadOrCreate();
-  const trystero = getTrystero();
-  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as BeaconRoom;
+  const joinedRoom = await join(ROOM, { app: APP_ID });
   room = joinedRoom;
   actions = setupActions(joinedRoom);
   started = true;
   broadcastHello();
-  joinedRoom.onPeerJoin(() => broadcastHello());
-  joinedRoom.onPeerLeave((peerId: string) => {
+  joinedRoom.onJoin(() => broadcastHello());
+  joinedRoom.onLeave((peerId: string) => {
     const rec = roster.get(peerId);
     if (rec) pubkeyToPeer.delete(rec.pubkey);
     roster.delete(peerId);
@@ -105,9 +104,7 @@ export async function start(
 export async function stop() {
   const activeRoom = room;
   if (activeRoom) {
-    try {
-      activeRoom.leave();
-    } catch {}
+    activeRoom.leave();
   }
   room = null;
   actions = null;
@@ -117,11 +114,11 @@ export async function stop() {
   pendingReq.clear();
 }
 
-function setupActions(r: BeaconRoom): BeaconActions {
-  const [sendEvt, recvEvt] = r.makeAction<BeaconEvent>("evt");
-  const [sendHello, recvHello] = r.makeAction<HelloPayload>("hello");
-  const [sendFreq, recvFreq] = r.makeAction<FreqPayload>("freq");
-  const [sendFresp, recvFresp] = r.makeAction<FrespPayload>("fresp");
+function setupActions(r: Room): BeaconActions {
+  const [sendEvt, recvEvt] = action<BeaconEvent>(r.channel("evt"));
+  const [sendHello, recvHello] = action<HelloPayload>(r.channel("hello"));
+  const [sendFreq, recvFreq] = action<FreqPayload>(r.channel("freq"));
+  const [sendFresp, recvFresp] = action<FrespPayload>(r.channel("fresp"));
 
   recvEvt(async (event) => {
     await ingest(event);
@@ -179,7 +176,7 @@ export async function post(title: string, body: string) {
   const c = requireIdentity();
   const event = await makeEvent(
     { kind: EVENT_KINDS.POST, author: c.pubkey, ts: now(), title, body },
-    signAsUser,
+    (message) => sign(message),
   );
   await putMyEvent(event);
   await putSeen(event);

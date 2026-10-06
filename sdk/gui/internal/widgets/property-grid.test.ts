@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -221,10 +221,10 @@ test("category tools sit on the category row's right; collapse survives a push",
   expect(parentOf(grid, row(grid, "Type")!).state.layout.hidden).toBe(true);
   // The keyboard skips rows under a collapsed category.
   key(renderer, body(grid).id, "ArrowDown");
-  expect(grid.selectedKey()).toBeNull();
+  expect(grid.getSelectedKey()).toBeNull();
   grid.setCollapsed("fill", false);
   key(renderer, body(grid).id, "ArrowDown");
-  expect(grid.selectedKey()).toBe("fill.type");
+  expect(grid.getSelectedKey()).toBe("fill.type");
   mounted.dispose();
 });
 
@@ -373,6 +373,7 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
       backColor: "",
     })
     .bindSelectedKey(selected)
+    .onSelect((key) => selected.set(key))
     .onEdit((edit) => edits.push(edit));
   const mounted = grid.mount(renderer, "root");
   const name = editor(grid, "(Name)") as Input;
@@ -408,6 +409,7 @@ test("a set colour offers its unset label on the selected row, which commits emp
     .sections([controlSection()])
     .values({ backColor: "#336699" })
     .bindSelectedKey(selected)
+    .onSelect((key) => selected.set(key))
     .onEdit((edit) => edits.push(edit));
   const mounted = grid.mount(renderer, "root");
   const clear = walk(row(grid, "BackColor")!).find((n) => n.state.content.text === "Theme")!;
@@ -451,8 +453,9 @@ test("MIXED rows render blank and the selected key survives a rebuild", () => {
   const grid = new PropertyGrid()
     .bindSections(sections)
     .values({ name: "Command1", enabled: true, width: 100 })
-    .bindMixed(signal<ReadonlySet<string>>(new Set(["width", "enabled"])))
-    .bindSelectedKey(selected);
+    .bindMixed(signal<readonly string[]>(["width", "enabled"]))
+    .bindSelectedKey(selected)
+    .onSelect((key) => selected.set(key));
   const mounted = grid.mount(new RecordingRenderer(), "root");
   expect((editor(grid, "Width") as Input).getValue()).toBe("");
   expect((editor(grid, "Enabled") as Select).getValue()).toBe("");
@@ -485,7 +488,7 @@ test("focusRow with typed text seeds the editor and previews once", () => {
   expect(grid.focusRow("name", "G")).toBe(true);
   expect((editor(grid, "(Name)") as Input).getValue()).toBe("G");
   expect(edits).toEqual([{ key: "name", value: "G", phase: "preview" }]);
-  expect(grid.selectedKey()).toBe("name");
+  expect(grid.getSelectedKey()).toBe("name");
   // A readonly row has no editor to focus.
   expect(grid.focusRow("type", "x")).toBe(false);
   mounted.dispose();
@@ -493,7 +496,10 @@ test("focusRow with typed text seeds the editor and previews once", () => {
 
 test("rows select on pointer-down and never take the press from their controls", () => {
   const selected = signal<string | null>(null);
-  const grid = new PropertyGrid().sections([controlSection()]).bindSelectedKey(selected);
+  const grid = new PropertyGrid()
+    .sections([controlSection()])
+    .bindSelectedKey(selected)
+    .onSelect((key) => selected.set(key));
   const renderer = new RecordingRenderer();
   const mounted = grid.mount(renderer, "root");
   const enabled = editor(grid, "Enabled")!;
@@ -530,21 +536,21 @@ test("Up/Down/Home/End move the selected row; arrows in a text field stay there"
   const mounted = grid.mount(renderer, "root");
   const id = body(grid).id;
   key(renderer, id, "ArrowDown");
-  expect(grid.selectedKey()).toBe("name");
+  expect(grid.getSelectedKey()).toBe("name");
   key(renderer, id, "ArrowDown");
-  expect(grid.selectedKey()).toBe("caption");
+  expect(grid.getSelectedKey()).toBe("caption");
   key(renderer, id, "End");
-  expect(grid.selectedKey()).toBe("backColor");
+  expect(grid.getSelectedKey()).toBe("backColor");
   key(renderer, id, "ArrowUp");
-  expect(grid.selectedKey()).toBe("width");
+  expect(grid.getSelectedKey()).toBe("width");
   key(renderer, id, "Home");
-  expect(grid.selectedKey()).toBe("name");
+  expect(grid.getSelectedKey()).toBe("name");
   // Inside a text field the arrows belong to the caret.
   key(renderer, editor(grid, "(Name)")!.id, "ArrowDown", { inText: true });
-  expect(grid.selectedKey()).toBe("name");
+  expect(grid.getSelectedKey()).toBe("name");
   // From a dropdown they move the row and bring focus back to the grid.
   key(renderer, editor(grid, "Enabled")!.id, "ArrowDown");
-  expect(grid.selectedKey()).toBe("caption");
+  expect(grid.getSelectedKey()).toBe("caption");
   expect(renderer.focusRequests.at(-1)?.id).toBe(id);
   mounted.dispose();
 });
@@ -560,7 +566,7 @@ test("Enter, F2 and Tab go into the selected value; typing starts a text edit", 
   const id = body(grid).id;
   // Tab with nothing selected lands on the first row's value.
   key(renderer, id, "Tab");
-  expect(grid.selectedKey()).toBe("name");
+  expect(grid.getSelectedKey()).toBe("name");
   expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "(Name)")!.id);
   key(renderer, id, "End");
   key(renderer, id, "ArrowUp");
@@ -597,26 +603,30 @@ test("values that differ from their defaults are bold; without defaults nothing 
 
 test("the column divider drags the name width on every row and persists it", () => {
   const store = new Map<string, string>();
-  setPersistentValueStore({
-    read: (k) => store.get(k) ?? null,
-    write: (k, v) => (store.set(k, v), true),
-  });
-  const renderer = new RecordingRenderer();
-  const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
-  const mounted = grid.mount(renderer, "root");
-  expect(grid.nameWidth()).toBe(110);
-  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
-  drag(renderer, handle.id, "start", 0);
-  drag(renderer, handle.id, "move", 30);
-  expect(grid.nameWidth()).toBe(140);
-  expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({ unit: "px", value: 140 });
-  drag(renderer, handle.id, "end", 30);
-  expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
-  mounted.dispose();
+  const releaseStorage = bindTestStorage(store);
+  try {
+    const renderer = new RecordingRenderer();
+    const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
+    const mounted = grid.mount(renderer, "root");
+    expect(grid.nameWidth()).toBe(110);
+    const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+    drag(renderer, handle.id, "start", 0);
+    drag(renderer, handle.id, "move", 30);
+    expect(grid.nameWidth()).toBe(140);
+    expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({
+      unit: "px",
+      value: 140,
+    });
+    drag(renderer, handle.id, "end", 30);
+    expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
+    mounted.dispose();
 
-  // A second grid under the same key starts at the stored width.
-  expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
-  expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+    // A second grid under the same key starts at the stored width.
+    expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
+    expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+  } finally {
+    releaseStorage();
+  }
 });
 
 test("the description pane follows the selection and hides without descriptions", () => {
@@ -635,13 +645,13 @@ test("the description pane follows the selection and hides without descriptions"
 
 // ── F3 kinds ────────────────────────────────────────────────────────────
 
-test("font/list rows summarise their scalar value; path rows add a picker", async () => {
+test("font/list rows summarise their scalar value; path rows add a picker", () => {
   const picks: string[] = [];
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
-    .pickPath(async (k, current) => {
-      picks.push(`${k}:${current}`);
-      return "/Home/Pictures/cat.png";
+    .onPickPath(({ key, current }) => {
+      picks.push(`${key}:${current}`);
+      grid.pathPicked(key, "/Home/Pictures/cat.png");
     })
     .onEdit((edit) => edits.push(edit))
     .sections([
@@ -673,8 +683,6 @@ test("font/list rows summarise their scalar value; path rows add a picker", asyn
   const renderer = new RecordingRenderer();
   const mounted = grid.mount(renderer, "root");
   press(renderer, browse!.id);
-  await Promise.resolve();
-  await Promise.resolve();
   expect(picks).toEqual(["picture:/old.png"]);
   expect(edits.at(-1)).toEqual({
     key: "picture",

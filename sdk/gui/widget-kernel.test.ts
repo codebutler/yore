@@ -20,6 +20,7 @@ import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
+import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
@@ -302,7 +303,7 @@ describe("widget kernel", () => {
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
       .semantics({ checked: false })
-      .onPress(() => observations.push(`press:${checkbox.state.control.checked}`))
+      .onPressEvent(() => observations.push(`press:${checkbox.state.control.checked}`))
       .onChangeEvent((event) => observations.push(`change:${event.checked}`));
     const renderer = new RecordingRenderer();
     const mounted = checkbox.mount(renderer, "check");
@@ -357,7 +358,7 @@ describe("widget kernel", () => {
     let changes = 0;
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false })
-      .onPress(() => {
+      .onPressEvent(() => {
         if (throws) throw new Error("press failed");
       })
       .onChangeEvent(() => {
@@ -380,7 +381,7 @@ describe("widget kernel", () => {
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
       .onPointerEvent((event) => (event.phase === "up" ? pointerResponse : undefined))
-      .onPress(() => pressResponse);
+      .onPressEvent(() => pressResponse);
     const renderer = new RecordingRenderer();
     const mounted = checkbox.mount(renderer, "check");
     const inputs = renderer.mounts[0].inputs;
@@ -481,7 +482,7 @@ describe("widget kernel", () => {
     });
     const checkbox = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
-      .onPress(() => ({ type: "stop-propagation" }))
+      .onPressEvent(() => ({ type: "stop-propagation" }))
       .onChangeEvent(() => ({ type: "prevent-default" }));
     const mounted = checkbox.mount(renderer, "native-check");
     const inputs = renderer.mounts[0].inputs;
@@ -1109,11 +1110,8 @@ describe("widget kernel", () => {
       paths: () => ["/Home/readme.txt"],
       prepareExport: async () => {
         prepareCount++;
-        return {
-          name: "readme.txt",
-          mime: "text/plain",
-          bytes: new Uint8Array([1, 2]),
-        };
+        const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
+        return { files: [file], download: file };
       },
       onStart: (paths: readonly string[]) => void (started = paths),
       onEnd: () => void (ended = true),
@@ -1160,7 +1158,7 @@ describe("widget kernel", () => {
     expect(renderer.emit({ type: "file-drag-start", id: widget.id })).toMatchObject({
       type: "file-drag-start",
       paths: ["/Home/readme.txt"],
-      export: { name: "readme.txt", mime: "text/plain" },
+      export: { download: { name: "readme.txt", mime: "text/plain" } },
     });
     expect(started).toEqual(["/Home/readme.txt"]);
     renderer.emit({ type: "file-drag-end", id: widget.id });
@@ -1403,8 +1401,8 @@ describe("widget kernel", () => {
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("row").onPress(() => calls.push("root"));
-    const checkbox = new WidgetNode("checkbox").onPress(() => {
+    const root = new WidgetNode("row").onPressEvent(() => calls.push("root"));
+    const checkbox = new WidgetNode("checkbox").onPressEvent(() => {
       calls.push("checkbox");
       return { type: "stop-propagation" };
     });
@@ -1430,11 +1428,11 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const owner = new WidgetNode("column")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("first");
         owner.control({ enabled: false });
       })
-      .onPress(() => calls.push("stale same-node"));
+      .onPressEvent(() => calls.push("stale same-node"));
     const leaf = new WidgetNode("span");
     owner.append(leaf);
     root.append(owner).mount(renderer, "desktop");
@@ -1466,13 +1464,13 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const button = new WidgetNode("button")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("first");
         button.dispose();
         return { type: "prevent-default" };
       })
-      .onPress(() => calls.push("stale target handler"));
-    root.onPress(() => calls.push("stale ancestor"));
+      .onPressEvent(() => calls.push("stale target handler"));
+    root.onPressEvent(() => calls.push("stale ancestor"));
     root.append(button).mount(renderer, "desktop");
 
     const response = renderer.emit({
@@ -1495,13 +1493,13 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const root = new WidgetNode("row");
     const left = new WidgetNode("column")
-      .onPress(() => {
+      .onPressEvent(() => {
         calls.push("move");
         right.append(button);
       }, "capture")
-      .onPress(() => calls.push("stale capture"), "capture");
+      .onPressEvent(() => calls.push("stale capture"), "capture");
     const right = new WidgetNode("column");
-    const button = new WidgetNode("button").onPress(() => calls.push("stale target"));
+    const button = new WidgetNode("button").onPressEvent(() => calls.push("stale target"));
     root.append(left).append(right);
     left.append(button);
     root.mount(renderer, "desktop");
@@ -1725,7 +1723,7 @@ describe("widget kernel", () => {
   test("ignores callbacks from an old mount after the same root is remounted", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("button").onPress(() => calls.push("press"));
+    const root = new WidgetNode("button").onPressEvent(() => calls.push("press"));
     const first = root.mount(renderer, "first");
     const oldTree = renderer.mounts[0];
     first.unmount();
@@ -1811,7 +1809,7 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const button = new WidgetNode("button")
       .onKeyEvent(() => calls.push("key"))
-      .onPress(() => calls.push("press"));
+      .onPressEvent(() => calls.push("press"));
     const renderer = new RecordingRenderer();
     const mounted = button.mount(renderer, "desktop");
     const input = {
@@ -1946,7 +1944,7 @@ describe("widget kernel", () => {
       sliderExecutor: { pointer: "shared", key: "shared" },
       legacyKeyDefault: "native-peer",
     });
-    const button = new WidgetNode("button").onPress(() => pressResponse);
+    const button = new WidgetNode("button").onPressEvent(() => pressResponse);
     const mounted = button.mount(renderer, "desktop");
     const native = (operation: number) => ({
       type: "button-native-activation" as const,
@@ -2008,7 +2006,7 @@ describe("widget kernel", () => {
           throw new Error("pointerup failed");
         }
       })
-      .onPress(() => presses++);
+      .onPressEvent(() => presses++);
     const mounted = button.mount(renderer, "desktop");
     const pointer = (operation: number, phase: "down" | "up") => ({
       type: "button-pointer" as const,
@@ -2051,7 +2049,7 @@ describe("widget kernel", () => {
     const root = new WidgetNode("row");
     const left = new WidgetNode("column");
     let presses = 0;
-    const button = new WidgetNode("button").onPress(() => {
+    const button = new WidgetNode("button").onPressEvent(() => {
       presses++;
       if (presses === 1) {
         left.remove(button);
@@ -2101,7 +2099,7 @@ describe("widget kernel", () => {
     });
     const root = new WidgetNode("column");
     const status = new WidgetNode("column");
-    const button = new WidgetNode("button").onPress(() => {
+    const button = new WidgetNode("button").onPressEvent(() => {
       status.append(new WidgetNode("label"));
     });
     root.append(button).append(status);
@@ -2197,13 +2195,103 @@ describe("widget kernel", () => {
   };
 
   test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
-    const { renderer, mounted, press } = tabKeyFixture();
+    const { renderer, editor, mounted, press } = tabKeyFixture();
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
-    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(
+      renderer.keyDefaults.map(({ id, sample }) => ({ id, key: sample.key, shift: sample.shift })),
+    ).toEqual([
+      { id: editor.id, key: "Tab", shift: false },
+      { id: editor.id, key: "Tab", shift: true },
+    ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
+  });
+
+  test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const next = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(next);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: editor.id, focused: true });
+    inputs.editing(editor.id, {
+      input: {
+        type: "key",
+        key: "m",
+        platform: "other",
+        modifiers: { ctrl: true, meta: false, alt: false, shift: false },
+      },
+    });
+    const sample = {
+      kind: "down" as const,
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    expect(inputs.key(sample)).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.filter((c) => c.type === "focus").at(-1)).toMatchObject({
+      id: next.id,
+    });
+    expect(editor.state.control.tabKey).toBe("input");
+    mounted.dispose();
+  });
+
+  test("Tab selects a single-line value only after current focus confirmation", () => {
+    for (const outcome of ["confirmed", "pending", "rejected", "detached"] as const) {
+      const renderer = new RecordingRenderer();
+      const first = new WidgetNode("button");
+      const field = new WidgetNode("text-field").control({ value: "suggested", focusStop: true });
+      const root = new WidgetNode("column").append(first).append(field);
+      const mounted = root.mount(renderer, "desktop");
+      mounted.selectInputLead(true);
+      const inputs = renderer.mounts[0].inputs;
+      inputs.observeFocus({ id: first.id, focused: true });
+      renderer.focusOutcome = outcome === "detached" ? "pending" : outcome;
+      inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+      const selections = () => renderer.commands.filter((c) => c.type === "set-text-selection");
+      if (outcome !== "confirmed") expect(selections()).toEqual([]);
+      if (outcome === "pending" || outcome === "detached") {
+        const token = renderer.focusRequests.at(-1)!.token;
+        if (outcome === "detached") root.remove(field);
+        inputs.resolveFocus(token, true);
+      }
+      expect(selections()).toEqual(
+        outcome === "confirmed" || outcome === "pending"
+          ? [{ type: "set-text-selection", id: field.id, selection: { start: 0, end: 9 } }]
+          : [],
+      );
+      mounted.dispose();
+    }
   });
 
   test("Escape then Tab is the escape route out of a tabKey input control", () => {
@@ -2226,7 +2314,7 @@ describe("widget kernel", () => {
     const spent = renderer.commands.length;
     // Focus never actually left, so the control still owns the key — and the
     // window closed with the Tab that used it.
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2236,7 +2324,7 @@ describe("widget kernel", () => {
     press("Escape");
     press("a");
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2262,7 +2350,7 @@ describe("widget kernel", () => {
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2634,11 +2722,13 @@ describe("widget kernel", () => {
     const pressChecked: boolean[] = [];
     const first = new WidgetNode("radio").control({ group: "g", checked: true });
     const third = new WidgetNode("radio").control({ group: "g", checked: false });
-    const second = new WidgetNode("radio").control({ group: "g", checked: false }).onPress(() => {
-      pressChecked.push(second.state.control.checked ?? false);
-      if (mode === "prevent") return { type: "prevent-default" };
-      third.control({ checked: true });
-    });
+    const second = new WidgetNode("radio")
+      .control({ group: "g", checked: false })
+      .onPressEvent(() => {
+        pressChecked.push(second.state.control.checked ?? false);
+        if (mode === "prevent") return { type: "prevent-default" };
+        third.control({ checked: true });
+      });
     const renderer = new RecordingRenderer();
     renderer.focusOutcome = "confirmed";
     const mounted = new WidgetNode("column")
@@ -2727,7 +2817,7 @@ describe("widget kernel", () => {
     let presses = 0;
     const focus: boolean[] = [];
     const button = new WidgetNode("button")
-      .onPress(() => presses++)
+      .onPressEvent(() => presses++)
       .onFocusEvent(({ focused }) => focus.push(focused));
     const left = new WidgetNode("column").append(button);
     const right = new WidgetNode("column");

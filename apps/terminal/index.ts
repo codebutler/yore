@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
@@ -19,7 +20,7 @@ import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
-import type { DocumentWindowHost } from "../../sdk/gui/toolkit.ts";
+import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
 
 // `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
@@ -64,61 +65,52 @@ export function create() {
     // "+" left-click: one entry per menu:true provider (Yore Shell / Linux),
     // inheriting the active tab's cwd.
     const openNewTabMenu = (bounds: MenuBounds) => {
-      openMenu(
-        {
-          x: bounds.left,
-          y: bounds.bottom,
-          items: [
-            { header: "New Tab" },
-            ...PROVIDER_META.filter((p) => p.menu).map((p) => ({
-              label: p.label,
-              action: () => {
-                if (p.id === "remote") {
-                  // Always a chooser — never dial a discovered peer implicitly.
-                  void (async () => {
-                    const { pickRemoteServer } = await import("./remote-picker.ts");
-                    const peer = await pickRemoteServer(win);
-                    if (peer) await driver.newTab({ shell: "remote", peer });
-                  })();
-                  return;
-                }
-                void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
-              },
-            })),
-          ],
-        },
-        desktopEnvironment(),
-      );
+      const menu = new Menu().replaceItems([
+        new Menu("New Tab").header(),
+        ...PROVIDER_META.filter((p) => p.menu).map((p) =>
+          new Menu(p.label).onClick(() => {
+            if (p.id === "remote") {
+              // Always a chooser — never dial a discovered peer implicitly.
+              void (async () => {
+                const { pickRemoteServer } = await import("./remote-picker.ts");
+                const peer = await pickRemoteServer(win);
+                if (peer) await driver.newTab({ shell: "remote", peer });
+              })();
+              return;
+            }
+            void driver.newTab({ shell: p.id, cwd: driver.activeCwd() });
+          }),
+        ),
+      ]);
+      openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
     };
     // "+" right-click: two radio groups (renderer, shell) persisted via
-    // localStorage. keepOpen so both can be set in one visit.
+    // localStorage. keepOpen so both can be set in one visit: a pick moves
+    // its group's mark in the open menu.
     const openDefaultsMenu = (bounds: MenuBounds) => {
       const defs = store.tabDefaults();
-      const radio = (group: keyof TabDefaults, label: string, value: string) => ({
-        label,
-        indicator: "radio" as const,
-        current: defs[group] === value,
-        keepOpen: true,
-        radioGroup: group,
-        action: () => store.setTabDefault(group, value),
-      });
-      openMenu(
-        {
-          x: bounds.left,
-          y: bounds.bottom,
-          items: [
-            { header: "Default Renderer" },
-            radio("renderer", "Ghostty", "ghostty"),
-            radio("renderer", "xterm.js", "xterm"),
-            { separator: true },
-            { header: "Default Shell" },
-            ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) =>
-              radio("shell", p.label, p.id),
-            ),
-          ],
-        },
-        desktopEnvironment(),
-      );
+      const groups = new Map<keyof TabDefaults, Menu[]>();
+      const radio = (group: keyof TabDefaults, label: string, value: string) => {
+        const item: Menu = new Menu(label)
+          .indicator("radio")
+          .checked(defs[group] === value)
+          .keepOpen()
+          .onClick(() => {
+            store.setTabDefault(group, value);
+            for (const other of groups.get(group) ?? []) other.checked(other === item);
+          });
+        groups.set(group, [...(groups.get(group) ?? []), item]);
+        return item;
+      };
+      const menu = new Menu().replaceItems([
+        new Menu("Default Renderer").header(),
+        radio("renderer", "Ghostty", "ghostty"),
+        radio("renderer", "xterm.js", "xterm"),
+        new Menu().separator(),
+        new Menu("Default Shell").header(),
+        ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) => radio("shell", p.label, p.id)),
+      ]);
+      openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
     };
 
     const { win, value } = await mountToolkitWindow(
@@ -198,12 +190,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!w.frameState().minimized) hideWindowGroup(w);
+      if (!w.isMinimized()) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !w.frameState().minimized);
+    return appWindows("terminal").some((w) => !w.isMinimized());
   }
 
   function onQuit(): void {

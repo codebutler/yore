@@ -9,8 +9,9 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
 import { closeSessionDatabases } from "../sdk/system/database.ts";
+import { retireBrowserServiceStorage } from "../sdk/platform/browser-service-storage.ts";
 import { closeDiskJournalDatabases } from "../sdk/system/files/internal/disk-journal-store.ts";
-import { releaseBrowserStorage } from "./bootstrap-storage.ts";
+import { releaseBrowserStorage, releaseBrowserServiceStorage } from "./bootstrap-storage.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
@@ -36,10 +37,12 @@ async function bootstrapBrowserUi() {
           const failures: unknown[] = [];
           for (const stop of [
             owner.dispose,
+            retireBrowserServiceStorage,
             closeSessionDatabases,
             closeDiskJournalDatabases,
             disposeIdentityPersistence,
             releaseBrowserFiles,
+            releaseBrowserServiceStorage,
             releaseBrowserStorage,
             () => ownedHost.dispose(),
           ]) {
@@ -58,10 +61,12 @@ async function bootstrapBrowserUi() {
   } catch (error) {
     const failures: unknown[] = [error];
     for (const stop of [
+      retireBrowserServiceStorage,
       closeSessionDatabases,
       closeDiskJournalDatabases,
       disposeIdentityPersistence,
       releaseBrowserFiles,
+      releaseBrowserServiceStorage,
       releaseBrowserStorage,
       () => host?.dispose(),
     ]) {

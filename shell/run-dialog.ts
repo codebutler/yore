@@ -1,3 +1,4 @@
+import { Style } from "../sdk/gui/internal/style.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -13,7 +14,7 @@
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { ListboxHandle, Window } from "../sdk/gui/toolkit.ts";
+import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
   GlyphIcon,
   GlyphSpec,
@@ -28,6 +29,7 @@ import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -83,7 +85,7 @@ function loadPopupEngine() {
 type RunWin = Window;
 
 let activeWin: RunWin | null = null;
-let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
+let activeListbox: Listbox | null = null; // once open
 let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
 
@@ -276,9 +278,7 @@ export async function openRunDialog(initialValue = "") {
   const input = new Input({ bare: true })
     .w("100%")
     .border(accent(0.35))
-    .focusStyle((s) => {
-      s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
-    });
+    .focusStyle(new Style().border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1));
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -290,7 +290,7 @@ export async function openRunDialog(initialValue = "") {
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
-  const errorWidget = new Box().mT(6).size(13).color(hex("#c83c3c"));
+  const errorWidget = new Box().mT(6).size(13).foreground(hex("#c83c3c"));
   errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 
@@ -389,50 +389,46 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (!activeListbox) {
-      const handle = engine.openListbox(
-        {
-          // A function, not a captured rect: Run's window can be dragged while
+      const handle = engine
+        .openListbox(
+          // The widget, not a captured rect: Run's window can be dragged while
           // the popup is open, so the anchor is re-measured on every render —
           // matches the classic popup's per-render getBoundingClientRect().
-          anchor: () => input.rect(),
-          placement: "top-start",
-          matchWidth: true,
-          renderRow: buildSuggestionRow,
-          onActivate: (s, i) => {
-            state.selectedIndex = i;
-            activate(state);
-          },
-          onHover: (s, i) => {
-            if (state.selectedIndex !== i) {
-              state.selectedIndex = i;
-              activeListbox?.setHighlight(i);
-            }
-          },
-          canDismissOutside: ({ x, y }) => {
-            if (hasOpenModalLayer()) return false;
-            const rect = activeWin?.rect();
-            return (
-              !rect ||
-              x < rect.left ||
-              x > rect.left + rect.width ||
-              y < rect.top ||
-              y > rect.top + rect.height
-            );
-          },
-          onDismiss: () => {
-            if (activeListbox === handle) activeListbox = null;
-          },
-        },
-        input.requireEnvironment(),
-      );
+          { anchor: input, placement: "top-start", matchWidth: true },
+          widgetKernel(input).requireEnvironment(),
+        )
+        .onActivate(({ index }) => {
+          state.selectedIndex = index;
+          activate(state);
+        })
+        .onHover(({ index }) => {
+          if (state.selectedIndex !== index) {
+            state.selectedIndex = index;
+            activeListbox?.highlight(index);
+          }
+        })
+        .onDismissRequest((request) => {
+          // A press on a modal above, or inside the Run window, keeps it open.
+          const rect = activeWin?.rect();
+          const inside =
+            !!rect &&
+            request.x >= rect.left &&
+            request.x <= rect.left + rect.width &&
+            request.y >= rect.top &&
+            request.y <= rect.top + rect.height;
+          if (hasOpenModalLayer() || inside) request.preventDefault();
+        })
+        .onDismiss(() => {
+          if (activeListbox === handle) activeListbox = null;
+        });
       activeListbox = handle;
     }
-    activeListbox.setItems(state.suggestions);
-    activeListbox.setHighlight(state.selectedIndex);
+    activeListbox.rows(state.suggestions.map(buildSuggestionRow));
+    activeListbox.highlight(state.selectedIndex);
   }
 
   function updateHighlight() {
-    activeListbox?.setHighlight(state.selectedIndex);
+    activeListbox?.highlight(state.selectedIndex);
   }
 
   let updateToken = 0;
@@ -461,31 +457,35 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.onInput(() => updateSuggestions());
-  input.onKey((event) => {
+  input.onKeys((event) => {
     if (event.kind !== "down") return;
     if (event.key === "Enter") {
       activate(state);
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "ArrowDown") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "ArrowUp") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
   });
 

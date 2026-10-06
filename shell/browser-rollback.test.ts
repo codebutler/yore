@@ -37,16 +37,19 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   calls.push("identity");
   if (stage === "cleanup") throw new Error("identity cleanup failed");
 } });
-module("shell/bootstrap-storage.ts", { releaseBrowserStorage: () => {
-  calls.push("storage");
-  if (stage === "cleanup") throw new Error("storage cleanup failed");
-} });
+module("shell/bootstrap-storage.ts", {
+  releaseBrowserServiceStorage: () => { calls.push("service"); },
+  releaseBrowserStorage: () => {
+    calls.push("storage");
+    if (stage === "cleanup") throw new Error("storage cleanup failed");
+  }
+});
 module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   calls.push("files");
   if (stage === "cleanup") throw new Error("files cleanup failed");
 } });
 const error = await import(root + "shell/bootstrap-ui.ts").catch(error => error);
-assert.deepEqual(calls, stage === "host" ? ["identity", "files", "storage"] : ["identity", "files", "storage", "host"]);
+assert.deepEqual(calls, stage === "host" ? ["identity", "files", "service", "storage"] : ["identity", "files", "service", "storage", "host"]);
 if (stage === "cleanup") {
   assert.equal(error.errors[0], original);
   assert.deepEqual(error.errors.slice(1).map(e => e.message), ["identity cleanup failed", "files cleanup failed", "storage cleanup failed", "host cleanup failed"]);
@@ -88,9 +91,12 @@ module("shell/bootstrap-identity.ts", { disposeIdentityPersistence: async () => 
   calls.push("identity"); await identity; calls.push("identity-done");
   if (mode === "cleanup-error") throw failures[1];
 } });
-module("shell/bootstrap-storage.ts", { releaseBrowserStorage: () => {
-  calls.push("storage"); if (mode === "cleanup-error") throw failures[2];
-} });
+module("shell/bootstrap-storage.ts", {
+  releaseBrowserServiceStorage: () => { calls.push("service"); },
+  releaseBrowserStorage: () => {
+    calls.push("storage"); if (mode === "cleanup-error") throw failures[2];
+  }
+});
 module("shell/bootstrap-files.ts", { releaseBrowserFiles: () => {
   calls.push("files"); if (mode === "cleanup-error") throw failures[3];
 } });
@@ -111,12 +117,13 @@ if (mode !== "acquisition-error") {
 }
 while (!calls.includes("identity")) await new Promise(resolve => setTimeout(resolve, 0));
 assert.equal(settled, false);
+assert.equal(calls.includes("service"), false);
 assert.equal(calls.includes("storage"), false);
 finishIdentity();
 const error = await result;
 assert.deepEqual(calls, [
   ...(mode === "acquisition-error" ? [] : ["apps", "apps-done"]),
-  "identity", "identity-done", "files", "storage", "host"
+  "identity", "identity-done", "files", "service", "storage", "host"
 ]);
 if (mode === "normal") assert.equal(error, undefined);
 else if (mode === "acquisition-error") assert.equal(error, failures[0]);

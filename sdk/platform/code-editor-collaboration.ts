@@ -1,54 +1,63 @@
-// Specialized CodeEditor↔Yjs registration. App collaboration code retains
-// ownership of its Y.Doc/session, while the y-codemirror adapter and extension
-// objects stay on the platform side. The retained protocol carries only the
-// branded registration id.
-
+// Host-neutral registration. Text owns Yjs/YoreLink lifetime; renderer bindings
+// consume these shared objects without making native import a browser editor.
 import type { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import type { CodeEditorCollaborationId } from "./renderer/code-editor-contract.ts";
 
-interface CodeEditorCollaborationEntry {
-  readonly extensions: readonly unknown[];
+export interface CodeEditorCollaborationOptions {
+  readonly text: Y.Text;
+  readonly awareness: awarenessProtocol.Awareness;
+  readonly undoManager: Y.UndoManager;
 }
-
 export interface CodeEditorCollaboration {
   readonly id: CodeEditorCollaborationId;
   dispose(): void;
 }
-
+interface Entry extends CodeEditorCollaborationOptions {
+  readonly disposeListeners: Set<() => void>;
+}
 let sequence = 0;
-const entries = new Map<CodeEditorCollaborationId, CodeEditorCollaborationEntry>();
+const entries = new Map<CodeEditorCollaborationId, Entry>();
 
-export async function createCodeEditorCollaboration(options: {
-  readonly text: Y.Text;
-  readonly awareness: awarenessProtocol.Awareness;
-  readonly undoManager: Y.UndoManager;
-}): Promise<CodeEditorCollaboration> {
-  const [{ keymap, Prec }, { yCollab, yUndoManagerKeymap }] = await Promise.all([
-    import("../../vendor/codemirror/codemirror.mjs"),
-    import("../../vendor/y-codemirror/y-codemirror.mjs"),
-  ]);
+export async function createCodeEditorCollaboration(
+  options: CodeEditorCollaborationOptions,
+): Promise<CodeEditorCollaboration> {
   const id = `code-editor-collaboration-${++sequence}` as CodeEditorCollaborationId;
-  entries.set(id, {
-    extensions: [
-      yCollab(options.text, options.awareness, { undoManager: options.undoManager }),
-      Prec.high(keymap.of(yUndoManagerKeymap)),
-    ],
-  });
-  let disposed = false;
+  const entry: Entry = { ...options, disposeListeners: new Set() };
+  entries.set(id, entry);
   return {
     id,
     dispose() {
-      if (disposed) return;
-      disposed = true;
-      entries.delete(id);
+      if (!entries.delete(id)) return;
+      const failures: unknown[] = [];
+      for (const dispose of entry.disposeListeners) {
+        try {
+          dispose();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      entry.disposeListeners.clear();
+      if (failures.length === 1) throw failures[0];
+      if (failures.length)
+        throw new AggregateError(failures, "Editor collaboration disposal failed");
     },
   };
 }
 
-export function codeEditorCollaborationExtensions(
+export function codeEditorCollaborationOptions(
   id: CodeEditorCollaborationId,
-): readonly unknown[] {
+): CodeEditorCollaborationOptions {
   const entry = entries.get(id);
   if (!entry) throw new Error(`unknown or disposed code-editor collaboration: ${id}`);
-  return entry.extensions;
+  return entry;
+}
+
+export function onCodeEditorCollaborationDispose(
+  id: CodeEditorCollaborationId,
+  dispose: () => void,
+): () => void {
+  const entry = entries.get(id);
+  if (!entry) throw new Error(`unknown or disposed code-editor collaboration: ${id}`);
+  entry.disposeListeners.add(dispose);
+  return () => entry.disposeListeners.delete(dispose);
 }

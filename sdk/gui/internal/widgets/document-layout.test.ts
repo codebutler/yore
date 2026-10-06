@@ -9,7 +9,7 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { DocumentGroupFrame, type DocumentGroupGrip } from "./document-group-frame.ts";
-import type { DocumentTab } from "./document-tab-row.ts";
+import type { DocumentLayoutTab } from "./document-tab-row.ts";
 import { DocumentLayout } from "./document-layout.ts";
 import { Icon } from "./icon.ts";
 import { type DocTree } from "../document-layout-model.ts";
@@ -60,7 +60,7 @@ function findAll(root: WidgetNode, match: (node: WidgetNode) => boolean): Widget
 const tabRows = (root: WidgetNode) => findAll(root, (n) => n.state.semantics.role === "tab");
 
 test("a group frame renders a tab row per tab and reports activation and close requests", () => {
-  const tabs = signal<readonly DocumentTab[]>([
+  const tabs = signal<readonly DocumentLayoutTab[]>([
     { id: "a", title: "A" },
     { id: "b", title: "B" },
   ]);
@@ -81,7 +81,7 @@ test("a group frame renders a tab row per tab and reports activation and close r
 });
 
 test("a frame reports grip samples from a tab and none from its close button", () => {
-  const tabs = signal<readonly DocumentTab[]>([{ id: "a", title: "A" }]);
+  const tabs = signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A" }]);
   const grips: DocumentGroupGrip[] = [];
   const frame = new DocumentGroupFrame("g1")
     .bindTabs(tabs)
@@ -106,7 +106,7 @@ test("a frame reports grip samples from a tab and none from its close button", (
 
 test("a frame measures its strip, pane and tabs", () => {
   const frame = new DocumentGroupFrame("g1")
-    .bindTabs(signal<readonly DocumentTab[]>([{ id: "a", title: "A" }]))
+    .bindTabs(signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A" }]))
     .bindActive(signal("a"));
   const renderer = new RecordingRenderer();
   frame.mount(renderer, "root");
@@ -130,7 +130,7 @@ test("the trailing slot sits after the strip and can move to another frame", () 
   expect(two.contains(plus)).toBe(true);
 });
 
-interface Doc extends DocumentTab {
+interface Doc extends DocumentLayoutTab {
   readonly id: string;
   readonly title: string;
 }
@@ -164,7 +164,7 @@ function setup(ids: string[]) {
 
 test("a tab whose icon follows a signal repaints its row's icon", () => {
   const icon = signal("globe");
-  const list = signal<readonly DocumentTab[]>([{ id: "a", title: "A", icon }]);
+  const list = signal<readonly DocumentLayoutTab[]>([{ id: "a", title: "A", icon }]);
   const layout = new DocumentLayout().bindTabs(list).pane(() => new Box());
   layout.mount(new RecordingRenderer(), "root");
   // The row's own icon is its first (the close button and strip chevron follow).

@@ -1,100 +1,58 @@
-// Looping playback of the Tetris Theme A MIDI for the Tetris window.
+// Looping playback of the Tetris Theme A MIDI for the Tetris window, on the
+// desktop's General MIDI synthesizer (sdk/system/audio.ts's `synth()` — the
+// same FluidSynth engine and SoundFont as Amp, on an instance of its own so
+// Tetris's music can't fight whatever the user has going in Amp). The synth
+// loops the song from its first note and pauses/resumes it for the mute.
 //
-// Uses the shared FluidSynthBackend class for synthesis (same engine =
-// same sound as Amp), but on an independent instance so Tetris's music
-// can't fight whatever the user has going in Amp. The shared midi-load
-// helpers handle RIFF unwrap, parsing, and the skip-to-first-note
-// offset that keeps the theme from feeling like it stalls before
-// starting.
-//
-// FluidSynth's SMF player doesn't auto-loop; we poll the play head and
-// restart when it nears the end (skipping any intro setup events).
-//
-// preload() kicks the heavy init off in the background so the music
-// button starts feeling instant — call it from the game's create path.
-// AudioContext creation still needs a user gesture, so the actual
-// audioCtx.resume happens in start(), which any keystroke/click can
-// trigger.
-//
-// DOM-free (no-DOM gate, tsconfig.nodom.json): the real AudioContext/GainNode
-// live behind sdk/platform/audio.ts's ensureAudio/getAudioCtx/getMasterGain
-// seam. This module never names those DOM lib types. `ctx`/the freshly-created gain node
-// stay uninferred locals (no type annotation) inside each function — under
-// the real `dom` lib (tsconfig.json) they resolve to the genuine
-// AudioContext/GainNode and get real checking; under the no-DOM lib
-// (tsconfig.nodom.json) the DOM lib types themselves fail to resolve inside
-// sdk/platform/audio.ts, so nothing here ever needs to name them. The one
-// value that crosses a function boundary (`dest`, held across doInit()/setMuted()/
-// dispose()) gets a declared, DOM-name-free structural type instead —
-// mirrors groove/drums.ts's DrumDest pattern.
+// preload() kicks the heavy init (the SoundFont) off in the background so the
+// music button starts feeling instant — call it from the game's create path.
+// The browser still holds sound until a user gesture; the synth resumes the
+// context when a song starts, which any keystroke/click can trigger.
 
-import { resumeAudio } from "../../sdk/platform/audio.ts";
-import { FluidSynthBackend } from "../../sdk/platform/vendors/fluid-synth.ts";
-import { soundFontUrl } from "../../sdk/system/audio.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
+import { synth, type Synth } from "../../sdk/system/audio.ts";
 
 // Document-relative (no leading slash) so it resolves under a subpath host,
 // not just at the origin root — matches the seeded-media path convention.
 const MIDI_URL = "music/tetris-theme-a.mid";
 
-// The slice of the parsed-MIDI model (sdk/system/midi.ts's loadMidiFile /
-// js/midi-fluidsynth.ts's loadMidi) this module touches.
-type MidiData = { duration: number; durationTicks?: number };
-
-let backend: FluidSynthBackend | null = null;
-let midi: MidiData | null = null;
-let skipToSec = 0;
+let player: Synth | null = null;
+let song: Uint8Array | null = null;
+let loaded = false; // the song is on the synth (paused or playing)
 let wantPlaying = false;
 let muted = false;
-let loop: ReturnType<typeof startPlaybackLoop> | null = null;
 let initPromise: Promise<void> | null = null;
 
 async function doInit() {
-  const fsBackend = new FluidSynthBackend(soundFontUrl());
-  fsBackend.setOutputVolume(muted ? 0 : 1);
-  backend = fsBackend;
-  // Run backend.init() and the MIDI fetch in parallel — neither depends
-  // on the other until loadMidi.
-  const [, loaded] = await Promise.all([fsBackend.init(), loadMidiFile(MIDI_URL)]);
-  const loadedMidi: MidiData = loaded.midi;
-  midi = loadedMidi;
-  const buffer: ArrayBuffer = loaded.buffer;
-  skipToSec = loaded.skipToSec;
-  await fsBackend.loadMidi(loadedMidi, buffer);
+  const [s, bytes] = await Promise.all([
+    synth(),
+    fetch(MIDI_URL).then(async (r) => {
+      if (!r.ok) throw new Error(`MIDI fetch failed: ${r.status} ${MIDI_URL}`);
+      return new Uint8Array(await r.arrayBuffer());
+    }),
+  ]);
+  player = s;
+  song = bytes;
 }
 
 export function preload() {
-  if (initPromise || backend) return initPromise || Promise.resolve();
+  if (initPromise || player) return initPromise || Promise.resolve();
   initPromise = doInit().catch((e) => {
     console.warn("[tetris/audio] preload failed:", e);
     initPromise = null;
-    backend?.dispose?.();
-    backend = null;
+    player?.close();
+    player = null;
     throw e;
   });
   return initPromise;
 }
 
-function installLoop() {
-  loop?.stop();
-  const activeBackend = backend;
-  const activeMidi = midi;
-  if (!activeBackend || !activeMidi) return;
-  loop = startPlaybackLoop({
-    backend: activeBackend,
-    midi: activeMidi,
-    // No per-frame work to do — Tetris doesn't surface a position UI.
-    onTick: undefined,
-    onEnd: () => {
-      if (!wantPlaying) return;
-      activeBackend
-        .play(skipToSec)
-        .then(() => {
-          if (wantPlaying) installLoop();
-        })
-        .catch((e: unknown) => console.warn("[tetris/audio] loop restart failed:", e));
-    },
-  });
+async function play() {
+  if (!player || !song) return;
+  if (loaded) await player.resumeSong();
+  else {
+    await player.playSong(song, { loop: true });
+    loaded = true;
+  }
 }
 
 export async function start() {
@@ -106,52 +64,26 @@ export async function start() {
     wantPlaying = false;
     return;
   }
-  if (!wantPlaying) return; // cancelled while loading
+  if (!wantPlaying || muted) return; // cancelled while loading, or muted
   try {
-    await resumeAudio();
-  } catch {
-    // Autoplay policy may defer audio until a later gesture.
-  }
-  if (muted) return;
-  if (!backend) return;
-  try {
-    await backend.play(skipToSec);
+    await play();
   } catch (e) {
     console.warn("[tetris/audio] play failed:", e);
     wantPlaying = false;
-    return;
   }
-  installLoop();
 }
 
 export function stop() {
   wantPlaying = false;
-  loop?.stop();
-  loop = null;
-  if (backend) {
-    try {
-      backend.stop();
-    } catch {
-      /* ignore */
-    }
-  }
+  loaded = false;
+  player?.stopSong();
 }
 
 export function setMuted(m: boolean) {
   muted = !!m;
-  if (!backend) return;
-  backend.setOutputVolume(muted ? 0 : 1);
-  if (muted) {
-    try {
-      backend.pause();
-    } catch {
-      /* ignore */
-    }
-  } else if (wantPlaying) {
-    backend.play(backend.getPositionSec?.() ?? skipToSec).catch(() => {
-      /* ignore */
-    });
-  }
+  if (!player) return;
+  if (muted) player.pauseSong();
+  else if (wantPlaying) play().catch(() => {});
 }
 
 export function isMuted() {
@@ -159,7 +91,7 @@ export function isMuted() {
 }
 
 export function isPlaying() {
-  return !!(backend && wantPlaying && !muted && backend.playing);
+  return !!(player && wantPlaying && !muted && player.playing);
 }
 
 // Desired-on state — true between start() and stop(), even while loading.
@@ -177,15 +109,8 @@ export function toggle() {
 // WASM memory + sample buffers don't linger.
 export function dispose() {
   stop();
-  if (backend) {
-    try {
-      backend.dispose();
-    } catch {
-      /* ignore */
-    }
-    backend = null;
-  }
-  midi = null;
-  skipToSec = 0;
+  player?.close();
+  player = null;
+  song = null;
   initPromise = null;
 }

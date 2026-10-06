@@ -8,7 +8,7 @@
 // three bundled freeware games registered (engine.ts seeds the ini), so quitting
 // a game returns to the launcher — no custom picker. The classic-script SDL glue
 // is shared with DOOM/TIC-80, so boot claims the emscripten slot (see
-// sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
+// sdk/platform/emscripten-slot.ts) — enforced in the driver's boot().
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";

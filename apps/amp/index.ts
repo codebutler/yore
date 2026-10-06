@@ -43,12 +43,14 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
-import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
+import { Menu, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
@@ -227,14 +229,16 @@ export function create() {
     const cur = store.backendKey();
     openMenu(
       {
+        menu: new Menu().replaceItems(
+          BACKEND_OPTIONS.map((opt) =>
+            new Menu(opt.label)
+              .indicator("radio")
+              .checked(opt.key === cur)
+              .onClick(() => void swapBackend(opt.backend, opt.sf)),
+          ),
+        ),
         x,
         y,
-        items: BACKEND_OPTIONS.map((opt) => ({
-          label: opt.label,
-          indicator: "radio",
-          current: opt.key === cur,
-          action: () => void swapBackend(opt.backend, opt.sf),
-        })),
       },
       desktopEnvironment(),
     );
@@ -598,36 +602,38 @@ export function create() {
       id: "amp",
       label: "Amp",
       icon: "px-audio-waveform",
-      onClick: () => toggleAppVisibility("amp"),
-      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     });
+    onTrayClick("amp", () => toggleAppVisibility("amp"));
+    onTrayContextMenu("amp", (e) =>
+      openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
+    );
   }
-  function buildTrayMenu(): MenuItem[] {
+  function buildTrayMenu(): Menu {
     const item = store.currentItem.get();
-    const items: MenuItem[] = [{ header: item ? item.title : "NO TRACK LOADED" }];
+    const menu = new Menu().add(new Menu(item ? item.title : "NO TRACK LOADED").header());
     if (store.playing.get()) {
-      items.push({ label: "Pause", icon: new Icon("pause-solid"), action: () => playerPause() });
+      menu.add(new Menu("Pause").icon("pause-solid").onClick(() => void playerPause()));
     } else {
-      items.push({
-        label: "Play",
-        icon: new Icon("play-solid"),
-        action: () => void playerPlay(),
-        disabled: !midi && !audioEl,
-      });
+      menu.add(
+        new Menu("Play")
+          .icon("play-solid")
+          .enabled(!!midi || !!audioEl)
+          .onClick(() => void playerPlay()),
+      );
     }
-    items.push({
-      label: "Stop",
-      icon: new Icon("stop"),
-      action: () => playerStop(),
-      disabled: !midi && !audioEl,
-    });
-    items.push({ separator: true });
-    items.push({ label: "Previous", icon: new Icon("prev"), action: () => playerPrev() });
-    items.push({ label: "Next", icon: new Icon("next"), action: () => playerNext() });
-    items.push({ separator: true });
-    items.push({ label: "Show Amp", action: () => void openApp("amp"), disabled: isVisible() });
-    items.push({ label: "Quit", action: () => quitApp("amp") });
-    return items;
+    menu.add(
+      new Menu("Stop")
+        .icon("stop")
+        .enabled(!!midi || !!audioEl)
+        .onClick(() => void playerStop()),
+    );
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Previous").icon("prev").onClick(() => void playerPrev()));
+    menu.add(new Menu("Next").icon("next").onClick(() => void playerNext()));
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => void openApp("amp")));
+    menu.add(new Menu("Quit").onClick(() => void quitApp("amp")));
+    return menu;
   }
   function refreshTrayLabel(): void {
     const item = store.currentItem.get();
@@ -833,7 +839,9 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
-    leadWin.onKey((e) => onPlayerKey(e));
+    leadWin.onKey((e) => {
+      if (onPlayerKey(e)) e.consume();
+    });
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../sdk/system/windows/internal/cluster.ts");

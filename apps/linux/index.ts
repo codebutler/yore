@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { Icon } from "../../sdk/gui/toolkit.ts";
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
@@ -126,14 +126,12 @@ export function create() {
     notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
   }
 
-  function modeItems() {
-    const item = (mode: LinuxMode, label: string) => ({
-      label,
-      indicator: "radio" as const,
-      current: selectedMode === mode,
-      radioGroup: "linux-mode",
-      action: () => void selectMode(mode),
-    });
+  function modeItems(): Menu[] {
+    const item = (mode: LinuxMode, label: string) =>
+      new Menu(label)
+        .indicator("radio")
+        .checked(selectedMode === mode)
+        .onClick(() => void selectMode(mode));
     return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
   }
 
@@ -192,9 +190,9 @@ export function create() {
       id: TRAY_ID,
       label: "Linux",
       icon: "px-linux",
-      onClick: openTrayMenu,
-      onContextMenu: openTrayMenu,
     });
+    tray.onClick(TRAY_ID, openTrayMenu);
+    tray.onContextMenu(TRAY_ID, openTrayMenu);
     registerService(TRAY_ID, { isActive: kernel.isBooted });
   }
 
@@ -221,7 +219,7 @@ export function create() {
     Other: "px-blocks",
   };
 
-  async function applicationItems() {
+  async function applicationItems(): Promise<Menu[]> {
     let entries: DesktopFileEntry[];
     try {
       // The live mount is the source of truth — consult it first, and use the
@@ -229,11 +227,13 @@ export function create() {
       entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
     } catch {
       return [
-        kernel.isBooted()
-          ? // Booted but /Linux (or the profile dir) isn't there — the image
-            // predates the guest's ninepd file server, or it hasn't dialed in.
-            { label: "Guest filesystem not available in this image", disabled: true }
-          : { label: "Start Linux to load applications", disabled: true },
+        new Menu(
+          kernel.isBooted()
+            ? // Booted but /Linux (or the profile dir) isn't there — the image
+              // predates the guest's ninepd file server, or it hasn't dialed in.
+              "Guest filesystem not available in this image"
+            : "Start Linux to load applications",
+        ).enabled(false),
       ];
     }
     const files = [];
@@ -246,15 +246,14 @@ export function create() {
       }
     }
     const groups = groupApplications(collectApplications(files));
-    if (!groups.length) return [{ label: "No applications installed", disabled: true }];
-    return groups.map((g) => ({
-      label: g.category,
-      icon: new Icon((CATEGORY_ICONS[g.category] || "px-blocks").slice(3)),
-      items: g.apps.map((a) => ({
-        label: a.name,
-        action: () => launchGuestApp(a.cmd),
-      })),
-    }));
+    if (!groups.length) return [new Menu("No applications installed").enabled(false)];
+    return groups.map((g) =>
+      new Menu(g.category)
+        .icon(CATEGORY_ICONS[g.category] || "px-blocks")
+        .replaceItems(
+          g.apps.map((a) => new Menu(a.name).onClick(() => void launchGuestApp(a.cmd))),
+        ),
+    );
   }
 
   /** Tray-icon click handler; also a published intent (scripting/tests can
@@ -263,20 +262,27 @@ export function create() {
    */
   function openTrayMenu(e: { x: number; y: number }) {
     ensureTray();
+    // Applications is rebuilt from the live /Linux mount as it opens (the
+    // open submenu fills in when the listing arrives).
+    const applications = new Menu("Applications").icon("linux");
+    applications.onOpen(() => {
+      void applicationItems().then((items) => applications.replaceItems(items));
+    });
+    const mode = new Menu(`Memory Mode: ${linuxModeLabel(selectedMode)}`);
+    mode.onOpen(() => mode.replaceItems(modeItems()));
     openMenu(
       {
+        menu: new Menu().replaceItems([
+          new Menu("New Terminal").onClick(() => void openTerminal()),
+          applications,
+          mode,
+          new Menu().separator(),
+          new Menu("Roll Back Linux…").onClick(() => void rollbackLinux()),
+          new Menu("Reset Linux…").onClick(() => void resetLinux()),
+          new Menu("Shut Down Linux").onClick(() => void shutDownLinux()),
+        ]),
         x: e.x,
         y: e.y,
-        items: [
-          { label: "New Terminal", action: openTerminal },
-          // Lazy submenu — rebuilt from the live /Linux mount on every open.
-          { label: "Applications", icon: new Icon("linux"), items: applicationItems },
-          { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
-          { separator: true },
-          { label: "Roll Back Linux…", action: () => void rollbackLinux() },
-          { label: "Reset Linux…", action: () => void resetLinux() },
-          { label: "Shut Down Linux", action: () => void shutDownLinux() },
-        ],
       },
       desktopEnvironment(),
     );

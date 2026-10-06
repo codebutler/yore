@@ -14,6 +14,7 @@
  *
  * @wren-service
  */
+import { Style } from "../../../gui/internal/style.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
 // inherits the standard chrome (backdrop, Esc cancels, Enter accepts,
@@ -124,6 +125,14 @@ export interface OpenFileOptions {
  * System.print(path == null || path.endsWith(".txt") || true) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { openFileDialog } from "../../sdk/system/dialog.ts";
+ * import { readText } from "../../sdk/system/files.ts";
+ * const path = await openFileDialog({ kinds: ["note"], parent: window });
+ * if (path !== null) console.log(await readText(path));
+ * ```
+ *
  * @wren-name openFile
  */
 export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
@@ -139,7 +148,11 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
   });
 }
 
-/** Choose several files; returns only the paths explicitly selected. */
+/**
+ * Choose several files; returns only the paths explicitly selected.
+ *
+ * @wren-name openFiles
+ */
 export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
   return pickPath({
     title: opts.title || "Open Files",
@@ -156,6 +169,8 @@ export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | 
 
 /** How `saveFileDialog` looks. */
 export interface SaveFileOptions {
+  /** Optional format or destination guidance shown inside the picker. */
+  description?: string;
   /** The picker's title ("Save As" when it has none). */
   title?: string;
   /** The folder it starts in ("/Home/Documents" when it has none). */
@@ -182,10 +197,19 @@ export interface SaveFileOptions {
  * if (path != null) System.print(path.endsWith("notes.txt")) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { saveFileDialog } from "../../sdk/system/dialog.ts";
+ * import { writeText } from "../../sdk/system/files.ts";
+ * const path = await saveFileDialog({ name: "notes.txt", parent: window });
+ * if (path !== null) await writeText(path, "Remember the milk.");
+ * ```
+ *
  * @wren-name saveFile
  */
 export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
   return pickPath({
+    description: opts.description,
     title: opts.title || "Save As",
     mode: "save",
     startPath: opts.folder || "/Home/Documents",
@@ -237,6 +261,7 @@ export function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string |
 }
 
 export interface PickPathOpts {
+  description?: string;
   title?: string;
   mode?: string;
   startPath?: string;
@@ -257,6 +282,7 @@ export interface PickPathOpts {
 export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath({
+  description,
   title,
   mode = "any",
   startPath = "/",
@@ -307,17 +333,18 @@ export async function pickPath({
   // the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
-    const label = new Box().text("Save As:").color(foregroundColor(0.85)).flexNone();
+    const label = new Box().text("Save As:").foreground(foregroundColor(0.85)).flexNone();
     nameInput = new Input({ bare: true })
+      .ariaLabel("File name")
       .growAuto()
       .minW(0)
       .font("inherit")
       .padX(8)
       .padY(4)
-      .color(foregroundColor())
-      .bg(inputColor())
+      .foreground(foregroundColor())
+      .background(inputColor())
       .border(accentColor(0.45))
-      .focusStyle((i) => i.outline(transparentColor(), 0).border(accentColor(0.8)));
+      .focusStyle(new Style().outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);
@@ -391,10 +418,11 @@ export async function pickPath({
     .gap(8)
     .font("'VT323', monospace")
     .size(15)
-    .color(foregroundColor(0.95))
+    .foreground(foregroundColor(0.95))
     .normalWhitespace()
     .child(view.root);
   if (savebar) wrap.child(savebar);
+  if (description) wrap.child(new tk.Label().text(description).flexNone().padX(8).padY(4));
   if (fileAccept) wrap.child(new tk.Label().text(`File types: ${fileAccept}`).padX(8).padY(4));
 
   // Arrow keys navigate tiles in the listing (icon mode). Pushed onto

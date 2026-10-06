@@ -15,7 +15,7 @@ import {
   foregroundColor as fg,
   percent,
 } from "../../sdk/gui/toolkit.ts";
-import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
+import { vfsMountRows, vfsFooter } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
 import { storageEstimate } from "./sys-driver.ts";
 
@@ -28,14 +28,14 @@ export function buildVfsTab(): Box {
   // .mon-vfs-bar / .mon-vfs-bar-fill
   const fill = new Box()
     .h(14)
-    .bg(accent(0.55))
+    .background(accent(0.55))
     .motion(["width"], 400, "ease-out")
     .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
   const bar = new Box()
     .h(14)
     .boxBorder()
     .border(accent(0.4))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .clip()
     .child(fill)
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
@@ -45,7 +45,7 @@ export function buildVfsTab(): Box {
     .selectable()
     .size(14)
     .tabularNums()
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .bindText(
       computed(() => {
         if (unavailable.get()) return "storage estimate unavailable in this browser";
@@ -61,7 +61,7 @@ export function buildVfsTab(): Box {
   const storagePanel = new Panel("Storage usage")
     .flexNone()
     .gap(4)
-    .borderNone()
+    .noBorder()
     .borderBottom(accent(0.3))
     .padY(8)
     .padX(12)
@@ -69,20 +69,14 @@ export function buildVfsTab(): Box {
     .child(stats);
 
   const mounts = vfsMountRows();
-  const table = new DataTable<VfsMountRow>()
+  const table = new DataTable()
     .persist("internals.vfs")
     .columns([
-      { id: "path", header: "Path", accessor: (r) => r.path, sortable: true, width: 280 },
-      { id: "backend", header: "Backend", accessor: (r) => r.backend, sortable: true, width: 140 },
-      {
-        id: "writable",
-        header: "Writable",
-        accessor: (r) => r.writable,
-        sortable: true,
-        width: 120,
-      },
+      { id: "path", header: "Path", sortable: true, width: 280 },
+      { id: "backend", header: "Backend", sortable: true, width: 140 },
+      { id: "writable", header: "Writable", sortable: true, width: 120 },
     ])
-    .data(mounts);
+    .data(mounts.map((r) => ({ id: r.path, cells: [r.path, r.backend, String(r.writable)] })));
 
   const footer = new StatusBar().tabularNums().text(vfsFooter(mounts));
 

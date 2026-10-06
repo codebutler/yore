@@ -167,9 +167,11 @@ chrome are private implementation details used by the window system — the fram
 is the mounted root the kernel admits window state on, reachable inside
 `sdk/gui` only through `windowFrameNode()`. Program lifecycle helpers return or
 accept the semantic `Window`; internal policy code may map it to renderer state
-without exposing that mapping. `Window.frameId()` is the one identity a host
-needs to look a window up in a renderer's frame registry; it resolves nothing
-else.
+without exposing that mapping. That policy half of a Window — frame state,
+reveal, input lead, `frameId()` (the one identity a host needs to look a
+window up in a renderer's frame registry; it resolves nothing else) — is
+`windowSystem(win)` (`sdk/gui/internal/window-system.ts`), which programs
+cannot import and Wren does not generate.
 
 Window policy (dirty-close decisions, singleton/instance routing, desktop
 membership, docking intent, modal parent choice) remains in program code as

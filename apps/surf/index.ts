@@ -9,7 +9,8 @@
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow } from "../../sdk/system/windows.ts";
-import type { DocumentWindowHost, Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { ensureNetworkForBrowse } from "../../sdk/system/web.ts";
 import { buildSurfView, type SurfView } from "./view.ts";

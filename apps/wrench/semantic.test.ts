@@ -66,7 +66,7 @@ describe("every sample", () => {
         }
         for (const h of svc.inlayHints(id, { parameters: true, types: true })) {
           if (h.kind === "parameter") expect(h.label).toMatch(/^[a-z]\w*:$/);
-          else expect(h.label).toMatch(/^: [A-Z]\w*(<[A-Z]\w*>)?$/);
+          else expect(h.label).toMatch(/^: [A-Z]\w*(\(of [A-Z][\w(), ]*\))?$/);
         }
       }
     },
@@ -77,9 +77,9 @@ describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
     const { p, svc } = await open("address-book.wrench");
     const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
-    expect(tokensOn(svc, "f_book", book, "names.items = Contacts.all")).toEqual([
+    expect(tokensOn(svc, "f_book", book, "names.options = Contacts.all")).toEqual([
       "names object",
-      "items property library binding",
+      "options property library binding",
       "Contacts class",
       "all property static",
       "map method library",
@@ -102,7 +102,7 @@ describe("hints on the samples", () => {
     const hints = svc
       .inlayHints(p.forms[0]!.id, { parameters: true, types: true })
       .map((h) => `${lines[h.line - 1]!.trim()} ← ${h.label}`);
-    expect(hints).toContain("cell.font = cell.font.withBold(true) ← bold:");
+    expect(hints).toContain("_mine = List.filled(count, false) ← element:");
     expect(hints).toContain("_clock = Timers.every(1000) { tick() } ← ms:");
     expect(hints).toContain("var now = Date.now() ← : Date");
     // A counting loop's variable says nothing.

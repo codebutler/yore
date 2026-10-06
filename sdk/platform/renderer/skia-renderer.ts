@@ -1,5 +1,14 @@
+import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
+import {
+  editingAccessibility,
+  editingAccessibilityInput,
+  type EditingAccessibilitySnapshot,
+  type EditingAccessibilityAction,
+} from "./editing-accessibility.ts";
+import { SkiaEditorSurface } from "./skia-editor.ts";
+import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
-import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
 import { windowResizeGeometry, type WindowResizeMetrics } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
@@ -110,6 +119,13 @@ export interface SkiaTarget {
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
+  readonly retire?: (retirement: Promise<void>) => void;
+  readonly editingHost?: {
+    readonly keyboardPlatform?: EditorKeyboardPlatform;
+    readClipboard(): string | null;
+    writeClipboard(text: string): boolean;
+    textInput(rect: Rect | null, active?: boolean): void;
+  };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
@@ -164,7 +180,7 @@ interface SkiaFileDragOwner {
 }
 
 interface SkiaFileDrag {
-  exported?: FileDragExport | null;
+  exported?: FileDragSnapshot | null;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -258,6 +274,8 @@ export class SkiaTree {
   readonly contextMenuListeners = new Set<{
     readonly handler: (sample: WindowFrameContextSample) => void;
   }>();
+  readonly editors = new Map<WidgetId, SkiaEditorSurface>();
+  editorDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
@@ -269,6 +287,14 @@ export class SkiaTree {
   linkPress: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
   /** The last primary release, to recognise a double-click. */
   lastRelease: { readonly time: number; readonly x: number; readonly y: number } | null = null;
+  lastPress: {
+    id: WidgetId;
+    pointerId: number;
+    x: number;
+    y: number;
+    time: number;
+    count: number;
+  } | null = null;
   focus: WidgetId | null = null;
   /** Acquisition identity; advances even when focus is reacquired by the same widget. */
   focusRevision = 0;
@@ -333,6 +359,37 @@ export class SkiaTree {
   expandedSize: Pick<LayoutState, "width" | "height"> | null = null;
   readonly bodyVisibility = new Map<WidgetId, boolean | undefined>();
 
+  isEditor(id: WidgetId): boolean {
+    return (
+      this.scene.has(id) &&
+      ["code-editor", "text-field", "text-area"].includes(this.scene.get(id).kind)
+    );
+  }
+
+  editor(id: WidgetId): SkiaEditorSurface {
+    let surface = this.editors.get(id);
+    if (!surface) {
+      if (!this.isEditor(id) || !this.inputs.editing) throw new Error("No shared editing owner");
+      surface = new SkiaEditorSurface(
+        this.target.kit,
+        this.target.text,
+        (request) => this.inputs.editing!(id, request),
+        () => this.target.invalidate?.(),
+        this.target.retire,
+        this.inputs.prepareEditingNavigation
+          ? (session, right, extend) =>
+              this.inputs.prepareEditingNavigation!(id, session, right, extend)
+          : undefined,
+        this.inputs.prepareEditingPointer
+          ? (session, offset) => this.inputs.prepareEditingPointer!(id, session, offset)
+          : undefined,
+      );
+      surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
+      this.editors.set(id, surface);
+    }
+    return surface;
+  }
+
   constructor(
     root: RenderSnapshot,
     readonly target: SkiaTarget,
@@ -372,15 +429,10 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? null,
-      {
-        read: (source, signal) =>
-          target.assets?.read(source, signal) ??
-          Promise.reject(new Error("Skia target has no scene asset service")),
-        invalidate: () => {
-          if (!this.stopped) this.target.invalidate?.();
-        },
-      },
     );
+    this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
+    this.painter.editorFocused = (id) =>
+      this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
@@ -456,7 +508,6 @@ export class SkiaTree {
   }
 
   syncCanvasSurfaces(): void {
-    this.painter.reconcileCanvasScenes(this.scene);
     const attached = new Set<WidgetId>();
     this.scene.walk((node) => attached.add(node.id));
     for (const id of this.windowMirrors.keys()) {
@@ -525,8 +576,8 @@ export class SkiaTree {
       frameGeometry: this.effectGeometry ?? undefined,
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
-      measureText: (value, style, width, styled) =>
-        this.target.text.measure(value, style, width, styled ? { state: styled } : null),
+      measureText: (value, style, width, styled, wrap) =>
+        this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
         this.target.text.intrinsic(value, style, styled ? { state: styled } : null),
       interaction: (id) => {
@@ -733,6 +784,23 @@ export class SkiaTree {
     };
   }
 
+  editorCaret(id: WidgetId): Rect | null {
+    this.flush();
+    const caret = this.editor(id).caret;
+    return caret ? this.editorFrame(id, caret) : null;
+  }
+
+  editorFrame(id: WidgetId, frame: Rect): Rect {
+    const rect = this.#projectRect(frame, id, null);
+    return {
+      ...rect,
+      left: rect.left + this.left,
+      right: rect.right + this.left,
+      top: rect.top + this.top,
+      bottom: rect.bottom + this.top,
+    };
+  }
+
   rect(id: WidgetId): Rect {
     this.flush();
     const rect =
@@ -910,7 +978,7 @@ export class SkiaWidgetRenderer
   readonly #trees = new Map<WidgetId, SkiaTree>();
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
-  exportFile?: (file: FileDragExport) => boolean;
+  exportFile?: (file: FileDragSnapshot) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;
@@ -1102,10 +1170,12 @@ export class SkiaWidgetRenderer
       if (
         patch.type === "content" &&
         tree.scene.has(patch.id) &&
-        ("canvasSurface" in patch.changes || "canvasScene" in patch.changes)
+        ("canvasSurface" in patch.changes ||
+          "canvasScene" in patch.changes ||
+          "codeEditor" in patch.changes)
       ) {
         const node = tree.scene.get(patch.id);
-        if (node.kind === "canvas")
+        if (node.kind === "canvas" || node.kind === "code-editor")
           requireSkiaSnapshots(
             [
               {
@@ -1529,6 +1599,12 @@ export class SkiaWidgetRenderer
 
   #reconcileInput(tree: SkiaTree): void {
     tree.flush();
+    for (const [id, editor] of tree.editors) {
+      if (attachedSceneNode(tree, id)) continue;
+      editor.dispose();
+      tree.editors.delete(id);
+      if (tree.editorDrag?.id === id) tree.editorDrag = null;
+    }
     const cancelledButtons = new Set<number>();
     for (const [pointerId, tracked] of tree.buttonPointerOperations) {
       if (tree.scene.has(tracked.id) && this.#eligible(tree, tracked.id)) continue;
@@ -1635,6 +1711,15 @@ export class SkiaWidgetRenderer
     const revision = ++tree.focusRevision;
     tree.focusVisible = visible;
     if (old !== id) {
+      if (old !== null && tree.editors.has(old))
+        tree.editor(old).apply({ type: "focus", focused: false });
+      if (id !== null && tree.isEditor(id)) tree.editor(id).apply({ type: "focus", focused: true });
+      tree.target.editingHost?.textInput(
+        id !== null && tree.isEditor(id) ? tree.editorCaret(id) : null,
+        id !== null && tree.isEditor(id),
+      );
+      if (id !== null && tree.scene.get(id).kind === "code-editor")
+        tree.events({ type: "code-editor-focus", id });
       this.#setKeyPressed(tree, null);
       if (old !== null) tree.inputs.observeFocus({ id: old, focused: false });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
@@ -1718,6 +1803,48 @@ export class SkiaWidgetRenderer
           throw new Error("Skia control activation must route through its mounted semantic root");
         this.#press(tree, command.id, 0, 0, modifiers);
         return { type: "none" };
+      case "read-text-selection": {
+        const kind = tree.scene.get(command.id).kind;
+        if (kind !== "text-field" && kind !== "text-area")
+          return { type: "text-selection", selection: null };
+        const { anchor, focus } = tree.editor(command.id).apply({ type: "read" }).state.selection;
+        return {
+          type: "text-selection",
+          selection: {
+            start: Math.min(anchor, focus),
+            end: Math.max(anchor, focus),
+            direction: anchor > focus ? "backward" : anchor < focus ? "forward" : "none",
+          },
+        };
+      }
+      case "set-text-selection": {
+        const kind = tree.scene.get(command.id).kind;
+        if (kind !== "text-field" && kind !== "text-area")
+          throw new Error("text selection requires a text control");
+        const { start, end, direction } = command.selection;
+        const from = Math.min(start, end);
+        tree.editor(command.id).apply({
+          type: "select",
+          anchor: direction === "backward" ? end : from,
+          focus: direction === "backward" ? from : end,
+        });
+        return { type: "none" };
+      }
+      case "code-editor": {
+        if (command.action.type === "focus") {
+          this.#focus(tree, command.id, true);
+          return { type: "none" };
+        }
+        if (command.action.type === "read-caret-bounds")
+          return {
+            type: "code-editor",
+            result: { type: "bounds", value: tree.editorCaret(command.id) },
+          };
+        const result = tree
+          .editor(command.id)
+          .apply({ type: "command", action: command.action }).result;
+        return result ? { type: "code-editor", result } : { type: "none" };
+      }
       case "canvas-surface": {
         const node = tree.scene.get(command.id);
         const profile = node.state.content.canvasSurface?.profile;
@@ -1759,30 +1886,6 @@ export class SkiaWidgetRenderer
             width: Math.max(1, Math.round(rect.width * scale)),
             height: Math.max(1, Math.round(rect.height * scale)),
           };
-        }
-        if (command.action.type === "client-box" || command.action.type === "fit-backing") {
-          tree.flush();
-          const box = tree.layout.get(command.id).contentRect;
-          return {
-            type: "canvas-client-box",
-            box: { width: box.width, height: box.height, dpr: tree.target.scale },
-          };
-        }
-        if (command.action.type === "measure-text") {
-          const action = command.action;
-          tree.flush();
-          const typography = tree.layout.get(command.id).paint.typography;
-          const metrics = tree.target.text.measureCanvas(action.text, {
-            size: action.size,
-            letterSpacing:
-              typeof typography?.letterSpacing === "number" && typeof typography.size === "number"
-                ? (typography.letterSpacing * typography.size) / action.size
-                : 0,
-            family: action.family ?? "ui",
-            weight: action.weight ?? "normal",
-            nowrap: true,
-          });
-          return { type: "canvas-text-width", width: metrics.width };
         }
         if (command.action.type === "set-backing") {
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
@@ -2242,6 +2345,7 @@ export class SkiaWidgetRenderer
         { state: styled },
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       return link === null ? null : { id, link, href: styled.links[link].href };
     }
@@ -2273,6 +2377,7 @@ export class SkiaWidgetRenderer
         styled ? { state: styled } : null,
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       if (word) tree.events({ type: "word", id: owner, word, x, y });
       return;
@@ -2374,13 +2479,34 @@ export class SkiaWidgetRenderer
     }
   }
 
-  #press(tree: SkiaTree, id: WidgetId, x: number, y: number, keys: EventModifiers): void {
+  #press(
+    tree: SkiaTree,
+    id: WidgetId,
+    x: number,
+    y: number,
+    keys: EventModifiers,
+    pointerId?: number,
+  ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
     if (node.kind === "checkbox" || node.kind === "radio")
       throw new Error("Skia check activation requires shared behavior");
     tree.flush();
     if (!this.#eligible(tree, id)) return;
+    const now = performance.now();
+    const prior = tree.lastPress;
+    const clickCount =
+      pointerId !== undefined &&
+      prior &&
+      prior.id === id &&
+      prior.pointerId === pointerId &&
+      now >= prior.time &&
+      now - prior.time <= 500 &&
+      Math.hypot(x - prior.x, y - prior.y) <= 4
+        ? prior.count + 1
+        : 1;
+    tree.lastPress =
+      pointerId === undefined ? null : { id, pointerId, x, y, time: now, count: clickCount };
     if (node.kind in frameIntents) {
       const type = frameIntents[node.kind as keyof typeof frameIntents];
       tree.events({
@@ -2395,7 +2521,7 @@ export class SkiaWidgetRenderer
         button: 0,
         clientX: x,
         clientY: y,
-        clickCount: 1,
+        clickCount,
         pointerType: "mouse",
         bounds: tree.visualRect(id),
         modifiers: keys,
@@ -2566,6 +2692,17 @@ export class SkiaWidgetRenderer
     });
     if (tree.stopped || response.type === "consume" || response.type === "prevent-default")
       return true;
+    const editingHit = path.find((id) => tree.isEditor(id));
+    if (editingHit !== undefined && !keys.ctrl) {
+      const factor =
+        unit === "line"
+          ? (sample.lineStep ?? 16)
+          : unit === "page"
+            ? tree.editor(editingHit).box.height
+            : 1;
+      tree.editor(editingHit).scroll(sample.deltaX * factor, sample.deltaY * factor);
+      return true;
+    }
     // Zoom gestures remain host policy unless the widget consumes them.
     if (keys.ctrl) return false;
     if (unit === "line" && (!Number.isFinite(sample.lineStep) || sample.lineStep! <= 0))
@@ -3090,6 +3227,7 @@ export class SkiaWidgetRenderer
       return false;
     const sample = tree.pointerPresentation;
     tree.pointerPresentation = null;
+    for (const editor of tree.editors.values()) editor.hover(null);
     this.#updateHoverLink(tree, null, null);
     this.#preparePointerPresentation(tree, sample);
     return true;
@@ -3608,6 +3746,15 @@ export class SkiaWidgetRenderer
     });
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const sample = this.#normalizedPointerSample(tree, rawSample);
+    const lastPress = tree.lastPress;
+    if (
+      lastPress &&
+      (sample.type === "cancel" ||
+        sample.streamCapture === "lost" ||
+        Math.hypot(sample.x - lastPress.x, sample.y - lastPress.y) > 4 ||
+        (sample.type === "down" && (sample.button ?? 0) !== 0))
+    )
+      tree.lastPress = null;
     const id = sample.pointerId ?? 1;
     if (sample.streamCapture === "lost" && !tree.pointerStreamCaptures.has(id)) return delivered();
     const priorLifetime = tree.pointerLifetimes.get(id);
@@ -3645,6 +3792,8 @@ export class SkiaWidgetRenderer
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
     const hit = this.#pointerTarget(tree, targetWidgets);
+    if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
+      tree.lastPress = null;
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
     if (
       !this.#current(tree) ||
@@ -3652,6 +3801,37 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
+    const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (sample.type === "move" && !tree.editorDrag) {
+      for (const [editorId, editor] of tree.editors)
+        editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);
+    }
+    if (
+      (sample.type === "down" && (sample.button ?? 0) === 0 && editingHit !== undefined) ||
+      tree.editorDrag?.pointerId === id
+    ) {
+      const editorId = tree.editorDrag?.id ?? editingHit!;
+      if (this.#eligible(tree, editorId)) {
+        if (sample.type === "down") {
+          this.#focus(tree, editorId, false);
+          tree.editorDrag = { id: editorId, pointerId: id };
+        }
+        const point = this.#sliderPoint(tree, editorId, sample);
+        if (point)
+          tree
+            .editor(editorId)
+            .pointer(
+              sample.type,
+              point.x,
+              point.y,
+              sample.modifiers?.shift ?? false,
+              (sample.modifiers?.meta || sample.modifiers?.ctrl) ?? false,
+              sample.modifiers?.alt ?? false,
+            );
+        if (sample.type === "up" || sample.type === "cancel") tree.editorDrag = null;
+        return delivered({ type: "consume" });
+      }
+    }
     if (lifetime) {
       const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
       if (
@@ -4101,7 +4281,7 @@ export class SkiaWidgetRenderer
         tree.inputs.userInteractionEligible(pressed, pressedPath) &&
         tree.inputs.userInteractionEligible(pressed, presentationPath)
       )
-        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers);
+        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers, id);
     }
     return delivery();
   }
@@ -4110,6 +4290,7 @@ export class SkiaWidgetRenderer
    * their own operation in the throwing sink call before control returns. */
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
+    tree.lastPress = null;
     const lifetime = tree.pointerLifetimes.get(pointerId);
     const drag =
       this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
@@ -4145,6 +4326,132 @@ export class SkiaWidgetRenderer
       failures.push(error);
     }
     this.#throwHostInputCancellationFailures(failures);
+  }
+
+  #focusedEditor() {
+    for (const tree of this.#trees.values()) {
+      if (
+        !tree.stopped &&
+        tree.visible &&
+        tree.focus !== null &&
+        (tree.inputs.editingFocused?.(tree.focus) ??
+          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
+        tree.isEditor(tree.focus) &&
+        this.#eligible(tree, tree.focus)
+      ) {
+        const editor = tree.editor(tree.focus);
+        return { tree, id: tree.focus, editor };
+      }
+    }
+    return null;
+  }
+
+  editingTarget(): { composing: boolean; caret: Rect | null } | null {
+    const target = this.#focusedEditor();
+    return target
+      ? { composing: target.editor.composing, caret: target.tree.editorCaret(target.id) }
+      : null;
+  }
+
+  /** Focused text service only; this does not claim a complete accessibility tree. */
+  editingAccessibility() {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const snapshot = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    const lines = editor.accessibilityLines(snapshot.field, snapshot.text);
+    const caret = tree.editorCaret(id);
+    return Object.freeze({
+      ...snapshot,
+      lines,
+      multiline: snapshot.field === "document" && tree.scene.get(id).kind !== "text-field",
+      bounds: Object.freeze({ ...tree.visualRect(id) }),
+      caret: caret ? Object.freeze({ ...caret }) : null,
+    });
+  }
+
+  editingAccessibilityAction(
+    expected: EditingAccessibilitySnapshot,
+    action: EditingAccessibilityAction,
+  ): boolean {
+    const current = this.editingAccessibility();
+    if (!current) return false;
+    const input = editingAccessibilityInput(expected, current, action);
+    if (!input) return false;
+    const target = this.#focusedEditor();
+    if (!target) return false;
+    let handled = false;
+    const pending = target.editor.dispatchInput(() => {
+      const live = this.#focusedEditor();
+      if (!live || live.editor !== target.editor) return;
+      const snapshot = editingAccessibility(live.editor.apply({ type: "read" }), {
+        label: live.tree.scene.get(live.id).state.semantics.label ?? "",
+        password: live.editor.password,
+        readOnly: live.editor.readOnly,
+      });
+      const validated = editingAccessibilityInput(expected, snapshot, action);
+      if (validated) handled = live.editor.apply(validated).handled;
+    });
+    return pending || handled;
+  }
+
+  editingAccessibilityFrame(
+    expected: EditingAccessibilitySnapshot,
+    start: number,
+    end: number,
+  ): Rect | null {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const current = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    if (
+      expected.session !== current.session ||
+      expected.field !== current.field ||
+      expected.revision !== current.revision
+    )
+      return null;
+    const frame = editor.accessibilityFrame(current.field, current.text, start, end);
+    return frame ? tree.editorFrame(id, frame) : null;
+  }
+
+  textInput(input: EditingInput): boolean {
+    const target = this.#focusedEditor();
+    if (!target) return false;
+    target.editor.apply(input);
+    return true;
+  }
+
+  editingAccessibilityRangeAt(
+    expected: EditingAccessibilitySnapshot,
+    x: number,
+    y: number,
+  ): { start: number; end: number } | null {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const current = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    if (
+      expected.session !== current.session ||
+      expected.field !== current.field ||
+      expected.revision !== current.revision
+    )
+      return null;
+    const point = this.#sliderPoint(tree, id, { x, y });
+    return point
+      ? editor.accessibilityRangeAt(current.field, current.text, point.x, point.y)
+      : null;
   }
 
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
@@ -4192,6 +4499,44 @@ export class SkiaWidgetRenderer
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {
     if (tree.focus !== id) return { handled: false, nativeDefault: "allow" };
+    if (tree.isEditor(id) && sample.kind === "down") {
+      const editor = tree.editor(id);
+      if (sample.composing || editor.composing) return { handled: false, nativeDefault: "allow" };
+      const key = sample.key.toLowerCase();
+      if (
+        editorPrimaryModifier(sample, tree.target.editingHost?.keyboardPlatform) &&
+        ["c", "x", "v"].includes(key)
+      ) {
+        const host = tree.target.editingHost;
+        if (!host) throw new Error("Editing clipboard requires a host clipboard service");
+        editor.dispatchInput(() => {
+          const view = editor.apply({ type: "read" });
+          // Search/line fields remain editable in a read-only document.
+          if (key !== "c" && editor.readOnly && !view.search.field && !view.goToLine) return;
+          if (key === "v") {
+            const text = host.readClipboard();
+            if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
+          } else {
+            const copied = editor.apply({ type: "copy" }).result;
+            if (
+              copied?.type === "string" &&
+              copied.value &&
+              host.writeClipboard(copied.value) &&
+              key === "x"
+            )
+              editor.apply({ type: "cut" });
+          }
+        });
+        return { handled: true, nativeDefault: "suppress" };
+      }
+      const handled = editor.key(sample.key, {
+        shift: sample.shift,
+        alt: sample.alt,
+        ctrl: sample.ctrl,
+        meta: sample.meta,
+      }).handled;
+      return { handled, nativeDefault: handled ? "suppress" : "allow" };
+    }
     const handled = this.#legacyKeyDefault(tree, {
       kind: sample.kind,
       key: sample.key,
@@ -4630,6 +4975,7 @@ export class SkiaWidgetRenderer
     const pointerId = tree.pointerId;
     const pressedSample = pointerId === null ? undefined : tree.pointerSamples.get(pointerId);
     const keyPressed = tree.keyPressed;
+    if (tree.lastPress && contains(tree.lastPress.id)) tree.lastPress = null;
     const hover = tree.hover;
     if (
       pressed !== null &&
@@ -4724,6 +5070,9 @@ export class SkiaWidgetRenderer
     tree.scrollOffsets.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
+    for (const editor of tree.editors.values()) editor.dispose();
+    tree.editors.clear();
+    tree.editorDrag = null;
     tree.images.dispose();
     tree.painter.dispose();
     tree.imageSources.clear();

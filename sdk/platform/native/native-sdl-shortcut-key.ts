@@ -344,7 +344,7 @@ function legacyKeyCode(key: string, code: string, location: KeyLocation): number
   return 0;
 }
 
-function modifiers(mask: number): NativeShortcutModifiers {
+export function nativeShortcutModifiers(mask: number): NativeShortcutModifiers {
   return Object.freeze({
     shift: (mask & MODIFIER_SHIFT) !== 0,
     alt: (mask & MODIFIER_ALT) !== 0,
@@ -387,7 +387,7 @@ export function mapSdlShortcutKey(
     keyCode: legacyKeyCode(key, physical.code, physical.location),
     location: physical.location,
     repeat: observation.repeat,
-    modifiers: modifiers(observation.modifiers),
+    modifiers: nativeShortcutModifiers(observation.modifiers),
   });
   return Object.freeze({ status: "mapped", value });
 }

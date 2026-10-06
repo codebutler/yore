@@ -108,7 +108,7 @@ fiber.try()
 System.print(fiber.error) //> Expected 'String' argument for 'path'
 ```
 
-Argument checks come from [Ensure](help://wren:desktop:Ensure), which you can
+Argument checks come from [Ensure](help://ref:wren/builtin:Ensure), which you can
 use in your own code too.
 
 ## Raising your own errors

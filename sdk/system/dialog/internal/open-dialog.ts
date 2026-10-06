@@ -1,4 +1,6 @@
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { SheetOwnerRetired } from "../../windows/internal/window-presentation-contract.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import {
   closeWindowPresentation,
@@ -22,6 +24,7 @@ import { Window } from "../../../gui/toolkit.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -91,7 +94,7 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
   if (field) {
     field.focus();
     if (field.kind === "text-field" || field.kind === "text-area") {
-      const value = field.state.control.value ?? "";
+      const value = widgetKernel(field).state.control.value ?? "";
       field.setTextSelection({ start: 0, end: value.length });
     }
     return true;
@@ -125,7 +128,7 @@ function sheetIsReachableOn(win: Window): boolean {
     win.isVisible() &&
     !win.isMinimized() &&
     !win.isClosed() &&
-    win.isOnCurrentWorkspace()
+    windowSystem(win).isOnCurrentWorkspace()
   );
 }
 
@@ -300,9 +303,9 @@ export function openDialog({
     // live for as long as the dialog is open, no matter when the caller
     // invokes them relative to the async mount below.
     let primaryOn = !!primaryEnabled;
-    let okBtnRef: { disabled: (disabled: boolean) => void; focus(): void } | null = null;
+    let okBtnRef: { enabled: (enabled: boolean) => void; focus(): void } | null = null;
     function applyPrimaryEnabled() {
-      okBtnRef?.disabled(!primaryOn);
+      okBtnRef?.enabled(primaryOn);
     }
     primaryControl.setEnabled = (v: boolean) => {
       primaryOn = !!v;
@@ -444,7 +447,7 @@ export function openDialog({
           if (
             parentWin &&
             !parentWin.isActive() &&
-            !windowFrameNode(parentWin).state.content.windowFrame?.noActivate
+            !widgetKernel(windowFrameNode(parentWin)).state.content.windowFrame?.noActivate
           )
             return false;
           if (e.key === "Escape") {
@@ -474,14 +477,17 @@ export function openDialog({
         });
       })
       .catch((error) => {
+        const cancelled = error instanceof SheetOwnerRetired && error.owner === parentWin;
         void close().then(
-          () => reject(error),
+          () => (cancelled ? resolve(cancelValue) : reject(error)),
           (cleanup) =>
-            reject(
-              cleanup === error
-                ? error
-                : new AggregateError([error, cleanup], "Dialog mount failed"),
-            ),
+            cancelled && cleanup === error
+              ? resolve(cancelValue)
+              : reject(
+                  cleanup === error
+                    ? error
+                    : new AggregateError([error, cleanup], "Dialog mount failed"),
+                ),
         );
       });
   });
@@ -501,6 +507,37 @@ export function openDialog({
 }
 
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
+
+/** A dialog around a widget tree: its title, body, buttons and owner. */
+export interface CustomDialogOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The widget tree inside it. */
+  body?: WidgetNode;
+  /** The OK button's label. */
+  okLabel?: string;
+  /** The Cancel button's label. */
+  cancelLabel?: string;
+  /** More buttons, each answering with its value. */
+  extraButtons?: DialogExtraButton[];
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** Whether there is a Cancel button (default true). */
+  cancel?: boolean;
+  /** Whether the body fills a resizable dialog. */
+  growBody?: boolean;
+  /** Whether OK starts enabled (default true). */
+  primaryEnabled?: boolean;
+  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
+  resize?: DialogResize | null;
+  /** Focus this body widget on open instead of the first text field / OK
+   *  (a grid or list the arrow keys should drive straight away). */
+  initialFocus?: WidgetNode | null;
+  /** The owner's lifetime: when it aborts the dialog closes and the promise
+   *  never settles. A parentless dialog opened by an app passes its
+   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
+  signal?: AbortSignal | null;
+}
 
 /**
  * An open dialog around a widget tree: wait for its answer, gate or press
@@ -581,35 +618,7 @@ export function customDialog({
   resize,
   initialFocus,
   signal,
-}: {
-  /** The dialog's title. */
-  title?: string;
-  /** The widget tree inside it. */
-  body?: WidgetNode;
-  /** The OK button's label. */
-  okLabel?: string;
-  /** The Cancel button's label. */
-  cancelLabel?: string;
-  /** More buttons, each answering with its value. */
-  extraButtons?: DialogExtraButton[];
-  /** The window the dialog is a sheet on; none: a centered screen modal. */
-  parent?: DialogParent;
-  /** Whether there is a Cancel button (default true). */
-  cancel?: boolean;
-  /** Whether the body fills a resizable dialog. */
-  growBody?: boolean;
-  /** Whether OK starts enabled (default true). */
-  primaryEnabled?: boolean;
-  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
-  resize?: DialogResize | null;
-  /** Focus this body widget on open instead of the first text field / OK
-   *  (a grid or list the arrow keys should drive straight away). */
-  initialFocus?: WidgetNode | null;
-  /** The owner's lifetime: when it aborts the dialog closes and the promise
-   *  never settles. A parentless dialog opened by an app passes its
-   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
-  signal?: AbortSignal | null;
-} = {}): CustomDialog {
+}: CustomDialogOptions = {}): CustomDialog {
   return makeCustomDialog(
     openDialog({
       title,

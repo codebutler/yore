@@ -22,6 +22,7 @@ import {
   ToolPalette,
   signal,
   computed,
+  effect,
   accentColor,
   foregroundColor,
   windowColor,
@@ -29,6 +30,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Slide,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
@@ -95,7 +97,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .flexNone()
     .padX(10)
     .padY(4)
-    .bg(foregroundColor(0.06))
+    .background(foregroundColor(0.06))
     .borderBottom(foregroundColor(0.2))
     .size(13)
     .lineHeight(1.3)
@@ -121,29 +123,18 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .tooltip("Size")
     .onInput((v) => opts.onPaintSize(v));
   const paintOptions = new Box().flexCol().gap(6).children([paintColorHost, paintSize]);
-  const palette = new ToolPalette({
-    groups: [
-      TOOLS.map(asTool),
-      [
-        {
-          kind: "action",
-          id: "clipart",
-          icon: "images",
-          label: "Insert Clipart",
-          onPress: () => opts.onClipart(),
-        },
-      ],
-      {
-        items: PAINT_TOOLS.map(asTool),
-        value: activePaintTool,
-        onPick: (tool) => opts.onPaintToolPick(tool),
-        visible: paintActive,
-      },
-    ],
-    value: activeTool,
-    onPick: (tool) => opts.onToolPick(tool),
-  })
-    .options(paintOptions, { visible: paintActive })
+  const palette = new ToolPalette()
+    .groups([
+      { items: TOOLS.map(asTool) },
+      { items: [{ kind: "action", id: "clipart", icon: "images", label: "Insert Clipart" }] },
+      { id: "paint", own: true, items: PAINT_TOOLS.map(asTool) },
+    ])
+    .bindValue(activeTool)
+    .onPick((tool) => opts.onToolPick(tool))
+    .onAction(() => opts.onClipart())
+    .onGroupPick(({ tool }) => opts.onPaintToolPick(tool))
+    .options(paintOptions)
+    .bindOptionsVisible(paintActive)
     .m(6)
     .bindVisible(computed(() => !playActive.get()))
     // A read-only peer keeps the palette in view. Inert takes the tools,
@@ -151,6 +142,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     // the dimming shows why.
     .bindInert(computed(() => !authoringEnabled.get()))
     .bindOpacity(computed(() => (authoringEnabled.get() ? 1 : 0.45)));
+  // Paint's sub-tools show only while Paint is the tool.
+  palette.own(effect(() => palette.groupValue("paint", activePaintTool.get())));
+  palette.own(effect(() => palette.groupVisible("paint", paintActive.get())));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
@@ -163,7 +157,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
-    .selected(bgActive, (s) => s.bg(accentColor(0.25)))
+    .bindSelected(bgActive)
+    .selectedStyle(new Style().background(accentColor(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
@@ -191,10 +186,10 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .justify("between")
     .padX(6)
     .padY(2)
-    .bg(accentColor(0.18))
+    .background(accentColor(0.18))
     .borderBottom(accentColor(0.4))
     .size(12)
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .child(new Label().text("PLAYING").letterSpacing(0.08))
     .child(
       new Button("Stop")
@@ -235,7 +230,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .size(12)
     .letterSpacing(0.08)
     .uppercase()
-    .color(accentColor())
+    .foreground(accentColor())
     .padX(6)
     .padY(2)
     .mR(6)
@@ -246,7 +241,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const readout = new ToolbarBox()
     .size(12)
     .mR(6)
-    .color(foregroundColor(0.75))
+    .foreground(foregroundColor(0.75))
     .bindText(computed(() => sizeReadout.get() ?? ""))
     .bindHidden(computed(() => sizeReadout.get() == null));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
@@ -265,8 +260,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   root
     .flexCol()
     .fill()
-    .bg(windowColor())
-    .color(foregroundColor())
+    .background(windowColor())
+    .foreground(foregroundColor())
     .children([
       banner,
       toolbar,
@@ -291,7 +286,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),
     setAuthoringEnabled: (enabled) => {
-      for (const button of authoringButtons) button.disabled(!enabled);
+      for (const button of authoringButtons) button.enabled(enabled);
       authoringEnabled.set(enabled);
     },
   };

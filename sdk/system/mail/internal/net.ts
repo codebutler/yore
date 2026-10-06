@@ -1,4 +1,5 @@
-import { ensureOnline, getTrystero, SELF } from "../../yorenet.ts";
+import { ensureOnline } from "../../yorenet.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {

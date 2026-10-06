@@ -17,6 +17,7 @@ import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.
 import type { Window } from "./internal/widgets/window.ts";
 import type { Command } from "./commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export { formatShortcut } from "./shortcuts.ts";
 
@@ -177,11 +178,13 @@ export function mountView<H extends { root: ViewRoot }>(
       }
       if (keysBound) return;
       keysBound = true;
-      window.onKey((e: WindowFrameKeyInfo) => {
+      window.onKey((e) => {
         for (const b of bindings) {
-          if (chordMatches(b.chord, e)) return cx.dispatch(b.action);
+          if (chordMatches(b.chord, e)) {
+            if (cx.dispatch(b.action)) e.consume();
+            return;
+          }
         }
-        return false;
       });
     },
     shortcut: (action) => {
@@ -200,7 +203,7 @@ export function mountView<H extends { root: ViewRoot }>(
   // dispose from onQuit/onClose, where the registry removes the window anyway;
   // the dev-loop hot rebuild (sdk/system/windows/toolkit-app.ts) builds the next view into the
   // same live window.
-  const disposeGeneration = window.beginContentGeneration();
+  const disposeGeneration = widgetKernel(window).beginContentGeneration();
   let handle!: H;
   let disposeOwner!: Dispose;
   ownerRoot((d) => {

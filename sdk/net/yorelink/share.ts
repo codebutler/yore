@@ -31,10 +31,11 @@ import {
   inputColor as input,
   warningColor as warning,
   type Window,
+  Style,
 } from "../../gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
-// (sdk/net/yorelink.ts's `participants()`).
+// (sdk/net/yorelink/doc.ts's `participants()`).
 interface Participant {
   name: string;
   role: string;
@@ -81,11 +82,11 @@ export function makeShareInfo({
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
     const heading = new Label().text(text).size(13).lineHeight(1.3);
     if (role !== "host" && state === "connecting") {
-      heading.color(fg(0.5)).italic();
+      heading.foreground(fg(0.5)).italic();
     } else if (role !== "host" && state === "disconnected") {
-      heading.color(warning());
+      heading.foreground(warning());
     } else {
-      heading.color(fg(0.7));
+      heading.foreground(fg(0.7));
     }
     headingEl.clearChildren().child(heading);
   }
@@ -93,7 +94,7 @@ export function makeShareInfo({
   function renderList() {
     if (!listEl) return;
     const badge = (text: string) =>
-      new Span(text).flexNone().size(11).color(accent()).border(accent(0.5)).padX(4);
+      new Span(text).flexNone().size(11).foreground(accent()).border(accent(0.5)).padX(4);
     listEl.replaceChildren(
       participants.map((p) => {
         const row = new Box()
@@ -111,25 +112,25 @@ export function makeShareInfo({
 
   async function mount() {
     headingEl = new Box();
-    listEl = new Box().m(0).p(4).growAuto().scrollY().border(fg(0.3)).bg(input());
+    listEl = new Box().m(0).p(4).growAuto().scrollY().border(fg(0.3)).background(input());
     const copyBtn = new Button("Copy link")
       .size(13)
       .minW(0)
       .padY(2)
       .padX(12)
-      .bg(bgButton())
+      .background(bgButton())
       .border(fg(0.3))
-      .color(fg(0.9))
-      .hover((button) => button.bg(accent(0.1)));
+      .foreground(fg(0.9))
+      .hover(new Style().background(accent(0.1)));
     const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
       .size(13)
       .minW(0)
       .padY(2)
       .padX(12)
-      .bg(bgButton())
+      .background(bgButton())
       .border(fg(0.3))
-      .color(fg(0.9))
-      .hover((button) => button.bg(accent(0.1)));
+      .foreground(fg(0.9))
+      .hover(new Style().background(accent(0.1)));
     const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
     const root = new Box()
       .flexCol()
@@ -191,9 +192,9 @@ export function makeShareInfo({
     win?.onKey((e) => {
       if (e.key === "Escape") {
         hide();
-        return true;
+        e.consume();
+        return;
       }
-      return false;
     });
   }
 

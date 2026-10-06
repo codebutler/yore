@@ -20,6 +20,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // hand that state to the pure feed-store functions.
 
 import {
+  Menu,
   Box,
   Label,
   Span,
@@ -40,9 +41,9 @@ import {
   Dot,
   ListRow,
   type SidebarGroup,
+  type SidebarItemContext,
   type SidebarItemSpec,
   Widget,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -50,7 +51,6 @@ import {
   em,
   percent,
   transparentColor as transparent,
-  type ContextPressSample,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -92,7 +92,7 @@ import {
 } from "./service/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";
@@ -118,6 +118,7 @@ const TRAY_ID = "beacon";
 const ARTICLE_SANDBOX = "allow-same-origin";
 
 import type { BeaconEvent } from "./service/feed-store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;
@@ -244,12 +245,12 @@ function beaconView(
       id: TRAY_ID,
       label: "Beacon",
       icon: "px-rss-square",
-      onClick: () => hooks.requestShow(),
     });
+    tray.onClick(TRAY_ID, () => hooks.requestShow());
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;
-    const attention = totalUnread() > 0 && !cx.window.visible.get();
+    const attention = totalUnread() > 0 && !cx.window.isShowing();
     untrack(() => tray.update(TRAY_ID, { attention }));
   }
   const refresh = () => {
@@ -322,17 +323,17 @@ function beaconView(
   }
 
   function openPostMenu(x: number, y: number, ev: BeaconEvent): void {
-    const items: MenuItem[] = [
+    const items: Menu[] = [
       readIds.has(ev.id)
-        ? { label: "Mark as unread", action: () => setRead(ev.id, false) }
-        : { label: "Mark as read", action: () => setRead(ev.id, true) },
-      { label: "Copy link to post", action: () => copyPostLink(ev) },
+        ? new Menu("Mark as unread").onClick(() => setRead(ev.id, false))
+        : new Menu("Mark as read").onClick(() => setRead(ev.id, true)),
+      new Menu("Copy link to post").onClick(() => copyPostLink(ev)),
     ];
     if (ev.author === myPubkey()) {
-      items.push({ separator: true });
-      items.push({ label: "Delete post…", action: () => deletePost(ev) });
+      items.push(new Menu().separator());
+      items.push(new Menu("Delete post…").onClick(() => deletePost(ev)));
     }
-    openContextMenu(x, y, items, desktopEnvironment());
+    openContextMenu(x, y, new Menu().replaceItems(items), desktopEnvironment());
   }
 
   // ---- network event handling ---------------------------------------
@@ -514,7 +515,7 @@ function beaconView(
     .padY(4)
     .padX(6)
     .size(14)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .autocomplete("off")
     .spellcheck(false)
     .placeholder("Search posts…");
@@ -540,14 +541,13 @@ function beaconView(
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
   // Shared by every non-discover item (top items + subscriptions).
-  function feedContextMenu(value: string): (e: ContextPressSample) => void {
+  function feedContextMenu(value: string): (e: SidebarItemContext) => void {
     return (e) => {
-      const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      const items: Menu[] = [new Menu("Mark feed read").onClick(() => markFeedRead(value))];
       if (subSet.has(value)) {
-        items.push({ separator: true });
-        items.push({
-          label: "Unsubscribe",
-          action: async () => {
+        items.push(new Menu().separator());
+        items.push(
+          new Menu("Unsubscribe").onClick(async () => {
             const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
               parent: cx.window,
               title: "Unsubscribe",
@@ -558,10 +558,10 @@ function beaconView(
               selectedFeed.set("all");
               clearArticle();
             }
-          },
-        });
+          }),
+        );
       }
-      openContextMenu(e.clientX, e.clientY, items, desktopEnvironment());
+      openContextMenu(e.clientX, e.clientY, new Menu().replaceItems(items), desktopEnvironment());
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
@@ -572,20 +572,24 @@ function beaconView(
         count > 0
           ? new Badge()
               .tabularNums()
-              .bg(accent(0.2))
-              .color(accent(1))
+              .background(accent(0.2))
+              .foreground(accent(1))
               .padX(6)
               .size(em(0.85))
               .text(String(count))
           : undefined,
-      onContext: feedContextMenu(value),
     };
   }
   function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
     const name = new Span().clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Dot(6).inlineFlex().mR(5).lineAlign("middle").bg(accent(1)).tooltip("online now"),
+        new Dot(6)
+          .inlineFlex()
+          .mR(5)
+          .lineAlign("middle")
+          .background(accent(1))
+          .tooltip("online now"),
       );
     }
     name.child(new Span(nameForAuthor(f.pubkey)));
@@ -636,11 +640,20 @@ function beaconView(
     // kills that built-in border so there isn't a second (1px-narrower-
     // content) line underneath the outer SplitView's divider (see the
     // `main` assembly below), which is now the boundary line.
-    return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
-      .wFull()
-      .h(percent(100))
-      .scrollY()
-      .noBorder();
+    return (
+      new Sidebar(groups)
+        .bindValue(railValue)
+        .onChange((value) => railValue.set(value))
+        .onChange((v) => void onSidebarPick(v))
+        // Feeds (not Discover's suggestions) have a Mark read / Unsubscribe menu.
+        .onItemContextMenu((context) => {
+          if (!context.id.startsWith("discover:")) feedContextMenu(context.id)(context);
+        })
+        .wFull()
+        .h(percent(100))
+        .scrollY()
+        .noBorder()
+    );
   });
 
   async function onSidebarPick(value: string): Promise<void> {
@@ -677,7 +690,7 @@ function beaconView(
     });
 
     const dot = new Dot(7).mT(6);
-    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : transparent())));
+    dot.own(effect(() => void dot.background(isUnread.get() ? accent(1) : transparent())));
 
     const title = new Label()
       .clip()
@@ -704,16 +717,13 @@ function beaconView(
     // is a two-line title+meta stack, so the leading unread dot aligns to
     // the top (near the title's baseline via its own .mT(6)) rather than
     // centering against the full two-line height.
-    const row = new ListRow({
-      leading: dot,
-      selected: isSelected,
-      borderBottom: true,
-      onClick: () => void openPost(ev.id),
-    })
+    const row = new ListRow({ leading: dot, borderBottom: true })
+      .bindSelected(isSelected)
+      .onClick(() => void openPost(ev.id))
       .items("start")
       .child(main);
-    row.onContextPress((event) => {
-      openPostMenu(event.clientX, event.clientY, ev);
+    row.onRightClick((event) => {
+      openPostMenu(event.x, event.y, ev);
     });
     return row;
   }
@@ -782,7 +792,7 @@ function beaconView(
       .grow()
       .wFull()
       .noBorder()
-      .bg(bgWindow());
+      .background(bgWindow());
     return (
       new Box()
         .flexCol()
@@ -809,14 +819,14 @@ function beaconView(
       .padY(4)
       .padX(6)
       .size(14)
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .placeholder("Post title")
       .maxLen(200);
     const body = new TextArea()
       .grow()
       .minH(0)
       .resize("none")
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .placeholder("Write your post… Markdown supported.");
     const preview = new WebView()
       .sandbox(ARTICLE_SANDBOX)
@@ -824,7 +834,7 @@ function beaconView(
       .minH(0)
       .wFull()
       .border(fg(0.2))
-      .bg(bgWindow());
+      .background(bgWindow());
     const canPublish = signal(false);
     const sync = () => canPublish.set(titleInput.getValue().trim().length > 0);
     titleInput.onInput(sync);
@@ -832,7 +842,7 @@ function beaconView(
 
     const publish = new Button()
       .text("Publish")
-      .bindDisabled(computed(() => !canPublish.get()))
+      .bindEnabled(computed(() => canPublish.get()))
       .onClick(async () => {
         const title = titleInput.getValue().trim();
         if (!title) return;
@@ -871,7 +881,7 @@ function beaconView(
       .padY(10)
       .padX(12)
       .gap(8)
-      .bg(bgWindow())
+      .background(bgWindow())
       .child(titleInput)
       .child(
         new Box().child(
@@ -880,9 +890,10 @@ function beaconView(
               { value: "write", label: "Write" },
               { value: "preview", label: "Preview" },
             ],
-            composeTab,
             { variant: "subtle" },
-          ),
+          )
+            .bindValue(composeTab)
+            .onChange((value) => composeTab.set(value)),
         ),
       )
       .child(body)
@@ -967,7 +978,7 @@ function beaconView(
   const offNet = networkState.on(() => updateStatus());
   // Badge follows window visibility (tray attention clears when visible).
   effect(() => {
-    cx.window.visible.get();
+    cx.window.isShowing();
     updateTrayBadge();
   });
   ensureTray();

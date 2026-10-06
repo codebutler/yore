@@ -33,7 +33,7 @@ export const Bus = defineService("Bus", {
       t.void,
       "Sends payload to every listener on topic (other scripts included).",
       {
-        docs: 'Aborts with `TOPIC_OWNED` for a topic the desktop or an app owns: those\nevents are theirs to send.\n\n```wren\nimport "system/scripting/bus" for Bus\nBus.emit("script.done", {"count": 3})\n```',
+        docs: 'Aborts with `TOPIC_OWNED` for a topic the desktop or another app owns:\nthose events are theirs to send. A made app sends the events it declares\n(Project Properties ▸ Scripting), and their payload must hold what the\ndeclaration says (else `BAD_ARGS`).\n\n```wren\nimport "system/scripting/bus" for Bus\nBus.emit("script.done", {"count": 3})\n```',
       },
     ),
     publicTopics: method(

@@ -5,6 +5,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree, type SkiaPointerSample } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -348,8 +349,8 @@ test("a recognized drag suppresses ordinary click activation", () => {
   const app = fixture();
   let presses = 0;
   try {
-    app.source
-      .onPress(() => {
+    widgetKernel(app.source)
+      .onPressEvent(() => {
         presses++;
       })
       .flush();
@@ -371,8 +372,8 @@ for (const completion of ["drop", "end", "session"] as const)
     let presses = 0;
     let replacement = false;
     try {
-      app.source
-        .onPress(() => {
+      widgetKernel(app.source)
+        .onPressEvent(() => {
           presses++;
         })
         .flush();
@@ -401,8 +402,8 @@ test("invalidated drag start cancels its original click acquisition", () => {
   const app = fixture();
   let presses = 0;
   try {
-    app.source
-      .onPress(() => {
+    widgetKernel(app.source)
+      .onPressEvent(() => {
         presses++;
       })
       .fileDragSource({
@@ -667,11 +668,17 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
   const app = fixture();
   try {
     const file = { name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() };
+    const second = {
+      name: "binary",
+      mime: "application/octet-stream",
+      bytes: new Uint8Array([0, 255]),
+    };
+    const folder = { name: "Project", children: [second, { name: "empty-dir", children: [] }] };
     let exported = 0;
     let ended = 0;
     app.source.fileDragSource({
-      paths: () => ["/Home/empty"],
-      prepareExport: async () => file,
+      paths: () => ["/Home/empty", "/Home/Project"],
+      prepareExport: async () => ({ files: [file, folder], download: file }),
       onEnd() {
         ended++;
       },
@@ -679,7 +686,7 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
     app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
     await Promise.resolve();
     app.renderer.exportFile = (value) => {
-      expect(value).toBe(file);
+      expect(value.files).toEqual([file, folder]);
       exported++;
       return true;
     };
@@ -692,6 +699,38 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
     app.pointer("up", 310);
     expect(exported).toBe(1);
     expect(ended).toBe(1);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a changed selection cannot export an earlier asynchronous snapshot", async () => {
+  const app = fixture();
+  try {
+    let paths = ["/Home/first"];
+    const snapshots: Array<
+      (value: {
+        files: { name: string; mime: string; bytes: Uint8Array }[];
+        download: { name: string; mime: string; bytes: Uint8Array };
+      }) => void
+    > = [];
+    app.source.fileDragSource({
+      paths: () => paths,
+      prepareExport: () => new Promise((resolve) => snapshots.push(resolve)),
+    });
+    app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
+    paths = ["/Home/second"];
+    app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
+    const first = { name: "first", mime: "text/plain", bytes: new Uint8Array([1]) };
+    const second = { name: "second", mime: "text/plain", bytes: new Uint8Array([2]) };
+    snapshots[1]({ files: [second], download: second });
+    await Promise.resolve();
+    snapshots[0]({ files: [first], download: first });
+    await Promise.resolve();
+    expect(app.trees[0].events({ type: "file-drag-start", id: app.source.id })).toMatchObject({
+      paths,
+      export: { files: [second] },
+    });
   } finally {
     app.dispose();
   }

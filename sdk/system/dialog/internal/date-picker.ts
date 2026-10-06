@@ -1,17 +1,29 @@
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Box, Button, Input, Label, accentColor, foregroundColor } from "../../../gui/toolkit.ts";
 import { customDialog, type DialogParent } from "./open-dialog.ts";
 import { dateString, dateValueError, parseDateValue, type DateConstraints } from "./date-value.ts";
 
+/** How the date/time picker opens: its kind, limits, starting value and owner. */
 export interface DateTimeDialogOptions extends DateConstraints {
+  /** The starting value ("YYYY-MM-DD", "HH:MM" or "YYYY-MM-DDTHH:MM"). */
   value?: string;
+  /** The dialog's title. */
   title?: string;
+  /** The OK button's label. */
   okLabel?: string;
+  /** The Cancel button's label. */
   cancelLabel?: string;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
 }
 
-/** A themed calendar and editable date/time field. null cancels; "" clears. */
+/**
+ * A themed calendar and editable date/time field. null cancels; "" clears.
+ *
+ * @wren-name pickDateTime
+ */
 export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<string | null> {
   if (options.signal?.aborted) return null;
   const { type } = options;
@@ -29,11 +41,11 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
   const field = new Input()
     .value(initial)
     .w("100%")
-    .semantics({ label: type === "time" ? "Time" : type === "date" ? "Date" : "Date and time" });
+    .ariaLabel(type === "time" ? "Time" : type === "date" ? "Date" : "Date and time");
   field.placeholder(
     type === "date" ? "YYYY-MM-DD" : type === "time" ? "HH:MM" : "YYYY-MM-DDTHH:MM",
   );
-  const error = new Label().size(13).color(foregroundColor(0.75));
+  const error = new Label().size(13).foreground(foregroundColor(0.75));
   const heading = new Label().grow().align("center");
   const cells: Button[] = [];
   let start = 0;
@@ -46,14 +58,15 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
       const date = new Date(start + index * 86400000);
       const day = dateString(date);
       const cell = cells[index]!;
-      cell
-        .text(String(date.getUTCDate()))
-        .semantics({ label: day, pressed: field.getValue().startsWith(day) });
-      cell.disabled(
-        date.getUTCFullYear() < 1 || (type === "date" && dateValueError(day, options) !== null),
+      widgetKernel(cell.text(String(date.getUTCDate()))).semantics({
+        label: day,
+        pressed: field.getValue().startsWith(day),
+      });
+      cell.enabled(
+        !(date.getUTCFullYear() < 1 || (type === "date" && dateValueError(day, options) !== null)),
       );
-      cell.color(foregroundColor(date.getUTCMonth() === month.getUTCMonth() ? 1 : 0.45));
-      cell.bg(field.getValue().startsWith(day) ? accentColor(0.25) : accentColor(0.04));
+      cell.foreground(foregroundColor(date.getUTCMonth() === month.getUTCMonth() ? 1 : 0.45));
+      cell.background(field.getValue().startsWith(day) ? accentColor(0.25) : accentColor(0.04));
     }
   }
   function renderMonth() {
@@ -77,7 +90,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
           new Button("‹")
             .w(30)
             .minW(0)
-            .semantics({ label: "Previous month" })
+            .ariaLabel("Previous month")
             .onClick(() => {
               if (month.getUTCFullYear() === 1 && month.getUTCMonth() === 0) return;
               month.setUTCMonth(month.getUTCMonth() - 1);
@@ -87,7 +100,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
           new Button("›")
             .w(30)
             .minW(0)
-            .semantics({ label: "Next month" })
+            .ariaLabel("Next month")
             .onClick(() => {
               month.setUTCMonth(month.getUTCMonth() + 1);
               renderMonth();

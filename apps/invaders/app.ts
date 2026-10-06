@@ -49,7 +49,12 @@ export function create(context: AppFactoryContext) {
       value.lives = new Span("LIVES 3");
       statusbar.child(value.score).child(new Spacer()).child(value.lives);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./invaders-worker.ts", import.meta.url),
+      });
       value.game = null;
       return value;
     },

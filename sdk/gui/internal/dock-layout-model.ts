@@ -42,44 +42,76 @@ import {
   sameArray,
   sideAxis,
   type SplitAxis,
-  type SplitNode,
   type SplitPath,
   type SplitSide,
   type SplitSizePolicy,
-  type SplitTree,
 } from "./split-tree.ts";
 
+/** An edge of a dock layout. */
 export type DockSide = SplitSide;
+/** The direction a split lays its children out: `x` side by side, `y` stacked. */
 export type DockAxis = SplitAxis;
 
 export const DOCK_SIDES: readonly DockSide[] = SPLIT_SIDES;
 const SIDES = DOCK_SIDES;
 
+/** Panels tabbed together in one group. */
 export interface DockTabs {
+  /** What the node is. */
   readonly kind: "tabs";
+  /** The panels' ids, in tab order. */
   readonly panels: readonly string[];
+  /** The id of the panel in front. */
   readonly active: string;
 }
 
+/** The work area (`DockLayout.center`), which never docks or closes. */
 export interface DockCenter {
+  /** What the node is. */
   readonly kind: "center";
 }
 
-/** A dock tree's leaves; splits come from `split-tree.ts`. */
+/** A dock tree's leaves; the split-tree helpers (`split-tree.ts`) work on
+ *  the splits above them. */
 export type DockLeaf = DockTabs | DockCenter;
-export type DockSplit = SplitNode<DockLeaf>;
-export type DockTree = SplitTree<DockLeaf>;
+/** Children side by side (`x`) or stacked (`y`), each with its size. Named
+ *  here, rather than as `SplitNode<DockLeaf>`, because it is part of the
+ *  arrangement value a Wren program reads (`gui/tools`); it is the same
+ *  shape. */
+export interface DockSplit {
+  /** What the node is. */
+  readonly kind: "split";
+  /** `x` side by side, `y` stacked. */
+  readonly axis: DockAxis;
+  /** The nodes it lays out. */
+  readonly children: readonly DockTree[];
+  /** One size per child: pixels for a panel beside the center, else a weight. */
+  readonly sizes: readonly number[];
+}
+/** One node of a dock arrangement: a split, a tab group, or the center. */
+export type DockTree = DockSplit | DockTabs | DockCenter;
 
 /** The token that stands for the center well wherever panel ids are listed. */
 export const DOCK_CENTER = "\u0000center";
 
 /** Where a closed panel returns to. */
 export type DockAnchor =
-  | { readonly kind: "tab"; readonly beside: string; readonly index: number }
   | {
+      /** How it returns: `tab` beside another panel, or `beside` them in a
+       *  group of its own. */
+      readonly kind: "tab";
+      /** The panel it was tabbed with. */
+      readonly beside: string;
+      /** Its tab position. */
+      readonly index: number;
+    }
+  | {
+      /** How it returns: `tab` beside another panel, or `beside` them in a
+       *  group of its own. */
       readonly kind: "beside";
       /** Every leaf of the neighbouring subtree (panel ids, or DOCK_CENTER). */
       readonly of: readonly string[];
+      /** The side of them it sat on. */
       readonly side: DockSide;
       /** Pixel extent when the slot was a fixed one. */
       readonly px?: number;
@@ -87,21 +119,48 @@ export type DockAnchor =
       readonly share?: number;
     };
 
+/** A panel floating in a tool window, and where. */
 export interface DockFloating {
+  /** The panel's id. */
   readonly panel: string;
+  /** The window's left edge, in desktop pixels. */
   readonly x: number;
+  /** The window's top edge, in desktop pixels. */
   readonly y: number;
+  /** The window's width, in pixels. */
   readonly width: number;
+  /** The window's height, in pixels. */
   readonly height: number;
 }
 
+/** The auto-hidden panels on each edge strip, in strip order. */
+export interface DockAutoHide {
+  /** The left strip's panels. */
+  readonly left: readonly string[];
+  /** The right strip's panels. */
+  readonly right: readonly string[];
+  /** The top strip's panels. */
+  readonly top: readonly string[];
+  /** The bottom strip's panels. */
+  readonly bottom: readonly string[];
+}
+
+/** A dock layout's whole arrangement: what `DockLayout` shows and stores.
+ *  Build one with `dockLayout(dockSplit(…))`; `closePanel`, `pinPanel` and
+ *  `floatPanel` derive others from it.
+ *
+ *  @wren-value */
 export interface DockLayoutValue {
+  /** The format's version. */
   readonly version: 1;
+  /** The docked arrangement. */
   readonly root: DockTree;
+  /** Closed panels. */
   readonly hidden: readonly string[];
+  /** Where each closed panel returns to, by id. */
   readonly lastPosition: Readonly<Record<string, DockAnchor>>;
   /** Auto-hidden panels, per edge strip, in strip order. */
-  readonly autoHide: Readonly<Record<DockSide, readonly string[]>>;
+  readonly autoHide: DockAutoHide;
   /** Slide-out extent (px) per panel; kept after an unpin. */
   readonly autoHideSize: Readonly<Record<string, number>>;
   /** Floating tool windows, in stacking order (last is the most recent), with
@@ -136,23 +195,28 @@ const EMPTY_AUTO_HIDE: DockLayoutValue["autoHide"] = Object.freeze({
 
 // ── Construction helpers ────────────────────────────────────────────────────
 
-export function dockCenter(): DockCenter {
+/** The center node: where `DockLayout.center`'s work area sits. */
+export function dockCenter(): DockTree {
   return CENTER;
 }
 const CENTER: DockCenter = Object.freeze({ kind: "center" });
 
-export function dockTabs(panels: readonly string[], active?: string): DockTabs {
+/** A tab group of `panels`, `active` in front (by default the first). */
+export function dockTabs(panels: readonly string[], active?: string): DockTree {
   return { kind: "tabs", panels: [...panels], active: active ?? panels[0] ?? "" };
 }
 
+/** `children` side by side (`x`) or stacked (`y`), with one size each: a
+ *  panel beside the center in pixels, anything else a weight. */
 export function dockSplit(
   axis: DockAxis,
   children: readonly DockTree[],
   sizes: readonly number[],
-): DockSplit {
+): DockTree {
   return { kind: "split", axis, children: [...children], sizes: [...sizes] };
 }
 
+/** A whole arrangement from its docked tree; `hidden` panels start closed. */
 export function dockLayout(root: DockTree, hidden: readonly string[] = []): DockLayoutValue {
   return normalize({
     version: 1,
@@ -306,7 +370,7 @@ export function normalize(value: DockLayoutValue): DockLayoutValue {
   }
   // Precedence: the tree, then an edge strip, then `floating`, then `hidden`.
   let autoHideChanged = false;
-  const stripped = {} as Record<DockSide, readonly string[]>;
+  const stripped = {} as { -readonly [S in DockSide]: readonly string[] };
   for (const side of SIDES) {
     const list = value.autoHide[side].filter((panel) => {
       if (typeof panel !== "string" || !panel || panel === DOCK_CENTER || seen.has(panel))

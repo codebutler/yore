@@ -1,0 +1,170 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "./native-vfs.ts";
+import { applicationVfs } from "./vfs-instance.ts";
+import { bindFileSystem } from "./files-binding.ts";
+import { beginFileExports, prepareFileDragSnapshot } from "./file-transfer.ts";
+import { encodeTransferZip } from "./transfer-zip.ts";
+
+async function decode(bytes: Uint8Array) {
+  const child = Bun.spawn(
+    [
+      "python3",
+      "-c",
+      "import io,sys,zipfile,json; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({n:list(z.read(n)) for n in z.namelist()}))",
+    ],
+    { stdin: bytes, stdout: "pipe", stderr: "pipe" },
+  );
+  const [code, output, error] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect({ code, error }).toEqual({ code: 0, error: "" });
+  return JSON.parse(output);
+}
+
+test("directory export shares an exact tree and portable ZIP, preserving literal names and empty directories", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-directory-export-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  await owner.init();
+  const files = applicationVfs(owner);
+  const release = bindFileSystem({ ...files, invalidate: owner.invalidate });
+  const close = beginFileExports();
+  try {
+    await files.mkdir("/Home/Documents/Project.v1");
+    await files.mkdir("/Home/Documents/Project.v1/空");
+    await files.writeBlob(
+      "/Home/Documents/Project.v1/notes",
+      new Blob([new Uint8Array([0, 255, 128])], { type: "text/plain" }),
+    );
+    const snapshot = await prepareFileDragSnapshot(["/Home/Documents/Project.v1"]);
+    expect(snapshot?.files).toEqual([
+      {
+        name: "Project.v1",
+        children: expect.arrayContaining([
+          { name: "notes", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 128]) },
+          { name: "空", children: [] },
+        ]),
+      },
+    ]);
+    expect(snapshot?.download.name).toBe("Project.v1.zip");
+    expect(await decode(snapshot!.download.bytes)).toEqual({
+      "Project.v1/": [],
+      "Project.v1/空/": [],
+      "Project.v1/notes": [0, 255, 128],
+    });
+    const mixed = await prepareFileDragSnapshot([
+      "/Home/Documents/Project.v1",
+      "/Home/Documents/Project.v1/notes",
+    ]);
+    expect(mixed?.files.map((file) => file.name)).toEqual(["Project.v1", "notes"]);
+    expect(mixed?.download.name).toBe("Selected files.zip");
+    const duplicate = await prepareFileDragSnapshot([
+      "/Home/Documents/Project.v1",
+      "/Home/Documents/Project.v1",
+    ]);
+    expect(duplicate?.files.map((file) => file.name)).toEqual(["Project.v1", "Project.v1 (2)"]);
+    await files.write("/Home/Documents/Project.v1/link", {
+      type: "alias",
+      target: "/Home/Documents/Project.v1",
+    });
+    await expect(prepareFileDragSnapshot(["/Home/Documents/Project.v1"])).rejects.toThrow(
+      "Alias export is not supported",
+    );
+    // Existing snapshots own their bytes even after the live tree changes.
+    expect(await decode(snapshot!.download.bytes)).toEqual({
+      "Project.v1/": [],
+      "Project.v1/空/": [],
+      "Project.v1/notes": [0, 255, 128],
+    });
+  } finally {
+    await close();
+    release();
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test("ZIP rejects traversal and duplicate child names instead of ambiguous archives", async () => {
+  const bytes = new Uint8Array();
+  for (const name of ["..", "../escape", "/absolute", "a\\b", "nul\0name"]) {
+    await expect(
+      encodeTransferZip([{ name: "Folder", children: [{ name, mime: "", bytes }] }]),
+    ).rejects.toThrow("Invalid transfer entry");
+  }
+  await expect(
+    encodeTransferZip([
+      {
+        name: "Folder",
+        children: [
+          { name: "same", mime: "", bytes },
+          { name: "same", children: [] },
+        ],
+      },
+    ]),
+  ).rejects.toThrow("Invalid transfer entry");
+});
+
+test("directory preparation retains its filesystem and shutdown waits for descendant reads", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-directory-owner-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  await owner.init();
+  const files = applicationVfs(owner);
+  await files.mkdir("/Home/Documents/Project");
+  await files.write("/Home/Documents/Project/notes", { type: "txt", body: "owned" });
+  let finish!: () => void;
+  let entered!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let release = bindFileSystem({
+    ...files,
+    invalidate: owner.invalidate,
+    async readBlob(path) {
+      entered();
+      await gate;
+      return files.readBlob(path);
+    },
+  });
+  const close = beginFileExports();
+  try {
+    const pending = prepareFileDragSnapshot(["/Home/Documents/Project"]);
+    await reading;
+    let ended = false;
+    const closing = close().then(() => {
+      ended = true;
+    });
+    release();
+    release = bindFileSystem({
+      ...files,
+      invalidate: owner.invalidate,
+      readBlob: async () => {
+        throw new Error("replacement must not be used");
+      },
+    });
+    await Promise.resolve();
+    expect(ended).toBe(false);
+    finish();
+    const snapshot = await pending;
+    await closing;
+    expect(await decode(snapshot!.download.bytes)).toEqual({
+      "Project/": [],
+      "Project/notes": Array.from(new TextEncoder().encode("owned")),
+    });
+    await expect(prepareFileDragSnapshot(["/Home/Documents/Project"])).rejects.toThrow(
+      "session has ended",
+    );
+  } finally {
+    finish();
+    await close();
+    release();
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});

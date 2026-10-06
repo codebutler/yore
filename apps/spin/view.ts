@@ -19,6 +19,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // construction and tree/editor/dialog orchestration.
 
 import {
+  Menu,
   Box,
   Label,
   Icon,
@@ -46,11 +47,11 @@ import {
   Button,
   EmptyState,
   CodeEditor,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -85,6 +86,7 @@ import {
   type ConsoleEntry,
   type FileEntry,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
 // Pre-widget key: the split now persists tree visibility itself and reads
@@ -160,7 +162,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .wFull()
     .minH(0)
     .noBorder()
-    .bg(bgWindow())
+    .background(bgWindow())
     .onForm((method, fields, action) => routeFormToSimulator(method, { ...fields }, action));
 
   const devViewBox = () => new Box().scroll().grow().wFull().minH(0).padY(8).padX(10).size(13);
@@ -188,7 +190,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .mB(6)
         .padY(4)
         .padX(8)
-        .color(fg(0.75))
+        .foreground(fg(0.75))
         .size(12)
         .text(
           "Preview store — edits stay sandboxed. Inspect the live store in " +
@@ -234,14 +236,14 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     for (const k of keys) {
       const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tr = new TableRow()
-        .child(td().weight(600).nowrap().color(accent(1)).text(k))
+        .child(td().weight(600).nowrap().foreground(accent(1)).text(k))
         .child(
           td()
             .wFull()
             .preWrap()
             .wordBreak("break-word")
             .cursor("text")
-            .hover((s) => s.bg(accent(0.08)))
+            .hover(new Style().background(accent(0.08)))
             .text(String(snap[k]))
             .tooltip("Click to edit")
             .onClick(async () => {
@@ -308,12 +310,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .items(area ? "start" : "center")
       .gap(8)
       .mB(8)
-      .child(new Span().flexNone().w(70).color(fg(0.7)).text(name))
+      .child(new Span().flexNone().w(70).foreground(fg(0.7)).text(name))
       .child(control);
   // padX 3→4: the chip() widget default (logged normalization, #420).
   const code = (t: string) => new InlineCode(t).chip();
   const reqHint = new Para()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .size(12)
     .lineHeight(1.5)
     .child(new Span().text("Read by "))
@@ -376,11 +378,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       { value: "request", label: "Request" },
       { value: "console", label: "Console", trailing: consoleBadge },
     ],
-    devView,
     { variant: "subtle" },
   )
-    .flexNone()
-    .borderBottom(fg(0.15))
+    .bindValue(devView)
+    .onChange((value) => devView.set(value))
     .pane("preview", previewFrame)
     .pane("store", storePane)
     .pane("request", requestPane)
@@ -389,8 +390,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
+  devtabs.strip.borderBottom(fg(0.15));
   devtabs.panes.flexRow().items("stretch");
-  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs).child(devtabs.panes);
+  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs);
 
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().flexNone().w(168).minW(0).dnd();
@@ -410,7 +412,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   tree.onContext((d) => openTreeMenu(d));
   tree.onMove((sourceId, targetId) => void moveItem(sourceId, targetId));
   // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
-  tree.onKeys((key, preventDefault) => {
+  tree.onKeys(({ key, preventDefault }) => {
     const sel = treeSel;
     if (!sel) return;
     if (key === "Delete" || key === "Backspace") {
@@ -439,7 +441,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
-    .bindDisabled(publishingSig)
+    .bindEnabled(computed(() => !publishingSig.get()))
     .child(new Icon("upload"))
     .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
@@ -454,16 +456,22 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
   // ── Statusbar ───────────────────────────────────────────────────────
-  const treeToggle = new StatusToggle(treeShown, {
+  const treeToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide pages",
     tipOff: "Show pages",
-  }).mR(6);
-  const previewToggle = new StatusToggle(previewingSig, {
-    icon: (on) => (on ? "eye" : "eye-off"),
+  })
+    .bindPressed(treeShown)
+    .onToggle((on) => treeShown.set(on))
+    .mR(6);
+  const previewToggle = new StatusToggle({
+    icon: "eye",
+    offIcon: "eye-off",
     tipOn: "Hide preview",
     tipOff: "Show preview",
-  });
+  })
+    .bindPressed(previewingSig)
+    .onToggle((on) => previewingSig.set(on));
   previewToggle.own(
     effect(() => {
       if (previewingSig.get()) void doPreview();
@@ -488,9 +496,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   const main = new SplitView(tree, edit, {
     persistKey: "spin.tree.w",
+    persistShown: true,
     min: 120,
     max: 360,
-  }).bindShowA(treeShown, { persist: true, legacyKey: TREE_SHOWN_KEY });
+  });
+  treeShown.set(main.storedShown("a", TREE_SHOWN_KEY) ?? treeShown.get());
+  main.bindShowA(treeShown);
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
@@ -546,7 +557,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   async function renderPageList(): Promise<void> {
     const built = await buildSiteTree(SITE_ROOT);
     pages = built.pages;
-    tree.nodes(built.nodes).expanded(expanded);
+    tree.nodes(built.nodes).expanded([...expanded]);
     if (currentPath) {
       tree.value(currentPath);
       treeSel = currentPath;
@@ -744,38 +755,32 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // Right-click menu, tailored to what was clicked (page / folder / empty).
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
-    let items;
+    const item = (label: string, icon: string, run: () => unknown) =>
+      new Menu(label).icon(icon).onClick(() => void run());
+    let items: Menu[];
     if (d.kind === "leaf") {
       items = [
-        {
-          label: "Open in Surf",
-          iconName: "external-link",
-          action: () => void viewInSurf(d.id),
-        },
-        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
-        { label: "Duplicate", iconName: "copy", action: () => void duplicatePage(d.id) },
-        { separator: true },
-        {
-          label: "Delete",
-          iconName: "trash",
-          action: () => void deleteItem(d.id, false),
-        },
+        item("Open in Surf", "external-link", () => viewInSurf(d.id)),
+        item("Rename", "edit", () => renameItem(d.id)),
+        item("Duplicate", "copy", () => duplicatePage(d.id)),
+        new Menu().separator(),
+        item("Delete", "trash", () => deleteItem(d.id, false)),
       ];
     } else if (d.kind === "branch") {
       items = [
-        { label: "New Page", iconName: "plus", action: () => void newPage(d.id) },
-        { label: "New Folder", iconName: "folder", action: () => void newFolder(d.id) },
-        { separator: true },
-        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
-        { label: "Delete", iconName: "trash", action: () => void deleteItem(d.id, true) },
+        item("New Page", "plus", () => newPage(d.id)),
+        item("New Folder", "folder", () => newFolder(d.id)),
+        new Menu().separator(),
+        item("Rename", "edit", () => renameItem(d.id)),
+        item("Delete", "trash", () => deleteItem(d.id, true)),
       ];
     } else {
       items = [
-        { label: "New Page", iconName: "plus", action: () => void newPage(SITE_ROOT) },
-        { label: "New Folder", iconName: "folder", action: () => void newFolder(SITE_ROOT) },
+        item("New Page", "plus", () => newPage(SITE_ROOT)),
+        item("New Folder", "folder", () => newFolder(SITE_ROOT)),
       ];
     }
-    openMenu({ x: d.x, y: d.y, items }, desktopEnvironment());
+    openMenu({ menu: new Menu().replaceItems(items), x: d.x, y: d.y }, desktopEnvironment());
   }
 
   function schedulePreview(): void {

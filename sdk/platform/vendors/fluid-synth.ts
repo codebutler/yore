@@ -25,6 +25,9 @@ interface VendorSynth {
   midiControl(channel: number, control: number, value: number): void;
   midiAllSoundsOff(channel: number): void;
   midiAllNotesOff(channel: number): void;
+  midiNoteOn(channel: number, key: number, velocity: number): void;
+  midiNoteOff(channel: number, key: number): void;
+  midiProgramChange(channel: number, preset: number): void;
   close(): void;
 }
 
@@ -190,6 +193,26 @@ export class FluidSynthBackend {
   setOutputVolume(volume: number): void {
     this.#outputVolume = Math.max(0, Math.min(1, volume));
     if (this.#output) this.#output.gain.value = this.#outputVolume;
+  }
+
+  /** Starts `note` (0..127) on `channel` (0..15) at `velocity` (1..127). */
+  noteOn(channel: number, note: number, velocity: number): void {
+    this.#synth?.midiNoteOn(channel, note, velocity);
+  }
+
+  /** Releases `note` on `channel`. */
+  noteOff(channel: number, note: number): void {
+    this.#synth?.midiNoteOff(channel, note);
+  }
+
+  /** Gives `channel` the General MIDI instrument `program` (0..127). */
+  programChange(channel: number, program: number): void {
+    this.#synth?.midiProgramChange(channel, program);
+  }
+
+  /** Releases every note on every channel. */
+  allNotesOff(): void {
+    this.#silenceAll();
   }
 
   setChannelMuted(channel: number, muted: boolean): void {

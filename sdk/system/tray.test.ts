@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { add, flashActivity, has, remove, trayIcons, update } from "./tray.ts";
+import { add, flashActivity, has, onClick, remove, setPixels, update } from "./tray.ts";
+import { trayIcons } from "./tray/internal/model.ts";
+import { makeProgram } from "./program/internal/program.ts";
 
 import "./apps/internal/app-service-test-fixture.ts";
 
@@ -39,4 +41,29 @@ test("the tray model keeps one icon per id, in insertion order", () => {
 
 test("add requires an id", () => {
   expect(() => add({ id: "" })).toThrow("tray.add: id required");
+});
+
+test("a program's icons are named under its app and go when it ends", () => {
+  const life = new AbortController();
+  const program = makeProgram({ title: "Notes", path: "", app: "droplet:Notes", end() {} });
+  const opts = { program, signal: life.signal };
+  try {
+    add({ id: "main", label: "Notes" }, opts);
+    expect(has("main", opts)).toBe(true);
+    // Another program's "main" is another icon.
+    expect(has("main")).toBe(false);
+    const icon = trayIcons.get().find((i) => i.id === "droplet:Notes:main")!;
+    const clicks: number[] = [];
+    onClick("main", (e) => clicks.push(e.clickCount), opts);
+    icon.handlers.get().click?.({ clickCount: 2 } as never);
+    expect(clicks).toEqual([2]);
+    setPixels("main", 1, 1, new Uint8Array([1, 2, 3, 4]), opts);
+    expect(icon.spec.get().pixels?.data).toEqual(new Uint8ClampedArray([1, 2, 3, 4]));
+    setPixels("main", 0, 0, new Uint8Array(), opts);
+    expect(icon.spec.get().pixels).toBeNull();
+    life.abort();
+    expect(has("main", { program })).toBe(false);
+  } finally {
+    life.abort();
+  }
 });

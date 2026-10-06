@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { Color } from "../../../std/color.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -12,7 +12,18 @@ import {
   resolveColorHex,
   type ColorChange,
 } from "./color-picker-panel.ts";
-import { colorPaint } from "./widget.ts";
+import {
+  accentColor,
+  buttonColor,
+  colorPaint,
+  dangerColor,
+  foregroundColor,
+  hexColor,
+  inputColor,
+  rgbColor,
+  transparentColor,
+  windowColor,
+} from "./widget.ts";
 
 /** A change as text — `Color.toString()` — so expectations read as colours. */
 interface Seen {
@@ -25,15 +36,12 @@ const seen = (change: ColorChange): Seen => ({
 });
 
 /** A throwaway in-memory store so recents never leak between tests. */
+let releaseStorage = () => {};
+
 function memoryStore(seed: Record<string, string> = {}) {
   const map = new Map(Object.entries(seed));
-  setPersistentValueStore({
-    read: (key) => map.get(key) ?? null,
-    write: (key, value) => {
-      map.set(key, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(map);
   return map;
 }
 
@@ -46,6 +54,8 @@ function panel(value = "#112233") {
   );
   return { widget, changes, environment };
 }
+
+afterEach(() => releaseStorage());
 
 const text = (color: Color) => color.toString();
 
@@ -124,8 +134,8 @@ test("the theme row paints each token, so its swatches follow the theme", () => 
     "danger",
     "share",
   ]);
-  expect(COLOR_PICKER_THEME_TOKENS[0].color).toEqual({ token: "accent", opacity: 1 });
-  expect(COLOR_PICKER_THEME_TOKENS[3].color).toEqual({ token: "window" });
+  expect(COLOR_PICKER_THEME_TOKENS[0].color.equals(Color.accent)).toBe(true);
+  expect(COLOR_PICKER_THEME_TOKENS[3].color.equals(Color.window)).toBe(true);
 });
 
 test("colorPaint keeps tokens and pairs for the renderer to resolve", () => {
@@ -497,6 +507,27 @@ function keySample(key: string) {
     consume: () => {},
   };
 }
+
+test("the palette helpers are Colors that paint exactly the old renderer values", () => {
+  // ~1,700 call sites kept their helper calls when the helpers started
+  // answering a Color (G1.6a): each must lower to the same paint as before.
+  expect(colorPaint(accentColor(0.5))).toEqual({ token: "accent", opacity: 0.5 });
+  expect(colorPaint(foregroundColor())).toEqual({ token: "foreground", opacity: 1 });
+  expect(colorPaint(dangerColor(0.2))).toEqual({ token: "danger", opacity: 0.2 });
+  expect(colorPaint(windowColor())).toEqual({ token: "window" });
+  expect(colorPaint(buttonColor())).toEqual({ token: "button" });
+  expect(colorPaint(inputColor())).toEqual({ token: "input" });
+  expect(colorPaint(transparentColor())).toEqual({ rgb: [0, 0, 0], opacity: 0 });
+  expect(colorPaint(rgbColor(12, 34, 56, 0.25))).toEqual({ rgb: [12, 34, 56], opacity: 0.25 });
+  expect(colorPaint(hexColor("#abc", 0.3))).toEqual({ rgb: [170, 187, 204], opacity: 0.3 });
+  // A translucent surface token is the surface mixed toward transparent.
+  expect(colorPaint(windowColor().withOpacity(0.5))).toEqual({
+    mix: [{ token: "window" }, { rgb: [0, 0, 0], opacity: 0 }],
+    ratio: 0.5,
+  });
+  // colorPaint's own opacity scales the colour's.
+  expect(colorPaint(accentColor(0.5), 0.5)).toEqual({ token: "accent", opacity: 0.25 });
+});
 
 test("fixed RGB pickers resolve theme swatches and cannot create adaptive pairs", () => {
   memoryStore();

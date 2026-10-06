@@ -6,7 +6,7 @@
 // The analog face draws into a fixed 140×140 backing store upscaled to a
 // 180×180 CSS box with pixelated rendering — the classic app's deliberate
 // crunchy pixel-edge look (Canvas.backing + .pixelated(), not the default
-// CSS-size × dpr crisp mode).
+// CSS-size × dpr crisp mode). It is painted in a worker (face-worker.ts).
 
 import {
   Box,
@@ -15,20 +15,18 @@ import {
   Canvas,
   Icon,
   Grid,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
-  rgbColor as rgb,
   viewportWidth,
-  type CanvasPrimitive,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
-import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../sdk/std/time.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const MONTHS = [
   "January",
@@ -45,82 +43,6 @@ const MONTHS = [
   "December",
 ];
 const DOW = ["S", "M", "T", "W", "T", "F", "S"];
-
-// Analog face, drawn in BACKING pixels (140×140) — geometry identical to the
-// classic drawFace. `dark` picks concrete ink colors: a canvas fillStyle
-// can't resolve the CSS token vars.
-function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
-  const W = 140;
-  const H = 140;
-  const cx = W / 2;
-  const cy = H / 2;
-  const r = Math.min(cx, cy) - 3;
-  const ink = dark ? rgb(230, 240, 255, 0.95) : rgb(20, 40, 90, 0.95);
-  const second = dark ? rgb(255, 120, 120, 0.95) : rgb(170, 30, 30, 0.95);
-  const primitives: CanvasPrimitive[] = [];
-
-  // Outer circle.
-  primitives.push({
-    type: "circle",
-    center: [cx, cy],
-    radius: r,
-    stroke: ink,
-    strokeWidth: 2,
-  });
-
-  // 12 hour ticks.
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    primitives.push({
-      type: "line",
-      from: [cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)],
-      to: [cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)],
-      color: ink,
-      width: 2,
-      cap: "butt",
-    });
-  }
-
-  const h = d.getHours() % 12;
-  const m = d.getMinutes();
-  const s = d.getSeconds();
-  const hourA = ((h + m / 60) / 12) * Math.PI * 2 - Math.PI / 2;
-  const minA = ((m + s / 60) / 60) * Math.PI * 2 - Math.PI / 2;
-  const secA = (s / 60) * Math.PI * 2 - Math.PI / 2;
-
-  // Hour hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5)],
-    color: ink,
-    width: 3,
-    cap: "butt",
-  });
-
-  // Minute hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78)],
-    color: ink,
-    width: 2,
-    cap: "butt",
-  });
-
-  // Second hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85)],
-    color: second,
-    cap: "butt",
-  });
-
-  // Center hub.
-  primitives.push({ type: "circle", center: [cx, cy], radius: 2, fill: ink });
-  return primitives;
-}
 
 export interface ClockView {
   /** Reset the calendar to the current month + refresh the time — the classic
@@ -162,7 +84,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   // Keyboard month nav — an addition over the classic app, which had none.
   cx.bindKeys({ arrowleft: "prev-month", arrowright: "next-month" });
 
-  // 1s tick, paused while the window is minimized/hidden (window.visible —
+  // 1s tick, paused while the window is minimized/hidden (window.isShowing() —
   // the classic app did this with a MutationObserver on the yore-window).
   let timer: ReturnType<typeof setInterval> | undefined;
   function stopTick(): void {
@@ -172,7 +94,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     }
   }
   effect(() => {
-    if (cx.window.visible.get()) {
+    if (cx.window.isShowing()) {
       time.set(new Date(now()));
       if (timer === undefined) timer = setInterval(() => time.set(new Date(now())), 1000);
     } else {
@@ -188,7 +110,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   }
 
   // ── Analog face ──────────────────────────────────────────────────────
-  const face = new Canvas("scene")
+  const face = new Canvas()
     .backing(140, 140)
     .pixelated()
     .w(mobile ? viewportWidth(78) : 180)
@@ -196,8 +118,15 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .maxW(mobile ? 320 : 180)
     .maxH(mobile ? 320 : 180)
     .flexNone()
-    .ariaLabel("Analog clock face")
-    .bindScene(computed(() => faceScene(time.get(), prefersDark(cx.window.requireEnvironment()))));
+    .ariaLabel("Analog clock face");
+  // The face draws in its painter worker (face-worker.ts): send it the time
+  // and ask for a Paint each tick. Theme changes repaint without a tick.
+  const faceWorker = canvasPainterWorker(face, new URL("./face-worker.ts", import.meta.url));
+  effect(() => {
+    const d = time.get();
+    faceWorker.post([d.getHours(), d.getMinutes(), d.getSeconds()]);
+    face.refresh();
+  });
 
   // ── Digital readout ──────────────────────────────────────────────────
   const timeText = computed(() => {
@@ -224,14 +153,14 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .child(
       new Label()
         .size(mobile ? 32 : 22)
-        .color(accent(0.95))
+        .foreground(accent(0.95))
         .letterSpacing(0.05)
         .bindText(timeText),
     )
     .child(
       new Label()
         .size(mobile ? 18 : 14)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .letterSpacing(0.04)
         .bindText(dateText),
     );
@@ -261,7 +190,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .justify("between")
     .mB(4)
     .size(14)
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .letterSpacing(0.06)
     .child(navBtn("chevron-left-2", "prev-month", "Previous month"))
     .child(calTitle)
@@ -280,17 +209,17 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   // bindWidget is deliberate (tiny list, no retained per-cell state). The
   // month math lives in month-grid.ts (pure, headless).
   const calGrid = bindWidget(() => {
-    const grid = new Grid().cols(7).gap(1).size(13);
+    const grid = new Grid().gridCols(7).gap(1).size(13);
     for (const d of DOW) {
-      const el = cell(d).color(accent(0.8)).letterSpacing(0.05);
+      const el = cell(d).foreground(accent(0.8)).letterSpacing(0.05);
       el.size(mobile ? 14 : 11);
       grid.child(el);
     }
     for (const c of buildMonthGrid(viewYear.get(), viewMonth.get(), todayStamp.get())) {
       const el = cell(c.label);
-      if (c.adjacent) el.color(fg(0.3));
+      if (c.adjacent) el.foreground(fg(0.3));
       if (c.today) {
-        el.bg(accent(0.25)).color(accent(1)).outline(accent(0.6), 1, 0, "dashed");
+        el.background(accent(0.25)).foreground(accent(1)).outline(accent(0.6), 1, 0, "dashed");
       }
       grid.child(el);
     }
@@ -305,7 +234,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .flexCol()
     .items("center")
     .gap(mobile ? 18 : 8)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .child(face)
     .child(digital)
     .child(cal);

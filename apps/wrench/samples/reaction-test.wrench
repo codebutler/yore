@@ -1,6 +1,6 @@
-version: 7
+version: 9
 project:
-  name: ""
+  name: Reaction Test
   description: ""
   startup: f_1
 forms:
@@ -12,9 +12,12 @@ forms:
       height: 220
       resizable: false
       maximizable: false
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
     controls:
       - id: c_prompt
-        type: label
+        type: Label
         name: prompt
         x: 20
         y: 12
@@ -24,31 +27,35 @@ forms:
         props:
           text: Click Start, wait for green, then react.
       - id: c_light
-        type: label
+        type: Label
         name: light
         x: 20
         y: 40
         width: 280
         height: 90
         tabIndex: 1
+        handlers:
+          MouseDown: lightMouseDown
         props:
           text: Click Start
-          foreColor: "#ffffff"
-          backColor: "#808080"
-          fontSize: 24
-          alignment: center
+          background: "#808080"
+          font: default 24px
+          foreground: "#ffffff"
+          textAlign: center
       - id: c_startbutton
-        type: button
+        type: Button
         name: startButton
         x: 20
         y: 144
         width: 100
         height: 30
         tabIndex: 2
+        handlers:
+          Click: startButtonClick
         props:
           text: "&Start"
       - id: c_result
-        type: label
+        type: Label
         name: result
         x: 130
         y: 150
@@ -59,23 +66,26 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/form" for Form, FormLoadEvent
+
       // Key and mouse handlers get one event: Light_MouseDown reads which button
-      // and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears
+      // and where on the light you clicked (e.button, e.x, e.y); formKeyDown hears
       // every key in the window (e.key is " " for Space).
       import "std/color" for Color
       import "std/timers" for Timers
+      import "gui/toolkit" for PressSample, Button, MouseSample, Label, KeySample
 
       class Form1 is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _state = "idle"
           _seed = 1
         }
 
-        startButton_Click() {
+        startButtonClick(e as PressSample(of Button)) {
           _state = "waiting"
           startButton.enabled = false
           result.text = ""
-          light.backColor = Color.red
+          light.background = Color.red
           light.text = "Wait for green..."
           _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007
           _delay = Timers.after(1000 + _seed % 2000) { go() }
@@ -84,15 +94,15 @@ forms:
         go() {
           _state = "go"
           _started = System.clock
-          light.backColor = Color.green
+          light.background = Color.green
           light.text = "Now! Click, or press Space"
         }
 
-        light_MouseDown(e) {
+        lightMouseDown(e as MouseSample(of Label)) {
           react("%(e.button) click at %(e.x), %(e.y)")
         }
 
-        Form_KeyDown(e) {
+        formKeyDown(e as KeySample) {
           if (e.key == " ") react("Space")
         }
 
@@ -110,7 +120,7 @@ forms:
         finish(text) {
           _state = "idle"
           result.text = text
-          light.backColor = Color.rgb(128, 128, 128)
+          light.background = Color.rgb(128, 128, 128)
           light.text = "Click Start"
           startButton.enabled = true
         }

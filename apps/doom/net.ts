@@ -28,8 +28,13 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
-import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
+import {
+  join,
+  type Announcement,
+  type ByteChannel,
+  type Room,
+  type RoomChannel,
+} from "../../sdk/net/rooms.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
@@ -46,48 +51,34 @@ const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
-// Loose structural shape of the Trystero room + its action pairs — this
-// module only ever calls these members, so a narrow local interface (rather
-// than importing Trystero's full types) is the right level of typing here
-// (same convention as apps/beacon/service/net.ts, apps/chirp/service/net.ts, sdk/system/mail/internal/net.ts).
-type DoomAction<T = unknown> = [
-  (data: T, peerId?: string) => void,
-  (fn: (data: T, peerId: string) => void) => void,
-];
-interface DoomRoom {
-  onPeerJoin: (fn: (peerId: string) => void) => void;
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-  leave: () => void;
-  makeAction: <T = unknown>(name: string) => DoomAction<T>;
-}
-
 // Wire payloads for the lobby's presence + match-announce actions.
-interface PresencePayload {
+type PresencePayload = {
   pubkey: string;
-  screenName: string;
+  screenName: string | null;
   inMatch: boolean;
   ts: number;
-}
-interface MatchAnnouncePayload {
+};
+type MatchAnnouncePayload = {
   matchId: string;
   hostPubkey: string | null;
   label: string;
   currentPlayers: number;
   maxPlayers: number;
   ts: number;
-}
+};
 
 interface LobbyState {
-  room: DoomRoom;
+  room: Room;
+  matchChannel: RoomChannel;
   matches: Map<string, MatchAnnouncePayload & { hostPeerId: string }>;
-  presence: { stop: () => void } | null;
+  presence: Announcement | null;
   peers: Map<string, PresencePayload & { peerId: string }>;
 }
 
 interface MatchState {
   matchId: string;
-  room: DoomRoom;
-  actions: { sendPacket: (bytes: Uint8Array<ArrayBufferLike>, peerId?: string) => void };
+  room: Room;
+  packets: ByteChannel;
   role: "router" | "client";
   routerPubkey: string | null;
   routerPeerId: string | null;
@@ -230,7 +221,7 @@ function routeOutbound(bytes: Uint8Array<ArrayBufferLike>) {
     routerDispatch(toIp, fromIp, payload);
   } else {
     if (match.routerPeerId) {
-      match.actions.sendPacket(bytes, match.routerPeerId);
+      match.packets.send(bytes, match.routerPeerId);
     } else {
       console.warn("[doom-net] no router peer yet; dropping outbound packet");
     }
@@ -247,7 +238,7 @@ function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayB
   if (toIp === 0) {
     // Broadcast — local wasm + every Trystero peer.
     deliverLocal(envelope);
-    match.actions.sendPacket(envelope);
+    match.packets.send(envelope);
     return;
   }
 
@@ -261,7 +252,7 @@ function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayB
 
   const peerId = match.uidMap.get(toIp);
   if (peerId) {
-    match.actions.sendPacket(envelope, peerId);
+    match.packets.send(envelope, peerId);
   } else {
     // Don't know this UID yet — drop. chocolate-doom has retry logic
     // for connect handshakes so this is recoverable.
@@ -273,7 +264,7 @@ function deliverLocal(envelope: Uint8Array<ArrayBufferLike>) {
   if (match?.localWs) match.localWs._deliver(envelope);
 }
 
-// ── Trystero match session ─────────────────────────────────────────────
+// ── Match session ─────────────────────────────────────────────
 
 export async function hostMatch(matchId: string) {
   installPolyfill();
@@ -297,30 +288,23 @@ export async function joinMatch(matchId: string, routerPubkey?: string | null) {
 async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: string | null = null) {
   if (match) await leaveMatch();
 
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom(
-    { appId: APP_ID },
-    MATCH_ROOM_PREFIX + matchId,
-  ) as unknown as DoomRoom;
-
-  const [sendPacket, recvPacket] = room.makeAction<Uint8Array<ArrayBufferLike> | ArrayBuffer>("p");
+  const room = await join(MATCH_ROOM_PREFIX + matchId, { app: APP_ID });
+  const packets = room.byteChannel("p");
 
   match = {
     matchId,
     room,
-    actions: { sendPacket },
+    packets,
     role: asRouter ? "router" : "client",
     routerPubkey, // who we expect to be the router (clients only)
-    routerPeerId: null, // Trystero peerId of router (clients only)
-    uidMap: new Map(), // UID → Trystero peerId. UID 1 lives on router.
+    routerPeerId: null, // peer id of the router (clients only)
+    uidMap: new Map(), // UID → peer id. UID 1 lives on router.
     localUid: asRouter ? 1 : null,
     localWs: null,
     debug: false,
   };
 
-  recvPacket((bytes, peerId) => {
-    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  packets.onMessage(({ from: peerId, bytes: data }) => {
     if (asRouter) {
       // Incoming `[to][from][payload]` envelope from a client.
       if (data.length < 8) return;
@@ -339,7 +323,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   // Track who's in the room. For clients, the router is whichever peer's
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
-  room.onPeerJoin((id) => {
+  room.onJoin((id) => {
     console.log("[doom-net] peer joined match:", id);
     if (!asRouter && !match!.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
@@ -348,7 +332,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
       match!.routerPeerId = id;
     }
   });
-  room.onPeerLeave((id) => {
+  room.onLeave((id) => {
     console.log("[doom-net] peer left match:", id);
     if (!asRouter && id === match!.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
@@ -358,6 +342,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
     }
   });
 
+  refreshPresence();
   console.log("[doom-net] match started as", match.role, "in room", MATCH_ROOM_PREFIX + matchId);
   return match;
 }
@@ -365,39 +350,30 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
 export async function leaveMatch() {
   if (!match) return;
   stopAnnouncingMatch();
-  try {
-    match.room.leave();
-  } catch {}
+  match.room.leave();
   if (match.localWs) match.localWs.close(1000, "match ended");
   match = null;
+  refreshPresence();
 }
 
-// Host-side match-announce broadcast. The Join peer's lobby polling
-// reads the matches map populated by these announces. Driven by the
-// shared presence protocol — targeted hello on each peer-join,
-// retries, plus heartbeat — installed only while we're hosting.
-let matchAnnouncer: { stop: () => void } | null = null;
+// Host-side match announce. The Join peer's lobby polling reads the
+// matches map these fill: a hello to each peer as it comes in, then a
+// heartbeat, only while we're hosting. 3s matches the cadence the
+// lobby-side scan poll uses for the matches list (every 500ms).
+let matchAnnouncer: Announcement | null = null;
 function startAnnouncingMatch(matchId: string) {
   stopAnnouncingMatch();
   if (!lobby) return;
-  matchAnnouncer = installPresenceProtocol(lobby.room, {
-    action: "match",
-    // 3s heartbeat matches the cadence the lobby-side scan poll uses
-    // for the matches list (every 500ms). 3s is plenty fresh.
-    heartbeatMs: 3000,
-    build: () => {
-      if (!match) return null;
-      const id = currentIdentity();
-      return {
-        matchId,
-        hostPubkey: id?.pubkey || null,
-        label: id?.screenName ? id.screenName + "'s game" : "DOOM match",
-        currentPlayers: 1,
-        maxPlayers: 4,
-        ts: Date.now(),
-      };
-    },
-  });
+  const id = currentIdentity();
+  const announce: MatchAnnouncePayload = {
+    matchId,
+    hostPubkey: id?.pubkey || null,
+    label: id?.screenName ? id.screenName + "'s game" : "DOOM match",
+    currentPlayers: 1,
+    maxPlayers: 4,
+    ts: Date.now(),
+  };
+  matchAnnouncer = lobby.matchChannel.announce(announce, { heartbeatMs: 3000 });
 }
 function stopAnnouncingMatch() {
   if (matchAnnouncer) {
@@ -417,51 +393,50 @@ export function isInMatch() {
 
 export async function joinLobby() {
   if (lobby) return lobby;
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM) as unknown as DoomRoom;
+  const room = await join(LOBBY_ROOM, { app: APP_ID });
 
-  // 'match' action: recv only here; the host installs its own sender
-  // via startAnnouncingMatch when entering host mode.
-  const [, recvMatchAnnounce] = room.makeAction<unknown>("match");
+  // 'match' channel: heard here; the host announces on it via
+  // startAnnouncingMatch when entering host mode.
+  const matchChannel = room.channel("match");
 
   lobby = {
     room,
+    matchChannel,
     peers: new Map(),
     matches: new Map(),
     presence: null, // set below
   };
 
-  recvMatchAnnounce((payload, peerId) => {
-    const p = payload as Partial<MatchAnnouncePayload> | null | undefined;
+  matchChannel.onMessage(({ from, data }) => {
+    const p = data as Partial<MatchAnnouncePayload> | null;
     if (!p || typeof p !== "object" || !p.matchId) return;
-    lobby!.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: peerId });
+    lobby!.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: from });
   });
 
-  // Shared presence protocol owns the 'presence' action + the targeted-
-  // on-join / retry / heartbeat cadence. recv is wired here.
-  lobby.presence = installPresenceProtocol(room, {
-    action: "presence",
-    build: () => {
-      const id = currentIdentity();
-      if (!id) return null;
-      return {
-        pubkey: id.pubkey,
-        screenName: id.screenName,
-        inMatch: match != null,
-        ts: Date.now(),
-      };
-    },
-    recv: (payload: unknown, peerId: string) => {
-      if (!payload || typeof payload !== "object") return;
-      lobby!.peers.set(peerId, { ...(payload as PresencePayload), peerId });
-    },
+  // Each side announces who it is on 'presence' and hears the others'.
+  const presence = room.channel("presence");
+  presence.onMessage(({ from, data }) => {
+    if (!data || typeof data !== "object") return;
+    lobby!.peers.set(from, { ...(data as unknown as PresencePayload), peerId: from });
   });
+  lobby.presence = presence.announce(presenceValue());
 
-  room.onPeerLeave((id) => lobby!.peers.delete(id));
+  room.onLeave((id) => lobby!.peers.delete(id));
 
   syncBuzzRoom("in-lobby");
   return lobby;
+}
+
+/** Who this player is, for the lobby (null until the identity loads). */
+function presenceValue(): PresencePayload | null {
+  const id = currentIdentity();
+  if (!id) return null;
+  return { pubkey: id.pubkey, screenName: id.screenName, inMatch: match != null, ts: Date.now() };
+}
+
+/** Tells the lobby at once that this player went in or out of a match. */
+function refreshPresence() {
+  lobby?.presence?.update(presenceValue());
 }
 
 export async function leaveLobby() {
@@ -470,9 +445,7 @@ export async function leaveLobby() {
     lobby.presence.stop();
     lobby.presence = null;
   }
-  try {
-    lobby.room.leave();
-  } catch {}
+  lobby.room.leave();
   lobby = null;
   syncBuzzRoom("idle");
 }

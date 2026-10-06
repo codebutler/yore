@@ -1,90 +1,64 @@
 {
   "schemaVersion": 1,
   "baseline": {
-    "commit": "80028e2182f99ca4bee4b6fce7b864b3a45e8869",
+    "commit": "d80663c2e34c3a15940d0933695b19c74fc1d050",
     "registry": {
       "path": "shell/app-table.ts",
-      "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+      "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
     }
   },
   "currentCatalog": {
     "path": "shell/app-table.ts",
-    "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+    "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 11,
+    "review": "Third main → wrench-integration sync baseline (93-app catalog)",
+    "exactAppDeltas": 3,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
-        "type": "dom-backend-containment",
-        "count": 4,
+        "type": "integrate-document-layout-tabs",
+        "count": 3,
         "apps": [
-          "surf",
-          "brush",
-          "settings-display",
-          "executor"
-        ]
-      },
-      {
-        "type": "session-database-ownership",
-        "count": 4,
-        "apps": [
-          "buzz",
-          "wire",
-          "beacon",
-          "chirp"
-        ]
-      },
-      {
-        "type": "shared-speech-failure-reporting",
-        "count": 1,
-        "apps": [
-          "settings-speech"
-        ]
-      },
-      {
-        "type": "shared-midi-graph",
-        "count": 1,
-        "apps": [
-          "amp"
-        ]
-      },
-      {
-        "type": "terminal-scrollback-search",
-        "count": 1,
-        "apps": [
-          "terminal"
+          "terminal",
+          "wrench",
+          "surf"
         ]
       }
     ],
-    "provenance": "Frozen 94-app baseline is unchanged. Each exact added/removed dependency and source hash is reviewed; this is not native application acceptance."
+    "provenance": "Rebaselined after the third main→wrench-integration sync (merge d80663c2e34c3a15940d0933695b19c74fc1d050); dependency evidence only, not native capability acceptance. The previous baselines and their reviews remain in git history."
   },
   "reviews": [
     {
-      "id": "epic-1264-dom-css-containment",
+      "id": "document-layout-phases-1-5",
       "status": "reviewed",
-      "owner": "shared-renderer:source-review",
-      "reason": "DOM peer imports move into sdk/platform/renderer/dom with the same host responsibilities; ScummVM uses a shared calculated length. Cumulative review retains PR #1220 Executor input/teardown and PR #1221 Brush public toolkit type changes against the immutable baseline. No app capability is newly admitted by these path changes. Executor Wallops verification updates seed migration, worker diagnostics, and owned rootless-window disposal/resize without adding a platform dependency or admitting native Executor support. Native audio #1408 adds exact PCM-player closure on instance teardown and ignores late audio messages; the platform dependency set is unchanged and native Executor application support is not admitted.",
+      "owner": "native-runtime:source-review",
+      "reason": "DocumentLayout phases 1–5 (#1441, #1448, #1452, #1454, #1464, #1472): document tabs that split, move between windows and tear off, adopted by Terminal, Wrench and Surf.",
       "apps": [
         {
-          "id": "surf",
-          "migrationType": "dom-backend-containment",
+          "id": "terminal",
+          "migrationType": "integrate-document-layout-tabs",
+          "reason": "Terminal's tab well moves from DocumentTabs to DocumentLayout (sdk/gui/document-layout.ts): tabs split in a window, move between Terminal windows and tear off. The store no longer uses the drag-reorder helper (the layout reorders). Dependency evidence only, not native capability acceptance.",
           "sources": [
             {
-              "path": "apps/surf/store.ts",
-              "beforeSha256": "bbd7a32ebc225adebddea1630d6ee557939b6d00f89a4434d40594c101aa4d5a",
-              "afterSha256": "a3a59a25275f6a595c712dd6033c71cbe97c615c6a7a206f976f0cd52f4ab830"
+              "path": "apps/terminal/index.ts",
+              "beforeSha256": "1523923efd3c071fb532d7f9224b0532f6a2a240dd6fc8c7af2999448d63be8e",
+              "afterSha256": "aff424c74d8175b447da00eb69b439a5bae9658d24f208ecba8929bea3aadda3"
             },
             {
-              "path": "apps/surf/view.ts",
-              "beforeSha256": "2d1ebc1f0eba8a7a75ae0771cf50dfbf19b6b205345bea56f9edc00230e8c526",
-              "afterSha256": "ef630474aec1fa3726f0157f10fdbb2347fdfd028cc889c8c4b5bb74a9dbf253"
+              "path": "apps/terminal/store.ts",
+              "beforeSha256": "fed26626adfed254080d3c819978f8eb39f28e6e04e3e0272da74288a32fa825",
+              "afterSha256": "2d40044a0a2bdb915828e8a7ec4ccef7e7241a54627b5e3e8c25d09d9af2e8ff"
             },
             {
-              "path": "apps/surf/manifest.ts",
-              "beforeSha256": "9612c58e6b8f267b036f225694a561455dbc0215430d90a4877eb4e6e7d2f3be",
-              "afterSha256": "216e07e4f7145a0134c56b2231cad6e0ac7a2c7b47b86fb6c0bb3070de33af70"
+              "path": "apps/terminal/terminal-window.ts",
+              "beforeSha256": "52add3efb03c296c38f588fa67e6168fc098cbe147fb1d9c7b9baa15ff35ebc0",
+              "afterSha256": "c617dbdfb0f52d89dd90b1ab869f04fb350dc3ea72fb9371a658f5e2dfed4bdd"
+            },
+            {
+              "path": "apps/terminal/view.ts",
+              "beforeSha256": "53f6b2cd5d2e271093f1bd4617b910b3e23edb95f5908c05c7320caeb4e694f3",
+              "afterSha256": "492bf0bfb058365ee7eab79000d6a01ce036199b7a0e325d1dae862a1e3c72b1"
             }
           ],
           "evidence": {
@@ -92,15 +66,207 @@
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
-                "path": "apps/surf/view.ts",
+                "path": "apps/terminal/view.ts",
+                "target": "sdk/gui/document-layout.ts",
+                "expression": ""
+              }
+            ],
+            "removed": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/terminal/store.ts",
+                "target": "sdk/gui/drag-reorder.ts",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 5
+          }
+        },
+        {
+          "id": "wrench",
+          "migrationType": "integrate-document-layout-tabs",
+          "reason": "Wrench's documents move from DocumentTabs to DocumentLayout (sdk/gui/document-layout.ts): split groups, editor windows opened through editorWindowHost (sdk/system/windows/toolkit-app.ts), and a stored layout per project. Dependency evidence only, not native capability acceptance.",
+          "sources": [
+            {
+              "path": "apps/wrench/index.ts",
+              "beforeSha256": "c50424b8bb46212c4c6cabcb503981b17596da0c5c64920ca3145e4d1d46e72b",
+              "afterSha256": "d919f50dd0d8d61a322c533ba25bb3d20d5da2ec4fb1d05c5c77db9880424ed8"
+            },
+            {
+              "path": "apps/wrench/project-properties-view.ts",
+              "beforeSha256": "9ccbe9271ad77ee592da1a3d72ab59acfa3448d8774092f8fdedf834f05ace11",
+              "afterSha256": "4aae59f977c7c15c6c9aa5c924ecb684a420163421ce7785cc3dcd4c512fa9e2"
+            },
+            {
+              "path": "apps/wrench/project-store.ts",
+              "beforeSha256": "e74cd6a818d827916acf11d972097fcb3ef9eeb3c87277e76bd4b3daeb4c15f1",
+              "afterSha256": "7087892ca2a2dead7a723251c8439c21e7c92535d28c9e90e826c07bdc9bf898"
+            },
+            {
+              "path": "apps/wrench/store.ts",
+              "beforeSha256": "e03d38292a9fdc59f2e137ffb9f3232aab1ef0fbfe52d2bae75774d54bf7a78e",
+              "afterSha256": "2f43b6355b82aabe154946609adb6c2b9dabc66a83b66983b7a9305bd45b4f96"
+            },
+            {
+              "path": "apps/wrench/view.ts",
+              "beforeSha256": "43b8bc1cfeefdc99e9d8bb70705b69b307455ffbe71c3f52a7af18b657902a62",
+              "afterSha256": "02ad40ca494198c2eacbeaa105828598f22128cef33bc0987e50b27cb599fcd5"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared application mount/composition root",
+                "path": "apps/wrench/view.ts",
+                "target": "sdk/system/windows/toolkit-app.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wrench/view.ts",
+                "target": "sdk/gui/document-layout.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 47,
+            "after": 47
+          }
+        },
+        {
+          "id": "surf",
+          "migrationType": "integrate-document-layout-tabs",
+          "reason": "Surf gains tabs on DocumentLayout: one page per tab moves out of view.ts into tab-view.ts (its EngineSurface, history, retry subscriptions and the location/requestAnimationFrame uses with it), a per-window list in tabs.ts, and index.ts closes emptied windows through sdk/system/windows.ts. The manifest's verb descriptions name the front tab. Dependency evidence only, not native capability acceptance.",
+          "sources": [
+            {
+              "path": "apps/surf/index.ts",
+              "beforeSha256": "a02f1a85cc5e22efd0fbd6ebb9f6a55600a30b5c6adc7e0cebd5a83c5685a488",
+              "afterSha256": "401c4704b690f3b91c14baf8ac9960709f3b464e907ad45cbc9bbaddd3b795ed"
+            },
+            {
+              "path": "apps/surf/manifest.ts",
+              "beforeSha256": "216e07e4f7145a0134c56b2231cad6e0ac7a2c7b47b86fb6c0bb3070de33af70",
+              "afterSha256": "3e9739176e666aac3bad87925a3f276c7ee72d4fb29a8a0fd68ca087fd254015"
+            },
+            {
+              "path": "apps/surf/view.ts",
+              "beforeSha256": "0b72967fcd66a8a2b4e099c852e0d250ec0520b58d7671b6c40ce3a859e59e5a",
+              "afterSha256": "d7cb791632956db05ad1430024a0212e9646e0737a7cc5c4a4645625b51c7456"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "browser-global-candidate",
+                "name": "location",
+                "path": "apps/surf/tab-view.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "browser-global-candidate",
+                "name": "requestAnimationFrame",
+                "path": "apps/surf/tab-view.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/index.ts",
+                "target": "sdk/system/windows.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tab-view.ts",
                 "target": "sdk/lib/gecko/chrome.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tab-view.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tab-view.ts",
+                "target": "sdk/system/prefs.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tab-view.ts",
+                "target": "sdk/system/web.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tab-view.ts",
+                "target": "sdk/system/yorenet.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/tabs.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/view.ts",
+                "target": "sdk/gui/document-layout.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "toolkit export barrel",
+                "path": "apps/surf/tab-view.ts",
+                "target": "sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-import-available",
+                "name": "EngineSurface",
+                "path": "apps/surf/tab-view.ts",
+                "target": "../../sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-use",
+                "name": "EngineSurface",
+                "path": "apps/surf/tab-view.ts",
+                "target": "",
                 "expression": ""
               }
             ],
             "removed": [
               {
                 "type": "browser-global-candidate",
-                "name": "document",
+                "name": "location",
+                "path": "apps/surf/view.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "browser-global-candidate",
+                "name": "requestAnimationFrame",
                 "path": "apps/surf/view.ts",
                 "target": "",
                 "expression": ""
@@ -108,48 +274,27 @@
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
-                "path": "apps/surf/gecko-flag.ts",
-                "target": "sdk/system/prefs/app-state.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/surf/store.ts",
-                "target": "sdk/lib/markdown.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/surf/store.ts",
-                "target": "sdk/platform/renderer/base-styles.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/surf/store.ts",
-                "target": "sdk/system/files.ts",
+                "path": "apps/surf/view.ts",
+                "target": "sdk/lib/gecko/chrome.ts",
                 "expression": ""
               },
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
                 "path": "apps/surf/view.ts",
-                "target": "sdk/lib/markdown.ts",
+                "target": "sdk/system/yorenet.ts",
                 "expression": ""
               },
               {
                 "type": "special-surface-import-available",
-                "name": "WebView",
+                "name": "EngineSurface",
                 "path": "apps/surf/view.ts",
                 "target": "../../sdk/gui/toolkit.ts",
                 "expression": ""
               },
               {
                 "type": "special-surface-use",
-                "name": "WebView",
+                "name": "EngineSurface",
                 "path": "apps/surf/view.ts",
                 "target": "",
                 "expression": ""
@@ -158,411 +303,7 @@
           },
           "typeOnlyEdges": {
             "before": 4,
-            "after": 4
-          },
-          "reason": "Surf uses its existing Gecko controller as the sole browser engine. Native toolkit messages replace iframe status documents. Removing the preference module and iframe loaders drops VFS, Markdown, DOM-style, and preference dependencies from the app; Gecko remains an existing browser-only capability, not native-app acceptance."
-        },
-        {
-          "id": "brush",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/brush/strokes.ts",
-              "beforeSha256": "391bb1c91d3fa65de8862576818da330a3c07cbcee1c2bc069e686f938562fcb",
-              "afterSha256": "a2452803bf329ddd4aa7446f57d6425c0f84b301e8fbb8d253f59aedc146bafd"
-            },
-            {
-              "path": "apps/brush/index.ts",
-              "beforeSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6",
-              "afterSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6"
-            },
-            {
-              "path": "apps/brush/brush-window.ts",
-              "beforeSha256": "9f06909fe8e62808bd80f131841e5e302f20f4feade813dc9ba686a566cf6ff3",
-              "afterSha256": "8a3c4cef9fce14c961c5f68e204282149206fe2220846015dce469cddde47960"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "browser-global-candidate",
-                "name": "window",
-                "path": "apps/brush/brush-window.ts",
-                "target": "",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 12,
-            "after": 11
-          },
-          "reason": "The added window token is the Files write option { window: entry.win }, carrying the existing semantic toolkit Window for shared document-session attribution. It is not the browser window global or a new DOM dependency. Browser IndexedDB and native Metal/SQLite save-close-reopen and history checks cover the same call site (#1429)."
-        },
-        {
-          "id": "settings-display",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/settings-display/view.ts",
-              "beforeSha256": "1b6db234dfebeb17cb8b679c20d182d5d91e1f50754aa39663dedb11e200a8ad",
-              "afterSha256": "7051907687d4db8d1bbfcf455339b0718e8f19707a09545d00ae734f12273f1c"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/settings-display/view.ts",
-                "target": "sdk/platform/renderer/dom/compositor.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/settings-display/view.ts",
-                "target": "sdk/platform/compositor.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 2,
-            "after": 2
-          }
-        },
-        {
-          "id": "executor",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/executor/rootless-window.ts",
-              "beforeSha256": "3891ba8ce2c410c2e942f843c2abe06bf58b02321479e6999e01cdae9884b6c7",
-              "afterSha256": "8e255b4d3cfa107bdc2d4b85b526ff5f28bb91925c7f0b192d839a54ad116622"
-            },
-            {
-              "path": "apps/executor/index.ts",
-              "beforeSha256": "1159c1f80dc3ad891dcbe75442096dbee6c34668e85d26894d02fc75df0c3c88",
-              "afterSha256": "e877514800c3024d14eac32e42f68beb67a0b26af218546e8e419c1bcfda6f1e"
-            },
-            {
-              "path": "apps/executor/executor-window.ts",
-              "beforeSha256": "dd48432e953448a5f9dfb2fb3fba71887437806cb60f9e95a5a48c1fde8be9d4",
-              "afterSha256": "b97edaf882b4e5390eb7dc173e2f66acd881f9596e3372b06e48ba6822b68b02"
-            },
-            {
-              "path": "apps/executor/executor-worker.ts",
-              "beforeSha256": "d6c04d8df821713533f2a86521a7dab17430412926f61f3977cd3ac800a929c3",
-              "afterSha256": "41c5b95caf478c28063b61db7cd779163db0f53151b21d7673950b617708338a"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/executor/rootless-window.ts",
-                "target": "sdk/platform/input.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 10,
-            "after": 9
-          }
-        }
-      ]
-    },
-    {
-      "id": "pr-1393-browser-database-lifetime",
-      "status": "reviewed",
-      "owner": "session-lifecycle:source-review",
-      "reason": "Four browser app caches delegate pending-open and terminal connection ownership to sdk/system/database.ts so factory reset can delete their databases. No schema, document bytes or native app admission changes. Actual browser reset after opening all affected stores verified.",
-      "apps": [
-        {
-          "id": "buzz",
-          "migrationType": "session-database-ownership",
-          "sources": [
-            {
-              "path": "apps/buzz/storage.ts",
-              "beforeSha256": "a80e20b5a0700a977a9e3c43c72d65574943714190e0cd597c9e374d3fc6b1d4",
-              "afterSha256": "ff0efcdf9dea252ba11cb992789732d31f12c771f1a427c9d8f1fe2f053a011f"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/buzz/storage.ts",
-                "target": "sdk/system/database.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 18,
-            "after": 18
-          }
-        },
-        {
-          "id": "wire",
-          "migrationType": "session-database-ownership",
-          "sources": [
-            {
-              "path": "apps/wire/partials-db.ts",
-              "beforeSha256": "597b7e935cd970d9e0b02b97abc5ed7ddb0c2c6bb7baf8fdf6e1b77eabaf962d",
-              "afterSha256": "482337c93cb819f6cc389024c28d14d6f1f1466cb27d9d4ece3b8b1dd3bf57c2"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/wire/partials-db.ts",
-                "target": "sdk/system/database.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 6,
-            "after": 6
-          }
-        },
-        {
-          "id": "beacon",
-          "migrationType": "session-database-ownership",
-          "sources": [
-            {
-              "path": "apps/beacon/service/store.ts",
-              "beforeSha256": "77b4c5d363694c544d460e2e762635f34dbeb1816bdcf0d80979789a5e759b64",
-              "afterSha256": "b5669a450b86b11802bea91ed5047b8a3cc6a184675c52f2038647501487abc8"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/beacon/service/store.ts",
-                "target": "sdk/system/database.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 3,
-            "after": 3
-          }
-        },
-        {
-          "id": "chirp",
-          "migrationType": "session-database-ownership",
-          "sources": [
-            {
-              "path": "apps/chirp/service/store.ts",
-              "beforeSha256": "e3830f0608bcff6b2d21dcedd8b0451e91df2659c797682ffc5c98a2ed921473",
-              "afterSha256": "ed5a6223cffb5266c9ad25b06d2bbc76aee20b91fd5336aac240dda9fbfd0911"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/chirp/service/store.ts",
-                "target": "sdk/system/database.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 7,
             "after": 7
-          }
-        }
-      ]
-    },
-    {
-      "id": "issue-1415-shared-speech",
-      "status": "reviewed",
-      "owner": "shared-speech:source-review",
-      "reason": "Speech Settings reports synthesis/output failures through the existing public notification service on both hosts. No new native application capability is admitted by this import.",
-      "apps": [
-        {
-          "id": "settings-speech",
-          "migrationType": "shared-speech-failure-reporting",
-          "sources": [
-            {
-              "path": "apps/settings-speech/view.ts",
-              "beforeSha256": "50c81204ce73c973b144332ea5830cef4adf32c6e8136f44af38c66c38d28519",
-              "afterSha256": "7fe789a85cce442a8dbb5c825097ebd070acca31d3fc84df2649c3eda48faf67"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/settings-speech/view.ts",
-                "target": "sdk/system/notify.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 2,
-            "after": 2
-          }
-        }
-      ]
-    },
-    {
-      "id": "issue-1422-shared-midi-graph",
-      "status": "reviewed",
-      "owner": "shared-audio:source-review",
-      "reason": "Amp uses public audio asset/task/sample-loader services on both hosts; its native facade reads the same persisted Hybrid routing override. Soundfont retires its direct runtime-bundle import and backend selection uses a static public audio import. Exact cumulative evidence is recorded against the unchanged baseline. The computed task-module URL is realized by the generic Bun graph worker; source inventory alone does not establish native support. Real synth PCM, SDL/Metal transport, ownership tests and limitations are documented in docs/native-midi.md and PR #1424. Deferred vendor CSS/DOM is untouched.",
-      "apps": [
-        {
-          "id": "amp",
-          "migrationType": "shared-midi-graph",
-          "sources": [
-            {
-              "path": "apps/amp/backend-hybrid.ts",
-              "beforeSha256": "50edb77531aef950a3f531ea11c5afe56f939357dfbed4afb43cf5ad5f75e9da",
-              "afterSha256": "6d29d3a8921f243dd6cd46a6dcc54239c0341ec07811d3b5c03b3f89a79659a4"
-            },
-            {
-              "path": "apps/amp/backend-soundfont.ts",
-              "beforeSha256": "642a6d85416bf03f6cc5124cd2689259fd7894898e7be4e94af5ec055804f605",
-              "afterSha256": "067c97047ae311c817c85448a915a5a9ff8e95c8cdfb56c57d157af81e32c7b9"
-            },
-            {
-              "path": "apps/amp/backend.ts",
-              "beforeSha256": "f86f8385dfbaee7d2eda9be2ec794c4c1f70cc45b54db25031b8896b6a9fca63",
-              "afterSha256": "e8f89426d169c9f6eafb9aa540747a25244b120811dac0108f1659de70434cc7"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/amp/backend-hybrid.ts",
-                "target": "sdk/system/audio.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/amp/backend-soundfont.ts",
-                "target": "sdk/system/audio.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/amp/backend.ts",
-                "target": "sdk/system/prefs/app-state.ts",
-                "expression": ""
-              },
-              {
-                "type": "service-import-candidate",
-                "name": "audio",
-                "path": "apps/amp/backend-hybrid.ts",
-                "target": "../../sdk/system/audio.ts",
-                "expression": ""
-              },
-              {
-                "type": "service-import-candidate",
-                "name": "audio",
-                "path": "apps/amp/backend-soundfont.ts",
-                "target": "../../sdk/system/audio.ts",
-                "expression": ""
-              },
-              {
-                "type": "service-import-candidate",
-                "name": "audio",
-                "path": "apps/amp/backend.ts",
-                "target": "../../sdk/system/audio.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/amp/backend-soundfont.ts",
-                "target": "sdk/platform/vendors/runtime-bundle.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/system/audio.ts",
-                "path": "apps/amp/backend.ts",
-                "target": "sdk/system/audio.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 14,
-            "after": 14
-          }
-        }
-      ]
-    },
-    {
-      "id": "terminal-scrollback-search",
-      "status": "reviewed",
-      "owner": "terminal:source-review",
-      "reason": "The terminal driver composes a per-tab Find bar using existing public toolkit and signal modules. The two new graph edges are from apps/terminal/find.ts to those existing shared modules. Buffer search remains a renderer capability; this does not admit native Terminal support.",
-      "apps": [
-        {
-          "id": "terminal",
-          "migrationType": "terminal-scrollback-search",
-          "sources": [
-            {
-              "path": "apps/terminal/terminal-window.ts",
-              "beforeSha256": "4e255d7db0beef30b8d03bb1fb2adae128ab4e686f8487553605a91ce1cf2873",
-              "afterSha256": "16b10cbca00a76c687903e4fe5e246e81b7c6cefa148607924009b386880c196"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/terminal/find.ts",
-                "target": "sdk/std/signal.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "toolkit export barrel",
-                "path": "apps/terminal/find.ts",
-                "target": "sdk/gui/toolkit.ts",
-                "expression": ""
-              }
-            ],
-            "removed": []
-          },
-          "typeOnlyEdges": {
-            "before": 3,
-            "after": 3
           }
         }
       ]

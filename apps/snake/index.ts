@@ -19,7 +19,10 @@ export function create() {
 
   function start(clickX: number | null = null, clickY: number | null = null) {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "snake", profile: "scene" });
+    host = ToyShell.makeWallpaperHost({
+      id: "snake",
+      painter: new URL("./snake-worker.ts", import.meta.url),
+    });
     host.requestQuit = stop;
     game = createGame(host, { clickX, clickY });
   }

@@ -3,18 +3,11 @@
 //   - `bindingClass` is the shape Help's reference builds a class page from
 //     (sdk/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
-//   - `bindingObjectModel` is an app's object-model class
-//     (sdk/system/scripting/internal/object-model-doc.ts): Help's "<App> Object Model" pages
-//     and the app's own completion and hover docs, with every description;
 //   - `bindingCompletionSymbols` feeds Scribe's (and Wrench's) completion
 //     scope, each member carrying its descriptor description as hover info;
 //   - `designRows` is a designer's Properties-grid rows (Wrench's).
 
 import type { CodeEditorCompletionMember, CodeEditorCompletionSymbol } from "../../gui/toolkit.ts";
-import type {
-  ObjectModelClass,
-  ObjectModelMember,
-} from "../../system/scripting/internal/object-model-doc.ts";
 import {
   lineage,
   type AnyDesc,
@@ -119,43 +112,6 @@ export function inheritedSignatures(desc: ClassDesc | ValueDesc): BindingSignatu
     }
   }
   return [...out.values()];
-}
-
-/** An app object model's class (Help's "<App> Object Model" pages, the
- *  editor's completion and hover): every public member with its
- *  description — inherited ones too, since a page is the whole class a
- *  program uses — one row per setter-less name. `events` adds rows the app
- *  names its own way (Wrench's `button1_Click(e)` handlers). */
-export function bindingObjectModel(
-  desc: Classy,
-  opts: {
-    readonly group: ObjectModelClass["group"];
-    readonly name?: string;
-    readonly description?: string;
-    readonly events?: readonly ObjectModelMember[];
-  },
-): ObjectModelClass {
-  const signatures = desc.kind === "service" ? bindingSignatures(desc) : inheritedSignatures(desc);
-  const members: ObjectModelMember[] = [];
-  for (const s of signatures) {
-    if (s.kind === "setter") continue;
-    const name = memberName(s);
-    members.push({
-      name,
-      kind: s.kind === "constant" ? "constant" : s.kind === "getter" ? "property" : "method",
-      signature: s.display,
-      description: s.description,
-      ...(s.readOnly && s.kind !== "constant" ? { readOnly: true } : {}),
-      ...(s.value !== undefined ? { value: s.value } : {}),
-      ...(s.isStatic ? { isStatic: true } : {}),
-    });
-  }
-  return {
-    name: opts.name ?? desc.name,
-    group: opts.group,
-    description: opts.description ?? desc.description,
-    members: [...members, ...(opts.events ?? [])],
-  };
 }
 
 // ── Design rows ──────────────────────────────────────────────────────────

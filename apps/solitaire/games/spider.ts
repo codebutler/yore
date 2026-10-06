@@ -120,7 +120,8 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     void table.place("stock", stockCards);
     sfx("deal");
     // Spider has 54 cards to deal; speed up the stagger a touch.
-    cancelDeal = table.dealAnimate("stock", dealOrder, 25).cancel;
+    void table.dealAnimate("stock", dealOrder, 25);
+    cancelDeal = () => table.cancelDeal();
     ctx.history.clear();
   }
 
@@ -292,15 +293,18 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   table
-    .canDrag(canDrag)
-    .canDrop(canDrop)
-    .onMove((m) => commitMove(m.cards, m.from, m.to))
+    // The rules answer the table: which cards a press lifts, whether a drop
+    // stands (a refused one snaps back).
+    .onDragRequest((tap) => table.dragCards(canDrag(tap) ?? []))
+    .onMove((m) =>
+      canDrop(m.cards, m.from, m.to) ? commitMove(m.cards, m.from, m.to) : table.rejectMove(),
+    )
     .onTap(onTap)
     .onDoubleTap(onTap)
     .onPileTap((pid) => {
       if (pid === "stock") onStockClick();
     })
-    .sounds(sfx);
+    .onSound(sfx);
 
   return {
     id,

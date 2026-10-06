@@ -6,6 +6,7 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
 } from "../../sdk/system/tray.ts";
 import { setMailUnread } from "../../sdk/system/awareness.ts";
 
@@ -33,7 +34,8 @@ export function createMailTray({ onClick }: { onClick: () => void }): MailTray {
     ensure() {
       if (installed) return;
       installed = true;
-      addTray({ id: "mail", label: "Mail", icon: "px-mail", onClick });
+      addTray({ id: "mail", label: "Mail", icon: "px-mail" });
+      onTrayClick("mail", onClick);
       paint();
       setMailUnread(lastCount);
     },

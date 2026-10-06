@@ -16,6 +16,7 @@ import {
   type SplitTree,
 } from "./split-tree.ts";
 import { Box } from "./widgets/box.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { type Widget, accentColor, px } from "./widgets/widget.ts";
 
 export interface SplitShell<L extends SplitLeaf> {
@@ -101,16 +102,16 @@ export function applySplitSizes<L extends SplitLeaf>(
   shell.slots.forEach((slot, index) => {
     const size = shell.sizes[index]!;
     if (pixel && policy.flexes(node.children[index]!)) {
-      slot.layout({ grow: 1, shrink: 1, basis: px(0) });
+      widgetKernel(slot).layout({ grow: 1, shrink: 1, basis: px(0) });
     } else if (pixel) {
-      slot.layout({
+      widgetKernel(slot).layout({
         grow: 0,
         shrink: 0,
         basis: px(size),
         ...(node.axis === "x" ? { width: px(size) } : { height: px(size) }),
       });
     } else {
-      slot.layout({ grow: (size / total) * 100, shrink: 1, basis: px(0) });
+      widgetKernel(slot).layout({ grow: (size / total) * 100, shrink: 1, basis: px(0) });
     }
   });
   shell.dividers.forEach((divider, index) => {

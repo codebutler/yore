@@ -46,6 +46,9 @@ export interface SkiaTextStyle {
   heightMultiplier?: number;
   halfLeading?: boolean;
   letterSpacing?: number;
+  /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
+   *  cut). CanvasKit draws them; the native binding ignores them for now. */
+  shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
 }
 export interface SkiaStrutStyle {
   strutEnabled?: boolean;
@@ -289,7 +292,30 @@ export interface SkiaImage {
   delete(): void;
 }
 
+export interface SkiaLineMetrics {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly endExcludingWhitespaces: number;
+  readonly endIncludingNewline: number;
+  readonly isHardBreak: boolean;
+  readonly ascent: number;
+  readonly descent: number;
+  readonly height: number;
+  readonly width: number;
+  readonly left: number;
+  readonly baseline: number;
+  readonly lineNumber: number;
+}
+
+export interface SkiaGlyphInfo {
+  readonly graphemeClusterTextRange: { readonly start: number; readonly end: number };
+  readonly graphemeLayoutBounds: ArrayLike<number>;
+  readonly dir: SkiaEnum;
+  readonly isEllipsis: boolean;
+}
 export interface SkiaParagraph {
+  getClosestGlyphInfoAtCoordinate(x: number, y: number): SkiaGlyphInfo | null;
+  getLineMetrics(): SkiaLineMetrics[];
   getAlphabeticBaseline(): number;
   getGlyphPositionAtCoordinate(dx: number, dy: number): PositionWithAffinity;
   getHeight(): number;
@@ -310,6 +336,13 @@ export interface SkiaParagraph {
 }
 
 export interface SkiaParagraphBuilder {
+  /** Optional host capability. Isolate before commands; buildAsync consumes
+   * this builder and resolves only after the native job has retired. */
+  prepareAsync?(): void;
+  buildAsync?(layout: {
+    width: number;
+    mode: "fixed" | "intrinsic" | "at-least";
+  }): Promise<SkiaParagraph>;
   addPlaceholder(
     width?: number,
     height?: number,
@@ -396,6 +429,8 @@ export interface SkiaShaderFactory {
 }
 
 export interface SkiaParagraphBuilderFactory {
+  /** Admission before builder allocation; active operations must await retirement. */
+  runAsync?<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   MakeFromFontProvider(style: object, fontSrc: SkiaTypefaceFontProvider): SkiaParagraphBuilder;
 }
 

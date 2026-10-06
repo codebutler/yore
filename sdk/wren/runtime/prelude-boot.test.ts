@@ -9,7 +9,6 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createVM } from "../index.ts";
 import { lineCount } from "../source-lines.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
 import { parseProject } from "./project-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 
@@ -28,10 +27,7 @@ function library(): string {
       "utf8",
     ),
   );
-  return preludeSource(
-    preludeForms(project.forms),
-    CONTROL_TYPES.map((t) => t.type),
-  );
+  return preludeSource(preludeForms(project.forms));
 }
 
 // Compiling the stdlib and this 83 KB prelude is what the test is for: 0.15 s
@@ -44,7 +40,7 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
     library: library(),
     onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
   });
-  expect(await vm.interpret("System.print([Form, Control, Button, Event])")).toBe(0);
+  expect(await vm.interpret("System.print(WrenchHost_)")).toBe(0);
   expect(errors).toEqual([]);
   vm.dispose();
 }, 15_000);
@@ -58,14 +54,16 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
 const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
 test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
   const source = library();
+  // Each sample starts once the last one's worker has exited (bindings.test.ts).
   const boot = async (thread: "main" | "worker") => {
-    if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread, library: source })).dispose();
+    if (ASSERT_BOOT_TIME)
+      await (await createVM({ stdlib: true, thread, library: source })).dispose();
     const times: number[] = [];
     for (let i = 0; i < SAMPLES; i++) {
       const t0 = performance.now();
       const vm = await createVM({ stdlib: true, thread, library: source });
       times.push(performance.now() - t0);
-      vm.dispose();
+      await vm.dispose();
     }
     return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
   };

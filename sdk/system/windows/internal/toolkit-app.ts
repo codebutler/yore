@@ -1,5 +1,7 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";
 
 export interface ToolkitWindowOpts {
@@ -64,7 +66,7 @@ export function toolkitApp<T>(
   const generations = new WeakMap<Window, Dispose>();
 
   function adopt(appWindow: Window) {
-    generations.set(appWindow, appWindow.beginContentGeneration());
+    generations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
     const value = build(appWindow);
     instances.set(appWindow, value);
     windowCloseHooks.set(appWindow, () => {
@@ -106,7 +108,9 @@ export function toolkitApp<T>(
   }
 
   function isVisible() {
-    return context.windows.windows().some((appWindow) => !appWindow.frameState().minimized);
+    return context.windows
+      .windows()
+      .some((appWindow) => !windowSystem(appWindow).frameState().minimized);
   }
 
   function active(): T | undefined {

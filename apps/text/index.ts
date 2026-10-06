@@ -1,6 +1,6 @@
 // Text — a minimal plaintext file editor. One window per open file, keyed by
 // VFS inode id (survives renames via followById). The body is the toolkit's
-// CodeEditor (CodeMirror, language:null = plain) split against a live
+// CodeEditor (shared editing, language:null = plain) split against a live
 // markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
 // file is the DOM-free lifecycle (the no-DOM gate): every yore-window uses the
@@ -9,6 +9,7 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   readById,
@@ -22,14 +23,13 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { getAllInstanceWindows, getInstanceWindow } from "../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   markDocumentEdited,
   noteDocumentParticipants,
@@ -39,14 +39,17 @@ import {
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
+import { textRetirement } from "./share-retirement.ts";
 import {
   createVoice,
-  preferredEngine,
+  DEFAULT_VOICE,
   preferredRate,
-  setPreferredEngine,
+  preferredVoice,
+  setPreferredVoice,
+  splitIntoChunks,
+  voiceGroups,
+  type Voice,
 } from "../../sdk/system/speech.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
-import { splitSpeechChunks } from "../../sdk/system/speech/internal/chunk.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
@@ -92,6 +95,7 @@ interface TextEntry {
   previewOn: boolean;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
+  savePending?: Promise<void>;
   previewTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
@@ -125,20 +129,11 @@ function isWinVisible(win: WinHandle): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-// sdk/system/speech/internal/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
-// Map-based grouping infers to `any[]`) — annotate its actual runtime shape
-// here rather than letting `any` leak into this file's callbacks.
-interface VoiceEngineOption {
-  id: string;
-  label: string;
-  short: string;
-}
-interface VoiceEngineGroup {
-  group: string;
-  engines: VoiceEngineOption[];
-}
-
 export function create() {
+  const lifecycleTrace = (event: string, details: Record<string, unknown> = {}) => {
+    if (storage.getBool("yore.text.lifecycleDebug", false))
+      console.debug("[text/lifecycle]", event, details);
+  };
   // Word Wrap: one setting for every Text window, persisted.
   let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
   function setWordWrap(on: boolean): void {
@@ -155,6 +150,24 @@ export function create() {
     folderIcon: "px-file-text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
+    beforeClose: async (win) => {
+      const entry = entryOf(win);
+      lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
+      await flushSave(entry);
+      await textRetirement([
+        async () => {
+          if (
+            entry === speakingEntry ||
+            liveTexts().every((other) => other === win || other.isClosed())
+          )
+            await retireVoice();
+        },
+        async () => {
+          if (entry) await share.stopSharing(entry);
+        },
+      ])();
+      lifecycleTrace("before-close-complete", { id: entry?.id });
+    },
     exporter: {
       formats: ["pdf", "md"],
       async build(win: WinHandle, format: string) {
@@ -164,57 +177,54 @@ export function create() {
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle): MenuItem[] => {
+    extraMenuItems: (win: WinHandle): Menu[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: "Word Wrap",
-          indicator: "check",
-          current: wordWrap,
-          action: () => setWordWrap(!wordWrap),
-        },
-        { separator: true },
-        {
-          label: speakingEntry === entry ? "Stop Speaking" : "Speak",
-          action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
-        },
-        {
-          label: "Voice",
-          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
-            { header: group },
-            ...engines.map(
-              (e: VoiceEngineOption): MenuItem => ({
-                label: e.short,
-                indicator: "radio",
-                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-                current: e.id === preferredEngine(),
-                action: () => setPreferredEngine(e.id),
-              }),
+        new Menu().separator(),
+        new Menu("Word Wrap")
+          .indicator("check")
+          .checked(wordWrap)
+          .onClick(() => void setWordWrap(!wordWrap)),
+        new Menu().separator(),
+        new Menu(speakingEntry === entry ? "Stop Speaking" : "Speak").onClick(() => {
+          if (speakingEntry === entry) stopSpeaking();
+          else if (entry) void speakDocument(entry);
+        }),
+        new Menu("Voice").replaceItems(
+          voiceGroups().flatMap(({ group, voices }) => [
+            new Menu(group).header(),
+            ...voices.map((e) =>
+              new Menu(e.short)
+                .indicator("radio")
+                .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
+                .checked(e.id === preferredVoice())
+                .onClick(() => void setPreferredVoice(e.id)),
             ),
           ]),
-        },
-        { separator: true },
-        {
-          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        ),
+        new Menu().separator(),
+        new Menu(entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
-  let voice: ReturnType<typeof createVoice> | null = null;
+  let voice: Voice | null = null;
+  let voiceRetirement: Promise<void> | null = null;
   let speakingEntry: TextEntry | null = null;
   let speakToken = 0;
 
   async function speakDocument(entry: TextEntry): Promise<void> {
+    await voiceRetirement;
+    if (entry.win.isClosed()) return;
     stopSpeaking();
-    const chunks = splitSpeechChunks(entry.view.editor.getValue());
+    const chunks = splitIntoChunks(entry.view.editor.getValue());
     if (!chunks.length) return;
     if (!voice) voice = createVoice();
-    voice.setEngine(preferredEngine());
-    voice.setRate(preferredRate());
+    voice.voice = preferredVoice();
+    voice.rate = preferredRate();
     voice.unlock();
     const token = ++speakToken;
     speakingEntry = entry;
@@ -234,6 +244,23 @@ export function create() {
     voice?.stop();
   }
 
+  function retireVoice(): Promise<void> {
+    const owned = voice;
+    if (!owned) return voiceRetirement ?? Promise.resolve();
+    const previous = voiceRetirement;
+    voice = null;
+    speakToken++;
+    speakingEntry = null;
+    voiceRetirement = textRetirement([
+      () => owned.stop(),
+      async () => {
+        await previous;
+      },
+      () => owned.dispose(),
+    ])();
+    return voiceRetirement;
+  }
+
   let beforeCloseUnsub: (() => void) | null = null;
   let windowsUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
@@ -246,14 +273,12 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("text", (win) => {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "text") return;
+      lifecycleTrace("window-closed", { id: entry.id, path: entry.path });
       if (entry === speakingEntry) stopSpeaking();
-      flushSave(entry);
       entry.unfollow?.();
       clearTimers(entry);
-      // Stop any active share so peers are notified when the owner closes the
-      // window. leaveSession clears the editor's collab before destroying the
-      // Y.Doc, so the editor stays usable for the brief post-close moment.
-      if (share.isSharing(entry)) share.stopSharing(entry);
+      // Sharing retires in the awaited document/peer close policy before this
+      // synchronous notification clears local bookkeeping.
       // The mounted semantic Window owns the retained view and disposes it when
       // its native frame disconnects. Disposing the view here would unmount the
       // Window before closeWindow's document action can commit its closing
@@ -263,7 +288,8 @@ export function create() {
     });
     windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
     unbindPageHide = onPageHide(() => {
-      for (const win of liveTexts()) flushSave(entryOf(win));
+      for (const win of liveTexts())
+        void Promise.resolve(flushSave(entryOf(win))).catch(reportSaveFailure);
     });
   }
 
@@ -291,17 +317,25 @@ export function create() {
       }
       target = await createDraft(textDocumentCfg);
     }
-    let entryStat = await vfsStat(target).catch(() => null);
+    let entryStat = await vfsStat(target);
     if (!entryStat) {
       if (!isWritablePath(target)) {
-        console.warn("[text] cannot open missing read-only file:", target);
-        return;
+        throw new YoreError(`File not found: ${target}`, "ENOENT");
       }
-      await ensureParentFolders(target).catch(() => null);
+      await ensureParentFolders(target);
       entryStat = await vfsWrite(target, { type: "txt", creator: "text", body: "" });
     }
     const id = entryStat.id!;
     const startPath = entryStat.path!;
+    const existing = getInstanceWindow("text", id);
+    if (existing && getWindowInstance(existing, textWindowInstanceKey)) {
+      showWindowGroup(existing);
+      setTimeout(() => entryOf(existing)?.view.editor.focus(), 80);
+      return;
+    }
+    // Acquire bytes before publishing a window: a failed read must never leave
+    // an empty buffer that close/autosave could write over the original file.
+    const initial = await readFileBody(id, startPath);
     // Preview files default to a wider window so the split has room (first mount
     // only; the window is cached by inode after).
     const wide = previewKindForPath(startPath) != null;
@@ -331,7 +365,6 @@ export function create() {
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
-      const initial = await readFileBody(id, startPath);
       view.editor.setValue(initial);
       const entry: TextEntry = {
         win: mountedWin,
@@ -517,7 +550,13 @@ export function create() {
   function scheduleSave(entry: TextEntry): void {
     if (!isWritablePath(entry.path!)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      void Promise.resolve(flushSave(entry)).catch(reportSaveFailure);
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  function reportSaveFailure(error: unknown): void {
+    console.error("[text] save failed:", error);
   }
 
   function flushSave(entry: TextEntry | undefined): Promise<void> | void {
@@ -526,31 +565,44 @@ export function create() {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
+    // The document close policy already flushed this owner and may have
+    // deleted its draft. Retained closed windows must not write it again.
+    if (entry.win.isClosed()) {
+      lifecycleTrace("save-skipped-closed", { id: entry.id });
+      return entry.savePending;
+    }
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path!)) return;
+    lifecycleTrace("save-queued", { id: entry.id, path: entry.path, closed: entry.win.isClosed() });
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    return writeById(
-      entry.id!,
-      { type: "txt", creator: "text", body },
-      { window: entry.win },
-    ).catch((e: unknown) => {
-      console.error("[text] save failed:", e);
-    }) as Promise<void>;
+    // Serialize autosave and close-time writes. A failed autosave may be retried
+    // by close, but the close's own failure must reach its awaiting caller.
+    const previous = entry.savePending ?? Promise.resolve();
+    const pending = previous
+      .catch(() => {})
+      .then(async () => {
+        lifecycleTrace("save-start", { id: entry.id, path: entry.path });
+        try {
+          await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+          lifecycleTrace("save-complete", { id: entry.id });
+        } catch (error) {
+          lifecycleTrace("save-failed", { id: entry.id, error });
+          throw error;
+        }
+      });
+    entry.savePending = pending;
+    return pending;
   }
 
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
   async function readFileBody(id: string | null, path: string | null): Promise<string> {
-    try {
-      const rec = await readById(id!);
-      if (rec && typeof rec.body === "string") return rec.body;
-      const blob = path ? await vfsReadBlob(path) : null;
-      return blob ? await blob.text() : "";
-    } catch (e) {
-      console.error("[text] load failed:", e);
-      return "";
-    }
+    const rec = await readById(id!);
+    if (rec && typeof rec.body === "string") return rec.body;
+    const blob = path ? await vfsReadBlob(path) : null;
+    if (!blob) throw new YoreError(`File content unavailable: ${path ?? id}`, "ENOENT");
+    return blob.text();
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────
@@ -558,7 +610,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
+  // Status payload forwarded from sdk/net/yorelink/doc.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather
@@ -646,6 +698,10 @@ export function create() {
       {
         app: "text",
         title: "text-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        onClose: async (closing) => {
+          if (entryRef) await share.stopSharing(entryRef);
+          if (!closing.isClosed()) destroyWindowGroup(closing);
+        },
         label: "Connecting…",
         minimized: true,
         width: 480,
@@ -701,18 +757,8 @@ export function create() {
       onStop: () => {
         entry.shareInfo?.close();
         entry.shareInfo = null;
-        try {
-          entry.view.dispose();
-        } catch {
-          /* ignore */
-        }
-        // The transient peer window has no file behind it: once the session
-        // stops, remove the frame too (a view's dispose only clears content).
-        try {
-          destroyWindowGroup(entry.win);
-        } catch {
-          /* ignore */
-        }
+        // The semantic window owns its content and retires it exactly once.
+        destroyWindowGroup(entry.win);
       },
     });
   }
@@ -731,7 +777,7 @@ export function create() {
   function hide(): void {
     for (const win of liveTexts()) {
       if (isWinVisible(win)) {
-        flushSave(entryOf(win));
+        void Promise.resolve(flushSave(entryOf(win))).catch(reportSaveFailure);
         hideWindowGroup(win);
       }
     }
@@ -748,30 +794,39 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
-    stopSpeaking();
-    voice?.dispose();
-    voice = null;
-    if (awarenessTimer) {
-      clearTimeout(awarenessTimer);
+  const retire = textRetirement([
+    () => stopSpeaking(),
+    () => retireVoice(),
+    () => {
+      if (awarenessTimer) clearTimeout(awarenessTimer);
       awarenessTimer = null;
-    }
-    clearDocumentContext("text");
-    try {
-      share.stopActiveSession();
-    } catch {
-      /* ignore */
-    }
-    try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* ignore */
-    }
-    beforeCloseUnsub = null;
-    windowsUnsub?.();
-    windowsUnsub = null;
-    unbindPageHide?.();
-    unbindPageHide = null;
+    },
+    () => clearDocumentContext("text"),
+    () => share.stopActiveSession(),
+    () => {
+      const unsubscribe = beforeCloseUnsub;
+      beforeCloseUnsub = null;
+      unsubscribe?.();
+    },
+    () => {
+      const unsubscribe = windowsUnsub;
+      windowsUnsub = null;
+      unsubscribe?.();
+    },
+    () => {
+      const unsubscribe = unbindPageHide;
+      unbindPageHide = null;
+      unsubscribe?.();
+    },
+  ]);
+
+  async function onQuit(): Promise<void> {
+    lifecycleTrace("quit", {
+      windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
+    });
+    await Promise.all(liveTexts().map((win) => flushSave(entryOf(win))));
+    await retire();
+    lifecycleTrace("quit-complete");
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ─────

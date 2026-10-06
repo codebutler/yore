@@ -6,10 +6,10 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
+import type { DocumentLayout } from "../../sdk/gui/document-layout.ts";
 import {
   Box,
   Button,
-  DocumentLayout,
   Label,
   TerminalSurface,
   accentColor,
@@ -345,7 +345,7 @@ export function createTerminalDriver(
           .rounded(1)
           .pointerEvents("auto")
           .cursor("pointer")
-          .bg(
+          .background(
             mark.exit ? warningColor(0.9) : mark.running ? foregroundColor(0.4) : accentColor(0.65),
           )
           .tooltip(
@@ -421,17 +421,17 @@ export function createTerminalDriver(
       .flexCol()
       .items("center")
       .justify("center")
-      .color(warningColor())
+      .foreground(warningColor())
       .display("none")
       .z(4);
     const terminal = new TerminalSurface({ renderer: rendererKind })
       .absolute()
       .inset(0)
-      .bg(inputColor());
+      .background(inputColor());
     const screen = new Box()
       .absolute()
       .inset(0)
-      .bg(inputColor())
+      .background(inputColor())
       .child(terminal)
       .child(gutter)
       .child(error);
@@ -511,7 +511,9 @@ export function createTerminalDriver(
         rec.session?.resize(size.cols, size.rows);
         requestAnimationFrame(() => drawGutter(rec));
       })
-      .onKey((key) => rec.handleKey(key))
+      .onKey((key) => {
+        if (!rec.handleKey(key)) key.consume();
+      })
       .onReady((size) => void openShell(rec, size, options))
       .onError((message) => {
         console.error(`[terminal] ${rendererKind} renderer init failed: ${message}`);
@@ -555,7 +557,13 @@ export function createTerminalDriver(
 }
 
 function flashBell(screen: Box): void {
-  const flash = new Box().absolute().inset(0).bg(foregroundColor(0.22)).noPointer().z(3).opacity(0);
+  const flash = new Box()
+    .absolute()
+    .inset(0)
+    .background(foregroundColor(0.22))
+    .noPointer()
+    .z(3)
+    .opacity(0);
   screen.child(flash);
   flash.enter({ opacity: 1 }, 120);
   setTimeout(() => flash.dispose(), 150);

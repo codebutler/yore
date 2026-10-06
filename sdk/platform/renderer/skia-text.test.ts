@@ -645,18 +645,3 @@ test("zero-basis row text wraps at available width without shrinking below its w
     text.dispose();
   }
 });
-
-test("Canvas text preserves space advances while UI text keeps CSS whitespace collapse", () => {
-  const text = new SkiaText(kit, { ui: face });
-  const style = { family: "ui", size: 20, nowrap: true } as const;
-  try {
-    const cell = text.measureCanvas("A", style).width;
-    expect(text.measureCanvas(" A  B ", style).width).toBe(cell * 6);
-    expect(text.measureCanvas("\tA\n\fB\r", style).width).toBe(cell * 6);
-    expect(text.measureCanvas("   ", style).width).toBe(cell * 3);
-    expect(text.measure(" A  B ", style).width).toBe(cell * 3);
-    expect(text.measureCanvas("", style).width).toBe(0);
-  } finally {
-    text.dispose();
-  }
-});

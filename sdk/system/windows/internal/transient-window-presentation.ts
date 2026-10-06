@@ -1,4 +1,7 @@
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
+import { SheetOwnerRetired } from "./window-presentation-contract.ts";
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { sheetGlueRects } from "../../../platform/renderer/sheet-layout.ts";
 import { effect, untrack } from "../../../std/signal.ts";
@@ -36,7 +39,7 @@ function retainedPresentation(
   const original = parent?.frame();
   const dim = new Surface()
     .fixed()
-    .bg(parent ? foregroundColor() : rgbColor(0, 0, 0))
+    .background(parent ? foregroundColor() : rgbColor(0, 0, 0))
     .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
   dim.onClick(() => request.dismiss());
   let disposed = false;
@@ -52,7 +55,7 @@ function retainedPresentation(
           return;
         }
         const frame = parent.frame();
-        const options = windowFrameNode(parent).state.content.windowFrame!;
+        const options = widgetKernel(windowFrameNode(parent)).state.content.windowFrame!;
         const title = windowTitlebarHeight(options);
         const layout = sheetLayout(frame, win.frame(), workingArea(), title);
         if (frame.left !== layout.parentLeft || frame.top !== layout.parentTop)
@@ -60,18 +63,18 @@ function retainedPresentation(
         win.setGeometry({
           left: layout.sheetLeft,
           top: layout.sheetTop,
-          zIndex: (parent.authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2,
+          zIndex: (frameSystem(parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2,
         });
         dim
           .left(layout.parentLeft)
           .top(layout.parentTop + title)
           .w(frame.width)
           .h(Math.max(0, frame.height - title))
-          .z((parent.authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 1);
+          .z((frameSystem(parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 1);
       } else {
         win.setGeometry({
           ...modalFrameLayout(workingArea(), win.frame(), request.fillWorkingArea),
-          zIndex: Math.max(WINDOW_Z.dialog + 1, win.authoredGeometry().zIndex ?? 0),
+          zIndex: Math.max(WINDOW_Z.dialog + 1, frameSystem(win).authoredGeometry().zIndex ?? 0),
         });
         const size = environment.services.geometry.read();
         dim
@@ -79,7 +82,7 @@ function retainedPresentation(
           .top(0)
           .w(size.width)
           .h(size.height)
-          .z((win.authoredGeometry().zIndex ?? WINDOW_Z.dialog + 1) - 1);
+          .z((frameSystem(win).authoredGeometry().zIndex ?? WINDOW_Z.dialog + 1) - 1);
       }
     } finally {
       updating = false;
@@ -115,20 +118,22 @@ function retainedPresentation(
     dim.open(environment);
     stops.push(environment.services.geometry.subscribe(update));
     stops.push(
-      win.onFrameEvent((event) => {
+      frameSystem(win).onFrameEvent((event) => {
         if (event.type === "geometry-settled") update();
       }),
     );
     if (parent)
       stops.push(
-        parent.onFrameEvent((event) => {
+        frameSystem(parent).onFrameEvent((event) => {
           if (event.type === "geometry-settled") update();
         }),
       );
     update();
     const slide = async (direction: "minimize" | "restore") => {
       if (!parent || !original || !fxEnabled("genie") || !windowEffects().hostsEnabled()) return;
-      const title = windowTitlebarHeight(windowFrameNode(parent).state.content.windowFrame!);
+      const title = windowTitlebarHeight(
+        widgetKernel(windowFrameNode(parent)).state.content.windowFrame!,
+      );
       const start = direction === "restore" ? original : parent.frame();
       const end = direction === "restore" ? parent.frame() : original;
       sliding = true;
@@ -150,7 +155,7 @@ function retainedPresentation(
       };
       try {
         const played = await windowEffects().sheet(
-          win.frameId(),
+          frameSystem(win).frameId(),
           () => sheetGlueRects(parent.frame(), win.frame(), title).neck,
           direction,
           position,
@@ -164,7 +169,8 @@ function retainedPresentation(
       async appear() {
         update();
         if (parent) await slide("restore");
-        else if (windowEffects().hostsEnabled()) await windowEffects().reveal([win.frameId()]);
+        else if (windowEffects().hostsEnabled())
+          await windowEffects().reveal([frameSystem(win).frameId()]);
       },
       dispose,
       setVisible: (visible) => dim.hidden(!visible),
@@ -201,7 +207,7 @@ export async function presentTransientWindow(
     modal: request.modal,
     sheet: parent,
     fillWorkingArea:
-      windowFrameNode(win).state.content.windowFrame?.mobile === true &&
+      widgetKernel(windowFrameNode(win)).state.content.windowFrame?.mobile === true &&
       request.dialog !== "floating",
     dismiss: () => dismissDialog(win),
   };
@@ -236,8 +242,8 @@ export async function presentTransientWindow(
       try {
         accepted = await peer.dismiss(() => {
           if (win.lifecycle !== "mounted") return null;
-          const receipt = win.applyFrameState({ visible: false, active: false });
-          if (receipt.current()) win.selectInputLead(false);
+          const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
+          if (receipt.current()) frameSystem(win).selectInputLead(false);
           return { current: receipt.current, visible: receipt.state.visible };
         });
       } catch (error) {
@@ -283,17 +289,19 @@ export async function presentTransientWindow(
       : () => {};
     setPresentationTeardown(win, kind, teardown);
     await environment.services.fonts.ready(["ui", "mono", "display"]);
+    if (parent && (parent.lifecycle !== "mounted" || parent.isClosed()))
+      throw new SheetOwnerRetired(parent);
     if (win.lifecycle !== "mounted") throw new Error("Transient window retired during mount");
-    win.reveal(!!parent);
+    frameSystem(win).reveal(!!parent);
     await peer.appear();
     if (parent && !disposed)
       stopVisibility = effect(() => {
-        parent.suspended.get();
-        const state = parent.frameState();
+        parent.isSuspended();
+        const state = frameSystem(parent).frameState();
         const visible = state.visible && !state.closed && !state.minimized && !state.offDesktop;
         untrack(() => {
           if (disposed || win.lifecycle !== "mounted") return;
-          win.applyFrameState({
+          frameSystem(win).applyFrameState({
             visible,
             minimized: state.minimized,
             offDesktop: state.offDesktop,

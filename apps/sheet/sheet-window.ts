@@ -3,13 +3,14 @@
 // application-shaped image records. No app DOM or renderer internals leak here.
 
 import {
+  Menu,
   Sheet,
   type Input,
   type SheetImageAction,
   type SheetPosition,
   type SheetSelection,
 } from "../../sdk/gui/toolkit.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
@@ -47,6 +48,7 @@ import {
   editFancyTextById,
 } from "./sheet-images.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface SheetWin extends DocWin {}
 
@@ -364,50 +366,46 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     updateStatus();
   }
 
-  function contextMenuItems(): MenuItem[] {
+  function contextMenu(): Menu {
     const range = activeRange();
     const rows = range.r1 - range.r0 + 1;
     const cols = range.c1 - range.c0 + 1;
     const locked = !entry.writable;
     const history = entry.history;
     const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
-    return [
-      {
-        label: "Undo",
-        iconName: "undo",
-        shortcut: "Ctrl+Z",
-        disabled: locked || !history?.isEnabled() || !history.canUndo(),
-        action: () => history?.undo(),
-      },
-      {
-        label: "Redo",
-        iconName: "redo",
-        shortcut: "Ctrl+Y",
-        disabled: locked || !history?.isEnabled() || !history.canRedo(),
-        action: () => history?.redo(),
-      },
-      { separator: true },
-      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon: iconName, shortcut }) => ({
-        label:
+    const enabledHistory = !locked && !!history?.isEnabled();
+    return new Menu().replaceItems([
+      new Menu("Undo")
+        .icon("undo")
+        .shortcutHint("Ctrl+Z")
+        .enabled(enabledHistory && !!history?.canUndo())
+        .onClick(() => void history?.undo()),
+      new Menu("Redo")
+        .icon("redo")
+        .shortcutHint("Ctrl+Y")
+        .enabled(enabledHistory && !!history?.canRedo())
+        .onClick(() => void history?.redo()),
+      new Menu().separator(),
+      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon, shortcut }) =>
+        new Menu(
           kind === "insert"
             ? axis === "row"
               ? `Insert ${plural(rows, "row")} above`
               : `Insert ${plural(cols, "column")} left`
             : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
-        iconName,
-        shortcut,
-        disabled: locked,
-        action: () => editStructure(axis, kind),
-      })),
-      { separator: true },
-      {
-        label: "Clear contents",
-        iconName: "close",
-        shortcut: "Del",
-        disabled: locked,
-        action: () => clearCells(),
-      },
-    ];
+        )
+          .icon(icon)
+          .shortcutHint(shortcut ?? null)
+          .enabled(!locked)
+          .onClick(() => void editStructure(axis, kind)),
+      ),
+      new Menu().separator(),
+      new Menu("Clear contents")
+        .icon("close")
+        .shortcutHint("Del")
+        .enabled(!locked)
+        .onClick(() => void clearCells()),
+    ]);
   }
 
   function applyImageAction(action: SheetImageAction): void {
@@ -534,11 +532,11 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     // existing mutation-driven cadence as well.
     syncToolbar();
   });
-  sheet.onHistory((action) => {
-    if (!entry.history?.isEnabled()) return false;
-    if (action.type === "undo") entry.history.undo();
+  sheet.onHistory((request) => {
+    if (!entry.history?.isEnabled()) return;
+    if (request.action === "undo") entry.history.undo();
     else entry.history.redo();
-    return true;
+    request.preventDefault();
   });
   sheet.onCellCommit((commit) =>
     setCellValue(commit.position.col, commit.position.row, commit.text),
@@ -563,7 +561,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   });
   sheet.onRightClick((sample) => {
-    openContextMenu(sample.x, sample.y, contextMenuItems(), sheet.requireEnvironment());
+    openContextMenu(sample.x, sample.y, contextMenu(), environmentOf(sheet));
   });
   sheet.onKeyStroke((key) => {
     if (key.kind !== "down" || key.inText) return;
@@ -574,7 +572,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   });
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
-  sheet.onFill((fill) => fillCells(fill.source, fill.selection));
+  sheet.onFill((fill) => fillCells(fill.origin, fill.selection));
   formula.onKeys((key) => {
     if (key.kind !== "down") return;
     if (key.key === "Enter") {

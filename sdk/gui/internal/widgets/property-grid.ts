@@ -47,6 +47,7 @@
 // `phase: "cancel"` comes from: a caller that applied previews puts them back,
 // and records no undo step for a choice the user never made.
 
+import { Style } from "../style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
@@ -68,6 +69,7 @@ import {
   type PropertyFont,
 } from "../../property-font.ts";
 import { Button } from "./button.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -93,6 +95,7 @@ import {
   transparentColor,
   windowColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -101,7 +104,9 @@ export type PropertyValue = string | number | boolean;
 export type PropertyValues = Readonly<Record<string, PropertyValue>>;
 
 interface PropertySpecBase {
+  /** The key of the row's value (in `values`, and in its edits). */
   readonly key: string;
+  /** The name the row shows. */
   readonly label: string;
   /** Shown in the grid's description pane while the row is selected. */
   readonly description?: string;
@@ -109,36 +114,46 @@ interface PropertySpecBase {
 
 /** A free-text row — a bare field that previews every keystroke. */
 export interface TextPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "text";
 }
 
 /** A multi-line text row — one line at rest, growing while it is edited. */
 export interface MultilinePropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "multiline";
 }
 
 /** An on/off row — a True/False dropdown that commits on every pick. */
 export interface BooleanPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "boolean";
 }
 
 /** A value the user can read but not edit. */
 export interface ReadonlyPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "readonly";
 }
 
 /** A numeric row — a number field honouring the spec's bounds. */
 export interface NumberPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "number";
+  /** The smallest value the field takes. */
   readonly min?: number;
+  /** The largest value the field takes. */
   readonly max?: number;
+  /** The field's step (its arrow keys). */
   readonly step?: number;
 }
 
 /** A closed choice — a dropdown over the options. */
 export interface EnumPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "enum";
-  readonly options: readonly SelectOption[];
+  /** The choices on offer. */
+  readonly options: readonly PropertyOption[];
 }
 
 /** A color row — a swatch the user opens to pick a `Color`, carried as its
@@ -147,7 +162,9 @@ export interface EnumPropertySpec extends PropertySpecBase {
  *  empty string, and an empty (or missing) value shows the label. Wrench's
  *  "theme" colours ride on it — `""` means "follow the theme tokens". */
 export interface ColorPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "color";
+  /** A label for "no colour" (clearing commits ""), e.g. "Theme". */
   readonly unset?: string;
 }
 
@@ -155,21 +172,27 @@ export interface ColorPropertySpec extends PropertySpecBase {
  *  editor. The value is `formatPropertyFont`'s string; `families` lists the
  *  faces on offer (value = what the caller stores, label = what it shows). */
 export interface FontPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "font";
+  /** The faces on offer: the value stored, and the name shown. */
   readonly families: readonly SelectOption[];
+  /** The smallest size the editor takes. */
   readonly minSize?: number;
+  /** The largest size the editor takes. */
   readonly maxSize?: number;
 }
 
 /** A list of strings — an item count plus a "…" button opening a text area
  *  with one item per line. The value is the items joined with `\n`. */
 export interface ListPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "list";
 }
 
 /** A file path — a text field plus, when the grid has a picker
  *  (`pickPath`), a "…" button that asks it for one. */
 export interface PathPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "path";
 }
 
@@ -179,21 +202,40 @@ export interface PathPropertySpec extends PropertySpecBase {
  *  editable while the mode is `fixedMode`; otherwise it shows the size the
  *  mode produced, dimmed. */
 export interface SizePropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "size";
+  /** The key the mode dropdown edits. */
   readonly modeKey: string;
+  /** The sizing modes on offer (Fixed, Hug, Fill). */
   readonly modes: readonly SelectOption[];
+  /** The mode in which the number is editable. */
   readonly fixedMode: string;
+  /** The smallest length the field takes. */
   readonly min?: number;
+  /** The largest length the field takes. */
   readonly max?: number;
 }
 
 /** A closed choice shown as a row of icon buttons (an alignment picker):
- *  one click commits. Each option needs an icon; its label is the tooltip. */
+ *  one click commits. Each option's icon is its button, its label the
+ *  tooltip. */
 export interface SegmentedPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "segmented";
-  readonly options: readonly (SelectOption & { readonly icon: string })[];
+  /** The choices on offer. */
+  readonly options: readonly PropertyOption[];
 }
 
+/** One choice of an `enum` or `segmented` row. */
+export interface PropertyOption extends SelectOption {
+  /** Bare icon name (no `px-` prefix): a segmented row's button shows it
+   *  (its label when there is none). An enum row's dropdown shows the
+   *  label only. */
+  readonly icon?: string;
+}
+
+/** One row of a property grid, by `kind`: what it shows and how its value
+ *  is edited. */
 export type PropertySpec =
   | NumberPropertySpec
   | SizePropertySpec
@@ -231,9 +273,20 @@ export interface PropertySection {
  *  gesture STARTED with, so a caller that has been applying previews can
  *  restore it. */
 export interface PropertyEdit {
+  /** The key of the row that was edited. */
   readonly key: string;
+  /** The value previewed, committed, or restored on cancel. */
   readonly value: PropertyValue;
+  /** How far the gesture got. */
   readonly phase: "preview" | "commit" | "cancel";
+}
+
+/** A `path` row's "…" asking for a file (`onPickPath`). */
+export interface PropertyPathRequest {
+  /** The row's key: answer with `pathPicked(key, path)`. */
+  readonly key: string;
+  /** The row's current value, where a picker may start. */
+  readonly current: string;
 }
 
 export interface PropertyGridOptions {
@@ -270,6 +323,14 @@ interface RowEntry {
   readonly spec: PropertySpec;
 }
 
+/**
+ * The classic property grid: named rows of values, grouped in categories,
+ * each value cell its own editor. Give it `sections` (the rows) and `values`
+ * (by key); it reports every change as an `onEdit` of `{ key, value, phase }`.
+ *
+ * @wren-control icon=proportions size=220x260 min=120x80 event=Edit
+ * @wren-category Lists
+ */
 export class PropertyGrid extends Box {
   readonly #sections: Signal<readonly PropertySection[]> = signal<readonly PropertySection[]>([]);
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
@@ -285,15 +346,22 @@ export class PropertyGrid extends Box {
   /** The scrolling, focusable body — the grid's one Tab stop. */
   readonly #body: Box;
   readonly #rows: Box;
+  /** "No properties" while no section has a row. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#sections.get().every((s) => !s.specs?.length && !s.content?.length),
+    (note) => this.#body.relative().child(note),
+  );
   readonly #built: Widget[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
-  #selectedSource: Signal<string | null> | null = null;
+  #onSelect: ((key: string | null) => void) | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
-  #pickPath: ((key: string, current: string) => Promise<string | null>) | null = null;
+  #onPickPath: ((request: PropertyPathRequest) => void) | null = null;
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
+  /** An empty grid. `persistKey` stores the name column's width and the
+   *  description pane's height under that key. */
   constructor(opts: PropertyGridOptions = {}) {
     super();
     this.#persistKey = opts.persistKey;
@@ -302,23 +370,27 @@ export class PropertyGrid extends Box {
       : Number.NaN;
     this.#nameWidth = signal(Number.isFinite(stored) ? Math.max(NAME_MIN, stored) : NAME_WIDTH);
 
-    this.#rows = new Box().flexCol().relative().minW(0).bg(inputColor()).noSelect();
-    this.#body = new Box()
-      .flexCol()
-      .grow()
-      .minH(0)
-      .minW(0)
-      .scrollY()
-      .thinScrollbar()
-      .bg(inputColor())
-      .semantics({ role: "grid", focusable: true, label: "Properties" })
-      .focusStop()
-      // No ring: the selected row's name cell is the focus indicator — solid
-      // accent while the grid has focus, a quiet wash when it does not.
-      .noOutline()
-      .onFocusEvent((event) => {
-        this.#focused.set(event.focused);
-      })
+    this.#rows = new Box().flexCol().relative().minW(0).background(inputColor()).noSelect();
+    this.#body = widgetKernel(
+      widgetKernel(
+        new Box()
+          .flexCol()
+          .grow()
+          .minH(0)
+          .minW(0)
+          .scrollY()
+          .thinScrollbar()
+          .background(inputColor()),
+      )
+        .semantics({ role: "grid", focusable: true, label: "Properties" })
+        .focusStop()
+        // No ring: the selected row's name cell is the focus indicator — solid
+        // accent while the grid has focus, a quiet wash when it does not.
+        .noOutline()
+        .onFocusChange((focused) => {
+          this.#focused.set(focused);
+        }),
+    )
       .onKeyEvent((event) => this.#onKey(event))
       .child(this.#rows);
 
@@ -357,20 +429,48 @@ export class PropertyGrid extends Box {
     this.#values.set({ ...this.#values.get() });
   }
 
+  /** The categories and their rows. Replacing them rebuilds the rows (and
+   *  disposes the widgets the old sections handed in); a values change does
+   *  not. */
   sections(list: readonly PropertySection[]): this {
     this.#sections.set(list);
     return this;
   }
 
+  /**
+   * The note shown while it has no properties ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No properties"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no properties. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no properties (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /** Follows a signal of sections (see `sections`). */
   bindSections(list: ReadSignal<readonly PropertySection[]>): this {
     return this.own(effect(() => this.sections(list.get())));
   }
 
+  /** The value of each row, by its spec's key. A key the map leaves out shows
+   *  empty. Every editor updates in place; the rows are not rebuilt. */
   values(values: PropertyValues): this {
     this.#values.set(values);
     return this;
   }
 
+  /** Follows a signal of values (see `values`). */
   bindValues(values: ReadSignal<PropertyValues>): this {
     return this.own(effect(() => this.values(values.get())));
   }
@@ -383,46 +483,75 @@ export class PropertyGrid extends Box {
     return this;
   }
 
+  /** Follows a signal of defaults (see `defaults`). */
   bindDefaults(values: ReadSignal<PropertyValues | null>): this {
     return this.own(effect(() => this.defaults(values.get())));
   }
 
+  /**
+   * A value was previewed, committed or cancelled in a row's editor.
+   *
+   * @wren-design
+   */
   onEdit(handler: (edit: PropertyEdit) => void): this {
     this.#onEdit = handler;
     return this;
   }
 
-  /** How a `path` row's "…" button chooses a file: the caller opens its
-   *  picker and resolves the chosen path, or null when the user cancelled.
-   *  Without one, path rows are a plain text field. Set before the sections. */
-  pickPath(handler: (key: string, current: string) => Promise<string | null>): this {
-    this.#pickPath = handler;
+  /** A `path` row's "…" button was pressed: open a picker, then hand the
+   *  chosen path to `pathPicked` (nothing, when the user cancelled). Without
+   *  a handler, path rows are a plain text field — give it before the
+   *  sections. */
+  onPickPath(handler: (request: PropertyPathRequest) => void): this {
+    this.#onPickPath = handler;
+    return this;
+  }
+
+  /** The answer to `onPickPath`: commits `path` as the row's value, exactly
+   *  as typing it would (one `commit` edit). */
+  pathPicked(key: string, path: string): this {
+    this.#emit(key, path, "commit");
     return this;
   }
 
   /** Keys whose rows render blank because the selection disagrees on them.
    *  An edit to a blank row still emits normally, so the caller can apply it
    *  to every selected object. */
-  mixed(keys: ReadonlySet<string>): this {
+  mixed(keys: readonly string[]): this {
     this.#mixed.set(new Set(keys));
     return this;
   }
 
-  bindMixed(keys: ReadSignal<ReadonlySet<string>>): this {
+  /** Follows a signal of mixed keys (see `mixed`). */
+  bindMixed(keys: ReadSignal<readonly string[]>): this {
     return this.own(effect(() => this.mixed(keys.get())));
   }
 
-  /** The row the user is on, mirrored both ways. A sections rebuild keeps the
-   *  selection on the same key when that key still exists (nothing is focused
-   *  by a rebuild), so a property stays selected while the inspected object
-   *  changes — the "sticky" property. */
-  bindSelectedKey(value: Signal<string | null>): this {
-    this.#selectedSource = value;
-    return this.own(effect(() => this.#selected.set(value.get())));
+  /** Selects the row with this key (null for none) without focusing it. A
+   *  sections rebuild keeps the selection on the same key when that key still
+   *  exists, so a property stays selected while the inspected object changes
+   *  — the "sticky" property. */
+  selectedKey(key: string | null): this {
+    this.#selected.set(key);
+    return this;
   }
 
-  selectedKey(): string | null {
+  /** The key of the selected row, or null. */
+  getSelectedKey(): string | null {
     return this.#selected.get();
+  }
+
+  /** Follows a signal of the selected key (see `selectedKey`). Pair it with
+   *  `onSelect` to keep the signal following the user. */
+  bindSelectedKey(key: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.selectedKey(key.get())));
+  }
+
+  /** The user moved to another row (or a rebuild dropped the selected one:
+   *  null). */
+  onSelect(handler: (key: string | null) => void): this {
+    this.#onSelect = handler;
+    return this;
   }
 
   /** Whether a category is collapsed. */
@@ -468,8 +597,9 @@ export class PropertyGrid extends Box {
   }
 
   #select(key: string | null): void {
+    if (untrack(() => this.#selected.get()) === key) return;
     this.#selected.set(key);
-    this.#selectedSource?.set(key);
+    this.#onSelect?.(key);
   }
 
   #emit(key: string, value: PropertyValue, phase: PropertyEdit["phase"]): void {
@@ -523,23 +653,23 @@ export class PropertyGrid extends Box {
       .padY(0)
       .justify("start")
       .noBorder()
-      .bg(transparentColor())
-      .hover((s) => s.bg(transparentColor()))
-      .active((s) => s.bg(transparentColor()))
-      .focusStyle((s) => s.outline(accentColor(0.45), 1, -1, "dashed"))
+      .background(transparentColor())
+      .hover(new Style().background(transparentColor()))
+      .active(new Style().background(transparentColor()))
+      .focusStyle(new Style().outline(accentColor(0.45), 1, -1, "dashed"))
       .ariaLabel(section.label ?? "")
       .children([chevron, new Span(section.label ?? "").weight(700).ellipsis().minW(0)])
       .onClick(() => {
         this.setCollapsed(section.id, open.get());
       });
-    toggle.own(effect(() => toggle.semantics({ expanded: open.get() })));
+    toggle.own(effect(() => widgetKernel(toggle).semantics({ expanded: open.get() })));
     const row = new Box()
       .flexRow()
       .items("center")
       .minH(ROW_HEIGHT)
       .padR(2)
       .gap(2)
-      .bg(shade())
+      .background(shade())
       .borderBottom(gridline())
       .child(toggle);
     for (const tool of section.tools ?? []) row.child(tool.flexNone());
@@ -549,18 +679,20 @@ export class PropertyGrid extends Box {
   #row(spec: PropertySpec): Box {
     const key = spec.key;
     const selected = computed(() => this.#selected.get() === key);
-    const name = new Box()
-      .flexRow()
-      .items("center")
-      .flexNone()
-      .relative()
-      .bindWidth(this.#nameWidth)
-      .minH(ROW_HEIGHT)
-      .padX(4)
-      .boxBorder()
-      .bg(inputColor())
-      .borderRight(gridline())
-      .borderBottom(gridline())
+    const name = widgetKernel(
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .relative()
+        .bindWidth(this.#nameWidth)
+        .minH(ROW_HEIGHT)
+        .padX(4)
+        .boxBorder()
+        .background(inputColor())
+        .borderRight(gridline())
+        .borderBottom(gridline()),
+    )
       .semantics({ role: "gridcell" })
       .bindBackground(
         computed(() =>
@@ -575,17 +707,19 @@ export class PropertyGrid extends Box {
         computed(() => (selected.get() && this.#focused.get() ? windowColor() : foregroundColor())),
       )
       .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
-    name.own(effect(() => name.semantics({ selected: selected.get() })));
+    name.own(effect(() => widgetKernel(name).semantics({ selected: selected.get() })));
     const control = this.#editor(spec);
-    const value = new Box()
-      .flexRow()
-      .items("center")
-      .grow()
-      .minW(0)
-      .minH(ROW_HEIGHT)
-      .boxBorder()
-      .bg(inputColor())
-      .borderBottom(gridline())
+    const value = widgetKernel(
+      new Box()
+        .flexRow()
+        .items("center")
+        .grow()
+        .minW(0)
+        .minH(ROW_HEIGHT)
+        .boxBorder()
+        .background(inputColor())
+        .borderBottom(gridline()),
+    )
       .semantics({ role: "gridcell" })
       .children(Array.isArray(control) ? control : [control]);
     if (spec.kind !== "readonly") {
@@ -594,19 +728,16 @@ export class PropertyGrid extends Box {
     // Selecting on pointer-down, never with onClick: a press handler on the
     // row would make the ROW the renderer's press target for every click
     // inside it, starving the value cell's own controls.
-    return new Box()
-      .flexRow()
-      .items("stretch")
-      .padL(GUTTER)
-      .bg(shade())
-      .semantics({ role: "row", label: spec.label })
-      .children([name, value])
-      .onPointer((sample) => {
-        if (sample.phase === "down") this.#select(key);
-      })
-      .onFocusEvent((event) => {
-        if (event.focused) this.#select(key);
-      });
+    return widgetKernel(
+      widgetKernel(new Box().flexRow().items("stretch").padL(GUTTER).background(shade()))
+        .semantics({ role: "row", label: spec.label })
+        .children([name, value])
+        .onPointer((sample) => {
+          if (sample.phase === "down") this.#select(key);
+        }),
+    ).onFocusEvent((event) => {
+      if (event.focused) this.#select(key);
+    });
   }
 
   /** The draggable line between the name and value columns, repeated on every
@@ -620,8 +751,8 @@ export class PropertyGrid extends Box {
       .left(4)
       .w(1)
       .noPointer()
-      .bg(transparentColor())
-      .parentHover((s) => s.bg(accentColor(0.6)));
+      .background(transparentColor())
+      .parentHover(new Style().background(accentColor(0.6)));
     return new Box()
       .absolute()
       .top(0)
@@ -674,13 +805,13 @@ export class PropertyGrid extends Box {
       .padY(4)
       .minH(0)
       .overflow("auto")
-      .bg(buttonColor())
+      .background(buttonColor())
       .ariaLabel("Property description")
       .children([
         new Label().weight(700).bindText(computed(() => spec.get()?.label ?? "")),
         new Label()
           .size(13)
-          .color(foregroundColor(0.75))
+          .foreground(foregroundColor(0.75))
           .lineHeight(1.3)
           .bindText(computed(() => spec.get()?.description ?? "")),
       ]);
@@ -809,14 +940,10 @@ export class PropertyGrid extends Box {
   }
 
   /** A set value is bold at full strength; a default one is regular and a
-   *  step dimmer. The desktop's pixel face has no bold cut and the browser's
-   *  synthesized one is sub-pixel at this size, so the bold is drawn the way
-   *  bitmap UIs drew it: the glyphs doubled one pixel to the right. */
+   *  step dimmer. (The pixel face has no bold cut: both renderers draw its
+   *  bold as the glyph doubled one pixel right — font-assets.ts.) */
   #emphasis<T extends Widget>(widget: T, key: string): T {
     const set = this.#isSet(key);
-    widget.own(
-      effect(() => widget.textShadow(set.get() ? foregroundColor() : transparentColor(), 1, 0, 0)),
-    );
     return widget
       .bindWeight(computed(() => (set.get() ? "bold" : "normal")))
       .bindForeground(
@@ -833,7 +960,7 @@ export class PropertyGrid extends Box {
       .padX(4)
       .ellipsis()
       .bindWeight(computed(() => (this.#isSet(spec.key).get() ? "bold" : "normal")))
-      .color(foregroundColor(0.5));
+      .foreground(foregroundColor(0.5));
     span.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -925,8 +1052,8 @@ export class PropertyGrid extends Box {
       .lineHeight(`${ROW_HEIGHT - 1}px`)
       .noBorder()
       .borderLeft(gridline())
-      .bg(transparentColor())
-      .hover((s) => s.bg(accentColor(0.05)))
+      .background(transparentColor())
+      .hover(new Style().background(accentColor(0.05)))
       .noOutline()
       .ariaLabel(`${spec.label} sizing`);
     this.#emphasis(mode, spec.modeKey);
@@ -947,25 +1074,20 @@ export class PropertyGrid extends Box {
       return new GhostButton()
         .flexNone()
         .h(ROW_HEIGHT - 3)
-        .w(ROW_HEIGHT + 2)
-        .padX(0)
+        .w(option.icon ? ROW_HEIGHT + 2 : "auto")
+        .padX(option.icon ? 0 : 4)
         .padY(0)
         .minW(0)
         .justify("center")
         .tooltip(option.label)
         .ariaLabel(option.label)
-        .hover((s) => s.bg(accentColor(0.08)))
-        .pressed(on, (s) => s.bg(accentColor(0.22)).color(foregroundColor()))
-        .child(new Icon(option.icon).w(14).h(14))
+        .hover(new Style().background(accentColor(0.08)))
+        .bindPressed(on)
+        .selectedStyle(new Style().background(accentColor(0.22)).foreground(foregroundColor()))
+        .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Label(option.label))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
-    return new Box()
-      .flexRow()
-      .items("center")
-      .gap(1)
-      .padX(3)
-      .grow()
-      .minW(0)
+    return widgetKernel(new Box().flexRow().items("center").gap(1).padX(3).grow().minW(0))
       .semantics({ role: "radiogroup", label: spec.label })
       .children(buttons);
   }
@@ -993,8 +1115,8 @@ export class PropertyGrid extends Box {
       .padY(0)
       .lineHeight(`${ROW_HEIGHT - 1}px`)
       .noBorder()
-      .bg(transparentColor())
-      .hover((s) => s.bg(accentColor(0.05)))
+      .background(transparentColor())
+      .hover(new Style().background(accentColor(0.05)))
       .noOutline();
     this.#emphasis(select, spec.key);
     select.own(
@@ -1059,16 +1181,12 @@ export class PropertyGrid extends Box {
   /** A path is free text (type it, or clear it) plus the caller's picker. */
   #pathEditor(spec: PathPropertySpec): Input | readonly Widget[] {
     const input = this.#liveEditor(spec, cellField(new Input({ bare: true })));
-    const pick = this.#pickPath;
+    const pick = this.#onPickPath;
     if (!pick) return input;
     const browse = moreButton()
       .tooltip("Browse")
       .ariaLabel(`Choose ${spec.label}`)
-      .onClick(() => {
-        void pick(spec.key, String(this.#shown(spec.key) ?? "")).then((path) => {
-          if (path !== null) this.#emit(spec.key, path, "commit");
-        });
-      });
+      .onClick(() => pick({ key: spec.key, current: String(this.#shown(spec.key) ?? "") }));
     return [input, browse];
   }
 
@@ -1137,13 +1255,15 @@ export class PropertyGrid extends Box {
       const ok = new Button("OK").onClick(() => finish("commit"));
       const cancel = new Button("Cancel").onClick(() => finish("cancel"));
       // The colour picker's popover face, so every editor popover matches.
-      const body = new Box()
-        .flexCol()
-        .gap(8)
-        .p(8)
-        .border(accentColor(0.55))
-        .bg(windowColor())
-        .shadow(accentColor(0.2), 2, 2, 0)
+      const body = widgetKernel(
+        new Box()
+          .flexCol()
+          .gap(8)
+          .p(8)
+          .border(accentColor(0.55))
+          .background(windowColor())
+          .shadow(accentColor(0.2), 2, 2, 0),
+      )
         .semantics({ role: "dialog", label: spec.label })
         .children([
           built.content,
@@ -1154,19 +1274,18 @@ export class PropertyGrid extends Box {
           {
             anchor: sample.bounds,
             content: body,
-            anchorId: open.id,
+            trigger: open,
             placement: "bottom-end",
             band: "menu",
             // Escape and a click away land here: abandon, unless OK already
             // settled it. `current` differs from `start` only if previews ran.
-            onDismiss: () => {
-              if (!settled && current !== start) finish("cancel");
-              settled = true;
-              close = null;
-            },
           },
-          open.requireEnvironment(),
-        );
+          widgetKernel(open).requireEnvironment(),
+        ).onDismiss(() => {
+          if (!settled && current !== start) finish("cancel");
+          settled = true;
+          close = null;
+        });
         close = () => handle.close();
         built.focus();
       });
@@ -1211,9 +1330,9 @@ function cellField<T extends TextControl>(field: T): T {
     .size(14)
     .noBorder()
     .rounded(0)
-    .bg(transparentColor())
+    .background(transparentColor())
     .noOutline()
-    .focusStyle((s) => s.bg(accentColor(0.04)));
+    .focusStyle(new Style().background(accentColor(0.04)));
 }
 
 /** A category's extra content, laid in the value area with the gutter beside it. */
@@ -1221,7 +1340,7 @@ function contentRow(widget: Widget): Box {
   return new Box()
     .flexRow()
     .padL(GUTTER)
-    .bg(shade())
+    .background(shade())
     .child(
       new Box()
         .flexCol()
@@ -1230,7 +1349,7 @@ function contentRow(widget: Widget): Box {
         .padX(6)
         .padT(2)
         .padB(6)
-        .bg(inputColor())
+        .background(inputColor())
         .borderBottom(gridline())
         .child(widget),
     );

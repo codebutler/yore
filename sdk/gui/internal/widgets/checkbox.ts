@@ -4,6 +4,9 @@ import { CheckControl } from "./check-control.ts";
 
 /**
  * A box the user ticks and unticks, with a caption.
+ *
+ * @wren-control icon=checkbox-on size=120x24 min=16x16 rows=text,verticalAlignment event=Click
+ * @wren-category Common
  */
 export class Checkbox extends CheckControl {
   /** Makes a checkbox with a caption, ticked or not. */

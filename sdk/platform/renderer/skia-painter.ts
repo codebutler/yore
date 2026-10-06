@@ -1,3 +1,4 @@
+import type { SkiaEditorSurface } from "./skia-editor.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
@@ -11,7 +12,6 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import { SkiaCanvasScenes } from "./skia-canvas-scene.ts";
 import { drawsMenuCaret, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
 import type {
@@ -33,7 +33,6 @@ import type {
   ShadowState,
   ThemeColor,
   WidgetId,
-  CanvasSceneState,
   PaintState,
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
@@ -77,7 +76,6 @@ export function resolveThemeColor(
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
-  readonly #canvasScenes: SkiaCanvasScenes;
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
@@ -87,6 +85,8 @@ export class SkiaPainter {
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
   hoveredLink: (id: WidgetId) => number | null = () => null;
+  editor: (id: WidgetId) => SkiaEditorSurface | null = () => null;
+  editorFocused: (id: WidgetId) => boolean = () => false;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -100,20 +100,8 @@ export class SkiaPainter {
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
     readonly canvasImage?: (id: WidgetId) => Image | null,
-    sceneAssets?: {
-      read(source: string, signal: AbortSignal): Promise<Uint8Array>;
-      invalidate(): void;
-    },
   ) {
     this.#icons = new SkiaIcons(kit);
-    this.#canvasScenes = new SkiaCanvasScenes(
-      kit,
-      text,
-      (source, signal) =>
-        sceneAssets?.read(source, signal) ??
-        Promise.reject(new Error("Skia target has no scene asset service")),
-      () => sceneAssets?.invalidate(),
-    );
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -150,21 +138,7 @@ export class SkiaPainter {
     return typeof this.palette === "function" ? this.palette() : this.palette;
   }
 
-  reconcileCanvasScenes(scene: RetainedScene): void {
-    const scenes = new Map<WidgetId, CanvasSceneState>();
-    scene.walk((node) => {
-      if (
-        node.kind === "canvas" &&
-        node.state.content.canvasSurface?.profile === "scene" &&
-        node.state.content.canvasScene
-      )
-        scenes.set(node.id, node.state.content.canvasScene);
-    });
-    this.#canvasScenes.reconcile(scenes);
-  }
-
   dispose(): void {
-    this.#canvasScenes.dispose();
     this.#icons.dispose();
     this.#progressTile?.delete();
     this.#progressTile = null;
@@ -817,22 +791,7 @@ export class SkiaPainter {
           const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
           const raster =
             node.kind === "canvas"
-              ? node.state.content.canvasScene
-                ? this.#canvasScenes.image(
-                    id,
-                    node.state.content.canvasScene,
-                    canvas,
-                    this.rasterScale(),
-                    this.#themePalette(),
-                    foreground,
-                    this.colorScheme(),
-                    (value) => this.#color(value, foreground),
-                    typeof style.typography?.letterSpacing === "number" &&
-                      typeof style.typography.size === "number"
-                      ? style.typography.letterSpacing * style.typography.size
-                      : 0,
-                  )
-                : (this.canvasImage?.(id) ?? null)
+              ? (this.canvasImage?.(id) ?? null)
               : node.kind === "image" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
@@ -868,7 +827,6 @@ export class SkiaPainter {
                 this.kit.LTRBRect(0, 0, width, height),
                 this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
                 (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "skia") ||
-                  node.state.content.canvasScene?.pixelated ||
                   rasterGlyph ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
@@ -1103,7 +1061,34 @@ export class SkiaPainter {
               layerPaint.delete();
             }
           }
-          if (item.text !== null) {
+          const editor = this.editor(id);
+          if (editor) {
+            editor.style = {
+              family: node.kind === "code-editor" ? "mono" : "ui",
+              size: 14,
+              lineHeight: 1.4,
+              align: style.typography?.align,
+            };
+            editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
+            editor.folding = node.state.content.codeEditor?.foldRanges != null;
+            editor.breakpoints = node.state.content.codeEditor?.breakpoints != null;
+            editor.codeActions = node.state.content.codeEditor?.codeActions != null;
+            editor.password = node.state.control.inputType === "password";
+            editor.readOnly =
+              node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;
+            // An absent motion preference keeps the caret steady.
+            editor.reducedMotion = this.reducedMotion() !== false;
+            editor.colorFor = (value) => this.#color(value, foreground);
+            editor.wrap = node.kind === "text-area" || node.state.content.codeEditor?.wrap === true;
+            editor.draw(
+              canvas,
+              content,
+              this.kit.Color(...foreground.rgb, foreground.opacity),
+              this.#color({ token: "accent", opacity: 0.3 }, foreground),
+              this.editorFocused(id),
+            );
+          }
+          if (item.text !== null && !editor) {
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();
@@ -1139,6 +1124,7 @@ export class SkiaPainter {
                       },
                     }
                   : null,
+                item.textWrap ?? null,
               );
             } finally {
               canvas.restore();

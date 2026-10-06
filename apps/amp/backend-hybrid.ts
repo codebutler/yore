@@ -1,4 +1,4 @@
-import { readAudioAsset } from "../../sdk/system/audio.ts";
+import { readAudioAsset } from "../../sdk/system/audio/backends.ts";
 // Hybrid backend: two FluidSynth instances playing the same MIDI in lockstep,
 // with channels split between them. The "main" synth (GeneralUser-GS) plays
 // every channel except identified vocal channels; the "cat" synth (Meowsic-Cat)

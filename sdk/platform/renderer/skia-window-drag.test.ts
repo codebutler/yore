@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
@@ -75,7 +76,9 @@ test("frame drag preserves clicks below threshold and suppresses them after move
   let clicks = 0;
   const events: string[] = [];
   try {
-    f.child.onPress(() => clicks++);
+    widgetKernel(f.child).onPressEvent(() => {
+      clicks++;
+    });
     f.root.onFrameEvent((event) => events.push(event.type));
     f.root.flush();
     f.pointer();
@@ -206,6 +209,38 @@ test("a semantic no-drag affordance owns its pointer stream inside a titleless f
     f.pointer({ type: "move", x: 40, y: 40 });
     f.pointer({ type: "up", x: 40, y: 40, buttons: 0 });
     expect(f.root.frame()).toMatchObject({ left: 0, top: 0 });
+  } finally {
+    f.dispose();
+  }
+});
+
+test("pointer press counts preserve double clicks and reset after cancellation or movement", () => {
+  const f = fixture();
+  const counts: number[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => counts.push(event.clickCount));
+    f.root.flush();
+    const click = () => {
+      f.pointer();
+      f.pointer({ type: "up", buttons: 0 });
+    };
+    click();
+    click();
+    expect(counts).toEqual([1, 2]);
+    f.pointer();
+    f.pointer({ type: "cancel", buttons: 0 });
+    click();
+    expect(counts).toEqual([1, 2, 1]);
+    // Moving away and returning between clicks breaks the sequence too.
+    f.pointer({ type: "move", x: 30, buttons: 0 });
+    f.pointer({ type: "move", x: 10, buttons: 0 });
+    click();
+    expect(counts).toEqual([1, 2, 1, 1]);
+    // A different pointer must not inherit the first pointer's count.
+    f.pointer({ pointerId: 2 });
+    f.pointer({ pointerId: 2, type: "up", buttons: 0 });
+    expect(counts).toEqual([1, 2, 1, 1, 1]);
   } finally {
     f.dispose();
   }

@@ -9,7 +9,8 @@
 // sub-second and several share walk-the-tree work that isn't worth forking.
 
 import { spawn } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { readFileSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
 
 /** @param {string} cmd @param {string[]} args */
 function run(cmd, args) {
@@ -22,7 +23,7 @@ function run(cmd, args) {
     child.stderr.on("data", (d) => {
       out += d;
     });
-    child.on("close", (code) => resolve({ code: code ?? 1, out, cmd, args }));
+    child.on("close", (code, signal) => resolve({ code: code ?? 1, signal, out, cmd, args }));
   });
 }
 
@@ -90,17 +91,57 @@ const light = [
 
 // availableParallelism() honours container CPU quotas and affinity; cpus()
 // lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
-// runner. Capped at 4 because each tsc is memory-hungry and CI runners have a
-// 4.5 GB limit.
-const concurrency = Math.max(1, Math.min(availableParallelism(), 4));
+// runner. Also bounded by memory: each tsc over this tree peaks around 1.8 GB,
+// and on 2026-10-01 four of them at once on a ~4.5 GB CI runner got the big one
+// SIGKILLed by the kernel's OOM killer (printed only as "exited 1"); once
+// the whole job died with exit 137 because orphaned tscs held the cgroup full.
+// Override with TYPECHECK_CONCURRENCY.
+const TSC_PEAK_BYTES = 1.8 * 1024 ** 3;
+const HEADROOM_BYTES = 0.7 * 1024 ** 3;
+
+/**
+ * The memory this process may actually use. Inside a container, `totalmem()`
+ * reports the whole VM (13 GB on the lima runner) while the job's cgroup is
+ * capped at 4.5 GB (RUNNER_MEMORY), so read the cgroup limit when there is one.
+ */
+function memoryBudget() {
+  for (const path of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const raw = readFileSync(path, "utf8").trim();
+      const limit = Number(raw);
+      if (raw !== "max" && Number.isFinite(limit) && limit > 0 && limit < totalmem()) return limit;
+    } catch {
+      // Not on Linux, or no cgroup limit at this path.
+    }
+  }
+  return totalmem();
+}
+
+const byMemory = Math.max(1, Math.floor((memoryBudget() - HEADROOM_BYTES) / TSC_PEAK_BYTES));
+const concurrency =
+  Number(process.env.TYPECHECK_CONCURRENCY) ||
+  Math.max(1, Math.min(availableParallelism(), 4, byMemory));
 const heavyResults = await pool(heavy, concurrency);
+
+// A run killed by a signal (the OOM killer) says nothing about the code: rerun
+// it alone, once, before deciding the gate failed.
+for (let i = 0; i < heavyResults.length; i++) {
+  const r = heavyResults[i];
+  if (r.signal) {
+    console.error(
+      `! ${r.cmd} ${r.args.join(" ")} was killed by ${r.signal} (likely out of memory); rerunning alone`,
+    );
+    heavyResults[i] = await heavy[i]();
+  }
+}
 
 let failed = false;
 for (const r of heavyResults) {
   if (r.out) process.stdout.write(r.out);
   if (r.code !== 0) {
     failed = true;
-    console.error(`✗ ${r.cmd} ${r.args.join(" ")} exited ${r.code}`);
+    const how = r.signal ? `was killed by ${r.signal} (likely out of memory)` : `exited ${r.code}`;
+    console.error(`✗ ${r.cmd} ${r.args.join(" ")} ${how}`);
   }
 }
 if (failed) process.exit(1);

@@ -28,7 +28,7 @@ import {
   autoLength,
   fr,
   each,
-  bindWidget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -36,6 +36,7 @@ import { mountView } from "../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the
 // backend catalogs); the Icon widget's constructor prepends "px-" itself,
@@ -110,7 +111,8 @@ function toolbarBtn(opts: {
     .flexNone()
     .tooltip(opts.tip)
     .onClick(opts.onClick);
-  if (opts.disabled) b.bindDisabled(opts.disabled);
+  const disabled = opts.disabled;
+  if (disabled) b.bindEnabled(computed(() => !disabled.get()));
   return b;
 }
 
@@ -128,20 +130,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     rowsBox.child(new Span(k).opacity(0.7).nowrap());
     rowsBox.child(new Span(v).minW(0).wordBreak("break-word"));
   }
-  // Panel + headerBand IS this section shape (the band's defaults were
-  // extracted from this head). The overrides keep the classic detail-section
-  // frame: fg border, rounded/clipped corners, window bg, and no outer
-  // padding/gap — the band spans full width and the rows grid pads itself.
-  return new Panel()
-    .gap(0)
-    .padX(0)
-    .padY(0)
-    .border(fg(0.15))
-    .rounded(3)
-    .clip()
-    .bg(bgWindow())
-    .headerBand([new Icon(icon).w(16).h(16), new Span(title)])
-    .child(rowsBox);
+  return new Panel().section(icon, title).child(rowsBox);
 }
 
 function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
@@ -225,8 +214,9 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .padY(7)
       .cursor("pointer")
       .borderBottom(fg(0.06), 1)
-      .hover((s) => s.bg(fg(0.05)))
-      .selectedSolid(isSelected)
+      .hover(new Style().background(fg(0.05)))
+      .bindSelected(isSelected)
+      .selectedSolid()
       .child(
         new Box()
           .w(28)
@@ -253,7 +243,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   // exact same line between the panes, so the sidebar's own border is
   // dropped here to avoid doubling it — a convergence onto the canonical
   // widget, not a visual change (same color/thickness at rest).
-  const sidebar = new Box().relative().scroll().thinScrollbar().bg(fg(0.03));
+  const sidebar = new Box().relative().scroll().thinScrollbar().background(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──
@@ -316,7 +306,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .grow()
       .minW(0)
       .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
-    portsInput.disabled(!net.reachable);
+    portsInput.enabled(net.reachable);
     const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
     portsInput.onEnter(commitPorts).onBlur(commitPorts);
     rows.push(["Allowed ports", portsInput]);
@@ -338,7 +328,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .border(fg(0.15))
       .rounded(3)
       .clip()
-      .bg(bgWindow())
+      .background(bgWindow())
       .headerBand([new Icon("globe").w(16).h(16), new Span("Network")])
       .child(rowsBox);
   }
@@ -361,7 +351,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     .linearGradient(160, [{ color: rgb(42, 42, 42) }, { color: rgb(5, 5, 5) }])
     .border(fg(0.3))
     .rounded(4)
-    .color(rgb(232, 232, 232))
+    .foreground(rgb(232, 232, 232))
     .weight(700)
     .uppercase()
     .letterSpacing(0.04)

@@ -7,9 +7,9 @@
 
 import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   FlashConsole,
+  type Menu,
   MenuButton,
   StatusBar,
   Toolbar,
@@ -19,9 +19,9 @@ import {
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 export interface FlashViewOpts {
-  fileMenuItems(): MenuItem[];
-  movieMenuItems(): MenuItem[];
-  helpMenuItems(): MenuItem[];
+  readonly file: Menu;
+  readonly movie: Menu;
+  readonly help: Menu;
 }
 
 export interface FlashView {
@@ -37,9 +37,9 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
   const status = signal("No movie loaded");
 
   const menubar = new Toolbar()
-    .child(new MenuButton("File").menu(() => opts.fileMenuItems()))
-    .child(new MenuButton("Movie").menu(() => opts.movieMenuItems()))
-    .child(new MenuButton("Help").menu(() => opts.helpMenuItems()));
+    .child(new MenuButton("File").menu(opts.file))
+    .child(new MenuButton("Movie").menu(opts.movie))
+    .child(new MenuButton("Help").menu(opts.help));
 
   // The movie stage host — relative + black, filled by the driver's launch
   // view / iframe. grow + minH 0 so the window can resize into it.
@@ -48,7 +48,14 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
   const statusbar = new StatusBar().bindText(status);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menubar).child(player).child(statusbar);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .foreground(fg())
+    .child(menubar)
+    .child(player)
+    .child(statusbar);
 
   return {
     root,

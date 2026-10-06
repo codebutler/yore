@@ -4,12 +4,13 @@ import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildSheetView, type SheetViewOpts } from "./view.ts";
 import { STRUCTURE_COMMANDS, structureShortcut } from "./structure.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "sheet-test", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "sheet-test");
   root.own(() => mounted.unmount());
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   return root;
 }
 

@@ -11,10 +11,10 @@ import { createVM } from "../../../sdk/wren/index.ts";
 import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
-import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
+import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
-import { PRELUDE } from "./prelude.ts";
+import { BUZZ_MODULE, missingBuzzImport, PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
@@ -102,6 +102,17 @@ export async function loadScript(
 ) {
   const aliases = new Set();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
+  // The script's own handles on the rooms it talks in: only a room Buzz is
+  // already in (a script never joins one), left when the script is disposed.
+  const heldRooms = new Map<string, ChatRoom>();
+  async function roomFor(chan: string): Promise<ChatRoom | null> {
+    const held = heldRooms.get(chan);
+    if (held?.joined) return held;
+    if (!chatRooms().includes(chan)) return null;
+    const room = await joinChatRoom(chan);
+    heldRooms.set(chan, room);
+    return room;
+  }
 
   // Outgoing-text transform state. hasTransforms gates whether the send
   // path bothers re-entering this VM; lastTransformResult is the slot the
@@ -151,7 +162,7 @@ export async function loadScript(
         return "null";
       }
       try {
-        await sendChatMessage(chan, text);
+        await (await roomFor(chan))?.send(text);
       } catch (e) {
         console.warn(`[script:${name}] msg failed:`, e);
       }
@@ -166,7 +177,7 @@ export async function loadScript(
         return "null";
       }
       try {
-        await sendChatMessage(chan, text, { action: true });
+        await (await roomFor(chan))?.send(text, { action: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
       }
@@ -176,7 +187,7 @@ export async function loadScript(
     "chat.echo": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
-        await localEcho(chan, text);
+        await (await roomFor(chan))?.echo(text);
       } catch (e) {
         console.warn(`[script:${name}] echo failed:`, e);
       }
@@ -201,11 +212,12 @@ export async function loadScript(
       return "null";
     },
     "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
-    "chat.topic": (json: string) => JSON.stringify(roomTopic(JSON.parse(json)) ?? null),
+    "chat.topic": async (json: string) =>
+      JSON.stringify((await roomFor(JSON.parse(json)))?.topic || null),
     "chat.setTopic": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
-        await setTopic(chan, text);
+        await (await roomFor(chan))?.setTopic(text);
       } catch (e) {
         console.warn(`[script:${name}] setTopic failed:`, e);
       }
@@ -252,9 +264,9 @@ export async function loadScript(
       const id = nextTimerId++;
       const fire = () => {
         if (!repeat) timers.delete(id);
-        vm.interpret(`Sys.runTimer_(${id}, ${repeat ? "true" : "false"})`).catch((e: unknown) =>
-          console.warn(`[script:${name}] timer ${id} failed:`, e),
-        );
+        vm.interpret(
+          `import "${BUZZ_MODULE}" for Sys\nSys.runTimer_(${id}, ${repeat ? "true" : "false"})`,
+        ).catch((e: unknown) => console.warn(`[script:${name}] timer ${id} failed:`, e));
       };
       const handle = repeat ? setInterval(fire, delay) : setTimeout(fire, delay);
       timers.set(id, { handle, repeat });
@@ -294,6 +306,9 @@ export async function loadScript(
 
   vm = await createVM({
     stdlib: true,
+    // The module reaches the host through the stdlib's bridge in "main".
+    modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
+    program: { title: () => name },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
@@ -304,7 +319,10 @@ export async function loadScript(
     },
   });
 
-  await vm.interpret(PRELUDE);
+  // A script imports what it uses; one that uses the module without the
+  // import is told the line to add.
+  const missing = missingBuzzImport(source);
+  if (missing) consoleAppend(name, missing, true);
   await vm.interpret(source);
 
   return {
@@ -319,17 +337,23 @@ export async function loadScript(
     // VM wrote nothing, returns the input unchanged.
     applyTransform: async (chan: string, text: string) => {
       lastTransformResult = text;
-      await vm.interpret(`Chat.runTransform_(${wrenJsonLiteral({ chan, text })})`);
+      await vm.interpret(
+        `import "${BUZZ_MODULE}" for Chat\nChat.runTransform_(${wrenJsonLiteral({ chan, text })})`,
+      );
       return lastTransformResult;
     },
     runAlias: (aliasName: string, chan: string, args: string) =>
-      vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
+      vm.interpret(
+        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+      ),
     dispose: () => {
       for (const t of timers.values()) {
         if (t.repeat) clearInterval(t.handle);
         else clearTimeout(t.handle);
       }
       timers.clear();
+      for (const room of heldRooms.values()) void room.leave();
+      heldRooms.clear();
       vm.dispose();
     },
   };

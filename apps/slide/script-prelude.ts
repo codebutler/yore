@@ -9,22 +9,22 @@
 // count/index parse back to numbers. Interpreted into the VM before the script.
 export const SLIDE_PRELUDE = `
 class Slide {
-  static goTo(n) { Host.call("goTo", n.toString) }
-  static count { Num.fromString(Host.call("count", "")) }
-  static index { Num.fromString(Host.call("index", "")) }
-  static answer(message) { Host.call("answer", message.toString) }
+  static goTo(n as Num) { Host.call("goTo", n.toString) }
+  static count as Num { Num.fromString(Host.call("count", "")) }
+  static index as Num { Num.fromString(Host.call("index", "")) }
+  static answer(message as Printable) { Host.call("answer", message.toString) }
   static beep() { Host.call("beep", "") }
-  static wait(seconds) { Host.call("wait", seconds.toString) }
-  static openUrl(url) { Host.call("openUrl", url.toString) }
-  static openFile(path) { Host.call("openFile", path.toString) }
+  static wait(seconds as Num) { Host.call("wait", seconds.toString) }
+  static openUrl(url as String) { Host.call("openUrl", url.toString) }
+  static openFile(path as FilePath) { Host.call("openFile", path.toString) }
 
-  static current { index + 1 }
-  static go(n) { goTo(n - 1) }
+  static current as Num { index + 1 }
+  static go(n as Num) { goTo(n - 1) }
   static next() { goTo(index + 1) }
   static previous() { goTo(index - 1) }
   static prev() { previous() }
   static first() { goTo(0) }
   static last() { goTo(count - 1) }
 }
-var G = {}
+var G as Map(of String, Any) = {}
 `;

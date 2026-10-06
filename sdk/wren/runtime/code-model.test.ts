@@ -4,18 +4,18 @@ import {
   generalMemberBySignature,
   objectOptions,
   procedureOptions,
-  ensureHandler,
   ensureMember,
   findClass,
   generalMembers,
+  handlerParams,
   handlersFor,
   memberAt,
   outline,
   renameFormClass,
-  renameHandlers,
   separatorLines,
+  suggestedHandlerName,
   tokenize,
-  unknownHandlers,
+  type EventObject,
 } from "./code-model.ts";
 
 const FORM = `class Form1 is Form {
@@ -134,59 +134,75 @@ describe("outline", () => {
   });
 });
 
+/** An event object with its wiring (and no types: they do not matter here). */
+function object(name: string, events: string[], wired: Record<string, string> = {}): EventObject {
+  return {
+    name,
+    ...(name === "Form" ? { own: true } : {}),
+    events,
+    wired,
+    samples: Object.fromEntries(events.map((e) => [e, null])),
+  };
+}
+
 describe("handlers", () => {
   const objects = [
-    { name: "Form", events: ["Load", "Unload"] },
-    { name: "Button1", events: ["Click"] },
-    { name: "Text1", events: ["Change", "Click"] },
+    object("Form", ["Load", "Unload"], { Load: "loaded" }),
+    object("Button1", ["Click"], { Click: "Button1_Click" }),
+    object("Text1", ["Change", "Click"], { Click: "greet" }),
   ];
 
-  test("handlersFor names live object/event methods; the rest are general", () => {
-    const src = ensureHandler(FORM, "Form1", "Form", "Load").source;
+  test("handlersFor is the wired methods that exist; the rest are general", () => {
+    const src = ensureMember(
+      FORM,
+      "Form1",
+      "method",
+      "loaded",
+      handlerParams("FormLoadEvent"),
+    ).source;
     const handlers = handlersFor(outline(src), "Form1", objects);
-    expect([...handlers.keys()].sort()).toEqual(["Button1_Click", "Form_Load"]);
+    expect([...handlers.keys()].sort()).toEqual(["Button1_Click", "greet", "loaded"]);
+    expect(handlers.get("greet")).toMatchObject({ object: "Text1", event: "Click" });
     const general = generalMembers(outline(src), "Form1", objects).map((m) => m.name);
-    expect(general).toEqual(["greet", "count", "count=", "make", "new"]);
-    // A renamed-away control's handler is just a general procedure.
-    expect(handlersFor(outline(src), "Form1", objects.slice(0, 1)).has("Button1_Click")).toBe(
-      false,
-    );
+    expect(general).toEqual(["count", "count=", "make", "new"]);
+    // A method named like a handler is general when nothing wires it.
+    const unwired = [object("Button1", ["Click"])];
+    expect(handlersFor(outline(src), "Form1", unwired).size).toBe(0);
   });
 
-  test("ensureHandler inserts a stub before the class brace, caret in the body", () => {
-    const blank = "class Form1 is Form {\n}\n";
-    const once = ensureHandler(blank, "Form1", "Button1", "Click");
-    expect(once.source).toBe("class Form1 is Form {\n  Button1_Click() {\n    \n  }\n}\n");
-    expect(once.caret).toEqual({ line: 3, col: 5 });
-    const twice = ensureHandler(once.source, "Form1", "Text1", "Change");
-    expect(twice.source).toBe(
-      "class Form1 is Form {\n  Button1_Click() {\n    \n  }\n\n  Text1_Change() {\n    \n  }\n}\n",
+  test("a new handler's name and head: the object and event, the event's class", () => {
+    expect(suggestedHandlerName("Button1", "Click")).toBe("button1Click");
+    expect(suggestedHandlerName("Form", "Load")).toBe("formLoad");
+    expect(handlerParams("PressSample(of Button)")).toEqual(["e as PressSample(of Button)"]);
+    expect(handlerParams(null)).toEqual(["e"]);
+    const stub = ensureMember(
+      "class Form1 is Form {\n}\n",
+      "Form1",
+      "method",
+      "button1Click",
+      handlerParams("PressSample(of Button)"),
     );
-    expect(twice.caret).toEqual({ line: 7, col: 5 });
-  });
-
-  test("ensureHandler is idempotent and finds an existing handler's body", () => {
-    const first = ensureHandler(FORM, "Form1", "Button1", "Click");
-    expect(first.source).toBe(FORM);
-    expect(first.caret).toEqual({ line: 3, col: 41 });
-    const stub = ensureHandler("class Form1 is Form {\n}\n", "Form1", "Button1", "Click");
-    expect(ensureHandler(stub.source, "Form1", "Button1", "Click")).toEqual(stub);
+    expect(stub.source).toBe(
+      "class Form1 is Form {\n  button1Click(e as PressSample(of Button)) {\n    \n  }\n}\n",
+    );
+    expect(stub.caret).toEqual({ line: 3, col: 5 });
+    // Idempotent: the method is found, whatever its head says.
+    expect(ensureMember(stub.source, "Form1", "method", "button1Click", ["e"]).source).toBe(
+      stub.source,
+    );
   });
 
   test("a one-line class body is broken open", () => {
-    const out = ensureHandler("class Form1 is Form {}", "Form1", "Form", "Load");
-    expect(out.source).toBe("class Form1 is Form {\n  Form_Load() {\n    \n  }\n}");
-    expect(outline(out.source).classes[0]!.members[0]!.name).toBe("Form_Load");
+    const out = ensureMember("class Form1 is Form {}", "Form1", "method", "formLoad", ["e"]);
+    expect(out.source).toBe("class Form1 is Form {\n  formLoad(e) {\n    \n  }\n}");
     expect(out.caret).toEqual({ line: 3, col: 5 });
   });
 
   test("a deleted class shell is re-created", () => {
-    const out = ensureHandler("// nothing here\n", "Form1", "Button1", "Click");
-    expect(out.source).toBe(
-      "// nothing here\nclass Form1 is Form {\n  Button1_Click() {\n    \n  }\n}\n",
-    );
+    const out = ensureMember("// nothing here\n", "Form1", "method", "go", ["e"]);
+    expect(out.source).toBe("// nothing here\nclass Form1 is Form {\n  go(e) {\n    \n  }\n}\n");
     expect(out.caret).toEqual({ line: 4, col: 5 });
-    expect(findClass(outline(out.source), "Form1")?.members[0]?.name).toBe("Button1_Click");
+    expect(findClass(outline(out.source), "Form1")?.members[0]?.name).toBe("go");
   });
 
   test("Add Procedure kinds", () => {
@@ -210,45 +226,18 @@ describe("renames", () => {
     );
     expect(renameFormClass(src, "Nope", "Main")).toBe(src);
   });
-
-  test("renameHandlers renames the control's handler declarations only", () => {
-    const src = `class Form1 is Form {
-  Button1_Click() {
-    Button1.text = "x"
-    Button1_Click()
-  }
-  Button10_Click() {}
-  Other_Click() {}
-}
-class Helper {
-  Button1_Click() {}
-}
-`;
-    expect(renameHandlers(src, "Form1", "Button1", "Go")).toBe(`class Form1 is Form {
-  Go_Click() {
-    Button1.text = "x"
-    Button1_Click()
-  }
-  Button10_Click() {}
-  Other_Click() {}
-}
-class Helper {
-  Button1_Click() {}
-}
-`);
-  });
 });
 
 describe("Object / Procedure dropdowns", () => {
   const objects = [
-    { name: "Form", events: ["Load", "Unload"] },
-    { name: "Button1", events: ["Click"] },
+    object("Form", ["Load", "Unload"]),
+    object("Button1", ["Click"], { Click: "Button1_Click" }),
   ];
   test("objects, events marked when handled, general procedures by signature", () => {
     const o = outline(FORM);
     expect(objectOptions(objects).map((x) => x.value)).toEqual(["(General)", "Form", "Button1"]);
     expect(procedureOptions(o, "Form1", objects, "Button1")).toEqual([
-      { value: "Click", label: "Click", defined: true },
+      { value: "Click", label: "Click — Button1_Click", defined: true },
     ]);
     expect(procedureOptions(o, "Form1", objects, "Form").map((x) => x.defined)).toEqual([
       false,
@@ -276,40 +265,5 @@ describe("Object / Procedure dropdowns", () => {
       procedure: "(Declarations)",
     });
     expect(generalMemberBySignature(o, "Form1", "greet(_)")?.startLine).toBe(6);
-  });
-});
-
-describe("unknown handlers (M1.1)", () => {
-  const code = `class Form1 is Form {
-  Button1_Click() {}
-  Buton1_Click() {}
-  Form1_Load() {}
-  Form_Load() {}
-  digit_Click() {}
-  Helper_Thing() {}
-  Shared_Click(e) {}
-}
-`;
-  const objects = [
-    { name: "Form", events: ["Load", "Click"] },
-    { name: "Button1", events: ["Click"] },
-  ];
-  test("a <X>_<Event> method whose X is on no form is a warning; the form's own name says Form_", () => {
-    const warnings = unknownHandlers(
-      code,
-      "Form1",
-      objects,
-      new Set(["Click", "Load"]),
-      new Set(["Shared_Click"]),
-    );
-    expect(warnings.map(({ line, message }) => ({ line, message }))).toEqual([
-      { line: 3, message: "No control named Buton1 on Form1; this method never runs." },
-      {
-        line: 4,
-        message:
-          "The form's events are Form_Load, whatever the form is called; Form1_Load never runs.",
-      },
-      { line: 6, message: "No control named digit on Form1; this method never runs." },
-    ]);
   });
 });

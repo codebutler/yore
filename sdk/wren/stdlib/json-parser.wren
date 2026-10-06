@@ -18,8 +18,23 @@
 
 // A generated binding value (a FileIcon, a Font) descends from Value_ and
 // keeps its fields in toMap_; JSON writes it as those fields, so a value
-// can ride inside a Map a script hands the host.
-class Value_ {}
+// can ride inside a Map a script hands the host. Its fields may also arrive
+// as their encoded text (from a VM-thread member), parsed only when one is
+// read; wire_ is that text, made once (values are immutable).
+class Value_ {
+  construct fromMap_(m) { _m = m }
+  construct fromWire_(w) { _w = w }
+  toMap_ { _m == null && _w != null ? (_m = JSON_.parse(_w)) : _m }
+  setMap_(m) {
+    _m = m
+    _w = null
+  }
+  setWire_(w) {
+    _w = w
+    _m = null
+  }
+  wire_ { _w == null ? (_w = JSON_.stringify(_m)) : _w }
+}
 
 class JSON_ {
   static parse(string) {

@@ -1,3 +1,6 @@
+import { notify } from "../../sdk/system/notify.ts";
+import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
 // Miller columns (the NeXT/Finder column browser).
@@ -46,7 +49,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/internal/status.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
-import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
+import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -68,6 +71,7 @@ import {
   type IconGridKeyInput,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -338,7 +342,7 @@ export function createFolderView(opts: {
   // List mode rebuilds its table on every listing (opening a folder, a file
   // landing in this one). When the old table held the keys, the new one takes
   // them, so the arrows keep walking rows instead of falling to the window.
-  let listGrid: DataTable<FolderEntry> | null = null;
+  let listGrid: DataTable | null = null;
   let listFocused = false;
   // Latched before the old table is disposed: removing a focused element
   // reports a blur, which would otherwise clear listFocused first.
@@ -388,7 +392,7 @@ export function createFolderView(opts: {
       body?.dispose();
       body = new Span()
         .p(12)
-        .color(dangerColor())
+        .foreground(dangerColor())
         .uiFont()
         .selectable()
         .text("Render failed: " + (err?.message || err));
@@ -481,15 +485,16 @@ export function createFolderView(opts: {
       grid.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
       );
     }
 
+    const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
     for (const entry of entries) {
-      const tile = new FileTile(glyphForEntry(entry), (entry.label || entry.name) as string, {
+      const tile = new FileTile((entry.label || entry.name) as string, glyphForEntry(entry), {
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         syncing: tileSync(getSyncStatus(entry.path)),
@@ -506,29 +511,37 @@ export function createFolderView(opts: {
         selected: selectionSet.has(entry.path),
         selectable: isGridEntrySelectable(entry),
         dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-        configure: (cell) => configureGridTile(entry, cell, grid),
-        onOpen: () => onOpen(entry),
-        onContext: ({ x, y }) =>
-          openIconMenu(x, y, menuEntry(entry), {
-            onOpen: (en) => onOpen(en as FolderEntry),
-            onRename: (onCommit) => tile.beginRename({ onCommit }),
-            parent: opts.parent ?? null,
-          }),
       });
+      configureGridTile(entry, grid.tileWidget(entry.path)!, grid);
+      tiles.set(entry.path, { entry, tile });
     }
 
+    grid.onOpen((path) => {
+      const at = tiles.get(path);
+      if (at) onOpen(at.entry);
+    });
+    grid.onTileContextMenu(({ id, x, y }) => {
+      const at = tiles.get(id);
+      if (!at) return;
+      openIconMenu(x, y, menuEntry(at.entry), {
+        onOpen: (en) => onOpen(en as FolderEntry),
+        onRename: (onCommit) => void commitFileTileRename(at.tile, onCommit),
+        parent: opts.parent ?? null,
+      });
+    });
     grid.onSelectionChange(syncSelectionFromGrid);
 
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
       });
     });
 
     return new Box().flexCol().grow().minH(0).child(grid);
   }
 
-  function syncSelectionFromGrid(ids: ReadonlySet<string>) {
+  function syncSelectionFromGrid(ids: readonly string[]) {
     const next = new Set(ids);
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
     selectionSet = next;
@@ -550,25 +563,30 @@ export function createFolderView(opts: {
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
     let draggingPaths: readonly string[] = [];
     const priorOpacity = new Map<string, number | undefined>();
-    tile.w(80).fileDragSource({
+    widgetKernel(tile).fileDragSource({
       paths: () => {
-        if (!grid.selectedIds().has(entry.path)) return [entry.path];
-        const paths = [...grid.selectedIds()];
+        const paths = grid.selectedIds();
+        if (!paths.includes(entry.path)) return [entry.path];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const p of paths) {
           const widget = grid.tileWidget(p);
           if (!widget) continue;
-          priorOpacity.set(p, widget.state.paint.opacity);
+          priorOpacity.set(p, widgetKernel(widget).state.paint.opacity);
           widget.opacity(0.5);
         }
       },
       onEnd: () => {
         for (const path of draggingPaths) {
-          grid.tileWidget(path)?.paint({ opacity: priorOpacity.get(path) });
+          const tile = grid.tileWidget(path);
+          if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
         priorOpacity.clear();
         draggingPaths = [];
@@ -583,11 +601,15 @@ export function createFolderView(opts: {
         ? entry.path
         : null;
     if (targetPath) {
-      tile.fileDropTarget({
+      widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
@@ -596,7 +618,7 @@ export function createFolderView(opts: {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
-      tile.fileDropTarget({
+      widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths) => {
           const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
@@ -607,10 +629,14 @@ export function createFolderView(opts: {
   }
 
   function configureFolderDropTarget(widget: Widget, targetPath: string): void {
-    widget.fileDropTarget({
+    widgetKernel(widget).fileDropTarget({
       onDrop: async (paths) => {
         for (const path of paths) await dropOnFolder(path, targetPath);
       },
+      onExternalDropError: (error) =>
+        notify(
+          `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onExternalDrop: async (files) => {
         if (files.length) await importExternalDropFilesInto(files, targetPath);
       },
@@ -629,7 +655,7 @@ export function createFolderView(opts: {
       return wrap.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
@@ -651,34 +677,69 @@ export function createFolderView(opts: {
     const rowWidgets = new Map<string, Widget>();
     const rowLabels = new Map<string, IconGridLabelWidget>();
 
+    const byPath = new Map(entries.map((e) => [e.path, e]));
+    // The Name cell is built once per entry and kept across selection
+    // changes (the table disposes a cell widget only when its row leaves).
+    const nameCells = new Map<string, Widget>();
+    for (const r of entries) {
+      const label = new IconGridLabel(r.label || r.name || "");
+      rowLabels.set(r.path, label);
+      nameCells.set(
+        r.path,
+        new Span().inlineFlex().items("center").gap(6).child(rowGlyph(r)).child(label),
+      );
+    }
+    const rowsNow = () =>
+      entries.map((r) => ({
+        id: r.path,
+        cells: [
+          nameCells.get(r.path)!,
+          kindLabel(r),
+          r.type === "folder" ? "—" : formatBytes(r.size || 0),
+          r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
+        ],
+        sortKeys: [
+          (r.label || r.name || "").toLowerCase(),
+          kindLabel(r),
+          r.type === "folder" ? -1 : r.size || 0,
+          r.modifiedAt || 0,
+        ],
+        selected: sel.has(r.path),
+        muted: r.type !== "folder" && !isGridEntrySelectable(r),
+      }));
+
     function commitSelection() {
       selectionSet = new Set(sel);
       _anchor = anch;
       notifySelection();
-      grid.refresh();
+      grid.data(rowsNow());
     }
 
-    const grid = new DataTable<FolderEntry>()
-      .onRowClick((row, index, info) => {
+    const grid = new DataTable()
+      .rowSelection()
+      .onRowClick(({ id, shift, ctrlOrMeta }) => {
+        const row = byPath.get(id);
+        if (!row) return;
         if (!isGridEntrySelectable(row)) {
           return; // row isn't selectable in this picker mode
         }
-        const orderedRows = grid.visibleRows();
-        if (multi && info.shift && anch) {
-          const aIdx = orderedRows.findIndex((r) => r.path === anch);
-          const bIdx = orderedRows.findIndex((r) => r.path === row.path);
+        const orderedRows = grid.visibleRowIds();
+        if (multi && shift && anch) {
+          const aIdx = orderedRows.indexOf(anch);
+          const bIdx = orderedRows.indexOf(row.path);
           if (aIdx >= 0 && bIdx >= 0) {
             const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
             sel.clear();
             for (let i = lo; i <= hi; i++) {
-              if (isGridEntrySelectable(orderedRows[i])) sel.add(orderedRows[i].path);
+              const ranged = byPath.get(orderedRows[i]);
+              if (ranged && isGridEntrySelectable(ranged)) sel.add(orderedRows[i]);
             }
           } else {
             sel.clear();
             sel.add(row.path);
             anch = row.path;
           }
-        } else if (multi && info.ctrlOrMeta) {
+        } else if (multi && ctrlOrMeta) {
           if (sel.has(row.path)) sel.delete(row.path);
           else sel.add(row.path);
           anch = row.path;
@@ -689,34 +750,43 @@ export function createFolderView(opts: {
         }
         commitSelection();
       })
-      .onRowDblClick((row) => onOpen(row))
-      .configureRow((entry, _index, row) => {
-        rowWidgets.set(entry.path, row);
-        wireRowTransfer(
-          row
-            .cursor("default")
-            .opacity(entry.type !== "folder" && !isGridEntrySelectable(entry) ? 0.45 : 1),
-          entry,
-          () => sel,
-          (path) => rowWidgets.get(path),
-        );
+      .onRowDblClick((id) => {
+        const row = byPath.get(id);
+        if (row) onOpen(row);
       })
-      .onRowContextMenu((entry, _index, event) => {
+      .onRowContextMenu((event) => {
+        const entry = byPath.get(event.id);
+        if (!entry) return;
         openIconMenu(event.x, event.y, menuEntry(entry), {
           onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+          onRename: (onCommit) => {
+            const label = rowLabels.get(entry.path);
+            if (label) void commitIconGridLabelRename(label, onCommit);
+          },
           parent: opts.parent ?? null,
         });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
           onRefresh: () => refresh(),
+          parent: opts.parent ?? null,
         });
       })
-      .persist("folder-view.list")
-      .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
+      .persist("folder-view.list");
+    grid.onRowBuilt((id) => {
+      const entry = byPath.get(id);
+      const row = grid.rowWidget(id);
+      if (!entry || !row) return;
+      rowWidgets.set(entry.path, row);
+      wireRowTransfer(
+        row.cursor("default"),
+        entry,
+        () => sel,
+        (path) => rowWidgets.get(path),
+      );
+    });
     if (multi) grid.multiSelect();
-    grid.onFocusEvent((event) => {
+    widgetKernel(grid).onFocusEvent((event) => {
       if (event.id === grid.id) listFocused = event.focused;
     });
     listGrid = grid;
@@ -724,39 +794,12 @@ export function createFolderView(opts: {
 
     grid
       .columns([
-        {
-          id: "name",
-          header: "Name",
-          sortable: true,
-          width: 280,
-          accessor: (r) => (r.label || r.name || "").toLowerCase(),
-          cell: (r) => {
-            const glyph = rowGlyph(r);
-            const label = new IconGridLabel(r.label || r.name || "");
-            rowLabels.set(r.path, label);
-            return new Span().inlineFlex().items("center").gap(6).child(glyph).child(label);
-          },
-        },
-        { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
-        {
-          id: "size",
-          header: "Size",
-          sortable: true,
-          width: 90,
-          align: "right",
-          accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
-          cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
-        },
-        {
-          id: "modified",
-          header: "Modified",
-          sortable: true,
-          width: 150,
-          accessor: (r) => r.modifiedAt || 0,
-          cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
-        },
+        { id: "name", header: "Name", sortable: true, width: 280 },
+        { id: "type", header: "Kind", sortable: true, width: 110 },
+        { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+        { id: "modified", header: "Modified", sortable: true, width: 150 },
       ])
-      .data(entries);
+      .data(rowsNow());
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
 
     return wrap.child(tableSlot);
@@ -799,26 +842,31 @@ export function createFolderView(opts: {
   ): void {
     let draggingPaths: readonly string[] = [];
     const priorOpacity = new Map<string, number | undefined>();
-    row.fileDragSource({
+    widgetKernel(row).fileDragSource({
       paths: () => {
         const sel = selection();
         if (!sel.has(entry.path)) return [entry.path];
         const paths = [...sel];
         return paths.length > 1 ? paths : [entry.path];
       },
-      prepareExport: () => prepareFileDragExport(entry.path),
+      prepareExport: (paths) => prepareFileDragSnapshot(paths),
+      onExportError: (error) =>
+        notify(
+          `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       onStart: (paths) => {
         draggingPaths = paths;
         for (const path of paths) {
           const widget = widgetFor(path);
           if (!widget) continue;
-          priorOpacity.set(path, widget.state.paint.opacity);
+          priorOpacity.set(path, widgetKernel(widget).state.paint.opacity);
           widget.opacity(0.5);
         }
       },
       onEnd: () => {
         for (const path of draggingPaths) {
-          widgetFor(path)?.paint({ opacity: priorOpacity.get(path) });
+          const tile = widgetFor(path);
+          if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
         priorOpacity.clear();
         draggingPaths = [];
@@ -830,11 +878,15 @@ export function createFolderView(opts: {
       !isUserReadOnly(entry.path) &&
       !readOnly
     ) {
-      row.fileDropTarget({
+      widgetKernel(row).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (paths) => {
           for (const path of paths) await dropOnFolder(path, entry.path);
         },
+        onExternalDropError: (error) =>
+          notify(
+            `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+          ),
         onExternalDrop: async (files) => {
           if (files.length) await importExternalDropFilesInto(files, entry.path);
         },
@@ -852,7 +904,10 @@ export function createFolderView(opts: {
     const strip = new Box().flexRow().items("stretch").grow().minH(0).minW(0).scrollX();
     // Right-click past the last column acts on the deepest open folder.
     strip.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, browsedFolder(), { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, browsedFolder(), {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     return strip;
@@ -942,14 +997,16 @@ export function createFolderView(opts: {
   }
 
   function createColumn(path: string): FolderColumn {
-    const box = new Box()
-      .flexCol()
-      .flexNone()
-      .w(COLUMN_WIDTH)
-      .minH(0)
-      .padY(2)
-      .scrollY()
-      .borderRight(accentColor(0.2))
+    const box = widgetKernel(
+      new Box()
+        .flexCol()
+        .flexNone()
+        .w(COLUMN_WIDTH)
+        .minH(0)
+        .padY(2)
+        .scrollY()
+        .borderRight(accentColor(0.2)),
+    )
       .semantics({ role: "list" })
       .ariaLabel(path === "/" ? "Yore Computer" : path.slice(path.lastIndexOf("/") + 1));
     const column: FolderColumn = { path, box, entries: [], rows: new Map(), labels: new Map() };
@@ -959,7 +1016,10 @@ export function createFolderView(opts: {
       focusEntry(path === currentPath ? null : path);
     });
     box.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, path, { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, path, {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     if (isFolderWritable(path)) configureFolderDropTarget(box, path);
@@ -975,7 +1035,7 @@ export function createFolderView(opts: {
       ? [
           new Span()
             .p(8)
-            .color(dangerColor())
+            .foreground(dangerColor())
             .uiFont()
             .selectable()
             .normalWhitespace()
@@ -1008,11 +1068,14 @@ export function createFolderView(opts: {
         return !!f && isUnder(f, entry.path);
       },
     };
-    const row = new ListRow({ leading: rowGlyph(entry), trailing: chevron, selected: highlighted })
-      .padY(2)
-      .padX(6)
-      .gap(6)
-      .cursor("default")
+    const row = widgetKernel(
+      new ListRow({ leading: rowGlyph(entry), trailing: chevron })
+        .bindSelected(highlighted)
+        .padY(2)
+        .padX(6)
+        .gap(6)
+        .cursor("default"),
+    )
       .semantics({ role: "listitem" })
       .ariaLabel((entry.label || entry.name || "") as string)
       .child(label);
@@ -1032,7 +1095,10 @@ export function createFolderView(opts: {
     row.onRightClick((event) => {
       openIconMenu(event.x, event.y, menuEntry(entry), {
         onOpen: (value) => onOpen(value as FolderEntry),
-        onRename: (onCommit) => column.labels.get(entry.path)?.beginRename({ onCommit }),
+        onRename: (onCommit) => {
+          const label = column.labels.get(entry.path);
+          if (label) void commitIconGridLabelRename(label, onCommit);
+        },
         parent: opts.parent ?? null,
       });
       return { type: "consume" };

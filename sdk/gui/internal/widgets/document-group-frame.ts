@@ -7,11 +7,14 @@
 
 import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
+import { Menu } from "../menu-tree.ts";
+import { Style } from "../style.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import type { DocRect } from "../document-layout-model.ts";
 import type { MenuHandle } from "../../menu.ts";
 import type { Rect, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
-import { documentTabRow, readTabTitle, type DocumentTab } from "./document-tab-row.ts";
+import { documentTabRow, readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import {
@@ -35,7 +38,7 @@ function toDocRect(rect: Rect): DocRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box {
+export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab> extends Box {
   /** The pane area: the layout parents each tab's pane host here. */
   readonly body: Box;
   readonly group: string;
@@ -64,11 +67,7 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
     this.group = group;
     this.flexCol().grow().minW(0).minH(0);
 
-    this.#strip = new Box()
-      .flexRow()
-      .grow()
-      .minW(0)
-      .clip()
+    this.#strip = widgetKernel(new Box().flexRow().grow().minW(0).clip())
       .semantics({ role: "tablist" })
       .onResize(() => this.#updateOverflow());
 
@@ -77,9 +76,9 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
       .w(24)
       .inlineFlex()
       .justify("center")
-      .color(foregroundColor(0.6))
+      .foreground(foregroundColor(0.6))
       .cursor("pointer")
-      .hover((style) => style.color(foregroundColor()).bg(foregroundColor(0.08)))
+      .hover(new Style().foreground(foregroundColor()).background(foregroundColor(0.08)))
       .ariaLabel("All tabs")
       .hidden()
       .child(new Icon("chevron-down").size(14))
@@ -91,13 +90,13 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
       .flexRow()
       .items("stretch")
       .flexNone()
-      .bg(buttonColor())
+      .background(buttonColor())
       .borderBottom(foregroundColor(0.15))
       .child(this.#strip)
       .child(this.#overflow)
       .child(this.#trailing);
 
-    this.body = new Box().grow().relative().minH(0).bg(inputColor());
+    this.body = new Box().grow().relative().minH(0).background(inputColor());
 
     this.child(this.#bar).child(this.body);
     // Any press inside the group — its strip or its pane — gives it the
@@ -288,15 +287,18 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
     const activeId = this.#active.get();
     void import("../../menu.ts").then(({ openMenu }) => {
       if (this.lifecycle === "disposed") return;
+      const menu = new Menu();
+      for (const tab of tabs)
+        menu.add(
+          new Menu(readTabTitle(tab).get())
+            .checked(tab.id === activeId)
+            .onClick(() => this.#onActivate?.(tab.id)),
+        );
       this.#overflowMenu = openMenu(
         {
           x: left,
           y: bottom,
-          items: tabs.map((tab) => ({
-            label: readTabTitle(tab).get(),
-            current: tab.id === activeId,
-            action: () => this.#onActivate?.(tab.id),
-          })),
+          menu,
           onClose: () => {
             this.#overflowMenu = null;
           },

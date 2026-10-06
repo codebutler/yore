@@ -9,6 +9,8 @@
 // `bun test`. The runtime side (registration, VM, console window) lives
 // in sdk/wren/droplets.js.
 
+import { pascalCaseLabel } from "../dictionary.ts";
+
 export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
 
 export const DROPLET_ID_PREFIX = "droplet:";
@@ -100,6 +102,123 @@ export interface DropletRecord {
   type?: string;
   icon?: FileIcon | null;
   startMenu?: unknown;
+  /** A made app's declarations (Make App's stamp, G3): see MadeAppDecl. */
+  app?: unknown;
+}
+
+/** What Make App stamps onto a made app's record from its project's app
+ *  block (sdk/wren/runtime/project-model.ts AppSpec, validated there): the
+ *  registry fields the desktop offers without loading the runtime. */
+export interface MadeAppDecl {
+  /** What it is to the desktop (G5): absent is an app in windows. */
+  readonly kind?: "app" | "game" | "wallpaper" | "saver";
+  readonly scheme?: string;
+  readonly opens?: readonly string[];
+  readonly openExts?: readonly string[];
+  readonly creates?: readonly { label: string; type: string; defaultName: string }[];
+  readonly packages?: readonly string[];
+  readonly launch?: "raise" | "new-window";
+  readonly closeToTray?: boolean;
+  readonly verbs?: readonly {
+    name: string;
+    description?: string;
+    args?: readonly { name: string; type: string }[];
+    returns?: string;
+  }[];
+  readonly events?: readonly {
+    name: string;
+    description?: string;
+    payload?: readonly { name: string; type: string }[];
+  }[];
+  /** A document app's files (G7): their type is one it opens. */
+  readonly document?: { readonly type?: string };
+}
+
+/** A made app's event topic: its script class, lowercase, dot the event
+ *  (Memo Pad's `saved` is `memopad.saved`). */
+export function madeAppTopic(label: string, event: string): string {
+  return `${pascalCaseLabel(label, label).toLowerCase()}.${event}`;
+}
+
+/** `[{name, type}]` as a dictionary's `{name: type}`. */
+function paramRecord(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of Array.isArray(v) ? v : []) {
+    const r = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+    if (typeof r.name === "string" && r.name)
+      out[r.name] = typeof r.type === "string" ? r.type : "any";
+  }
+  return out;
+}
+
+const stringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
+
+/** The registry fields a made app's stamp declares (the record is read
+ *  loosely: a hand-edited record must not break registration). A file its
+ *  New ▸ row makes carries the app as its creator, so opening it launches
+ *  the app. */
+export function madeAppRegistryFields(app: unknown, appId: string) {
+  const d = (app && typeof app === "object" ? app : {}) as Record<string, unknown>;
+  const scheme = typeof d.scheme === "string" && d.scheme ? d.scheme : null;
+  const creates = (Array.isArray(d.creates) ? d.creates : []).flatMap((c: unknown) => {
+    const r = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+    const { label, type, defaultName } = r;
+    if (typeof label !== "string" || typeof type !== "string" || typeof defaultName !== "string")
+      return [];
+    return [{ label, type, defaultName, defaultRecord: { type, creator: appId } }];
+  });
+  // A document app opens the files it makes.
+  const docType =
+    d.document && typeof d.document === "object"
+      ? (d.document as Record<string, unknown>).type
+      : undefined;
+  const opens = [
+    ...new Set([
+      ...stringList(d.opens),
+      ...(typeof docType === "string" && docType ? [docType] : []),
+    ]),
+  ];
+  const openExts = stringList(d.openExts);
+  const packages = stringList(d.packages);
+  const named = (v: unknown) =>
+    (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+      const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+      return typeof r.name === "string" && r.name ? [r] : [];
+    });
+  const verbs = Object.fromEntries(
+    named(d.verbs).map((v) => [
+      v.name as string,
+      {
+        description: typeof v.description === "string" ? v.description : "",
+        args: paramRecord(v.args),
+        // The program shows what a verb should show; the dispatcher does not
+        // bring its windows forward (one closed to the tray stays there).
+        raises: false,
+        ...(typeof v.returns === "string" && v.returns !== "void" ? { returns: v.returns } : {}),
+      },
+    ]),
+  );
+  const label = appId.startsWith("droplet:") ? appId.slice("droplet:".length) : appId;
+  const events = Object.fromEntries(
+    named(d.events).map((e) => [
+      e.name as string,
+      {
+        description: typeof e.description === "string" ? e.description : "",
+        payload: paramRecord(e.payload),
+        topic: madeAppTopic(label, e.name as string),
+      },
+    ]),
+  );
+  return {
+    ...(scheme ? { scheme } : {}),
+    ...(opens.length ? { opens } : {}),
+    ...(openExts.length ? { openExts } : {}),
+    ...(creates.length ? { creates } : {}),
+    ...(packages.length ? { packages } : {}),
+    ...(Object.keys(verbs).length ? { verbs } : {}),
+    ...(Object.keys(events).length ? { events } : {}),
+  };
 }
 
 /** The registry row a droplet file becomes (everything but its module).
@@ -112,13 +231,26 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
   const label = dropletStem(entry.name);
   if (kind === "wrench") {
     const icon = iconBase(entry.icon) || MADE_APP_ICON;
+    // A hidden (ad-hoc) run is always an app in windows.
+    const appKind = hidden ? "app" : madeAppKind(entry.app);
     return {
       kind,
+      appKind,
       label,
-      category: hidden ? "shell" : entry.startMenu === false ? "droplet" : "app",
+      // A visual lists where its kind does: Games, the wallpaper picker, the
+      // screensaver pool (G5).
+      category: hidden
+        ? "shell"
+        : appKind !== "app"
+          ? appKind
+          : entry.startMenu === false
+            ? "droplet"
+            : "app",
       icon,
       fileIcon: icon,
       description: `Made with Wrench (${entry.name})`,
+      // A hidden (ad-hoc) run claims nothing: only the installed app does.
+      ...(hidden ? {} : madeAppRegistryFields(entry.app, dropletIdForStem(label))),
     } as const;
   }
   return {
@@ -139,6 +271,13 @@ function iconBase(icon: unknown): string {
   if (typeof icon === "string") return icon;
   const base = icon && typeof icon === "object" ? (icon as { base?: unknown }).base : null;
   return typeof base === "string" ? base : "";
+}
+
+/** What a made app's stamp says it is to the desktop (G5): its `kind`, or
+ *  an app in windows when it says nothing it means. */
+export function madeAppKind(app: unknown): "app" | "game" | "wallpaper" | "saver" {
+  const kind = app && typeof app === "object" ? (app as { kind?: unknown }).kind : undefined;
+  return kind === "game" || kind === "wallpaper" || kind === "saver" ? kind : "app";
 }
 
 /** A made app with no icon of its own wears Wrench's. */
@@ -187,6 +326,13 @@ export function madeAppRecord(opts: {
   icon: string;
   startMenu: boolean;
   sourceId: string;
+  /** The project's app block, as stored (null: every default). */
+  app?: MadeAppDecl | null;
+  /** The project's own file when it was made: its relative library imports
+   *  resolve against it. */
+  sourcePath?: string;
+  /** The libraries it imports, as their texts by absolute path (F12). */
+  libraries?: Readonly<Record<string, string>>;
 }) {
   return {
     type: "wrench",
@@ -195,6 +341,9 @@ export function madeAppRecord(opts: {
     icon: { base: madeAppIcon(opts.icon) },
     startMenu: opts.startMenu,
     madeFrom: opts.sourceId,
+    app: opts.app ?? null,
+    sourcePath: opts.sourcePath ?? "",
+    libraries: opts.libraries ?? {},
   };
 }
 
@@ -202,9 +351,10 @@ export function madeAppRecord(opts: {
 // dispatches to — `class Main` statics. Static source analysis (not VM
 // reflection — Wren has no respondsTo for statics) keeps detection
 // cheap and lets the manifest be generated without booting a VM.
+// onOpen takes one parameter, annotated or not (`onOpen(path as FilePath)`).
 const HANDLER_RE = {
   onRun: /^\s*static\s+onRun\s*\(\s*\)/m,
-  onOpen: /^\s*static\s+onOpen\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\)/m,
+  onOpen: /^\s*static\s+onOpen\s*\(\s*[A-Za-z_][A-Za-z0-9_]*(\s+as\s[^\n,]*)?\s*\)/m,
   onIdle: /^\s*static\s+onIdle\s*\(\s*\)/m,
   onQuit: /^\s*static\s+onQuit\s*\(\s*\)/m,
 };
@@ -218,4 +368,24 @@ export function detectHandlers(source: unknown) {
     onIdle: hasMain && HANDLER_RE.onIdle.test(src),
     onQuit: hasMain && HANDLER_RE.onQuit.test(src),
   };
+}
+
+/** Why a droplet script is refused, or null when it may run. A script with
+ *  a `class Main` runs only when Main is a Droplet (the bootstrap's
+ *  `Droplet`, sdk/wren/stdlib/droplet.wren; design decision 10.10), which
+ *  declares the handlers the runner calls. A script with no Main just runs
+ *  top to bottom. The message names the line and gives it back fixed, so
+ *  the fix is one line. */
+export function dropletProblem(source: unknown): string | null {
+  const src = String(source || "");
+  const found = /^([ \t]*)class\s+Main\b([^{\n]*)/m.exec(src);
+  if (!found) return null;
+  if (/^\s*is\s+Droplet\b/.test(found[2] ?? "")) return null;
+  const line = src.slice(0, found.index).split("\n").length;
+  const text = src.slice(found.index).split("\n")[0] ?? "";
+  const fixed = text.replace(
+    /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
+    "class Main is Droplet",
+  );
+  return `Main is not a Droplet, so the droplet did not run. Change line ${line} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
 }

@@ -3,9 +3,9 @@ import { createBreakpointStore } from "./debug-model.ts";
 import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
-import { Box, ToolButton, Window } from "../../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { Box, ToolButton, type ToolPalette, Window } from "../../sdk/gui/toolkit.ts";
+import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
@@ -13,7 +13,8 @@ import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+let releaseStorage = () => {};
+afterEach(() => releaseStorage());
 
 function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
   // Mounted in a recording UI environment: the view's popups (right-click
@@ -22,8 +23,8 @@ function recordingWindow(target = "test-window"): { root: Window; renderer: Reco
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = environment.mount(root);
   root.own(() => mounted.unmount());
-  root.reveal(false);
-  root.selectInputLead(true);
+  windowSystem(root).reveal(false);
+  windowSystem(root).selectInputLead(true);
   return { root, renderer };
 }
 
@@ -47,13 +48,8 @@ function hiddenIn(node: WidgetNode, root: WidgetNode): boolean {
 
 function setup() {
   const values = new Map<string, string>();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const installed: CodeHistory[] = [];
@@ -75,6 +71,9 @@ function setup() {
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     library: signal(null),
+    watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
+    watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
+    onOpenLibrary: (path) => calls.push(`open-library:${path}`),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
@@ -190,7 +189,15 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
-  expect(shown(main)).toEqual(["Start", "End", "Run: Form1", "Add Form", "Add Module", "Make App"]);
+  expect(shown(main)).toEqual([
+    "Start",
+    "End",
+    "Run: Form1",
+    "Add Form",
+    "Add Module",
+    "Add UserControl",
+    "Make App",
+  ]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
@@ -248,10 +255,9 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   // menu, ahead of the standard rows.
   const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
   expect(
-    s.view.dock
-      .panelMenuItems("toolbox")
+    rowsOf((palette as ToolPalette<string>).viewMenu())
       .slice(0, 2)
-      .map((item) => [item.label, item.indicator]),
+      .map((item) => [item.getText(), item.getIndicator()]),
   ).toEqual([
     ["Icons", "radio"],
     ["List", "radio"],
@@ -271,7 +277,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
 
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   expect(texts(s.view.root)).toContain("Click or drag on the form to place a Button");
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
@@ -286,7 +292,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   expect(buttonNode?.state.content.text).toBe("button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 200, 100);
   s.pointer("move", 290, 150);
   s.pointer("up", 290, 150);
@@ -298,7 +304,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
 
 test("move, resize, and the form's Artboard handle commit one change each and keep the widget alive", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const wrapper = s.wrappers()[0]!;
@@ -356,10 +362,10 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
 
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
   const s = setup();
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 20, 20);
   s.pointer("up", 20, 20);
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 20, 80);
   s.pointer("up", 20, 80);
   expect(s.store.doc.get().controls).toHaveLength(2);
@@ -371,7 +377,7 @@ test("keymap: Delete removes the selection, mod+A selects all, Escape returns to
   expect(s.key("Delete").handled).toBe(true);
   expect(s.store.doc.get().controls).toHaveLength(0);
   expect(s.wrappers()).toHaveLength(0);
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   expect(s.key("Escape").handled).toBe(true);
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
   s.view.dispose();
@@ -387,6 +393,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
 import { Input, MenuButton, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
   const row = descendants(s.view.grid).find(
@@ -408,12 +415,12 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(all).not.toContain("Appearance");
   for (const label of [
     "(Name)",
-    "Text",
+    "Title",
     "Resizable",
     "Titlebar",
     "Closable",
     "StartUpPosition",
-    "BackColor",
+    "Background",
     "Width",
     "Height",
   ])
@@ -423,20 +430,11 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   ).toBe(true);
   expect((gridEditor(s, "Width") as Input).getValue()).toBe("480");
 
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const after = texts(s.view.root);
-  for (const label of [
-    "(Name)",
-    "Text",
-    "Enabled",
-    "Left",
-    "Top",
-    "ForeColor",
-    "Font",
-    "ToolTipText",
-  ])
+  for (const label of ["(Name)", "Text", "Enabled", "Left", "Top", "Foreground", "Font", "Tooltip"])
     expect(after).toContain(label);
   expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("button1");
   expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
@@ -445,17 +443,19 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("text");
   expect(texts(s.view.root)).toContain(
-    "The text displayed on the button. An & before a letter makes it the access key.",
+    "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
   );
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("text");
-  expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");
+  expect(texts(s.view.root)).toContain(
+    "The text in the form's title bar at run time (`this.title` in code).",
+  );
   s.view.dispose();
 });
 
 test("a grid edit previews live, commits one undo step, and a bad name is rejected", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const caption = gridEditor(s, "Text")!;
@@ -488,7 +488,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
 
 test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   expect(s.key("G").handled).toBe(true);
@@ -523,20 +523,27 @@ function pressOf(s: ReturnType<typeof setup>) {
     });
   return { button, press };
 }
-const labels = (items: readonly MenuItem[]) => items.map((item) => item.label ?? "—");
+const labels = (items: readonly Menu[]) =>
+  items.map((item) => (item.isSeparator() ? "—" : item.getText()));
+/** A menu's items as it opens (a live menu fills itself), or fresh items. */
+const rowsOf = (menu: Menu | readonly Menu[]): Menu[] => {
+  const m = menu instanceof Menu ? menu : new Menu().replaceItems(menu);
+  menuOpening(m);
+  return m.items().filter((item) => item.isVisible());
+};
 
 test("Panels▾ lists every panel, checked while it is open", () => {
   const s = setup();
-  const rows = () => s.view.dock.viewMenuItems();
-  const properties = () => rows().find((row) => row.label === "Properties")!;
+  const rows = () => rowsOf(s.view.dock.viewMenuItems());
+  const properties = () => rows().find((row) => row.getText() === "Properties")!;
   expect(labels(rows())).toEqual(
     expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Menu Editor"]),
   );
-  expect(properties().indicator).toBe("check");
-  expect(properties().current).toBe(true);
-  properties().action!();
-  expect(s.view.dock.isVisible("properties").get()).toBe(false);
-  expect(properties().current).toBe(false);
+  expect(properties().getIndicator()).toBe("check");
+  expect(properties().isChecked()).toBe(true);
+  properties().click();
+  expect(s.view.dock.isPanelVisible("properties")).toBe(false);
+  expect(properties().isChecked()).toBe(false);
   s.view.dispose();
 });
 
@@ -544,19 +551,17 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   const s = setup();
   const { button, press } = pressOf(s);
   for (const x of [20, 150]) {
-    s.store.armCreate("button");
+    s.store.armCreate("Button");
     s.pointer("down", x, 20 + x / 10);
     s.pointer("up", x, 20 + x / 10);
   }
   const ids = s.store.doc.get().controls.map((c) => c.id);
   s.store.selection.set([ids[1]!, ids[0]!]);
   // Align▾ is a menu of the Align rows, enabled as the Format menu's are.
-  const align = (await (button("Align") as ToolButton).asMenuRow().items!) as () => Promise<
-    MenuItem[]
-  >;
-  const rows = await align();
-  expect(rows[0]).toMatchObject({ label: "Lefts", disabled: false });
-  rows[0]!.action!();
+  const rows = rowsOf((button("Align") as ToolButton).getMenu()!);
+  expect(rows[0]!.getText()).toBe("Lefts");
+  expect(rows[0]!.isEnabled()).toBe(true);
+  rows[0]!.click();
   expect(s.store.doc.get().controls.map((c) => c.x)).toEqual([150, 150]);
   press("Lock Controls");
   expect(button("Lock Controls").state.semantics.pressed).toBe(true);
@@ -573,9 +578,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "—",
     "Order",
   ]);
-  expect(edit[1]).toMatchObject({ shortcut: "Ctrl+C", disabled: false });
-  edit[1]!.action!();
-  s.view.editMenuItems()[2]!.action!();
+  expect([edit[1]!.getShortcutHint(), edit[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
+  edit[1]!.click();
+  s.view.editMenuItems()[2]!.click();
   expect(s.store.doc.get().controls).toHaveLength(4);
   s.store.selection.set([ids[0]!]);
   expect(s.key("ArrowRight").handled).toBe(true);
@@ -596,7 +601,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
 
 test("document undo follows the Code tab instead of the form history", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 20, 30);
   s.pointer("up", 20, 30);
   expect(s.store.doc.get().controls).toHaveLength(1);
@@ -669,12 +674,19 @@ test("Run▾ picks the startup object as one undoable step; Main.run() waits for
         n instanceof ToolButton && n.state.content.tooltip === "Startup Object",
     )!;
   expect(picker().state.content.text).toBe("Run: Form1");
-  const rows = (await (picker().asMenuRow().items as () => Promise<MenuItem[]>)()) ?? [];
-  expect(labels(rows)).toEqual(["—", "Form1", "Form2", "Main.run()", "—", "Project Properties…"]);
-  expect(rows.find((r) => r.label === "Form1")!.current).toBe(true);
+  const rows = rowsOf(picker().getMenu()!);
+  expect(labels(rows)).toEqual([
+    "Startup Object",
+    "Form1",
+    "Form2",
+    "Main.run()",
+    "—",
+    "Project Properties…",
+  ]);
+  expect(rows.find((r) => r.getText() === "Form1")!.isChecked()).toBe(true);
   // No module declares Main.run() yet, so it cannot be a dead choice.
-  expect(rows.find((r) => r.label === "Main.run()")!.disabled).toBe(true);
-  rows.find((r) => r.label === "Form2")!.action!();
+  expect(!rows.find((r) => r.getText() === "Main.run()")!.isEnabled()).toBe(true);
+  rows.find((r) => r.getText() === "Form2")!.click();
   const form2 = s.project.project.get().forms[1]!.id;
   expect(s.project.info.get().startup).toBe(form2);
   expect(picker().state.content.text).toBe("Run: Form2");
@@ -817,7 +829,7 @@ test("F10, F11 and Shift+F11 step beside VB's F8 keys", () => {
 
 test("the Form Layout, Color Palette and Object Browser panels are gone", () => {
   const s = setup();
-  const labels = s.view.dock.viewMenuItems().map((item) => ("label" in item ? item.label : ""));
+  const labels = s.view.dock.viewMenuItems().map((item) => item.getText());
   for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
     expect(labels).not.toContain(gone);
   expect(labels).toContain("Outline");
@@ -869,8 +881,9 @@ test("a press on a docked panel leaves the panels on the editor window's tab; a 
     });
   press(nameRow.id);
   expect(s.project.frontWindow.get()).toBe("editor1");
-  s.pointer("down", 5, 5);
-  s.pointer("up", 5, 5);
+  // A press among the main window's documents (its tab strip) takes them back.
+  const tabRow = descendants(root).find((node) => node.state.content.text === "Form1 [Design]")!;
+  press(tabRow.id);
   expect(s.project.frontWindow.get()).toBe("main");
 });
 

@@ -1,0 +1,2606 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.iso",
+    "bytes": 70516736,
+    "sha256": "36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6"
+  },
+  "wrapper": "dbc43e562af8726e578cba75caeea043dc8a64d8",
+  "engine": "f08e4aa189eb02015568aea1085dab77a187c330",
+  "composited": true,
+  "runs": [
+    {
+      "name": "browser/WebGL, live theme and same-page disc upgrade",
+      "checks": [
+        {
+          "name": "previous disc booted before update",
+          "ok": true,
+          "detail": {
+            "size": 70516736,
+            "version": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+          }
+        },
+        {
+          "name": "installed disc replaced and new engine booted",
+          "ok": true,
+          "detail": {
+            "freshEngine": true,
+            "size": 70516736,
+            "version": "36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6"
+          }
+        },
+        {
+          "name": "HTTP fetch through Surf TCP transport",
+          "ok": true,
+          "detail": {
+            "characters": 32770,
+            "marker": "Surf café 🌊",
+            "ok": true,
+            "pending": false
+          }
+        },
+        {
+          "name": "requested JIT mode applied",
+          "ok": true,
+          "detail": {
+            "gpu": true,
+            "jitDisabled": false,
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+          }
+        },
+        {
+          "name": "webgl",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 1.0"
+          }
+        },
+        {
+          "name": "webgl2",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              },
+              {
+                "errors": [],
+                "name": "instanced draw"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 2.0"
+          }
+        },
+        {
+          "name": "JavaScript hot loops and recursion",
+          "ok": true,
+          "detail": {
+            "result": 5999700000,
+            "scriptMs": 34
+          }
+        },
+        {
+          "name": "Deep recursion returns through the portable interpreter",
+          "ok": true,
+          "detail": {
+            "depth": 20000,
+            "result": 200010000
+          }
+        },
+        {
+          "name": "Shared functions survive allocation churn and type changes",
+          "ok": true,
+          "detail": {
+            "allocatedObjects": 72000,
+            "members": 6,
+            "typeChanges": 144
+          }
+        },
+        {
+          "name": "webgl displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "webgl2 displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "window resize reaches Gecko",
+          "ok": true,
+          "detail": {
+            "before": {
+              "height": 440,
+              "width": 589
+            },
+            "after": {
+              "height": 530,
+              "width": 709
+            }
+          }
+        },
+        {
+          "name": "keyboard and form submission",
+          "ok": true,
+          "detail": [
+            {
+              "name": "submit",
+              "value": "Surf42"
+            }
+          ]
+        },
+        {
+          "name": "select popup pixels reach the host",
+          "ok": true,
+          "detail": {
+            "bottom": 664,
+            "height": 92,
+            "left": 394,
+            "right": 480,
+            "top": 572,
+            "width": 86,
+            "x": 394,
+            "y": 572
+          }
+        },
+        {
+          "name": "pointer selection fires one input then change",
+          "ok": true,
+          "detail": [
+            {
+              "id": "choice",
+              "type": "input",
+              "value": "Second"
+            },
+            {
+              "id": "choice",
+              "type": "change",
+              "value": "Second"
+            }
+          ]
+        },
+        {
+          "name": "open popup keyboard selection",
+          "ok": true,
+          "detail": "Third"
+        },
+        {
+          "name": "Escape cancels popup without change events",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "outside click dismisses popup without changing selection",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "popup skips disabled options and disabled optgroups",
+          "ok": true,
+          "detail": {
+            "events": [
+              {
+                "id": "grouped",
+                "type": "input",
+                "value": "unicode"
+              },
+              {
+                "id": "grouped",
+                "type": "change",
+                "value": "unicode"
+              }
+            ],
+            "value": "unicode"
+          }
+        },
+        {
+          "name": "open popup tracks option mutations",
+          "ok": true,
+          "detail": "Fourth"
+        },
+        {
+          "name": "long popup stays inside the host viewport",
+          "ok": true,
+          "detail": {
+            "bottom": 900,
+            "height": 492,
+            "left": 394,
+            "right": 495,
+            "top": 408,
+            "width": 101,
+            "x": 394,
+            "y": 408
+          }
+        },
+        {
+          "name": "popup wheel scrolls options without scrolling the page",
+          "ok": true,
+          "detail": {
+            "index": 20,
+            "scroll": 0
+          }
+        },
+        {
+          "name": "long popup keyboard reaches the last option",
+          "ok": true
+        },
+        {
+          "name": "removing the select closes its popup",
+          "ok": true
+        },
+        {
+          "name": "wheel scrolling",
+          "ok": true,
+          "detail": {
+            "before": 0,
+            "after": 400
+          }
+        },
+        {
+          "name": "wheel scroll back to top",
+          "ok": true
+        },
+        {
+          "name": "Go submits the edited address",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "link navigation",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "history back",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+        },
+        {
+          "name": "history forward",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "repeated history traversal preserves forward entries",
+          "ok": true,
+          "detail": {
+            "cycles": 3
+          }
+        },
+        {
+          "name": "host alert dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"FAMILY-RIG\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko alert probe\"\n        - button \"OK\" [ref=e19]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:17 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "host prompt dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"FAMILY-RIG\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko prompt probe\"\n        - textbox [ref=e27]: default\n          - StaticText \"default\"\n        - button \"Cancel\" [ref=e28]\n        - button \"OK\" [ref=e29]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:17 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "prompt result preserves whitespace",
+          "ok": true,
+          "detail": [
+            {
+              "name": "alert",
+              "value": "closed"
+            },
+            {
+              "name": "prompt",
+              "value": "  Surf prompt answer  "
+            }
+          ]
+        },
+        {
+          "name": "host context menu",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"FAMILY-RIG\" [ref=e20]\n              - StaticText \"FAMILY-RIG\"\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\": 168\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:17 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - menu\n    - StaticText \"Back\"\n    - StaticText \"Forward\"\n    - StaticText \"Reload\"\n    - StaticText \"Open Link\"\n    - StaticText \"Open Link in New Window\"\n    - StaticText \"Copy Link\"\n    - StaticText \"Copy\"\n    - StaticText \"Select All\"\n    - StaticText \"Save Page As…\""
+        },
+        {
+          "name": "theme-aware engine API is present",
+          "ok": true
+        },
+        {
+          "name": "Yore default fields, checks, ranges, iframe, and shadow controls",
+          "ok": true,
+          "detail": {
+            "authored": {
+              "accent": "rgb(150, 10, 80)",
+              "background": "rgb(255, 230, 240)",
+              "border": "rgb(150, 10, 80)",
+              "borderStyle": "dashed",
+              "color": "rgb(150, 10, 80)",
+              "font": "serif",
+              "radius": "9px"
+            },
+            "check": {
+              "accent": "rgb(40, 70, 140)",
+              "background": "rgb(255, 255, 255)",
+              "border": "rgba(40, 70, 140, 0.6)",
+              "borderStyle": "solid",
+              "color": "rgb(34, 34, 34)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "frame": "rgb(40, 60, 120)",
+            "range": {
+              "accent": "rgb(40, 70, 140)",
+              "background": "rgba(0, 0, 0, 0)",
+              "border": "rgb(0, 0, 0)",
+              "borderStyle": "none",
+              "color": "rgb(0, 0, 0)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "shadow": "rgb(40, 60, 120)",
+            "state": {
+              "end": 0,
+              "focused": "",
+              "start": 0,
+              "value": "Keep this value"
+            },
+            "text": {
+              "accent": "rgb(40, 70, 140)",
+              "background": "rgb(255, 255, 255)",
+              "border": "rgba(40, 70, 140, 0.4)",
+              "borderStyle": "solid",
+              "color": "rgb(40, 60, 120)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            }
+          }
+        },
+        {
+          "name": "Yore UI font loaded in Gecko",
+          "ok": true
+        },
+        {
+          "name": "light green accent updates existing controls and frames",
+          "ok": true,
+          "detail": {
+            "authored": {
+              "accent": "rgb(150, 10, 80)",
+              "background": "rgb(255, 230, 240)",
+              "border": "rgb(150, 10, 80)",
+              "borderStyle": "dashed",
+              "color": "rgb(150, 10, 80)",
+              "font": "serif",
+              "radius": "9px"
+            },
+            "check": {
+              "accent": "rgb(25, 105, 55)",
+              "background": "rgb(255, 255, 255)",
+              "border": "rgba(25, 105, 55, 0.6)",
+              "borderStyle": "solid",
+              "color": "rgb(34, 34, 34)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "frame": "rgb(20, 85, 45)",
+            "range": {
+              "accent": "rgb(25, 105, 55)",
+              "background": "rgba(0, 0, 0, 0)",
+              "border": "rgb(0, 0, 0)",
+              "borderStyle": "none",
+              "color": "rgb(0, 0, 0)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "shadow": "rgb(20, 85, 45)",
+            "state": {
+              "end": 1,
+              "focused": "text",
+              "start": 0,
+              "value": "Keep this value"
+            },
+            "text": {
+              "accent": "rgb(25, 105, 55)",
+              "background": "rgb(255, 255, 255)",
+              "border": "rgba(25, 105, 55, 0.4)",
+              "borderStyle": "solid",
+              "color": "rgb(20, 85, 45)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            }
+          }
+        },
+        {
+          "name": "light green preserves value, focus, and selection",
+          "ok": true,
+          "detail": {
+            "end": 1,
+            "focused": "text",
+            "start": 0,
+            "value": "Keep this value"
+          }
+        },
+        {
+          "name": "light green preserves page-authored CSS",
+          "ok": true,
+          "detail": {
+            "accent": "rgb(150, 10, 80)",
+            "background": "rgb(255, 230, 240)",
+            "border": "rgb(150, 10, 80)",
+            "borderStyle": "dashed",
+            "color": "rgb(150, 10, 80)",
+            "font": "serif",
+            "radius": "9px"
+          }
+        },
+        {
+          "name": "light green keeps the authored input painted",
+          "ok": true
+        },
+        {
+          "name": "dark purple accent updates existing controls and frames",
+          "ok": true,
+          "detail": {
+            "authored": {
+              "accent": "rgb(150, 10, 80)",
+              "background": "rgb(255, 230, 240)",
+              "border": "rgb(150, 10, 80)",
+              "borderStyle": "dashed",
+              "color": "rgb(150, 10, 80)",
+              "font": "serif",
+              "radius": "9px"
+            },
+            "check": {
+              "accent": "rgb(185, 145, 255)",
+              "background": "rgb(23, 16, 35)",
+              "border": "rgba(185, 145, 255, 0.6)",
+              "borderStyle": "solid",
+              "color": "rgb(34, 34, 34)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "frame": "rgb(210, 185, 255)",
+            "range": {
+              "accent": "rgb(185, 145, 255)",
+              "background": "rgba(0, 0, 0, 0)",
+              "border": "rgb(251, 251, 254)",
+              "borderStyle": "none",
+              "color": "rgb(251, 251, 254)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            },
+            "shadow": "rgb(210, 185, 255)",
+            "state": {
+              "end": 1,
+              "focused": "text",
+              "start": 0,
+              "value": "Keep this value"
+            },
+            "text": {
+              "accent": "rgb(185, 145, 255)",
+              "background": "rgb(23, 16, 35)",
+              "border": "rgba(185, 145, 255, 0.4)",
+              "borderStyle": "solid",
+              "color": "rgb(210, 185, 255)",
+              "font": "\"VT323\", sans-serif",
+              "radius": "0px"
+            }
+          }
+        },
+        {
+          "name": "dark purple preserves value, focus, and selection",
+          "ok": true,
+          "detail": {
+            "end": 1,
+            "focused": "text",
+            "start": 0,
+            "value": "Keep this value"
+          }
+        },
+        {
+          "name": "dark purple preserves page-authored CSS",
+          "ok": true,
+          "detail": {
+            "accent": "rgb(150, 10, 80)",
+            "background": "rgb(255, 230, 240)",
+            "border": "rgb(150, 10, 80)",
+            "borderStyle": "dashed",
+            "color": "rgb(150, 10, 80)",
+            "font": "serif",
+            "radius": "9px"
+          }
+        },
+        {
+          "name": "dark purple keeps the authored input painted",
+          "ok": true
+        },
+        {
+          "name": "native dropdown preserves author-styled option pixels",
+          "ok": true,
+          "detail": 5605
+        },
+        {
+          "name": "changing accent repaints an open dropdown",
+          "ok": true,
+          "detail": {
+            "before": {
+              "hash": -2034982583,
+              "height": 116,
+              "width": 216
+            },
+            "after": {
+              "hash": -2073155705,
+              "height": 116,
+              "width": 216
+            }
+          }
+        },
+        {
+          "name": "themed dropdown retains native keyboard selection",
+          "ok": true
+        },
+        {
+          "name": "focused listbox selection uses the selected accent",
+          "ok": true,
+          "detail": {
+            "background": "rgb(35, 67, 47)",
+            "color": "rgb(165, 230, 195)"
+          }
+        },
+        {
+          "name": "themed checkbox retains native checked state",
+          "ok": true
+        },
+        {
+          "name": "themed form retains native submission",
+          "ok": true
+        },
+        {
+          "name": "target blank opens a Surf window",
+          "ok": true
+        },
+        {
+          "name": "new Surf window loads its target",
+          "ok": true
+        },
+        {
+          "name": "target blank preserves the original page",
+          "ok": true,
+          "detail": "Gecko probe PASS"
+        },
+        {
+          "name": "native popup defaults use Yore typography",
+          "ok": true,
+          "detail": {
+            "authored": "serif",
+            "first": "\"VT323\", sans-serif",
+            "popup": "\"VT323\", sans-serif"
+          }
+        },
+        {
+          "name": "native popup retains page-authored option typography",
+          "ok": true,
+          "detail": {
+            "authored": "serif",
+            "first": "\"VT323\", sans-serif",
+            "popup": "\"VT323\", sans-serif"
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "WebGL 2 first",
+      "checks": [
+        {
+          "name": "HTTP fetch through Surf TCP transport",
+          "ok": true,
+          "detail": {
+            "characters": 32770,
+            "marker": "Surf café 🌊",
+            "ok": true,
+            "pending": false
+          }
+        },
+        {
+          "name": "requested JIT mode applied",
+          "ok": true,
+          "detail": {
+            "gpu": true,
+            "jitDisabled": false,
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+          }
+        },
+        {
+          "name": "webgl2",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              },
+              {
+                "errors": [],
+                "name": "instanced draw"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 2.0"
+          }
+        },
+        {
+          "name": "webgl",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 1.0"
+          }
+        },
+        {
+          "name": "JavaScript hot loops and recursion",
+          "ok": true,
+          "detail": {
+            "result": 5999700000,
+            "scriptMs": 29
+          }
+        },
+        {
+          "name": "Deep recursion returns through the portable interpreter",
+          "ok": true,
+          "detail": {
+            "depth": 20000,
+            "result": 200010000
+          }
+        },
+        {
+          "name": "Shared functions survive allocation churn and type changes",
+          "ok": true,
+          "detail": {
+            "allocatedObjects": 72000,
+            "members": 6,
+            "typeChanges": 144
+          }
+        },
+        {
+          "name": "webgl displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "webgl2 displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "window resize reaches Gecko",
+          "ok": true,
+          "detail": {
+            "before": {
+              "height": 440,
+              "width": 589
+            },
+            "after": {
+              "height": 530,
+              "width": 709
+            }
+          }
+        },
+        {
+          "name": "keyboard and form submission",
+          "ok": true,
+          "detail": [
+            {
+              "name": "submit",
+              "value": "Surf42"
+            }
+          ]
+        },
+        {
+          "name": "select popup pixels reach the host",
+          "ok": true,
+          "detail": {
+            "bottom": 634,
+            "height": 92,
+            "left": 364,
+            "right": 450,
+            "top": 542,
+            "width": 86,
+            "x": 364,
+            "y": 542
+          }
+        },
+        {
+          "name": "pointer selection fires one input then change",
+          "ok": true,
+          "detail": [
+            {
+              "id": "choice",
+              "type": "input",
+              "value": "Second"
+            },
+            {
+              "id": "choice",
+              "type": "change",
+              "value": "Second"
+            }
+          ]
+        },
+        {
+          "name": "open popup keyboard selection",
+          "ok": true,
+          "detail": "Third"
+        },
+        {
+          "name": "Escape cancels popup without change events",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "outside click dismisses popup without changing selection",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "popup skips disabled options and disabled optgroups",
+          "ok": true,
+          "detail": {
+            "events": [
+              {
+                "id": "grouped",
+                "type": "input",
+                "value": "unicode"
+              },
+              {
+                "id": "grouped",
+                "type": "change",
+                "value": "unicode"
+              }
+            ],
+            "value": "unicode"
+          }
+        },
+        {
+          "name": "open popup tracks option mutations",
+          "ok": true,
+          "detail": "Fourth"
+        },
+        {
+          "name": "long popup stays inside the host viewport",
+          "ok": true,
+          "detail": {
+            "bottom": 900,
+            "height": 492,
+            "left": 364,
+            "right": 465,
+            "top": 408,
+            "width": 101,
+            "x": 364,
+            "y": 408
+          }
+        },
+        {
+          "name": "popup wheel scrolls options without scrolling the page",
+          "ok": true,
+          "detail": {
+            "index": 20,
+            "scroll": 0
+          }
+        },
+        {
+          "name": "long popup keyboard reaches the last option",
+          "ok": true
+        },
+        {
+          "name": "removing the select closes its popup",
+          "ok": true
+        },
+        {
+          "name": "wheel scrolling",
+          "ok": true,
+          "detail": {
+            "before": 0,
+            "after": 400
+          }
+        },
+        {
+          "name": "wheel scroll back to top",
+          "ok": true
+        },
+        {
+          "name": "Go submits the edited address",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "link navigation",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "history back",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+        },
+        {
+          "name": "history forward",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "repeated history traversal preserves forward entries",
+          "ok": true,
+          "detail": {
+            "cycles": 3
+          }
+        },
+        {
+          "name": "host alert dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"SPARE-BOX-00\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko alert probe\"\n        - button \"OK\" [ref=e19]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:26 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "host prompt dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"SPARE-BOX-00\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko prompt probe\"\n        - textbox [ref=e27]: default\n          - StaticText \"default\"\n        - button \"Cancel\" [ref=e28]\n        - button \"OK\" [ref=e29]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:26 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "prompt result preserves whitespace",
+          "ok": true,
+          "detail": [
+            {
+              "name": "alert",
+              "value": "closed"
+            },
+            {
+              "name": "prompt",
+              "value": "  Surf prompt answer  "
+            }
+          ]
+        },
+        {
+          "name": "host context menu",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"SPARE-BOX-00\" [ref=e20]\n              - StaticText \"SPARE-BOX-00\"\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\": 168\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:26 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - menu\n    - StaticText \"Back\"\n    - StaticText \"Forward\"\n    - StaticText \"Reload\"\n    - StaticText \"Open Link\"\n    - StaticText \"Open Link in New Window\"\n    - StaticText \"Copy Link\"\n    - StaticText \"Copy\"\n    - StaticText \"Select All\"\n    - StaticText \"Save Page As…\""
+        },
+        {
+          "name": "target blank opens a Surf window",
+          "ok": true
+        },
+        {
+          "name": "new Surf window loads its target",
+          "ok": true
+        },
+        {
+          "name": "target blank preserves the original page",
+          "ok": true,
+          "detail": "Gecko probe PASS"
+        }
+      ],
+      "errors": [],
+      "hostActionWaits": [
+        {
+          "action": "focus textbox",
+          "name": "",
+          "waits": 1
+        }
+      ]
+    },
+    {
+      "name": "WebGL 1 first, JIT disabled",
+      "checks": [
+        {
+          "name": "HTTP fetch through Surf TCP transport",
+          "ok": true,
+          "detail": {
+            "characters": 32770,
+            "marker": "Surf café 🌊",
+            "ok": true,
+            "pending": false
+          }
+        },
+        {
+          "name": "requested JIT mode applied",
+          "ok": true,
+          "detail": {
+            "gpu": true,
+            "jitDisabled": true,
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+          }
+        },
+        {
+          "name": "webgl",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 1.0"
+          }
+        },
+        {
+          "name": "webgl2",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              },
+              {
+                "errors": [],
+                "name": "instanced draw"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 2.0"
+          }
+        },
+        {
+          "name": "JavaScript hot loops and recursion",
+          "ok": true,
+          "detail": {
+            "result": 5999700000,
+            "scriptMs": 54
+          }
+        },
+        {
+          "name": "Deep recursion returns through the portable interpreter",
+          "ok": true,
+          "detail": {
+            "depth": 20000,
+            "result": 200010000
+          }
+        },
+        {
+          "name": "Shared functions survive allocation churn and type changes",
+          "ok": true,
+          "detail": {
+            "allocatedObjects": 72000,
+            "members": 6,
+            "typeChanges": 144
+          }
+        },
+        {
+          "name": "webgl displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "webgl2 displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "window resize reaches Gecko",
+          "ok": true,
+          "detail": {
+            "before": {
+              "height": 440,
+              "width": 589
+            },
+            "after": {
+              "height": 530,
+              "width": 709
+            }
+          }
+        },
+        {
+          "name": "keyboard and form submission",
+          "ok": true,
+          "detail": [
+            {
+              "name": "submit",
+              "value": "Surf42"
+            }
+          ]
+        },
+        {
+          "name": "select popup pixels reach the host",
+          "ok": true,
+          "detail": {
+            "bottom": 634,
+            "height": 92,
+            "left": 364,
+            "right": 450,
+            "top": 542,
+            "width": 86,
+            "x": 364,
+            "y": 542
+          }
+        },
+        {
+          "name": "pointer selection fires one input then change",
+          "ok": true,
+          "detail": [
+            {
+              "id": "choice",
+              "type": "input",
+              "value": "Second"
+            },
+            {
+              "id": "choice",
+              "type": "change",
+              "value": "Second"
+            }
+          ]
+        },
+        {
+          "name": "open popup keyboard selection",
+          "ok": true,
+          "detail": "Third"
+        },
+        {
+          "name": "Escape cancels popup without change events",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "outside click dismisses popup without changing selection",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "popup skips disabled options and disabled optgroups",
+          "ok": true,
+          "detail": {
+            "events": [
+              {
+                "id": "grouped",
+                "type": "input",
+                "value": "unicode"
+              },
+              {
+                "id": "grouped",
+                "type": "change",
+                "value": "unicode"
+              }
+            ],
+            "value": "unicode"
+          }
+        },
+        {
+          "name": "open popup tracks option mutations",
+          "ok": true,
+          "detail": "Fourth"
+        },
+        {
+          "name": "long popup stays inside the host viewport",
+          "ok": true,
+          "detail": {
+            "bottom": 900,
+            "height": 492,
+            "left": 364,
+            "right": 465,
+            "top": 408,
+            "width": 101,
+            "x": 364,
+            "y": 408
+          }
+        },
+        {
+          "name": "popup wheel scrolls options without scrolling the page",
+          "ok": true,
+          "detail": {
+            "index": 20,
+            "scroll": 0
+          }
+        },
+        {
+          "name": "long popup keyboard reaches the last option",
+          "ok": true
+        },
+        {
+          "name": "removing the select closes its popup",
+          "ok": true
+        },
+        {
+          "name": "wheel scrolling",
+          "ok": true,
+          "detail": {
+            "before": 0,
+            "after": 400
+          }
+        },
+        {
+          "name": "wheel scroll back to top",
+          "ok": true
+        },
+        {
+          "name": "Go submits the edited address",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "link navigation",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "history back",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+        },
+        {
+          "name": "history forward",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "repeated history traversal preserves forward entries",
+          "ok": true,
+          "detail": {
+            "cycles": 3
+          }
+        },
+        {
+          "name": "host alert dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"BASEMENT-PC-02\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko alert probe\"\n        - button \"OK\" [ref=e19]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:27 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "host prompt dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"BASEMENT-PC-02\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko prompt probe\"\n        - textbox [ref=e27]: default\n          - StaticText \"default\"\n        - button \"Cancel\" [ref=e28]\n        - button \"OK\" [ref=e29]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:27 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "prompt result preserves whitespace",
+          "ok": true,
+          "detail": [
+            {
+              "name": "alert",
+              "value": "closed"
+            },
+            {
+              "name": "prompt",
+              "value": "  Surf prompt answer  "
+            }
+          ]
+        },
+        {
+          "name": "host context menu",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"BASEMENT-PC-02\" [ref=e20]\n              - StaticText \"BASEMENT-PC-02\"\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\": 168\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:27 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - menu\n    - StaticText \"Back\"\n    - StaticText \"Forward\"\n    - StaticText \"Reload\"\n    - StaticText \"Open Link\"\n    - StaticText \"Open Link in New Window\"\n    - StaticText \"Copy Link\"\n    - StaticText \"Copy\"\n    - StaticText \"Select All\"\n    - StaticText \"Save Page As…\""
+        },
+        {
+          "name": "target blank opens a Surf window",
+          "ok": true
+        },
+        {
+          "name": "new Surf window loads its target",
+          "ok": true
+        },
+        {
+          "name": "target blank preserves the original page",
+          "ok": true,
+          "detail": "Gecko probe PASS"
+        }
+      ],
+      "errors": [],
+      "hostActionWaits": [
+        {
+          "action": "focus textbox",
+          "name": "",
+          "waits": 1
+        }
+      ]
+    },
+    {
+      "name": "WebGL 2 first, JIT disabled",
+      "checks": [
+        {
+          "name": "HTTP fetch through Surf TCP transport",
+          "ok": true,
+          "detail": {
+            "characters": 32770,
+            "marker": "Surf café 🌊",
+            "ok": true,
+            "pending": false
+          }
+        },
+        {
+          "name": "requested JIT mode applied",
+          "ok": true,
+          "detail": {
+            "gpu": true,
+            "jitDisabled": true,
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+          }
+        },
+        {
+          "name": "webgl2",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              },
+              {
+                "errors": [],
+                "name": "instanced draw"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 2.0"
+          }
+        },
+        {
+          "name": "webgl",
+          "ok": true,
+          "detail": {
+            "pixel": [255, 64, 0, 255],
+            "renderer": "Generic Renderer",
+            "stages": [
+              {
+                "errors": [],
+                "name": "context creation"
+              },
+              {
+                "errors": [],
+                "name": "shader setup"
+              },
+              {
+                "errors": [],
+                "name": "vertex setup"
+              },
+              {
+                "errors": [],
+                "name": "draw"
+              },
+              {
+                "errors": [],
+                "name": "readback"
+              },
+              {
+                "errors": [],
+                "name": "texture framebuffer"
+              }
+            ],
+            "texture": [7, 129, 251, 255],
+            "version": "WebGL 1.0"
+          }
+        },
+        {
+          "name": "JavaScript hot loops and recursion",
+          "ok": true,
+          "detail": {
+            "result": 5999700000,
+            "scriptMs": 54
+          }
+        },
+        {
+          "name": "Deep recursion returns through the portable interpreter",
+          "ok": true,
+          "detail": {
+            "depth": 20000,
+            "result": 200010000
+          }
+        },
+        {
+          "name": "Shared functions survive allocation churn and type changes",
+          "ok": true,
+          "detail": {
+            "allocatedObjects": 72000,
+            "members": 6,
+            "typeChanges": 144
+          }
+        },
+        {
+          "name": "webgl displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "webgl2 displayed color",
+          "ok": true,
+          "detail": [255, 64, 0, 255]
+        },
+        {
+          "name": "window resize reaches Gecko",
+          "ok": true,
+          "detail": {
+            "before": {
+              "height": 440,
+              "width": 589
+            },
+            "after": {
+              "height": 530,
+              "width": 709
+            }
+          }
+        },
+        {
+          "name": "keyboard and form submission",
+          "ok": true,
+          "detail": [
+            {
+              "name": "submit",
+              "value": "Surf42"
+            }
+          ]
+        },
+        {
+          "name": "select popup pixels reach the host",
+          "ok": true,
+          "detail": {
+            "bottom": 634,
+            "height": 92,
+            "left": 364,
+            "right": 450,
+            "top": 542,
+            "width": 86,
+            "x": 364,
+            "y": 542
+          }
+        },
+        {
+          "name": "pointer selection fires one input then change",
+          "ok": true,
+          "detail": [
+            {
+              "id": "choice",
+              "type": "input",
+              "value": "Second"
+            },
+            {
+              "id": "choice",
+              "type": "change",
+              "value": "Second"
+            }
+          ]
+        },
+        {
+          "name": "open popup keyboard selection",
+          "ok": true,
+          "detail": "Third"
+        },
+        {
+          "name": "Escape cancels popup without change events",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "outside click dismisses popup without changing selection",
+          "ok": true,
+          "detail": {
+            "events": 4,
+            "value": "Third"
+          }
+        },
+        {
+          "name": "popup skips disabled options and disabled optgroups",
+          "ok": true,
+          "detail": {
+            "events": [
+              {
+                "id": "grouped",
+                "type": "input",
+                "value": "unicode"
+              },
+              {
+                "id": "grouped",
+                "type": "change",
+                "value": "unicode"
+              }
+            ],
+            "value": "unicode"
+          }
+        },
+        {
+          "name": "open popup tracks option mutations",
+          "ok": true,
+          "detail": "Fourth"
+        },
+        {
+          "name": "long popup stays inside the host viewport",
+          "ok": true,
+          "detail": {
+            "bottom": 900,
+            "height": 492,
+            "left": 364,
+            "right": 465,
+            "top": 408,
+            "width": 101,
+            "x": 364,
+            "y": 408
+          }
+        },
+        {
+          "name": "popup wheel scrolls options without scrolling the page",
+          "ok": true,
+          "detail": {
+            "index": 20,
+            "scroll": 0
+          }
+        },
+        {
+          "name": "long popup keyboard reaches the last option",
+          "ok": true
+        },
+        {
+          "name": "removing the select closes its popup",
+          "ok": true
+        },
+        {
+          "name": "wheel scrolling",
+          "ok": true,
+          "detail": {
+            "before": 0,
+            "after": 400
+          }
+        },
+        {
+          "name": "wheel scroll back to top",
+          "ok": true
+        },
+        {
+          "name": "Go submits the edited address",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "link navigation",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "history back",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+        },
+        {
+          "name": "history forward",
+          "ok": true,
+          "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        },
+        {
+          "name": "repeated history traversal preserves forward entries",
+          "ok": true,
+          "detail": {
+            "cycles": 3
+          }
+        },
+        {
+          "name": "host alert dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"OFFICE-COMPUTER\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko alert probe\"\n        - button \"OK\" [ref=e19]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:28 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "host prompt dialog",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"OFFICE-COMPUTER\" [ref=e20]\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\"\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n    - Canvas\n      - generic\n        - StaticText \"Gecko prompt probe\"\n        - textbox [ref=e27]: default\n          - StaticText \"default\"\n        - button \"Cancel\" [ref=e28]\n        - button \"OK\" [ref=e29]\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:28 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - Canvas"
+        },
+        {
+          "name": "prompt result preserves whitespace",
+          "ok": true,
+          "detail": [
+            {
+              "name": "alert",
+              "value": "closed"
+            },
+            {
+              "name": "prompt",
+              "value": "  Surf prompt answer  "
+            }
+          ]
+        },
+        {
+          "name": "host context menu",
+          "ok": true,
+          "detail": "- generic\n  - Canvas\n    - Canvas\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - Canvas\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n        - generic\n          - navigation\n            - StaticText \"MY SITE\"\n            - button \"OFFICE-COMPUTER\" [ref=e20]\n              - StaticText \"OFFICE-COMPUTER\"\n            - StaticText \"SERVERS\"\n            - StaticText \"No servers found.\"\n          - separator \"Resize panes\": 168\n          - toolbar\n            - button \"Back\" [ref=e21]\n            - button \"Forward\" [ref=e22]\n            - button \"Reload\" [ref=e23]\n            - form\n              - textbox \"Enter a web address or server name\" [ref=e25]: file:///Home/Documents/gecko-probe.html\n                - StaticText \"file:///Home/Documents/gecko-probe.html\"\n            - button \"Go\" [ref=e24]\n          - Canvas\n          - button \"Hide sidebar\" [ref=e18]\n          - StaticText \"0 servers\"\n  - Canvas\n    - generic\n      - generic \"Gecko probe PASS\"\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - generic \"Volume\"\n          - generic\n        - generic \"YoreNet — online (no peers found yet)\"\n          - generic\n      - button \"Clock\" [ref=e12]\n        - StaticText \"9:28 AM\"\n        - StaticText \"Oct 6 2003\"\n      - radiogroup\n        - radio \"Desktop 1\" [checked=true, ref=e14]\n        - radio \"Desktop 2\" [checked=false, ref=e15]\n        - radio \"Desktop 3\" [checked=false, ref=e16]\n        - radio \"Desktop 4\" [checked=false, ref=e17]\n      - button \"Show desktop\" [ref=e13]\n  - menu\n    - StaticText \"Back\"\n    - StaticText \"Forward\"\n    - StaticText \"Reload\"\n    - StaticText \"Open Link\"\n    - StaticText \"Open Link in New Window\"\n    - StaticText \"Copy Link\"\n    - StaticText \"Copy\"\n    - StaticText \"Select All\"\n    - StaticText \"Save Page As…\""
+        },
+        {
+          "name": "target blank opens a Surf window",
+          "ok": true
+        },
+        {
+          "name": "new Surf window loads its target",
+          "ok": true
+        },
+        {
+          "name": "target blank preserves the original page",
+          "ok": true,
+          "detail": "Gecko probe PASS"
+        }
+      ],
+      "errors": [],
+      "hostActionWaits": [
+        {
+          "action": "focus textbox",
+          "name": "",
+          "waits": 1
+        }
+      ]
+    },
+    {
+      "name": "native pickers, file inputs and fonts",
+      "checks": [
+        {
+          "name": "date constraints disable out-of-step calendar days",
+          "ok": true
+        },
+        {
+          "name": "date commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "date",
+              "trusted": true,
+              "type": "input",
+              "value": "2026-10-07"
+            },
+            {
+              "id": "date",
+              "trusted": true,
+              "type": "change",
+              "value": "2026-10-07"
+            }
+          ]
+        },
+        {
+          "name": "cancel preserves date",
+          "ok": true
+        },
+        {
+          "name": "time commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "time",
+              "trusted": true,
+              "type": "input",
+              "value": "10:15"
+            },
+            {
+              "id": "time",
+              "trusted": true,
+              "type": "change",
+              "value": "10:15"
+            }
+          ]
+        },
+        {
+          "name": "local date/time commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "datetime",
+              "trusted": true,
+              "type": "input",
+              "value": "2026-10-09T13:45"
+            },
+            {
+              "id": "datetime",
+              "trusted": true,
+              "type": "change",
+              "value": "2026-10-09T13:45"
+            }
+          ]
+        },
+        {
+          "name": "color cancellation preserves value and emits no changes",
+          "ok": true
+        },
+        {
+          "name": "color commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "color",
+              "trusted": true,
+              "type": "input",
+              "value": "#aa22cc"
+            },
+            {
+              "id": "color",
+              "trusted": true,
+              "type": "change",
+              "value": "#aa22cc"
+            }
+          ]
+        },
+        {
+          "name": "binary upload retains name, MIME, bytes and lastModified",
+          "ok": true,
+          "detail": [
+            {
+              "bytes": [0, 255, 128, 65],
+              "lastModified": 1791293599413,
+              "name": "zzz.bin",
+              "size": 4,
+              "type": "application/octet-stream"
+            }
+          ]
+        },
+        {
+          "name": "single upload commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "single",
+              "trusted": true,
+              "type": "input",
+              "value": "C:\\fakepath\\zzz.bin"
+            },
+            {
+              "id": "single",
+              "trusted": true,
+              "type": "change",
+              "value": "C:\\fakepath\\zzz.bin"
+            }
+          ]
+        },
+        {
+          "name": "file input exposes a fake path rather than a Yore filesystem path",
+          "ok": true
+        },
+        {
+          "name": "multiple upload retains both selected files including the empty one",
+          "ok": true,
+          "detail": [
+            {
+              "bytes": [99, 97, 102, 195, 169],
+              "lastModified": 1791293599411,
+              "name": "one.txt",
+              "size": 5,
+              "type": "text/plain"
+            },
+            {
+              "bytes": [],
+              "lastModified": 1791293599412,
+              "name": "two.txt",
+              "size": 0,
+              "type": "text/plain"
+            }
+          ]
+        },
+        {
+          "name": "multiple upload commits native trusted events",
+          "ok": true,
+          "detail": [
+            {
+              "id": "multiple",
+              "trusted": true,
+              "type": "input",
+              "value": "C:\\fakepath\\one.txt"
+            },
+            {
+              "id": "multiple",
+              "trusted": true,
+              "type": "change",
+              "value": "C:\\fakepath\\one.txt"
+            }
+          ]
+        },
+        {
+          "name": "FormData contains the real selected files",
+          "ok": true
+        },
+        {
+          "name": "file cancel preserves the previous FileList and emits trusted cancel",
+          "ok": true
+        },
+        {
+          "name": "navigation dismisses the native picker without a late value",
+          "ok": true,
+          "detail": {
+            "afterNavigationMs": 906
+          }
+        },
+        {
+          "name": "offline font fallback: el",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: uk",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ar",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Arabic",
+              "name": "Noto Sans Arabic Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: he",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Hebrew",
+              "name": "Noto Sans Hebrew Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: hi",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Devanagari",
+              "name": "Noto Sans Devanagari Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: bn",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Bengali",
+              "name": "Noto Sans Bengali Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ta",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Tamil",
+              "name": "Noto Sans Tamil Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: te",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Telugu",
+              "name": "Noto Sans Telugu Regular"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: th",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Thai",
+              "name": "Noto Sans Thai Regular"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: km",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Khmer",
+              "name": "Noto Sans Khmer Regular"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ja",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans CJK JP",
+              "name": "Noto Sans CJK JP"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: zh",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans CJK JP",
+              "name": "Noto Sans CJK JP"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ko",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans CJK JP",
+              "name": "Noto Sans CJK JP"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ka",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Georgian",
+              "name": "Noto Sans Georgian Regular"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: hy",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Armenian",
+              "name": "Noto Sans Armenian Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: am",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans Ethiopic",
+              "name": "Noto Sans Ethiopic Regular"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: ∀ ∑ ∫ ≠ → ♜ ★",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": true,
+              "family": "Noto Sans CJK JP",
+              "name": "Noto Sans CJK JP"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            },
+            {
+              "fallback": true,
+              "family": "Noto Sans Symbols2",
+              "name": "Noto Sans Symbols2 Regular"
+            }
+          ]
+        },
+        {
+          "name": "offline font fallback: 😀 🌊 🦎 ❤️ 👩‍💻",
+          "ok": true,
+          "detail": [
+            {
+              "fallback": false,
+              "family": "Noto Color Emoji",
+              "name": "Noto Color Emoji"
+            },
+            {
+              "fallback": false,
+              "family": "Liberation Sans",
+              "name": "Liberation Sans"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "hostActionWaits": [
+        {
+          "args": ["find", "role", "button", "click", "--name", "Cancel", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "OK", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "OK", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "Cancel", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "OK", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "Icon view", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "Icon view", "--exact"],
+          "waits": 1
+        },
+        {
+          "args": ["find", "role", "button", "click", "--name", "Cancel", "--exact"],
+          "waits": 1
+        }
+      ]
+    },
+    {
+      "name": "magic DNS and literal IPv6 HTTP",
+      "checks": [
+        {
+          "name": "raw IPv6 HTTP reaches the publisher",
+          "ok": true,
+          "detail": {
+            "page": true,
+            "publisher": true,
+            "status": "HTTP/1.1 200 OK"
+          }
+        },
+        {
+          "name": "named: page, query and original HTTP origin",
+          "ok": true,
+          "detail": {
+            "href": "http://the-den-laptop-ce9de2029d1901c9678fef2d48a85cb0.943f7e7fdf11f05cd40923a6891fd9cd.yore.internal/ipv6-probe/?case=named",
+            "h1": "IPv6 socket bridge verified",
+            "table": true,
+            "fonts": []
+          }
+        },
+        {
+          "name": "named: font subresource loads",
+          "ok": true
+        },
+        {
+          "name": "named: relative navigation preserves origin",
+          "ok": true
+        },
+        {
+          "name": "named: GET form preserves origin",
+          "ok": true
+        },
+        {
+          "name": "keyed: page, query and original HTTP origin",
+          "ok": true,
+          "detail": {
+            "href": "http://ce9de2029d1901c9678fef2d48a85cb0.943f7e7fdf11f05cd40923a6891fd9cd.pk.yore.internal/ipv6-probe/?case=keyed",
+            "h1": "IPv6 socket bridge verified",
+            "table": true,
+            "fonts": []
+          }
+        },
+        {
+          "name": "keyed: font subresource loads",
+          "ok": true
+        },
+        {
+          "name": "keyed: relative navigation preserves origin",
+          "ok": true
+        },
+        {
+          "name": "keyed: GET form preserves origin",
+          "ok": true
+        },
+        {
+          "name": "ipv6: page, query and original HTTP origin",
+          "ok": true,
+          "detail": {
+            "href": "http://[fdcb:0:9:2:ce9d:e202:9d19:1c9]/ipv6-probe/?case=ipv6",
+            "h1": "IPv6 socket bridge verified",
+            "table": true,
+            "fonts": []
+          }
+        },
+        {
+          "name": "ipv6: font subresource loads",
+          "ok": true
+        },
+        {
+          "name": "ipv6: relative navigation preserves origin",
+          "ok": true
+        },
+        {
+          "name": "ipv6: GET form preserves origin",
+          "ok": true
+        },
+        {
+          "name": "friendly: page, query and original HTTP origin",
+          "ok": true,
+          "detail": {
+            "href": "http://the-den-laptop/ipv6-probe/?case=friendly",
+            "h1": "IPv6 socket bridge verified",
+            "table": true,
+            "fonts": []
+          }
+        },
+        {
+          "name": "friendly: font subresource loads",
+          "ok": true
+        },
+        {
+          "name": "friendly: relative navigation preserves origin",
+          "ok": true
+        },
+        {
+          "name": "friendly: GET form preserves origin",
+          "ok": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "YoreNet documents and external HTTPS",
+      "checks": [
+        {
+          "name": "Surf resize updates its compositing host",
+          "ok": true
+        },
+        {
+          "name": "publisher returns compiled HTML for directory index",
+          "ok": true
+        },
+        {
+          "name": "HEAD preserves counter state and missing-file errors",
+          "ok": true,
+          "detail": {
+            "after": "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n\n<link data-yore-fonts rel=\"stylesheet\" href=\"/.yore/fonts.css\">\n<style>\n::-webkit-scrollbar {\n    width: 16px;\n    height: 16px;\n}\n/* Hide the \"double-end\" phantom buttons some browsers expose: a\n   scroll-forward button at the start, or a scroll-backward button at\n   the end. Only the natural-direction buttons (decrement at start,\n   increment at end) remain. */\n::-webkit-scrollbar-button:start:increment,\n::-webkit-scrollbar-button:end:decrement {\n    display: none;\n}\n::-webkit-scrollbar-button:vertical:start:decrement,\n::-webkit-scrollbar-button:vertical:end:increment {\n    display: block;\n    height: 16px;\n    background-position: center;\n    background-repeat: no-repeat;\n}\n::-webkit-scrollbar-button:horizontal:start:decrement,\n::-webkit-scrollbar-button:horizontal:end:increment {\n    display: block;\n    width: 16px;\n    background-position: center;\n    background-repeat: no-repeat;\n}\n::-webkit-scrollbar-button:vertical:start:decrement {\n    background-image: var(--scrollbar-arrow-up);\n}\n::-webkit-scrollbar-button:vertical:end:increment {\n    background-image: var(--scrollbar-arrow-down);\n}\n::-webkit-scrollbar-button:horizontal:start:decrement {\n    background-image: var(--scrollbar-arrow-left);\n}\n::-webkit-scrollbar-button:horizontal:end:increment {\n    background-image: var(--scrollbar-arrow-right);\n}\n::-webkit-scrollbar-track {\n    background: var(--bg-scroll-track);\n}\n::-webkit-scrollbar-track:vertical {\n    border-left: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-track:horizontal {\n    border-top: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-corner {\n    background: var(--bg-scroll-track);\n    border-left: 1px solid rgb(var(--c-accent) / 0.3);\n    border-top: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-thumb {\n    background: rgb(var(--c-accent) / 0.25);\n}\n::-webkit-scrollbar-thumb:hover {\n    background: rgb(var(--c-accent) / 0.35);\n}\n::-webkit-scrollbar-button {\n    background-color: rgb(var(--c-accent) / 0.08);\n}\n::-webkit-scrollbar-button:hover {\n    background-color: rgb(var(--c-accent) / 0.18);\n}\n::-webkit-scrollbar-button:vertical:start:decrement {\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:vertical:end:increment {\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:horizontal:start:decrement {\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n    border-right: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:horizontal:end:increment {\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n}\n\n/* Semantic small-scrollbar variant. The renderer stamps this finite marker\n   for Widget.thinScrollbar(), preserving the custom WebKit face while using\n   the same compact 10px gutter and buttons as the classic implementation.\n   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the\n   same variant then applies to it and to every scroller inside it (a dock\n   panel's content). */\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar {\n    width: 10px;\n    height: 10px;\n}\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:vertical:end:increment,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:vertical:end:increment,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:vertical:end:increment {\n    height: 10px;\n}\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:horizontal:end:increment,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:horizontal:end:increment,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:horizontal:end:increment {\n    width: 10px;\n}\n[data-yore-scrollbar=\"none\"]::-webkit-scrollbar {\n    display: none;\n}\n\n/* Dark-mode scrollbar tweaks: alpha only. Chevron strokes follow --c-fg. */\n@media (prefers-color-scheme: dark) {\n    ::-webkit-scrollbar-track {\n        border-left-color: rgb(var(--c-accent) / 0.25);\n    }\n    ::-webkit-scrollbar-thumb {\n        background: rgb(var(--c-accent) / 0.18);\n    }\n    ::-webkit-scrollbar-thumb:hover {\n        background: rgb(var(--c-accent) / 0.3);\n    }\n    ::-webkit-scrollbar-button {\n        background-color: rgb(var(--c-accent) / 0.05);\n    }\n    ::-webkit-scrollbar-button:hover {\n        background-color: rgb(var(--c-accent) / 0.15);\n    }\n    ::-webkit-scrollbar-button:vertical:start:decrement {\n        border-left-color: rgb(var(--c-accent) / 0.35);\n        border-bottom-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:vertical:end:increment {\n        border-left-color: rgb(var(--c-accent) / 0.35);\n        border-top-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:horizontal:start:decrement {\n        border-top-color: rgb(var(--c-accent) / 0.35);\n        border-right-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:horizontal:end:increment {\n        border-top-color: rgb(var(--c-accent) / 0.35);\n        border-left-color: rgb(var(--c-accent) / 0.35);\n    }\n}\n</style>\n<style>\n  html, body { margin: 0; padding: 0; }\n\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n\n\n</style>\n</head>\n<body class=\"md-doc\">\n<p id=\"count\">2</p>\n</body>\n</html>",
+            "before": "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n\n<link data-yore-fonts rel=\"stylesheet\" href=\"/.yore/fonts.css\">\n<style>\n::-webkit-scrollbar {\n    width: 16px;\n    height: 16px;\n}\n/* Hide the \"double-end\" phantom buttons some browsers expose: a\n   scroll-forward button at the start, or a scroll-backward button at\n   the end. Only the natural-direction buttons (decrement at start,\n   increment at end) remain. */\n::-webkit-scrollbar-button:start:increment,\n::-webkit-scrollbar-button:end:decrement {\n    display: none;\n}\n::-webkit-scrollbar-button:vertical:start:decrement,\n::-webkit-scrollbar-button:vertical:end:increment {\n    display: block;\n    height: 16px;\n    background-position: center;\n    background-repeat: no-repeat;\n}\n::-webkit-scrollbar-button:horizontal:start:decrement,\n::-webkit-scrollbar-button:horizontal:end:increment {\n    display: block;\n    width: 16px;\n    background-position: center;\n    background-repeat: no-repeat;\n}\n::-webkit-scrollbar-button:vertical:start:decrement {\n    background-image: var(--scrollbar-arrow-up);\n}\n::-webkit-scrollbar-button:vertical:end:increment {\n    background-image: var(--scrollbar-arrow-down);\n}\n::-webkit-scrollbar-button:horizontal:start:decrement {\n    background-image: var(--scrollbar-arrow-left);\n}\n::-webkit-scrollbar-button:horizontal:end:increment {\n    background-image: var(--scrollbar-arrow-right);\n}\n::-webkit-scrollbar-track {\n    background: var(--bg-scroll-track);\n}\n::-webkit-scrollbar-track:vertical {\n    border-left: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-track:horizontal {\n    border-top: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-corner {\n    background: var(--bg-scroll-track);\n    border-left: 1px solid rgb(var(--c-accent) / 0.3);\n    border-top: 1px solid rgb(var(--c-accent) / 0.3);\n}\n::-webkit-scrollbar-thumb {\n    background: rgb(var(--c-accent) / 0.25);\n}\n::-webkit-scrollbar-thumb:hover {\n    background: rgb(var(--c-accent) / 0.35);\n}\n::-webkit-scrollbar-button {\n    background-color: rgb(var(--c-accent) / 0.08);\n}\n::-webkit-scrollbar-button:hover {\n    background-color: rgb(var(--c-accent) / 0.18);\n}\n::-webkit-scrollbar-button:vertical:start:decrement {\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:vertical:end:increment {\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:horizontal:start:decrement {\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n    border-right: 1px solid rgb(var(--c-accent) / 0.4);\n}\n::-webkit-scrollbar-button:horizontal:end:increment {\n    border-top: 1px solid rgb(var(--c-accent) / 0.4);\n    border-left: 1px solid rgb(var(--c-accent) / 0.4);\n}\n\n/* Semantic small-scrollbar variant. The renderer stamps this finite marker\n   for Widget.thinScrollbar(), preserving the custom WebKit face while using\n   the same compact 10px gutter and buttons as the classic implementation.\n   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the\n   same variant then applies to it and to every scroller inside it (a dock\n   panel's content). */\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar {\n    width: 10px;\n    height: 10px;\n}\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:vertical:end:increment,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:vertical:end:increment,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:vertical:start:decrement,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:vertical:end:increment {\n    height: 10px;\n}\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbar=\"thin\"]::-webkit-scrollbar-button:horizontal:end:increment,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbars=\"thin\"]::-webkit-scrollbar-button:horizontal:end:increment,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:horizontal:start:decrement,\n[data-yore-scrollbars=\"thin\"] ::-webkit-scrollbar-button:horizontal:end:increment {\n    width: 10px;\n}\n[data-yore-scrollbar=\"none\"]::-webkit-scrollbar {\n    display: none;\n}\n\n/* Dark-mode scrollbar tweaks: alpha only. Chevron strokes follow --c-fg. */\n@media (prefers-color-scheme: dark) {\n    ::-webkit-scrollbar-track {\n        border-left-color: rgb(var(--c-accent) / 0.25);\n    }\n    ::-webkit-scrollbar-thumb {\n        background: rgb(var(--c-accent) / 0.18);\n    }\n    ::-webkit-scrollbar-thumb:hover {\n        background: rgb(var(--c-accent) / 0.3);\n    }\n    ::-webkit-scrollbar-button {\n        background-color: rgb(var(--c-accent) / 0.05);\n    }\n    ::-webkit-scrollbar-button:hover {\n        background-color: rgb(var(--c-accent) / 0.15);\n    }\n    ::-webkit-scrollbar-button:vertical:start:decrement {\n        border-left-color: rgb(var(--c-accent) / 0.35);\n        border-bottom-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:vertical:end:increment {\n        border-left-color: rgb(var(--c-accent) / 0.35);\n        border-top-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:horizontal:start:decrement {\n        border-top-color: rgb(var(--c-accent) / 0.35);\n        border-right-color: rgb(var(--c-accent) / 0.35);\n    }\n    ::-webkit-scrollbar-button:horizontal:end:increment {\n        border-top-color: rgb(var(--c-accent) / 0.35);\n        border-left-color: rgb(var(--c-accent) / 0.35);\n    }\n}\n</style>\n<style>\n  html, body { margin: 0; padding: 0; }\n\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n\n\n</style>\n</head>\n<body class=\"md-doc\">\n<p id=\"count\">1</p>\n</body>\n</html>",
+            "head": "",
+            "missing": "ENOENT"
+          }
+        },
+        {
+          "name": "gecko: Markdown heading and table",
+          "ok": true
+        },
+        {
+          "name": "gecko: scripts blocked",
+          "ok": true
+        },
+        {
+          "name": "gecko: #relative navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #explicit navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #key-link navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #get-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: #post-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: POST retains action query",
+          "ok": true
+        },
+        {
+          "name": "gecko: #override-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: sandboxed page opens native dropdown",
+          "ok": true
+        },
+        {
+          "name": "gecko: native dropdown selection",
+          "ok": true
+        },
+        {
+          "name": "gecko: inline handler blocked",
+          "ok": true
+        },
+        {
+          "name": "gecko: live accent keeps value and selection",
+          "ok": true
+        },
+        {
+          "name": "gecko: authored input color survives",
+          "ok": true
+        },
+        {
+          "name": "gecko: full HTML retains authored document",
+          "ok": true
+        },
+        {
+          "name": "gecko: full HTML scripts blocked",
+          "ok": true
+        },
+        {
+          "name": "blue: document theme",
+          "ok": true,
+          "detail": {
+            "h1": {
+              "font": "Workbench, monospace",
+              "fontSize": "28px",
+              "color": "rgb(40, 70, 140)",
+              "background": "rgba(0, 0, 0, 0)",
+              "padding": "0px",
+              "x": 40,
+              "y": 32,
+              "width": 629,
+              "height": 43.399993896484375
+            },
+            "body": {
+              "font": "Cairo, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(40, 60, 120)",
+              "background": "rgb(242, 246, 250)",
+              "padding": "32px 40px",
+              "x": 0,
+              "y": 0,
+              "width": 709,
+              "height": 580.7999877929688
+            },
+            "input": {
+              "font": "VT323, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(40, 60, 120)",
+              "background": "rgb(255, 255, 255)",
+              "padding": "4px 8px",
+              "x": 40,
+              "y": 376.6000061035156,
+              "width": 156,
+              "height": 29.199996948242188
+            },
+            "fonts": ["Cairo", "Cairo", "VT323", "Workbench"],
+            "script": null
+          }
+        },
+        {
+          "name": "blue: document fonts",
+          "ok": true,
+          "detail": {
+            "h1": {
+              "font": "Workbench, monospace",
+              "fontSize": "28px",
+              "color": "rgb(40, 70, 140)",
+              "background": "rgba(0, 0, 0, 0)",
+              "padding": "0px",
+              "x": 40,
+              "y": 32,
+              "width": 629,
+              "height": 43.399993896484375
+            },
+            "body": {
+              "font": "Cairo, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(40, 60, 120)",
+              "background": "rgb(242, 246, 250)",
+              "padding": "32px 40px",
+              "x": 0,
+              "y": 0,
+              "width": 709,
+              "height": 580.7999877929688
+            },
+            "input": {
+              "font": "VT323, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(40, 60, 120)",
+              "background": "rgb(255, 255, 255)",
+              "padding": "4px 8px",
+              "x": 40,
+              "y": 376.6000061035156,
+              "width": 156,
+              "height": 29.199996948242188
+            },
+            "fonts": ["Cairo", "Cairo", "VT323", "Workbench"],
+            "script": null
+          }
+        },
+        {
+          "name": "dark-green: document theme",
+          "ok": true,
+          "detail": {
+            "h1": {
+              "font": "Workbench, monospace",
+              "fontSize": "28px",
+              "color": "rgb(115, 215, 155)",
+              "background": "rgba(0, 0, 0, 0)",
+              "padding": "0px",
+              "x": 40,
+              "y": 32,
+              "width": 629,
+              "height": 43.399993896484375
+            },
+            "body": {
+              "font": "Cairo, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(165, 230, 195)",
+              "background": "rgb(17, 34, 23)",
+              "padding": "32px 40px",
+              "x": 0,
+              "y": 0,
+              "width": 709,
+              "height": 580.7999877929688
+            },
+            "input": {
+              "font": "VT323, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(165, 230, 195)",
+              "background": "rgb(7, 24, 14)",
+              "padding": "4px 8px",
+              "x": 40,
+              "y": 376.6000061035156,
+              "width": 156,
+              "height": 29.199996948242188
+            },
+            "fonts": ["Cairo", "Cairo", "VT323", "Workbench"],
+            "script": null
+          }
+        },
+        {
+          "name": "dark-green: document fonts",
+          "ok": true,
+          "detail": {
+            "h1": {
+              "font": "Workbench, monospace",
+              "fontSize": "28px",
+              "color": "rgb(115, 215, 155)",
+              "background": "rgba(0, 0, 0, 0)",
+              "padding": "0px",
+              "x": 40,
+              "y": 32,
+              "width": 629,
+              "height": 43.399993896484375
+            },
+            "body": {
+              "font": "Cairo, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(165, 230, 195)",
+              "background": "rgb(17, 34, 23)",
+              "padding": "32px 40px",
+              "x": 0,
+              "y": 0,
+              "width": 709,
+              "height": 580.7999877929688
+            },
+            "input": {
+              "font": "VT323, sans-serif",
+              "fontSize": "16px",
+              "color": "rgb(165, 230, 195)",
+              "background": "rgb(7, 24, 14)",
+              "padding": "4px 8px",
+              "x": 40,
+              "y": 376.6000061035156,
+              "width": 156,
+              "height": 29.199996948242188
+            },
+            "fonts": ["Cairo", "Cairo", "VT323", "Workbench"],
+            "script": null
+          }
+        },
+        {
+          "name": "Surf has no host iframe renderer",
+          "ok": true
+        },
+        {
+          "name": "local Markdown uses bundled fonts",
+          "ok": true
+        },
+        {
+          "name": "local document title reaches Surf",
+          "ok": true
+        },
+        {
+          "name": "local Markdown follows the current accent",
+          "ok": true
+        },
+        {
+          "name": "unsupported addresses use native status UI",
+          "ok": true
+        },
+        {
+          "name": "Reload retries the attempted address",
+          "ok": true
+        },
+        {
+          "name": "Back dismisses status without changing the document",
+          "ok": true
+        },
+        {
+          "name": "engine Back and Forward survive a native status screen",
+          "ok": true
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "totalChecks": 246,
+  "earlierAttempts": [
+    {
+      "name": "webgl2-first",
+      "passedChecks": 31,
+      "errors": [
+        "Error: find: ✗ Element '@e30' is covered by <div#yore-desktop> at its click point, so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header).\n"
+      ]
+    },
+    {
+      "name": "webgl2-first",
+      "passedChecks": 31,
+      "errors": [
+        "Error: find: ✗ Element '@e30' is covered by <div#yore-desktop> at its click point, so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header).\n"
+      ]
+    },
+    {
+      "name": "pickers",
+      "passedChecks": 2,
+      "errors": [
+        "Error: find: ✗ Element '@e112' is covered by <div.yore-dialog-sheet-dim.open inside canvas#yore-screen> at its click point, so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header).\n\n    at command (file:///Users/eric/.paseo/worktrees/25nhaapq/eager-cougar/scripts/e2e/surf-gecko-inputs-probe.mjs:23:29)\n    at hostClick (file:///Users/eric/.paseo/worktrees/25nhaapq/eager-cougar/scripts/e2e/surf-gecko-inputs-probe.mjs:67:3)\n    at file:///Users/eric/.paseo/worktrees/25nhaapq/eager-cougar/scripts/e2e/surf-gecko-inputs-probe.mjs:134:5"
+      ]
+    },
+    {
+      "name": "pickers",
+      "passedChecks": 32,
+      "errors": ["navigation dismisses the native picker without a late value"]
+    },
+    {
+      "name": "YoreNet",
+      "passedChecks": 10,
+      "errors": ["Error: Timed out waiting for document state"]
+    },
+    {
+      "name": "YoreNet",
+      "passedChecks": 10,
+      "errors": ["Error: Timed out waiting for document state"]
+    }
+  ]
+}

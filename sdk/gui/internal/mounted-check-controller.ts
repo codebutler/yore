@@ -30,7 +30,7 @@ export interface MountedCheckRootContract {
   commitSemantic(revision: number, values: readonly CheckProjectionValue[]): void;
   rollbackSemantic(revision: number, values: readonly CheckProjectionValue[]): void;
   eligible(id: WidgetId): boolean;
-  requestFocus(id: WidgetId, complete: (confirmed: boolean) => void): boolean;
+  requestFocus(id: WidgetId, complete: (confirmed: boolean) => void, origin?: "tab"): boolean;
   activateRadio(id: WidgetId): void;
   tabCandidates(): readonly {
     id: WidgetId;

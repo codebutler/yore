@@ -9,6 +9,7 @@ import type {
   TypefaceFontProvider,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaParagraphText } from "./skia-paragraph.ts";
+import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 
@@ -22,6 +23,73 @@ const makeText = () => {
   const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
+
+test("editor paragraph blocks preserve exact caret and hit geometry across block boundaries", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 270 }, (_, i) => (i % 17 === 0 ? "" : `line ${i} alpha beta`)).join("\n") +
+    "\n";
+  const ranges = [
+    {
+      start: source.indexOf("line 126"),
+      end: source.indexOf("line 130"),
+      format: { weight: "bold", italic: true },
+    },
+  ] as const;
+  try {
+    for (const nowrap of [true, false])
+      for (const align of ["left", "center", "right"] as const) {
+        const style = { family: "ui", size: 20, lineHeight: 1.2, nowrap, align } as const;
+        const whole = text.editingLayout(source, style, 90, kit.BLACK, {
+          state: { text: source + "\u200b", ranges, links: [] },
+        });
+        const blocks = new SkiaEditorParagraphs();
+        try {
+          blocks.update(
+            source,
+            ranges,
+            "style",
+            (value, ranges) =>
+              text.editingLayout(value, style, 90, kit.BLACK, {
+                state: { text: value + "\u200b", ranges, links: [] },
+              }),
+            align === "left",
+          );
+          expect(blocks.height).toBeCloseTo(whole.height, 3);
+          expect(blocks.width).toBeCloseTo(whole.width, 3);
+          const from = source.indexOf("line 125"),
+            to = source.indexOf("line 132") + 5;
+          const expectedRects = whole.ranges(from, to).filter((rect) => rect.width > 0);
+          const actualRects = blocks.ranges(from, to).filter((rect) => rect.width > 0);
+          expect(actualRects).toHaveLength(expectedRects.length);
+          actualRects.forEach((rect, index) => {
+            for (const key of ["left", "top", "width", "height"] as const)
+              expect(rect[key]).toBeCloseTo(expectedRects[index][key], 3);
+          });
+          let offset = 0;
+          for (const line of source.split("\n")) {
+            for (const at of [offset, offset + line.length]) {
+              const expected = whole.caret(at),
+                actual = blocks.caret(at);
+              expect(actual.top).toBeCloseTo(expected.top, 3);
+              expect(actual.left).toBeCloseTo(expected.left, 3);
+              expect(actual.height).toBeCloseTo(expected.height, 3);
+              const y = expected.top + expected.height / 2;
+              expect(blocks.hit(expected.left, y)).toBe(whole.hit(expected.left, y));
+            }
+            offset += line.length + 1;
+          }
+        } finally {
+          blocks.dispose();
+          whole.dispose();
+        }
+      }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
 
 test("break-word wraps long labels while retaining ordinary word and nowrap behavior", () => {
   const { fonts, text } = makeText();
@@ -45,6 +113,32 @@ test("break-word wraps long labels while retaining ordinary word and nowrap beha
     expect(nowrap.minContentWidth).toBe(natural.maxContentWidth);
   } finally {
     surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("unwrapped editing aligns short text within the available width", () => {
+  const { fonts, text } = makeText();
+  try {
+    for (const align of ["center", "right"] as const) {
+      const shape = text.editingLayout(
+        "short",
+        { family: "ui", size: 20, nowrap: true, align },
+        400,
+      );
+      try {
+        expect(shape.caret(0).left).toBeCloseTo(
+          (400 - shape.width) / (align === "center" ? 2 : 1),
+          3,
+        );
+        expect(shape.hit(shape.caret(0).left, shape.caret(0).height / 2)).toBe(0);
+      } finally {
+        shape.dispose();
+      }
+    }
+  } finally {
     text.dispose();
     fonts.dispose();
   }
@@ -309,6 +403,87 @@ test("repeat measurements reuse the shaped result without building a paragraph",
   expect(text.resourceCount).toBe(0);
 });
 
+test("wrap bands shorten the lines beside a float and free the lines below it", () => {
+  const { fonts, text } = makeText();
+  // 8px a character, 20px a line: "word " is 40px.
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  const value = Array.from({ length: 20 }, () => "word").join(" ");
+  // A 100px float beside the first 40px of a 200px box.
+  const wrap = [
+    { top: 0, bottom: 40, left: 0, right: 100 },
+    { top: 40, bottom: Infinity, left: 0, right: 0 },
+  ];
+  const surface = kit.MakeSurface(200, 200)!;
+  try {
+    const plain = text.measure(value, style, 200);
+    const wrapped = text.measure(value, style, 200, null, wrap);
+    // Beside the float: two 100px lines of two words; then 200px lines of
+    // four or five words.
+    expect(wrapped.height).toBeGreaterThan(plain.height);
+    expect(wrapped.height % 20).toBe(0);
+    expect(text.measure(value, style, 200, null, [])).toEqual(plain);
+    surface.getCanvas().clear(kit.BLACK);
+    text.draw(surface.getCanvas(), value, style, 0, 0, 200, kit.WHITE, null, null, wrap);
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 200,
+        height: 200,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      const ink = (x0: number, x1: number, y0: number, y1: number) => {
+        let count = 0;
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) if (pixels[(y * 200 + x) * 4] > 0) count++;
+        return count;
+      };
+      // Rows 1–2 stop short of the float; row 3 runs under it.
+      expect(ink(0, 100, 0, 40)).toBeGreaterThan(20);
+      expect(ink(104, 200, 0, 40)).toBe(0);
+      expect(ink(104, 200, 40, 60)).toBeGreaterThan(20);
+      // The lines after the cut start at the left edge (no leading space).
+      expect(ink(0, 6, 40, 60)).toBeGreaterThan(0);
+    } finally {
+      image.delete();
+    }
+    // Hit testing follows the segments: the third line's first word.
+    expect(text.wordAt(value, style, 200, null, 10, 50, wrap)).toBe("word");
+    expect(text.wordAt(value, style, 200, null, 150, 10, wrap)).toBe("");
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("a word wider than the room beside a float overflows into it, never throws", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  // A 240px word; the float leaves 100px of a 300px box.
+  const value = `${"w".repeat(30)} and more words after it`;
+  const wrap = [
+    { top: 0, bottom: 40, left: 0, right: 200 },
+    { top: 40, bottom: Infinity, left: 0, right: 0 },
+  ];
+  const surface = kit.MakeSurface(300, 100)!;
+  try {
+    const metrics = text.measure(value, style, 300, null, wrap);
+    expect(metrics.height).toBeGreaterThanOrEqual(40);
+    expect(() =>
+      text.draw(surface.getCanvas(), value, style, 0, 0, 300, kit.WHITE, null, null, wrap),
+    ).not.toThrow();
+    expect(text.wordAt(value, style, 300, null, 200, 10, wrap)).toBe("w".repeat(30));
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
 test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines", () => {
   const { fonts, text } = makeText();
   const style = { family: "ui", size: 20, lineHeight: 1, preWrap: true } as const;
@@ -326,4 +501,408 @@ test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines
     text.dispose();
     fonts.dispose();
   }
+});
+
+test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractional sizes", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 270 }, (_, i) => (i % 17 ? `line ${i} alpha beta` : "")).join("\n") + "\n";
+  try {
+    for (const size of [12, 14, 17]) {
+      const style = { family: "ui", size, lineHeight: 1.4, nowrap: true } as const;
+      const whole = text.editingLayout(source, style, 90, kit.BLACK);
+      const blocks = new SkiaEditorParagraphs();
+      const eager = new SkiaEditorParagraphs();
+      let shaped = 0;
+      try {
+        blocks.update(
+          source,
+          [],
+          "fixed",
+          (value) => {
+            shaped++;
+            return text.editingLayout(value, style, 90, kit.BLACK);
+          },
+          true,
+          true,
+        );
+        expect(shaped).toBe(1);
+        expect(blocks.height).toBeCloseTo(whole.height, 2);
+        eager.update(source, [], "fixed", (value) =>
+          text.editingLayout(value, style, 90, kit.BLACK),
+        );
+        let offset = 0;
+        for (const line of source.split("\n")) {
+          const row = blocks.row(offset),
+            expected = whole.caret(offset);
+          expect(row.top).toBeCloseTo(expected.top, 2);
+          expect(row.height).toBeCloseTo(expected.height, 2);
+          for (const at of [offset, offset + line.length]) {
+            const actual = blocks.caret(at),
+              expected = eager.caret(at);
+            expect(actual).toEqual(expected);
+            expect(blocks.hit(expected.left, expected.top + expected.height / 2)).toBe(
+              eager.hit(expected.left, expected.top + expected.height / 2),
+            );
+          }
+          offset += line.length + 1;
+        }
+        expect(blocks.width).toBe(eager.width);
+      } finally {
+        blocks.dispose();
+        eager.dispose();
+        whole.dispose();
+      }
+    }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("deferred wrapped blocks converge to eager Skia geometry after out-of-order visits", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 400 }, (_, i) => `${i}: alpha beta gamma delta epsilon`).join(
+    "\n",
+  );
+  const lazy = new SkiaEditorParagraphs(),
+    eager = new SkiaEditorParagraphs();
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  let shapes = 0;
+  const create = (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, 90, kit.BLACK);
+  };
+  try {
+    eager.update(source, [], "wrapped", create);
+    shapes = 0;
+    lazy.update(source, [], "wrapped", create, true, "wrapped");
+    expect(shapes).toBe(1);
+    expect(lazy.heightEstimated).toBe(true);
+    const start = lazy.prepare(0, 300);
+    expect(start).toBe(0);
+    expect(shapes).toBe(2);
+    for (const line of [399, 256, 128]) {
+      const offset = source.indexOf(`${line}:`);
+      const caret = lazy.caret(offset);
+      expect(lazy.hit(caret.left, caret.top + caret.height / 2)).toBe(offset);
+    }
+    expect(lazy.heightEstimated).toBe(false);
+    expect(lazy.height).toBe(eager.height);
+    expect(lazy.width).toBe(eager.width);
+    for (const line of [0, 127, 128, 255, 256, 383, 384, 399]) {
+      const offset = source.indexOf(`${line}:`);
+      for (const at of [offset, offset + 12, offset + 24]) {
+        const actual = lazy.caret(at),
+          expected = eager.caret(at);
+        expect(actual).toEqual(expected);
+        expect(lazy.hit(actual.left, actual.top + actual.height / 2)).toBe(
+          eager.hit(actual.left, actual.top + actual.height / 2),
+        );
+      }
+      expect(lazy.ranges(offset, offset + 25)).toEqual(eager.ranges(offset, offset + 25));
+    }
+  } finally {
+    lazy.dispose();
+    eager.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("editing visual row metrics retain wrap boundaries without exposing the caret sentinel", () => {
+  const { fonts, text } = makeText();
+  const source = "alpha beta gamma delta\n\nlast\n";
+  const layout = text.editingLayout(
+    source,
+    { family: "ui", size: 14, lineHeight: 1.4 },
+    50,
+    kit.BLACK,
+  );
+  try {
+    const rows = layout.getLineMetrics();
+    expect(rows.length).toBeGreaterThan(source.split("\n").length);
+    expect(rows[0].startIndex).toBe(0);
+    expect(rows.at(-1)!.startIndex).toBe(source.length);
+    expect(rows.at(-1)!.endIncludingNewline).toBe(source.length);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      expect(row.endIncludingNewline).toBeLessThanOrEqual(source.length);
+      expect(row.lineNumber).toBe(i);
+      expect(row.baseline).toBeGreaterThan(i ? rows[i - 1].baseline : 0);
+      const caret = layout.caret(row.startIndex);
+      expect(caret.top + caret.height / 2).toBeGreaterThan(row.baseline - row.ascent);
+      expect(caret.top + caret.height / 2).toBeLessThan(row.baseline + row.descent);
+    }
+    expect(
+      rows.some((row) => !row.isHardBreak && row.endIncludingNewline < source.indexOf("\n")),
+    ).toBe(true);
+  } finally {
+    layout.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => layout.getLineMetrics()).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("document visual rows preserve block separators and resolve unknown wrapped prefixes", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  const whole = text.editingLayout(source, style, 60, kit.BLACK);
+  let shapes = 0;
+  try {
+    blocks.update(
+      source,
+      [],
+      "rows",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 60, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    const distant = source.indexOf("256:");
+    const partial = blocks.visualRows(distant, source.length);
+    expect(partial.length).toBeGreaterThan(14);
+    expect(partial.every((row) => row.number === null)).toBe(true);
+    expect(shapes).toBe(2); // one shared strut/final-empty owner and one nonempty block
+    const rows = blocks.visualRows(0, source.length);
+    const expected = whole.getLineMetrics();
+    expect(rows).toHaveLength(expected.length);
+    rows.forEach((row, index) => {
+      expect(row.number).toBe(index);
+      expect(row.from).toBe(expected[index].startIndex);
+      expect(row.to).toBe(expected[index].endIncludingNewline);
+      const caret = blocks.caret(row.from);
+      expect(caret.top + caret.height / 2).toBeGreaterThan(row.top);
+      expect(caret.top + caret.height / 2).toBeLessThan(row.top + row.height);
+    });
+    expect(rows.at(-1)!.from).toBe(source.length);
+    expect(blocks.visualRows(source.length, source.length)).toEqual([rows.at(-1)!]);
+    const count = shapes;
+    blocks.update(
+      source,
+      [],
+      "rows",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 60, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    expect(blocks.visualRows(0, source.length)).toEqual(rows);
+    expect(shapes).toBe(count);
+  } finally {
+    blocks.dispose();
+    whole.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.visualRows(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("measured visual rows survive native-owner eviction and invalidate with layout context", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 2560 }, (_, i) => `line ${i}`).join("\n");
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  const create = (width: number) => (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, width, kit.BLACK);
+  };
+  try {
+    blocks.update(source, [], "wide", create(90), true, "wrapped");
+    const first = blocks.visualRows(0, 1);
+    for (let i = 128; i < 2560; i += 128) {
+      const at = source.indexOf(`line ${i}\n`);
+      blocks.visualRows(at, at + 1);
+    }
+    const count = shapes;
+    expect(blocks.visualRows(0, 1)).toEqual(first);
+    expect(shapes).toBe(count);
+    const final = blocks.visualRows(source.length, source.length);
+    expect(final).toHaveLength(1);
+    expect(final[0].number).not.toBeNull();
+    expect(final[0].to).toBe(source.length);
+    blocks.update(source, [], "wide", create(90), true, "wrapped");
+    // Update may restore an evicted empty strut, but querying retained metrics
+    // must not recreate the first block's native paragraph.
+    const afterUpdate = shapes;
+    expect(blocks.visualRows(0, 1)).toEqual(first);
+    expect(shapes).toBe(afterUpdate);
+    blocks.update(source, [], "narrow", create(30), true, "wrapped");
+    const at = source.indexOf("line 2432\n");
+    expect(blocks.visualRows(at, at + 1)[0].number).toBeNull();
+    expect(blocks.visualRows(0, 1)[0].to).toBeLessThan(first[0].to);
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("incremental row measurement preserves a distant viewport and publishes only complete tables", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  const create = (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, 60, kit.BLACK);
+  };
+  try {
+    blocks.update(source, [], "incremental", create, true, "wrapped");
+    const offset = source.indexOf("256:");
+    let top = blocks.caret(offset).top + 3;
+    const localY = blocks.caret(offset).top - top;
+    expect(blocks.measuredRows).toBeNull();
+    let complete = false;
+    let steps = 0;
+    while (!complete && steps < 4) {
+      const count = shapes;
+      const next = blocks.measureRows(top);
+      top = next.top;
+      complete = next.complete;
+      steps++;
+      expect(shapes - count).toBeLessThanOrEqual(1);
+      expect(blocks.caret(offset).top - top).toBeCloseTo(localY, 8);
+      if (!complete) expect(blocks.measuredRows).toBeNull();
+    }
+    expect(complete).toBe(true);
+    expect(steps).toBe(4);
+    const count = shapes;
+    const rows = blocks.measuredRows!;
+    expect(rows).toEqual(blocks.visualRows(0, source.length));
+    expect(rows.every((row, index) => row.number === index)).toBe(true);
+    expect(blocks.measuredRows).toBe(rows);
+    expect(blocks.measureRows(top)).toEqual({ top, complete: true });
+    expect(shapes).toBe(count);
+    blocks.update(source, [], "incremental", create, true, "wrapped");
+    expect(blocks.measuredRows).toEqual(rows);
+    blocks.update(source + "changed", [], "incremental", create, true, "wrapped");
+    expect(blocks.measuredRows).toBeNull();
+    expect(blocks.measureRows(top).complete).toBe(true);
+    expect(blocks.measuredRows!.at(-1)!.to).toBe(source.length + 7);
+    expect(() => blocks.measureRows(NaN)).toThrow("Invalid editor viewport top");
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.measureRows(0)).toThrow("disposed");
+  expect(() => blocks.measuredRows).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("measured range frames match shaped geometry across evicted wrapped blocks", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 2304 }, (_, i) => `${i}: alpha beta gamma delta`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  try {
+    blocks.update(
+      source,
+      [],
+      "frames",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 90, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    expect(blocks.rangeFrame(0, source.length)).toBeNull();
+    while (!blocks.measureRows(0).complete) {}
+    const count = shapes;
+    const full = blocks.rangeFrame(0, source.length)!;
+    expect(shapes).toBe(count);
+    const firstEnd = source.indexOf("\n");
+    const separator = blocks.rangeFrame(firstEnd, firstEnd + 1)!;
+    expect(separator.width).toBe(0);
+    for (const [start, end] of [
+      [0, source.length],
+      [3, source.length - 4],
+      [firstEnd, firstEnd + 1],
+      [0, 0],
+      [source.length, source.length],
+    ]) {
+      const before = shapes;
+      const actual = blocks.rangeFrame(start, end)!;
+      expect(shapes - before).toBeLessThanOrEqual(2);
+      // Compare against the existing glyph rectangles used for painting selection.
+      // A single giant SkParagraph has different floating-point accumulation
+      // from the block layouts actually painted by this editor.
+      const rects = start === end ? [blocks.caret(start)] : blocks.ranges(start, end);
+      const left = Math.min(...rects.map((rect) => rect.left));
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const right = Math.max(...rects.map((rect) => rect.left + rect.width));
+      const bottom = Math.max(...rects.map((rect) => rect.top + rect.height));
+      expect(actual).toEqual({ left, top, width: right - left, height: bottom - top });
+    }
+    expect(full.height).toBeGreaterThan(2304 * 19);
+    expect(() => blocks.rangeFrame(-1, 0)).toThrow("Invalid editor geometry interval");
+    blocks.update(
+      source,
+      [],
+      "narrower",
+      (value) => text.editingLayout(value, style, 60, kit.BLACK),
+      true,
+      "wrapped",
+    );
+    expect(blocks.rangeFrame(0, source.length)).toBeNull();
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.rangeFrame(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("glyph range hit testing identifies both halves of a painted glyph and excludes empty space", () => {
+  const { fonts, text } = makeText();
+  const source = "alpha beta\ngamma";
+  const shape = text.editingLayout(
+    source,
+    { family: "ui", size: 14, lineHeight: 1.4 },
+    45,
+    kit.BLACK,
+  );
+  try {
+    for (let index = 0; index < source.length; index++) {
+      if (source[index] === "\n") continue;
+      const rectangles = shape.ranges(index, index + 1);
+      for (const rect of rectangles) {
+        if (!rect.width) continue;
+        for (const fraction of [0.2, 0.8]) {
+          expect(
+            shape.hitRange(rect.left + rect.width * fraction, rect.top + rect.height / 2),
+          ).toEqual({ start: index, end: index + 1 });
+        }
+      }
+    }
+    expect(shape.hitRange(-20, 5)).toBeNull();
+    expect(shape.hitRange(500, 5)).toBeNull();
+    expect(shape.hitRange(0, -10)).toBeNull();
+    expect(shape.hitRange(0, shape.height + 10)).toBeNull();
+  } finally {
+    shape.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => shape.hitRange(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
 });

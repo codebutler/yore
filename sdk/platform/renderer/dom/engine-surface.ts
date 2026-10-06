@@ -4,6 +4,14 @@ import { createClassicubeEngine } from "../../vendors/classicube.ts";
 import { createDoomEngine } from "../../vendors/doom.ts";
 import { createGeckoEngine } from "../../vendors/gecko.ts";
 import { createTuxRacerEngine } from "../../vendors/tuxracer.ts";
+import { EngineBusyError } from "../../emscripten-slot.ts";
+import {
+  claimEngineSlot,
+  engineLabel,
+  holdsSlot,
+  type EngineSlotClaim,
+} from "../../engine-slots.ts";
+import { hostsEnabled, invalidateHostedDescendant } from "./compositor.ts";
 import type {
   EngineSurfaceAction,
   EngineSurfaceController,
@@ -21,9 +29,13 @@ export interface EngineSurfaceCallbacks {
   ) => void;
   readonly onTitle: (title: string) => void;
   readonly onNewWindow: (url: string) => void;
+  /** The engine could not start: `holder` holds the emscripten slot. */
+  readonly onBusy: (engine: string, holder: string) => void;
 }
 
 export interface EngineSurfaceHandlers {
+  /** Commit actual canvas pixels to a compositing host; absent for direct presentation. */
+  readonly onFrame?: () => void;
   readonly onStatus: (message: string) => void;
   readonly onOverlay: (message: string | null) => void;
   readonly onLocation: (
@@ -47,6 +59,9 @@ export interface EngineSurfaceEngine {
 export class EngineSurface {
   #state: EngineSurfaceState;
   #engine: EngineSurfaceEngine | null = null;
+  #slot: EngineSlotClaim | null = null;
+  /** The engine has completed a load (its slot then stays held until dispose). */
+  #ran = false;
   #resizeFrame = 0;
   #disposed = false;
   readonly #canvas: HTMLCanvasElement;
@@ -82,7 +97,9 @@ export class EngineSurface {
     overlay.style.background = "var(--bg-window)";
     overlay.style.pointerEvents = "none";
     overlay.style.whiteSpace = "pre-wrap";
-    overlay.textContent = "Starting…";
+    // Blank until the engine reports progress: an unloaded surface (one just
+    // placed on a form) has nothing to say.
+    overlay.textContent = "";
     host.append(overlay);
     this.#overlay = overlay;
 
@@ -98,8 +115,8 @@ export class EngineSurface {
   }
 
   update(state: EngineSurfaceState): void {
-    if (state.kind !== this.#state.kind) {
-      throw new Error("an engine-surface kind cannot change after realization");
+    if (state.kind !== this.#state.kind && this.#engine) {
+      throw new Error("an engine-surface kind cannot change once its engine has started");
     }
     const parkedChanged = state.parked !== this.#state.parked;
     this.#state = state;
@@ -107,7 +124,18 @@ export class EngineSurface {
   }
 
   command(action: EngineSurfaceAction): void {
-    const engine = this.#ensureEngine();
+    let engine: EngineSurfaceEngine;
+    try {
+      engine = this.#ensureEngine();
+    } catch (error) {
+      if (!(error instanceof EngineBusyError)) throw error;
+      const name = engineLabel(this.#state.kind);
+      this.#overlay.style.display = "grid";
+      this.#overlay.textContent = `Only one game engine can run at a time. Quit ${error.holderLabel} first.`;
+      this.callbacks.onBusy(name, error.holderLabel);
+      this.callbacks.onStatus("Idle");
+      return;
+    }
     let operation: Promise<void>;
     switch (action.type) {
       case "load":
@@ -123,13 +151,28 @@ export class EngineSurface {
         operation = engine.forward?.() ?? Promise.resolve();
         break;
     }
-    void operation.catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      const display = `Error: ${message || "Engine operation failed"}`;
-      this.#overlay.style.display = "grid";
-      this.#overlay.textContent = display;
-      this.callbacks.onStatus(display);
-    });
+    void operation.then(
+      () => {
+        this.#ran = true;
+      },
+      (error: unknown) => this.#failed(error),
+    );
+  }
+
+  #failed(error: unknown): void {
+    // An engine that holds the slot and whose first load failed never ran:
+    // give the slot back (and drop the engine) so a later load can start one.
+    if (!this.#ran && this.#slot) {
+      this.#engine?.dispose();
+      this.#engine = null;
+      this.#slot.release();
+      this.#slot = null;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    const display = `Error: ${message || "Engine operation failed"}`;
+    this.#overlay.style.display = "grid";
+    this.#overlay.textContent = display;
+    this.callbacks.onStatus(display);
   }
 
   dispose(): void {
@@ -139,6 +182,8 @@ export class EngineSurface {
     this.#observer.disconnect();
     this.#engine?.dispose();
     this.#engine = null;
+    this.#slot?.release();
+    this.#slot = null;
   }
 
   #ensureEngine(): EngineSurfaceEngine {
@@ -155,7 +200,26 @@ export class EngineSurface {
       gecko: createGeckoEngine,
     }[this.#state.kind];
     if (!create) throw new Error(`unsupported engine surface kind: ${this.#state.kind}`);
-    this.#engine = create(this.#canvas, {
+    // Synchronously, before the engine's first await: throws EngineBusyError
+    // when another classic-glue engine holds the slot.
+    const slot = holdsSlot(this.#state.kind) ? claimEngineSlot(this.#state.kind) : null;
+    try {
+      this.#engine = this.#create(create);
+    } catch (error) {
+      slot?.release();
+      throw error;
+    }
+    this.#slot = slot;
+    return this.#engine;
+  }
+
+  #create(create: typeof createDoomEngine): EngineSurfaceEngine {
+    return create(this.#canvas, {
+      onFrame: hostsEnabled()
+        ? () => {
+            if (!this.#disposed) invalidateHostedDescendant(this.#canvas);
+          }
+        : undefined,
       onStatus: (message) => this.callbacks.onStatus(message),
       onOverlay: (message) => {
         if (message == null) {
@@ -175,7 +239,6 @@ export class EngineSurface {
       onNewWindow: (url) => this.callbacks.onNewWindow(url),
       controller: this.#state.controller,
     });
-    return this.#engine;
   }
 
   #applyParked(): void {

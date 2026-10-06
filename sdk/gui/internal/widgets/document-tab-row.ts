@@ -9,13 +9,15 @@ import { Dot } from "./dot.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
-import { ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
+import { Style } from "../style.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+import { INHERIT_PAINT, ch, foregroundColor, inputColor } from "./widget.ts";
 
 /** One tab's value shape. Titles and dirty flags may be signals so a live
  *  rename (a shell's OSC title, an editor's dirty bit) updates in place
  *  without replacing the record — identity retention is what keeps the row's
  *  widgets, and any drag in flight, alive. */
-export interface DocumentTab {
+export interface DocumentLayoutTab {
   readonly id: string;
   readonly title: string | ReadSignal<string>;
   /** `px-` icon name (bare names work too, like every Icon consumer); a
@@ -49,7 +51,7 @@ export interface DocumentTabRowParts {
   readonly dirty: Dot;
 }
 
-export function readTabTitle(tab: DocumentTab): ReadSignal<string> {
+export function readTabTitle(tab: DocumentLayoutTab): ReadSignal<string> {
   const title = tab.title;
   return typeof title === "string" ? { get: () => title } : title;
 }
@@ -60,7 +62,7 @@ function readFlag(value: boolean | ReadSignal<boolean> | undefined): ReadSignal<
 }
 
 export function documentTabRow(
-  tab: DocumentTab,
+  tab: DocumentLayoutTab,
   options: DocumentTabRowOptions,
 ): DocumentTabRowParts {
   const title = readTabTitle(tab);
@@ -68,17 +70,18 @@ export function documentTabRow(
   const closable = tab.closable !== false;
   const strong = options.strong ?? { get: () => true };
 
-  const row = new Box()
-    .flexRow()
-    .gap(6)
-    .padL(10)
-    .padR(8)
-    .padY(4)
-    .flexNone()
-    .borderRight(foregroundColor(0.15))
-    .color(foregroundColor(0.55))
-    .cursor("pointer")
-    .semantics({ role: "tab", focusable: true });
+  const row = widgetKernel(
+    new Box()
+      .flexRow()
+      .gap(6)
+      .padL(10)
+      .padR(8)
+      .padY(4)
+      .flexNone()
+      .borderRight(foregroundColor(0.15))
+      .foreground(foregroundColor(0.55))
+      .cursor("pointer"),
+  ).semantics({ role: "tab", focusable: true });
   if (tab.tooltip) row.tooltip(tab.tooltip);
   const iconSource = tab.icon;
   const icon = !iconSource
@@ -93,15 +96,18 @@ export function documentTabRow(
   label.bindOpacity(computed(() => (options.active.get() && !strong.get() ? 0.8 : 1)));
   row.child(label);
   const dot = new Dot(6)
-    .bg(foregroundColor(0.75))
+    .background(foregroundColor(0.75))
     .bindHidden(computed(() => !dirty.get()))
     .lineAlign("middle");
   row.child(dot);
   if (closable) row.child(closeButton(options.close));
-  row
-    .hover((style) => style.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
-    .selected(options.active, (style) => style.color(foregroundColor(1)).bg(inputColor()))
-    .onClick(() => options.activate())
+  widgetKernel(
+    row
+      .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
+      .bindSelected(options.active)
+      .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
+      .onClick(() => options.activate()),
+  )
     .onKeyEvent((event) => {
       if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
       options.activate();
@@ -125,16 +131,10 @@ export function documentTabRow(
 
 function closeButton(close: () => void): GhostButton {
   return (
-    new GhostButton()
-      .w(16)
-      .h(16)
-      .padX(0)
-      .rounded(3)
-      .inlineFlex()
-      .justify("center")
-      .color(inheritColor())
+    widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
+      .paint({ foreground: INHERIT_PAINT })
       .opacity(0.55)
-      .hover((style) => style.opacity(1).bg(foregroundColor(0.15)))
+      .hover(new Style().opacity(1).background(foregroundColor(0.15)))
       .tabIndex(-1)
       .ariaLabel("Close tab")
       .child(new Icon("close").size(12))

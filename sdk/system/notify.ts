@@ -13,6 +13,15 @@
  * n.done("Finished")
  * ```
  *
+ * @example
+ * ```ts
+ * import { notify, notifyProgress } from "../../sdk/system/notify.ts";
+ * notify("Copied 12 characters", { title: "Clipboard" });
+ * const job = notifyProgress("Working…");
+ * job.update({ value: 1, max: 2 });
+ * job.done("Finished");
+ * ```
+ *
  * @wren-service
  */
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
@@ -43,6 +52,9 @@ export interface NotifyOptions {
    *  onAction and dismisses the notification. */
   actions?: readonly string[];
 }
+
+/** A progress notification's options: it stays until it is dismissed. */
+export type ProgressNotifyOptions = Omit<NotifyOptions, "timeout">;
 
 /** Makes a Notification: assigned by its static block (the constructor is private). */
 let notification: (dismiss: () => void) => Notification;
@@ -150,8 +162,8 @@ function actionRow(
         .text(label)
         .padY(2)
         .padX(10)
-        .color(fg())
-        .bg(bgButton())
+        .foreground(fg())
+        .background(bgButton())
         .border(fg(0.35))
         .onClick(() => {
           onAction?.(label);
@@ -174,8 +186,8 @@ function buildToast(opts: { title?: string } = {}): {
     .maxW(320)
     .padY(8)
     .padX(12)
-    .bg(bgWindow())
-    .color(fg())
+    .background(bgWindow())
+    .foreground(fg())
     .border(fg(0.35))
     .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
     .uiFont()
@@ -188,7 +200,7 @@ function buildToast(opts: { title?: string } = {}): {
     .motion(["opacity", "transform"], 150);
   // The native toast title was a block-level div. Keep that geometry here;
   // Bold is inline by default because most app copy composes it into a line.
-  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).color(accent()));
+  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).foreground(accent()));
   const body = new Span().preWrap();
   toast.child(body);
   host.child(toast);
@@ -232,6 +244,16 @@ function buildToast(opts: { title?: string } = {}): {
  * }
  * ```
  *
+ * @example
+ * ```ts
+ * import { notify } from "../../sdk/system/notify.ts";
+ * const saved = notify("Saved", { timeout: 0 });
+ * saved.dismiss();
+ * notify("Printer jammed", { actions: ["Retry", "Cancel"] }, (label) => {
+ *   if (label === "Retry") console.log("retrying");
+ * });
+ * ```
+ *
  * @wren-name show
  * @wren-callback onAction once
  */
@@ -259,12 +281,20 @@ export function notify(
  * n.done("Copied")
  * ```
  *
+ * @example
+ * ```ts
+ * import { notifyProgress } from "../../sdk/system/notify.ts";
+ * const copying = notifyProgress("Copying…", { title: "Files" });
+ * copying.update({ text: "Copying 2 of 3", value: 2, max: 3 });
+ * copying.done("Copied");
+ * ```
+ *
  * @wren-name progress
  * @wren-callback onAction once
  */
 export function notifyProgress(
   text: string,
-  opts: Omit<NotifyOptions, "timeout"> = {},
+  opts: ProgressNotifyOptions = {},
   onAction?: (label: string) => void,
 ): ProgressNotification {
   const { toast, body, dismiss } = buildToast(opts);

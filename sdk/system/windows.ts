@@ -85,6 +85,11 @@ export function restoreWindow(value: string | Window): void {
   return desktopWindowActions().restoreWindow(value);
 }
 
+/** Rolls a window up to its titlebar, or (false) down again. */
+export function setWindowCollapsed(value: Window, collapsed: boolean): void {
+  return desktopWindowActions().setWindowCollapsed(value, collapsed);
+}
+
 export function toggleMaximize(value: Window): void {
   return desktopWindowActions().toggleMaximize(value);
 }

@@ -1,3 +1,5 @@
+import { TextEditingSession, editingPosition } from "./internal/text-editing.ts";
+import type { EditingRequest, EditingPresentation } from "../platform/renderer/editing-contract.ts";
 // Renderer-independent widget kernel (#950).
 //
 // Widget identity, ownership, lifecycle, typed state, batching, and command
@@ -51,6 +53,7 @@ import {
   type MountedCheckValue,
 } from "./internal/mounted-check-controller.ts";
 import { MountedCheckInputCoordinator } from "./internal/mounted-check-input.ts";
+import { installWidgetKernelAccess, type WidgetKernel } from "./internal/widget-kernel-access.ts";
 import type { CheckBehaviorEffect } from "./internal/check-behavior.ts";
 import {
   MountedSliderController,
@@ -86,7 +89,7 @@ import type {
   TextSelection,
   WidgetId,
   WidgetKind,
-  FileDragExport,
+  FileDragSnapshot,
   FileDragSource,
   FileDropTarget,
   ButtonControlInput,
@@ -113,6 +116,7 @@ import type {
   PreparedSliderProjection,
   NativeSliderKeyCorrelation,
 } from "../platform/renderer/slider-control-contract.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export type {
   ContentState,
@@ -135,6 +139,7 @@ export type {
   TextSelection,
   WidgetId,
   WidgetKind,
+  FileDragSnapshot,
   FileDragExport,
   FileDragSource,
   FileDropTarget,
@@ -390,13 +395,12 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
     return "fileDropTarget";
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
-  if (type === "html-intent") return "htmlIntent";
   if (type === "word") return "word";
-  if (type === "html-popover-dismiss") return "htmlPopoverDismiss";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
   if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
+  if (type === "engine-surface-busy") return "engineSurfaceBusy";
   if (type === "terminal-data") return "terminalData";
   if (type === "terminal-resize") return "terminalResize";
   if (type === "terminal-ready") return "terminalReady";
@@ -435,6 +439,13 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "flash-open-file") return "flashOpenFile";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
+  if (type === "pdf-load") return "pdfLoad";
+  if (type === "pdf-load-error") return "pdfLoadError";
+  if (type === "pdf-password") return "pdfPassword";
+  if (type === "pdf-page") return "pdfPage";
+  if (type === "pdf-zoom") return "pdfZoom";
+  if (type === "pdf-find") return "pdfFind";
+  if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
   return type;
@@ -445,9 +456,56 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
  * Its own members are the renderer's; a script uses its subclasses'.
  */
 export class WidgetNode {
+  static {
+    installWidgetKernelAccess(
+      (node) =>
+        (node.#kernel ??= {
+          onKeyEvent: (handler, phase) => node.onKeyEvent(handler, phase),
+          onFocusEvent: (handler, phase) => node.onFocusEvent(handler, phase),
+          onPointerEvent: (handler, phase) => node.onPointerEvent(handler, phase),
+          onWheelEvent: (handler, phase) => node.onWheelEvent(handler, phase),
+          onScrollEvent: (handler, phase) => node.onScrollEvent(handler, phase),
+          onWindowFrameEvent: (handler, phase) => node.onWindowFrameEvent(handler, phase),
+          onPressEvent: (handler, phase) => node.onPressEvent(handler, phase),
+          onOutsidePressEvent: (handler, phase) => node.onOutsidePressEvent(handler, phase),
+          onContextPressEvent: (handler, phase) => node.onContextPressEvent(handler, phase),
+          get state() {
+            return node.state;
+          },
+          get environment() {
+            return node.environment;
+          },
+          requireEnvironment: () => node.requireEnvironment(),
+          snapshot: () => node.snapshot(),
+          layout: (changes) => node.layout(changes),
+          sizing: (value) => node.sizing(value),
+          get sizingValue() {
+            return node.sizingValue;
+          },
+          paint: (changes) => node.paint(changes),
+          content: (changes) => node.content(changes),
+          control: (changes) => node.control(changes),
+          semantics: (changes) => node.semantics(changes),
+          interactions: (changes) => node.interactions(changes),
+          fileDragSource: (source) => node.fileDragSource(source),
+          fileDropTarget: (target) => node.fileDropTarget(target),
+          updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
+          beginContentGeneration: () => node.beginContentGeneration(),
+          setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          whenReady: () => node.whenReady(),
+          mount: (renderer, target, environment, options) =>
+            node.mount(renderer, target, environment, options),
+        }),
+    );
+  }
+
+  #kernel: WidgetKernel | null = null;
+  /** The widget's id: unique on the page, and what events name it by (`targets`, `e.id`). */
   readonly id = widgetId();
+  /** The widgets inside this one, in order. */
   readonly childNodes: WidgetNode[] = [];
-  readonly state = emptyState();
+  protected readonly state = emptyState();
+  /** The widget this one is inside, or null. */
   parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
   _detachedRoot: MountedRoot<unknown, unknown> | null = null;
@@ -464,7 +522,9 @@ export class WidgetNode {
   #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
-  #fileDragExport: FileDragExport | null = null;
+  #fileDragExport: FileDragSnapshot | null = null;
+  #fileDragPaths: readonly string[] = [];
+  #fileDragFailure: { error: unknown } | null = null;
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
@@ -478,24 +538,25 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {}
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
-  get environment(): UiEnvironment | null {
+  protected get environment(): UiEnvironment | null {
     return this._root?.environment ?? null;
   }
 
-  requireEnvironment(): UiEnvironment {
+  protected requireEnvironment(): UiEnvironment {
     const environment = this.environment;
     if (!environment) throw new Error("widget has no owning UI environment");
     return environment;
   }
 
+  /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
   get lifecycle(): WidgetLifecycle {
     return this._lifecycle;
   }
 
-  snapshot(): RenderSnapshot {
+  protected snapshot(): RenderSnapshot {
     return {
       id: this.id,
       kind: this.kind,
@@ -511,7 +572,7 @@ export class WidgetNode {
     };
   }
 
-  layout(changes: Partial<LayoutState>): this {
+  protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
     this.#update("layout", changes);
     // What this box is to its children (a row, a column, positioned) and
@@ -523,7 +584,7 @@ export class WidgetNode {
   }
 
   /** Set one axis's sizing (or both); `undefined` leaves an axis as it is. */
-  sizing(value: WidgetSizing): this {
+  protected sizing(value: WidgetSizing): this {
     this.#sizing = { ...this.#sizing, ...value };
     this.#resolveSizing();
     // A child that Fills an axis this box now Hugs Hugs too.
@@ -532,7 +593,7 @@ export class WidgetNode {
   }
 
   /** The sizing last set, per axis (null: never set). */
-  get sizingValue(): WidgetSizing | null {
+  protected get sizingValue(): WidgetSizing | null {
     return this.#sizing;
   }
 
@@ -554,677 +615,722 @@ export class WidgetNode {
     };
   }
 
-  paint(changes: Partial<PaintState>): this {
+  protected paint(changes: Partial<PaintState>): this {
     return this.#update("paint", changes);
   }
 
-  content(changes: Partial<ContentState>): this {
+  protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
     return this.#update("content", changes);
   }
 
-  control(changes: Partial<ControlState>): this {
+  protected control(changes: Partial<ControlState>): this {
     return this.#update("control", changes);
   }
 
-  semantics(changes: Partial<SemanticsState>): this {
+  protected semantics(changes: Partial<SemanticsState>): this {
     return this.#update("semantics", changes);
   }
 
-  interactions(changes: Partial<InteractionState>): this {
+  protected interactions(changes: Partial<InteractionState>): this {
     return this.#update("interactions", changes);
   }
 
-  onPress(
+  protected onPressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("press", handler, phase);
   }
 
-  onOutsidePress(
+  protected onOutsidePressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "outside-press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("outside-press", handler, phase);
   }
 
-  onContextPress(
+  protected onContextPressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "context-press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("context-press", handler, phase);
   }
 
-  onInputEvent(
+  protected onInputEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "input" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("input", handler, phase);
   }
 
-  onChangeEvent(
+  protected onChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
   }
 
-  onSubmitEvent(
+  protected onSubmitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("submit", handler, phase);
   }
 
-  onKeyEvent(
+  protected onKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "key" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("key", handler, phase);
   }
 
-  onFocusEvent(
+  protected onFocusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "focus" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
   }
 
-  onWindowTitleLabelEditEvent(
+  protected onWindowTitleLabelEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("window-title-label-edit", handler, phase);
   }
 
-  onWindowFrameEvent(
+  protected onWindowFrameEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-frame" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("window-frame", handler, phase);
   }
 
-  onLinkEvent(
+  protected onLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("link", handler, phase);
   }
 
-  onImageLoadEvent(
+  protected onImageLoadEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-load" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-load", handler, phase);
   }
 
-  onImageErrorEvent(
+  protected onImageErrorEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-error" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-error", handler, phase);
   }
 
-  onHtmlIntentEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-intent" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("html-intent", handler, phase);
-  }
-
-  onWordEvent(
+  protected onWordEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "word" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("word", handler, phase);
   }
 
-  onHtmlPopoverDismissEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-popover-dismiss" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("html-popover-dismiss", handler, phase);
-  }
-
-  onRichTextInputEvent(
+  protected onRichTextInputEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-input" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-input", handler, phase);
   }
 
-  onRichTextPasteEvent(
+  protected onRichTextPasteEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-paste" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-paste", handler, phase);
   }
 
-  onRichTextSelectionEvent(
+  protected onRichTextSelectionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-selection" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-selection", handler, phase);
   }
 
-  onRichTextLinkEvent(
+  protected onRichTextLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-link", handler, phase);
   }
 
-  onRichTextContextMenuEvent(
+  protected onRichTextContextMenuEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-context-menu" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-context-menu", handler, phase);
   }
 
-  onRichTextEmbedEvent(
+  protected onRichTextEmbedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed", handler, phase);
   }
 
-  onRichTextEmbedGeometryEvent(
+  protected onRichTextEmbedGeometryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed-geometry" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed-geometry", handler, phase);
   }
 
-  onRichTextUrlPolicyEvent(
+  protected onRichTextUrlPolicyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-url-policy" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
   }
 
-  onCodeEditorChangeEvent(
+  protected onCodeEditorChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-change", handler, phase);
   }
 
-  onCodeEditorSelectionEvent(
+  protected onCodeEditorSelectionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-selection" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-selection", handler, phase);
   }
 
-  onCodeEditorFocusEvent(
+  protected onCodeEditorFocusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-focus" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-focus", handler, phase);
   }
 
-  onCodeEditorBreakpointEvent(
+  protected onCodeEditorBreakpointEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoint" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-breakpoint", handler, phase);
   }
 
-  onCodeEditorBreakpointsMovedEvent(
+  protected onCodeEditorBreakpointsMovedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoints-moved" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-breakpoints-moved", handler, phase);
   }
 
-  onCodeEditorHoverEvent(
+  protected onCodeEditorHoverEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-hover", handler, phase);
   }
 
-  onCodeEditorDataTipLinkEvent(
+  protected onCodeEditorDataTipLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-data-tip-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-data-tip-link", handler, phase);
   }
 
-  onCodeEditorSubmitEvent(
+  protected onCodeEditorSubmitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-submit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-submit", handler, phase);
   }
 
-  onCodeEditorHistoryEvent(
+  protected onCodeEditorHistoryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-history" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-history", handler, phase);
   }
 
-  onCodeEditorCompletionEvent(
+  protected onCodeEditorCompletionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-completion" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-completion", handler, phase);
   }
 
-  onCodeEditorCodeActionEvent(
+  protected onCodeEditorCodeActionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-code-action" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-code-action", handler, phase);
   }
 
-  onWebViewNavigationEvent(
+  protected onWebViewNavigationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-navigation" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-navigation", handler, phase);
   }
 
-  onWebViewLoadEvent(
+  protected onWebViewLoadEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-load" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-load", handler, phase);
   }
 
-  onWebViewMessageEvent(
+  protected onWebViewMessageEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-message" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
   }
 
-  onEngineSurfaceStatusEvent(
+  protected onEngineSurfaceStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-status", handler, phase);
   }
 
-  onEngineSurfaceLocationEvent(
+  protected onEngineSurfaceLocationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-location" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-location", handler, phase);
   }
 
-  onEngineSurfaceTitleEvent(
+  protected onEngineSurfaceTitleEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-title" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-title", handler, phase);
   }
 
-  onEngineSurfaceNewWindowEvent(
+  protected onEngineSurfaceNewWindowEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-new-window" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
   }
 
-  onTerminalDataEvent(
+  protected onEngineSurfaceBusyEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-busy" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-busy", handler, phase);
+  }
+
+  protected onTerminalDataEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-data" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-data", handler, phase);
   }
 
-  onTerminalResizeEvent(
+  protected onTerminalResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-resize", handler, phase);
   }
 
-  onTerminalReadyEvent(
+  protected onTerminalReadyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-ready" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-ready", handler, phase);
   }
 
-  onTerminalErrorEvent(
+  protected onTerminalErrorEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-error" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-error", handler, phase);
   }
 
-  onTerminalTitleEvent(
+  protected onTerminalTitleEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-title" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-title", handler, phase);
   }
 
-  onTerminalBellEvent(
+  protected onTerminalBellEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-bell" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-bell", handler, phase);
   }
 
-  onTerminalCwdEvent(
+  protected onTerminalCwdEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-cwd" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-cwd", handler, phase);
   }
 
-  onTerminalClipboardEvent(
+  protected onTerminalClipboardEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-clipboard" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-clipboard", handler, phase);
   }
 
-  onTerminalNotificationEvent(
+  protected onTerminalNotificationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-notification" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-notification", handler, phase);
   }
 
-  onTerminalLinkEvent(
+  protected onTerminalLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-link", handler, phase);
   }
 
-  onTerminalMarksEvent(
+  protected onTerminalMarksEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-marks" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-marks", handler, phase);
   }
 
-  onTerminalViewportEvent(
+  protected onTerminalViewportEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-viewport" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-viewport", handler, phase);
   }
 
-  onTerminalSearchEvent(
+  protected onTerminalSearchEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-search" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-search", handler, phase);
   }
 
-  onTerminalKeyEvent(
+  protected onTerminalKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-key" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-key", handler, phase);
   }
 
-  onMediaLoadedEvent(
+  protected onMediaLoadedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-loaded" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-loaded", handler, phase);
   }
 
-  onMediaTimeEvent(
+  protected onMediaTimeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-time" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-time", handler, phase);
   }
 
-  onMediaPlayingEvent(
+  protected onMediaPlayingEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-playing" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-playing", handler, phase);
   }
 
-  onMediaPlayResultEvent(
+  protected onMediaPlayResultEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-play-result" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-play-result", handler, phase);
   }
 
-  onCameraStartResultEvent(
+  protected onCameraStartResultEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "camera-start-result" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("camera-start-result", handler, phase);
   }
 
-  onWasm4OpenFileEvent(
+  protected onWasm4OpenFileEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wasm4-open-file", handler, phase);
   }
 
-  onFlashOpenFileEvent(
+  protected onFlashOpenFileEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-open-file", handler, phase);
   }
 
-  onFlashStatusEvent(
+  protected onFlashStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-status" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-status", handler, phase);
   }
 
-  onFlashStateEvent(
+  protected onFlashStateEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-state" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
   }
 
-  onCanvasWorkerFrameEvent(
+  protected onPdfLoadEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-load", handler, phase);
+  }
+
+  protected onPdfLoadErrorEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load-error" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-load-error", handler, phase);
+  }
+
+  protected onPdfPasswordEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-password" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-password", handler, phase);
+  }
+
+  protected onPdfPageEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-page", handler, phase);
+  }
+
+  protected onPdfZoomEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-zoom" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-zoom", handler, phase);
+  }
+
+  protected onPdfFindEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-find" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-find", handler, phase);
+  }
+
+  protected onCanvasWorkerFrameEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-worker-frame" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("canvas-worker-frame", handler, phase);
   }
 
-  onCanvasPointerLockEvent(
+  protected onCanvasPointerLockEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-pointer-lock" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("canvas-pointer-lock", handler, phase);
   }
 
-  onScrollEvent(
+  protected onScrollEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "scroll" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("scroll", handler, phase);
   }
 
-  onResizeEvent(
+  protected onResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("resize", handler, phase);
   }
 
-  onVisibilityEvent(
+  protected onVisibilityEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "visibility" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("visibility", handler, phase);
   }
 
-  onPointerEvent(
+  protected onPointerEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pointer" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pointer", handler, phase);
   }
 
-  onWheelEvent(
+  protected onWheelEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wheel" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wheel", handler, phase);
   }
 
-  onDragEvent(
+  protected onDragEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "drag" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("drag", handler, phase);
   }
 
-  onFileDropEvent(
+  protected onFileDropEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "file-drop" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
   }
 
-  onSheetSelectionChangeEvent(
+  protected onSheetSelectionChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-selection-change", handler, phase);
   }
 
-  onSheetCellCommitEvent(
+  protected onSheetCellCommitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-cell-commit", handler, phase);
   }
 
-  onSheetResizeEvent(
+  protected onSheetResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-resize", handler, phase);
   }
 
-  onSheetImageActionEvent(
+  protected onSheetImageActionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-image-action", handler, phase);
   }
 
-  onSheetClearEvent(
+  protected onSheetClearEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-clear", handler, phase);
   }
 
-  onSheetFillEvent(
+  protected onSheetFillEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-fill", handler, phase);
   }
 
-  onSheetHistoryEvent(
+  protected onSheetHistoryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-history", handler, phase);
   }
 
-  onSlideTextEditEvent(
+  protected onSlideTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-text-edit", handler, phase);
   }
 
-  onSlidePaintLayerChangeEvent(
+  protected onSlidePaintLayerChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-paint-layer-change", handler, phase);
   }
 
-  onSlidePlayLinkEvent(
+  protected onSlidePlayLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-link", handler, phase);
   }
 
-  onSlidePlayNavigationEvent(
+  protected onSlidePlayNavigationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-navigation" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-navigation", handler, phase);
   }
 
-  onSlidePlayStopEvent(
+  protected onSlidePlayStopEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-stop" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-stop", handler, phase);
   }
 
-  onVectorCanvasPointerEvent(
+  protected onVectorCanvasPointerEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-pointer" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-pointer", handler, phase);
   }
 
-  onVectorCanvasDoubleClickEvent(
+  protected onVectorCanvasDoubleClickEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-double-click" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-double-click", handler, phase);
   }
 
-  onVectorCanvasTextEditEvent(
+  protected onVectorCanvasTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
-  fileDragSource(source: FileDragSource | null): this {
+  protected fileDragSource(source: FileDragSource | null): this {
     if (!live(this)) return this;
     this.#fileDragSource = source;
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragExport = null;
+    this.#fileDragFailure = null;
     this.#fileDragPrepared = false;
     this.#fileDragPreparing = false;
     this.#fileDragGeneration++;
     return this.interactions({ fileDragSource: source ? true : undefined });
   }
 
-  fileDropTarget(target: FileDropTarget | null): this {
+  protected fileDropTarget(target: FileDropTarget | null): this {
     if (!live(this)) return this;
     this.#fileDropRevision++;
     this.#fileDropTarget = target;
     return this.interactions({ fileDropTarget: target ? true : undefined });
   }
 
-  updateControlFromRenderer(changes: Partial<ControlState>): void {
+  protected updateControlFromRenderer(changes: Partial<ControlState>): void {
     if (this.lifecycle === "disposed") {
       if (this._hosted) return;
       throw new Error(`widget ${this.id} is disposed`);
     }
     merge(this.state.control, changes);
+  }
+
+  /** Retain an already-committed domain observation without echoing a patch. */
+  protected updateContentFromRenderer(changes: Partial<ContentState>): void {
+    if (this.lifecycle === "disposed") {
+      if (this._hosted) return;
+      throw new Error(`widget ${this.id} is disposed`);
+    }
+    merge(this.state.content, changes);
   }
 
   /** Puts a widget inside this one, after its other children. */
@@ -1370,6 +1476,7 @@ export class WidgetNode {
     return false;
   }
 
+  /** Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget. */
   own(dispose: Dispose): this {
     if (!live(this)) return this;
     this.#cleanups.push(dispose);
@@ -1391,7 +1498,7 @@ export class WidgetNode {
    * Subscriptions a caller took elsewhere (frame events, timers, stores) are
    * not tracked — register them through `own()` so the generation frees them.
    */
-  beginContentGeneration(): Dispose {
+  protected beginContentGeneration(): Dispose {
     assertAlive(this);
     const handlers = new Map<WidgetEvent["type"], { capture: number; bubble: number }>();
     for (const [type, lists] of this.#handlers)
@@ -1457,13 +1564,14 @@ export class WidgetNode {
    * handler that was installed at the mark. */
   _contentGenerationDisposed(_mark: unknown): void {}
 
+  /** Applies pending changes to the screen now instead of at the next frame. */
   flush(): void {
     this._root?.flush();
   }
 
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
-  setInputRouteLead(selected: boolean): this {
+  protected setInputRouteLead(selected: boolean): this {
     if (!this._root) return this;
     this._root.selectInputLead(selected);
     return this;
@@ -1502,7 +1610,7 @@ export class WidgetNode {
     }
   }
 
-  whenReady(): Promise<void> {
+  protected whenReady(): Promise<void> {
     if (!live(this)) return Promise.resolve();
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.whenReady(this.id);
@@ -1524,11 +1632,21 @@ export class WidgetNode {
     return this;
   }
 
+  /** Makes the widget the active one in its window (a window: brings it to the front). */
   activate(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "activate", id: this.id });
     return this;
+  }
+
+  /** Presses an access key (the letter or digit of an `&x` caption) in the
+   *  widget's window, as Alt+that key does when nothing handles it — for a
+   *  host that held the key while its own handler decided. True when a
+   *  control answered it. */
+  pressAccessKey(key: string): boolean {
+    if (!live(this) || !this._root) return false;
+    return this._root.pressAccessKey(key);
   }
 
   /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
@@ -1540,6 +1658,7 @@ export class WidgetNode {
     return result.rect;
   }
 
+  /** Where layout put the widget and how big, in pixels, before any visual transform. */
   measureLayout(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
@@ -1558,6 +1677,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Scrolls the widget's content to left, top, in pixels. */
   scrollTo(left: number, top: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1565,6 +1685,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Scrolls the widget's content to its end (the bottom of a log). */
   scrollToEnd(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1572,6 +1693,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** The selected characters of the widget's text, or null when it has no focus. */
   textSelection(): TextSelection | null {
     if (!live(this)) return null;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1580,6 +1702,7 @@ export class WidgetNode {
     return result.selection;
   }
 
+  /** Selects the characters from start up to end of the widget's text. */
   setTextSelection(selection: TextSelection): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1587,6 +1710,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Sends a pointer's events to this widget until it is released, wherever the pointer goes. */
   capturePointer(pointerId: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1594,6 +1718,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Stops sending a captured pointer's events to this widget. */
   releasePointer(pointerId: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1601,6 +1726,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Puts text on the clipboard. */
   writeClipboard(text: string): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1614,12 +1740,33 @@ export class WidgetNode {
    *  where it already stands, so what prints is what the widget shows —
    *  including a field's current value and a list that scrolled past its
    *  window. The live UI is untouched: the masking rules exist only inside
-   *  `@media print`. */
+   *  `@media print`. What `options` leaves out comes from the widget's
+   *  window: its page setup, and its title for the page header.
+   *
+   *  @example
+   *  ```wren
+   *  import "gui/toolkit" for Label
+   *  var sheet = Label.new("Invoice")
+   *  if (false) sheet.print({"orientation": "landscape", "margin": "narrow"})
+   *  ```
+   */
   print(options: PrintOptions = {}): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
-    this._root.command({ type: "print", id: this.id, options });
+    // The nearest ancestor's defaults win over farther ones; `options` over all.
+    const merged: PrintOptions = { ...this.inheritedPrintDefaults(), ...options };
+    this._root.command({ type: "print", id: this.id, options: merged });
     return this;
+  }
+
+  private inheritedPrintDefaults(): PrintOptions {
+    return { ...this.parent?.inheritedPrintDefaults(), ...this.printDefaults() };
+  }
+
+  /** What a print of this widget or one inside it starts from, before its
+   *  own options (a Window's page setup and title). */
+  protected printDefaults(): PrintOptions {
+    return {};
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
@@ -1666,6 +1813,22 @@ export class WidgetNode {
     return this._root.captureWindowFrameState(this.id);
   }
 
+  /** @internal The UI environment's route to `mount` (sdk/platform cannot
+   * reach the kernel accessor). A Window mounts its frame. */
+  _mountAsRoot<TTarget, TTree>(
+    renderer: WidgetRenderer<TTarget, TTree>,
+    target: TTarget,
+    environment?: UiEnvironment,
+    options?: WidgetMountOptions,
+  ): MountedWidgetTree<TTarget, TTree> {
+    return this.mount(renderer, target, environment, options);
+  }
+
+  /** @internal The UI environment's route to `setInputRouteLead`. */
+  _selectInputLead(selected: boolean): void {
+    this.setInputRouteLead(selected);
+  }
+
   /** @internal Whether this node may be mounted as a renderer root right now.
    * A semantic Window reports on the private frame it actually mounts. */
   _mountableAsRoot(): boolean {
@@ -1677,7 +1840,7 @@ export class WidgetNode {
 
   _publishLifecycle(): void {}
 
-  mount<TTarget, TTree>(
+  protected mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
     environment?: UiEnvironment,
@@ -1782,7 +1945,7 @@ export class WidgetNode {
   ): WidgetEventResponse {
     let response: WidgetEventResponse = { type: "ignored" };
     if (
-      event.type === "file-drop" &&
+      (event.type === "file-drop" || event.type === "file-drop-error") &&
       event.id === this.id &&
       event.targetRevision !== undefined &&
       event.targetRevision !== this.#fileDropRevision
@@ -1800,11 +1963,23 @@ export class WidgetNode {
       if (event.type === "file-drag-prepare") {
         const source = this.#fileDragSource;
         if (source) {
+          const paths = [...source.paths()];
+          if (
+            paths.length !== this.#fileDragPaths.length ||
+            paths.some((path, index) => path !== this.#fileDragPaths[index])
+          ) {
+            this.#fileDragPaths = paths;
+            this.#fileDragExport = null;
+            this.#fileDragFailure = null;
+            this.#fileDragPrepared = false;
+            this.#fileDragPreparing = false;
+            this.#fileDragGeneration++;
+          }
           if (source.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
             const generation = this.#fileDragGeneration;
             this.#fileDragPreparing = true;
             void source
-              .prepareExport()
+              .prepareExport(paths)
               .then(
                 (value) => {
                   if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
@@ -1812,7 +1987,10 @@ export class WidgetNode {
                     this.#fileDragPrepared = true;
                   }
                 },
-                () => undefined,
+                (error) => {
+                  if (this.#fileDragSource === source && this.#fileDragGeneration === generation)
+                    this.#fileDragFailure = { error };
+                },
               )
               .finally(() => {
                 if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
@@ -1837,6 +2015,13 @@ export class WidgetNode {
             this.#fileDragRevision !== revision
           )
             return response;
+          if (this.#fileDragFailure) source.onExportError?.(this.#fileDragFailure.error);
+          if (
+            !isCurrent() ||
+            this.#fileDragSource !== source ||
+            this.#fileDragRevision !== revision
+          )
+            return response;
           source.onStart?.(paths);
           if (
             !isCurrent() ||
@@ -1849,7 +2034,11 @@ export class WidgetNode {
             type: "file-drag-start",
             paths,
             ...(source.itemId ? { itemId: source.itemId } : {}),
-            export: this.#fileDragExport,
+            export:
+              paths.length === this.#fileDragPaths.length &&
+              paths.every((path, index) => path === this.#fileDragPaths[index])
+                ? this.#fileDragExport
+                : null,
           });
         }
       } else if (event.type === "file-drag-end") {
@@ -1858,6 +2047,7 @@ export class WidgetNode {
         this.#fileDragRevision++;
         if (source && this.#fileDragSource === source) {
           this.#fileDragExport = null;
+          this.#fileDragFailure = null;
           this.#fileDragPrepared = false;
           this.#fileDragPreparing = false;
           this.#fileDragGeneration++;
@@ -1879,6 +2069,11 @@ export class WidgetNode {
             ...(event.external ? { targetRevision: this.#fileDropRevision } : {}),
             effect: accepted ? (target.dropEffect ?? "copy") : "none",
           });
+        }
+      } else if (event.type === "file-drop-error") {
+        if (this.#fileDropTarget?.onExternalDropError) {
+          this.#fileDropTarget.onExternalDropError(event.error);
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-leave") {
         this.#fileDropTarget?.onLeave?.();
@@ -1915,6 +2110,10 @@ export class WidgetNode {
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
   #childrenSources = new Map<WidgetId, WidgetNode>();
+  readonly #editors = new Map<
+    WidgetId,
+    { generation: number; authored: string; session: TextEditingSession }
+  >();
   #tree!: TTree;
   #started = false;
   #stopped = false;
@@ -2057,6 +2256,23 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
     const inputs: WidgetHostInputSink = {
       event: eventSink,
+      editing: (id, request) => this.#editing(id, request),
+      prepareEditingNavigation: async (id, session, right, extend) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        await this.#editors.get(id)!.session.prepareNavigation(right, extend);
+      },
+      retireEditingWork: (work) => {
+        if (!this.environment) throw new Error("Editing effects require an awaited environment");
+        this.environment.retirement.own(work);
+      },
+      prepareEditingPointer: async (id, session, offset) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        return this.#editors.get(id)!.session.pointerRuns(offset);
+      },
+      editingFocused: (id) => {
+        const owner = this.#inputScope?.focus.current();
+        return owner?.root === this && owner.id === id && this.focusEligible(id);
+      },
       userInteractionEligible: (ownerId, targetWidgets) =>
         this.#userInteractionEligible(ownerId, targetWidgets),
       observeFocus: (observation) => {
@@ -2148,7 +2364,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       type: "inserted-subtrees",
       target: this.target,
       tree: this.#tree,
-      subtrees: nodes.map((node) => node.snapshot()),
+      subtrees: nodes.map((node) => widgetKernel(node).snapshot()),
     });
   }
 
@@ -2158,7 +2374,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   #admitWindowFrameState(): void {
     if (this.node.kind !== "application-window") return;
-    const frame = this.node.state.content.windowFrame;
+    const frame = widgetKernel(this.node).state.content.windowFrame;
     if (!frame) throw new Error("Application Window has no frame options");
     const generation = this.node._attachmentGeneration;
     let controller!: MountedWindowStateController;
@@ -2230,7 +2446,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     currentRevision: () => boolean,
   ): void {
     const rootUnavailable = !state.visible || state.minimized || state.closed || state.offDesktop;
-    const frameOptions = this.node.state.content.windowFrame;
+    const frameOptions = widgetKernel(this.node).state.content.windowFrame;
     const paperTitleHidden =
       frameOptions !== undefined &&
       windowFramePartPresentation(frameOptions, state, "window-titlebar").hidden === true;
@@ -2362,8 +2578,28 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       commitSemantic: (_revision, values) => this.#applyCheckValues(values),
       rollbackSemantic: (_revision, values) => this.#applyCheckValues(values),
       eligible: (id) => this.focusEligible(id),
-      requestFocus: (id, complete) => {
-        return this.#requestFocus(id, true, undefined, complete);
+      requestFocus: (id, complete, origin) => {
+        const node = this.#find(id);
+        const generation = node?._attachmentGeneration;
+        return this.#requestFocus(id, true, undefined, (confirmed) => {
+          if (
+            confirmed &&
+            origin === "tab" &&
+            node?.kind === "text-field" &&
+            node._root === this &&
+            node._attachmentGeneration === generation &&
+            this.ownsFocus(id)
+          )
+            this.command({
+              type: "set-text-selection",
+              id,
+              selection: {
+                start: 0,
+                end: String(widgetKernel(node).state.control.value ?? "").length,
+              },
+            });
+          complete(confirmed);
+        });
       },
       activateRadio: (id) => {
         const target = this.#find(id);
@@ -2387,26 +2623,26 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           tabIndex: number;
         }> = [];
         const visit = (node: WidgetNode): void => {
-          const tabIndex = node.state.semantics.tabIndex ?? 0;
+          const tabIndex = widgetKernel(node).state.semantics.tabIndex ?? 0;
           if (
             this.#eligible(node) &&
             (node.kind !== "slider" || this.#sliders.has(node.id)) &&
-            node.state.semantics.disabled !== true &&
-            node.state.semantics.hidden !== true &&
-            node.state.semantics.focusable !== false &&
+            widgetKernel(node).state.semantics.disabled !== true &&
+            widgetKernel(node).state.semantics.hidden !== true &&
+            widgetKernel(node).state.semantics.focusable !== false &&
             tabIndex >= 0 &&
             (node.kind === "button" ||
               node.kind === "checkbox" ||
               node.kind === "radio" ||
               node.kind === "slider" ||
-              node.state.control.focusStop === true ||
+              widgetKernel(node).state.control.focusStop === true ||
               legacy.has(node.id))
           )
             candidates.push({
               id: node.id,
               kind: node.kind === "checkbox" || node.kind === "radio" ? node.kind : "ordinary",
-              group: node.state.control.group ?? "",
-              checked: node.state.control.checked ?? false,
+              group: widgetKernel(node).state.control.group ?? "",
+              checked: widgetKernel(node).state.control.checked ?? false,
               tabIndex,
             });
           for (const child of node.childNodes) visit(child);
@@ -2428,8 +2664,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         values.push({
           id: node.id,
           kind: node.kind,
-          group: node.state.control.group ?? "",
-          checked: node.state.control.checked ?? false,
+          group: widgetKernel(node).state.control.group ?? "",
+          checked: widgetKernel(node).state.control.checked ?? false,
         });
       for (const child of node.childNodes) visit(child);
     };
@@ -2442,8 +2678,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       const node = this.#find(value.id);
       if (!node || (node.kind !== "checkbox" && node.kind !== "radio"))
         throw new Error("check transaction target is stale");
-      merge(node.state.control, { checked: value.checked, group: value.group ?? undefined });
-      merge(node.state.semantics, { checked: value.checked });
+      merge(widgetKernel(node).state.control, {
+        checked: value.checked,
+        group: value.group ?? undefined,
+      });
+      merge(widgetKernel(node).state.semantics, { checked: value.checked });
     }
   }
 
@@ -2499,13 +2738,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           eligible:
             this.#eligible(target) &&
             this.#realizedAvailable(id) &&
-            target.state.control.enabled !== false &&
-            target.state.semantics.disabled !== true &&
-            target.state.semantics.hidden !== true,
+            widgetKernel(target).state.control.enabled !== false &&
+            widgetKernel(target).state.semantics.disabled !== true &&
+            widgetKernel(target).state.semantics.hidden !== true,
           response,
           shortcutConsumed,
           executor: this.renderer.inputConfig.checkExecutor[target.kind][route],
-          currentChecked: target.state.control.checked ?? false,
+          currentChecked: widgetKernel(target).state.control.checked ?? false,
           authoredRevision: this.#checkNodeRevisions.get(id) ?? 0,
         };
       },
@@ -2534,7 +2773,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             ? input.observed.flatMap(({ id }) => {
                 const target = this.#find(id);
                 return target && (target.kind === "checkbox" || target.kind === "radio")
-                  ? [{ id, checked: target.state.control.checked ?? false }]
+                  ? [{ id, checked: widgetKernel(target).state.control.checked ?? false }]
                   : [];
               })
             : [],
@@ -2584,7 +2823,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (!target || (target.kind !== "checkbox" && target.kind !== "radio"))
       return { type: "ignored" };
     if (effect.proposal === "captured-default")
-      merge(target.state.control, {
+      merge(widgetKernel(target).state.control, {
         checked: target.kind === "checkbox" ? !effect.capturedDefaultChecked : true,
       });
     else if (effect.proposal === "native-final") {
@@ -2596,13 +2835,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           (observedTarget.kind === "checkbox" || observedTarget.kind === "radio") &&
           (captured?.get(observed.id) ?? -1) === (this.#checkNodeRevisions.get(observed.id) ?? 0)
         )
-          merge(observedTarget.state.control, { checked: observed.checked });
+          merge(widgetKernel(observedTarget).state.control, { checked: observed.checked });
       }
     }
     let notificationResponse: WidgetEventResponse = { type: "ignored" };
     this.#checkController.revise(
       this.#checkContract,
-      target.state.control.checked ? target.id : undefined,
+      widgetKernel(target).state.control.checked ? target.id : undefined,
       effect.notification === "change"
         ? () => {
             const current = this.#find(id);
@@ -2610,8 +2849,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             notificationResponse = this.#dispatch({
               type: "change",
               id,
-              value: current.state.control.value ?? "",
-              checked: current.state.control.checked ?? false,
+              value: widgetKernel(current).state.control.value ?? "",
+              checked: widgetKernel(current).state.control.checked ?? false,
             });
           }
         : undefined,
@@ -2630,7 +2869,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (!("valueNow" in semantic) && !("valueMin" in semantic) && !("valueMax" in semantic))
         return false;
       const { valueNow: _now, valueMin: _min, valueMax: _max, ...ordinary } = semantic;
-      merge(node.state.semantics, ordinary);
+      merge(widgetKernel(node).state.semantics, ordinary);
       if (Object.keys(ordinary).length)
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
@@ -2640,7 +2879,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (!("value" in control) && !("min" in control) && !("max" in control) && !("step" in control))
       return false;
     const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = control;
-    merge(node.state.control, changes as Partial<ControlState>);
+    merge(widgetKernel(node).state.control, changes as Partial<ControlState>);
     if (Object.keys(ordinary).length)
       this.queue({ type: "control", id: node.id, changes: ordinary });
     this.checkEligibilityChanged(node, area, changes);
@@ -2722,35 +2961,35 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           eligible: () =>
             this.#eligible(node) &&
             this.#realizedAvailable(id) &&
-            node.state.control.enabled !== false &&
-            node.state.semantics.disabled !== true &&
-            node.state.semantics.hidden !== true,
+            widgetKernel(node).state.control.enabled !== false &&
+            widgetKernel(node).state.semantics.disabled !== true &&
+            widgetKernel(node).state.semantics.hidden !== true,
           capture: () => this.#captureRoute(id).isCurrent,
           snapshot: () => this.#sliderSnapshot(node),
-          control: () => node.state.control,
+          control: () => widgetKernel(node).state.control,
           commitSemantic: (value, expectedAuthoredRevision) => {
             if ((this.#sliderAuthoredRevisions.get(id) ?? 0) !== expectedAuthoredRevision)
               throw new Error("Slider authored revision changed");
-            merge(node.state.control, {
+            merge(widgetKernel(node).state.control, {
               value: value.value,
               min: value.min,
               max: value.max,
               step: value.step,
             });
-            merge(node.state.semantics, {
+            merge(widgetKernel(node).state.semantics, {
               valueNow: Number(value.value),
               valueMin: value.min,
               valueMax: value.max,
             });
           },
           rollbackSemantic: (value) => {
-            merge(node.state.control, {
+            merge(widgetKernel(node).state.control, {
               value: value.value,
               min: value.min,
               max: value.max,
               step: value.step,
             });
-            merge(node.state.semantics, {
+            merge(widgetKernel(node).state.semantics, {
               valueNow: Number(value.value),
               valueMin: value.min,
               valueMax: value.max,
@@ -2825,7 +3064,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             this.#sliders.get(id) === entry &&
             entry.node._root === this &&
             entry.node._attachmentGeneration === entry.generation,
-          value: () => entry.node.state.control.value ?? "0",
+          value: () => widgetKernel(entry.node).state.control.value ?? "0",
         };
       },
       dispatchPointer: (pointer) =>
@@ -2845,10 +3084,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #sliderSnapshot(node: WidgetNode): MountedSliderSnapshot {
     return {
       id: node.id,
-      value: node.state.control.value ?? "0",
-      min: node.state.control.min ?? 0,
-      max: node.state.control.max ?? 100,
-      step: node.state.control.step ?? 1,
+      value: widgetKernel(node).state.control.value ?? "0",
+      min: widgetKernel(node).state.control.min ?? 0,
+      max: widgetKernel(node).state.control.max ?? 100,
+      step: widgetKernel(node).state.control.step ?? 1,
       authoredRevision: this.#sliderAuthoredRevisions.get(node.id) ?? 0,
     };
   }
@@ -2861,18 +3100,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (node.kind !== "checkbox" && node.kind !== "radio") return false;
     if (area === "semantics" && "checked" in changes) {
       const { checked: _checked, ...ordinary } = changes as Partial<SemanticsState>;
-      merge(node.state.semantics, ordinary);
-      merge(node.state.semantics, { checked: node.state.control.checked ?? false });
+      merge(widgetKernel(node).state.semantics, ordinary);
+      merge(widgetKernel(node).state.semantics, {
+        checked: widgetKernel(node).state.control.checked ?? false,
+      });
       if (Object.keys(ordinary).length)
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
     }
     if (area !== "control" || (!("checked" in changes) && !("group" in changes))) return false;
     const { checked, group, ...ordinary } = changes as Partial<ControlState>;
-    merge(node.state.control, ordinary);
+    merge(widgetKernel(node).state.control, ordinary);
     const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
     const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
-    merge(node.state.control, {
+    merge(widgetKernel(node).state.control, {
       ...(hasChecked ? { checked } : {}),
       ...(hasGroup ? { group } : {}),
     });
@@ -2881,12 +3122,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#checkAuthoredGeneration++;
     this.#checkNodeRevisions.set(node.id, (this.#checkNodeRevisions.get(node.id) ?? 0) + 1);
     if (node.kind === "radio" && hasChecked && checked === true) {
-      const authoredGroup = node.state.control.group ?? "";
+      const authoredGroup = widgetKernel(node).state.control.group ?? "";
       if (authoredGroup) this.#checkController.markRadioSelectionIntent(authoredGroup);
     }
     this.#checkController.revise(
       this.#checkContract,
-      node.state.control.checked ? node.id : undefined,
+      widgetKernel(node).state.control.checked ? node.id : undefined,
     );
     return true;
   }
@@ -2958,7 +3199,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       type: "children",
       id: parent.id,
       get children() {
-        return (taken ??= queued.map((child) => child.snapshot()));
+        return (taken ??= queued.map((child) => widgetKernel(child).snapshot()));
       },
     });
   }
@@ -3046,7 +3287,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           coalesced.set(key, {
             type: "children",
             id: patch.id,
-            children: parent.childNodes.map((child) => child.snapshot()),
+            children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
           });
         }
         this.#coalesced = new Map();
@@ -3362,7 +3603,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       }
       if (releasedFocus !== null) this.#releaseHostFocus(releasedFocus);
     } finally {
-      for (const id of ids) this.#retiringInput.delete(id);
+      for (const id of ids) {
+        this.#editors.get(id)?.session.dispose();
+        this.#editors.delete(id);
+        this.#retiringInput.delete(id);
+      }
     }
   }
 
@@ -3392,14 +3637,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       (target.kind !== "slider" || this.#sliders.has(id)) &&
       this.#eligible(target) &&
       this.#realizedAvailable(id) &&
-      target.state.semantics.disabled !== true &&
-      target.state.semantics.hidden !== true,
+      widgetKernel(target).state.semantics.disabled !== true &&
+      widgetKernel(target).state.semantics.hidden !== true,
     );
   };
 
   #eligible(target: WidgetNode): boolean {
     const windowOptions =
-      this.node.kind === "application-window" ? this.node.state.content.windowFrame : undefined;
+      this.node.kind === "application-window"
+        ? widgetKernel(this.node).state.content.windowFrame
+        : undefined;
     const windowState = this.#windowState?.accepted;
     if (this.node.kind === "application-window") {
       const frame = this.#windowState?.accepted;
@@ -3426,10 +3673,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         current._root !== this ||
         current.lifecycle !== "mounted" ||
-        current.state.control.enabled === false ||
-        current.state.layout.hidden === true ||
-        current.state.semantics.inert === true ||
-        current.state.paint.visibility === "hidden" ||
+        widgetKernel(current).state.control.enabled === false ||
+        widgetKernel(current).state.layout.hidden === true ||
+        widgetKernel(current).state.semantics.inert === true ||
+        widgetKernel(current).state.paint.visibility === "hidden" ||
         projectedHidden
       )
         return false;
@@ -3501,7 +3748,55 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
    *  itself. A chord always belongs to traversal. */
   #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
     if (input.ctrl || input.meta || input.alt) return false;
-    return this.#find(id)?.state.control.tabKey === "input";
+    if (this.#editors.get(id)?.session.tabFocusMode) return false;
+    const node = this.#find(id);
+    return !!node && widgetKernel(node).state.control.tabKey === "input";
+  }
+
+  /** Do what an access key does in this root (a window): the first control,
+   *  in tree order, whose caption marks `key` and that the user can reach —
+   *  a label's control takes the focus; a button, checkbox or radio takes
+   *  the focus and is pressed; anything else takes the focus. False when
+   *  nothing answers it. */
+  pressAccessKey = (key: string): boolean => {
+    const wanted = key.toLowerCase();
+    const visit = (node: WidgetNode): WidgetNode | null => {
+      if (widgetKernel(node).state.semantics.accessKey === wanted && this.#eligible(node))
+        return node;
+      for (const child of node.childNodes) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = visit(this.node);
+    if (!target) return false;
+    const labelled = widgetKernel(target).state.semantics.accessTarget;
+    if (labelled !== undefined) {
+      const control = this.#find(labelled);
+      if (!control || !this.#eligible(control)) return false;
+      control.focus();
+      return true;
+    }
+    target.focus();
+    if (target.kind === "button" || target.kind === "checkbox" || target.kind === "radio")
+      target.activate();
+    return true;
+  };
+
+  /** Alt+letter (or digit) that nothing handled: the window's access key. */
+  #accessKeyDefault(
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult | null {
+    if (input.kind !== "down" || input.composing || !input.alt || input.ctrl || input.meta)
+      return null;
+    if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
+      return null;
+    const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(input.code);
+    if (!m) return null;
+    return this.pressAccessKey(m[1] ?? m[2]!) ? this.#keyResult(true, "suppress", response) : null;
   }
 
   rendererDefault = (
@@ -3512,6 +3807,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     journal: KeyOperationJournal,
   ): KeyRoutingResult => {
     if (!this.ownsFocus(id)) return this.#keyResult();
+    const accessKey = this.#accessKeyDefault(input, response, shortcutConsumed);
+    if (accessKey) return accessKey;
     if (input.kind === "down" && input.key !== "Tab" && !TAB_ESCAPE_TRANSPARENT.has(input.key)) {
       const armed = input.key === "Escape" && this.#controlConsumesTab(id, input) ? id : null;
       if (armed !== null || this.#tabEscapeArmed !== null)
@@ -3552,9 +3849,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#tabEscapeArmed = null;
       if (!escaping && this.#controlConsumesTab(id, input)) {
         tabDbg("control-input", { focused: id, shift: input.shift });
-        return this.#keyResult(false, "allow", response);
-      }
-      return this.#tabDefault(id, input, response);
+        // Continue to the control's renderer default. Native editors have no
+        // later DOM key listener to execute a Tab reserved for editing.
+      } else return this.#tabDefault(id, input, response);
     }
     const target = this.#find(id);
     if (target?.kind === "slider") {
@@ -3577,7 +3874,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       ) {
         if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
           return this.#keyResult(true, "suppress", response);
-        const group = target.state.control.group ?? "";
+        const group = widgetKernel(target).state.control.group ?? "";
         const peers = this.#checkController
           .radioPeers(group)
           .filter(({ root, id: peer }) => root.eligible(peer));
@@ -3594,7 +3891,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             confirmed &&
             sourceRoute() &&
             source?.kind === "radio" &&
-            (source.state.control.group ?? "") === group &&
+            (widgetKernel(source).state.control.group ?? "") === group &&
             this.#checkController
               .radioPeers(group)
               .some(({ root, id: peer }) => root === next.root && peer === next.id)
@@ -3722,6 +4019,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
+    const accessKey = this.#accessKeyDefault(input, response, false);
+    if (accessKey) return accessKey;
     if (input.key === "Tab")
       tabDbg("broker-nofocus", { phase: input.kind, shift: input.shift, node: this.node.kind });
     if (input.key !== "Tab" || input.kind !== "down" || input.composing)
@@ -3752,7 +4051,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         ? stops.length - 1
         : current - 1
       : (current + 1) % stops.length;
-    const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    const requested = stops[next].root.requestFocus(stops[next].id, () => {}, "tab");
     tabDbg("traverse", {
       from: currentId,
       fromIndex: current,
@@ -4007,8 +4306,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const eligible =
       this.#eligible(target) &&
       this.#realizedAvailable(input.id) &&
-      target.state.semantics.disabled !== true &&
-      target.state.semantics.hidden !== true;
+      widgetKernel(target).state.semantics.disabled !== true &&
+      widgetKernel(target).state.semantics.hidden !== true;
     const stateBeforeTransition = this.#buttonStates.get(input.id) ?? initialButtonBehaviorState();
     const transitioned = transitionButton(stateBeforeTransition, input, {
       eligible,
@@ -4085,6 +4384,105 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
   }
 
+  #editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+    const node = this.#find(id);
+    if (!node || this.#stopped || node._root !== this)
+      throw new Error("Editing input targets an inactive widget");
+    const code = widgetKernel(node).state.content.codeEditor;
+    if (node.kind !== "code-editor" && node.kind !== "text-field" && node.kind !== "text-area")
+      throw new Error("Editing requires a text widget");
+    const authored = code?.document ?? widgetKernel(node).state.control.value ?? "";
+    let owner = this.#editors.get(id);
+    if (!owner || owner.generation !== node._attachmentGeneration) {
+      owner?.session.dispose();
+      const generation = node._attachmentGeneration;
+      owner = {
+        generation,
+        authored,
+        session: new TextEditingSession(
+          authored,
+          (input) => {
+            if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
+              this.#editing(id, { input });
+          },
+          () => {
+            if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
+              this.queue({ type: "content", id, changes: {} });
+          },
+          this.environment
+            ? (retirement) => this.environment!.retirement.own(retirement)
+            : undefined,
+        ),
+      };
+      this.#editors.set(id, owner);
+    }
+    if (authored !== owner.authored) {
+      owner.session.synchronize(authored);
+      owner.authored = authored;
+    }
+    const presentation = owner.session.apply(
+      request,
+      code?.readOnly ?? widgetKernel(node).state.control.readOnly ?? false,
+      {
+        singleLine: node.kind === "text-field",
+        maxLength: widgetKernel(node).state.control.maxLength,
+        code: !!code,
+        language: code?.language,
+        codeState: code,
+      },
+    );
+    if (presentation.changed) {
+      owner.authored = presentation.document;
+      if (code) {
+        widgetKernel(node).content({ codeEditor: { ...code, document: presentation.document } });
+        this.#dispatch({
+          type: "code-editor-change",
+          id,
+          document: presentation.document,
+          userEdit: presentation.userEdit,
+        });
+      } else {
+        widgetKernel(node).control({ value: presentation.document });
+        this.#dispatch({ type: "input", id, value: presentation.document });
+      }
+    }
+    if (code && presentation.selectionChanged && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-selection",
+        id,
+        selection: editingPosition(presentation.document, presentation.state.selection.focus),
+      });
+    if (code && presentation.completionChanged && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-completion",
+        id,
+        open: presentation.completion !== null,
+      });
+    if (code && presentation.movedBreakpoints && node._root === this && !this.#stopped)
+      this.#dispatch({
+        type: "code-editor-breakpoints-moved",
+        id,
+        lines: presentation.movedBreakpoints,
+      });
+    if (code && presentation.intent && node._root === this && !this.#stopped) {
+      const intent = presentation.intent;
+      this.#dispatch(
+        intent.type === "submit"
+          ? { type: "code-editor-submit", id, document: intent.document }
+          : intent.type === "history"
+            ? { type: "code-editor-history", id, direction: intent.direction }
+            : intent.type === "breakpoint"
+              ? { type: "code-editor-breakpoint", id, line: intent.line }
+              : intent.type === "action"
+                ? { type: "code-editor-code-action", id, line: intent.line, bounds: intent.bounds }
+                : { type: "code-editor-data-tip-link", id, line: intent.line, col: intent.col },
+      );
+    }
+    if (code && presentation.hoverChanged && node._root === this && !this.#stopped)
+      this.#dispatch({ type: "code-editor-hover", id, hover: presentation.hover });
+    return presentation;
+  }
+
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
@@ -4103,9 +4501,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return { type: "ignored" };
 
     if (updateFromRenderer && event.type === "input")
-      target.updateControlFromRenderer({ value: event.value });
+      widgetKernel(target).updateControlFromRenderer({ value: event.value });
     if (updateFromRenderer && event.type === "change") {
-      target.updateControlFromRenderer(
+      widgetKernel(target).updateControlFromRenderer(
         target.kind === "checkbox" || target.kind === "radio"
           ? { value: event.value }
           : {
@@ -4171,9 +4569,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (
       event.type === "link" &&
       response.type === "ignored" &&
-      target.state.content.styledText?.links.some((link) => link.href === event.href)
+      widgetKernel(target).state.content.styledText?.links.some((link) => link.href === event.href)
     ) {
-      target.environment?.services.links.open(event.href);
+      widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };
     }
     return response;
@@ -4200,8 +4598,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         !this.#eligible(node) ||
         !this.#realizedAvailable(id) ||
-        node.state.semantics.disabled === true ||
-        node.state.semantics.hidden === true
+        widgetKernel(node).state.semantics.disabled === true ||
+        widgetKernel(node).state.semantics.hidden === true
       )
         return false;
       if (node === owner) containsOwner = true;
@@ -4269,6 +4667,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#focusRelease = null;
     for (const complete of this.#focusCompletions.values()) attempt(() => complete(false));
     this.#focusCompletions.clear();
+    for (const owner of this.#editors.values()) owner.session.dispose();
+    this.#editors.clear();
     this.#buttonStates.clear();
     this.#buttonKeyOperations.clear();
     for (const entry of this.#sliders.values()) attempt(() => entry.controller.cancel());
@@ -4610,7 +5010,10 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     this.unmounts.push(tree);
   }
 
-  emit(event: WidgetEvent, tree = this.mounts.at(-1)): WidgetEventResponse {
+  emit(
+    event: WidgetEvent,
+    tree: RecordingTree<TTarget> | undefined = this.mounts.at(-1),
+  ): WidgetEventResponse {
     if (!tree) throw new Error("recording renderer has no mounted tree");
     return tree.events(event);
   }

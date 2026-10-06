@@ -8,13 +8,14 @@ import {
   TOPIC_WINDOWS_CHANGED,
   activeSemanticWindow,
 } from "../sdk/system/windows/internal/index.ts";
-import { dialogPolicyState } from "../sdk/platform/renderer/dom/dialog-host.ts";
+import { desktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { onAwarenessActivity } from "../sdk/platform/input.ts";
 import { networkState } from "../sdk/system/yorenet.ts";
 import { activityProp } from "../sdk/system/awareness/internal/activity.ts";
 import { awarenessProp, emptySnapshot } from "../sdk/system/awareness/internal/awareness-state.ts";
 import type { AwarenessSnapshot } from "../sdk/system/awareness/internal/awareness-model.ts";
-import { screensaverActive } from "./screensaver-runner.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
@@ -44,7 +45,7 @@ function refreshFocus(): void {
     return;
   }
   const appId = handle.app() || "";
-  const key = handle.instanceKey();
+  const key = windowSystem(handle).instanceKey();
   const windowId = key == null ? null : String(key);
   const title = handle.label() || handle.name() || appId || "Window";
   const cur = awarenessProp.get();
@@ -54,7 +55,7 @@ function refreshFocus(): void {
 }
 
 function refreshModal(): void {
-  const open = dialogPolicyState().modalOpen;
+  const open = desktopWindowSystem().modalityState().modalOpen;
   const cur = awarenessProp.get();
   if (cur.modalOpen === open) return;
   patch({ modalOpen: open });

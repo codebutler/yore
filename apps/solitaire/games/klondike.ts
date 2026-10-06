@@ -103,7 +103,8 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     sfx("deal");
     // Tableau cards park at the stock origin, then stagger-animate to their
     // slots (the widget owns the park + stagger).
-    cancelDeal = table.dealAnimate("stock", dealOrder).cancel;
+    void table.dealAnimate("stock", dealOrder);
+    cancelDeal = () => table.cancelDeal();
     ctx.history.clear();
   }
 
@@ -314,15 +315,18 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   table
-    .canDrag(canDrag)
-    .canDrop(canDrop)
-    .onMove((m) => commitMove(m.cards, m.from, m.to))
+    // The rules answer the table: which cards a press lifts, whether a drop
+    // stands (a refused one snaps back).
+    .onDragRequest((tap) => table.dragCards(canDrag(tap) ?? []))
+    .onMove((m) =>
+      canDrop(m.cards, m.from, m.to) ? commitMove(m.cards, m.from, m.to) : table.rejectMove(),
+    )
     .onTap(onTap)
     .onDoubleTap(onTap)
     .onPileTap((pid) => {
       if (pid === "stock") onStockClick();
     })
-    .sounds(sfx);
+    .onSound(sfx);
 
   return {
     id,

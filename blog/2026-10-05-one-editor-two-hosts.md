@@ -1258,3 +1258,17 @@ formatting. Keyboard replacement and composition now keep their starting context
 programmatic Range insertion retains its existing semantics. A Chromium comparison
 confirmed that the first selected bold run should survive. Whole-document typing
 and composition now preserve it and undo back to the exact original source.
+
+The browser receiver can now show its native blinking caret at the shared document's
+measured boundary. It also gives the OS a text-input position without putting a
+second editable document into the rich view. The coordinate mapping uses the same
+projective helper as Text, and geometry comparisons cover rotation as well as scale.
+
+Mouse testing caught a fixture problem before it became a production workaround:
+a bare DOM surface outside the retained window tree was being treated as desktop
+background, which captured the drag. Tracing the pointer targets showed exactly
+where selection stopped. Isolating the fixture's pointer events made the actual
+surface drag/type journey work; production window routing still requires its own
+acceptance. Pointer receipts also carry their original presentation revision, so
+an intervening edit produces an explicit stale-gesture failure instead of selecting
+unrelated text. Empty line boxes and scrolling remain the next geometry gaps.

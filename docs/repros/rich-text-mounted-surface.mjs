@@ -17,6 +17,9 @@ export async function probeMountedRichSurface(inputJourney = false) {
   }, (root, owner, options) => root.mount(renderer, "rich-surface", owner, options), () => { keyboard.dispose(); scheduler.dispose(); });
   const editor = new RichTextEditor("word-processor"), mount = environment.mount(editor);
   const host = document.createElement("div"); document.body.append(host);
+  // This bare DOM fixture is not registered in the desktop renderer's widget
+  // tree. Isolate it from the desktop's background drag capture during OS input.
+  host.addEventListener("pointerdown", event => event.stopPropagation());
   const surface = new RichTextSurface(host, { className: "yore-selectable", contentCss: "", policy: wordProcessorPolicy(() => false) });
   surface.setHtml("<p>previous</p>");
   surface.attachSharedOwner();
@@ -62,6 +65,32 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "geometry") {
+        Object.assign(host.style, { position: "fixed", left: "80px", top: "80px", width: "500px", minHeight: "160px", padding: "20px", zIndex: "2147483647", background: "white", color: "black", font: "18px serif", transformOrigin: "top left" });
+        const geometry = [];
+        for (const [index, transform] of ["none", "scale(1.5)", "rotate(15deg) scale(1.5)"].entries()) {
+          host.style.transform = transform;
+          receiver.dispatchEvent(new KeyboardEvent("keydown", { key: index % 2 ? "ArrowLeft" : "ArrowRight", bubbles: true, cancelable: true }));
+          await surface.flushSharedInput();
+          const selection = getSelection(), range = document.createRange();
+          range.setStart(selection.focusNode, selection.focusOffset); range.collapse(true);
+          const expected = range.getBoundingClientRect();
+          const line = document.createElement("span");
+          Object.assign(line.style, { position: "absolute", left: receiver.style.left, top: receiver.style.top, width: "0", height: receiver.style.height });
+          host.append(line);
+          try {
+            const actual = line.getBoundingClientRect();
+            geometry.push({ transform, same: Math.abs(actual.left - expected.left) < 0.1 && Math.abs(actual.top - expected.top) < 0.1 && Math.abs(actual.height - expected.height) < 0.1 });
+          } finally { line.remove(); }
+        }
+        // A late pointer receipt must reject rather than retarget the new tree.
+        content.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 17, button: 0, bubbles: true }));
+        const updated = await port.input({ type: "insert-text", text: "Z" });
+        document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 17, button: 0, bubbles: true }));
+        const stale = await surface.flushSharedInput().then(() => false, error => String(error).includes("changed during pointer gesture"));
+        const after = await port.flush();
+        return { geometry, allMatch: geometry.every(value => value.same), stale, unchangedByStalePointer: after.state.revision === updated.state.revision && after.current.source === updated.current.source, exactReportedFailure: failures.length === 1 && String(failures[0]).includes("changed during pointer gesture") };
+      }
       if (inputJourney === "navigation") {
         const cases = [
           { text: "abcd", at: 2, right: false, extend: false },

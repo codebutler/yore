@@ -1,3 +1,4 @@
+import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { editorPrimaryModifier } from "../editor-key.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
@@ -11,6 +12,14 @@ export class RichTextInputReceiver {
   #composing = false;
   #committed: string | null = null;
   #pending: Promise<void> = Promise.resolve();
+  readonly #probes: HTMLElement[];
+  readonly #restorePosition: () => void;
+  readonly #plane = [
+    { x: 0, y: 0 },
+    { x: 64, y: 0 },
+    { x: 0, y: 64 },
+    { x: 64, y: 64 },
+  ];
 
   constructor(
     host: HTMLElement,
@@ -31,8 +40,35 @@ export class RichTextInputReceiver {
       height: "1px",
       padding: "0",
       border: "0",
-      opacity: "0",
+      outline: "none",
+      opacity: "1",
+      color: "transparent",
+      background: "transparent",
+      caretColor: "transparent",
+      resize: "none",
+      overflow: "hidden",
       pointerEvents: "none",
+    });
+    const position = host.style.position;
+    const adjust = getComputedStyle(host).position === "static";
+    if (adjust) host.style.position = "relative";
+    this.#restorePosition = () => {
+      if (adjust && host.style.position === "relative") host.style.position = position;
+    };
+    this.#probes = this.#plane.map((point) => {
+      const probe = host.ownerDocument.createElement("span");
+      probe.setAttribute("aria-hidden", "true");
+      Object.assign(probe.style, {
+        position: "absolute",
+        left: `${point.x}px`,
+        top: `${point.y}px`,
+        width: "0",
+        height: "0",
+        pointerEvents: "none",
+        visibility: "hidden",
+      });
+      host.append(probe);
+      return probe;
     });
     host.append(input);
     const options = { signal: this.#listeners.signal };
@@ -199,6 +235,53 @@ export class RichTextInputReceiver {
     void work.catch(this.failure);
   }
 
+  /** Anchor the OS receiver to the admitted view's caret. The browser paints
+   * its own blinking caret; candidate text remains in the shared projection. */
+  presentCaret(range: Range, collapsed: boolean): void {
+    if (this.#listeners.signal.aborted) throw this.#retired;
+    const bounds = range.getBoundingClientRect();
+    if (!bounds.height) {
+      this.#input.style.caretColor = "transparent";
+      return;
+    }
+    const toLocal = projectiveCoordinates(
+      this.#probes.map((probe) => {
+        const rect = probe.getBoundingClientRect();
+        return { x: rect.left, y: rect.top };
+      }),
+      this.#plane,
+    );
+    // A transformed zero-width caret spans one of the screen rectangle's
+    // diagonals. Choose the diagonal vertical in the receiver's local plane.
+    const diagonals = [
+      [toLocal({ x: bounds.left, y: bounds.top }), toLocal({ x: bounds.right, y: bounds.bottom })],
+      [toLocal({ x: bounds.right, y: bounds.top }), toLocal({ x: bounds.left, y: bounds.bottom })],
+    ];
+    diagonals.sort((a, b) => Math.abs(a[0].x - a[1].x) - Math.abs(b[0].x - b[1].x));
+    const [top, bottom] = diagonals[0].sort((a, b) => a.y - b.y);
+    const element =
+      range.startContainer.nodeType === 1
+        ? (range.startContainer as Element)
+        : range.startContainer.parentElement;
+    if (!element) throw new Error("Rich caret has no style context");
+    const style = getComputedStyle(element);
+    Object.assign(this.#input.style, {
+      left: `${top.x}px`,
+      top: `${top.y}px`,
+      height: `${bottom.y - top.y}px`,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
+      lineHeight: `${bottom.y - top.y}px`,
+      caretColor: collapsed ? style.color : "transparent",
+    });
+  }
+
+  observeSelection(work: Promise<unknown>): void {
+    this.#observe(work);
+  }
+
   get composing(): boolean {
     return this.#composing;
   }
@@ -220,5 +303,7 @@ export class RichTextInputReceiver {
   dispose(): void {
     this.#listeners.abort(this.#retired);
     this.#input.remove();
+    for (const probe of this.#probes) probe.remove();
+    this.#restorePosition();
   }
 }

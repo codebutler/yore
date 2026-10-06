@@ -2058,3 +2058,43 @@ All four configured gates pass: 7,169 tests, 45 conditional skips, zero failures
 153,362 assertions across 843 files. The eighteen existing input/projection checks
 and fourteen production Page load/save/close/reopen checks retain their passing
 results after these changes.
+
+### Browser caret and pointer receipts
+
+The browser receiver now paints its native blinking caret at the admitted DOM
+caret, with its text transparent because composition text belongs to the shared
+projection. It inherits the caret's font context and uses the existing projective
+coordinate helper to position the OS receiver in the host plane. Four zero-size
+geometry probes live outside the document tree and retire with the receiver. A
+range selection hides the insertion caret and retains browser selection painting.
+Generic textarea focus chrome is suppressed. Scroll and resize observations refresh
+the measured geometry without changing document state.
+
+Pointer down captures the presented revision; pointer up submits the observed tree
+selection against that exact revision and returns focus to the receiver. A tree
+replacement during the gesture rejects instead of applying the old points to the
+new tree. The rejection reaches the awaited input receipt and original failure
+callback. Pointer listeners retire with the surface.
+
+Browser-generated click/type and drag/type journeys pass: dragging over `X` in
+`Xc` selects offsets 0–1, hides the caret, and typing `R` yields `<p><b>Rc</b></p>`.
+The first drag attempt failed because the bare fixture was routed as desktop
+background and the desktop captured its pointer. Pointer/default-prevention tracing
+identified that routing; the fixture now explicitly isolates its unregistered DOM
+host from desktop background dragging. This is surface evidence, not production
+retained-window routing acceptance. No production desktop routing was bypassed.
+
+The durable geometry probe passes identity, 1.5× scale, and rotation-plus-scale
+comparisons within 0.1 px; the observed rotation delta was under 0.03 px. It also
+verifies stale-pointer rejection without document/selection revision changes.
+Full screenshots were inspected at `/private/tmp/yore-rich-caret.png`,
+`/private/tmp/yore-rich-pointer-selection.png`, and
+`/private/tmp/yore-rich-rotated-caret.png`. Existing input, projection, navigation
+and fourteen Page load/save/close/reopen browser checks pass.
+
+A boundary with no measured line box currently hides the caret; empty-block/new
+blank-document placement still needs implementation and verification. Scroll
+clipping/reveal, production window integration and physical IME candidate acceptance
+remain outstanding. These browser tests do not establish native Skia realization.
+All four configured gates pass for this change: 7,169 tests, 45 conditional skips,
+zero failures, 153,362 assertions across 843 files.

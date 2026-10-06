@@ -275,6 +275,8 @@ export class RichTextSurface {
   private readonly editor: HTMLElement;
   private sharedView: {
     revision: number;
+    caret: Range;
+    collapsed: boolean;
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
   private sharedOwned = false;
@@ -294,6 +296,7 @@ export class RichTextSurface {
     if (this.disposed) throw this.retiredError;
     if (this.sharedOwned) throw new Error("Rich text shared owner is already attached");
     this.sharedOwned = true;
+    this.editor.style.userSelect = "text";
     this.editor.setAttribute("contenteditable", "false");
   }
 
@@ -322,6 +325,47 @@ export class RichTextSurface {
       }),
     );
     this.sharedInput.setEditable(this.editable);
+    this.refreshSharedCaret();
+    let pointer: { id: number; revision: number } | null = null;
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || !this.sharedView) return;
+      pointer = { id: event.pointerId, revision: this.sharedView.revision };
+      this.releaseSharedSelectionEcho();
+    };
+    const up = (event: PointerEvent) => {
+      if (!pointer || pointer.id !== event.pointerId) return;
+      const revision = pointer.revision;
+      pointer = null;
+      // Capture the browser's selection now. Never reinterpret these points
+      // against a newer tree after an asynchronous edit or layout completes.
+      try {
+        if (this.sharedView?.revision !== revision)
+          throw new Error("Rich selection changed during pointer gesture");
+        const observed = this.readSharedSelection();
+        if (!observed) return;
+        const accepted = owner.apply({
+          session: owner.session,
+          baseRevision: observed.revision,
+          command: { type: "select-tree", selection: observed.selection },
+        });
+        this.sharedInput!.observeSelection(accepted);
+        this.sharedInput!.focus();
+      } catch (error) {
+        this.sharedInput!.observeSelection(Promise.reject(error));
+      }
+    };
+    const cancel = (event: PointerEvent) => {
+      if (pointer?.id === event.pointerId) pointer = null;
+    };
+    this.editor.addEventListener("pointerdown", down);
+    this.editor.ownerDocument.addEventListener("pointerup", up);
+    this.editor.ownerDocument.addEventListener("pointercancel", cancel);
+    this.disposers.push(() => {
+      this.editor.removeEventListener("pointerdown", down);
+      this.editor.ownerDocument.removeEventListener("pointerup", up);
+      this.editor.ownerDocument.removeEventListener("pointercancel", cancel);
+      pointer = null;
+    });
   }
 
   flushSharedInput(): Promise<void> {
@@ -353,9 +397,24 @@ export class RichTextSurface {
       this.embedById.clear();
       this.embedIds = new WeakMap();
       this.selectedEmbedId = null;
-      this.sharedView = { revision: value.revision, projection };
       projection.select(selection, value.selection);
+      if (!selection.focusNode) throw new Error("Rich presentation has no caret boundary");
+      const caret = this.editor.ownerDocument.createRange();
+      caret.setStart(selection.focusNode, selection.focusOffset);
+      caret.collapse(true);
+      this.sharedView = {
+        revision: value.revision,
+        projection,
+        caret,
+        collapsed: selection.isCollapsed,
+      };
+      this.refreshSharedCaret();
     };
+  }
+
+  private refreshSharedCaret(): void {
+    if (this.sharedInput && this.sharedView)
+      this.sharedInput.presentCaret(this.sharedView.caret, this.sharedView.collapsed);
   }
 
   releaseSharedSelectionEcho(): void {
@@ -464,12 +523,17 @@ export class RichTextSurface {
 
     // The platform owns the selected embed's live geometry: the popover above
     // must stay pinned to it through editor scroll and host resize.
-    const report = () => this.reportGeometry();
+    const report = () => {
+      this.reportGeometry();
+      this.refreshSharedCaret();
+    };
     editor.addEventListener("scroll", report);
+    editor.ownerDocument.addEventListener("scroll", report, true);
     const ro = new ResizeObserver(report);
     ro.observe(editor);
     this.disposers.push(() => {
       editor.removeEventListener("scroll", report);
+      editor.ownerDocument.removeEventListener("scroll", report, true);
       ro.disconnect();
     });
   }

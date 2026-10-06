@@ -20,7 +20,7 @@ import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
-import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
+import { Timer } from "../generated/std/timers/Timer.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
@@ -561,7 +561,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     kind: "every" | "after",
     ms: number,
     fn: WrenCallback<Record<string, never>>,
-  ): Instance<typeof TimerHandle> => {
+  ): Instance<typeof Timer> => {
     const t: FakeTimer = {
       id: ++timerSerial,
       kind,
@@ -572,12 +572,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       fn,
     };
     userTimers.push(t);
-    return instanceOf(TimerHandle, {
+    return instanceOf(Timer, {
       props: {
         interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
         enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
       methods: { cancel: () => void (t.live = false) },
+      events: {},
     });
   };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */

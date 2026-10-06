@@ -60,7 +60,7 @@ class EngineSurface is Widget {
   empty as String
 
   // The note shown while it has no program ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
   // change only until the first `load`.
@@ -192,7 +192,7 @@ class CameraSource is Box {
   empty as String
 
   // The note shown while the camera is not running ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Starts the camera, asking the user first. Fails with the browser's reason
   // (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).

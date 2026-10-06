@@ -37,13 +37,17 @@ export const Select = defineClass("Select", {
     caretVisible: prop(
       t.bool,
       "Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.",
-      { wren: { get: "return this.isCaretVisible()", set: "this.caretVisible(value)" } },
+      {
+        wren: { get: "return this.isCaretVisible()", set: "this.caretVisible(value)" },
+        bind: "bindCaretVisible",
+      },
     ),
     value: prop(t.string, "Picks the option with this value.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
@@ -57,7 +61,7 @@ export const Select = defineClass("Select", {
       { on: t.bool },
       t.void,
       "Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isCaretVisible: method({}, t.bool, "Whether the disclosure chevron shows."),
     bindCaretVisible: method(
@@ -112,6 +116,7 @@ export const Select = defineClass("Select", {
     ),
     value: method({ value: t.string }, t.void, "Picks the option with this value.", {
       fluent: true,
+      nowait: true,
     }),
     bindValue: method(
       { signal: t.follows(t.string) },
@@ -120,9 +125,18 @@ export const Select = defineClass("Select", {
       { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
     ),
     getValue: method({}, t.string, "The picked option's value."),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Change: event({ e: t.value(SelectChangeEvent) }, "The user picked an option: its value."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

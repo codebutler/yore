@@ -131,6 +131,10 @@ export interface PropDesc<
   readonly internal?: boolean;
   /** Markdown after the one-line description: prose and examples. */
   readonly docs?: string;
+  /** The class's `bind<Stem>` for this property: assigning a Signal,
+   *  Computed or Fn binds it, so the setter also takes those (its typed
+   *  head says so). */
+  readonly bind?: string;
 }
 
 export interface MethodDesc<
@@ -156,6 +160,10 @@ export interface MethodDesc<
   /** A generic method's own type parameters (`each(of T)`), named by its
    *  params' `t.typeParam`s: bound at a call from what it is given. */
   readonly typeParams?: readonly TypeParamDesc[];
+  /** A one-way post: the page is told and never answers, so the calling
+   *  fiber does not park (a setter; a `@wren-nowait` member). A failure
+   *  is reported asynchronously, by member name. */
+  readonly nowait?: boolean;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -200,6 +208,7 @@ type PropOptions = {
   readonly design?: PropDesign;
   readonly internal?: boolean;
   readonly docs?: string;
+  readonly bind?: string;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -224,6 +233,7 @@ export function prop<T extends WrenType, const O extends PropOptions = {}>(
     ...(options?.design ? { design: options.design } : {}),
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
+    ...(options?.bind ? { bind: options.bind } : {}),
   };
 }
 
@@ -233,6 +243,7 @@ type MethodOptions = {
   readonly docs?: string;
   readonly fluent?: boolean;
   readonly typeParams?: readonly TypeParamDesc[];
+  readonly nowait?: boolean;
 };
 
 export function method<
@@ -256,6 +267,7 @@ export function method<
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.fluent ? { fluent: true } : {}),
     ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
+    ...(options?.nowait ? { nowait: true } : {}),
   };
 }
 

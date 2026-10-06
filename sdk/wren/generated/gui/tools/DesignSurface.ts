@@ -30,10 +30,14 @@ export const DesignSurface = defineClass("DesignSurface", {
     surfaceSize: prop(
       t.record({ width: t.num, height: t.num }, "DesignSize"),
       "The artboard's size, in pixels.",
-      { wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" } },
+      {
+        wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" },
+        bind: "bindSurfaceSize",
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     designItems: prop(
       t.list(
@@ -80,10 +84,14 @@ export const DesignSurface = defineClass("DesignSurface", {
         ),
       ),
       "The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.",
-      { wren: { get: "return this.getDesignItems()", set: "this.designItems(value)" } },
+      {
+        wren: { get: "return this.getDesignItems()", set: "this.designItems(value)" },
+        bind: "bindDesignItems",
+      },
     ),
     selection: prop(t.list(t.string), "Selects the items with these ids (without reporting it).", {
       wren: { get: "return this.getSelection()", set: "this.selection(value)" },
+      bind: "bindSelection",
     }),
     tool: prop(
       t.record(
@@ -95,7 +103,7 @@ export const DesignSurface = defineClass("DesignSurface", {
         "DesignTool",
       ),
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
-      { wren: { get: "return this.getTool()", set: "this.tool(value)" } },
+      { wren: { get: "return this.getTool()", set: "this.tool(value)" }, bind: "bindTool" },
     ),
   },
   methods: {
@@ -103,7 +111,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { size: t.record({ width: t.num, height: t.num }, "DesignSize") },
       t.void,
       "The artboard's size, in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getSurfaceSize: method({}, t.value(DesignSize), "The artboard's size."),
     bindSurfaceSize: method(
@@ -135,7 +143,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { text: t.string },
       t.void,
       'The note shown while it has no items ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no items."),
     bindEmpty: method(
@@ -192,7 +200,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       },
       t.void,
       "The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getDesignItems: method({}, t.list(t.value(DesignItem)), "The items shown."),
     bindDesignItems: method(
@@ -279,7 +287,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { ids: t.list(t.string) },
       t.void,
       "Selects the items with these ids (without reporting it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getSelection: method({}, t.list(t.string), "The selected items' ids, in picking order."),
     bindSelection: method(
@@ -301,7 +309,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       },
       t.void,
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTool: method({}, t.value(DesignTool), "The current tool."),
     bindTool: method(
@@ -367,5 +375,5 @@ export const DesignSurface = defineClass("DesignSurface", {
       "The surface was right-clicked, over an item or not.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

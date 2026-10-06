@@ -28,13 +28,16 @@ export const LabeledToolButton = defineClass("LabeledToolButton", {
     }),
   },
   methods: {
-    iconName: method({ name: t.string }, t.void, "The glyph over the label.", { fluent: true }),
+    iconName: method({ name: t.string }, t.void, "The glyph over the label.", {
+      fluent: true,
+      nowait: true,
+    }),
     getIconName: method({}, t.string, "The glyph over the label."),
     label: method(
       { text: t.string },
       t.void,
       "The label under the glyph (also its tooltip and accessible name).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getLabel: method({}, t.string, "The label under the glyph."),
   },

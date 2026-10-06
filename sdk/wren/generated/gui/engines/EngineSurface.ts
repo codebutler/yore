@@ -32,6 +32,7 @@ export const EngineSurface = defineClass("EngineSurface", {
     ),
     empty: prop(t.string, 'The note shown while it has no program ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -39,7 +40,7 @@ export const EngineSurface = defineClass("EngineSurface", {
       { value: t.enum(["doom", "classicube", "tuxracer", "gecko"]) },
       t.void,
       'Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEngine: method(
       {},
@@ -77,7 +78,7 @@ export const EngineSurface = defineClass("EngineSurface", {
       { text: t.string },
       t.void,
       'The note shown while it has no program ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no program."),
     bindEmpty: method(
@@ -116,5 +117,5 @@ export const EngineSurface = defineClass("EngineSurface", {
       "The page asked for a new window with this address (Gecko).",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

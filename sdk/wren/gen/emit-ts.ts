@@ -139,6 +139,7 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "oneOf":
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
       case "any":
+        if (t.cell) return `t.cell(${typeCode(t.cell, refs)})`;
         return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
       default:
         return `t.${t.k}`;
@@ -171,6 +172,8 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "link")
+    return `Signal.link_(this, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
 }
 
@@ -180,6 +183,7 @@ function methodCode(fn: MethodIR, refs: Refs): string {
   const opts = [
     ...(body ? [`wren: ${str(body)}`] : []),
     ...(fn.fluent ? ["fluent: true"] : []),
+    ...(fn.nowait ? ["nowait: true"] : []),
     ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
   ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
@@ -196,9 +200,15 @@ function propCode(p: PropIR, refs: Refs): string {
     const get = live
       ? `Signal.live_(this, ${str(p.name)}) {|fn| this.on${live}(fn) }\nreturn this.${p.sugar.get}()`
       : `return this.${p.sugar.get}()`;
+    // A Signal, Computed or Fn assigned to a bindable property binds it
+    // (F16 § 2.1): `bind` names the method; emit-wren.ts writes the branch
+    // before the setter's own checks.
+    const bind = p.sugar.bind;
+    if (bind) refs.signal = true;
     extra.push(
       `wren: { get: ${str(get)}${p.sugar.set ? `, set: ${str(`this.${p.sugar.set}(value)`)}` : ""} }`,
     );
+    if (bind) extra.push(`bind: ${str(bind)}`);
   }
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
@@ -375,7 +385,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
     if (refs.signal) {
       // Its VM members use std/signal: the module imports it.
       const i = lines.indexOf(`});`, lines.length - 1);
-      lines.splice(i, 0, `wrenImports: { "std/signal": ["Signal"] },`);
+      lines.splice(i, 0, `wrenImports: { "std/signal": ["Computed", "Signal"] },`);
     }
   }
   const body = lines.filter(Boolean).join("\n");

@@ -122,7 +122,7 @@ export const Window = defineClass("Window", {
       { value: t.optional(t.string) },
       t.void,
       "Sets the title in the window's titlebar (null: its name).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTitle: method({}, t.string, "The title in the window's titlebar."),
     pageSetup: method(
@@ -139,6 +139,7 @@ export const Window = defineClass("Window", {
       "Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
       },
     ),
@@ -183,6 +184,7 @@ export const Window = defineClass("Window", {
       "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
       },
     ),

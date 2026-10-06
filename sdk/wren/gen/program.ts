@@ -1516,7 +1516,11 @@ export function readProgram(
             docs: fn.docs,
           });
         else {
-          const method: MethodIR = fluent ? { ...fn, fluent: true } : fn;
+          const method: MethodIR = {
+            ...fn,
+            ...(fluent ? { fluent: true } : {}),
+            ...(tags.nowait ? { nowait: true } : {}),
+          };
           ir.methods.push(method);
           const crossing = wrenParams(fn.params);
           // The property is optional only when null is a value the setter
@@ -1594,6 +1598,9 @@ export function readProgram(
               (f) => f.name === name,
             ),
       );
+      // The property's `bind<Stem>` (a TypeScript bind method whose setter
+      // is this one): a reactive value assigned to the property binds it.
+      const bind = ir.methods.find((m) => m.vm?.kind === "bind" && m.vm.setter === fn.name);
       ir.props.push({
         name,
         tsName: name,
@@ -1601,11 +1608,38 @@ export function readProgram(
         // strings, later runs), which may be wider than what reads back.
         type,
         readOnly: false,
-        sugar: { get: reader.name, set: fn.name, ...(live ? { live: live.name } : {}) },
+        sugar: {
+          get: reader.name,
+          set: fn.name,
+          ...(live ? { live: live.name } : {}),
+          ...(bind ? { bind: bind.name } : {}),
+        },
         ...(design ? { design } : {}),
         description: fn.description,
         docs: fn.docs,
       });
+      // A setter is a one-way post: the page is told, the fiber goes on.
+      const at = ir.methods.indexOf(fn);
+      if (at >= 0) ir.methods[at] = { ...fn, nowait: true };
+      // A live property with a bind links both ways: `linkChecked(cell)`.
+      if (live && bind)
+        ir.methods.push({
+          name: `link${cap}`,
+          tsName: `link${cap}`,
+          params: [
+            {
+              name: "cell",
+              tsName: "cell",
+              type: { k: "any", cell: { ...type, optional: false } },
+            },
+          ],
+          returns: { k: "void" },
+          async: false,
+          fluent: true,
+          vm: { kind: "link", setter: fn.name, getter: reader.name, live: live.name },
+          description: `Links ${name} both ways to a cell (a Signal): the cell drives it, and its ${live.name} writes the cell.`,
+          docs: "",
+        });
     }
     for (const [key, { get, set, isStatic }] of accessors) {
       const tsName = key.replace(/^static /, "");

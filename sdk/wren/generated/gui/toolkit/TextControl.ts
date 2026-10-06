@@ -25,6 +25,7 @@ export const TextControl = defineClass("TextControl", {
         get: 'Signal.live_(this, "value") {|fn| this.onValue(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
     placeholder: prop(t.string, "Sets the grey text shown while the field is empty.", {
       wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
@@ -34,6 +35,7 @@ export const TextControl = defineClass("TextControl", {
     }),
     readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
       wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
+      bind: "bindReadOnly",
     }),
   },
   methods: {
@@ -41,7 +43,7 @@ export const TextControl = defineClass("TextControl", {
       { value: t.string },
       t.void,
       "Sets the text in the field (a dropped field starts empty).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setValue: method(
       { value: t.string },
@@ -54,14 +56,14 @@ export const TextControl = defineClass("TextControl", {
       { value: t.string },
       t.void,
       "Sets the grey text shown while the field is empty.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getPlaceholder: method({}, t.string, "The hint shown while the field is empty."),
     maxLen: method(
       { value: t.num },
       t.void,
       "Sets the most characters the field takes (0: no limit).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getMaxLen: method({}, t.num, "The most characters the field takes (0: no limit)."),
     autocomplete: method(
@@ -83,7 +85,7 @@ export const TextControl = defineClass("TextControl", {
       { value: t.optional(t.bool) },
       t.void,
       "Makes the text read-only (or, given false, editable again).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
@@ -125,6 +127,15 @@ export const TextControl = defineClass("TextControl", {
     clear: method({}, t.void, "Empties the field (the same as clearValue).", { fluent: true }),
     autofocus: method({}, t.void, "Gives the field the focus when it is shown.", { fluent: true }),
     selectAll: method({}, t.void, "Selects all of the text.", { fluent: true }),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Value writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onValue(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Value: event(
@@ -150,5 +161,5 @@ export const TextControl = defineClass("TextControl", {
       "The field lost the focus: its text.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

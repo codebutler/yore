@@ -103,7 +103,7 @@ class CardTable is Box {
   empty as String
 
   // The note shown while it has no piles ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The note shown while it has no piles ("" shows none).
   empty(text as String) as CardTable

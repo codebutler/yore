@@ -53,6 +53,9 @@ export interface WrenType<V = unknown> extends TypeSpec {
    *  Signal or Computed of it, or a block returning it. Type information
    *  for the editor; the wire is `type`'s (any). */
   readonly follows?: WrenType;
+  /** A std/signal Signal holding `cell` (`t.cell`): a cell a `link` writes
+   *  back to. Type information for the editor; the wire is `type`'s (any). */
+  readonly cell?: WrenType;
   /** Phantom: never set. */
   readonly __host?: V;
 }
@@ -198,6 +201,13 @@ export const t = {
    *  Any value on the wire; the VM member reads it. */
   follows(of: WrenType): WrenType<unknown> {
     return { type: "any", follows: of };
+  },
+
+  /** A cell: a std/signal Signal holding an `of`, which a two-way link
+   *  (`linkChecked(cell)`) writes back to. Any value on the wire; the VM
+   *  member reads it and refuses anything but a Signal. */
+  cell(of: WrenType): WrenType<unknown> {
+    return { type: "any", cell: of };
   },
 
   /** Optional, and the host sees `value` when it is omitted or null. */

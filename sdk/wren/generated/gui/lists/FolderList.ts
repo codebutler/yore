@@ -35,7 +35,7 @@ export const FolderList = defineClass("FolderList", {
       { path: t.string },
       t.void,
       "Opens that folder: its ancestors and the folders inside it are listed.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFolder: method({}, t.string, "The open folder."),
     reload: method(
@@ -51,5 +51,5 @@ export const FolderList = defineClass("FolderList", {
       "The user opened a folder (double-clicked its row): the open folder now.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

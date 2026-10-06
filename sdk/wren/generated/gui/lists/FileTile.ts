@@ -55,6 +55,7 @@ export const FileTile = defineClass("FileTile", {
   methods: {
     title: method({ text: t.string }, t.void, "The file's name, under its glyph.", {
       fluent: true,
+      nowait: true,
     }),
     getTitle: method({}, t.string, "The file's name."),
     spec: method(

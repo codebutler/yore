@@ -18,11 +18,13 @@ export const CheckControl = defineClass("CheckControl", {
         get: 'Signal.live_(this, "checked") {|fn| this.onChange(fn) }\nreturn this.isChecked()',
         set: "this.checked(value)",
       },
+      bind: "bindChecked",
     }),
   },
   methods: {
     checked: method({ value: t.bool }, t.void, "Turns it on (true) or off (false).", {
       fluent: true,
+      nowait: true,
     }),
     isChecked: method({}, t.bool, "Whether it is on."),
     bindChecked: method(
@@ -31,9 +33,18 @@ export const CheckControl = defineClass("CheckControl", {
       "Follows a signal with whether it is on.",
       { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
     ),
+    linkChecked: method(
+      { cell: t.cell(t.bool) },
+      t.void,
+      "Links checked both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.checked(v) }, Fn.new { this.isChecked() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Change: event({ e: t.value(CheckControlChangeEvent) }, "The user turned it on or off."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

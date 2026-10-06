@@ -1,12 +1,14 @@
 // Timers that repeat or run once, pausable and re-paceable, and that stop by
 // themselves when their owner ends (an AbortSignal). The TypeScript API a
 // program schedules with, instead of pairing setInterval with bookkeeping of
-// its own; Wren's Timer is generated from it (sdk/wren/generated/std/timers/).
+// its own; Wren's Timers and Timer are generated from it
+// (sdk/wren/generated/std/timers/). `Timer` is constructible, so Wrench's
+// component tray can hold one (F16 § 4.4, `@wren-tray`).
 
 /**
  * Runs code later, or again and again, while the rest of the program carries on.
  *
- * Each call returns a `TimerHandle`: keep it to pause the timer, change its
+ * Each call returns a `Timer`: keep it to pause the timer, change its
  * pace, or cancel it. A block runs only when the script is not busy: a timer
  * never interrupts code that is already running. In a Wrench program a tick
  * runs like an event on the form whose code made the timer, one at a time
@@ -39,11 +41,24 @@ export interface TimerOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Makes a TimerHandle: assigned by its static block (the constructor is private). */
-let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) => TimerHandle;
+/** What a Timer is made with. */
+export interface TimerSpec {
+  /** Milliseconds between ticks (more than 0); for a `once` timer, until
+   *  its one tick (0 or more). */
+  readonly interval: number;
+  /** Tick once, then finish (what `Timers.after` makes). Default: tick
+   *  again and again. */
+  readonly once?: boolean;
+  /** false makes it paused until `enabled` is set. Default true. */
+  readonly enabled?: boolean;
+  /** Stops the timer for good when aborted (its owner ended). */
+  readonly signal?: AbortSignal;
+}
 
 /**
- * A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or cancel it.
+ * A timer: it ticks every `interval` milliseconds while enabled, and tells
+ * its `onTick` blocks. `Timers.every` and `Timers.after` make one; so does
+ * `Timer.new({"interval": 1000})`, and a Wrench form's component tray.
  *
  * @example
  * ```wren
@@ -58,40 +73,40 @@ let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) =
  *
  * @example
  * ```ts
- * import { every } from "../../sdk/std/timers.ts";
- * const t = every(1000, () => console.log("tick"));
+ * import { Timer } from "../../sdk/std/timers.ts";
+ * const t = new Timer({ interval: 1000 }).onTick(() => console.log("tick"));
  * t.enabled = false; // paused
  * t.interval = 250;
  * t.cancel();
  * ```
+ *
+ * @wren-tray
  */
-export class TimerHandle {
+export class Timer {
   #ms: number;
-  #enabled = true;
+  #enabled: boolean;
   #live = true;
   #timeout: ReturnType<typeof setTimeout> | null = null;
-  readonly #repeat: boolean;
-  readonly #fn: () => void;
+  readonly #once: boolean;
+  readonly #ticks: (() => void)[] = [];
 
-  static {
-    timer = (ms, repeat, fn, signal) => new TimerHandle(ms, repeat, fn, signal);
-  }
-
-  private constructor(ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) {
-    TimerHandle.#check(ms, repeat);
-    this.#ms = ms;
-    this.#repeat = repeat;
-    this.#fn = fn;
-    if (signal?.aborted) this.#live = false;
-    signal?.addEventListener("abort", () => this.cancel(), { once: true });
+  /** Makes a timer from its spec: `Timer.new({"interval": 1000})` ticks every
+   *  second from now; `"once": true` ticks once; `"enabled": false` waits. */
+  constructor(spec: TimerSpec) {
+    const once = spec.once === true;
+    Timer.#check(spec.interval, once);
+    this.#ms = spec.interval;
+    this.#once = once;
+    this.#enabled = spec.enabled !== false;
+    if (spec.signal?.aborted) this.#live = false;
+    spec.signal?.addEventListener("abort", () => this.cancel(), { once: true });
     this.#arm();
   }
 
-  static #check(ms: number, repeat: boolean): void {
-    if (!Number.isFinite(ms))
-      throw new Error(`Timers.${repeat ? "every" : "after"} takes milliseconds.`);
-    if (repeat && !(ms > 0)) throw new Error("Timers.every needs more than 0 milliseconds.");
-    if (!repeat && ms < 0) throw new Error("Timers.after needs 0 milliseconds or more.");
+  static #check(ms: number, once: boolean): void {
+    if (!Number.isFinite(ms)) throw new Error("A Timer's interval is milliseconds.");
+    if (!once && !(ms > 0)) throw new Error("A repeating Timer needs more than 0 milliseconds.");
+    if (once && ms < 0) throw new Error("A once Timer needs 0 milliseconds or more.");
   }
 
   #arm(): void {
@@ -101,9 +116,10 @@ export class TimerHandle {
     this.#timeout = setTimeout(() => {
       this.#timeout = null;
       if (!this.#live) return;
-      if (this.#repeat) this.#arm();
-      else this.#live = false;
-      this.#fn();
+      if (this.#once) this.#live = false;
+      else this.#arm();
+      const ticks = this.#ticks.slice();
+      for (const fn of ticks) fn();
     }, this.#ms);
   }
 
@@ -112,7 +128,7 @@ export class TimerHandle {
     return this.#ms;
   }
   set interval(ms: number) {
-    TimerHandle.#check(ms, this.#repeat);
+    Timer.#check(ms, this.#once);
     this.#ms = ms;
     this.#arm();
   }
@@ -124,6 +140,12 @@ export class TimerHandle {
   set enabled(on: boolean) {
     this.#enabled = on;
     this.#arm();
+  }
+
+  /** The timer ticked. */
+  onTick(fn: () => void): this {
+    this.#ticks.push(fn);
+    return this;
   }
 
   /**
@@ -166,15 +188,15 @@ export class TimerHandle {
  *
  * @wren-callback fn cancel
  */
-export function every(ms: number, fn: () => void, options: TimerOptions = {}): TimerHandle {
-  return timer(ms, true, fn, options.signal);
+export function every(ms: number, fn: () => void, options: TimerOptions = {}): Timer {
+  return new Timer({ interval: ms, signal: options.signal }).onTick(fn);
 }
 
 /**
  * Runs fn once, ms milliseconds from now (0 or more).
  *
  * `ms` may be 0: the block runs as soon as the script is free. Cancel the
- * handle to stop it from running at all.
+ * timer to stop it from running at all.
  *
  * @example
  * ```wren
@@ -195,6 +217,6 @@ export function every(ms: number, fn: () => void, options: TimerOptions = {}): T
  *
  * @wren-callback fn once
  */
-export function after(ms: number, fn: () => void, options: TimerOptions = {}): TimerHandle {
-  return timer(ms, false, fn, options.signal);
+export function after(ms: number, fn: () => void, options: TimerOptions = {}): Timer {
+  return new Timer({ interval: ms, once: true, signal: options.signal }).onTick(fn);
 }

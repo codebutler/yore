@@ -26,6 +26,7 @@ export const Tree = defineClass("Tree", {
   props: {
     empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -33,7 +34,7 @@ export const Tree = defineClass("Tree", {
       { text: t.string },
       t.void,
       'The note shown while it has no items ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no items."),
     bindEmpty: method(
@@ -161,5 +162,5 @@ export const Tree = defineClass("Tree", {
       "A `sortable` drag landed: the rows, their new parent and place.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

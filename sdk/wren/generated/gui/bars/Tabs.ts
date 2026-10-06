@@ -47,12 +47,14 @@ export const Tabs = defineClass("Tabs", {
     ),
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     value: prop(t.string, "Selects the tab whose value is `value`.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
@@ -60,14 +62,14 @@ export const Tabs = defineClass("Tabs", {
       { labels: t.list(t.string) },
       t.void,
       "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTabLabels: method({}, t.list(t.string), "The tabs' labels, in order."),
     empty: method(
       { text: t.string },
       t.void,
       'The note shown while it has no tabs ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no tabs."),
     bindEmpty: method(
@@ -78,12 +80,22 @@ export const Tabs = defineClass("Tabs", {
     ),
     value: method({ value: t.string }, t.void, "Selects the tab whose value is `value`.", {
       fluent: true,
+      nowait: true,
     }),
     getValue: method({}, t.string, "The selected tab's value."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Change: event(
@@ -91,5 +103,5 @@ export const Tabs = defineClass("Tabs", {
       "Runs when the user selects another tab, with its value.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

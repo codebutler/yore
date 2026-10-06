@@ -16,6 +16,7 @@ export const CameraSource = defineClass("CameraSource", {
   props: {
     empty: prop(t.string, 'The note shown while the camera is not running ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -40,7 +41,7 @@ export const CameraSource = defineClass("CameraSource", {
       { text: t.string },
       t.void,
       'The note shown while the camera is not running ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while the camera is not running."),
     bindEmpty: method(
@@ -50,5 +51,5 @@ export const CameraSource = defineClass("CameraSource", {
       { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

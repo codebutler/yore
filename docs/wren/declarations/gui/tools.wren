@@ -211,7 +211,7 @@ class PropertyGrid is Box {
   empty as String
 
   // The note shown while it has no properties ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Selects the row with this key (null for none) without focusing it. A
   // sections rebuild keeps the selection on the same key when that key still
@@ -223,7 +223,7 @@ class PropertyGrid is Box {
   // sections rebuild keeps the selection on the same key when that key still
   // exists, so a property stays selected while the inspected object changes —
   // the "sticky" property.
-  selectedKey=(value as String)
+  selectedKey=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Undo/redo discarded the in-progress digits. The next values push must
   // show the restored document, not the preview those keys would commit
@@ -351,13 +351,13 @@ class ToolPalette is Box {
   empty as String
 
   // The note shown while it has no tools ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Shows the palette's own tool `tool` pressed (null: none).
   value as String or Null
 
   // Shows the palette's own tool `tool` pressed (null: none).
-  value=(value as String)
+  value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
@@ -365,13 +365,13 @@ class ToolPalette is Box {
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
-  locked=(value as String)
+  locked=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Shows or hides the options area, its rule included.
   optionsVisible as Bool
 
   // Shows or hides the options area, its rule included.
-  optionsVisible=(value as Bool)
+  optionsVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // The buttons, in groups a rule apart. Replacing them rebuilds every
   // button; the value, the toggles and each group's value and visibility are
@@ -485,7 +485,7 @@ class Artboard is Box {
   surfaceSize as ArtboardSize
 
   // The surface's size: its inner box, without a `surfaceInsets` decoration.
-  surfaceSize=(value as ArtboardSize)
+  surfaceSize=(value as ArtboardSize or Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))
 
   // The fixed-size work surface. Its box is the bound size (plus any
   // `bindSurfaceInsets` decoration); content that positions itself absolutely
@@ -626,7 +626,7 @@ class DockLayout is Box {
   empty as String
 
   // The note shown while it has no panels ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
   // its own arrangement; switching moves the live panel content into the
@@ -828,13 +828,13 @@ class DesignSurface is Box {
   surfaceSize as DesignSize
 
   // The artboard's size, in pixels.
-  surfaceSize=(value as DesignSize)
+  surfaceSize=(value as DesignSize or Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))
 
   // The note shown while it has no items ("" shows none).
   empty as String
 
   // The note shown while it has no items ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The items: one widget each, placed by its rectangle. Give a new list to
   // commit a change; an item keeps its widget while its id and `contentKey`
@@ -844,13 +844,13 @@ class DesignSurface is Box {
   // The items: one widget each, placed by its rectangle. Give a new list to
   // commit a change; an item keeps its widget while its id and `contentKey`
   // stay.
-  designItems=(value as List(of DesignItem))
+  designItems=(value as List(of DesignItem) or Signal(of List(of DesignItem)) or Computed(of List(of DesignItem)) or (Fn() as List(of DesignItem)))
 
   // Selects the items with these ids (without reporting it).
   selection as List(of String)
 
   // Selects the items with these ids (without reporting it).
-  selection=(value as List(of String))
+  selection=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
 
   // What a press does: select and move (`pointer`), draw a new item
   // (`create`), or hand the pointer to one item's widget (`interact`).
@@ -858,7 +858,7 @@ class DesignSurface is Box {
 
   // What a press does: select and move (`pointer`), draw a new item
   // (`create`), or hand the pointer to one item's widget (`interact`).
-  tool=(value as DesignTool)
+  tool=(value as DesignTool or Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))
 
   // The artboard's size, in pixels.
   surfaceSize(size as DesignSize) as DesignSurface
@@ -1000,19 +1000,19 @@ class DocumentTabs is Box {
 
   // The app's tab list. Rows are kept by id, so a new list with a changed
   // record for an id updates that tab in place.
-  tabs=(value as List(of DocumentTab))
+  tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))
 
   // Puts the tab `id` in front (null: none), showing its pane.
   activeTab as String or Null
 
   // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab=(value as String)
+  activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // The note shown while it has no tabs ("" shows none).
   empty as String
 
   // The note shown while it has no tabs ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The app's tab list. Rows are kept by id, so a new list with a changed
   // record for an id updates that tab in place.

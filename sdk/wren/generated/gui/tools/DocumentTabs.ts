@@ -36,15 +36,19 @@ export const DocumentTabs = defineClass("DocumentTabs", {
         ),
       ),
       "The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.",
-      { wren: { get: "return this.getTabs()", set: "this.tabs(value)" } },
+      { wren: { get: "return this.getTabs()", set: "this.tabs(value)" }, bind: "bindTabs" },
     ),
     activeTab: prop(
       t.optional(t.string),
       "Puts the tab `id` in front (null: none), showing its pane.",
-      { wren: { get: "return this.getActiveTab()", set: "this.activeTab(value)" } },
+      {
+        wren: { get: "return this.getActiveTab()", set: "this.activeTab(value)" },
+        bind: "bindActiveTab",
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -66,7 +70,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       },
       t.void,
       "The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTabs: method({}, t.list(t.value(DocumentTab)), "The tabs shown."),
     bindTabs: method(
@@ -95,7 +99,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { id: t.optional(t.string) },
       t.void,
       "Puts the tab `id` in front (null: none), showing its pane.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getActiveTab: method({}, t.optional(t.string), "The id of the tab in front, or null."),
     bindActiveTab: method(
@@ -114,7 +118,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { text: t.string },
       t.void,
       'The note shown while it has no tabs ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no tabs."),
     bindEmpty: method(
@@ -174,5 +178,5 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       "The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

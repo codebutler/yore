@@ -40,9 +40,9 @@ The back/forward (and home) cluster of a browsing toolbar. Its buttons report `o
 - `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as ToolButton (read-only)`. The Forward button.
 - `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as ToolButton or Null (read-only)`. The Home button, or null.
 - `backEnabled` (Wren) — `backEnabled as Bool`. Enables or greys out Back.
-- `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool)`. Enables or greys out Back.
+- `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Back.
 - `forwardEnabled` (Wren) — `forwardEnabled as Bool`. Enables or greys out Forward.
-- `forwardEnabled=(_)` (Wren) — `forwardEnabled=(value as Bool)`. Enables or greys out Forward.
+- `forwardEnabled=(_)` (Wren) — `forwardEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Forward.
 - `backEnabled()` → `gui/bars.NavGroup.backEnabled` — `backEnabled()`. Enables or greys out Back.
 - `backEnabled(_)` → `gui/bars.NavGroup.backEnabled` — `backEnabled(on as Bool)`. Enables or greys out Back.
 - `isBackEnabled()` → `gui/bars.NavGroup.isBackEnabled` — `isBackEnabled() as Bool`. Whether Back is enabled.
@@ -71,9 +71,9 @@ A row of mutually exclusive filter buttons (All / Active / Completed). Its `valu
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no segments ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the segment whose value is `value`.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
@@ -82,6 +82,7 @@ A row of mutually exclusive filter buttons (All / Active / Completed). Its `valu
 - `value(_)` → `gui/bars.Segmented.value` — `value(value as String)`. Selects the segment whose value is `value`.
 - `getValue()` → `gui/bars.Segmented.getValue` — `getValue() as String`. The selected segment's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Segmented.onChange` — `onChange(fn as Fn(SegmentedChangeEvent))`. Runs when the user selects another segment, with its value.
 
 ## Tabs (class is Box, import "gui/bars")
@@ -94,9 +95,9 @@ A bare tab strip over a body the caller owns. Its `value` is the selected tab's 
 - `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
 - `value` (Wren) — `value as String`. Selects the tab whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value`.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the tab whose value is `value`.
 - `tabLabels(_)` → `gui/bars.Tabs.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `getTabLabels()` → `gui/bars.Tabs.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
 - `empty(_)` → `gui/bars.Tabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
@@ -105,6 +106,7 @@ A bare tab strip over a body the caller owns. Its `value` is the selected tab's 
 - `value(_)` → `gui/bars.Tabs.value` — `value(value as String)`. Selects the tab whose value is `value`.
 - `getValue()` → `gui/bars.Tabs.getValue` — `getValue() as String`. The selected tab's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Tabs.onChange` — `onChange(fn as Fn(TabsChangeEvent))`. Runs when the user selects another tab, with its value.
 
 ## ToolButton (class is Button, import "gui/bars")
@@ -133,10 +135,11 @@ The bordered pair (or row) of icon buttons that switches a list between views �
 - `static new()` (Wren) — `new()`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
 - `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
 - `value` (Wren) — `value as String`. Selects the view whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the view whose value is `value`.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the view whose value is `value`.
 - `value(_)` → `gui/bars.ViewToggle.value` — `value(value as String)`. Selects the view whose value is `value`.
 - `getValue()` → `gui/bars.ViewToggle.getValue` — `getValue() as String`. The selected view's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.ViewToggle.onChange` — `onChange(fn as Fn(ViewToggleChangeEvent))`. Runs when the user selects another view, with its value.
 
 ## Toolbar (class is Box, import "gui/bars")
@@ -240,7 +243,7 @@ A card game's table: piles, cards on them, and the gestures and motion of a card
 
 - `static new()` (Wren) — `new()`. An empty table: give it `setPiles`, then `place` its cards.
 - `empty` (Wren) — `empty as String`. The note shown while it has no piles ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no piles ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no piles ("" shows none).
 - `empty(_)` → `gui/card-table.CardTable.empty` — `empty(text as String)`. The note shown while it has no piles ("" shows none).
 - `getEmpty()` → `gui/card-table.CardTable.getEmpty` — `getEmpty() as String`. The note shown while it has no piles.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no piles (see `empty`).
@@ -541,7 +544,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 
 - `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
 - `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no document ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no document ("" shows none).
 - `fit` (Wren) — `fit as "width" or "page"`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
 - `fit=(_)` (Wren) — `fit=(value as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
 - `zoom` (Wren) — `zoom as Num`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
@@ -581,7 +584,7 @@ The pages of a `PdfPages`, small, one under another: the page in view is marked,
 - `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
 - `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
 - `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no document ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no document ("" shows none).
 - `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
 - `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
 - `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
@@ -1404,7 +1407,7 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 - `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
 - `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no program ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no program ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
 - `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
 - `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
 - `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
@@ -1453,7 +1456,7 @@ The computer's camera, live. `start()` asks the user for the camera and shows wh
 
 - `static new()` (Wren) — `new()`. A camera view, not started.
 - `empty` (Wren) — `empty as String`. The note shown while the camera is not running ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while the camera is not running ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while the camera is not running ("" shows none).
 - `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
@@ -1700,7 +1703,7 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 
 - `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `empty(_)` → `gui/lists.DataTable.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
 - `getEmpty()` → `gui/lists.DataTable.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
@@ -1853,7 +1856,7 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 
 - `static new()` (Wren) — `new()`. An empty grid.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tiles ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tiles ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tiles ("" shows none).
 - `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px as Num)`. The width of every tile and of the grid's columns (80 by default).
 - `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content as Widget, opts as IconGridTileOptions)`. Adds a tile showing `content`.
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
@@ -1884,9 +1887,9 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 - `static new()` (Wren) — `new()`. Makes a list of those rows.
 - `static new(_)` (Wren) — `new(initial as List(of SelectListItem))`. Makes a list of those rows.
 - `value` (Wren) — `value as String or Num or Null`. Shows the row with that id as selected (null: none).
-- `value=(_)` (Wren) — `value=(value as String or Num)`. Shows the row with that id as selected (null: none).
+- `value=(_)` (Wren) — `value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Shows the row with that id as selected (null: none).
 - `empty` (Wren) — `empty as String`. Sets the text shown when there are no rows.
-- `empty=(_)` (Wren) — `empty=(value as String)`. Sets the text shown when there are no rows.
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when there are no rows.
 - `rows(_)` → `gui/lists.SelectList.rows` — `rows(value as List(of SelectListItem))`. Sets the rows.
 - `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of SelectListItem)) or Computed(of List(of SelectListItem)) or (Fn() as List(of SelectListItem)))`. Follows a signal with the rows.
 - `value()` → `gui/lists.SelectList.value` — `value()`. Shows the row with that id as selected (null: none).
@@ -1908,9 +1911,9 @@ A drop-down list: the user picks one of its options.
 - `static new()` (Wren) — `new()`. Makes a drop-down list of options.
 - `static new(_)` (Wren) — `new(entries as List(of SelectEntry))`. Makes a drop-down list of options.
 - `caretVisible` (Wren) — `caretVisible as Bool`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
-- `caretVisible=(_)` (Wren) — `caretVisible=(value as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
+- `caretVisible=(_)` (Wren) — `caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `value` (Wren) — `value as String`. Picks the option with this value.
-- `value=(_)` (Wren) — `value=(value as String)`. Picks the option with this value.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Picks the option with this value.
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `caretVisible(_)` → `gui/lists.Select.caretVisible` — `caretVisible(on as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `isCaretVisible()` → `gui/lists.Select.isCaretVisible` — `isCaretVisible() as Bool`. Whether the disclosure chevron shows.
@@ -1921,6 +1924,7 @@ A drop-down list: the user picks one of its options.
 - `value(_)` → `gui/lists.Select.value` — `value(value as String)`. Picks the option with this value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picked option.
 - `getValue()` → `gui/lists.Select.getValue` — `getValue() as String`. The picked option's value.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an option: its value.
 
 ## Tree (class is Widget, import "gui/lists")
@@ -1929,7 +1933,7 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 
 - `static new()` (Wren) — `new()`. An empty tree.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no items ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no items ("" shows none).
 - `empty(_)` → `gui/lists.Tree.empty` — `empty(text as String)`. The note shown while it has no items ("" shows none).
 - `getEmpty()` → `gui/lists.Tree.getEmpty` — `getEmpty() as String`. The note shown while it has no items.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no items (see `empty`).
@@ -1970,9 +1974,9 @@ A long list that builds only the rows in view. Give it the rows' keys, in order 
 - `static new()` (Wren) — `new()`. Makes an empty list.
 - `static new(_)` (Wren) — `new(opts as VirtualListOptions)`. Makes an empty list.
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `keys` (Wren) — `keys as List(of String)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
-- `keys=(_)` (Wren) — `keys=(value as List(of String))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys=(_)` (Wren) — `keys=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
 - `empty(_)` → `gui/lists.VirtualList.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
 - `getEmpty()` → `gui/lists.VirtualList.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
@@ -1995,9 +1999,9 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
-- `value=(_)` (Wren) — `value=(value as String)`. Picks the row whose id is `value` (null: none).
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
 - `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
@@ -2007,6 +2011,7 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `value(_)` → `gui/lists.Sidebar.value` — `value(value as String)`. Picks the row whose id is `value` (null: none).
 - `getValue()` → `gui/lists.Sidebar.getValue` — `getValue() as String or Null`. The picked row's id, or null.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn as Fn(SidebarChangeEvent))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn as Fn(SidebarItemContext))`. Runs when a row is right-clicked, with its id and where.
 
@@ -2335,11 +2340,11 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
 - `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
-- `source=(_)` (Wren) — `source=(value as String)`. Sets the picture's address (null: none).
+- `source=(_)` (Wren) — `source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the picture's address (null: none).
 - `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
 - `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
 - `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill" or Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
@@ -2477,7 +2482,7 @@ The desktop assistant's animated character: a 64×64 sprite that plays gestures,
 
 - `static new()` (Wren) — `new()`. The character, awake and still.
 - `asleep` (Wren) — `asleep as Bool`. Dozes off (true) or wakes up (false).
-- `asleep=(_)` (Wren) — `asleep=(value as Bool)`. Dozes off (true) or wakes up (false).
+- `asleep=(_)` (Wren) — `asleep=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Dozes off (true) or wakes up (false).
 - `asleep()` → `gui/pictures.AssistantCharacter.asleep` — `asleep()`. Dozes off (true) or wakes up (false).
 - `asleep(_)` → `gui/pictures.AssistantCharacter.asleep` — `asleep(value as Bool)`. Dozes off (true) or wakes up (false).
 - `isAsleep()` → `gui/pictures.AssistantCharacter.isAsleep` — `isAsleep() as Bool`. Whether it is asleep.
@@ -2715,7 +2720,7 @@ A small activity glyph that says something is loading while it is busy.
 - `static new()` (Wren) — `new()`. Makes a throbber showing the glyph `icon`.
 - `static new(_)` (Wren) — `new(icon as String)`. Makes a throbber showing the glyph `icon`.
 - `loading` (Wren) — `loading as Bool`. Marks it busy (loading) or idle.
-- `loading=(_)` (Wren) — `loading=(value as Bool)`. Marks it busy (loading) or idle.
+- `loading=(_)` (Wren) — `loading=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks it busy (loading) or idle.
 - `loading()` → `gui/status.Throbber.loading` — `loading()`. Marks it busy (loading) or idle.
 - `loading(_)` → `gui/status.Throbber.loading` — `loading(on as Bool)`. Marks it busy (loading) or idle.
 - `isLoading()` → `gui/status.Throbber.isLoading` — `isLoading() as Bool`. Whether it is marked busy.
@@ -2730,7 +2735,7 @@ A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB
 - `static new(_,_)` (Wren) — `new(label as String, value as String)`. Makes a tile with its caption and figure.
 - `valueWidget` → `gui/status.StatTile.valueWidget` — `valueWidget as Label (read-only)`. The figure's label, for styling it.
 - `value` (Wren) — `value as String`. Shows `text` as the figure.
-- `value=(_)` (Wren) — `value=(value as String)`. Shows `text` as the figure.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows `text` as the figure.
 - `value(_)` → `gui/status.StatTile.value` — `value(text as String)`. Shows `text` as the figure.
 - `getValue()` → `gui/status.StatTile.getValue` — `getValue() as String`. The figure's text.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
@@ -2982,9 +2987,9 @@ A run of code inside text, in the monospace face; `chip()` gives it a tinted box
 The base of every widget: its text, children, layout, colours and input events.
 
 - `text` (Wren) — `text as String or Run or List(of String or Run)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
-- `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip as String`. Sets the text shown when the pointer rests on the widget.
-- `tooltip=(_)` (Wren) — `tooltip=(value as String)`. Sets the text shown when the pointer rests on the widget.
+- `tooltip=(_)` (Wren) — `tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when the pointer rests on the widget.
 - `items` (Wren) — `items as "start" or "center" or "end" or "stretch" or "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `items=(_)` (Wren) — `items=(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `justify` (Wren) — `justify as "start" or "center" or "end" or "between" or "around"`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
@@ -3008,19 +3013,19 @@ The base of every widget: its text, children, layout, colours and input events.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `selected` (Wren) — `selected as Bool`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
-- `selected=(_)` (Wren) — `selected=(value as Bool)`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
+- `selected=(_)` (Wren) — `selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed as Bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
-- `pressed=(_)` (Wren) — `pressed=(value as Bool)`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `pressed=(_)` (Wren) — `pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
 - `hidden` (Wren) — `hidden as Bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
-- `hidden=(_)` (Wren) — `hidden=(value as Bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `hidden=(_)` (Wren) — `hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `visible=(_)` (Wren) — `visible=(value as Bool)`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `background` (Wren) — `background as Color or Null`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
-- `background=(_)` (Wren) — `background=(value as Color)`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `background=(_)` (Wren) — `background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `foreground` (Wren) — `foreground as Color or Null`. Paints the widget's text a colour (null: its own default again).
-- `foreground=(_)` (Wren) — `foreground=(value as Color)`. Paints the widget's text a colour (null: its own default again).
+- `foreground=(_)` (Wren) — `foreground=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's text a colour (null: its own default again).
 - `enabled` (Wren) — `enabled as Bool`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
-- `enabled=(_)` (Wren) — `enabled=(value as Bool)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `tag` (Wren) — `tag as Any`. Keeps a value of your own with the widget (the toolkit never reads it).
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps a value of your own with the widget (the toolkit never reads it).
 - `draggable` (Wren) — `draggable as Bool`. Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.
@@ -3471,10 +3476,11 @@ A box the user ticks and unticks, with a caption.
 The base of Checkbox and Radio: a box the user turns on and off, with a caption.
 
 - `checked` (Wren) — `checked as Bool`. Turns it on (true) or off (false).
-- `checked=(_)` (Wren) — `checked=(value as Bool)`. Turns it on (true) or off (false).
+- `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Turns it on (true) or off (false).
 - `checked(_)` → `gui/toolkit.CheckControl.checked` — `checked(value as Bool)`. Turns it on (true) or off (false).
 - `isChecked()` → `gui/toolkit.CheckControl.isChecked` — `isChecked() as Bool`. Whether it is on.
 - `bindChecked(_)` (Wren) — `bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether it is on.
+- `linkChecked(_)` (Wren) — `linkChecked(cell as Signal(of Bool))`. Links checked both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/toolkit.CheckControl.onChange` — `onChange(fn as Fn(CheckControlChangeEvent))`. The user turned it on or off.
 
 ## TextControl (class is Widget, import "gui/toolkit")
@@ -3482,13 +3488,13 @@ The base of Checkbox and Radio: a box the user turns on and off, with a caption.
 The base of Input and TextArea: an editable text value, with its editing events.
 
 - `value` (Wren) — `value as String`. Sets the text in the field (a dropped field starts empty).
-- `value=(_)` (Wren) — `value=(value as String)`. Sets the text in the field (a dropped field starts empty).
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text in the field (a dropped field starts empty).
 - `placeholder` (Wren) — `placeholder as String`. Sets the grey text shown while the field is empty.
 - `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen as Num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `readOnly` (Wren) — `readOnly as Bool`. Makes the text read-only (or, given false, editable again).
-- `readOnly=(_)` (Wren) — `readOnly=(value as Bool)`. Makes the text read-only (or, given false, editable again).
+- `readOnly=(_)` (Wren) — `readOnly=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Makes the text read-only (or, given false, editable again).
 - `value(_)` → `gui/toolkit.TextControl.value` — `value(value as String)`. Sets the text in the field (a dropped field starts empty).
 - `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value as String)`. Sets the text in the field (the same as value).
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() as String`. The text in the field.
@@ -3513,6 +3519,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `clear()` → `gui/toolkit.TextControl.clear` — `clear()`. Empties the field (the same as clearValue).
 - `autofocus()` → `gui/toolkit.TextControl.autofocus` — `autofocus()`. Gives the field the focus when it is shown.
 - `selectAll()` → `gui/toolkit.TextControl.selectAll` — `selectAll()`. Selects all of the text.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Value writes the cell.
 - `onValue(_)` → `gui/toolkit.TextControl.onValue` — `onValue(fn as Fn(TextControlValueEvent))`. The text changed (as the user types): the new text.
 - `onInput(_)` → `gui/toolkit.TextControl.onInput` — `onInput(fn as Fn(TextControlInputEvent))`. The user typed or deleted something: the new text.
 - `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn as Fn(TextControlEnterEvent))`. The user pressed Enter: the text.
@@ -3639,12 +3646,13 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find").
 - `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find").
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
-- `value=(_)` (Wren) — `value=(value as String)`. Sets the text (without reporting it).
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
 - `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.
 - `spellcheck(_)` → `gui/toolkit.SearchField.spellcheck` — `spellcheck(value as Bool)`. Turns the browser's spell checking on or off.
 - `trailing(_)` → `gui/toolkit.SearchField.trailing` — `trailing(widget as Widget)`. A widget after the clear button (a count, a filter menu).
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.
 - `onInput(_)` → `gui/toolkit.SearchField.onInput` — `onInput(fn as Fn(SearchFieldInputEvent))`. The user typed, deleted or cleared: the new text.
 - `onEnter(_)` → `gui/toolkit.SearchField.onEnter` — `onEnter(fn as Fn(SearchFieldEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
@@ -3677,9 +3685,9 @@ A tab control: a strip of tabs over the pages they show, one widget.
 - `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
 - `value` (Wren) — `value as String`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
 - `tabLabels(_)` → `gui/toolkit.TabbedPane.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `getTabLabels()` → `gui/toolkit.TabbedPane.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
 - `empty(_)` → `gui/toolkit.TabbedPane.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
@@ -3689,6 +3697,7 @@ A tab control: a strip of tabs over the pages they show, one widget.
 - `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
 - `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() as String`. The selected tab's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.
 
 ## Table (class is Widget, import "gui/toolkit")
@@ -3825,15 +3834,15 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `static new(_)` (Wren) — `new(text as String)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
 - `toString` → `gui/toolkit.Menu.toString` — `toString as String (read-only)`. The item, as text: what it shows.
 - `text` (Wren) — `text as String`. Sets what the item shows.
-- `text=(_)` (Wren) — `text=(value as Printable)`. Sets what the item shows.
+- `text=(_)` (Wren) — `text=(value as Printable or Signal(of Printable) or Computed(of Printable) or (Fn() as Printable))`. Sets what the item shows.
 - `checked` (Wren) — `checked as Bool`. Shows or clears the item's check mark.
-- `checked=(_)` (Wren) — `checked=(value as Bool)`. Shows or clears the item's check mark.
+- `checked=(_)` (Wren) — `checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or clears the item's check mark.
 - `indicator` (Wren) — `indicator as "radio" or "check" or Null`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `indicator=(_)` (Wren) — `indicator=(value as "radio" or "check")`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled as Bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
-- `enabled=(_)` (Wren) — `enabled=(value as Bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible as Bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
-- `visible=(_)` (Wren) — `visible=(value as Bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph before the item's text (an icon name, "save"); null for none.
 - `icon=(_)` (Wren) — `icon=(value as String)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
 - `trailingIcon` (Wren) — `trailingIcon as String or Null`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
@@ -3999,9 +4008,9 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `paneB` → `gui/toolkit.SplitView.paneB` — `paneB as Widget (read-only)`. The second pane (right, or bottom).
 - `divider` → `gui/toolkit.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between them.
 - `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
-- `showA=(_)` (Wren) — `showA=(value as Bool)`. Shows or hides pane A (the divider hides with it).
+- `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
 - `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
-- `showB=(_)` (Wren) — `showB=(value as Bool)`. Shows or hides pane B (the divider hides with it).
+- `showB=(_)` (Wren) — `showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane B (the divider hides with it).
 - `position` (Wren) — `position as Num`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
 - `position=(_)` (Wren) — `position=(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
 - `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
@@ -4642,9 +4651,9 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `static new()` (Wren) — `new()`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
 - `static new(_)` (Wren) — `new(opts as PropertyGridOptions)`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
 - `empty` (Wren) — `empty as String`. The note shown while it has no properties ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no properties ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no properties ("" shows none).
 - `selectedKey` (Wren) — `selectedKey as String or Null`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
-- `selectedKey=(_)` (Wren) — `selectedKey=(value as String)`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `selectedKey=(_)` (Wren) — `selectedKey=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `abandonDraft()` → `gui/tools.PropertyGrid.abandonDraft` — `abandonDraft()`. Undo/redo discarded the in-progress digits. The next values push must show the restored document, not the preview those keys would commit again.
 - `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list as List(of PropertySection))`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
 - `empty(_)` → `gui/tools.PropertyGrid.empty` — `empty(text as String)`. The note shown while it has no properties ("" shows none).
@@ -4680,13 +4689,13 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `static new()` (Wren) — `new()`. An empty palette; give it `groups`.
 - `static new(_)` (Wren) — `new(options as ToolPaletteOptions)`. An empty palette; give it `groups`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tools ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tools ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tools ("" shows none).
 - `value` (Wren) — `value as String or Null`. Shows the palette's own tool `tool` pressed (null: none).
-- `value=(_)` (Wren) — `value=(value as String)`. Shows the palette's own tool `tool` pressed (null: none).
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the palette's own tool `tool` pressed (null: none).
 - `locked` (Wren) — `locked as String or Null`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
-- `locked=(_)` (Wren) — `locked=(value as String)`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `locked=(_)` (Wren) — `locked=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `optionsVisible` (Wren) — `optionsVisible as Bool`. Shows or hides the options area, its rule included.
-- `optionsVisible=(_)` (Wren) — `optionsVisible=(value as Bool)`. Shows or hides the options area, its rule included.
+- `optionsVisible=(_)` (Wren) — `optionsVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides the options area, its rule included.
 - `groups(_)` → `gui/tools.ToolPalette.groups` — `groups(list as List(of ToolPaletteGroup))`. The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.
 - `empty(_)` → `gui/tools.ToolPalette.empty` — `empty(text as String)`. The note shown while it has no tools ("" shows none).
 - `getEmpty()` → `gui/tools.ToolPalette.getEmpty` — `getEmpty() as String`. The note shown while it has no tools.
@@ -4723,7 +4732,7 @@ A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop,
 
 - `static new()` (Wren) — `new()`. An empty backdrop; give it a `surface` and a `surfaceSize`.
 - `surfaceSize` (Wren) — `surfaceSize as ArtboardSize`. The surface's size: its inner box, without a `surfaceInsets` decoration.
-- `surfaceSize=(_)` (Wren) — `surfaceSize=(value as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `surfaceSize=(_)` (Wren) — `surfaceSize=(value as ArtboardSize or Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `surface(_)` → `gui/tools.Artboard.surface` — `surface(widget as Widget)`. The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.
 - `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size as ArtboardSize)`. The surface's size: its inner box, without a `surfaceInsets` decoration.
 - `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() as ArtboardSize`. The surface's size (`surfaceSize`).
@@ -4780,7 +4789,7 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `static new()` (Wren) — `new()`. An empty layout: give it `panel`s and a `center`.
 - `static new(_)` (Wren) — `new(options as DockLayoutOptions)`. An empty layout: give it `panel`s and a `center`.
 - `empty` (Wren) — `empty as String`. The note shown while it has no panels ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no panels ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no panels ("" shows none).
 - `mode` (Wren) — `mode as String`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `mode=(_)` (Wren) — `mode=(value as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec as DockPanelSpec)`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
@@ -4846,15 +4855,15 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 
 - `static new()` (Wren) — `new()`. An empty 640×400 surface: give it `designItems`.
 - `surfaceSize` (Wren) — `surfaceSize as DesignSize`. The artboard's size, in pixels.
-- `surfaceSize=(_)` (Wren) — `surfaceSize=(value as DesignSize)`. The artboard's size, in pixels.
+- `surfaceSize=(_)` (Wren) — `surfaceSize=(value as DesignSize or Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))`. The artboard's size, in pixels.
 - `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no items ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no items ("" shows none).
 - `designItems` (Wren) — `designItems as List(of DesignItem)`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
-- `designItems=(_)` (Wren) — `designItems=(value as List(of DesignItem))`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
+- `designItems=(_)` (Wren) — `designItems=(value as List(of DesignItem) or Signal(of List(of DesignItem)) or Computed(of List(of DesignItem)) or (Fn() as List(of DesignItem)))`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
 - `selection` (Wren) — `selection as List(of String)`. Selects the items with these ids (without reporting it).
-- `selection=(_)` (Wren) — `selection=(value as List(of String))`. Selects the items with these ids (without reporting it).
+- `selection=(_)` (Wren) — `selection=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Selects the items with these ids (without reporting it).
 - `tool` (Wren) — `tool as DesignTool`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
-- `tool=(_)` (Wren) — `tool=(value as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
+- `tool=(_)` (Wren) — `tool=(value as DesignTool or Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `surfaceSize(_)` → `gui/tools.DesignSurface.surfaceSize` — `surfaceSize(size as DesignSize)`. The artboard's size, in pixels.
 - `getSurfaceSize()` → `gui/tools.DesignSurface.getSurfaceSize` — `getSurfaceSize() as DesignSize`. The artboard's size.
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))`. Follows a signal of the artboard's size (see `surfaceSize`).
@@ -4895,11 +4904,11 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 
 - `static new()` (Wren) — `new()`. An empty strip: give it `tabs`.
 - `tabs` (Wren) — `tabs as List(of DocumentTab)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
+- `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `activeTab` (Wren) — `activeTab as String or Null`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab=(_)` (Wren) — `activeTab=(value as String)`. Puts the tab `id` in front (null: none), showing its pane.
+- `activeTab=(_)` (Wren) — `activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Puts the tab `id` in front (null: none), showing its pane.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
 - `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `getTabs()` → `gui/tools.DocumentTabs.getTabs` — `getTabs() as List(of DocumentTab)`. The tabs shown.
 - `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. Follows a signal of the tab list (see `tabs`).
@@ -5147,7 +5156,7 @@ A progress bar: how much of a task is done, or an animated bar when that is unkn
 - `static new(_)` (Wren) — `new(value as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `static new(_,_)` (Wren) — `new(value as Num, max as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `value` (Wren) — `value as Num or Null`. Sets how much is done, between min and max (null: unknown, animated).
-- `value=(_)` (Wren) — `value=(value as Num)`. Sets how much is done, between min and max (null: unknown, animated).
+- `value=(_)` (Wren) — `value=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Sets how much is done, between min and max (null: unknown, animated).
 - `min` (Wren) — `min as Num`. Sets the value that means none done (0 by default).
 - `min=(_)` (Wren) — `min=(value as Num)`. Sets the value that means none done (0 by default).
 - `max` (Wren) — `max as Num`. Sets the value that means all done.
@@ -5184,7 +5193,7 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `step` (Wren) — `step as Num`. Sets how far one arrow key moves the value.
 - `step=(_)` (Wren) — `step=(value as Num)`. Sets how far one arrow key moves the value.
 - `value` (Wren) — `value as Num`. Moves the thumb to a value.
-- `value=(_)` (Wren) — `value=(value as Num)`. Moves the thumb to a value.
+- `value=(_)` (Wren) — `value=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Moves the thumb to a value.
 - `vertical()` → `gui/values.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `vertical(_)` → `gui/values.Slider.vertical` — `vertical(on as Bool)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `pageStep(_)` → `gui/values.Slider.pageStep` — `pageStep(step as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
@@ -5200,6 +5209,7 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `value(_)` → `gui/values.Slider.value` — `value(value as Num)`. Moves the thumb to a value.
 - `getValue()` → `gui/values.Slider.getValue` — `getValue() as Num`. The value the slider shows.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the slider's value.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.
 - `onInput(_)` → `gui/values.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value.
 
 ## ColorPicker (class is Button, import "gui/values")
@@ -5209,7 +5219,7 @@ The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
 - `static new()` (Wren) — `new()`. A swatch showing `value` (black by default).
 - `static new(_)` (Wren) — `new(value as Color)`. A swatch showing `value` (black by default).
 - `value` (Wren) — `value as Color`. Set the colour the swatch shows. Reports nothing.
-- `value=(_)` (Wren) — `value=(value as Color)`. Set the colour the swatch shows. Reports nothing.
+- `value=(_)` (Wren) — `value=(value as Color or Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Set the colour the swatch shows. Reports nothing.
 - `value(_)` → `gui/values.ColorPicker.value` — `value(color as Color)`. Set the colour the swatch shows. Reports nothing.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the colour the swatch shows (`value`).
 - `getValue()` → `gui/values.ColorPicker.getValue` — `getValue() as Color`. The colour the swatch shows.
@@ -6066,18 +6076,26 @@ One moment in local time, read all at once so its parts always agree.
 
 Runs code later, or again and again, while the rest of the program carries on.
 
-- `static every(_,_)` → `std/timers.Timers.every` — `every(ms as Num, fn as Fn()) as TimerHandle`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
-- `static after(_,_)` → `std/timers.Timers.after` — `after(ms as Num, fn as Fn()) as TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
+- `static every(_,_)` → `std/timers.Timers.every` — `every(ms as Num, fn as Fn()) as Timer`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
+- `static after(_,_)` → `std/timers.Timers.after` — `after(ms as Num, fn as Fn()) as Timer`. Runs fn once, ms milliseconds from now (0 or more).
 
-## TimerHandle (class, import "std/timers")
+## Timer (class, import "std/timers")
 
-A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or cancel it.
+A timer: it ticks every `interval` milliseconds while enabled, and tells its `onTick` blocks. `Timers.every` and `Timers.after` make one; so does `Timer.new({"interval": 1000})`, and a Wrench form's component tray.
 
-- `interval` → `std/timers.TimerHandle.interval` — `interval as Num`. Its milliseconds. Setting it starts the wait again from now.
-- `interval=(_)` → `std/timers.TimerHandle.interval=` — `interval=(value as Num)`. Its milliseconds. Setting it starts the wait again from now.
-- `enabled` → `std/timers.TimerHandle.enabled` — `enabled as Bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
-- `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value as Bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
-- `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
+- `static new(_)` (Wren) — `new(spec as TimerSpec)`. Makes a timer from its spec: `Timer.new({"interval": 1000})` ticks every second from now; `"once": true` ticks once; `"enabled": false` waits.
+- `interval` → `std/timers.Timer.interval` — `interval as Num`. Its milliseconds. Setting it starts the wait again from now.
+- `interval=(_)` → `std/timers.Timer.interval=` — `interval=(value as Num)`. Its milliseconds. Setting it starts the wait again from now.
+- `enabled` → `std/timers.Timer.enabled` — `enabled as Bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
+- `enabled=(_)` → `std/timers.Timer.enabled=` — `enabled=(value as Bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
+- `cancel()` → `std/timers.Timer.cancel` — `cancel()`. Stops it for good.
+- `onTick(_)` → `std/timers.Timer.onTick` — `onTick(fn as Fn(TimerTickEvent))`. The timer ticked.
+
+## TimerTickEvent (value, import "std/timers")
+
+What a Timer's Tick event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Appearance (service, import "system/appearance")
 

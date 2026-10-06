@@ -32,8 +32,10 @@ export function fromWrenType(w: WrenType): Type {
     : w.literals?.length
       ? union(...w.literals.map(literal))
       : w.follows
-        ? follows(fromWrenType(w.follows))
-        : baseType(w);
+        ? followsType(fromWrenType(w.follows))
+        : w.cell
+          ? cls("Signal", [fromWrenType(w.cell)])
+          : baseType(w);
   return w.optional ? nullable(base) : base;
 }
 
@@ -55,8 +57,9 @@ export function classDeclOf(desc: ClassDesc | ValueDesc): ClassDecl {
 }
 
 /** What `t.follows(of)` takes: a std/signal Signal or Computed of it, or a
- *  block giving it (`bindText(s)`, `each(items)`). */
-function follows(of: Type): Type {
+ *  block giving it (`bindText(s)`, `each(items)`) — and what a bindable
+ *  property's setter takes beside the value itself. */
+export function followsType(of: Type): Type {
   return union(cls("Signal", [of]), cls("Computed", [of]), fn([], of));
 }
 

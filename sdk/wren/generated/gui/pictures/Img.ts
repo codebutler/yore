@@ -24,5 +24,5 @@ export const Img = defineClass("Img", {
       fluent: true,
     }),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

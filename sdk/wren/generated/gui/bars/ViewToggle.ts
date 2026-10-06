@@ -32,17 +32,28 @@ export const ViewToggle = defineClass("ViewToggle", {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
     value: method({ value: t.string }, t.void, "Selects the view whose value is `value`.", {
       fluent: true,
+      nowait: true,
     }),
     getValue: method({}, t.string, "The selected view's value."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Change: event(
@@ -50,5 +61,5 @@ export const ViewToggle = defineClass("ViewToggle", {
       "Runs when the user selects another view, with its value.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

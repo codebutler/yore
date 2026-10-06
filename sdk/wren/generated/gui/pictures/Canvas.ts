@@ -27,7 +27,7 @@ export const Canvas = defineClass("Canvas", {
       { on: t.optional(t.bool) },
       t.void,
       "Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getAnimate: method({}, t.bool, "Whether the canvas asks for a frame every display frame."),
     refresh: method({}, t.void, "Asks for the picture again (a Paint, with no Update).", {

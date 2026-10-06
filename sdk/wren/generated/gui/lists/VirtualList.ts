@@ -33,11 +33,12 @@ export const VirtualList = defineClass("VirtualList", {
   props: {
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     keys: prop(
       t.list(t.string),
       "Sets the rows: one key per row, in order. Rows whose key stays keep their widget.",
-      { wren: { get: "return this.getKeys()", set: "this.keys(value)" } },
+      { wren: { get: "return this.getKeys()", set: "this.keys(value)" }, bind: "bindKeys" },
     ),
   },
   methods: {
@@ -45,7 +46,7 @@ export const VirtualList = defineClass("VirtualList", {
       { text: t.string },
       t.void,
       'The note shown while it has no rows ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no rows."),
     bindEmpty: method(
@@ -58,7 +59,7 @@ export const VirtualList = defineClass("VirtualList", {
       { keys: t.list(t.string) },
       t.void,
       "Sets the rows: one key per row, in order. Rows whose key stays keep their widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getKeys: method({}, t.list(t.string), "The rows' keys, in order."),
     bindKeys: method(
@@ -99,5 +100,5 @@ export const VirtualList = defineClass("VirtualList", {
       "Reports the measured/estimated extent after a collection layout change.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

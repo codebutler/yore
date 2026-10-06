@@ -50,9 +50,11 @@ export const SplitView = defineClass("SplitView", {
     divider: prop(t.handle(Box), "The draggable divider between them.", { readOnly: true }),
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
       wren: { get: "return this.isShowA()", set: "this.showA(value)" },
+      bind: "bindShowA",
     }),
     showB: prop(t.bool, "Shows or hides pane B (the divider hides with it).", {
       wren: { get: "return this.isShowB()", set: "this.showB(value)" },
+      bind: "bindShowB",
     }),
     position: prop(
       t.num,
@@ -65,7 +67,7 @@ export const SplitView = defineClass("SplitView", {
       { on: t.optional(t.bool) },
       t.void,
       "Shows or hides pane A (the divider hides with it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isShowA: method({}, t.bool, "Whether pane A shows."),
     bindShowA: method({ signal: t.follows(t.bool) }, t.void, "`showA()` that follows a signal.", {
@@ -76,7 +78,7 @@ export const SplitView = defineClass("SplitView", {
       { on: t.optional(t.bool) },
       t.void,
       "Shows or hides pane B (the divider hides with it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isShowB: method({}, t.bool, "Whether pane B shows."),
     bindShowB: method({ signal: t.follows(t.bool) }, t.void, "`showB()` that follows a signal.", {
@@ -87,7 +89,7 @@ export const SplitView = defineClass("SplitView", {
       { value: t.num },
       t.void,
       "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getPosition: method(
       {},
@@ -100,5 +102,5 @@ export const SplitView = defineClass("SplitView", {
       'Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split\'s own is empty (same "1"/"0" text).',
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

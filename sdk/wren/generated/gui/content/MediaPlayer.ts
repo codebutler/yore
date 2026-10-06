@@ -66,5 +66,5 @@ export const MediaPlayer = defineClass("MediaPlayer", {
       "Playback started or stopped.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

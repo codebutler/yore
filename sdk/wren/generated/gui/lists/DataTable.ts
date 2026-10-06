@@ -22,6 +22,7 @@ export const DataTable = defineClass("DataTable", {
   props: {
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -29,7 +30,7 @@ export const DataTable = defineClass("DataTable", {
       { text: t.string },
       t.void,
       'The note shown while it has no rows ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no rows."),
     bindEmpty: method(
@@ -144,5 +145,5 @@ export const DataTable = defineClass("DataTable", {
       "A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

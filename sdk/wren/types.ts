@@ -322,6 +322,11 @@ export type VMHost = {
   onError(type: number, module: string, line: number, message: string): void;
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  /** A one-way call (`Host.post`): applied in order with the waited calls,
+   *  never answered; a failure is reported through `onError`, by member
+   *  name. `__wren.flush` begin/end brackets a reactive flush, whose posts
+   *  the page applies as one batch. Absent: posts are dropped. */
+  post?(name: string, arg: string): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */

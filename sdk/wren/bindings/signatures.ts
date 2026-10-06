@@ -142,7 +142,8 @@ function propSignatures(
       kind: "setter",
       isStatic,
       wire: host ? `${wire}=` : null,
-      typed: `${name}=(value as ${notation(p.type, true)})`,
+      // A bindable property's setter also takes what binds it (F16 § 2.1).
+      typed: `${name}=(value as ${notation(p.type, true)}${p.bind ? ` or ${notation({ type: "any", follows: p.type })}` : ""})`,
       description: p.description,
     });
   return out;

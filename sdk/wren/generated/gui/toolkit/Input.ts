@@ -34,7 +34,7 @@ export const Input = defineClass("Input", {
       { value: t.optional(t.bool) },
       t.void,
       "Hides what is typed (or, given false, shows it again).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isPassword: method({}, t.bool, "Whether what is typed is hidden."),
     type: method(

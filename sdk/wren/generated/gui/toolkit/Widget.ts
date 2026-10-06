@@ -48,11 +48,13 @@ export const Widget = defineClass("Widget", {
       'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
       {
         wren: { get: "return this.getText()", set: "this.text(value)" },
+        bind: "bindText",
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
     tooltip: prop(t.string, "Sets the text shown when the pointer rests on the widget.", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
+      bind: "bindTooltip",
     }),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
@@ -113,17 +115,20 @@ export const Widget = defineClass("Widget", {
     selected: prop(
       t.bool,
       "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
-      { wren: { get: "return this.isSelected()", set: "this.selected(value)" } },
+      {
+        wren: { get: "return this.isSelected()", set: "this.selected(value)" },
+        bind: "bindSelected",
+      },
     ),
     pressed: prop(
       t.bool,
       "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
-      { wren: { get: "return this.isPressed()", set: "this.pressed(value)" } },
+      { wren: { get: "return this.isPressed()", set: "this.pressed(value)" }, bind: "bindPressed" },
     ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
-      { wren: { get: "return this.isHidden()", set: "this.hidden(value)" } },
+      { wren: { get: "return this.isHidden()", set: "this.hidden(value)" }, bind: "bindVisible" },
     ),
     visible: prop(
       t.bool,
@@ -135,19 +140,24 @@ export const Widget = defineClass("Widget", {
       "Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.",
       {
         wren: { get: "return this.getBackground()", set: "this.background(value)" },
+        bind: "bindBackground",
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
       },
     ),
     foreground: prop(
       t.optional(t.value(Color)),
       "Paints the widget's text a colour (null: its own default again).",
-      { wren: { get: "return this.getForeground()", set: "this.foreground(value)" } },
+      {
+        wren: { get: "return this.getForeground()", set: "this.foreground(value)" },
+        bind: "bindForeground",
+      },
     ),
     enabled: prop(
       t.bool,
       "Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.",
       {
         wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
+        bind: "bindEnabled",
         docs: '```wren\nimport "gui/toolkit" for Button\nvar save = Button.new("Save").enabled(false)\nSystem.print(save.enabled) //> false\n```',
       },
     ),
@@ -211,6 +221,7 @@ export const Widget = defineClass("Widget", {
       'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
@@ -233,7 +244,7 @@ export const Widget = defineClass("Widget", {
       { value: t.string },
       t.void,
       "Sets the text shown when the pointer rests on the widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTooltip: method({}, t.string, 'The tooltip text ("" for none).'),
     controlId: method(
@@ -400,7 +411,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["start", "center", "end", "stretch", "baseline"]) },
       t.void,
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getItems: method(
       {},
@@ -417,7 +428,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["start", "center", "end", "between", "around"]) },
       t.void,
       'Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getJustify: method(
       {},
@@ -599,7 +610,7 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the top offset (which places a positioned widget): pixels, or a Length.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     right: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -617,7 +628,7 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the left offset (which places a positioned widget): pixels, or a Length.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     w: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -649,13 +660,13 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Makes the width Fixed at this many pixels (keeping its min and max).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     height: method(
       { value: t.num },
       t.void,
       "Makes the height Fixed at this many pixels (keeping its min and max).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getLeft: method({}, t.num, "The left offset, in pixels (0 when it has none)."),
     getTop: method({}, t.num, "The top offset, in pixels (0 when it has none)."),
@@ -713,6 +724,7 @@ export const Widget = defineClass("Widget", {
     ),
     gap: method({ value: t.num }, t.void, "Sets the space between the children, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     getGap: method({}, t.num, "The space between the children, in pixels."),
     gaps: method(
@@ -728,7 +740,7 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Sets the padding on all four sides, in pixels (the same as p).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getPadding: method(
       {},
@@ -917,7 +929,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["top", "middle", "bottom"]) },
       t.void,
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getVerticalAlignment: method(
       {},
@@ -1338,6 +1350,7 @@ export const Widget = defineClass("Widget", {
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/font" for Font\nvar title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
     ),
@@ -1372,7 +1385,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["left", "center", "right", "justify"]) },
       t.void,
       'Sets how the text lines up: "left", "center", "right" or "justify".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTextAlign: method(
       {},
@@ -1435,7 +1448,7 @@ export const Widget = defineClass("Widget", {
       { on: t.optional(t.bool) },
       t.void,
       "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isSelected: method({}, t.bool, "Whether the widget is marked selected."),
     bindSelected: method(
@@ -1448,7 +1461,7 @@ export const Widget = defineClass("Widget", {
       { on: t.optional(t.bool) },
       t.void,
       "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isPressed: method({}, t.bool, "Whether the widget is marked pressed in."),
     bindPressed: method(
@@ -1701,13 +1714,13 @@ export const Widget = defineClass("Widget", {
       { value: t.optional(t.bool) },
       t.void,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     visible: method(
       { value: t.optional(t.bool) },
       t.void,
       "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isVisible: method({}, t.bool, "Whether the widget is shown (its own setting)."),
     background: method(
@@ -1716,6 +1729,7 @@ export const Widget = defineClass("Widget", {
       "Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
       },
     ),
@@ -1728,7 +1742,7 @@ export const Widget = defineClass("Widget", {
       { value: t.optional(t.value(Color)) },
       t.void,
       "Paints the widget's text a colour (null: its own default again).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getForeground: method(
       {},
@@ -1760,6 +1774,7 @@ export const Widget = defineClass("Widget", {
       "Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Button\nvar save = Button.new("Save").enabled(false)\nSystem.print(save.enabled) //> false\n```',
       },
     ),
@@ -1778,7 +1793,7 @@ export const Widget = defineClass("Widget", {
       { value: t.any },
       t.void,
       "Keeps a value of your own with the widget (the toolkit never reads it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTag: method({}, t.any, "The value kept with `tag`, or null."),
     draggable: method(
@@ -1787,6 +1802,7 @@ export const Widget = defineClass("Widget", {
       "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Label\nvar card = Label.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
       },
     ),
@@ -1795,21 +1811,21 @@ export const Widget = defineClass("Widget", {
       { value: t.any },
       t.void,
       "Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getDragData: method({}, t.any, "What a drag of the widget carries."),
     allowDrop: method(
       { on: t.optional(t.bool) },
       t.void,
       "Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isAllowDrop: method({}, t.bool, "Whether things can be dropped on the widget."),
     dropFilter: method(
       { value: t.enum(["any", "widgets", "files"]) },
       t.void,
       'Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getDropFilter: method(
       {},
@@ -1951,5 +1967,5 @@ export const Widget = defineClass("Widget", {
       "Something is being dragged over the widget, or was dropped on it.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

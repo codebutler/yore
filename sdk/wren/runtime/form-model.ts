@@ -402,7 +402,7 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Refs_",
   "Runtime",
   "Time",
-  "TimerHandle",
+  "Timer",
   "Timers",
   "Token",
 ]);

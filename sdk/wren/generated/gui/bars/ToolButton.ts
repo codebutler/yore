@@ -40,7 +40,7 @@ export const ToolButton = defineClass("ToolButton", {
       { name: t.string },
       t.void,
       'The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button\'s size alone.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getIconName: method({}, t.string, 'The glyph it shows ("" for none).'),
     shortcut: method(
@@ -55,6 +55,7 @@ export const ToolButton = defineClass("ToolButton", {
       "Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/bars" for ToolButton\nimport "gui/toolkit" for Menu\nvar order = Menu.new()\norder.add(Menu.new("Bring to Front").onClick {|e| System.print("front") })\nvar button = ToolButton.new().icon("menu").tooltip("Order").menu(order)\nSystem.print(button.getMenu().items().count) //> 1\n```',
       },
     ),

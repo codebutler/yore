@@ -41,5 +41,5 @@ export const Dot = defineClass("Dot", {
       { fluent: true },
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

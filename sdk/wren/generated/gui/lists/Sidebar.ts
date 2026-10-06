@@ -55,12 +55,14 @@ export const Sidebar = defineClass("Sidebar", {
     ),
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     value: prop(t.optional(t.string), "Picks the row whose id is `value` (null: none).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
@@ -68,7 +70,7 @@ export const Sidebar = defineClass("Sidebar", {
       { labels: t.list(t.string) },
       t.void,
       "Replaces the rows with one per label, in one group (its id is the label).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getItemLabels: method(
       {},
@@ -79,7 +81,7 @@ export const Sidebar = defineClass("Sidebar", {
       { text: t.string },
       t.void,
       'The note shown while it has no rows ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no rows."),
     bindEmpty: method(
@@ -92,13 +94,22 @@ export const Sidebar = defineClass("Sidebar", {
       { value: t.optional(t.string) },
       t.void,
       "Picks the row whose id is `value` (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getValue: method({}, t.optional(t.string), "The picked row's id, or null."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
+    linkValue: method(
+      { cell: t.cell(t.string) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Change: event(
@@ -110,5 +121,5 @@ export const Sidebar = defineClass("Sidebar", {
       "Runs when a row is right-clicked, with its id and where.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

@@ -22,7 +22,7 @@ export const Column = defineClass("Column", {
       { value: t.optional(t.bool) },
       t.void,
       "Draws a thin border around the column (or, given false, none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isBordered: method({}, t.bool, "Whether the column has a border."),
   },

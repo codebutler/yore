@@ -454,13 +454,13 @@ class Widget is WidgetNode {
   // The widget's text: a string, or styled runs (`.text(["Saved ",
   // run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings
   // — alignment, line spacing, wrapping — stay on the widget.
-  text=(value as String or Run or List(of String or Run))
+  text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))
 
   // Sets the text shown when the pointer rests on the widget.
   tooltip as String
 
   // Sets the text shown when the pointer rests on the widget.
-  tooltip=(value as String)
+  tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -548,7 +548,7 @@ class Widget is WidgetNode {
 
   // Marks the widget selected (a list's picked row, a tab): it takes its
   // selectedStyle.
-  selected=(value as Bool)
+  selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Marks the widget pressed in (a toggle that is on): it takes its
   // selectedStyle.
@@ -556,7 +556,7 @@ class Widget is WidgetNode {
 
   // Marks the widget pressed in (a toggle that is on): it takes its
   // selectedStyle.
-  pressed=(value as Bool)
+  pressed=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
@@ -564,7 +564,7 @@ class Widget is WidgetNode {
 
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
-  hidden=(value as Bool)
+  hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Shows the widget (or, given false, hides it: a hidden widget takes no
   // space).
@@ -580,13 +580,13 @@ class Widget is WidgetNode {
 
   // Paints the widget's background a colour (null: its own default again). A
   // theme colour stays live: it follows dark mode and the accent.
-  background=(value as Color)
+  background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Paints the widget's text a colour (null: its own default again).
   foreground as Color or Null
 
   // Paints the widget's text a colour (null: its own default again).
-  foreground=(value as Color)
+  foreground=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
 
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
@@ -596,7 +596,7 @@ class Widget is WidgetNode {
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
   // clicks, keys or focus.
-  enabled=(value as Bool)
+  enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Keeps a value of your own with the widget (the toolkit never reads it).
   tag as Any
@@ -2087,7 +2087,7 @@ class CheckControl is Widget {
   checked as Bool
 
   // Turns it on (true) or off (false).
-  checked=(value as Bool)
+  checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Turns it on (true) or off (false).
   checked(value as Bool) as CheckControl
@@ -2097,6 +2097,10 @@ class CheckControl is Widget {
 
   // Follows a signal with whether it is on.
   bindChecked(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as CheckControl
+
+  // Links checked both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkChecked(cell as Signal(of Bool)) as CheckControl
 
   // The user turned it on or off.
   onChange(fn as Fn(CheckControlChangeEvent))
@@ -2109,7 +2113,7 @@ class TextControl is Widget {
   value as String
 
   // Sets the text in the field (a dropped field starts empty).
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the grey text shown while the field is empty.
   placeholder as String
@@ -2127,7 +2131,7 @@ class TextControl is Widget {
   readOnly as Bool
 
   // Makes the text read-only (or, given false, editable again).
-  readOnly=(value as Bool)
+  readOnly=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Sets the text in the field (a dropped field starts empty).
   value(value as String) as TextControl
@@ -2203,6 +2207,10 @@ class TextControl is Widget {
 
   // Selects all of the text.
   selectAll() as TextControl
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Value writes the cell.
+  linkValue(cell as Signal(of String)) as TextControl
 
   // The text changed (as the user types): the new text.
   onValue(fn as Fn(TextControlValueEvent))
@@ -2477,7 +2485,7 @@ class SearchField is Box {
   value as String
 
   // Sets the text (without reporting it).
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the text (without reporting it).
   value(text as String) as SearchField
@@ -2494,6 +2502,10 @@ class SearchField is Box {
 
   // A widget after the clear button (a count, a filter menu).
   trailing(widget as Widget) as SearchField
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Input writes the cell.
+  linkValue(cell as Signal(of String)) as SearchField
 
   // The user typed, deleted or cleared: the new text.
   onInput(fn as Fn(SearchFieldInputEvent))
@@ -2565,7 +2577,7 @@ class TabbedPane is Box {
   empty as String
 
   // The note shown while it has no tabs ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Selects the tab whose value is `value` (in a designer, the page shown);
   // "" selects the first.
@@ -2573,7 +2585,7 @@ class TabbedPane is Box {
 
   // Selects the tab whose value is `value` (in a designer, the page shown);
   // "" selects the first.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Replaces the tabs with one per label (its value is the label). The
   // selected tab stays when a label still carries its value, else the first
@@ -2605,6 +2617,10 @@ class TabbedPane is Box {
 
   // `value()` that follows a signal.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TabbedPane
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as TabbedPane
 
   // Runs when the user selects another tab, with its value.
   onChange(fn as Fn(TabbedPaneChangeEvent))
@@ -2991,13 +3007,13 @@ class Menu {
   text as String
 
   // Sets what the item shows.
-  text=(value as Printable)
+  text=(value as Printable or Signal(of Printable) or Computed(of Printable) or (Fn() as Printable))
 
   // Shows or clears the item's check mark.
   checked as Bool
 
   // Shows or clears the item's check mark.
-  checked=(value as Bool)
+  checked=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Shows the item's state as a check mark or, for one of a set of choices, a
   // radio dot; null (the default) draws a check mark only while checked.
@@ -3011,7 +3027,7 @@ class Menu {
   enabled as Bool
 
   // Lets the item be picked, or greys it out (its shortcut does nothing).
-  enabled=(value as Bool)
+  enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Puts the item in its menu, or leaves it out. A hidden menu can still pop
   // up its own items.
@@ -3019,7 +3035,7 @@ class Menu {
 
   // Puts the item in its menu, or leaves it out. A hidden menu can still pop
   // up its own items.
-  visible=(value as Bool)
+  visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Sets the glyph before the item's text (an icon name, "save"); null for
   // none.
@@ -3475,13 +3491,13 @@ class SplitView is Box {
   showA as Bool
 
   // Shows or hides pane A (the divider hides with it).
-  showA=(value as Bool)
+  showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Shows or hides pane B (the divider hides with it).
   showB as Bool
 
   // Shows or hides pane B (the divider hides with it).
-  showB=(value as Bool)
+  showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.

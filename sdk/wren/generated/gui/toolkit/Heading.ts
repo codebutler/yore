@@ -31,7 +31,7 @@ export const Heading = defineClass("Heading", {
       { value: t.literals(t.int, [1, 2, 3, 4, 5, 6]) },
       t.void,
       "Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getLevel: method({}, t.int, "The heading's level, 1 to 6."),
   },

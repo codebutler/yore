@@ -55,6 +55,7 @@ export const Slider = defineClass("Slider", {
         get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
+      bind: "bindValue",
     }),
   },
   methods: {
@@ -68,21 +69,28 @@ export const Slider = defineClass("Slider", {
       { step: t.num },
       t.void,
       "How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     orientation: method(
       { orientation: t.enum(["horizontal", "vertical"]) },
       t.void,
       'Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getOrientation: method({}, t.enum(["horizontal", "vertical"]), "Which way the track runs."),
-    min: method({ value: t.num }, t.void, "Sets the smallest value.", { fluent: true }),
+    min: method({ value: t.num }, t.void, "Sets the smallest value.", {
+      fluent: true,
+      nowait: true,
+    }),
     getMin: method({}, t.num, "The smallest value."),
-    max: method({ value: t.num }, t.void, "Sets the largest value.", { fluent: true }),
+    max: method({ value: t.num }, t.void, "Sets the largest value.", {
+      fluent: true,
+      nowait: true,
+    }),
     getMax: method({}, t.num, "The largest value."),
     step: method({ value: t.num }, t.void, "Sets how far one arrow key moves the value.", {
       fluent: true,
+      nowait: true,
     }),
     getStep: method({}, t.num, "How far one arrow key moves the value."),
     getPageStep: method(
@@ -90,7 +98,10 @@ export const Slider = defineClass("Slider", {
       t.num,
       "How far PageUp/PageDown move the value (a tenth of the range where none was set).",
     ),
-    value: method({ value: t.num }, t.void, "Moves the thumb to a value.", { fluent: true }),
+    value: method({ value: t.num }, t.void, "Moves the thumb to a value.", {
+      fluent: true,
+      nowait: true,
+    }),
     getValue: method({}, t.num, "The value the slider shows."),
     bindValue: method(
       { signal: t.follows(t.num) },
@@ -98,9 +109,18 @@ export const Slider = defineClass("Slider", {
       "Follows a signal with the slider's value.",
       { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
     ),
+    linkValue: method(
+      { cell: t.cell(t.num) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onInput(fn) }\nreturn this",
+        fluent: true,
+      },
+    ),
   },
   events: {
     Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

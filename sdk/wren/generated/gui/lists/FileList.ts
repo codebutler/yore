@@ -41,13 +41,16 @@ export const FileList = defineClass("FileList", {
     ),
   },
   methods: {
-    folder: method({ path: t.string }, t.void, "Lists the files in that folder.", { fluent: true }),
+    folder: method({ path: t.string }, t.void, "Lists the files in that folder.", {
+      fluent: true,
+      nowait: true,
+    }),
     getFolder: method({}, t.string, "The folder whose files are listed."),
     pattern: method(
       { value: t.string },
       t.void,
       "Lists only the files that match (`*.txt;*.md`; `*.*` lists all).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getPattern: method({}, t.string, "Which files are listed."),
     getFiles: method({}, t.list(t.string), "The names of the files listed, in order."),
@@ -55,7 +58,7 @@ export const FileList = defineClass("FileList", {
       { name: t.optional(t.string) },
       t.void,
       "Selects the file with that name (null: none; a name not listed selects none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getValue: method({}, t.optional(t.string), "The selected file's name, or null."),
     reload: method({}, t.void, "Reads the folder again (files added or removed since show up).", {
@@ -76,5 +79,5 @@ export const FileList = defineClass("FileList", {
       "The folder was read: the names of the files now listed.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

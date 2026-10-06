@@ -23,6 +23,7 @@ export const GroupBox = defineClass("GroupBox", {
   methods: {
     title: method({ value: t.string }, t.void, "Sets the title shown in the frame.", {
       fluent: true,
+      nowait: true,
     }),
     getTitle: method({}, t.string, "The title shown in the frame."),
   },

@@ -151,7 +151,7 @@ class DataTable is Box {
   empty as String
 
   // The note shown while it has no rows ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as DataTable
@@ -567,7 +567,7 @@ class IconGrid is Widget {
   empty as String
 
   // The note shown while it has no tiles ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
@@ -646,13 +646,13 @@ class SelectList is Widget {
   value as String or Num or Null
 
   // Shows the row with that id as selected (null: none).
-  value=(value as String or Num)
+  value=(value as String or Num or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))
 
   // Sets the text shown when there are no rows.
   empty as String
 
   // Sets the text shown when there are no rows.
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the rows.
   rows(value as List(of SelectListItem)) as SelectList
@@ -715,13 +715,13 @@ class Select is Box {
   // Shows the disclosure chevron (true, the default) or hides it. A dense
   // inspector (PropertyGrid) shows it on the row the user is on and nowhere
   // else.
-  caretVisible=(value as Bool)
+  caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Picks the option with this value.
   value as String
 
   // Picks the option with this value.
-  value=(value as String)
+  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
@@ -756,6 +756,10 @@ class Select is Box {
   // The picked option's value.
   getValue() as String
 
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as Select
+
   // The user picked an option: its value.
   onChange(fn as Fn(SelectChangeEvent))
 }
@@ -772,7 +776,7 @@ class Tree is Widget {
   empty as String
 
   // The note shown while it has no items ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // The note shown while it has no items ("" shows none).
   empty(text as String) as Tree
@@ -928,7 +932,7 @@ class VirtualList is Widget {
   empty as String
 
   // The note shown while it has no rows ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the rows: one key per row, in order. Rows whose key stays keep their
   // widget.
@@ -936,7 +940,7 @@ class VirtualList is Widget {
 
   // Sets the rows: one key per row, in order. Rows whose key stays keep their
   // widget.
-  keys=(value as List(of String))
+  keys=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
 
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as VirtualList
@@ -999,13 +1003,13 @@ class Sidebar is Box {
   empty as String
 
   // The note shown while it has no rows ("" shows none).
-  empty=(value as String)
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Picks the row whose id is `value` (null: none).
   value as String or Null
 
   // Picks the row whose id is `value` (null: none).
-  value=(value as String)
+  value=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels(labels as List(of String)) as Sidebar
@@ -1033,6 +1037,10 @@ class Sidebar is Box {
 
   // `value()` that follows a signal.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Sidebar
+
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String)) as Sidebar
 
   // Runs when the user picks a row — the one already picked included — with
   // its id.

@@ -22,6 +22,7 @@ export const PdfPages = defineClass("PdfPages", {
   props: {
     empty: prop(t.string, 'The note shown while it has no document ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     fit: prop(
       t.enum(["width", "page"]),
@@ -56,7 +57,7 @@ export const PdfPages = defineClass("PdfPages", {
       { text: t.string },
       t.void,
       'The note shown while it has no document ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no document."),
     bindEmpty: method(
@@ -81,7 +82,7 @@ export const PdfPages = defineClass("PdfPages", {
       { mode: t.enum(["width", "page"]) },
       t.void,
       'Fits the pages to the view: `"width"` (a page\'s width) or `"page"` (all of a page). The scale follows the view\'s size.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFit: method(
       {},
@@ -90,10 +91,12 @@ export const PdfPages = defineClass("PdfPages", {
     ),
     zoom: method({ value: t.num }, t.void, "Shows the pages at a zoom (1 is 100%; 0.1 to 10).", {
       fluent: true,
+      nowait: true,
     }),
     getZoom: method({}, t.num, "The zoom the pages show at (a fit's, for a fit; 1 is 100%)."),
     page: method({ index: t.num }, t.void, "Scrolls smoothly to a page (0 is the first).", {
       fluent: true,
+      nowait: true,
     }),
     getPage: method({}, t.num, "The page in view (0 is the first)."),
     jumpToPage: method(
@@ -136,5 +139,5 @@ export const PdfPages = defineClass("PdfPages", {
     ),
     FindResults: event({ e: t.value(PdfFindResults) }, "`find` finished looking."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

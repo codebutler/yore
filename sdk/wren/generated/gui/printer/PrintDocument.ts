@@ -26,6 +26,7 @@ export const PrintDocument = defineClass("PrintDocument", {
   methods: {
     font: method({ value: t.value(Font) }, t.void, "Sets the Font the next lines are added in.", {
       fluent: true,
+      nowait: true,
       docs: '```wren\nimport "gui/printer" for PrintDocument\nimport "std/font" for Font\nvar doc = PrintDocument.new()\ndoc.font = Font.new("code", 12)\nSystem.print(doc.font.size) //> 12\n```',
     }),
     getFont: method({}, t.value(Font), "The Font the next lines are added in."),

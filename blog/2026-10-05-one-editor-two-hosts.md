@@ -579,3 +579,20 @@ ingress policy and offset projection are tested before it becomes an editing
 authority. Seven Chromium comparisons match repaired HTML, tables, SVG, lists,
 entities and comments. Page is deliberately still on its existing backend
 while structural transactions and native realization are built.
+
+The first rich-text transaction layer now edits structural paths rather than
+HTML character positions. Text, attribute and child-list changes form one atomic
+transaction; serialization repairs and sanitizes the result before selection and
+history accept it. Undo keeps the original source spelling as well as the
+selection, so opening a file and moving the caret need not rewrite its markup.
+The tests also reject stale revisions and verify that a failing later edit cannot
+leave the earlier edits half-applied. This is still model work: Page's browser
+input authority and native rendering have not yet been switched over.
+
+Comparing the codec with the actual import path caught a useful mistake in the
+initial investigation: the old editor uses DOMParser's body, not a DIV fragment.
+Metadata routing and noscript handling differ. The codec now distinguishes source
+import from structural serialization and parses inert content explicitly. Ten
+real Chromium comparisons match; the IMG policy callback also keeps its existing
+uppercase HTML tag convention. A parser library's HTML compliance alone would
+not have caught either integration mismatch.

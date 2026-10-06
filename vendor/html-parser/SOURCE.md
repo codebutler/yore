@@ -1,6 +1,6 @@
 # Vendored parse5, entities — provenance
 
-Vendored by `vendor/build.sh` on 2026-10-05T23:46:17.168Z.
+Vendored by `vendor/build.sh` on 2026-10-05T23:58:48.050Z.
 
 **Do not hand-edit `html-parser.mjs` — re-run `vendor/build.sh`.**
 

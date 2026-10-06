@@ -1,0 +1,224 @@
+import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
+import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
+import {
+  parseRichHtml,
+  serializeRichHtml,
+  type RichHtmlNode,
+  type RichHtmlPolicy,
+} from "./html.ts";
+
+/** Paths index structural children, never serialized markup or offset text. */
+export type RichNodePath = readonly number[];
+export type RichTreeEdit =
+  | {
+      readonly type: "text";
+      readonly path: RichNodePath;
+      readonly from: number;
+      readonly to: number;
+      readonly text: string;
+    }
+  | {
+      readonly type: "attributes";
+      readonly path: RichNodePath;
+      readonly attributes: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly type: "children";
+      readonly path: RichNodePath;
+      readonly from: number;
+      readonly to: number;
+      readonly children: readonly RichHtmlNode[];
+    };
+
+export interface RichDocumentSnapshot {
+  /** Persistence source. On initial load and undo to it this remains exactly
+   * the input string. Hosts render root/html, never this unsanitized source. */
+  readonly source: string;
+  readonly html: string;
+  readonly root: RichHtmlNode;
+  readonly selection: EditingSelection;
+}
+interface HistoryEntry {
+  readonly label: string;
+  readonly before: RichDocumentSnapshot;
+  readonly after: RichDocumentSnapshot;
+}
+export interface RichDocumentState {
+  readonly revision: number;
+  readonly current: RichDocumentSnapshot;
+  readonly undo: readonly HistoryEntry[];
+  readonly redo: readonly HistoryEntry[];
+}
+export interface RichDocumentOptions {
+  readonly policy: RichHtmlPolicy;
+  readonly offsets?: OffsetMapOpts;
+}
+
+function selectionFor(
+  root: RichHtmlNode,
+  selection: EditingSelection,
+  options: RichDocumentOptions,
+) {
+  const length = buildOffsetMap(root, options.offsets).length;
+  if (
+    !Number.isInteger(selection.anchor) ||
+    !Number.isInteger(selection.focus) ||
+    selection.anchor < 0 ||
+    selection.focus < 0 ||
+    selection.anchor > length ||
+    selection.focus > length ||
+    !validEditingBidi(selection.bidi)
+  )
+    throw new Error("Rich selection is outside document offsets");
+  return Object.freeze({
+    ...selection,
+    ...(selection.bidi ? { bidi: Object.freeze({ ...selection.bidi }) } : {}),
+  });
+}
+
+export function createRichDocument(
+  source: string,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const parsed = parseRichHtml(source, options.policy);
+  return Object.freeze({
+    revision: 0,
+    current: Object.freeze({
+      ...parsed,
+      source,
+      selection: Object.freeze({ anchor: 0, focus: 0 }),
+    }),
+    undo: Object.freeze([]),
+    redo: Object.freeze([]),
+  });
+}
+
+function assertRevision(state: RichDocumentState, revision: number) {
+  if (revision !== state.revision) throw new Error("Rich transaction has a stale base revision");
+}
+function range(from: number, to: number, length: number) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > length)
+    throw new Error("Rich structural edit range is invalid");
+}
+function updateAt(
+  root: RichHtmlNode,
+  path: RichNodePath,
+  update: (node: RichHtmlNode) => RichHtmlNode,
+): RichHtmlNode {
+  const visit = (node: RichHtmlNode, depth: number): RichHtmlNode => {
+    if (depth === path.length) return update(node);
+    const index = path[depth];
+    if (!Number.isInteger(index) || index < 0 || index >= node.childNodes.length)
+      throw new Error("Rich structural edit path is invalid");
+    return {
+      ...node,
+      childNodes: node.childNodes.map((child, i) =>
+        i === index ? visit(child, depth + 1) : child,
+      ),
+    };
+  };
+  return visit(root, 0);
+}
+
+/** Atomic document transaction. Steps address the result of preceding steps.
+ * Parsing, policy or selection failures leave the input state and history intact.
+ * This leaf runs in the document owner; host/session admission stays in the
+ * existing editing lifetime protocol. No renderer is a second document owner. */
+export function transactRichDocument(
+  state: RichDocumentState,
+  transaction: {
+    readonly baseRevision: number;
+    readonly label: string;
+    readonly edits: readonly RichTreeEdit[];
+    readonly selection: EditingSelection;
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  assertRevision(state, transaction.baseRevision);
+  let root = state.current.root;
+  for (const edit of transaction.edits)
+    root = updateAt(root, edit.path, (node) => {
+      if (edit.type === "text") {
+        if (node.nodeType !== 3) throw new Error("Rich text edit requires a text leaf");
+        const text = node.data ?? "";
+        range(edit.from, edit.to, text.length);
+        return { ...node, data: text.slice(0, edit.from) + edit.text + text.slice(edit.to) };
+      }
+      if (edit.type === "attributes") {
+        if (node.nodeType !== 1) throw new Error("Rich attribute edit requires an element");
+        return { ...node, attributes: edit.attributes };
+      }
+      if (node.nodeType !== 1 && node.nodeType !== 11)
+        throw new Error("Rich child edit requires a container");
+      range(edit.from, edit.to, node.childNodes.length);
+      return {
+        ...node,
+        childNodes: [
+          ...node.childNodes.slice(0, edit.from),
+          ...edit.children,
+          ...node.childNodes.slice(edit.to),
+        ],
+      };
+    });
+  const parsed = transaction.edits.length ? serializeRichHtml(root, options.policy) : state.current;
+  const selection = selectionFor(parsed.root, transaction.selection, options);
+  if (parsed.html === state.current.html) {
+    // Formatting or policy normalization with no semantic change must not turn
+    // opening/selecting an existing file into a serialization-only write.
+    return Object.freeze({
+      ...state,
+      revision: state.revision + 1,
+      current: Object.freeze({ ...state.current, selection }),
+    });
+  }
+  const current = Object.freeze({ ...parsed, source: parsed.html, selection });
+  const entry = Object.freeze({ label: transaction.label, before: state.current, after: current });
+  return Object.freeze({
+    revision: state.revision + 1,
+    current,
+    undo: Object.freeze([...state.undo.slice(-99), entry]),
+    redo: Object.freeze([]),
+  });
+}
+
+/** Selection movement is not a document edit and never destroys redo. */
+export function selectRichDocument(
+  state: RichDocumentState,
+  baseRevision: number,
+  selection: EditingSelection,
+  options: RichDocumentOptions,
+) {
+  return transactRichDocument(
+    state,
+    { baseRevision, label: "Selection", edits: [], selection },
+    options,
+  );
+}
+export function undoRichDocument(
+  state: RichDocumentState,
+  baseRevision: number,
+): RichDocumentState {
+  assertRevision(state, baseRevision);
+  const entry = state.undo.at(-1);
+  if (!entry) return state;
+  return Object.freeze({
+    revision: state.revision + 1,
+    current: entry.before,
+    undo: Object.freeze(state.undo.slice(0, -1)),
+    redo: Object.freeze([...state.redo, entry]),
+  });
+}
+export function redoRichDocument(
+  state: RichDocumentState,
+  baseRevision: number,
+): RichDocumentState {
+  assertRevision(state, baseRevision);
+  const entry = state.redo.at(-1);
+  if (!entry) return state;
+  return Object.freeze({
+    revision: state.revision + 1,
+    current: entry.after,
+    undo: Object.freeze([...state.undo, entry]),
+    redo: Object.freeze(state.redo.slice(0, -1)),
+  });
+}

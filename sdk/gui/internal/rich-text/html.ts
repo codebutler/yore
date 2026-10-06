@@ -1,4 +1,5 @@
 import {
+  parse,
   parseFragment,
   serialize,
   defaultTreeAdapter,
@@ -20,6 +21,7 @@ interface ParsedNode {
   attrs?: ParsedAttribute[];
   childNodes?: ParsedNode[];
   content?: ParsedNode;
+  parentNode?: ParsedNode;
 }
 export interface RichHtmlPolicy {
   readonly dropTags: readonly string[];
@@ -32,6 +34,8 @@ export interface RichHtmlNode extends OffsetNode {
   readonly namespace: string | null;
   readonly attributes: Readonly<Record<string, string>>;
   readonly childNodes: readonly RichHtmlNode[];
+  readonly attributeNamespaces?: Readonly<Record<string, string>>;
+  readonly templateContent?: RichHtmlNode;
 }
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
@@ -40,9 +44,25 @@ const attributeName = (attribute: ParsedAttribute) =>
 
 /** Shared HTML codec boundary. No DOM, input authority, or rendering. Every
  * ingress requires policy; parsing alone must never be mistaken for sanitizing. */
-export function parseRichHtml(source: string, policy: RichHtmlPolicy) {
-  const context = defaultTreeAdapter.createElement("div", htmlNamespace, []);
-  const root = parseFragment(context, source) as ParsedNode;
+export function parseRichHtml(
+  source: string,
+  policy: RichHtmlPolicy,
+  mode: "document-body" | "fragment" = "document-body",
+) {
+  // Existing Page imports use DOMParser(text/html).body, including head/body
+  // routing and document parsing repair. Structural serialization instead needs
+  // a fragment context so already-admitted body nodes stay in the body.
+  let root: ParsedNode;
+  if (mode === "fragment") {
+    const context = defaultTreeAdapter.createElement("div", htmlNamespace, []);
+    root = parseFragment(context, source, { scriptingEnabled: false }) as ParsedNode;
+  } else {
+    const document = parse(source, { scriptingEnabled: false }) as ParsedNode;
+    const html = document.childNodes?.find((node) => node.tagName === "html");
+    const body = html?.childNodes?.find((node) => node.tagName === "body");
+    if (!body) throw new Error("HTML parser did not produce a document body");
+    root = { nodeName: "#document-fragment", childNodes: body.childNodes ?? [] };
+  }
   const dropped = new Set(policy.dropTags.map((tag) => tag.toLowerCase()));
   const scrub = (parent: ParsedNode): void => {
     parent.childNodes = (parent.childNodes ?? []).filter((node) => {
@@ -52,7 +72,7 @@ export function parseRichHtml(source: string, policy: RichHtmlPolicy) {
       if (
         dropped.has(tag) ||
         policy.dropElement?.(
-          tag,
+          node.namespaceURI === htmlNamespace ? node.tagName.toUpperCase() : node.tagName,
           (name) =>
             attributes.find((attribute) => attributeName(attribute) === name)?.value ?? null,
         )
@@ -82,7 +102,72 @@ export function parseRichHtml(source: string, policy: RichHtmlPolicy) {
           (node.attrs ?? []).map((attribute) => [attributeName(attribute), attribute.value]),
         ),
       ),
+      attributeNamespaces: Object.freeze(
+        Object.fromEntries(
+          (node.attrs ?? [])
+            .filter((attribute) => attribute.namespace)
+            .map((attribute) => [attributeName(attribute), attribute.namespace!]),
+        ),
+      ),
       childNodes: Object.freeze((node.childNodes ?? []).map(project)),
+      ...(node.content ? { templateContent: project(node.content) } : {}),
     });
-  return Object.freeze({ html: serialize(root), root: project(root) });
+  return Object.freeze({ html: serialize(root, { scriptingEnabled: false }), root: project(root) });
+}
+
+/** Serialize structural edits through the HTML serializer and ingress policy.
+ * The returned codec snapshot is the repaired, policy-admitted tree: callers
+ * must use it rather than retain a structurally invalid pre-serialization tree. */
+export function serializeRichHtml(root: RichHtmlNode, policy: RichHtmlPolicy) {
+  const lower = (node: RichHtmlNode, parent?: ParsedNode): ParsedNode => {
+    if (![1, 3, 8, 11].includes(node.nodeType)) throw new Error("Unsupported rich HTML node");
+    if (
+      node.nodeType === 1 &&
+      (!node.tagName || /[\s/<>]/u.test(node.tagName) || node.tagName.includes("\0"))
+    )
+      throw new Error("Invalid rich HTML element name");
+    const tag = node.namespace === htmlNamespace ? node.tagName?.toLowerCase() : node.tagName;
+    const result: ParsedNode = {
+      nodeName:
+        node.nodeType === 3
+          ? "#text"
+          : node.nodeType === 8
+            ? "#comment"
+            : node.nodeType === 11
+              ? "#document-fragment"
+              : tag!,
+      ...(parent ? { parentNode: parent } : {}),
+    };
+    if (node.nodeType === 3) result.value = node.data ?? "";
+    else if (node.nodeType === 8) result.data = node.data ?? "";
+    else {
+      if (node.nodeType === 1) {
+        result.tagName = tag;
+        result.namespaceURI = node.namespace ?? htmlNamespace;
+        result.attrs = Object.entries(node.attributes).map(([qualified, value]) => {
+          if (!qualified || /[\s/<>="']/u.test(qualified) || qualified.includes("\0"))
+            throw new Error("Invalid rich HTML attribute name");
+          const namespace = node.attributeNamespaces?.[qualified];
+          const colon = namespace ? qualified.indexOf(":") : -1;
+          return {
+            name: colon < 0 ? qualified : qualified.slice(colon + 1),
+            value,
+            ...(namespace ? { namespace } : {}),
+            ...(colon < 0 ? {} : { prefix: qualified.slice(0, colon) }),
+          };
+        });
+      }
+      result.childNodes = node.childNodes.map((child) => lower(child, result));
+      if (node.templateContent) {
+        if (node.templateContent.nodeType !== 11)
+          throw new Error("Rich HTML template content requires a fragment");
+        result.content = lower(node.templateContent);
+      } else if (tag === "template" && result.namespaceURI === htmlNamespace) {
+        result.content = { nodeName: "#document-fragment", childNodes: [] };
+      }
+    }
+    return result;
+  };
+  if (root.nodeType !== 11) throw new Error("Rich HTML serialization requires a fragment root");
+  return parseRichHtml(serialize(lower(root), { scriptingEnabled: false }), policy, "fragment");
 }

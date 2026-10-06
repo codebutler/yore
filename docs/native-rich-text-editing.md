@@ -125,12 +125,58 @@ pinned in the shared vendor manifest and bundled only into the new
 `vendor/html-parser/` through `bash vendor/build.sh html-parser`. Existing vendor
 outputs and sdk/platform/vendors remain untouched. The source parser and default
 tree adapter were inspected; package fragment parsing is context-sensitive,
-so this codec explicitly uses a DIV context matching the existing browser host.
+so structural serialization uses a DIV context. Source imports use document-body
+parsing, matching the existing host's DOMParser path (see correction below).
 
 Seven real Chromium comparisons match fragment serialization for malformed
 formatting, table repair, SVG/viewBox, lists, entities/theme styles and comments.
 Pure tests cover policy removal, attribute order of sanitization and atomic
 embed offsets. This is initial codec evidence, not complete sanitization,
 large-input/worker performance or a finished rich editor. Structural editing,
-serialization of edited trees, browser authority migration and native layout
-remain implementation work.
+browser authority migration and native layout remain implementation work.
+Structural serialization and initial transactions are described below.
+
+## Structural transaction layer
+
+`rich-text/document.ts` now holds immutable document snapshots and atomic,
+revision-checked transactions for text leaves, attributes and child splices.
+Steps address structural paths in the result of preceding steps. The shared
+serializer repairs the resulting tree and applies the required ingress policy;
+selection validation uses that admitted tree and the existing embed-aware offset
+map. A failed step, policy callback or selection check leaves the previous state
+and history intact. Directional selections use the existing editing selection
+contract; host lifetime admission remains the existing session protocol's job.
+
+The original source string is retained separately from admitted render markup.
+Selection movement and serialization-equivalent edits preserve it; undo restores
+it with the prior selection. This does not yet establish byte-preserving VFS
+integration (encoding and file identity remain the document-window owner's
+responsibility). Named undo/redo retains 100 transactions, matching Page's current
+history depth. Selection movement preserves redo; a new document edit clears it.
+
+The codec now serializes structural changes, including foreign attribute
+namespaces, comments and inert template content, with explicit invalid-name
+errors. These modules are still unconnected to Page. Host integration, worker
+ownership for large parsing, offset-range-to-structural commands, composition,
+formatting and embed identity remain required before replacement can ship.
+
+
+A subsequent source audit corrected the initial fragment-only assumption: the
+existing renderer's `parse()` uses DOMParser's document body, not DIV.innerHTML.
+Source import now uses parse5 document parsing and extracts only body children;
+structural serialization still uses a DIV fragment. The policy's dropElement
+callback receives uppercase HTML names and exact foreign names, matching the
+existing callback contract (notably the IMG clipart-source check). Initial DIV
+comparisons alone did not establish this import compatibility.
+
+Ten real Chromium DOMParser/body comparisons now match, including head metadata,
+outside comments, malformed formatting/tables, SVG, lists, templates and noscript.
+The noscript case exposed the parser's default scripting mode; both codec modes
+now explicitly parse inert content, matching DOMParser's disabled scripting. This
+comparison uses the pinned agent-browser session after reload, not a cached module.
+The focused model/codec suite passes 16 tests with 60 assertions.
+
+After these changes all four local gates pass: lint, format check, configured
+typecheck, and the full test command (6,928 pass, 45 conditional skips, 0 failures;
+151,514 assertions across 816 files). This is model/codec evidence; no new native
+Page, physical input or visual-rendering acceptance is claimed.

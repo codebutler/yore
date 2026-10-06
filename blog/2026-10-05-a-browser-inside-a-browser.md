@@ -490,5 +490,22 @@ pthread. Its test transport echoes the host it received, so the assertion checks
 what crossed the native-to-JavaScript boundary. Literal IPv4, literal IPv6,
 mapped IPv4, and hostname lookup through both families passed. The Surf probe
 also reproduced the old image's failure while its DNS, relative-link, form, and
-font checks passed. The full rebuilt engine still needs that same browser check
-before the new image can replace the live one.
+font checks passed. But the first full rebuilt engine still failed that same
+browser check. Passing the bridge test had proved only the bridge.
+
+Native Gecko logging showed the full address reaching the socket transport,
+then an immediate NSPR network-unreachable error. Puter's build used NSPR's
+Linux code, whose IPv6 detection recognized glibc and Android but not
+Emscripten's musl environment. Without its native IPv6 flag, NSPR quietly
+inserted an IPv6-to-IPv4 translation layer. That layer rejected YoreNet's real
+IPv6 addresses before the corrected bridge could see them.
+
+A second small WebAssembly test compiles NSPR itself with the engine's actual
+platform definitions. It reproduces the same error before the patch and passes
+IPv6 connections afterward, including the nonblocking API Gecko uses. It also
+caught a resolver trap: enabling the system's newer `getaddrinfo` path broke
+DNS because Emscripten rejects the interface-configuration flag NSPR requests.
+The final configuration enables native IPv6 sockets and keeps the established
+synthetic DNS path. Both levels of socket tests now run before the expensive
+engine build. The rejected candidate remains recorded, and the corrected full
+browser build is still awaiting verification.

@@ -166,7 +166,7 @@ try {
   );
   ev(
     reader,
-    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, isoUrl: process.env.GECKO_PROBE_ISO_URL, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", chromeTrace: true })}))`,
+    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, isoUrl: process.env.GECKO_PROBE_ISO_URL, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", chromeTrace: true, env: process.env.GECKO_PROBE_MOZ_LOG ? { MOZ_LOG: process.env.GECKO_PROBE_MOZ_LOG } : undefined })}))`,
     60000,
   );
   await until(() => ev(reader, "!!globalThis.geckoProbeEngine?.cmd"));

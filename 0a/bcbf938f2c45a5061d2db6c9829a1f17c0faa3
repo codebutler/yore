@@ -1,0 +1,26 @@
+sdk/system/windows/internal/window-stack-query.ts
+  s_c4b48ba8b8282d::t_147d4ec9c8521a 14-19,25-29
+  s_c4b48ba8b8282d::t_1b7404db7cb639 1-13,20-24,30-47
+sdk/platform/window-stack.ts
+  s_c4b48ba8b8282d::t_1b7404db7cb639 1-30
+shell/desktop-runtime.ts
+  s_c4b48ba8b8282d::t_147d4ec9c8521a 2-3,87-92
+sdk/system/windows/internal/window-stack-query.test.ts
+  s_c4b48ba8b8282d::t_77128a73f44f60 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0abcbf938f2c45a5061d2db6c9829a1f17c0faa3",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

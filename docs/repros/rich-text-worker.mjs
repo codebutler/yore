@@ -646,3 +646,32 @@ export async function probeRichLinks() {
     return { affinity, retargeted, retained, unlinked, caret, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichFontChoice() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p style="font-family:serif;font-size:small!important"><a id="link" href="https://example.test/">abc</a></p>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 3, focus: 0 } } });
+    await controller.input({ type: "font-choice", choice: { family: "Arial" } });
+    const changed = await controller.input({ type: "font-choice", choice: { size: 5 } });
+    const leaf = host.querySelector("#link span span");
+    const family = getComputedStyle(leaf).fontFamily === "Arial";
+    const sizeReference = document.createElement("span"); sizeReference.style.fontSize = "x-large"; host.append(sizeReference);
+    const size = getComputedStyle(leaf).fontSize === getComputedStyle(sizeReference).fontSize; sizeReference.remove();
+    const selected = getSelection().toString() === "abc";
+    const retained = host.querySelector("#link").getAttribute("href") === "https://example.test/";
+    const repeated = await controller.input({ type: "font-choice", choice: { size: 5 } });
+    const noOp = repeated.state.revision === changed.state.revision;
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { family, size, selected, retained, noOp, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

@@ -1685,3 +1685,29 @@ Native rich rendering and production rich-editor ownership remain outstanding.
 
 Link validation passes all four configured gates: 7,128 tests,
 45 conditional skips, zero failures and 153,165 assertions across 836 files.
+
+### Shared font family and size choices
+
+`font-choice` applies a family or the existing seven-level size choice to selected
+text, or records a caret override for later typing/composition. Range formatting
+wraps only mismatching selected text leaves, preserving links, IDs, surrounding
+inline structure and directional selection. Matching authored CSS, expanded font
+shorthands and legacy FONT attributes preserve source/history as no-ops. Names
+are serialized as literal CSS strings (or recognized generic families); malformed
+names and out-of-range sizes reject before changing document or pending state.
+
+The platform resolver handles inherited choices, inline priority, legacy FONT
+hints, code-font defaults, and quoted generic names. Relative/context-dependent
+values stay unknown for comparison. Browser inspection verified that `revert`
+removes legacy FONT hints while `revert-layer` retains them; regressions cover
+that distinction. Pending family/size values use the existing shared composition
+path, including cancel and one-entry commit history.
+
+Seven focused tests cover range formatting/no-ops, inherited importance, caret
+choices, composition, validation and cascade distinctions. Six browser checks
+pass for computed family/size, selection, retained links, repeated-command no-op
+and exact-source undo. These commands still need production font-picker wiring;
+native Page is not yet admitted.
+
+Font-choice validation passes all four configured gates: 7,135 tests,
+45 conditional skips, zero failures and 153,189 assertions across 837 files.

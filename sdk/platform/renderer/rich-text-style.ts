@@ -284,17 +284,78 @@ export function resolveRichElementFontEmphasis(
   );
 }
 
+export type RichFontChoice = { readonly family: string } | { readonly size: number };
+export const richFontSizeKeywords: readonly string[] = Object.freeze([
+  "x-small",
+  "small",
+  "medium",
+  "large",
+  "x-large",
+  "xx-large",
+  "xxx-large",
+]);
+const generics = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+  "ui-serif",
+  "ui-sans-serif",
+  "ui-monospace",
+  "ui-rounded",
+]);
+export function isRichGenericFontFamily(value: string): boolean {
+  return generics.has(value.toLowerCase());
+}
+export function richFontChoiceValue(choice: RichFontChoice): {
+  property: "family" | "size";
+  value: string;
+} {
+  if (!choice || Object.keys(choice).length !== 1 || !("family" in choice || "size" in choice))
+    throw new Error("Invalid rich font choice");
+  if ("family" in choice) {
+    if (
+      typeof choice.family !== "string" ||
+      !choice.family.trim() ||
+      [...choice.family].some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
+    )
+      throw new Error("Invalid rich font family");
+    const name = choice.family.trim();
+    return {
+      property: "family",
+      value: isRichGenericFontFamily(name) ? name.toLowerCase() : JSON.stringify(name),
+    };
+  }
+  if (!Number.isInteger(choice.size) || choice.size < 1 || choice.size > 7)
+    throw new Error("Invalid rich font size");
+  return { property: "size", value: richFontSizeKeywords[choice.size - 1] };
+}
+export function richFontChoiceAttributes(choice: RichFontChoice): Readonly<Record<string, string>> {
+  const { property, value } = richFontChoiceValue(choice);
+  return { style: `font-${property}: ${value}` };
+}
+
 /** Explicit caret overrides are semantic commands; CSS serialization stays in
  * the renderer boundary. Omitted properties continue inheriting document style. */
 export interface RichTypingFont {
   readonly bold?: boolean;
   readonly italic?: boolean;
+  readonly family?: string;
+  readonly size?: number;
 }
 export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<string, string>> {
   const declarations: string[] = [];
   if (font.bold !== undefined) declarations.push(`font-weight: ${font.bold ? "bold" : "normal"}`);
   if (font.italic !== undefined)
     declarations.push(`font-style: ${font.italic ? "italic" : "normal"}`);
+  if (font.family !== undefined)
+    declarations.push(`font-family: ${richFontChoiceValue({ family: font.family }).value}`);
+  if (font.size !== undefined)
+    declarations.push(`font-size: ${richFontChoiceValue({ size: font.size }).value}`);
   return declarations.length ? { style: declarations.join("; ") } : {};
 }
 

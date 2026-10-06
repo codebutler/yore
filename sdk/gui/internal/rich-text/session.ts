@@ -1,3 +1,8 @@
+import { formatRichFontChoice } from "./font-choice.ts";
+import {
+  richFontChoiceValue,
+  type RichFontChoice,
+} from "../../../platform/renderer/rich-text-style.ts";
 import { setRichLink } from "./links.ts";
 import { outdentRichList } from "./list-outdent.ts";
 import { indentRichList } from "./list-indent.ts";
@@ -41,6 +46,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "font-choice"; readonly choice: RichFontChoice }
   | ({ readonly type: "set-link" } & Parameters<typeof setRichLink>[1])
   | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
   | { readonly type: "outdent-list" }
@@ -85,6 +91,7 @@ export type RichEditingInput = Extract<
       | "create-list"
       | "align-block"
       | "format-block"
+      | "font-choice"
       | "format-font"
       | "break"
       | "delete"
@@ -152,6 +159,7 @@ export class RichEditingSession {
       case "create-list":
       case "align-block":
       case "format-block":
+      case "font-choice":
       case "format-font":
       case "break":
       case "delete":
@@ -243,6 +251,21 @@ export class RichEditingSession {
       case "format-block":
         next = formatRichBlock(before, command.tag, this.#options);
         break;
+      case "font-choice": {
+        richFontChoiceValue(command.choice);
+        if (before.current.selection.anchor === before.current.selection.focus) {
+          if (
+            "family" in command.choice
+              ? typingFont.family !== command.choice.family
+              : typingFont.size !== command.choice.size
+          )
+            typingFont = Object.freeze({ ...typingFont, ...command.choice });
+        } else {
+          next = formatRichFontChoice(before, command.choice, this.#options);
+          if (next !== before) typingFont = Object.freeze({});
+        }
+        break;
+      }
       case "format-font":
       case "typing-font": {
         const { anchor, focus } = before.current.selection;

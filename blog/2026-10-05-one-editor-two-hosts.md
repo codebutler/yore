@@ -1136,3 +1136,12 @@ rather than replacing the anchor with plain text. URL rejection happens before
 publication; browser verification checks the confirmed worker context, caret and
 exact source after undo. The production dialog migration still needs to use this
 revision-bound command.
+
+Font family and size now flow through the shared owner for ranges and future
+input. Reusing the composition path matters: a chosen font must apply equally
+to typed text and a committed IME candidate, without adding formatting-only undo
+entries at an empty caret. Comparison also needs actual cascade semantics. A
+browser experiment showed legacy FONT hints survive `revert-layer` but not
+`revert`; those are now separate cases rather than one guessed fallback. Existing
+matching formatting remains byte-preserving, while names are serialized as literal
+font names instead of being interpolated as arbitrary CSS.

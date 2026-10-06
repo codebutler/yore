@@ -432,3 +432,31 @@ export async function probeRichPartialListConversion() {
   }
   return results;
 }
+
+export async function probeRichListRemoval() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<ol id="numbers" start="5"><li>a</li><li id="item" value="10"><b>b</b></li><li>c</li></ol>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 2, focus: 3 } } });
+    await controller.input({ type: "remove-list" });
+    const fragments = [...host.children];
+    const split = fragments.map(node => node.tagName).join() === "OL,DIV,OL";
+    const numbering = fragments[0].start === 5 && fragments[2].start === 11;
+    const item = host.querySelector("#item");
+    const retained = item.tagName === "DIV" && item.querySelector("b").textContent === "b" && !item.hasAttribute("value");
+    const selected = getSelection().toString() === "b";
+    await controller.input({ type: "insert-text", text: "replacement" });
+    const typedInItem = host.querySelector("#item").textContent === "replacement";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { split, numbering, retained, selected, typedInItem, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

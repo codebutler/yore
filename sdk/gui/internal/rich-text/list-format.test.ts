@@ -130,3 +130,51 @@ test("reversed fragments retain their original implicit numbering", () => {
     '<ol reversed="" start="3"><li>a</li></ol><ul><li>b</li></ul><ol reversed="" start="1"><li>c</li></ol>',
   );
 });
+
+test("partial list removal preserves item attributes and trailing numbering", () => {
+  const source =
+    '<ol id="numbers" start="5"><li>a</li><li id="item" style="color:red" value="10">b</li><li>c</li></ol>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 2, 3);
+  const removed = owner.input({ type: "remove-list" });
+  expect(removed.document.current.html).toBe(
+    '<ol id="numbers" start="5"><li>a</li></ol><div><div id="item" style="color:red">b</div></div><ol start="11"><li>c</li></ol>',
+  );
+  expect(removed.state.selection).toEqual({ anchor: 2, focus: 3 });
+  expect(removed.document.undo.map((entry) => entry.label)).toEqual(["Remove list"]);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("removing a whole list preserves container identity and formatting", () => {
+  const owner = new RichEditingSession(
+    '<ul id="list" class="kept"><li id="item"><p><b>one</b></p></li></ul>',
+    options,
+  );
+  expect(owner.input({ type: "remove-list" }).document.current.html).toBe(
+    '<div id="list" class="kept"><div id="item"><p><b>one</b></p></div></div>',
+  );
+  const before = owner.snapshot();
+  expect(owner.input({ type: "remove-list" }).document).toBe(before.document);
+});
+
+test("removing lists across ordinary paragraphs preserves the surrounding content", () => {
+  const source = '<p id="before">before</p><ul><li><b>item</b></li></ul><p id="after">after</p>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, owner.snapshot().state.text.length, 0);
+  const removed = owner.input({ type: "remove-list" });
+  expect(removed.document.current.html).toBe(
+    '<p id="before">before</p><div><div><b>item</b></div></div><p id="after">after</p>',
+  );
+  expect(removed.state.selection).toEqual({ anchor: removed.state.text.length, focus: 0 });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("removing an empty list retains its structural insertion caret", () => {
+  const owner = new RichEditingSession("", options);
+  owner.input({ type: "create-list", kind: "UL" });
+  owner.input({ type: "remove-list" });
+  const typed = owner.input({ type: "insert-text", text: "outside" });
+  expect(typed.document.current.html).toBe("<div><div><p>outside</p></div></div>");
+  const reopened = new RichEditingSession(typed.document.current.html, options);
+  expect(reopened.snapshot().document.current.html).toBe(typed.document.current.html);
+});

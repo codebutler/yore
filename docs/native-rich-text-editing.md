@@ -1482,3 +1482,32 @@ LI nodes inherited the desktop universal user-select:none rule. Diagnostics
 confirmed that rule at the leaf; the fixture now uses the existing documented
 .yore-selectable class. No editor selection workaround or gate relaxation was
 needed. The retained diagnostics expose both endpoint and computed-style evidence.
+
+### List removal through the shared owner
+
+`remove-list` removes markers from selected items, including selections spanning
+ordinary paragraphs. It retains container/item identity and content in DIV
+wrappers, removes list-only numbering attributes, and preserves the ordinals of
+untouched ordered fragments. Selection is remapped structurally; empty removed
+items retain a typing caret. A second removal outside lists is a no-op. Source
+undo is exact and removal creates one history entry.
+
+Four removal regressions cover partial numbering/attributes, whole-list identity,
+mixed ordinary/list paragraphs, and empty-item typing with reopen stability.
+`probeRichListRemoval` passes six browser worker/projection checks: split shape,
+numbering, retained markup, visible selected text, replacement typing inside the
+removed item, and exact-source undo. This is synthetic browser evidence, not
+native input acceptance or production Page toolbar integration.
+
+Validation caveat: an additional bare `bun test` run (not the configured
+`bun run test` gate) completed with 7,289 passes, 72 skips and 30 failures across
+880 files. Its first failure reports Page dependency inventory drift from the
+prior sharing extraction (+2 dependency records and one type-only edge). The
+native catalog failures include `beginContentGeneration` missing on a window
+provided by an app test's mocked `toolkitApp`; other failures require isolated
+reproduction before attribution. This broad run is not green and its failures
+remain follow-up work; no budgets or test configuration were changed.
+
+The configured `bun run test` gate passes: 7,100 tests, 45 conditional skips,
+zero failures and 153,083 assertions across 833 files. Lint, format and typecheck
+also pass. These gate results do not supersede the broader-run caveat above.

@@ -18,6 +18,21 @@ export function createRichList(
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
+  return changeRichList(state, kind, options);
+}
+
+export function removeRichList(
+  state: RichDocumentState,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  return changeRichList(state, null, options);
+}
+
+function changeRichList(
+  state: RichDocumentState,
+  kind: "UL" | "OL" | null,
+  options: RichDocumentOptions,
+): RichDocumentState {
   const normalized = normalizeRichParagraphs(
     state.current.root,
     state.current.treeSelection ??
@@ -50,9 +65,9 @@ export function createRichList(
     }
     return undefined;
   });
-  if (existing.every((list) => list?.tagName === kind)) return state;
+  if (kind !== null && existing.every((list) => list?.tagName === kind)) return state;
   if (existing.some(Boolean)) {
-    if (existing.some((list) => !list))
+    if (kind !== null && existing.some((list) => !list))
       throw new Error("Extending a rich list across non-list paragraphs requires list merging");
     // Paragraph normalization preserves existing list preorder, but can change
     // their child paths by grouping preceding inline siblings. Match that stable
@@ -91,6 +106,7 @@ export function createRichList(
     return convertRichLists(state, conversions, kind, options);
   }
 
+  if (kind === null) return state;
   const points = [normalized.selection.anchor, normalized.selection.focus].map((point) => ({
     node: resolveRichTreePoint(normalized.root, point) as RichHtmlNode,
     offset: point.offset,

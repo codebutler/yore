@@ -21,7 +21,7 @@ const integer = (value: string | undefined): number | undefined => {
 export function convertRichLists(
   state: RichDocumentState,
   targets: ReadonlyMap<RichHtmlNode, ReadonlySet<number>>,
-  kind: "UL" | "OL",
+  kind: "UL" | "OL" | null,
   options: RichDocumentOptions,
 ): RichDocumentState {
   const selection =
@@ -79,9 +79,22 @@ export function convertRichLists(
         }
         const result = {
           ...node,
-          tagName: group.selected ? kind : node.tagName,
+          tagName: group.selected ? (kind ?? "DIV") : node.tagName,
           attributes,
-          childNodes: chunks.slice(group.from, group.to).flat(),
+          childNodes: chunks
+            .slice(group.from, group.to)
+            .flat()
+            .map((child) => {
+              if (!group.selected || kind !== null || child.tagName !== "LI") return child;
+              const attributes = { ...child.attributes };
+              delete attributes.value;
+              delete attributes.type;
+              const paragraph = { ...child, tagName: "DIV", attributes };
+              mapped.forEach((point, i) => {
+                if (point.node === child) mapped[i] = { ...point, node: paragraph };
+              });
+              return paragraph;
+            }),
         };
         points.forEach((point, i) => {
           if (point.node === node && point.offset >= group.from && point.offset <= group.to)
@@ -122,7 +135,7 @@ export function convertRichLists(
     state,
     {
       baseRevision: state.revision,
-      label: kind === "UL" ? "Bulleted list" : "Numbered list",
+      label: kind === null ? "Remove list" : kind === "UL" ? "Bulleted list" : "Numbered list",
       edits: [
         {
           type: "children",

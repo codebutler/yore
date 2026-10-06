@@ -1065,3 +1065,13 @@ user-select:none rule. Giving the fixture the existing selectable-surface class
 made the text check pass; no editor workaround was needed. Keeping endpoint and
 style diagnostics made the distinction visible instead of turning a fixture
 problem into a selection patch.
+
+Removing a list now uses the same structural splitting machinery as converting
+one. Selected items lose their markers without losing their IDs, formatting or
+contents; untouched numbered fragments keep their original ordinals. Retaining
+container and item identity means using ordinary block wrappers rather than
+flattening everything into text. Browser verification follows removal with
+replacement typing and two undos, so it checks the selected content still belongs
+to the intended item and the authored source can be recovered exactly. The shared
+command is ready for integration; Page's production toolbar still has its old
+owner until that migration is complete.

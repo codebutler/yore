@@ -103,6 +103,32 @@ export function createRichDocument(
   });
 }
 
+/** Adopt a complete remote snapshot. Coarse collaboration cannot replay local
+ * history across an unrelated tree, so an actual change establishes a new
+ * history baseline. Equivalent admitted markup preserves the current source.
+ * Flat selection direction survives, clamped to the new offset space; old
+ * structural paths and bidi geometry do not address the replacement tree. */
+export function receiveRichDocument(
+  state: RichDocumentState,
+  source: string,
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const received = createRichDocument(source, options);
+  if (received.current.html === state.current.html) return state;
+  const length = buildOffsetMap(received.current.root, options.offsets).length;
+  return Object.freeze({
+    ...received,
+    revision: state.revision + 1,
+    current: Object.freeze({
+      ...received.current,
+      selection: Object.freeze({
+        anchor: Math.min(state.current.selection.anchor, length),
+        focus: Math.min(state.current.selection.focus, length),
+      }),
+    }),
+  });
+}
+
 function assertRevision(state: RichDocumentState, revision: number) {
   if (revision !== state.revision) throw new Error("Rich transaction has a stale base revision");
 }

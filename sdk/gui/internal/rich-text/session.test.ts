@@ -398,3 +398,74 @@ test("fragment reads neither publish a new sequence nor observe provisional comp
     "ab",
   );
 });
+
+test("remote documents establish a sanitized baseline without inheriting local undo", () => {
+  const owner = new RichEditingSession("<p>abcdef</p>", options);
+  apply(owner, { type: "insert-text", text: "local" });
+  apply(owner, { type: "select", selection: { anchor: 6, focus: 1 } });
+  const received = apply(
+    owner,
+    {
+      type: "receive-document",
+      source: "<P>xy<script>bad()</script></P>",
+    },
+    true,
+  );
+  expect(received.document.current.html).toBe("<p>xy</p>");
+  expect(received.document.current.source).toBe("<P>xy<script>bad()</script></P>");
+  expect(received.state.selection).toEqual({ anchor: 3, focus: 1 });
+  expect(received.document.undo).toEqual([]);
+  expect(received.document.redo).toEqual([]);
+  expect(apply(owner, { type: "undo" }).document.current).toBe(received.document.current);
+});
+
+test("equivalent remote markup preserves source, exact selection and history", () => {
+  const owner = new RichEditingSession("<P>abc</P>", options);
+  apply(owner, { type: "insert-text", text: "X" });
+  const before = owner.snapshot();
+  const received = apply(owner, { type: "receive-document", source: before.document.current.html });
+  expect(received.document).toBe(before.document);
+  expect(received.sequence).toBe(before.sequence);
+});
+
+test("remote snapshots cannot bypass stale revisions or active composition", () => {
+  const owner = new RichEditingSession("abc", options);
+  const before = owner.snapshot();
+  apply(owner, { type: "insert-text", text: "X" });
+  expect(() =>
+    owner.apply({
+      session: before.session,
+      baseRevision: before.state.revision,
+      command: { type: "receive-document", source: "remote" },
+    }),
+  ).toThrow("stale base revision");
+  apply(owner, { type: "preedit", text: "候", start: 0, length: 1 });
+  const composing = owner.snapshot();
+  expect(() => apply(owner, { type: "receive-document", source: "remote" })).toThrow(
+    "composition must finish",
+  );
+  expect(owner.snapshot().document).toBe(composing.document);
+  expect(owner.snapshot().state).toEqual(composing.state);
+});
+
+test("remote admission failure retains the original error and current document", () => {
+  const failure = { kind: "remote URL policy failed" };
+  const owner = new RichEditingSession("abc", {
+    policy: {
+      ...options.policy,
+      allowUrl: () => {
+        throw failure;
+      },
+    },
+  });
+  const before = owner.snapshot();
+  let caught: unknown;
+  try {
+    apply(owner, { type: "receive-document", source: '<a href="https://example.com">remote</a>' });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(owner.snapshot().document).toBe(before.document);
+  expect(owner.snapshot().sequence).toBe(before.sequence);
+});

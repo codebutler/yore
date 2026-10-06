@@ -969,3 +969,12 @@ captures explicitly, and retirement waits for captures while preventing late
 publication. This makes the existing coarse HTML sharing boundary compatible
 with asynchronous local editing. It is not yet rich-text CRDT collaboration:
 remote application still needs to move into shared document transactions.
+
+Receiving a remote document also needs an explicit meaning for undo. Replaying
+local tree snapshots after adopting a different remote tree would overwrite the
+remote work. The shared editor now admits a revision-bound remote snapshot as
+a new history baseline. Equivalent admitted HTML does nothing, while a changed
+tree clears the old local history and retains only clamped flat selection
+positions. Stale updates and updates during composition reject before mutation.
+This is deliberately the semantics of coarse snapshot synchronization; it does
+not claim to transform positions through concurrent rich-text operations.

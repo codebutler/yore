@@ -52,3 +52,30 @@ export async function probePageSharePublication() {
     return { waited, ordered, rejected, remote, retirementWaited, retired, unchanged: doc.getText("html").toString() === "remote second" };
   } finally { await binding.unobserve(); doc.destroy(); }
 }
+
+export async function probeRichReceiveDocument() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    await controller.open("<P>local</P>");
+    const typed = await controller.input({ type: "insert-text", text: "X" });
+    const selected = await controller.apply({ session: controller.session, baseRevision: typed.state.revision,
+      command: { type: "select", selection: { anchor: 5, focus: 1 } } });
+    const received = await controller.apply({ session: controller.session, baseRevision: selected.state.revision,
+      command: { type: "receive-document", source: "<P>xy<script>bad()</script></P>" } }, true);
+    const rendered = host.innerHTML === "<p>xy</p>";
+    const baseline = received.undo.length === 0 && received.redo.length === 0;
+    const selection = received.state.selection.anchor === 3 && received.state.selection.focus === 1;
+    const stale = await controller.apply({ session: controller.session, baseRevision: selected.state.revision,
+      command: { type: "receive-document", source: "stale" } }).catch(error => error);
+    const unchanged = host.innerHTML === "<p>xy</p>";
+    const undone = await controller.input({ type: "undo" });
+    return { rendered, baseline, selection, stale: stale.message.includes("stale base revision"), unchanged,
+      undoPreservesRemote: undone.current.source === received.current.source };
+  } finally { await controller.dispose(); host.remove(); }
+}

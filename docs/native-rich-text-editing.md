@@ -1274,3 +1274,23 @@ without a transport or room.
 Remote application still uses the existing synchronous `collabWrite` and coarse
 HTML synchronization. Revision-bound shared remote transactions, rich CRDT
 semantics and remote cursors are not implemented by this change.
+
+### Revision-bound remote document admission
+
+The shared session now accepts `receive-document` only through a revision-bound
+request. It uses the existing admission policy and rejects during composition;
+a stale update or policy failure leaves the owner untouched. Read-only peers
+may receive a remote snapshot without gaining permission to type locally.
+Equivalent admitted HTML is a no-op, retaining source bytes, exact structural
+selection, pending formatting and history. An actual replacement establishes a
+new history baseline, clears local undo/redo and pending typing overrides, and
+retains directional flat selection offsets clamped to the new document. Old
+structural paths/bidi geometry do not survive a different tree. This is coarse
+snapshot adoption, not semantic CRDT position mapping.
+
+The rich suite passes 129 tests/1,358 assertions. Six browser worker/projection
+checks cover rendered admission, the new baseline, clamped directional
+selection, stale rejection, unchanged presentation after failure and undo not
+restoring old local content. Lint, formatting and typecheck pass. Production
+Page remote application still needs to route through this command when the
+retained rich-editor ownership migration lands.

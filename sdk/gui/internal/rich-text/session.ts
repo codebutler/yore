@@ -21,6 +21,7 @@ import {
 } from "../editing-session-contract.ts";
 import {
   createRichDocument,
+  receiveRichDocument,
   markRichDocument,
   pasteRichDocument,
   redoRichDocument,
@@ -35,6 +36,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "receive-document"; readonly source: string }
   | { readonly type: "read-selection-fragment" }
   | { readonly type: "cut-selection" }
   | { readonly type: "paste"; readonly content: ReplaceCommand["content"] }
@@ -154,6 +156,7 @@ export class RichEditingSession {
     if (
       readOnly &&
       command.type !== "read" &&
+      command.type !== "receive-document" &&
       command.type !== "read-selection-fragment" &&
       command.type !== "select" &&
       command.type !== "select-tree" &&
@@ -175,6 +178,10 @@ export class RichEditingSession {
     let composition = this.#composition;
     switch (command.type) {
       case "read":
+        break;
+      case "receive-document":
+        next = receiveRichDocument(before, command.source, this.#options);
+        if (next !== before) typingFont = Object.freeze({});
         break;
       case "read-selection-fragment": {
         const selection =

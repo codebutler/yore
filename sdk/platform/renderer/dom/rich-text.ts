@@ -659,6 +659,26 @@ export class RichTextSurface {
     return snapshot.current.source;
   }
 
+  /** Structured export uses a detached projection of the same captured committed
+   * tree. It never reads the live view, which may already show later input. */
+  async checkpointNodes(): Promise<readonly HtmlNode[]> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.sharedOwned) return this.getNodes();
+    if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
+    return this.sharedOwner.checkpointNodes(async (snapshot, signal) => {
+      if (this.disposed) throw this.retiredError;
+      const projection = await buildRichTextProjection(
+        this.editor.ownerDocument,
+        snapshot.current.root,
+        { signal },
+      );
+      if (this.disposed) throw this.retiredError;
+      const detached = this.editor.ownerDocument.createElement("div");
+      projection.install(detached);
+      return Array.from(detached.childNodes).map(toHtmlNode);
+    });
+  }
+
   private serializeClone(clone: HTMLElement): string {
     for (const span of clone.querySelectorAll("span." + HIT_CLASS)) {
       const parent = span.parentNode!;

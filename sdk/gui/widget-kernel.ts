@@ -4236,6 +4236,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           return selection;
         });
       },
+      checkpointNodes: async (prepare) => {
+        assertActive();
+        return controller.checkpointNodes(async (snapshot, signal) => {
+          assertActive();
+          const nodes = await prepare(snapshot, signal);
+          assertActive();
+          return nodes;
+        });
+      },
       flush: async () => {
         assertActive();
         return controller.flush();

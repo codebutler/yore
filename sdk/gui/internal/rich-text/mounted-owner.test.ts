@@ -405,3 +405,58 @@ test("captured paste bytes retain their input order with immediate following typ
     await environment.retirement.settled();
   }
 });
+
+test("structured checkpoint captures source and retirement awaits host serialization", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const resolving = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let signal!: AbortSignal;
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    await port.open("<p>abc</p>");
+    const failure = { kind: "export unavailable" };
+    expect(
+      await port
+        .checkpointNodes(async () => {
+          throw failure;
+        })
+        .catch((error) => error),
+    ).toBe(failure);
+    let captured = "";
+    const checkpoint = port
+      .checkpointNodes(async (snapshot, lifetime) => {
+        signal = lifetime;
+        captured = snapshot.current.source;
+        entered();
+        await held;
+        return [];
+      })
+      .catch((error) => error);
+    await resolving;
+    await port.input({ type: "insert-text", text: "X" });
+    expect(captured).toBe("<p>abc</p>");
+    expect((await port.flush()).current.html).toBe("<p>Xabc</p>");
+    mount.unmount();
+    expect(signal.aborted).toBe(true);
+    let retired = false;
+    const retirement = environment.retirement.settled().then(() => {
+      retired = true;
+    });
+    await Promise.resolve();
+    expect(retired).toBe(false);
+    release();
+    const stale = await port.flush().catch((error) => error);
+    expect(await checkpoint).toBe(stale);
+    await retirement;
+    expect(retired).toBe(true);
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

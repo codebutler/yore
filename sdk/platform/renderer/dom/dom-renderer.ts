@@ -4164,7 +4164,7 @@ function richTextCommand(
     case "checkpoint-nodes":
       return {
         type: "rich-text",
-        result: { type: "nodes-task", value: Promise.resolve(surface.getNodes()) },
+        result: { type: "nodes-task", value: surface.checkpointNodes() },
       };
     case "read-html":
       return {

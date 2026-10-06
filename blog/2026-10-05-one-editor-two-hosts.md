@@ -1337,3 +1337,10 @@ a checkpoint: the provisional text is visible, but the saved bytes remain commit
 content. Undo also returns the original authored spelling of the markup rather
 than a browser-normalized serialization. Page's existing close/reopen checks still
 pass through the retained command.
+
+Structured export needed the same boundary as saving. It now builds a detached
+projection from the captured committed tree instead of walking whichever document
+the live view happens to show. Because that projection can yield, its serializer
+belongs to the session lifetime: closing aborts it and waits for it to settle.
+The held-serializer test lets typing continue, then unmounts the editor, proving
+both snapshot isolation and the awaited teardown obligation.

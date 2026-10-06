@@ -2301,3 +2301,24 @@ editor or complete native realization.
 
 Checkpoint verification gates: lint, formatting, typecheck and the configured test
 suite pass; 7,172 tests passed with 45 conditional skips and zero failures.
+
+### Structured export checkpoints
+
+The retained `checkpoint-nodes` command now uses the surface checkpoint rather than
+reading live DOM nodes. Shared mode captures the owner's committed snapshot, builds
+a detached projection using the existing renderer, then returns the existing
+plain-data export shape. Later input and provisional IME text cannot enter that
+captured tree, and export does not install or select anything in the live view.
+The existing DOM export walker remains browser-specific; this does not implement
+native structured export or claim large-document export performance acceptance.
+
+Host serialization is owned by the editing controller: it receives the lifetime
+abort signal, preserves operation failures, and is awaited during retirement.
+The mounted real-worker suite now passes ten tests / 57 assertions, including a
+held serializer with intervening typing, exact failure identity, abort on unmount
+and retirement blocked until that serializer settles. Nine shared browser checkpoint
+checks and three production Page HTML/Markdown export checks pass. Production
+shared activation and standalone shared HTML export remain unfinished.
+
+Structured checkpoint gates: lint, format check, typecheck and configured tests
+pass; 7,173 tests passed, 45 conditional skips, zero failures.

@@ -1,4 +1,7 @@
-import type { PrepareRichSelection } from "../../../platform/renderer/rich-editing-host.ts";
+import type {
+  PrepareRichNodes,
+  PrepareRichSelection,
+} from "../../../platform/renderer/rich-editing-host.ts";
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -233,6 +236,23 @@ export class RichEditingController {
       () => this.#mutations.delete(work),
       () => this.#mutations.delete(work),
     );
+  }
+
+  checkpointNodes(prepare: PrepareRichNodes) {
+    const captured = this.flush();
+    const work = captured.then(async (snapshot) => {
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      const nodes = await prepare(snapshot, this.#lifetime.signal);
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      return nodes;
+    });
+    const transfer = work.then(() => {});
+    this.#transfers.add(transfer);
+    void transfer.then(
+      () => this.#transfers.delete(transfer),
+      () => this.#transfers.delete(transfer),
+    );
+    return work;
   }
 
   flush(): Promise<RichWorkerSnapshot> {

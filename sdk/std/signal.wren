@@ -239,17 +239,27 @@ class Signal(of T) {
     var id = "%(widget.id_)/%(key)"
     var state = __links[id]
     if (state == null) {
-      state = {"cell": null, "stop": null}
+      state = {"cell": null, "stop": null, "typed": null}
       __links[id] = state
+      // The widget's own change writes the cell; the effect below hears
+      // that write and must not push the same value back (a field the
+      // user is typing into would be reset to what the cell heard last).
       subscribe.call(Fn.new {|e|
         var target = state["cell"]
-        if (target != null) target.set(read.call())
+        if (target == null) return
+        state["typed"] = [read.call()]
+        target.set(state["typed"][0])
+        state["typed"] = null
       })
     } else if (state["stop"] != null) {
       state["stop"].call()
     }
     state["cell"] = cell
-    state["stop"] = effect { apply.call(cell.value) }
+    state["stop"] = effect {
+      var v = cell.value
+      var typed = state["typed"]
+      if (typed == null || typed[0] != v) apply.call(v)
+    }
     return widget
   }
 

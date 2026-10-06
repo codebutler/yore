@@ -548,7 +548,11 @@ export function wrenchLanguageProvider(
           : items;
       if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
       // A Store or a Query over one holds its record class.
-      if (held?.kind === "class" && (held.name === "Store" || held.name === "Query") && held.args?.[0])
+      if (
+        held?.kind === "class" &&
+        (held.name === "Store" || held.name === "Query") &&
+        held.args?.[0]
+      )
         item = held.args[0];
     }
     const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;

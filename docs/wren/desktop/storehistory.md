@@ -9,7 +9,21 @@ a Store in its tray shows this history in its History panel, and Ctrl+Z
 undoes the last step.
 
 ```wren
+import "std/signal" for Signal
 import "lib/store" for Store
+// In Wrench a Record generates this class; here it is written out.
+class Todo {
+  construct new(text) {
+    _text = Signal.new(text)
+    _done = Signal.new(false)
+  }
+  text { _text }
+  done { _done }
+  valid { true }
+  data { {"text": _text.value, "done": _done.value} }
+  cell_(name) { name == "done" ? _done : _text }
+  static from(data) { Todo.new(data["text"]) }
+}
 var todos = Store.new(Todo)
 var milk = todos.add(Todo.new("Milk"))
 milk.done.set(true)

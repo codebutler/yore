@@ -625,7 +625,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
   /** Files.watch blocks: fired by `writeFile` (an outside write). */
-  const watches: { prefix: string; fn: WrenCallback<{ change: { path: string } }>; active: boolean }[] = [];
+  const watches: {
+    prefix: string;
+    fn: WrenCallback<{ change: { path: string } }>;
+    active: boolean;
+  }[] = [];
   /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
   const storeHistories = new Map<string, unknown>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };

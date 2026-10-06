@@ -692,8 +692,17 @@ describe("Rolodex", () => {
       expect(sample.get("problems", "visible")).toBe(false);
       // Every change is a history step (a field's edits coalesce), posted
       // to the window's History panel.
-      const timeline = () => sample.storeHistory("f_1", "t_rolodex") as { steps: { label: string }[]; position: number; reset: { label: string } | null };
-      expect(timeline().steps.map((s) => s.label)).toEqual(["Add", "name → Ada", "email → ada@lovelace.net"]);
+      const timeline = () =>
+        sample.storeHistory("f_1", "t_rolodex") as {
+          steps: { label: string }[];
+          position: number;
+          reset: { label: string } | null;
+        };
+      expect(timeline().steps.map((s) => s.label)).toEqual([
+        "Add",
+        "name → Ada",
+        "email → ada@lovelace.net",
+      ]);
       // Undo through the mirror's path: the cell goes back, and so does the box.
       await sample.vm.interpret(storeHistorySource("f_1", "t_rolodex", "undo"), { library: true });
       expect(sample.vm.errors()).toEqual([]);
@@ -724,7 +733,10 @@ describe("Rolodex", () => {
         ]),
       );
       expect(sample.vm.errors()).toEqual([]);
-      expect(sample.rows("list").map((r) => sample.get(r.nameLabel!, "text"))).toEqual(["Grace", "Ada"]);
+      expect(sample.rows("list").map((r) => sample.get(r.nameLabel!, "text"))).toEqual([
+        "Grace",
+        "Ada",
+      ]);
       expect(timeline().steps).toEqual([]);
       expect(timeline().reset?.label).toBe("Reloaded from Rolodex.json");
       expect(sample.get("status", "text")).toBe("2 contacts");
@@ -735,7 +747,10 @@ describe("Rolodex", () => {
     const again = await run(loadProject("rolodex.wrench"), { files });
     try {
       expect(again.vm.errors()).toEqual([]);
-      expect(again.rows("list").map((r) => again.get(r.nameLabel!, "text"))).toEqual(["Grace", "Ada"]);
+      expect(again.rows("list").map((r) => again.get(r.nameLabel!, "text"))).toEqual([
+        "Grace",
+        "Ada",
+      ]);
     } finally {
       again.vm.dispose();
     }

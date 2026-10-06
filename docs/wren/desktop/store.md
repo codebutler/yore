@@ -9,8 +9,22 @@ Checkbox linked to `todo.done` changes the Store: `persist` saves it and
 component in a form's tray; in code it is made like any object.
 
 ```wren
+import "std/signal" for Signal
 import "lib/store" for Store
-var todos = Store.new(Todo).persist("/Home/Documents/Todos.json")
+// In Wrench a Record generates this class; here it is written out.
+class Todo {
+  construct new(text) {
+    _text = Signal.new(text)
+    _done = Signal.new(false)
+  }
+  text { _text }
+  done { _done }
+  valid { true }
+  data { {"text": _text.value, "done": _done.value} }
+  cell_(name) { name == "done" ? _done : _text }
+  static from(data) { Todo.new(data["text"]) }
+}
+var todos = Store.new(Todo)   // .persist("/Home/Documents/Todos.json") keeps it in a file
 var open = todos.where {|t| !t.done.value }
 var first = todos.add(Todo.new("Milk"))
 first.done.set(true)            // a store change: saved, and a step "done → true"
@@ -35,7 +49,7 @@ is what `persist` rebuilds records with (its `from`).
 
 ### items
 
-Every record, in order, as a [Computed](help://ref:std/signal:Computed): a
+Every record, in order, as a [Computed](help://ref:std/signal:ReadSignal): a
 Repeater's Items or a formula reading `items.value` follows adds, removes and
 moves.
 
@@ -85,7 +99,7 @@ left alone.
 
 Removes every record `fn` is true for, as one step, "Remove".
 
-```wren
+```text
 todos.removeWhere {|t| t.done.value }
 ```
 
@@ -102,7 +116,7 @@ Removes every record. One step, "Clear".
 Runs `fn`; every change it makes — adds, removes, cells set — is one step
 named `label`. A transact inside another joins the outer one.
 
-```wren
+```text
 todos.transact("Tick all") {
   for (t in todos.items.value) t.done.set(true)
 }

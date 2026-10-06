@@ -65,6 +65,12 @@ export class Repeater extends Widget {
   /** The rows, as a signal (the children less the empty note). */
   readonly #rows = signal<readonly WidgetNode[]>([]);
   readonly #change: ((selectedIndex: number | null) => void)[] = [];
+  /** Set while replaceChildren runs: the kernel inserts and removes through
+   *  the overrides below, and a sync per step would run the selection
+   *  effect — and queue a new row's `selected` — before the child-list
+   *  patch the whole replacement queues at its end, which a renderer cannot
+   *  apply (the row is not mounted yet). One sync follows the replacement. */
+  #replacing = false;
   readonly #activate: ((index: number) => void)[] = [];
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
@@ -181,7 +187,12 @@ export class Repeater extends Widget {
   override replaceChildren(children: readonly WidgetNode[]): this {
     const note = this.#emptyNote.children[0];
     const rows = note ? children.filter((child) => child !== note) : children;
-    super.replaceChildren(note ? [...rows, note] : rows);
+    this.#replacing = true;
+    try {
+      super.replaceChildren(note ? [...rows, note] : rows);
+    } finally {
+      this.#replacing = false;
+    }
     this.#syncRows();
     return this;
   }
@@ -190,7 +201,7 @@ export class Repeater extends Widget {
     const note = this.#emptyNote.children[0];
     if (note && child !== note) super.insert(child, this.childNodes.indexOf(note));
     else super.append(child);
-    this.#syncRows();
+    if (!this.#replacing) this.#syncRows();
     return this;
   }
 
@@ -198,13 +209,13 @@ export class Repeater extends Widget {
     const note = this.#emptyNote.children[0];
     const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
     super.insert(child, at);
-    this.#syncRows();
+    if (!this.#replacing) this.#syncRows();
     return this;
   }
 
   override remove(child: WidgetNode): boolean {
     const removed = super.remove(child);
-    if (removed) this.#syncRows();
+    if (removed && !this.#replacing) this.#syncRows();
     return removed;
   }
 

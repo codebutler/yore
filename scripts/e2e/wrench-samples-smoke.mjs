@@ -378,7 +378,9 @@ evaluate(focusField, 0);
 ab("type", "Ada Lovelace");
 await until("the row follows the cell", () => /Ada Lovelace/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /1 contact/, "the status counts the Store");
-results.push("rolodex: Add selects a new contact; a linked detail box writes its cell; the row follows");
+results.push(
+  "rolodex: Add selects a new contact; a linked detail box writes its cell; the row follows",
+);
 
 await start("habits.wrench");
 evaluate(focusField, 0);

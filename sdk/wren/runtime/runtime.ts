@@ -704,7 +704,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       m.timeline = timeline;
     }
     installStoreHistory(f);
-    for (const listener of [...m.listeners]) listener();
+    for (const listener of Array.from(m.listeners)) listener();
   }
   function installStoreHistory(f: RunForm): void {
     const m = f.storeHistory;
@@ -716,15 +716,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return (f.doc.tray ?? []).some((t) => t.kind === "Store");
   }
   /** The titlebar menu's Undo / Redo / History rows for a form with a tray
-   *  Store (what a document window's menu carries), live as the menu opens. */
-  function storeHistoryRows(f: RunForm): Menu[] {
+   *  Store (what a document window's menu carries); `refresh` reads their
+   *  enabled state, for the menu's onOpen. */
+  function storeHistoryRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
     const h = () => f.storeHistory?.history ?? null;
-    const undo = new Menu("Undo")
-      .shortcutHint(standardShortcut("undo"))
-      .onClick(() => h()?.undo());
-    const redo = new Menu("Redo")
-      .shortcutHint(standardShortcut("redo"))
-      .onClick(() => h()?.redo());
+    const undo = new Menu("Undo").shortcutHint(standardShortcut("undo")).onClick(() => h()?.undo());
+    const redo = new Menu("Redo").shortcutHint(standardShortcut("redo")).onClick(() => h()?.redo());
     const history = new Menu("History").onClick(() => {
       if (f.win) showDocumentHistory(f.win);
     });
@@ -734,7 +731,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       history.enabled(!!h());
     };
     refresh();
-    return [undo.onOpen(refresh), redo, history];
+    return { rows: [undo, redo, history], refresh };
   }
   /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on a form with a tray Store, outside a
    *  text field (its own undo wins there). */
@@ -1508,13 +1505,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // rows in front of them (a document window's menu has the same).
       let root = f.menus?.root ?? new Menu();
       if (hasTrayStore(f)) {
-        const rows = storeHistoryRows(f);
+        const { rows, refresh } = storeHistoryRows(f);
         if (f.menus) {
           rows.forEach((row, i) => root.add(row, i));
           root.add(new Menu().separator(), rows.length);
         } else {
           root = new Menu().replaceItems(rows);
         }
+        root.onOpen(refresh);
       }
       installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.

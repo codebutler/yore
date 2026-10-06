@@ -1389,3 +1389,10 @@ saved bytes. A rejected receipt restored the controls without changing content.
 The complete window matches the known-good reference after replacement, including
 the formatting toolbar, Find panel and status bar. The shared batch is ready behind
 the same retained API while the remaining editor cutover work continues.
+
+Find highlights were another hidden editor: wrapping matches in spans split the
+very text nodes used for shared selection paths. Shared mode now paints browser
+Highlight ranges without touching document children. Selection can rebuild the
+projection and keep the paint, while changed text invalidates it. Registry entries
+and their stylesheet retire with the surface. The probe checks node identity and
+source bytes, not just whether something yellow or blue appears on screen.

@@ -65,6 +65,30 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "highlights") {
+        await surface.loadHtml("<p><b>cat</b> cat</p>");
+        const before = await port.flush(), html = content.innerHTML;
+        const text = content.querySelector("b").firstChild;
+        const initialNames = new Set(CSS.highlights.keys());
+        surface.setHighlights([{from:0,to:3},{from:4,to:7}],0);
+        const names = [...CSS.highlights.keys()].filter(name => !initialNames.has(name));
+        const painted = names.length === 2 && CSS.highlights.get(names.find(name => !name.endsWith("-active"))).size === 2;
+        const untouched = content.innerHTML === html && content.querySelector("b").firstChild === text && (await port.flush()).state.revision === before.state.revision;
+        surface.revealHighlight(1); await surface.flushSharedInput();
+        const selection = surface.selection();
+        const selected = selection.from === 4 && selection.to === 7;
+        const retained = names.every(name => CSS.highlights.has(name));
+        const source = await surface.checkpointHtml() === before.current.source;
+        const receipt = await surface.replaceRanges([{from:0,to:3},{from:4,to:7}],"dog");
+        const invalidated = names.every(name => !CSS.highlights.has(name)) && receipt === "<p><b>dog</b> dog</p>";
+        surface.setHighlights([{from:0,to:3}],0);
+        surface.clearHighlights();
+        const cleared = [...CSS.highlights.keys()].every(name => initialNames.has(name));
+        surface.setHighlights([{from:0,to:3}],0);
+        surface.dispose();
+        const retired = [...CSS.highlights.keys()].every(name => initialNames.has(name));
+        return {painted,untouched,selected,retained,source,invalidated,cleared,retired,noFailures:failures.length === 0};
+      }
       if (inputJourney === "replace-all") {
         const source = "<P><b>cat</b> cat cat</P>";
         await surface.loadHtml(source);

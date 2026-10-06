@@ -2459,3 +2459,24 @@ eight checks, including the returned receipt. All four repository gates pass:
 7,176 tests passed, 45 conditional skips, zero failures. This migrates the production
 panel's async contract; the default production editor remains browser-owned pending
 remaining shared command/event and highlight realization.
+
+### Find highlights without document mutation
+
+Shared find highlighting now uses browser Highlight ranges, with per-surface names
+and a lifetime-owned stylesheet outside the editing document. It does not insert
+wrapper spans, split text nodes or normalize the admitted tree. Active matches use
+the existing theme colors. Selection-only presentations rebuild their ranges; a
+changed offset-text stream invalidates the search paint. Clear/dispose remove the
+registry entries and stylesheet. Missing browser Highlight support rejects explicitly.
+The legacy browser-owned editor keeps its existing span paint until cutover.
+
+Nine browser checks pass: two registered paint layers, original text-node identity,
+unchanged revision/source, shared selection on reveal, retained paint after selection,
+invalidation after replacement, clear and disposal cleanup. Eight replacement,
+nine toolbar and ten input/composition regressions pass. The complete screenshot
+`/private/tmp/yore-rich-highlights.png` was inspected with actual inherited editor
+theme colors: both matches are visible, the active match has stronger emphasis, and inline bold
+formatting survives. A prior fixture capture mixed a hardcoded white background
+with dark-theme text colors and was replaced. Native find paint is not implemented.
+
+All four gates pass: 7,176 tests passed, 45 conditional skips, zero failures.

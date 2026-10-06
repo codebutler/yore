@@ -418,6 +418,7 @@ export class RichTextSurface {
       const selection = rootSelection(this.root);
       if (!selection) throw new Error("Rich text host has no selection service");
       projection.install(this.editor);
+      this.paintSharedHighlights();
       this.editor.setAttribute("contenteditable", "false");
       this.hitSpans = [];
       this.embedById.clear();
@@ -496,6 +497,49 @@ export class RichTextSurface {
   // Find highlights: one entry per RANGE, each holding the spans that paint it
   // (a match can straddle inline elements, so a range may need several spans).
   private hitSpans: HTMLSpanElement[][] = [];
+  private readonly highlightName = `yore-rich-find-${crypto.randomUUID()}`;
+  private highlightStyle: HTMLStyleElement | null = null;
+  private sharedFind: { ranges: TextRange[]; active: number; text: string } | null = null;
+  private sharedFindRanges: Range[] = [];
+
+  private clearSharedHighlights(): void {
+    CSS.highlights?.delete(this.highlightName);
+    CSS.highlights?.delete(`${this.highlightName}-active`);
+    this.highlightStyle?.remove();
+    this.highlightStyle = null;
+    this.sharedFind = null;
+    this.sharedFindRanges = [];
+  }
+
+  private paintSharedHighlights(): void {
+    const find = this.sharedFind;
+    if (!find) return;
+    const map = this.map();
+    if (map.text !== find.text) {
+      this.clearSharedHighlights();
+      return;
+    }
+    if (typeof Highlight === "undefined" || !CSS.highlights)
+      throw new Error("Rich find highlight painting is unavailable");
+    const ranges = find.ranges.map((value) => {
+      const range = this.rangeFor(map, value);
+      if (!range) throw new Error("Rich find range has no presentation");
+      return range;
+    });
+    if (!this.highlightStyle) {
+      const style = this.editor.ownerDocument.createElement("style");
+      style.textContent = `::highlight(${this.highlightName}) { background: rgb(var(--c-accent) / 0.25); } ::highlight(${this.highlightName}-active) { background: rgb(var(--c-accent) / 0.5); color: rgb(var(--c-fg)); }`;
+      const host = this.editor.parentElement;
+      if (!host) throw new Error("Rich find requires a mounted host");
+      host.append(style);
+      this.highlightStyle = style;
+    }
+    this.sharedFindRanges = ranges;
+    CSS.highlights.set(this.highlightName, new Highlight(...ranges));
+    const active = new Highlight(...(ranges[find.active] ? [ranges[find.active]] : []));
+    active.priority = 1;
+    CSS.highlights.set(`${this.highlightName}-active`, active);
+  }
 
   private geometryHandlers = new Set<(e: { id: string; rect: Rect } | null) => void>();
   private shiftHeld = false;
@@ -1136,6 +1180,22 @@ export class RichTextSurface {
   // ── find highlighting (the platform owns the paint) ────────────────────
 
   setHighlights(ranges: readonly TextRange[], activeIndex: number): void {
+    if (this.sharedOwned) {
+      this.sharedSnapshot();
+      if (!ranges.length) {
+        this.clearSharedHighlights();
+        return;
+      }
+      // Validation copies the ranges; preserve caller order for the active index.
+      richReplacementRanges(ranges, this.length());
+      this.sharedFind = {
+        ranges: ranges.map((value) => ({ ...value })),
+        active: activeIndex,
+        text: this.getText(),
+      };
+      this.paintSharedHighlights();
+      return;
+    }
     this.assertBrowserOwner();
     this.clearHighlights();
     if (ranges.length === 0) return;
@@ -1192,6 +1252,10 @@ export class RichTextSurface {
   }
 
   clearHighlights(): void {
+    if (this.sharedOwned) {
+      this.clearSharedHighlights();
+      return;
+    }
     this.assertBrowserOwner();
     for (const span of this.editor.querySelectorAll("span." + HIT_CLASS)) {
       const parent = span.parentNode!;
@@ -1205,6 +1269,20 @@ export class RichTextSurface {
   /** Make match `index` the active one: repaint it, scroll it into view, and
    *  put the editor selection on it so a Replace acts on it. */
   revealHighlight(index: number): void {
+    if (this.sharedOwned) {
+      const find = this.sharedFind;
+      if (!find?.ranges[index]) return;
+      find.active = index;
+      this.paintSharedHighlights();
+      const range = this.sharedFindRanges[index];
+      const element =
+        range?.startContainer.nodeType === 1
+          ? (range.startContainer as Element)
+          : range?.startContainer.parentElement;
+      element?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      this.select(find.ranges[index]);
+      return;
+    }
     this.markActive(index);
     const spans = this.hitSpans[index];
     if (!spans || spans.length === 0) return;
@@ -1565,6 +1643,7 @@ export class RichTextSurface {
   dispose(): void {
     this.disposed = true;
     this.sharedView = null;
+    this.clearSharedHighlights();
     this.sharedInputHandlers.clear();
     this.sharedPasteHandlers.clear();
     this.sharedInput?.dispose();

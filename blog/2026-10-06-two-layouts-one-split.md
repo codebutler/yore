@@ -199,6 +199,47 @@ by every sibling instead of going to its neighbour. All three got a failing
 test first; the re-run in the browser — split, close the right tab, close the
 last tab, reopen — finished with an empty error log.
 
+## Phase three: the tab leaves the window
+
+Moving a tab between windows has two halves that live in different places.
+The *record* belongs to the app — Terminal's per-window store, with the
+running shell attached. The *pane* belongs to the toolkit — a live widget
+tree with a renderer and scrollback. The first design draft had apps hand
+pane widgets back and forth, the way the old `DocumentTabs.releaseContent`
+did. The one that shipped never lets an app touch a pane: layouts that share
+a drag key register with a small coordinator, a tab that leaves a layout is
+*parked* there for one microtask, and a layout the same tab id arrives in
+*claims* it. If the app happens to add before it removes, the arriving layout
+asks the one still holding the tab to *release* it. The app moves records;
+the live pane follows.
+
+Finding the drop target needed one fact the toolkit couldn't know: which
+window is frontmost under the pointer. Stacking order lives in the window
+system, two tiers up, and the UI environment is built before that system
+exists. The answer became a late-bound slot in `sdk/platform/window-stack.ts`
+the shell fills once windows exist — the same move `shellViewport.install`
+made — so the DOM, canvas and native Metal desktops all get it without
+touching their service literals.
+
+![Dragging a Terminal tab onto the bare desktop: a dashed outline shows where the new window will open](./assets/two-layouts-one-split/terminal-tear-preview.png)
+
+![The torn-off window at the drop point, still running the same shell with its scrollback](./assets/two-layouts-one-split/terminal-torn-off.png)
+
+Two things went wrong on the way, both in the test harness rather than the
+code, and both cost time because they looked like the code. The recording
+renderer's `emit` targets the *last* mounted tree, so every pointer event aimed
+at the first window's tabs went to the second window and vanished — the
+drag "didn't work" because it never started. And peers register in
+`afterMount`, which runs on the environment's scheduler; the recording
+environment's scheduler is manual, so nothing registered until a test flushed
+it. One real bug came from the browser instead: a tab torn off near the
+bottom-right corner opened a window hanging off the screen, which became a
+small tested `fitWindowRect`.
+
+`DocumentTabs` is gone. Its replacement's group frame does everything it did,
+and Terminal — its last user — now splits, moves and tears off tabs with the
+same widget Wrench uses.
+
 ## What carries forward
 
 - **Look at how two systems handle input before planning to share their
@@ -212,6 +253,11 @@ last tab, reopen — finished with an empty error log.
 - **Pick the reference revision for what you changed, not for what's
   convenient.** The parity shots were taken against the commit right before the
   first task, so the diff could only be this branch's doing.
+- **Split ownership along the line of what can move.** Records move between
+  app stores; live widgets move between layouts. Neither side needs to know
+  how the other does it.
+- **When a test says "nothing happened", check that the event arrived.** A
+  harness that routes to the wrong tree fails silently, exactly like a bug.
 - **Let whoever owns the arrangement choose the neighbour.** A flat list's
   "next tab" stopped meaning anything once tabs had groups.
 - **"It looked right" is not "nothing threw".** A render that fails after it

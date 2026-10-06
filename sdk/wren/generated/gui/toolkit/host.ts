@@ -2110,6 +2110,11 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
           fire({ e: { suspended: p0 } });
         });
       },
+      ActiveChange: (fire) => {
+        o.onActiveChange((p0) => {
+          fire({ e: { active: p0 } });
+        });
+      },
       Key: (fire) => {
         o.onKey((p0) => {
           fire({

@@ -3813,6 +3813,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn as Fn(WindowCloseRequestEvent))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
 - `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
 - `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
+- `onActiveChange(_)` → `gui/toolkit.Window.onActiveChange` — `onActiveChange(fn as Fn(WindowActiveChangeEvent))`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
 - `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
 - `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
 - `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
@@ -4591,6 +4592,13 @@ What a Window's ShowingChange event carries.
 What a Window's SuspendedChange event carries.
 
 - `suspended` — `suspended as Bool`. Nobody can see the window any more (true), or somebody can again (false).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowActiveChangeEvent (value, import "gui/toolkit")
+
+What a Window's ActiveChange event carries.
+
+- `active` — `active as Bool`. The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MenuOpenEvent (value, import "gui/toolkit")

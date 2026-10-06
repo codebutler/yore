@@ -906,3 +906,18 @@ test("setPinned keeps the taskbar button paired: an unpinned window gets one bac
   expect(windowSystem(win).showsInTaskbar()).toBe(false);
   mounted.dispose();
 });
+
+test("onActiveChange hears the window stop and start being the active one", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "active-change" } });
+  const heard: boolean[] = [];
+  root.onActiveChange((active) => heard.push(active));
+  const mounted = root.mount(renderer, "desktop");
+  windowSystem(root).applyFrameState({ visible: true, active: true });
+  root.setActive(false);
+  root.setActive(false);
+  root.setActive(true);
+  expect(heard).toEqual([true, false, true]);
+  expect(root.isActive()).toBe(true);
+  mounted.dispose();
+});

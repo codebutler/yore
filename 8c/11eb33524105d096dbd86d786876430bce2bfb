@@ -1,0 +1,27 @@
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_f3c1ccb0e55928 745-772
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_e8f45cd703a2c6 89-116
+docs/gecko/candidate-2c370e9-scrollbar-baseline.json
+  s_6e03fa3fb4523e::t_e46754fb5b0c79 1-18
+docs/gecko/candidate-2c370e9-scrollbar-diagnostic.json
+  s_6e03fa3fb4523e::t_f624cf31a0f022 1-114
+scripts/e2e/surf-gecko-scrollbars-probe.mjs
+  s_6e03fa3fb4523e::t_cb7bee8e6a7434 145,149-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c11eb33524105d096dbd86d786876430bce2bfb",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

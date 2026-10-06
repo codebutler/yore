@@ -620,3 +620,13 @@ second allowlist to drift from. A mounted-surface comparison against the Text
 branch returns identical markup, text offsets and callback decisions for six
 import fixtures. The codec's custom-link failure test also checks the original
 error object, so policy failures cannot turn into successful empty imports.
+
+Imported style attributes need a parser before they need a toolbar answer.
+Splitting on semicolons would break quoted font names; taking the final property
+would ignore importance and invalid declarations. A new isolated CSS Tree bundle
+provides the syntax and grammar layer. Inspecting and comparing it also exposed
+limits: escaped keywords need normalization, font angles need range validation,
+and variable expressions are not computed values. The shared reader keeps
+unresolved results explicit instead of reporting stale or default formatting.
+Twenty-two focused CSSOM comparisons now agree with Chromium; this is the start
+of style resolution, not a replacement for the rest of the rich command owner.

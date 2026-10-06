@@ -267,3 +267,40 @@ Local captures: `/private/tmp/yore-rich-policy-page-before.png` and
 `/private/tmp/yore-rich-policy-page-after.png`; attach with gh when the rich PR
 is ready, never public R2. All four gates pass: 6,946 tests, 45 conditional skips,
 0 failures, 151,588 assertions across 818 files. Native Page is still unsupported.
+
+## Inline style syntax and priority
+
+The existing DOM styled-block projection cannot be the formatting authority: it
+recognizes some positive styles but does not handle every reset, priority or
+inherited value. `renderer/rich-text-style.ts` now parses persisted style
+attributes into ordered declarations, preserves custom-property case, and
+selects declarations by importance/source order. Invalid declarations cannot
+hide an earlier valid value. A winning unexpanded shorthand (including `all`)
+or a context-dependent value returns an explicit unresolved result. No caller
+may interpret that as the default font or an inactive toolbar mark.
+
+New isolated dependency: CSS Tree 3.2.1, MIT, source commit
+`8a6caba481be4cae4b0e8690af643ff8e59271f2`, with exact mdn-data 2.27.1 (CC0-1.0)
+and source-map-js 1.2.1 (BSD-3-Clause) pins. Its declaration parser, identifier
+utilities, lexer and licenses were inspected. The bundle is generated only in
+`vendor/css-parser/` by `bash vendor/build.sh css-parser` (273,646 bytes), with
+combined licenses and generated provenance. Existing bundles and deferred
+`sdk/platform/vendors/` code remain untouched. This parses document content;
+it does not move toolkit CSS into shared application code or add a CSS renderer.
+Source: [CSS Tree](https://github.com/csstree/csstree/tree/8a6caba481be4cae4b0e8690af643ff8e59271f2).
+
+Evaluation found two gaps in using the upstream grammar result directly: escaped
+keywords require identifier canonicalization, and font oblique angles need a
+range check. The shared adapter handles those; variables/context expressions
+remain unresolved (the upstream matcher explicitly does not resolve var()).
+Seven pure tests (19 assertions) and the pinned-browser probe
+`docs/repros/rich-text-style.mjs` cover the boundary. Its 22 CSSOM comparisons
+match for focused rich-text values, escapes, invalid values and priority. This
+is not a claim of complete CSS computed-value compatibility. Inheritance,
+shorthand expansion, theme variables, formatting-state queries and command
+mutation still require the shared rich document integration.
+
+Style syntax increment gates pass: lint, format check, configured typecheck, and
+full suite (6,953 pass, 45 conditional skips, 0 failures; 151,607 assertions
+across 819 files). The final rebuilt module also passes all 22 browser syntax/
+priority comparisons. No Page input or native rendering admission changed.

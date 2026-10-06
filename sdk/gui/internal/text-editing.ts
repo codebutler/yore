@@ -36,7 +36,7 @@ import {
   type CodeEditorResult,
   type CodeEditorAction,
 } from "../../platform/renderer/code-editor-contract.ts";
-import { EditingBuffer } from "./editing-buffer.ts";
+import { EditingBuffer, type EditingBufferCarry } from "./editing-buffer.ts";
 import { EditorFolds } from "./editor-folds.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
 import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
@@ -103,6 +103,12 @@ export function editingPosition(text: string, offset: number): { line: number; c
     line: before.split("\n").length,
     col: offset - before.lastIndexOf("\n"),
   };
+}
+
+/** A session's state that outlives a move of its editor (`carry`/`adopt`). */
+export interface TextEditingCarry {
+  readonly buffer: EditingBufferCarry;
+  readonly bookmarks: readonly number[];
 }
 
 /** A mounted executor for the toolkit's plain-text contract. Native preedit
@@ -297,6 +303,20 @@ export class TextEditingSession {
       composing: null,
       revision: 0,
     });
+  }
+
+  /** What a session over the same document after a move takes over
+   *  (`adopt`): the undo history, the selection and the bookmarks. */
+  carry(): TextEditingCarry {
+    return { buffer: this.#buffer.carry(), bookmarks: [...this.#bookmarks] };
+  }
+
+  /** Continue a moved editor's session: its history, selection and
+   *  bookmarks, when this session holds the same document. */
+  adopt(carry: TextEditingCarry): boolean {
+    if (this.#collaboration || !this.#buffer.adopt(carry.buffer)) return false;
+    this.#bookmarks = new Set(carry.bookmarks);
+    return true;
   }
 
   dispose(): void {

@@ -80,7 +80,7 @@ export interface TimerSpec {
  * t.cancel();
  * ```
  *
- * @wren-tray
+ * @wren-tray icon=clock
  */
 export class Timer {
   #ms: number;
@@ -123,7 +123,8 @@ export class Timer {
     }, this.#ms);
   }
 
-  /** Its milliseconds. Setting it starts the wait again from now. */
+  /** Its milliseconds. Setting it starts the wait again from now.
+   *  @wren-default 1000 */
   get interval(): number {
     return this.#ms;
   }
@@ -133,7 +134,8 @@ export class Timer {
     this.#arm();
   }
 
-  /** false pauses it; true starts it again from now. A cancelled or finished timer reads false. */
+  /** false pauses it; true starts it again from now. A cancelled or finished timer reads false.
+   *  @wren-default true */
   get enabled(): boolean {
     return this.#enabled && this.#live;
   }

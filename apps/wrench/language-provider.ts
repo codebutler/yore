@@ -37,7 +37,7 @@ import {
 import type { ParamType } from "../../sdk/wren/runtime/params.ts";
 import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
-import { recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
+import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
 import {
   exportNeedsMethod,
   projectNames,
@@ -535,6 +535,27 @@ export function wrenchLanguageProvider(
       const own = form.doc.form.userControl ? { private: true as const } : {};
       return [
         ...(form.doc.form.userControl ? [] : formRunMembers()),
+        // The component tray (F16 § 4): each item a getter typed by its kind.
+        ...(form.doc.tray ?? []).map((t): LangMember => {
+          const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
+          const type: Type =
+            t.kind === "Signal"
+              ? { kind: "class", name: "Signal", args: [of] }
+              : t.kind === "Computed"
+                ? { kind: "class", name: "Computed", args: [of] }
+                : { kind: "class", name: t.kind };
+          return {
+            name: t.name,
+            kind: "getter",
+            isStatic: false,
+            display: t.name,
+            typed: `${t.name}: ${t.kind}`,
+            description: `${t.kind} in ${form.doc.form.name}'s component tray${t.type ? ` (${t.type})` : ""}.`,
+            returns: type,
+            ...own,
+            ...controlDefinition(t.id),
+          };
+        }),
         ...form.doc.controls.map((c): LangMember => {
           const type = controlShape(c.type).label;
           return {

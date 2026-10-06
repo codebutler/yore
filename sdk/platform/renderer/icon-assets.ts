@@ -238,6 +238,7 @@ export const ICON_ASSETS = {
   "cellular-signal-0": "img/icons/pixelarticons/cellular-signal-0.svg",
   "cellular-signal-2": "img/icons/pixelarticons/cellular-signal-2.svg",
   "cellular-signal-3": "img/icons/pixelarticons/cellular-signal-3.svg",
+  "chart-line": "img/icons/hackernoon/regular/chart-line.svg",
   search: "img/icons/pixelarticons/search.svg",
   link: "img/icons/pixelarticons/link.svg",
   share: "img/icons/hackernoon/regular/share.svg",

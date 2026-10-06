@@ -102,6 +102,7 @@ import { TabsDesign } from "./Tabs.ts";
 import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
+import { TimerDesign } from "./Timer.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
@@ -217,6 +218,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TerminalSurfaceDesign,
   TextAreaDesign,
   ThrobberDesign,
+  TimerDesign,
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,

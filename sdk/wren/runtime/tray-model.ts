@@ -1,0 +1,239 @@
+// A form's component tray (F16 § 4): the non-visual instances a form owns —
+// a Signal (a cell), a Computed (a formula), a Timer — edited in Properties
+// and reached from the form's code by name (`todos`, `tick.enabled`). Pure:
+// the kinds, the file form of one item, and the Wren that makes it.
+//
+// The catalog is one list from two declaration sources (§ 4.2): the two
+// intrinsic kinds here (std/signal's Signal and Computed, whose Wren source
+// carries `#tray`), and every `@wren-tray` TypeScript class the generator
+// emits designer metadata for (`tray: true`) — F16.3 adds Timer that way.
+
+import { CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import type { EventSpec, PropSpec, PropValue } from "./controls/types.ts";
+import type { YamlRecord } from "./project-yaml.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import type { DesignRow, DesignerControl } from "../bindings/designer.ts";
+
+/** One tray item. `kind` names a catalog kind; `type` is type text (a
+ *  Signal's `List(of Todo)`); `value` a Signal's initial expression;
+ *  `formula` a Computed's; `props` the kind's other rows; `handlers` as a
+ *  control's (a Timer's `Tick`). */
+export interface TrayItemSpec {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly type?: string;
+  readonly value?: string;
+  readonly formula?: string;
+  readonly props: Readonly<Record<string, PropValue>>;
+  readonly handlers?: Readonly<Record<string, string>>;
+}
+
+/** A kind in the catalog: what the Toolbox's Components group offers and
+ *  what its Properties rows are. */
+export interface TrayKindSpec {
+  readonly kind: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly description: string;
+  /** The Wren module and class an item is an instance of. */
+  readonly module: string;
+  readonly className: string;
+  /** Its own rows beyond (Name): Type, Value, Formula are the intrinsic
+   *  kinds'; a generated kind's are its settable properties. */
+  readonly rows: readonly PropSpec[];
+  /** Its events, each with the class a handler's parameter takes. */
+  readonly events: readonly (EventSpec & { readonly sample: string | null })[];
+}
+
+export const TRAY_KINDS: readonly TrayKindSpec[] = [
+  {
+    kind: "Signal",
+    label: "Signal",
+    icon: "cellular-signal-3",
+    description:
+      "A cell: a value the form's code reads with .value and sets with .set(v), and that a property can follow (and, two ways, write back to).",
+    module: "std/signal",
+    className: "Signal",
+    rows: [
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description:
+          "What it holds, in the type notation (Num, String, List(of Todo)); empty: anything.",
+      },
+      {
+        key: "value",
+        label: "Value",
+        kind: "text",
+        description: 'What it starts at when the form loads: a Wren expression (0, [], "Ada").',
+      },
+    ],
+    events: [],
+  },
+  {
+    kind: "Computed",
+    label: "Computed",
+    // Not "calculator": the Toolbox's Sheet wears that, and a palette's
+    // glyphs may not repeat.
+    icon: "chart-line",
+    description:
+      "A formula: a value worked out from cells and other formulas, and again whenever they change. The form's code reads it with .value.",
+    module: "std/signal",
+    className: "Computed",
+    rows: [
+      {
+        key: "formula",
+        label: "Formula",
+        kind: "text",
+        description:
+          "A Wren expression in the form's scope (todos.value.count {|t| !t.done.value }); the form's controls, cells and formulas are in reach by name.",
+      },
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description: "What the formula gives, in the type notation; empty: whatever it returns.",
+      },
+    ],
+    events: [],
+  },
+];
+
+/** A generated kind's row as a Properties row. */
+function rowSpec(row: DesignRow): PropSpec {
+  const base = { key: row.key, label: row.label, description: row.description };
+  switch (row.kind) {
+    case "number":
+      return { ...base, kind: "number" };
+    case "enum":
+      return { ...base, kind: "enum", options: row.options ?? [] };
+    case "color":
+      return { ...base, kind: "color", theme: row.theme === true };
+    default:
+      return { ...base, kind: row.kind };
+  }
+}
+
+/** A `@wren-tray` class's generated metadata as a kind. */
+function generatedKind(design: DesignerControl): TrayKindSpec {
+  return {
+    kind: design.widget,
+    label: design.widget,
+    icon: design.icon,
+    description: `A ${design.widget} (${design.module}) the form owns, made with its rows when the form loads.`,
+    module: design.module,
+    className: design.widget,
+    rows: design.rows.map(rowSpec),
+    events: design.events.map((e) => ({
+      name: e.name,
+      params: ["e"],
+      description: e.description,
+      sample: e.sample ?? null,
+    })),
+  };
+}
+
+/** Every kind: the intrinsic two, then every generated one, by name. */
+export const TRAY_KINDS_ALL: readonly TrayKindSpec[] = [
+  ...TRAY_KINDS,
+  ...DESIGNER_CONTROLS.filter((c) => c.tray).map(generatedKind),
+];
+
+/** The defaults a new item of a generated kind starts with (its rows'). */
+export function trayKindDefaults(kind: string): Record<string, PropValue> {
+  const design = DESIGNER_CONTROLS.find((c) => c.tray && c.widget === kind);
+  const out: Record<string, PropValue> = {};
+  for (const row of design?.rows ?? [])
+    if (row.default !== null && typeof row.default !== "object") out[row.key] = row.default;
+  return out;
+}
+
+export function trayKind(kind: string): TrayKindSpec | undefined {
+  return TRAY_KINDS_ALL.find((k) => k.kind === kind);
+}
+
+export function newTrayId(): string {
+  return "t_" + Math.random().toString(36).slice(2, 10);
+}
+
+/** The Wren expression that makes one item when its form loads. */
+export function trayMakerSource(item: TrayItemSpec): string {
+  switch (item.kind) {
+    case "Signal":
+      return `Signal.new(${item.value?.trim() || "null"})`;
+    case "Computed":
+      return `Signal.computed(Fn.new { ${item.formula?.trim() || "null"} }, ${JSON.stringify(item.name)})`;
+    default: {
+      // A generated kind: its class's constructor takes its rows as a map.
+      const entries = Object.entries(item.props).map(
+        ([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`,
+      );
+      return `${item.kind}.new({${entries.join(", ")}})`;
+    }
+  }
+}
+
+/** The file form of one item, in stable key order; empty parts left out. */
+export function trayItemRecord(item: TrayItemSpec): YamlRecord {
+  return {
+    id: item.id,
+    kind: item.kind,
+    name: item.name,
+    ...(item.type ? { type: item.type } : {}),
+    ...(item.value !== undefined ? { value: item.value } : {}),
+    ...(item.formula !== undefined ? { formula: item.formula } : {}),
+    ...(Object.keys(item.props).length ? { props: { ...item.props } } : {}),
+    ...(item.handlers && Object.keys(item.handlers).length
+      ? { handlers: Object.fromEntries(Object.entries(item.handlers).sort()) }
+      : {}),
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function str(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new FormParseError(`${what} must be a string.`);
+  return value;
+}
+
+/** One `tray[]` entry of a form's file record. */
+export function parseTrayItem(raw: unknown, at: string): TrayItemSpec {
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  const name = str(raw.name, `${at}.name`);
+  if (!CONTROL_NAME_RE.test(name) || name.endsWith("_"))
+    throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
+  const kind = str(raw.kind, `${at}.kind`);
+  const props: Record<string, PropValue> = {};
+  if (raw.props !== undefined) {
+    if (!isRecord(raw.props)) throw new FormParseError(`${at}.props must be an object.`);
+    for (const [k, v] of Object.entries(raw.props)) {
+      if (v !== null && typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean")
+        throw new FormParseError(`${at}.props.${k} must be a string, number, boolean or null.`);
+      props[k] = v;
+    }
+  }
+  let handlers: Record<string, string> | undefined;
+  if (raw.handlers !== undefined) {
+    if (!isRecord(raw.handlers)) throw new FormParseError(`${at}.handlers must be an object.`);
+    handlers = {};
+    for (const [event, method] of Object.entries(raw.handlers)) {
+      if (typeof method !== "string")
+        throw new FormParseError(`${at}.handlers.${event} must be a method name.`);
+      handlers[event] = method;
+    }
+  }
+  return {
+    id: str(raw.id, `${at}.id`),
+    kind,
+    name,
+    ...(raw.type !== undefined ? { type: str(raw.type, `${at}.type`) } : {}),
+    ...(raw.value !== undefined ? { value: str(raw.value, `${at}.value`) } : {}),
+    ...(raw.formula !== undefined ? { formula: str(raw.formula, `${at}.formula`) } : {}),
+    props,
+    ...(handlers && Object.keys(handlers).length ? { handlers } : {}),
+  };
+}

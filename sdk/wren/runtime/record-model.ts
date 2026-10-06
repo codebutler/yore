@@ -35,6 +35,12 @@ export interface RecordUnit {
   readonly rules: readonly RecordRule[];
 }
 
+/** A type written in the notation, as a Type — or null when the text is
+ *  not one. For the app-facing side (a tray item's Type row). */
+export function parseTypeText(text: string): Type | null {
+  return parseType(text);
+}
+
 /** The T9 record a Record's plain shape is declared as. */
 export function dataRecordName(name: string): string {
   return `${name}Data`;

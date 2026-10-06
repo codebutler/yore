@@ -13,7 +13,7 @@ import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
+import { constructorsOf, implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -208,7 +208,7 @@ export interface TestRun {
    *  whose code made it). Nothing ticks by itself: see `tick`. */
   timers(): {
     readonly id: number;
-    readonly kind: "every" | "after";
+    readonly kind: "every" | "after" | "timer";
     readonly ms: number;
     readonly enabled: boolean;
     readonly formId: string | null;
@@ -575,41 +575,52 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   // A Timers double on a clock that never fires by itself: `tick` runs one
   // (sdk/std/timers.ts's semantics: an `after` runs once, a cancelled or paused
   // timer does not tick). Each timer belongs to the form whose code made it.
+  // A `Timer.new` (a form's component tray, F16 § 4) is one too — kind
+  // "timer" — and its Tick reaches the blocks `onTick` was given.
   interface FakeTimer {
     readonly id: number;
-    readonly kind: "every" | "after";
+    readonly kind: "every" | "after" | "timer";
     ms: number;
     enabled: boolean;
     live: boolean;
     readonly formId: string | null;
-    readonly fn: WrenCallback<Record<string, never>>;
+    readonly fn: WrenCallback<Record<string, never>> | null;
+    readonly ticks: ((args: Record<string, unknown>) => void)[];
+    instance?: Instance<typeof Timer>;
   }
   const userTimers: FakeTimer[] = [];
   let timerSerial = 0;
   let blockForm: string | null = null;
   const makeTimer = (
-    kind: "every" | "after",
+    kind: FakeTimer["kind"],
     ms: number,
-    fn: WrenCallback<Record<string, never>>,
+    fn: WrenCallback<Record<string, never>> | null,
+    enabled = true,
   ): Instance<typeof Timer> => {
     const t: FakeTimer = {
       id: ++timerSerial,
       kind,
       ms,
-      enabled: true,
+      enabled,
       live: true,
       formId: currentForm,
       fn,
+      ticks: [],
     };
     userTimers.push(t);
-    return instanceOf(Timer, {
+    t.instance = instanceOf(Timer, {
       props: {
         interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
         enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
       methods: { cancel: () => void (t.live = false) },
-      events: {},
+      events: {
+        Tick: (fire: (args: Record<string, unknown>) => void) => {
+          t.ticks.push(fire);
+        },
+      },
     });
+    return t.instance;
   };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
   let blockRun: Promise<number> = Promise.resolve(0);
@@ -958,6 +969,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         stub(Timers, {
           every: ({ ms, fn }) => makeTimer("every", ms, fn),
           after: ({ ms, fn }) => makeTimer("after", ms, fn),
+        }),
+        constructorsOf(Timer, {
+          new: ({ spec }) =>
+            makeTimer(spec.once ? "after" : "timer", spec.interval, null, spec.enabled ?? true),
         }),
         stub(AppsDesc, {
           tell: ({ id, verb, args }) => {
@@ -1499,7 +1514,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       if (t.kind === "after") t.live = false;
       blockRun = Promise.resolve(0);
       blockForm = t.formId;
-      t.fn({});
+      t.fn?.({});
+      for (const fire of t.ticks) fire({ e: { source: t.instance } });
       blockForm = null;
       return blockRun;
     },

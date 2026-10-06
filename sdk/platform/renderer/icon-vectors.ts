@@ -134,6 +134,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/hackernoon/regular/chart-line.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M22.0 5.0 22.0 12.0 21.0 12.0 21.0 8.0 19.0 8.0 19.0 9.0 18.0 9.0 18.0 10.0 17.0 10.0 17.0 11.0 16.0 11.0 16.0 12.0 15.0 12.0 15.0 13.0 14.0 13.0 14.0 14.0 13.0 14.0 13.0 13.0 12.0 13.0 12.0 12.0 11.0 12.0 11.0 11.0 10.0 11.0 10.0 10.0 9.0 10.0 9.0 11.0 8.0 11.0 8.0 12.0 7.0 12.0 7.0 13.0 6.0 13.0 6.0 11.0 7.0 11.0 7.0 10.0 8.0 10.0 8.0 9.0 9.0 9.0 9.0 8.0 10.0 8.0 10.0 9.0 11.0 9.0 11.0 10.0 12.0 10.0 12.0 11.0 13.0 11.0 13.0 12.0 14.0 12.0 14.0 11.0 15.0 11.0 15.0 10.0 16.0 10.0 16.0 9.0 17.0 9.0 17.0 8.0 18.0 8.0 18.0 7.0 19.0 7.0 19.0 6.0 15.0 6.0 15.0 5.0 22.0 5.0Z",
+        fill: "black",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M23.0 18.0 23.0 20.0 2.0 20.0 2.0 19.0 1.0 19.0 1.0 4.0 3.0 4.0 3.0 18.0 23.0 18.0Z",
+        fill: "black",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/hackernoon/regular/handshake.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

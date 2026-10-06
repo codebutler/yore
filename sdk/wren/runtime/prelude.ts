@@ -71,6 +71,7 @@
 
 import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
+import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
@@ -97,6 +98,8 @@ export interface PreludeForm {
   readonly handlers?: readonly BootHandler[];
   /** A UserControl's own face (F15.3); absent for a form. */
   readonly surface?: PreludeSurface;
+  /** The form's component tray (F16 § 4); absent: none. */
+  readonly tray?: readonly TrayItemSpec[];
 }
 
 /** What a UserControl's base class adds for the form that places it: a
@@ -117,6 +120,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       controls: f.doc.controls,
       menus: f.doc.menus,
       handlers: formHandlers(f.doc),
+      ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
         ? {
             surface: {
@@ -352,6 +356,29 @@ class WrenchForms_ {
 }
 // The project's UserControls' makers (F15): boot registers one per
 // UserControl (its run class is declared after the project's text).
+// A form's component tray (F16 § 4): its items by id, per form copy, made
+// by the form's generated tray_() when it loads.
+class WrenchTray_ {
+  static make_(form, id, fn) {
+    if (__items == null) __items = {}
+    var key = form.fid_
+    if (!__items.containsKey(key)) __items[key] = {}
+    __items[key][id] = fn.call()
+  }
+  static own_(form, id) {
+    var items = __items == null ? null : __items[form.fid_]
+    if (items == null || !items.containsKey(id)) Fiber.abort("The form's components exist once it has loaded.")
+    return items[id]
+  }
+  // Unload: a Timer is cancelled; the rest are let go with the form.
+  static drop_(form, timers) {
+    if (__items == null) return
+    var items = __items[form.fid_]
+    if (items == null) return
+    for (id in timers) if (items.containsKey(id)) items[id].cancel()
+    __items.remove(form.fid_)
+  }
+}
 class WrenchParts_ {
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
@@ -419,6 +446,8 @@ class WrenchForm_ {
       }
     }
     var outer = WrenchHost_.enter_(fid)
+    // The form's components (F16 § 4) exist before its Load runs.
+    form.tray_()
     lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
   }
@@ -457,6 +486,7 @@ class WrenchForm_ {
     form.result_ = result
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
+    form.trayDrop_()
     WrenchHost_.leave_(outer)
     // Its UserControls go with it: their Unload, then they are let go.
     var parts = WrenchHost_.form_(fid, "parts")
@@ -502,6 +532,10 @@ export function preludeSource(
     ...(forms.length || userControls.length || records.length
       ? ['import "std/signal" for Signal']
       : []),
+    // A tray Timer is std/timers' Timer (F16 § 4.4).
+    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Timer"))
+      ? ['import "std/timers" for Timer']
+      : []),
     // The project's Records (F16 § 3): their classes before anything that
     // names them.
     ...records.map(recordSource),
@@ -517,6 +551,7 @@ export function preludeSource(
         name: f.name,
         handlers: f.handlers ?? [],
         objects: formObjects(f),
+        ...(f.tray?.length ? { tray: f.tray } : {}),
       }),
     ),
     // What a UserControl's class says it is: the live check compiles it as
@@ -542,6 +577,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchForms_",
   "WrenchForm_",
   "WrenchParts_",
+  "WrenchTray_",
   "Forms",
   "UserControl",
 ];
@@ -561,6 +597,8 @@ export interface BootForm {
   readonly handlers: readonly BootHandler[];
   /** The form's controls and named menu items: one getter each. */
   readonly objects: readonly { readonly id: string; readonly name: string }[];
+  /** Its component tray (F16 § 4): one getter each, made in `tray_()`. */
+  readonly tray?: readonly TrayItemSpec[];
 }
 
 /** A form's controls and named menu items, as its base class's getters. */
@@ -628,6 +666,23 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
     ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    // The component tray (F16 § 4): a getter per item, and tray_() making
+    // them in order when the form loads (a Computed may name a Signal
+    // before it), before any Load. trayDrop_() lets them go at unload.
+    ...(form.tray ?? []).map((t) => `  ${t.name} { WrenchTray_.own_(this, ${wrenString(t.id)}) }`),
+    "  tray_() {",
+    ...(form.tray ?? []).flatMap((t) => [
+      `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
+      ...Object.entries(t.handlers ?? {}).map(
+        ([event, method]) =>
+          `    WrenchTray_.own_(this, ${wrenString(t.id)}).on${event}(Fn.new {|e| this.${method}(e) })`,
+      ),
+    ]),
+    "  }",
+    `  trayDrop_() { WrenchTray_.drop_(this, [${(form.tray ?? [])
+      .filter((t) => t.kind === "Timer")
+      .map((t) => wrenString(t.id))
+      .join(", ")}]) }`,
   ];
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");
@@ -1077,6 +1132,7 @@ export function eventObjects(
       readonly handlers?: Readonly<Record<string, string>>;
     })[];
     readonly menus?: readonly MenuItemSpec[];
+    readonly tray?: readonly TrayItemSpec[];
   },
 ): EventObject[] {
   // A UserControl's surface has its lifecycle only; a form, its window's events too.
@@ -1113,5 +1169,18 @@ export function eventObjects(
         samples: { Click: "MenuClickEvent" },
       }),
     ),
+    // The component tray (F16 § 4): a kind with events (a Timer's Tick).
+    ...(doc.tray ?? []).flatMap((t): EventObject[] => {
+      const events = trayKind(t.kind)?.events ?? [];
+      if (!events.length) return [];
+      return [
+        {
+          name: t.name,
+          events: events.map((e) => e.name),
+          wired: t.handlers ?? {},
+          samples: Object.fromEntries(events.map((e) => [e.name, e.sample])),
+        },
+      ];
+    }),
   ];
 }

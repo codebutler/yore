@@ -1,3 +1,4 @@
+import { richCaretPoint, richTreePoint } from "./selection.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { replaceRichRange } from "./range.ts";
 import {
@@ -26,6 +27,28 @@ export function deleteRichDocument(
   let from = Math.min(selection.anchor, selection.focus);
   let to = Math.max(selection.anchor, selection.focus);
   if (from === to) {
+    const point = richCaretPoint(root, map, from, selection.bidi?.association, options.offsets);
+    const boundary =
+      state.current.treeSelection?.focus ??
+      richTreePoint(root, point.node as RichHtmlNode, point.offset);
+    let node = root;
+    let cell: RichHtmlNode | undefined;
+    for (const index of boundary.path) {
+      node = node.childNodes[index];
+      if (node.tagName === "TD" || node.tagName === "TH") cell = node;
+    }
+    if (cell) {
+      const span = map.spanOf(cell)!;
+      let end = span.start;
+      const leaves = [...cell.childNodes];
+      while (leaves.length) {
+        const leaf = leaves.pop()!;
+        if (leaf.nodeType === 3 || leaf.tagName === "BR" || options.offsets?.isEmbed?.(leaf))
+          end = Math.max(end, map.spanOf(leaf)?.end ?? end);
+        else leaves.push(...leaf.childNodes);
+      }
+      if ((direction < 0 && from <= span.start) || (direction > 0 && from >= end)) return state;
+    }
     const at = direction < 0 ? from - 1 : from;
     // Iterate boundaries: Bun's containing(1) on "a👩🏽‍💻b" currently reports
     // a combined "a👩🏽‍💻" span starting at zero, unlike its segment iterator.
@@ -62,7 +85,12 @@ export function deleteRichDocument(
     const node = stack.pop()!;
     if (node.nodeType === 1 && options.offsets?.isEmbed?.(node)) continue;
     const span = map.spanOf(node);
-    if (span && span.start < to && span.end > from && joinable.has(node.tagName ?? ""))
+    if (
+      span &&
+      span.start < to &&
+      span.end > from &&
+      (joinable.has(node.tagName ?? "") || node.tagName === "TD" || node.tagName === "TH")
+    )
       touched.add(node);
     if (span && node.nodeType === 1 && isBlock((node.tagName ?? "").toUpperCase())) {
       const childrenEnd = node.childNodes.reduce(

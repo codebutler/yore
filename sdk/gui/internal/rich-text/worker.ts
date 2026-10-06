@@ -62,7 +62,9 @@ scope.onmessage = ({ data }) => {
       ok: true,
       snapshot: {
         state: value.state,
-        selection: richSelectionPoints(value.presentation.root, value.state.selection, offsets),
+        selection:
+          value.presentation.treeSelection ??
+          richSelectionPoints(value.presentation.root, value.state.selection, offsets),
         current: value.document.current,
         presentation: value.presentation,
         undo: value.document.undo.map((entry) => entry.label),

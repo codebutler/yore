@@ -1,3 +1,4 @@
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richCaretPoint } from "./selection.ts";
 import { exitRichListItem } from "./list-exit.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
@@ -40,6 +41,11 @@ export function breakRichDocument(
     base.current.selection.bidi?.association,
     options.offsets,
   );
+  if (base.current.treeSelection)
+    point = {
+      node: resolveRichTreePoint(root, base.current.treeSelection.focus),
+      offset: base.current.treeSelection.focus.offset,
+    };
   const parents = new Map<RichHtmlNode, { parent: RichHtmlNode; index: number }>();
   const stack = [root];
   while (stack.length) {
@@ -76,7 +82,7 @@ export function breakRichDocument(
   );
   let nextRoot: RichHtmlNode;
   let caret: number;
-  if (kind === "line") {
+  if (kind === "line" || block.tagName === "TD" || block.tagName === "TH") {
     const nodes = [lineBreak()];
     // A terminal BR alone does not paint the newly entered empty line. Keep a
     // second BR as its caret placeholder; an existing trailing BR already does.

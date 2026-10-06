@@ -1,3 +1,5 @@
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
+import { richTreePoint } from "./selection.ts";
 import { replaceRichRange, richTextLeaf } from "./range.ts";
 import {
   transactRichDocument,
@@ -24,13 +26,22 @@ export function previewRichComposition(
   )
     throw new Error("Rich composition selection is outside provisional text");
   const selection = base.current.selection;
+  const candidate = richTextLeaf(text);
+  const caret =
+    selection.anchor === selection.focus ? base.current.treeSelection?.focus : undefined;
   const result = replaceRichRange(
     base.current.root,
     { from: selection.anchor, to: selection.focus },
-    [richTextLeaf(text)],
+    [candidate],
     options.offsets,
+    "start",
+    caret
+      ? { node: resolveRichTreePoint(base.current.root, caret), offset: caret.offset }
+      : undefined,
   );
   if (!result.inserted) throw new Error("Rich composition lost its inserted text span");
+  const inserted = result.copyOf(candidate);
+  if (!inserted) throw new Error("Rich composition lost its candidate node");
   const document = transactRichDocument(
     base,
     {
@@ -45,6 +56,10 @@ export function previewRichComposition(
           children: result.root.childNodes,
         },
       ],
+      treeSelection: {
+        anchor: richTreePoint(result.root, inserted, start),
+        focus: richTreePoint(result.root, inserted, start + length),
+      },
       selection: {
         anchor: result.inserted.start + start,
         focus: result.inserted.start + start + length,

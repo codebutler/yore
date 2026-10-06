@@ -135,3 +135,49 @@ export function richSelectionOffsets(
   }
   return Object.freeze({ anchor: a, focus: f });
 }
+
+/** Describe an exact node boundary produced by a structural command. */
+export function richTreePoint(
+  root: RichTextTreeNode,
+  target: RichTextTreeNode,
+  offset: number,
+): RichTextTreePoint {
+  const parents = new Map<RichTextTreeNode, { parent: RichTextTreeNode; index: number }>();
+  const stack = [root];
+  let found = false;
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node === target) {
+      found = true;
+      break;
+    }
+    node.childNodes.forEach((child, index) => {
+      parents.set(child, { parent: node, index });
+      stack.push(child);
+    });
+  }
+  if (!found) throw new Error("Rich boundary is outside its tree");
+  const path: number[] = [];
+  let node = target;
+  while (node !== root) {
+    const entry = parents.get(node)!;
+    path.push(entry.index);
+    node = entry.parent;
+  }
+  const point = Object.freeze({ path: Object.freeze(path.reverse()), offset });
+  resolveRichTreePoint(root, point);
+  return point;
+}
+
+export function sameRichTreeSelection(
+  a: RichTextTreeSelection | undefined,
+  b: RichTextTreeSelection | undefined,
+): boolean {
+  if (!a || !b) return a === b;
+  return (["anchor", "focus"] as const).every(
+    (key) =>
+      a[key].offset === b[key].offset &&
+      a[key].path.length === b[key].path.length &&
+      a[key].path.every((index, depth) => index === b[key].path[depth]),
+  );
+}

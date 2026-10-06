@@ -59,15 +59,6 @@ test("Enter replacing a reverse cross-paragraph selection remains one transactio
   expect(owner.input({ type: "undo" }).document.current).toBe(before);
 });
 
-test("table splitting rejects before document publication", () => {
-  for (const source of ["<table><tr><td>ab</td></tr></table>"]) {
-    const owner = selected(source, 0);
-    const before = owner.snapshot();
-    expect(() => owner.input({ type: "break", kind: "paragraph" })).toThrow();
-    expect(owner.snapshot()).toEqual(before);
-  }
-});
-
 test("splitting keeps IDs unique and can establish a caret line in an empty paragraph", () => {
   for (const at of [0, 1, 2]) {
     const owner = selected('<p id="p"><b id="b">ab</b></p>', at);

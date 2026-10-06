@@ -63,7 +63,6 @@ test("unsupported structural conversion rejects atomically instead of deleting a
   for (const [source, offset] of [
     ["<p>ab</p><h2>cd</h2>", 3],
     ['<p style="color:red">ab</p><p>cd</p>', 3],
-    ["<table><tr><td>ab</td><td>cd</td></tr></table>", 3],
   ] as const) {
     const owner = selected(source, offset);
     const before = owner.snapshot();

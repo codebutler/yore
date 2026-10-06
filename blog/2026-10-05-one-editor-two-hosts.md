@@ -799,3 +799,18 @@ keeps that following-side affinity even when the browser reports an enclosing
 container instead of the BR's immediate parent. The default offset mapping stays
 unchanged. Eleven browser comparisons cover the list rewrites, and the wider
 selection matrix confirms that projection echoes still retain logical selections.
+
+Tables made the limits of a numeric caret unavoidable. An empty cell and the text
+in its neighbor can occupy the same offset, even after keeping boundary affinity.
+The rich snapshot now retains the exact validated tree selection and restores it
+through undo. That keeps typing and empty IME candidates in the intended cell.
+A second test caught typing's generic range-collapse caret landing beyond the
+cell's synthetic newline; keyboard typing now places it after the inserted text
+node, while programmatic range replacement keeps its established contract.
+
+Enter inside bare cell text uses line breaks; inside a paragraph it splits that
+paragraph without splitting the cell. Twenty-two browser comparisons cover those
+structures and cell attributes. The empty-cell journey also verifies that Delete
+at the boundary cannot consume the neighboring cell, and that canceling composition
+restores the original structural target. These are shared-worker capabilities;
+Page's production ownership migration and native realization remain ahead.

@@ -1,3 +1,9 @@
+import type {
+  RichTextTreeSelection,
+  RichTextTreePoint,
+} from "../../../platform/renderer/rich-text-contract.ts";
+import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
+import { richSelectionOffsets, richTreePoint } from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
@@ -39,6 +45,8 @@ export interface RichDocumentSnapshot {
   readonly html: string;
   readonly root: RichHtmlNode;
   readonly selection: EditingSelection;
+  /** Exact host boundaries when flat offsets cannot distinguish empty containers. */
+  readonly treeSelection?: RichTextTreeSelection;
 }
 interface HistoryEntry {
   readonly label: string;
@@ -133,6 +141,7 @@ export function transactRichDocument(
     readonly label: string;
     readonly edits: readonly RichTreeEdit[];
     readonly selection: EditingSelection;
+    readonly treeSelection?: RichTextTreeSelection;
   },
   options: RichDocumentOptions,
 ): RichDocumentState {
@@ -164,16 +173,29 @@ export function transactRichDocument(
     });
   const parsed = transaction.edits.length ? admitRichHtmlTree(root, options.policy) : state.current;
   const selection = selectionFor(parsed.root, transaction.selection, options);
+  let treeSelection: RichTextTreeSelection | undefined;
+  if (transaction.treeSelection) {
+    const mapped = richSelectionOffsets(parsed.root, transaction.treeSelection, options.offsets);
+    if (mapped.anchor !== selection.anchor || mapped.focus !== selection.focus)
+      throw new Error("Rich structural selection does not match document offsets");
+    const freezePoint = (point: RichTextTreePoint) =>
+      Object.freeze({ path: Object.freeze([...point.path]), offset: point.offset });
+    treeSelection = Object.freeze({
+      anchor: freezePoint(transaction.treeSelection.anchor),
+      focus: freezePoint(transaction.treeSelection.focus),
+    });
+  }
+
   if (parsed.html === state.current.html) {
     // Formatting or policy normalization with no semantic change must not turn
     // opening/selecting an existing file into a serialization-only write.
     return Object.freeze({
       ...state,
       revision: state.revision + 1,
-      current: Object.freeze({ ...state.current, selection }),
+      current: Object.freeze({ ...state.current, root: parsed.root, selection, treeSelection }),
     });
   }
-  const current = Object.freeze({ ...parsed, source: parsed.html, selection });
+  const current = Object.freeze({ ...parsed, source: parsed.html, selection, treeSelection });
   const entry = Object.freeze({ label: transaction.label, before: state.current, after: current });
   return Object.freeze({
     revision: state.revision + 1,
@@ -189,10 +211,11 @@ export function selectRichDocument(
   baseRevision: number,
   selection: EditingSelection,
   options: RichDocumentOptions,
+  treeSelection?: RichTextTreeSelection,
 ) {
   return transactRichDocument(
     state,
-    { baseRevision, label: "Selection", edits: [], selection },
+    { baseRevision, label: "Selection", edits: [], selection, treeSelection },
     options,
   );
 }
@@ -235,11 +258,13 @@ export function replaceRichDocument(
     readonly baseRevision: number;
     readonly label: string;
     readonly range: { readonly from: number; readonly to: number };
+    readonly caret?: RichTextTreePoint;
     readonly content:
       | { readonly type: "text" | "paste-text"; readonly text: string }
       | { readonly type: "html"; readonly html: string };
   },
   options: RichDocumentOptions,
+  caretMode: "range" | "inserted-text" = "range",
 ): RichDocumentState {
   assertRevision(state, command.baseRevision);
   const content = command.content;
@@ -251,7 +276,33 @@ export function replaceRichDocument(
         : content.text
           ? [richTextLeaf(content.text)]
           : [];
-  const replaced = replaceRichRange(state.current.root, command.range, nodes, options.offsets);
+  const point = command.caret
+    ? {
+        node: resolveRichTreePoint(state.current.root, command.caret),
+        offset: command.caret.offset,
+      }
+    : undefined;
+  const replaced = replaceRichRange(
+    state.current.root,
+    command.range,
+    nodes,
+    options.offsets,
+    "start",
+    point,
+  );
+  let treeSelection: RichTextTreeSelection | undefined;
+  let caret = replaced.caret;
+  if (caretMode === "inserted-text") {
+    if (content.type !== "text") throw new Error("Inserted text caret requires text content");
+    const inserted = nodes[0] && replaced.copyOf(nodes[0]);
+    const point = inserted
+      ? richTreePoint(replaced.root, inserted, content.text.length)
+      : command.caret;
+    if (point) {
+      treeSelection = { anchor: point, focus: point };
+      caret = richSelectionOffsets(replaced.root, treeSelection, options.offsets).focus;
+    }
+  }
   return transactRichDocument(
     state,
     {
@@ -266,7 +317,8 @@ export function replaceRichDocument(
           children: replaced.root.childNodes,
         },
       ],
-      selection: { anchor: replaced.caret, focus: replaced.caret },
+      selection: { anchor: caret, focus: caret },
+      treeSelection,
     },
     options,
   );

@@ -1,7 +1,7 @@
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import { richSelectionOffsets } from "./selection.ts";
+import { richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
@@ -153,6 +153,8 @@ export class RichEditingSession {
       throw new Error("Rich composition must finish before another editing command");
     const before = this.#document;
     const previous = this.#protocol.semantic;
+    const previousTreeSelection = (this.#composition?.document.current ?? before.current)
+      .treeSelection;
     let next = before;
     let composition = this.#composition;
     switch (command.type) {
@@ -186,6 +188,7 @@ export class RichEditingSession {
           before.revision,
           richSelectionOffsets(before.current.root, command.selection, this.#options.offsets),
           this.#options,
+          command.selection,
         );
         break;
       case "select":
@@ -205,9 +208,13 @@ export class RichEditingSession {
             baseRevision: before.revision,
             label: "Typing",
             range: { from: Math.min(anchor, focus), to: Math.max(anchor, focus) },
+            ...(anchor === focus && before.current.treeSelection
+              ? { caret: before.current.treeSelection.focus }
+              : {}),
             content: { type: "text", text: command.text },
           },
           this.#options,
+          "inserted-text",
         );
         break;
       }
@@ -257,10 +264,12 @@ export class RichEditingSession {
     return Object.freeze({
       ...this.snapshot(),
       documentChanged: next.current.html !== before.current.html,
-      selectionChanged: !sameEditingSelection(
-        this.#protocol.semantic.selection,
-        previous.selection,
-      ),
+      selectionChanged:
+        !sameEditingSelection(this.#protocol.semantic.selection, previous.selection) ||
+        !sameRichTreeSelection(
+          previousTreeSelection,
+          (this.#composition?.document.current ?? next.current).treeSelection,
+        ),
     });
   }
 

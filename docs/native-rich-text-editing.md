@@ -847,3 +847,50 @@ splitting, production Page worker ownership, or native rich-text realization.
 
 All four gates pass: 7,009 tests, 45 conditional skips, zero failures;
 152,599 assertions across 827 files. No gate or budget changed.
+
+## Cell-local editing and exact structural selections
+
+Enter in unwrapped TD/TH content now inserts cell-local line breaks, matching the
+browser; an existing paragraph inside a cell still splits into paragraphs inside
+that same cell. Neighboring cells and cell attributes remain unchanged. Table row
+and cell creation/removal, multi-cell selections, and cross-cell editing are not
+thereby implemented. Earlier blanket rejection of cell Enter is superseded by
+these local operations.
+
+Empty cells cannot be identified by flat offsets plus boundary affinity alone:
+an empty cell may share its offset with the next cell's text. Rich document
+snapshots now retain a validated immutable structural selection when supplied by
+the host. Its paths must map to the declared offsets. Worker presentations use
+those exact paths, history preserves them, and moving between empty containers
+with identical offsets still produces a selection observation. Ordinary offset
+selection clears the structural hint; editing commands either produce a new
+validated boundary or discard the old one.
+
+Typing uses the inserted text node's end rather than the legacy generic Range
+collapse position, which can lie beyond a cell's synthetic closing LF. Generic
+programmatic range replacement keeps its prior caret contract. Composition keeps
+both empty and nonempty candidate boundaries inside the selected cell and cancel
+restores the exact committed target. A semantic no-op retains original source
+bytes and history but adopts the admitted tree when needed, so an empty candidate
+text node's structural path remains valid even though serialized HTML is unchanged.
+Deletion at a cell's edges cannot consume neighboring cells; deleting its last
+text supplies a caret line.
+
+Five focused cell tests pass 28 assertions. The real-worker browser probe
+`docs/repros/rich-text-cell.mjs` passes 29 checks: 22 exact Enter comparisons across
+TD/TH, plain/marked/paragraph/empty content, plus seven empty-cell selection,
+typing, deletion, composition and undo checks. The wider browser regressions pass
+1,224 range cases, 230 selection checks (139 normalizations), worker policy/history,
+queued input and awaited-controller retirement. Evidence is
+`/private/tmp/yore-rich-cell-browser.json` and
+`/private/tmp/yore-rich-cell-regressions.json`. These remain programmatic worker
+checks, not physical IME acceptance or a production Page/native ownership switch.
+
+
+The first full gate run caught an obsolete expectation that cell-boundary
+Backspace throws. That assertion was replaced by an explicit unchanged-document
+and unchanged-history test for the now-supported boundary no-op; unsupported
+cross-cell range conversion remains tested separately.
+
+All four gates pass: 7,013 tests, 45 conditional skips, zero failures;
+152,623 assertions across 828 files. No gate or budget changed.

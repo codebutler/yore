@@ -190,6 +190,8 @@ export type RichTextAction =
    *  for a file that leaves the desktop. */
   | { readonly type: "read-standalone-html" }
   | { readonly type: "set-html"; readonly html: string }
+  /** Admit and present a document, returning its confirmed persisted HTML. */
+  | { readonly type: "load-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
   | { readonly type: "read-length" }

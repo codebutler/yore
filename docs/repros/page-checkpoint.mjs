@@ -83,3 +83,51 @@ export async function probePageExportCheckpoint() {
     markdownCaptured: toMarkdown(await nodes) === "**Captured**\n",
     laterEditRetained: surface.getHtml() === "<p>Later</p>" };
 }
+
+// Delayed/failing load receipts through the production Page open path.
+export async function probePageLoadReceipt() {
+  const files = await import("/sdk/system/files.ts");
+  const apps = await import("/sdk/system/apps.ts");
+  const { getAllInstanceWindows } = await import("/sdk/system/windows/mount.ts");
+  const { getWindowInstance } = await import("/sdk/system/windows/internal/window-instance.ts");
+  const { pageWindowInstanceKey } = await import("/apps/page/driver.ts");
+  const { RichTextEditor } = await import("/sdk/gui/internal/widgets/rich-text-editor.ts");
+  const originalLoad = RichTextEditor.prototype.loadHtml;
+  const source = "<P>Awaited load receipt</P>";
+  const path = "/Home/Documents/Page load receipt verification";
+  const record = await files.write(path, { type: "page", creator: "page", body: source });
+  const app = await apps.loadAppModule("page");
+  let release, entered;
+  const held = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { entered = resolve; });
+  RichTextEditor.prototype.loadHtml = async function(html) {
+    const admitted = await originalLoad.call(this, html);
+    entered();
+    await held;
+    return admitted;
+  };
+  let opening;
+  try {
+    let opened = false;
+    opening = app.openFile({ path }).then(() => { opened = true; });
+    await started;
+    const waited = !opened;
+    const untouched = (await files.readById(record.id)).body === source;
+    release();
+    await opening;
+    const entry = getAllInstanceWindows("page").map(win => getWindowInstance(win, pageWindowInstanceKey)).find(value => value?.id === record.id && !value.win.isClosed());
+    await entry.driver.flushSave();
+    const baselinePreserved = (await files.readById(record.id)).body === source;
+    const failure = { kind: "load receipt failure" };
+    RichTextEditor.prototype.loadHtml = () => Promise.reject(failure);
+    const failedPath = "/Home/Documents/Page failed load receipt verification";
+    const failedRecord = await files.write(failedPath, { type: "page", creator: "page", body: source });
+    const caught = await app.openFile({ path: failedPath }).catch(error => error);
+    const noFailedWindow = !getAllInstanceWindows("page").some(win => getWindowInstance(win, pageWindowInstanceKey)?.id === failedRecord.id && !win.isClosed());
+    return { waited, untouched, baselinePreserved, exactFailure: caught === failure, noFailedWindow, failedBytesPreserved: (await files.readById(failedRecord.id)).body === source };
+  } finally {
+    RichTextEditor.prototype.loadHtml = originalLoad;
+    release();
+    await Promise.allSettled([opening]);
+  }
+}

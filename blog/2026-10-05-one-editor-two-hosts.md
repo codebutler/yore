@@ -1161,3 +1161,10 @@ now stores validated semantic color metadata; DOM rendering alone translates it
 to CSS. Standalone HTML export resolves the current color and removes that metadata,
 while preserving the live document. The failed approaches needed a better boundary,
 not a gate exception.
+
+Page also needed an explicit load receipt. Its old startup path assumed that
+setting HTML had finished before recording the save baseline. Worker admission
+cannot promise that synchronously. Page now awaits confirmed content and checks
+that its owner is still alive. Injecting a delayed receipt into the actual open
+journey verified the wait; a rejected receipt preserved both the original failure
+and file bytes and retired the failed window.

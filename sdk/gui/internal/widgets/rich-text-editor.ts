@@ -101,6 +101,13 @@ export class RichTextEditor extends Widget {
     return this.#string({ type: "read-standalone-html" });
   }
 
+  /** Await document admission and presentation before establishing a save baseline. */
+  async loadHtml(html: string): Promise<string> {
+    const result = this.#result({ type: "load-html", html });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
+    return result.value;
+  }
+
   setHtml(html: string): this {
     return this.#write({ type: "set-html", html });
   }

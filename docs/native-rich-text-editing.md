@@ -1741,3 +1741,26 @@ All four configured gates pass for the semantic-color implementation: 7,141 test
 45 conditional skips, zero failures, 153,208 assertions across 838 files. The
 subsequent additional reopen assertion passes in the focused suite (205 tests,
 1,590 assertions). No native rich-text acceptance is claimed.
+
+### Awaited production document admission
+
+The retained editor now exposes `loadHtml`, whose task returns confirmed admitted
+HTML after presentation. Page awaits it for file reads and supplied initial
+content, then checks owner lifetime before establishing its persistence baseline.
+The DOM backend currently completes admission synchronously; this receipt permits
+the shared worker to become the owner without racing startup or save. Legacy
+synchronous history/remote replacement remains to migrate.
+
+A toolkit test verifies delayed completion and exact failure identity. A real
+Page/VFS browser probe injects delayed/failing load receipts: open waits, source
+bytes stay unchanged, successful admission does not rewrite unchanged source,
+failed open preserves the exact failure and bytes, and its window is removed.
+All six checks pass, as do eight save/close/reopen checkpoint checks. This is
+injected scheduling evidence, not physical input or native Page acceptance.
+
+The reviewed Page source hash is updated for these two load sites. Imports,
+dependency counts and native capability admission are unchanged.
+
+All four configured gates pass: 7,142 tests, 45 conditional skips, zero failures,
+153,213 assertions across 838 files. The frozen native inventory check also
+passes with 94 apps and 2,327 evidence records.

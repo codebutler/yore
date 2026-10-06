@@ -462,7 +462,7 @@
       "id": "page-awaited-editing-checkpoints",
       "status": "reviewed",
       "owner": "page:source-review",
-      "reason": "Page uses the shared YoreError class to distinguish missing document content and retired editing owners while awaiting persistence and export checkpoints. The extracted collaboration binding adds one type-only Yjs edge. These dependencies preserve failure identity and ordered publication; they do not admit native Page or rich-text-editor support.",
+      "reason": "Page uses the shared YoreError class to distinguish missing document content and retired editing owners while awaiting persistence, export checkpoints, and confirmed initial document admission before establishing the save baseline. The two awaited load sites add no dependencies. The extracted collaboration binding adds one type-only Yjs edge. These dependencies preserve failure identity and ordered publication; they do not admit native Page or rich-text-editor support.",
       "apps": [
         {
           "id": "page",
@@ -471,7 +471,7 @@
             {
               "path": "apps/page/driver.ts",
               "beforeSha256": "fa661fc16fae5df484038a7d15b2f89107c3d9170e20cb16d521c04bd06e38f5",
-              "afterSha256": "1424eec880371fadfd7fdae5e35855cd10e2cb642857592540abeefe25693137"
+              "afterSha256": "cdfaf7ecae216b3864616fc294666039e101f66dd4e97778f19efb5d77304f50"
             },
             {
               "path": "apps/page/index.ts",

@@ -181,8 +181,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (!rec || typeof rec.body !== "string")
       throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
     if (retired) throw retiredError;
-    surface.setHtml(rec.body);
-    persistence.loaded(surface.getHtml());
+    const admitted = await surface.loadHtml(rec.body);
+    if (!active()) throw retiredError;
+    persistence.loaded(admitted);
     loaded = true;
   }
 
@@ -694,8 +695,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (!entry.isPeer) {
       if (initial === undefined) await loadInto();
       else {
-        surface.setHtml(initial);
-        persistence.loaded(surface.getHtml());
+        const admitted = await surface.loadHtml(initial);
+        if (!active()) throw retiredError;
+        persistence.loaded(admitted);
         loaded = true;
       }
     } else {

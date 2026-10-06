@@ -186,3 +186,39 @@ test("export checkpoints await captured values and preserve renderer failures", 
   });
   expect(await editor.checkpointNodes().catch((error) => error)).toBe(failure);
 });
+
+test("document loading waits for admission and preserves failure identity", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  let resolve!: (html: string) => void;
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: {
+      type: "string-task",
+      value: new Promise<string>((done) => {
+        resolve = done;
+      }),
+    },
+  });
+  const loading = editor.loadHtml("<P>source</P>");
+  let settled = false;
+  void loading.then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "load-html", html: "<P>source</P>" },
+  });
+  resolve("<p>source</p>");
+  expect(await loading).toBe("<p>source</p>");
+  const failure = { kind: "document admission failed" };
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.reject(failure) },
+  });
+  expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
+});

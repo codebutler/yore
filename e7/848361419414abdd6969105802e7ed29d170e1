@@ -1,0 +1,51 @@
+apps/wrench/sample-catalog.ts
+  s_a86c290019038f::t_e80a076e3fa0f1 212-223
+apps/wrench/samples.test.ts
+  s_a86c290019038f::t_120a1a89ed9194 123,139
+apps/wrench/samples/habits.wrench
+  s_a86c290019038f::t_ba6c48f9dfbd46 1-177
+apps/wrench/samples/rolodex.wrench
+  s_a86c290019038f::t_47e1cf35249820 1-219
+docs/wren/SIGNATURES.md
+  s_a86c290019038f::t_7bb29a5b474109 3082
+docs/wren/declarations/gui/toolkit.wren
+  s_a86c290019038f::t_7c7d0261828a59 575
+sdk/gui/internal/widgets/widget.ts
+  s_a86c290019038f::t_0dbf9d267e0918 2264
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_a86c290019038f::t_80cb2df7f35c22 131,136,1705
+sdk/wren/runtime/binds.test.ts
+  s_a86c290019038f::t_e2b3bbb68f8301 84,92,104,107
+sdk/wren/runtime/edit-continue.test.ts
+  s_a86c290019038f::t_e5e64e347c2331 13,135,209,263,320
+sdk/wren/runtime/libraries.ts
+  s_a86c290019038f::t_e854b8db0ece83 178
+sdk/wren/runtime/prelude.test.ts
+  s_a86c290019038f::t_d793d8d4470108 13,19-25,61-63,264,274-275,279-281
+sdk/wren/runtime/prelude.ts
+  s_a86c290019038f::t_eb5ca3c1e5f730 881-884,904-921
+sdk/wren/runtime/project-model.test.ts
+  s_a86c290019038f::t_4d37989c3a3971 306-311,313-315,317-320,322-324
+sdk/wren/runtime/project-model.ts
+  s_a86c290019038f::t_11b6fad821a12c 51,960-961,964-969,974-980,991,1001
+sdk/wren/runtime/runtime.ts
+  s_a86c290019038f::t_2c7cb2a586fce4 3114-3125,3127,3183-3185,3191,3244-3250
+sdk/wren/runtime/test-run.ts
+  s_a86c290019038f::t_202ebe17cf1eca 828-830,837-843,1447-1449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7848361419414abdd6969105802e7ed29d170e1",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

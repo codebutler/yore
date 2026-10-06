@@ -47,7 +47,7 @@ export type BackendFs = {
   removeById?(id: string): Promise<void>;
   renameById?(
     id: string,
-    opts?: { name?: string; parentId?: string | null },
+    opts?: { name?: string; parentId?: string | null; overwrite?: boolean },
   ): Promise<object | null>;
   pathFor?(id: string): Promise<string | null>;
   listVersionsById?(id: string): Promise<VersionListRow[]>;

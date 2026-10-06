@@ -61,7 +61,7 @@ function stubWin({
   closed = false,
   bounds = { left: 0, top: 0, width: 100, height: 100 },
 } = {}) {
-  const flags = { minimized, active, closed };
+  const flags = { minimized, active, closed, collapsed: false };
   const frame = { ...bounds };
   return {
     instanceKey: () => id,
@@ -330,6 +330,7 @@ test("windows snapshots have the expected shape", () => {
       label: "Hello.txt",
       group: null,
       minimized: false,
+      collapsed: false,
       focused: true,
       bounds: [100, 50, 800, 600],
     },
@@ -569,6 +570,19 @@ test("windows snapshots prefer existing instanceKey over a fresh scriptId", () =
     windows: { text: [win] },
   });
   expect(dispatch.windows("text")[0].id).toBe("42");
+});
+
+test("windowSnapshot names an app's window, and no other", () => {
+  const win = stubWin({ id: "42", label: "Hello.txt", app: "text" });
+  const loose = stubWin({ id: "7", label: "A dialog" });
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    windows: { text: [win] },
+  });
+  expect(dispatch.windowSnapshot(win as never)).toMatchObject({ id: "42", app: "text" });
+  expect(dispatch.windowSnapshot(loose as never)).toBeNull();
+  win._flags.collapsed = true;
+  expect(dispatch.getWindow({ app: "text", id: "42" }).collapsed).toBe(true);
 });
 
 test("getWindow returns a fresh snapshot via the ref", () => {

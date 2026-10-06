@@ -3698,3 +3698,10 @@ The final type-name color correction preserves main's TypeScript `typeName`
 category in the shared highlighter. Its full four-gate rerun has lint, format
 and typecheck passing; tests again record 9,714 passes, 45 conditional skips and
 only the same two baseline worker-startup budget failures (208,992 assertions).
+
+Main advanced to `8e1e1dd26` during the merge wait. Its Filer follow-up observes
+rejected asynchronous Menu clicks, overlapping the completion-retention fix above.
+Both contracts are retained: host menu actions return their original completion,
+wait for all handlers and preserve failure identity, and observe rejection for
+unawaited UI clicks. Both tests pass (Menu suite: 12 tests, 50 assertions). This
+integration includes main's other changes without modifying their vendor artifacts.

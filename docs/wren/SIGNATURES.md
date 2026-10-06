@@ -6961,12 +6961,15 @@ The desktop a program runs on: how big it is, the grid it is laid out on, and wh
 
 ## ScreenRect (value, import "system/screen")
 
-A rectangle on the desktop, in pixels from its top-left corner.
+Something standing on the desktop, in pixels from its top-left corner.
 
 - `left` — `left as Num`. Its left edge, in pixels from the desktop's left.
 - `top` — `top as Num`. Its top edge, in pixels from the desktop's top.
 - `width` — `width as Num`. How wide it is, in pixels.
 - `height` — `height as Num`. How tall it is, in pixels.
+- `id` — `id as String`. Which one it is, the same each time it is asked for while it stays on the desktop (a window that moves keeps its id).
+- `kind` — `kind as "window" or "taskbar" or "icon"`. A window, the taskbar, or a desktop icon.
+- `window` — `window as AppWindow or Null`. The app's window it is, to act on (`collapse`, `setBounds`); null for the taskbar, an icon, or a window of no app (a dialog's).
 
 ## Screensaver (service, import "system/screensaver")
 
@@ -7045,6 +7048,7 @@ One window of an app, as Apps.windows hands it over: read where it is, move it, 
 - `label` → `system/scripting/apps.AppWindow.label` — `label as String (read-only)`. Its title.
 - `group` → `system/scripting/apps.AppWindow.group` — `group as String or Null (read-only)`. Its group, shared by the windows of one app cluster; null when it has none.
 - `minimized` → `system/scripting/apps.AppWindow.minimized` — `minimized as Bool (read-only)`. Whether it is minimized.
+- `collapsed` → `system/scripting/apps.AppWindow.collapsed` — `collapsed as Bool (read-only)`. Whether it is rolled up to its titlebar (`collapse`).
 - `focused` → `system/scripting/apps.AppWindow.focused` — `focused as Bool (read-only)`. Whether it is the active window.
 - `bounds` → `system/scripting/apps.AppWindow.bounds` — `bounds as List(of Num) (read-only)`. Where it is: [left, top, width, height] in pixels.
 - `refresh()` → `system/scripting/apps.AppWindow.refresh` — `refresh()`. Reads its properties again, now.
@@ -7054,6 +7058,8 @@ One window of an app, as Apps.windows hands it over: read where it is, move it, 
 - `focus()` → `system/scripting/apps.AppWindow.focus` — `focus()`. Brings it to the front and makes it the active window.
 - `minimize()` → `system/scripting/apps.AppWindow.minimize` — `minimize()`. Minimizes it.
 - `restore()` → `system/scripting/apps.AppWindow.restore` — `restore()`. Restores it from minimized and raises it.
+- `collapse()` → `system/scripting/apps.AppWindow.collapse` — `collapse()`. Rolls it up to its titlebar, as its titlebar's collapse does (nothing when it already is).
+- `expand()` → `system/scripting/apps.AppWindow.expand` — `expand()`. Rolls it back down from its titlebar (nothing when it is not collapsed).
 
 ## Bus (service, import "system/scripting/bus")
 

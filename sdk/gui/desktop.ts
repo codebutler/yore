@@ -10,3 +10,7 @@ export { PreviewStamp } from "./internal/widgets/preview-stamp.ts";
 export { ScreensaverBackdrop } from "./internal/widgets/screensaver-backdrop.ts";
 export { SelectionMarquee } from "./internal/widgets/selection-marquee.ts";
 export { beginIconGridLabelRenameAt } from "./internal/widgets/icon-grid-label.ts";
+
+// Shell-owned file operations settle storage before accepting the edited label.
+export { commitIconGridLabelRename } from "./internal/widgets/icon-grid-label.ts";
+export { commitFileTileRename } from "./internal/widgets/file-tile.ts";

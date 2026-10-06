@@ -40,6 +40,7 @@ import type { JsonValue } from "../../std/json-value.ts";
 import { createAppDispatcher } from "../../wren/app-dispatch.ts";
 import { createScriptPermissionGate } from "./internal/permissions.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
+import { provideAppWindows } from "./internal/app-windows.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal. */
 export interface CallerOptions {
@@ -305,6 +306,10 @@ export class AppWindow {
       windowObjects.set(key, win);
       return win;
     };
+    provideAppWindows(async (win) => {
+      const snapshot = (await dispatcher(undefined)).windowSnapshot(win);
+      return snapshot ? windowFor(snapshot) : null;
+    });
   }
 
   #ref() {
@@ -330,6 +335,10 @@ export class AppWindow {
   /** Whether it is minimized. */
   get minimized(): boolean {
     return this.#snapshot.minimized;
+  }
+  /** Whether it is rolled up to its titlebar (`collapse`). */
+  get collapsed(): boolean {
+    return this.#snapshot.collapsed;
   }
   /** Whether it is the active window. */
   get focused(): boolean {
@@ -372,5 +381,13 @@ export class AppWindow {
   /** Restores it from minimized and raises it. */
   async restore(options: CallerOptions = {}): Promise<void> {
     await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "restore");
+  }
+  /** Rolls it up to its titlebar, as its titlebar's collapse does (nothing when it already is). */
+  async collapse(options: CallerOptions = {}): Promise<void> {
+    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "collapse");
+  }
+  /** Rolls it back down from its titlebar (nothing when it is not collapsed). */
+  async expand(options: CallerOptions = {}): Promise<void> {
+    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "expand");
   }
 }

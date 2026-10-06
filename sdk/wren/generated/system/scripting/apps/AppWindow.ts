@@ -20,6 +20,9 @@ export const AppWindow = defineClass("AppWindow", {
       { readOnly: true },
     ),
     minimized: prop(t.bool, "Whether it is minimized.", { readOnly: true }),
+    collapsed: prop(t.bool, "Whether it is rolled up to its titlebar (`collapse`).", {
+      readOnly: true,
+    }),
     focused: prop(t.bool, "Whether it is the active window.", { readOnly: true }),
     bounds: prop(t.list(t.num), "Where it is: [left, top, width, height] in pixels.", {
       readOnly: true,
@@ -37,5 +40,15 @@ export const AppWindow = defineClass("AppWindow", {
     focus: method({}, t.void, "Brings it to the front and makes it the active window."),
     minimize: method({}, t.void, "Minimizes it."),
     restore: method({}, t.void, "Restores it from minimized and raises it."),
+    collapse: method(
+      {},
+      t.void,
+      "Rolls it up to its titlebar, as its titlebar's collapse does (nothing when it already is).",
+    ),
+    expand: method(
+      {},
+      t.void,
+      "Rolls it back down from its titlebar (nothing when it is not collapsed).",
+    ),
   },
 });

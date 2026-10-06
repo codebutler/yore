@@ -422,7 +422,9 @@ export class Menu {
 
   /** Picks the item from code: its Click handlers run. */
   click(): this {
-    for (const fn of this.#clicks.slice()) fn();
+    for (const fn of this.#clicks.slice()) {
+      void Promise.resolve(fn()).catch((error) => console.error("[menu] action rejected:", error));
+    }
     return this;
   }
 
@@ -430,11 +432,16 @@ export class Menu {
   #invoke(): void | Promise<void> {
     const results: unknown[] = this.#clicks.slice().map((fn) => fn());
     const pending = results.filter((result) => result !== undefined);
-    if (pending.length)
-      return Promise.allSettled(pending).then((results) => {
+    if (pending.length) {
+      const completion = Promise.allSettled(pending).then((results) => {
         const failure = results.find((result) => result.status === "rejected");
         if (failure?.status === "rejected") throw failure.reason;
       });
+      // A menu click may have no awaiting caller. Observe failure as main's
+      // fluent click() does, while returning the original completion to owners.
+      void completion.catch((error) => console.error("[menu] action rejected:", error));
+      return completion;
+    }
   }
 
   /** The item, as text: what it shows. */

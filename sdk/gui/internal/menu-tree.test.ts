@@ -1,7 +1,7 @@
 // A Menu is a retained tree: rows are read at each open, an item sits in one
 // submenu at a time, and a shortcut picks only an item the user could reach.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { root, signal } from "../../std/signal.ts";
 import { Menu, menuForShortcut, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
@@ -229,9 +229,31 @@ test("host menu actions await every asynchronous handler and preserve the failur
     .finally(() => {
       settled = true;
     });
-  first.reject(failure);
-  await Promise.resolve();
-  expect(settled).toBe(false);
-  second.resolve();
-  expect(await result).toBe(failure);
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    first.reject(failure);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    second.resolve();
+    expect(await result).toBe(failure);
+    expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("menu observes a rejected asynchronous command", async () => {
+  const failure = new Error("file operation rejected");
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    new Menu("Delete")
+      .onClick(async () => {
+        throw failure;
+      })
+      .click();
+    await Promise.resolve();
+    expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
+  } finally {
+    log.mockRestore();
+  }
 });

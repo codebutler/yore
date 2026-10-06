@@ -1,4 +1,5 @@
 import { flagLog, perfPhase } from "../../perf-debug.ts";
+import { noteWindowFrame } from "./window-frame-ids.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
 import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -2829,6 +2830,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     fileDragBlobUrl: null,
     titleLabelEditCancel: null,
   };
+  if (attachment.windowFrame) noteWindowFrame(element, snapshot.id);
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);

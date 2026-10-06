@@ -804,3 +804,32 @@ test("object replacement is sanitized, atomic and exactly undoable", async () =>
     await controller.dispose();
   }
 });
+
+test("object wrap is one undo step and preserves unrelated declarations", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  const source =
+    '<P>a<svg class="fancytext" style="color:red; margin-left:99px!important"><text>Art</text></svg>b</P>';
+  try {
+    await controller.open(source);
+    const layout = (value: "left" | "right" | "inline") =>
+      controller.apply({
+        session: controller.session,
+        baseRevision: controller.presented!.state.revision,
+        command: { type: "set-embed-layout", range: { from: 1, to: 2 }, layout: value },
+      });
+    const left = await layout("left");
+    expect(left.current.html).toContain('style="color:red;float:left;margin:0 12px 8px 0"');
+    expect(left.undo).toEqual(["Wrap object"]);
+    expect((await layout("left")).state.revision).toBe(left.state.revision);
+    expect((await layout("inline")).current.html).toContain('style="color:red"');
+    await controller.input({ type: "undo" });
+    expect((await controller.input({ type: "undo" })).current.source).toBe(source);
+    const right = await layout("right");
+    expect(right.current.html).toContain("float:right;margin:0 0 8px 12px");
+  } finally {
+    await controller.dispose();
+  }
+});

@@ -2645,3 +2645,16 @@ new identities, empty replacement and read-only rejection. The real Page dialog
 was checked with synthetic double-click ingress (CLI SVG locator unavailable),
 Enter acceptance and a held replacement receipt; selection and persisted bytes
 were confirmed after release. Physical pointer/IME acceptance remains separate.
+
+### Shared object wrap/layout
+
+Object layout now uses an exact-span worker transaction and an awaited retained
+command. Persisted float/margin declarations are updated through the existing CSS
+syntax boundary; unrelated styles survive, and inline mode removes only the wrap
+properties. Repeating a setting does not add history. After projection, the host
+returns and selects the current object ID. Page's popover waits for that receipt
+before changing its selected button, geometry and save state, with one outstanding
+operation at a time. Controller and browser probes cover all three modes, exact
+undo, unrelated declarations, stale IDs and read-only admission. The real Float
+left control was checked with a held receipt; Page remained unchanged while held
+and persisted the completed result. Native wrapping/layout is still outstanding.

@@ -65,6 +65,23 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "object-layout") {
+        const source='<P>a<svg class="fancytext" style="color:red" width="90" height="30"><text y="22">Art</text></svg>b</P>';
+        await surface.loadHtml(source);
+        const first=surface.embedAt(1);
+        const left=await surface.setEmbedLayout(first.id,"left");
+        const floated=surface.embedStyle(left,"float") === "left" && surface.embedStyle(left,"margin-right") === "12px";
+        const selected=surface.selectedEmbed()?.id === left && left !== first.id;
+        const oneStep=surface.history().undo.length === 1;
+        const stale=await surface.setEmbedLayout(first.id,"right").then(()=>false,error=>String(error).includes("stale"));
+        const inline=await surface.setEmbedLayout(left,"inline");
+        const restoredLayout=surface.embedStyle(inline,"float") === "" && surface.embedStyle(inline,"color") === "red";
+        await surface.historyAction("undo");await surface.historyAction("undo");
+        const undoExact=surface.getHtml() === source;
+        editor.setEditable(false);surface.setEditable(false);
+        const readOnly=await surface.setEmbedLayout(surface.embedAt(1).id,"right").then(()=>false,error=>String(error).includes("read only"));
+        return {floated,selected,oneStep,stale,restoredLayout,undoExact,readOnly,noFailures:failures.length===0};
+      }
       if (inputJourney === "replace-object") {
         const source='<P>a<svg class="fancytext"><text>Old</text></svg>b</P>';
         await surface.loadHtml(source);

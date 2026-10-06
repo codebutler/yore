@@ -1581,6 +1581,40 @@ export class RichTextSurface {
     return el.style.getPropertyValue(prop);
   }
 
+  async setEmbedLayout(id: string, layout: "left" | "right" | "inline"): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
+    const element = this.embedById.get(id);
+    if (!element || !this.editor.contains(element))
+      throw new Error("Rich object identity is stale");
+    let selected = id;
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      const span = this.map().spanOf(asOffsetNode(element));
+      if (!span) throw new Error("Rich object has no document span");
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: { type: "set-embed-layout", layout, range: { from: span.start, to: span.end } },
+      });
+      if (this.disposed) throw this.retiredError;
+      if (this.sharedView?.revision !== result.state.revision)
+        throw new Error("Rich object layout presentation was superseded");
+      const current = this.embedAt(span.start);
+      if (!current) throw new Error("Rich layout has no presented object");
+      selected = current.id;
+    } else {
+      this.setEmbedStyle(id, "float", layout === "inline" ? "" : layout);
+      this.setEmbedStyle(
+        id,
+        "margin",
+        layout === "left" ? "0 12px 8px 0" : layout === "right" ? "0 0 8px 12px" : "",
+      );
+    }
+    this.setEmbedSelected(selected);
+    return selected;
+  }
+
   setEmbedStyle(id: string, prop: string, value: string): void {
     this.assertBrowserOwner();
     const el = this.embedById.get(id);

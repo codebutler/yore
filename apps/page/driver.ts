@@ -760,6 +760,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     updateStatus();
   };
   entry.scheduleSaveOnFloat = () => {
+    markDocumentEdited(entry.win);
     scheduleSave("Wrap");
     updateStatus();
   };

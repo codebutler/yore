@@ -306,8 +306,11 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "select-embed", embedId });
   }
 
-  setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): this {
-    return this.#write({ type: "set-embed-layout", embedId, layout });
+  async setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): Promise<string> {
+    const result = this.#result({ type: "set-embed-layout", embedId, layout });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no object layout receipt");
+    return result.value;
   }
 
   setEditable(editable: boolean): this {

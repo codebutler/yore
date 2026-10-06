@@ -35,6 +35,11 @@ type MarkCommand = {
 export type RichEditingCommand =
   | { readonly type: "read" }
   | {
+      readonly type: "set-embed-layout";
+      readonly layout: "left" | "right" | "inline";
+      readonly range: { readonly from: number; readonly to: number };
+    }
+  | {
       readonly type: "replace-embed";
       readonly html: string;
       readonly range: { readonly from: number; readonly to: number };

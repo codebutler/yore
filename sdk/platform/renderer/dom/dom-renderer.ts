@@ -4338,18 +4338,13 @@ function richTextCommand(
       surface.setEmbedSelected(action.embedId);
       return { type: "none" };
     case "set-embed-layout":
-      surface.setEmbedStyle(
-        action.embedId,
-        "float",
-        action.layout === "inline" ? "" : action.layout,
-      );
-      surface.setEmbedStyle(
-        action.embedId,
-        "margin",
-        action.layout === "left" ? "0 12px 8px 0" : action.layout === "right" ? "0 0 8px 12px" : "",
-      );
-      surface.setEmbedSelected(action.embedId);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.setEmbedLayout(action.embedId, action.layout),
+        },
+      };
     case "set-editable":
       surface.setEditable(action.editable);
       return { type: "none" };

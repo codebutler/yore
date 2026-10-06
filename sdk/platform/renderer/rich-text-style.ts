@@ -449,3 +449,49 @@ export function resolveRichParagraphAttributes(
   };
   return Object.freeze(context);
 }
+
+/** Persist object wrap controls without rewriting unrelated declarations. */
+export function richEmbedLayoutAttributes(
+  attributes: Readonly<Record<string, string>>,
+  layout: "left" | "right" | "inline",
+): Readonly<Record<string, string>> {
+  if (!["left", "right", "inline"].includes(layout)) throw new Error("Invalid rich object layout");
+  type Item = object;
+  const ast = parse(attributes.style ?? "", { context: "declarationList" }) as SyntaxNode & {
+    children: {
+      forEach(callback: (node: SyntaxNode, item: Item) => void): void;
+      remove(item: Item): void;
+      appendData(node: SyntaxNode): void;
+    };
+  };
+  const remove: Item[] = [];
+  const properties = new Set([
+    "float",
+    "margin",
+    "margin-top",
+    "margin-right",
+    "margin-bottom",
+    "margin-left",
+  ]);
+  ast.children.forEach((node: SyntaxNode, item: Item) => {
+    if (
+      node.type === "Declaration" &&
+      properties.has(decodeIdentifier(node.property ?? "").toLowerCase())
+    )
+      remove.push(item);
+  });
+  for (const item of remove) ast.children.remove(item);
+  if (layout !== "inline") {
+    ast.children.appendData(parse(`float:${layout}`, { context: "declaration" }) as SyntaxNode);
+    ast.children.appendData(
+      parse(`margin:${layout === "left" ? "0 12px 8px 0" : "0 0 8px 12px"}`, {
+        context: "declaration",
+      }) as SyntaxNode,
+    );
+  }
+  const style = generate(ast);
+  const result = { ...attributes };
+  if (style) result.style = style;
+  else delete result.style;
+  return result.style === attributes.style ? attributes : Object.freeze(result);
+}

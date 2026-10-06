@@ -38,6 +38,7 @@ import {
   redoRichDocument,
   replaceRichDocument,
   replaceRichEmbed,
+  setRichEmbedLayout,
   replaceRichRanges,
   selectRichDocument,
   undoRichDocument,
@@ -465,6 +466,9 @@ export class RichEditingSession {
           this.#options,
         );
         typingFont = Object.freeze({});
+        break;
+      case "set-embed-layout":
+        next = setRichEmbedLayout(before, command, this.#options);
         break;
       case "replace-embed":
         next = replaceRichEmbed(before, command, this.#options);

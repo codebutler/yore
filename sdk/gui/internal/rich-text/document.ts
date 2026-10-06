@@ -1,3 +1,4 @@
+import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -286,6 +287,37 @@ export function redoRichDocument(
  * Keyboard block joining and provisional composition use separate commands.
  * HTML is admitted before insertion, so policy removal cannot invalidate the
  * computed insertion caret afterward. */
+export function setRichEmbedLayout(
+  state: RichDocumentState,
+  command: {
+    readonly range: { readonly from: number; readonly to: number };
+    readonly layout: "left" | "right" | "inline";
+  },
+  options: RichDocumentOptions,
+): RichDocumentState {
+  const map = buildOffsetMap(state.current.root, options.offsets);
+  const target = map.embeds.find((embed) => {
+    const span = map.spanOf(embed.node);
+    return span?.start === command.range.from && span.end === command.range.to;
+  });
+  if (!target) throw new Error("Rich layout requires an exact object span");
+  const node = target.node as RichHtmlNode;
+  const attributes = richEmbedLayoutAttributes(node.attributes, command.layout);
+  if (attributes === node.attributes) return state;
+  return transactRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Wrap object",
+      selection: state.current.selection,
+      edits: [
+        { type: "attributes", path: richTreePoint(state.current.root, node, 0).path, attributes },
+      ],
+    },
+    options,
+  );
+}
+
 /** Replace one recognized atomic object, preserving surrounding structure. */
 export function replaceRichEmbed(
   state: RichDocumentState,

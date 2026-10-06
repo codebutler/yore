@@ -1479,3 +1479,9 @@ Page then selects it and saves. A held-receipt dialog probe confirmed that order
 A new worker test initially hung at Bun's rejection matcher; instrumenting each step
 isolated that point, and the existing catch-and-assert convention passed under the
 unchanged timeout. No worker or application fallback was added to hide the failure.
+
+Wrap controls now edit the same shared document instead of setting two live DOM
+properties. One transaction owns float and margin, keeps unrelated declarations,
+and restores exact source on undo. Projection gives the object a fresh view ID,
+which the popover adopts before moving its controls and saving. A held-receipt
+check on the real Float left button confirmed that the app waits for completion.

@@ -1,0 +1,21 @@
+sdk/gui/internal/split-tree.test.ts
+  s_c4b48ba8b8282d::t_ed88dec2317455 1-174
+sdk/gui/internal/split-tree.ts
+  s_c4b48ba8b8282d::t_f9cf21901b4a25 1-226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9459e758e5210e89fe0201a33f1ee196fd062823",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

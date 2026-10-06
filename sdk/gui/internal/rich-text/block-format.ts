@@ -1,5 +1,5 @@
 import { richParagraphAlignmentAttributes } from "../../../platform/renderer/rich-text-style.ts";
-import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
+import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richCaretPoint, richSelectionPoints, richSelectionOffsets } from "./selection.ts";
 import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
@@ -7,6 +7,7 @@ import {
   transactRichDocument,
   type RichDocumentOptions,
   type RichDocumentState,
+  type RichDocumentSnapshot,
 } from "./document.ts";
 import type { RichHtmlNode } from "./html.ts";
 
@@ -60,85 +61,7 @@ function formatParagraphs(
       },
     };
   const root = state.current.root;
-  const map = buildOffsetMap(root, options.offsets);
-  const { anchor, focus } = state.current.selection;
-  const from = Math.min(anchor, focus),
-    to = Math.max(anchor, focus);
-  const parents = new Map<RichHtmlNode, RichHtmlNode>();
-  const leaves: RichHtmlNode[] = [];
-  const isBlock = (node: RichHtmlNode) =>
-    (options.offsets?.isBlock ?? ((name: string) => BLOCK_TAGS.has(name)))(node.tagName ?? "");
-  const visit = (node: RichHtmlNode): boolean => {
-    if (options.offsets?.isEmbed?.(node)) return false;
-    let nested = false;
-    for (const child of node.childNodes) {
-      parents.set(child, node);
-      nested = visit(child) || nested;
-    }
-    if (
-      node.namespace === "http://www.w3.org/1999/xhtml" &&
-      paragraphs.has(node.tagName ?? "") &&
-      !nested
-    )
-      leaves.push(node);
-    return nested || isBlock(node);
-  };
-  visit(root);
-  const selected = new Set<RichHtmlNode>();
-  if (from === to) {
-    const point = state.current.treeSelection
-      ? {
-          node: resolveRichTreePoint(root, state.current.treeSelection.focus),
-          offset: state.current.treeSelection.focus.offset,
-        }
-      : richCaretPoint(
-          root,
-          map,
-          focus,
-          state.current.selection.bidi?.association,
-          options.offsets,
-        );
-    let node = point.node as RichHtmlNode;
-    while (node !== root && !leaves.includes(node)) node = parents.get(node) ?? root;
-    if (node !== root) selected.add(node);
-    else {
-      // Element-boundary carets have no paragraph ancestor. Prefer the first
-      // paragraph after the boundary, then the last one before it. Stay within
-      // this container: an empty cell must not format a neighboring cell.
-      const find = (nodes: readonly RichHtmlNode[], reverse: boolean): RichHtmlNode | undefined => {
-        const ordered = reverse ? [...nodes].reverse() : nodes;
-        for (const child of ordered) {
-          if (options.offsets?.isEmbed?.(child)) continue;
-          if (leaves.includes(child)) return child;
-          const nested = find(child.childNodes, reverse);
-          if (nested) return nested;
-        }
-      };
-      const container = point.node as RichHtmlNode;
-      if (container.nodeType !== 3 && container.nodeType !== 8) {
-        const paragraph =
-          find(container.childNodes.slice(point.offset), false) ??
-          find(container.childNodes.slice(0, point.offset), true);
-        if (paragraph) selected.add(paragraph);
-      }
-    }
-  } else {
-    for (const node of leaves) {
-      const span = map.spanOf(node);
-      if (span && span.start < to && span.end > from) selected.add(node);
-    }
-    // Reject uncovered text rather than silently formatting only part of a range.
-    const check = (node: RichHtmlNode, covered: boolean): void => {
-      if (options.offsets?.isEmbed?.(node)) return;
-      covered ||= selected.has(node);
-      const span = map.spanOf(node);
-      if (node.nodeType === 3 && span && span.start < to && span.end > from && !covered)
-        throw new Error("Rich paragraph formatting requires paragraph normalization");
-      for (const child of node.childNodes) check(child, covered);
-    };
-    check(root, false);
-  }
-  if (!selected.size) throw new Error("Rich paragraph formatting requires paragraph normalization");
+  const selected = selectedRichParagraphs(state.current, options.offsets);
   const updates = new Map<RichHtmlNode, RichHtmlNode>();
   for (const node of selected) {
     const attributes = format.alignment
@@ -173,4 +96,85 @@ function formatParagraphs(
     },
     options,
   );
+}
+
+export function selectedRichParagraphs(
+  document: RichDocumentSnapshot,
+  options: OffsetMapOpts = {},
+): ReadonlySet<RichHtmlNode> {
+  const root = document.root;
+  const map = buildOffsetMap(root, options);
+  const { anchor, focus } = document.selection;
+  const from = Math.min(anchor, focus),
+    to = Math.max(anchor, focus);
+  const parents = new Map<RichHtmlNode, RichHtmlNode>();
+  const leaves: RichHtmlNode[] = [];
+  const isBlock = (node: RichHtmlNode) =>
+    (options?.isBlock ?? ((name: string) => BLOCK_TAGS.has(name)))(node.tagName ?? "");
+  const visit = (node: RichHtmlNode): boolean => {
+    if (options?.isEmbed?.(node)) return false;
+    let nested = false;
+    for (const child of node.childNodes) {
+      parents.set(child, node);
+      nested = visit(child) || nested;
+    }
+    if (
+      node.namespace === "http://www.w3.org/1999/xhtml" &&
+      paragraphs.has(node.tagName ?? "") &&
+      !nested
+    )
+      leaves.push(node);
+    return nested || isBlock(node);
+  };
+  visit(root);
+  const selected = new Set<RichHtmlNode>();
+  if (from === to) {
+    const point = document.treeSelection
+      ? {
+          node: resolveRichTreePoint(root, document.treeSelection.focus),
+          offset: document.treeSelection.focus.offset,
+        }
+      : richCaretPoint(root, map, focus, document.selection.bidi?.association, options);
+    let node = point.node as RichHtmlNode;
+    while (node !== root && !leaves.includes(node)) node = parents.get(node) ?? root;
+    if (node !== root) selected.add(node);
+    else {
+      // Element-boundary carets have no paragraph ancestor. Prefer the first
+      // paragraph after the boundary, then the last one before it. Stay within
+      // this container: an empty cell must not format a neighboring cell.
+      const find = (nodes: readonly RichHtmlNode[], reverse: boolean): RichHtmlNode | undefined => {
+        const ordered = reverse ? [...nodes].reverse() : nodes;
+        for (const child of ordered) {
+          if (options?.isEmbed?.(child)) continue;
+          if (leaves.includes(child)) return child;
+          const nested = find(child.childNodes, reverse);
+          if (nested) return nested;
+        }
+      };
+      const container = point.node as RichHtmlNode;
+      if (container.nodeType !== 3 && container.nodeType !== 8) {
+        const paragraph =
+          find(container.childNodes.slice(point.offset), false) ??
+          find(container.childNodes.slice(0, point.offset), true);
+        if (paragraph) selected.add(paragraph);
+      }
+    }
+  } else {
+    for (const node of leaves) {
+      const span = map.spanOf(node);
+      if (span && span.start < to && span.end > from) selected.add(node);
+    }
+    // Reject uncovered text rather than silently formatting only part of a range.
+    const check = (node: RichHtmlNode, covered: boolean): void => {
+      if (options?.isEmbed?.(node)) return;
+      covered ||= selected.has(node);
+      const span = map.spanOf(node);
+      if (node.nodeType === 3 && span && span.start < to && span.end > from && !covered)
+        throw new Error("Rich paragraph formatting requires paragraph normalization");
+      for (const child of node.childNodes) check(child, covered);
+    };
+    check(root, false);
+  }
+  if (!selected.size) throw new Error("Rich paragraph formatting requires paragraph normalization");
+  return selected;
 }

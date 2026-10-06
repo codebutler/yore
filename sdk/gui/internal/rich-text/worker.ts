@@ -1,3 +1,4 @@
+import { richParagraphFormatState } from "./paragraph-state.ts";
 import type { RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
 import type { OffsetMapOpts } from "../../../platform/text-offsets.ts";
@@ -68,6 +69,7 @@ scope.onmessage = ({ data }) => {
         ...(selectionFragment ? { selectionFragment } : {}),
         typingFont: value.typingFont,
         fontFormat: richFontFormatState(value.presentation, value.typingFont, offsets),
+        paragraphFormat: richParagraphFormatState(value.presentation, offsets),
         selection:
           value.presentation.treeSelection ??
           richSelectionPoints(value.presentation.root, value.state.selection, offsets),

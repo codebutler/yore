@@ -1030,3 +1030,11 @@ the following paragraph, or the preceding one at the container's end, while
 leaving the actual caret where it was. The same rule stays inside a table cell.
 The browser probe verifies both which paragraph paints centered and that the
 selection still points to the boundary between nodes afterward.
+
+Toolbar state must come from the same owner that accepts its commands. Worker
+snapshots now report the selected paragraph's tag and alignment, using the same
+paragraph targeting routine as formatting. The boundary gate caught an early
+version reading style attributes in the GUI query; the CSS resolution moved
+into the existing platform syntax module instead of changing the gate. Unknown
+variables and automatic direction stay unknown. Browser computed styles and
+worker undo journeys verify that the reported state follows actual edits.

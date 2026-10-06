@@ -116,6 +116,16 @@ export class RichEditingWorker {
                   )
                 )
                   throw new Error("Invalid rich worker font state");
+                if (
+                  !value.paragraphFormat ||
+                  ![null, "P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(
+                    value.paragraphFormat.tag,
+                  ) ||
+                  ![null, "left", "right", "center", "justify"].includes(
+                    value.paragraphFormat.alignment,
+                  )
+                )
+                  throw new Error("Invalid rich worker paragraph state");
                 for (const document of [value.current, value.presentation]) {
                   if (
                     !document ||

@@ -1,3 +1,4 @@
+import type { RichParagraphFormatState } from "./paragraph-state.ts";
 import type { RichSelectionFragment } from "./clipboard.ts";
 import type { RichFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
@@ -11,6 +12,7 @@ export interface RichWorkerSnapshot {
   readonly selectionFragment?: RichSelectionFragment;
   readonly typingFont: RichTypingFont;
   readonly fontFormat: RichFontFormatState;
+  readonly paragraphFormat: RichParagraphFormatState;
   readonly selection: RichTextTreeSelection;
   readonly current: RichDocumentSnapshot;
   readonly presentation: RichDocumentSnapshot;

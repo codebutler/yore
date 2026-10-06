@@ -1405,3 +1405,20 @@ the other cell.
 The rich suite passes 147 tests/1,415 assertions. Seven browser checks pass,
 including computed alignment of the following paragraph and preservation of the
 live DOM root-boundary selection. Production toolbar ownership is unchanged.
+
+### Confirmed paragraph toolbar state
+
+Worker snapshots now carry a validated `paragraphFormat` (tag and physical
+alignment). The query reuses the same selected-paragraph resolver as formatting,
+including directional ranges and root-boundary carets. CSS inheritance, legacy
+alignment/direction attributes, logical start/end and important resets resolve
+in the existing platform persisted-style module. Context-dependent CSS and
+automatic direction remain null instead of being reported as left-aligned.
+Reading this state does not normalize or mutate the document.
+
+The rich suite passes 150 tests/1,428 assertions, including a real worker journey
+through alignment, heading changes and undo. Eight browser checks match the
+confirmed alignment to computed styles while retaining the selection and history
+checks. The first typecheck correctly rejected raw style access in the GUI query;
+resolution moved below the existing platform boundary, without changing its
+budget. Production toolbar wiring is still outstanding.

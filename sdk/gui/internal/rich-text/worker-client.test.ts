@@ -323,3 +323,25 @@ test("selection fragment reads are version-bound, read-only and stable across la
     trace("disposed");
   }
 });
+
+test("worker confirms paragraph state through alignment, heading changes and undo", async () => {
+  const client = new RichEditingWorker(() => false);
+  try {
+    const opened = await client.open('<h2 dir="rtl">abc</h2>');
+    expect(opened.paragraphFormat).toEqual({ tag: "H2", alignment: "right" });
+    expect(
+      (await client.input({ type: "align-block", alignment: "center" })).paragraphFormat,
+    ).toEqual({ tag: "H2", alignment: "center" });
+    expect((await client.input({ type: "format-block", tag: "P" })).paragraphFormat).toEqual({
+      tag: "P",
+      alignment: "center",
+    });
+    expect((await client.input({ type: "undo" })).paragraphFormat).toEqual({
+      tag: "H2",
+      alignment: "center",
+    });
+    expect((await client.input({ type: "undo" })).paragraphFormat).toEqual(opened.paragraphFormat);
+  } finally {
+    await client.dispose();
+  }
+});

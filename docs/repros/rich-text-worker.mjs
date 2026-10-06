@@ -345,6 +345,6 @@ export async function probeRichAlignment() {
     const boundaryTargetsNext = getComputedStyle(host.children[0]).textAlign === "right" && getComputedStyle(host.children[1]).textAlign === "center";
     const boundaryPreserved = getSelection().anchorNode === host && getSelection().anchorOffset === 1;
     return { computed, retained, oneUndo: aligned.undo.join() === "Paragraph alignment",
-      noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source, boundaryTargetsNext, boundaryPreserved };
+      noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source, boundaryTargetsNext, boundaryPreserved, confirmed: aligned.paragraphFormat.tag === "P" && aligned.paragraphFormat.alignment === "center" };
   } finally { await controller.dispose(); host.remove(); }
 }

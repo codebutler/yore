@@ -342,3 +342,48 @@ export function richParagraphAlignmentAttributes(
   );
   return Object.freeze({ ...attributes, style: generate(ast) });
 }
+
+export interface RichParagraphContext {
+  readonly alignment: string | null;
+  readonly direction: string | null;
+}
+
+/** Resolve persisted paragraph CSS at the platform syntax boundary. */
+export function resolveRichParagraphAttributes(
+  parent: RichParagraphContext,
+  attributes: Readonly<Record<string, string>>,
+): RichParagraphContext {
+  const declarations = parseRichStyle(attributes.style ?? "");
+  const property = (
+    name: "text-align" | "direction",
+    inherited: string | null,
+    initial: string,
+    legacy?: string,
+  ): string | null => {
+    const specified = richSpecifiedValue(declarations, name);
+    if (specified.kind === "absent") return legacy ?? inherited;
+    const value = specified.declaration.value.toLowerCase();
+    if (value === "inherit" || value === "unset") return inherited;
+    if (value === "initial") return initial;
+    if (specified.kind === "unresolved" || value === "revert" || value === "revert-layer")
+      return null;
+    return value;
+  };
+  const dir = attributes.dir?.toLowerCase();
+  const align = attributes.align?.toLowerCase();
+  const context = {
+    direction: property(
+      "direction",
+      parent.direction,
+      "ltr",
+      dir === "auto" ? "auto" : dir === "rtl" || dir === "ltr" ? dir : undefined,
+    ),
+    alignment: property(
+      "text-align",
+      parent.alignment,
+      "start",
+      align && ["left", "center", "right", "justify"].includes(align) ? align : undefined,
+    ),
+  };
+  return Object.freeze(context);
+}

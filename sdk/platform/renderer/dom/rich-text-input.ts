@@ -16,6 +16,7 @@ export class RichTextInputReceiver {
     host: HTMLElement,
     private readonly owner: RichEditingHost,
     private readonly failure: (error: unknown) => void,
+    private readonly move: (right: boolean, extend: boolean) => Promise<unknown>,
   ) {
     const input = host.ownerDocument.createElement("textarea");
     this.#input = input;
@@ -39,8 +40,35 @@ export class RichTextInputReceiver {
     input.addEventListener(
       "keydown",
       (event) => {
-        if (event.defaultPrevented || this.#composing || event.isComposing || input.readOnly)
+        if (event.defaultPrevented || this.#composing || event.isComposing) return;
+        if (
+          (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        ) {
+          event.preventDefault();
+          this.#observe(this.move(event.key === "ArrowRight", event.shiftKey));
           return;
+        }
+        if (
+          editorPrimaryModifier(
+            { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
+            platform,
+          ) &&
+          !event.altKey &&
+          event.key.toLowerCase() === "a"
+        ) {
+          event.preventDefault();
+          this.#observe(
+            this.owner.selectFromHost(async (value) => ({
+              anchor: { path: [], offset: 0 },
+              focus: { path: [], offset: value.presentation.root.childNodes.length },
+            })),
+          );
+          return;
+        }
+        if (input.readOnly) return;
         if (
           editorPrimaryModifier(
             { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },

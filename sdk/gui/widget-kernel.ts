@@ -4227,6 +4227,15 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         assertActive();
         return controller.pasteSelection(revision, read, canEdit);
       },
+      selectFromHost: async (resolve) => {
+        assertActive();
+        return controller.selectFromHost(async (value, signal) => {
+          assertActive();
+          const selection = await resolve(value, signal);
+          assertActive();
+          return selection;
+        });
+      },
       flush: async () => {
         assertActive();
         return controller.flush();

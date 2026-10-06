@@ -31,6 +31,9 @@ export function replaceRichRange(
   options: OffsetMapOpts = {},
   startBias: "start" | "end" = "start",
   collapsedPoint?: OffsetPoint,
+  // Keyboard replacement retains the start's typing context. Programmatic
+  // Range replacement keeps the DOM Range collapse rule by default.
+  collapseAtStart = false,
 ): {
   readonly root: RichHtmlNode;
   /** Structural commands can identify surviving copies without guessing paths. */
@@ -117,7 +120,7 @@ export function replaceRichRange(
     return false;
   };
   let collapsed = { ...start };
-  if (start.node !== end.node && !contains(start.node, end.node)) {
+  if (!collapseAtStart && start.node !== end.node && !contains(start.node, end.node)) {
     let branch = start.node;
     while (parents.get(branch) && !contains(parents.get(branch)!, end.node))
       branch = parents.get(branch)!;

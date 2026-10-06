@@ -56,6 +56,7 @@ export function previewRichComposition(
     caret
       ? { node: resolveRichTreePoint(base.current.root, caret), offset: caret.offset }
       : undefined,
+    true,
   );
   if (!result.inserted) throw new Error("Rich composition lost its inserted text span");
   const inserted = result.copyOf(candidate);

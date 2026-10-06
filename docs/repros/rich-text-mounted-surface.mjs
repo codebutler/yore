@@ -62,6 +62,36 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "navigation") {
+        const cases = [
+          { text: "abcd", at: 2, right: false, extend: false },
+          { text: "abcd", at: 1, right: true, extend: true },
+          { text: "a👩🏽‍💻b", at: 1, right: true, extend: false },
+          { text: "a👩🏽‍💻b", at: 8, right: false, extend: true },
+          { text: "abc אבג def", at: 5, right: true, extend: false },
+          { text: "abc אבג def", at: 5, right: false, extend: true },
+        ];
+        const comparisons = [];
+        for (const c of cases) {
+          let value = await port.flush();
+          value = await port.apply({ session: port.session, baseRevision: value.state.revision, command: { type: "receive-document", source: `<p>${c.text}</p>` } });
+          await port.apply({ session: port.session, baseRevision: value.state.revision, command: { type: "select-tree", selection: { anchor: { path: [0,0], offset: c.at }, focus: { path: [0,0], offset: c.at } } } });
+          const reference = document.createElement("div"); reference.contentEditable = "true"; reference.className = "yore-selectable"; reference.innerHTML = `<p>${c.text}</p>`; document.body.append(reference);
+          let expected;
+          try {
+            reference.focus(); const text = reference.firstChild.firstChild;
+            getSelection().setBaseAndExtent(text, c.at, text, c.at);
+            getSelection().modify(c.extend ? "extend" : "move", c.right ? "right" : "left", "character");
+            expected = { anchor: getSelection().anchorOffset, focus: getSelection().focusOffset };
+          } finally { reference.remove(); }
+          surface.focus();
+          receiver.dispatchEvent(new KeyboardEvent("keydown", { key: c.right ? "ArrowRight" : "ArrowLeft", shiftKey: c.extend, bubbles: true, cancelable: true }));
+          await surface.flushSharedInput();
+          const actual = (await port.flush()).state.selection;
+          comparisons.push({ expected, actual, same: actual.anchor === expected.anchor && actual.focus === expected.focus });
+        }
+        return { comparisons, allMatch: comparisons.every(c => c.same), noFailures: failures.length === 0 };
+      }
       const before = (inputType, data = null) => receiver.dispatchEvent(new InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true }));
       const composition = (phase, data) => receiver.dispatchEvent(new CompositionEvent(`composition${phase}`, { data, bubbles: true }));
       const prevented = !before("insertText", "Y");

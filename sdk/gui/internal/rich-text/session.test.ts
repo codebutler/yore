@@ -229,7 +229,8 @@ test("host structural selection is revision-bound and preserves direction", () =
   };
   owner.input({ type: "insert-text", text: "X" });
   expect(() => owner.apply(request)).toThrow("stale base revision");
-  expect(owner.snapshot().document.current.html).toBe("<p><b>a</b>X</p>");
+  // Chromium typing retains the first selected run, unlike Range.insertNode.
+  expect(owner.snapshot().document.current.html).toBe("<p><b>aX</b></p>");
   const before = owner.snapshot();
   expect(() =>
     apply(owner, {
@@ -468,4 +469,31 @@ test("remote admission failure retains the original error and current document",
   expect(caught).toBe(failure);
   expect(owner.snapshot().document).toBe(before.document);
   expect(owner.snapshot().sequence).toBe(before.sequence);
+});
+
+test("typing and composition over the entire document retain the first inline context", () => {
+  for (const source of ["<p><b>abc</b></p>", "<p><b>abc</b></p><p>def</p>"]) {
+    for (const composition of [false, true]) {
+      const owner = new RichEditingSession(source, options);
+      const root = owner.snapshot().document.current.root;
+      apply(owner, {
+        type: "select-tree",
+        selection: {
+          anchor: { path: [], offset: 0 },
+          focus: { path: [], offset: root.childNodes.length },
+        },
+      });
+      if (composition) apply(owner, { type: "preedit", text: "仮", start: 1, length: 0 });
+      const result = apply(
+        owner,
+        composition
+          ? { type: "commit-composition", text: "X" }
+          : { type: "insert-text", text: "X" },
+      );
+      expect(result.document.current.html).toBe("<p><b>X</b></p>");
+      expect(result.document.undo).toHaveLength(1);
+      expect(apply(owner, { type: "undo" }).document.current.source).toBe(source);
+      owner.dispose();
+    }
+  }
 });

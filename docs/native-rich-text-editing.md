@@ -2020,3 +2020,41 @@ production activation; the receiver alone does not claim those capabilities.
 All four configured gates pass for the receiver: 7,166 tests, 45 conditional skips,
 zero failures, 153,337 assertions across 843 files. The fourteen production Page
 load/save/close/reopen regression checks also pass.
+
+### Ordered host selection and browser horizontal navigation
+
+The mounted owner now accepts a host selection resolver inside its existing input
+queue. It runs after earlier input has been presented, validates the result against
+that revision, and admits the selection before later typing. Read-only widgets
+permit selection. Resolver failures retain their identity; disposal aborts and
+awaits an accepted resolver, and stale mounted ports retain their retirement error.
+Two real-worker tests exercise ordering, read-only selection, failure recovery and
+retirement. The mounted suite passes eight tests and 45 assertions.
+
+The browser receiver routes plain left/right arrows and Shift extension through
+that operation. Its existing surface resolves visual movement with the browser's
+paragraph layout, rather than equating visual direction with increasing UTF-16
+offsets. Six comparisons against an editable Chromium reference agree for Latin,
+emoji clusters and mixed-direction text. Platform Select All also uses the shared
+queue and selects the structural document. Browser-generated arrow/Shift input
+followed by typing replaces the expected selection.
+
+Select-all typing exposed a distinction between DOM Range insertion and keyboard
+replacement: collapsing at the ancestor after deletion lost the first run's typing
+context. Keyboard replacement and composition now retain the start context while
+programmatic Range replacement keeps its previous collapse semantics. Whole-document
+replacement across one and two paragraphs preserves the first bold run, commits one
+undo entry, and restores exact original bytes on undo. An existing reverse-selection
+test expected plain text at that boundary; Chromium's existing editing behavior
+confirmed the corrected bold result before that expectation changed. The focused
+rich suite passes 232 tests and 1,739 assertions.
+
+The browser-generated Select All/typing journey now produces `<p><b>B</b></p>`.
+The complete temporary fixture screenshot is `/private/tmp/yore-rich-navigation.png`.
+This remains staged input integration: native rich navigation, vertical/word/line
+movement, pointer selection, caret paint, IME candidate geometry and production
+Page activation are still outstanding. No physical HID/IME acceptance is claimed.
+All four configured gates pass: 7,169 tests, 45 conditional skips, zero failures,
+153,362 assertions across 843 files. The eighteen existing input/projection checks
+and fourteen production Page load/save/close/reopen checks retain their passing
+results after these changes.

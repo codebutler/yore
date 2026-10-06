@@ -1,3 +1,4 @@
+import type { PrepareRichSelection } from "../../../platform/renderer/rich-editing-host.ts";
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -84,6 +85,25 @@ export class RichEditingController {
 
   apply(request: RichEditingRequest, readOnly = false): Promise<RichWorkerSnapshot> {
     return this.#afterOpen(() => this.#worker.apply(request, readOnly));
+  }
+
+  /** Resolve visual movement after preceding input is presented, and admit its
+   * exact tree boundaries before later input can change that revision. */
+  selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(async () => {
+      const current = this.#current;
+      if (!current) throw new Error("Rich selection requires a presented document");
+      const selection = await prepare(current, this.#lifetime.signal);
+      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      return this.#worker.apply(
+        {
+          session: this.session,
+          baseRevision: current.state.revision,
+          command: { type: "select-tree", selection },
+        },
+        true,
+      );
+    });
   }
 
   /** Capture the selection that produced an OS clipboard request. Later input

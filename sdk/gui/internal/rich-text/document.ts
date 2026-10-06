@@ -309,6 +309,7 @@ export function replaceRichDocument(
     options.offsets,
     "start",
     point,
+    caretMode === "inserted-text",
   );
   let treeSelection: RichTextTreeSelection | undefined;
   let caret = replaced.caret;

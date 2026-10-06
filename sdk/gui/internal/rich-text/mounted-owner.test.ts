@@ -272,3 +272,106 @@ test("mounted clipboard retirement aborts and awaits an accepted read", async ()
     await environment.retirement.settled();
   }
 });
+
+test("host selection resolves after prior input and before following typing", async () => {
+  const { renderer, environment, editor } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const resolving = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    await port.open("abc");
+    const first = port.input({ type: "insert-text", text: "X" });
+    const navigation = port.selectFromHost(async (value) => {
+      expect(value.current.html).toBe("Xabc");
+      entered();
+      await held;
+      const path = [value.presentation.root.childNodes.findIndex((node) => node.data === "abc")];
+      return { anchor: { path, offset: 1 }, focus: { path, offset: 1 } };
+    });
+    const typed = port.input({ type: "insert-text", text: "Y" });
+    void typed.catch(() => {});
+    await resolving;
+    let finished = false;
+    void typed.then(
+      () => {
+        finished = true;
+      },
+      () => {},
+    );
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    release();
+    await first;
+    const selected = await navigation;
+    expect(selected.current.html).toBe("Xabc");
+    expect(selected.state.selection).toEqual({ anchor: 2, focus: 2 });
+    expect((await typed).current.html).toBe("XaYbc");
+    editor.setEditable(false);
+    const readOnly = await port.selectFromHost(async (value) => ({
+      anchor: { path: [], offset: 0 },
+      focus: { path: [], offset: value.presentation.root.childNodes.length },
+    }));
+    expect(readOnly.state.selection).toEqual({ anchor: 0, focus: 5 });
+    expect(readOnly.current.html).toBe("XaYbc");
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
+
+test("host selection failure preserves identity and retirement awaits resolution", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const resolving = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const failure = { kind: "geometry unavailable" };
+  let signal!: AbortSignal;
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    await port.open("abc");
+    expect(
+      await port
+        .selectFromHost(async () => {
+          throw failure;
+        })
+        .catch((error) => error),
+    ).toBe(failure);
+    expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
+    const selection = port
+      .selectFromHost(async (value, lifetime) => {
+        signal = lifetime;
+        entered();
+        await held;
+        return value.selection;
+      })
+      .catch((error) => error);
+    await resolving;
+    mount.unmount();
+    expect(signal.aborted).toBe(true);
+    let retired = false;
+    const retirement = environment.retirement.settled().then(() => {
+      retired = true;
+    });
+    await Promise.resolve();
+    expect(retired).toBe(false);
+    release();
+    const stale = await port.flush().catch((error) => error);
+    expect(await selection).toBe(stale);
+    await retirement;
+    expect(retired).toBe(true);
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

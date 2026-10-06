@@ -1244,3 +1244,17 @@ through keydown, with the browser default cancelled. The repeated journey then
 preserved bold text across typing, deletion and a paragraph split. Candidate-window
 geometry and caret painting remain view integration work; this receiver is not yet
 the production Page editor.
+
+Navigation adds another ordering constraint: visual movement must see the layout
+produced by the previous edit, and the next keystroke must see the resulting caret.
+The mounted owner now queues a host selection resolver between those two edits.
+Browser layout resolves visual left/right movement; the worker validates and owns
+the resulting structural selection. That keeps emoji and bidirectional behavior in
+layout instead of pretending a right arrow always increments a text offset.
+
+Select All then exposed a deeper typing bug. Our generic Range replacement collapsed
+a deleted selection at an ancestor boundary, so typing could lose the first run's
+formatting. Keyboard replacement and composition now keep their starting context;
+programmatic Range insertion retains its existing semantics. A Chromium comparison
+confirmed that the first selected bold run should survive. Whole-document typing
+and composition now preserve it and undo back to the exact original source.

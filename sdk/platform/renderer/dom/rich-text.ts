@@ -305,7 +305,22 @@ export class RichTextSurface {
     if (this.sharedInput) throw new Error("Rich input is already attached");
     const host = this.editor.parentElement;
     if (!host) throw new Error("Rich input requires a mounted host");
-    this.sharedInput = new RichTextInputReceiver(host, owner, failure);
+    this.sharedInput = new RichTextInputReceiver(host, owner, failure, (right, extend) =>
+      owner.selectFromHost(async (value, signal) => {
+        if (this.disposed) throw this.retiredError;
+        if (signal.aborted) throw signal.reason;
+        if (!this.sharedView || this.sharedView.revision !== value.state.revision)
+          throw new Error("Rich navigation requires the current presentation");
+        const selection = rootSelection(this.root);
+        if (!selection) throw new Error("Rich text host has no selection service");
+        this.sharedView.projection.select(selection, value.selection);
+        selection.modify(extend ? "extend" : "move", right ? "right" : "left", "character");
+        this.sharedView.projection.releaseSelectionEcho();
+        const observed = this.sharedView.projection.readSelection(selection);
+        if (observed.type !== "selection") throw new Error("Rich navigation left its surface");
+        return observed.selection;
+      }),
+    );
     this.sharedInput.setEditable(this.editable);
   }
 

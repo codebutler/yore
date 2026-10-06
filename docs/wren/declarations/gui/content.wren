@@ -1,0 +1,1883 @@
+// import "gui/content" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+record CodeEditorCompletionMember {
+  name as String
+  kind as "property" or "method" or "event"
+  detail as String or Null
+  info as String or Null
+  type as String or Null
+  callType as String or Null
+}
+
+record CodeEditorCompletionScope {
+  sourceDocument as String or Null
+  symbols as List(of CodeEditorCompletionSymbol)
+  types as List(of CodeEditorCompletionType) or Null
+}
+
+record CodeEditorCompletionSymbol {
+  name as String
+  kind as "object" or "class" or "function"
+  detail as String or Null
+  info as String or Null
+  members as List(of CodeEditorCompletionMember)
+  type as String or Null
+  lines as CodeEditorLineRange or Null
+  additionalEdits as List(of CodeEditorTextEdit) or Null
+}
+
+record CodeEditorCompletionType {
+  name as String
+  members as List(of CodeEditorCompletionMember)
+  element as String or Null
+}
+
+record CodeEditorContextCompletion {
+  line as Num
+  col as Num
+  inString as Bool
+  exclusive as Bool
+  options as List(of CodeEditorContextOption)
+}
+
+record CodeEditorContextOption {
+  label as String
+  apply as String or Null
+  kind as "value" or "key"
+  detail as String or Null
+}
+
+record CodeEditorDataTip {
+  line as Num
+  col as Num
+  text as String
+  detail as String or Null
+  link as String or Null
+}
+
+record CodeEditorDiagnostic {
+  line as Num
+  col as Num or Null
+  endCol as Num or Null
+  message as String
+  severity as "error" or "warning" or "info"
+}
+
+record CodeEditorFoldRange {
+  from as Num
+  to as Num
+}
+
+record CodeEditorHighlight {
+  line as Num
+  col as Num
+  endCol as Num
+  kind as "declaration" or "write" or "read"
+}
+
+record CodeEditorInlayHint {
+  line as Num
+  col as Num
+  kind as "parameter" or "type"
+  label as String
+  insert as String or Null
+}
+
+record CodeEditorLineRange {
+  from as Num
+  to as Num
+}
+
+record CodeEditorSemanticToken {
+  line as Num
+  col as Num
+  endCol as Num
+  type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"
+  modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")
+}
+
+record CodeEditorSignature {
+  label as String
+  parameters as List(of CodeEditorSignatureParameter)
+  documentation as String or Null
+}
+
+record CodeEditorSignatureHelp {
+  line as Num
+  col as Num
+  signatures as List(of CodeEditorSignature)
+  active as Num
+  activeParameter as Num
+}
+
+record CodeEditorSignatureParameter {
+  start as Num
+  end as Num
+}
+
+record CodeEditorTextEdit {
+  line as Num
+  col as Num
+  endLine as Num
+  endCol as Num
+  text as String
+}
+
+record ConsoleOptions {
+  prompt as ConsolePrompt or Null
+  appearance as "code" or "transcript" or Null
+  maxScrollback as Num or Null
+}
+
+record ConsolePrompt {
+  placeholder as String or Null
+  language as "markdown" or "html" or "wren" or "json" or "typescript" or Null
+}
+
+record DocumentLookOverrides {
+  font as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+  size as Num or Null
+  lineHeight as "normal" or Num or Null
+  textLineHeight as Num or Null
+  color as Color or Null
+  tracking as Num or Null
+  maxWidth as Num or Null
+  measure as Length or Null
+  padX as Num or Null
+  padY as Num or Null
+  headingFont as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+  headingColor as Color or Null
+  headingSizes as List(of Num) or Null
+  headingTracking as Num or Null
+  headingGap as List(of Num) or Null
+  titleRule as Bool or Null
+  blockGap as Num or Null
+  itemGap as Num or Null
+  listIndent as Num or Null
+  itemSpacing as Num or Null
+  itemLineHeight as Num or Null
+  calloutPad as List(of Num) or Null
+}
+
+record DocumentResource {
+  key as String
+  state as "ready" or "loading" or "missing" or "hidden"
+  source as String or Null
+}
+
+record RichTextRange {
+  from as Num
+  to as Num
+}
+
+// A code editor: syntax colouring, bracket closing, find and replace,
+// folding, bookmarks and completion, in the desktop's code face. Every field
+// that edits code is one.
+class CodeEditor is Widget {
+  // An empty editor, in plain text.
+  construct new()
+
+  // Loads a new document (replacing the text, its history and marks).
+  doc(document as String) as CodeEditor
+
+  // The language it colours and folds (null: plain text).
+  language() as CodeEditor
+
+  // The language it colours and folds (null: plain text).
+  language(language as "markdown" or "html" or "wren" or "json" or "typescript") as CodeEditor
+
+  // Whether the text can be edited.
+  readOnly(readOnly as Bool) as CodeEditor
+
+  // Shows line numbers in a gutter.
+  lineNumbers() as CodeEditor
+
+  // Shows line numbers in a gutter.
+  lineNumbers(lineNumbers as Bool) as CodeEditor
+
+  // A command line (a REPL prompt, a watch's expression): Enter reports
+  // `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
+  // Down on the last reports `onHistoryStep`. An open completion list keeps
+  // those keys. It wears the text field's face (a thin accent border, an
+  // outline while focused) and is as tall as its lines, up to six.
+  commandLine() as CodeEditor
+
+  // A command line (a REPL prompt, a watch's expression): Enter reports
+  // `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
+  // Down on the last reports `onHistoryStep`. An open completion list keeps
+  // those keys. It wears the text field's face (a thin accent border, an
+  // outline while focused) and is as tall as its lines, up to six.
+  commandLine(on as Bool) as CodeEditor
+
+  // Text shown while the document is empty; null for none.
+  placeholder() as CodeEditor
+
+  // Text shown while the document is empty; null for none.
+  placeholder(text as String) as CodeEditor
+
+  // A code sample in a page (Help's examples): as tall as its document, in a
+  // thin frame, so nothing scrolls up and down and the page's own scroll
+  // carries it. The height follows the document; long lines still scroll
+  // sideways. Pair it with `readOnly(true)` for a sample nobody edits.
+  fitContent() as CodeEditor
+
+  // Wraps long lines at the edge (off by default: they scroll sideways).
+  lineWrap() as CodeEditor
+
+  // Wraps long lines at the edge (off by default: they scroll sideways).
+  lineWrap(on as Bool) as CodeEditor
+
+  // The completion vocabulary: bare words complete from `symbols`, and
+  // `<Name>.` completes from that symbol's `members`. Data, not a callback —
+  // no app parsing runs inside the renderer. `null` turns completion off.
+  completions(completions as CodeEditorCompletionScope) as CodeEditor
+
+  // Completions for one place, worked out by the app (the values an argument
+  // takes: `"left"`, a record's keys). Offered while the caret is there,
+  // inside a string literal too; the list opens by itself when a new place
+  // arrives under the caret. Data only; null offers none.
+  contextCompletions(value as CodeEditorContextCompletion) as CodeEditor
+
+  // Gutter marks + squiggles, each message shown on hover. `line` is 1-based;
+  // `col`/`endCol` narrow the squiggle to a span of the line. The renderer
+  // clamps to the live document, so a stale marker from an earlier run cannot
+  // point past the end. An empty list clears every mark and hides the lint
+  // gutter.
+  diagnostics(diagnostics as List(of CodeEditorDiagnostic)) as CodeEditor
+
+  // Thin rules above these 1-based lines — a code editor's procedure
+  // separators. Data only: the app decides where procedures begin.
+  separators(lines as List(of Num)) as CodeEditor
+
+  // Show the breakpoint gutter with a mark on each 1-based line, or remove
+  // the gutter with `null`. A click in the gutter reports
+  // `onToggleBreakpoint`, and the app decides. Marks follow the text as it is
+  // edited (a line inserted above moves them down; deleting a marked line
+  // drops its mark) and `onBreakpointsMoved` reports the new set.
+  breakpoints() as CodeEditor
+
+  // Show the breakpoint gutter with a mark on each 1-based line, or remove
+  // the gutter with `null`. A click in the gutter reports
+  // `onToggleBreakpoint`, and the app decides. Marks follow the text as it is
+  // edited (a line inserted above moves them down; deleting a marked line
+  // drops its mark) and `onBreakpointsMoved` reports the new set.
+  breakpoints(lines as List(of Num)) as CodeEditor
+
+  // Highlight the 1-based line a stopped program resumes at; `null` clears
+  // it. The line is also scrolled into view.
+  executionLine() as CodeEditor
+
+  // Highlight the 1-based line a stopped program resumes at; `null` clears
+  // it. The line is also scrolled into view.
+  executionLine(line as Num) as CodeEditor
+
+  // Report the expression the pointer rests on (`onHoverExpression`), so the
+  // app can answer with `dataTip` — a debugger's data tips.
+  dataTips(on as Bool) as CodeEditor
+
+  // The tip for the last hover: shown under the expression while the pointer
+  // stays on it. A tip for another place is ignored; null hides. `detail`
+  // adds a paragraph under `text`; `link` adds a link at its foot that
+  // reports `onDataTipLink`.
+  dataTip(tip as CodeEditorDataTip) as CodeEditor
+
+  // The regions a fold gutter offers to fold (1-based lines; the `from` line
+  // stays visible), or null for no fold gutter at all. Data only: the app
+  // decides what a region is (Wrench: its classes and members). Folds already
+  // made follow the text; a region that no longer exists unfolds.
+  foldRanges() as CodeEditor
+
+  // The regions a fold gutter offers to fold (1-based lines; the `from` line
+  // stays visible), or null for no fold gutter at all. Data only: the app
+  // decides what a region is (Wrench: its classes and members). Folds already
+  // made follow the text; a region that no longer exists unfolds.
+  foldRanges(ranges as List(of CodeEditorFoldRange)) as CodeEditor
+
+  // Signature help: every way to call what the caret is inside, the one the
+  // arguments match, and the parameter being typed — drawn in a popup over
+  // the call that, like completion's list, stays inside the editor. Data
+  // only: the app decides when it shows (a typed `(` or `,`) and what it
+  // says; null hides it.
+  signatureHelp(help as CodeEditorSignatureHelp) as CodeEditor
+
+  // Mark every occurrence of the symbol under the caret (document highlight):
+  // a declaration differently from a use. The marks follow the text as it is
+  // edited until the next list replaces them; an empty list (the default)
+  // draws nothing.
+  highlights(highlights as List(of CodeEditorHighlight)) as CodeEditor
+
+  // Classify names (semantic colouring): each token draws over the syntax
+  // colouring by what it is — a class, a field, a parameter — and how
+  // (static, the library's, deprecated). The marks follow edits until the
+  // next list replaces them; an empty list (the default) draws nothing.
+  semanticTokens(tokens as List(of CodeEditorSemanticToken)) as CodeEditor
+
+  // Draw inlay hints — a parameter's name before an argument, a variable's
+  // class after its name — that are never part of the text. They follow edits
+  // until the next list replaces them; an empty list (the default) draws
+  // nothing.
+  inlayHints(hints as List(of CodeEditorInlayHint)) as CodeEditor
+
+  // Lightbulbs on these 1-based lines (code actions are offered there), or
+  // null for no lightbulb gutter at all (the default). An empty list keeps
+  // the gutter, so the text does not shift as lightbulbs come and go. A click
+  // reports `onCodeActionClick`; the app decides what shows.
+  codeActions() as CodeEditor
+
+  // Lightbulbs on these 1-based lines (code actions are offered there), or
+  // null for no lightbulb gutter at all (the default). An empty list keeps
+  // the gutter, so the text does not shift as lightbulbs come and go. A click
+  // reports `onCodeActionClick`; the app decides what shows.
+  codeActions(lines as List(of Num)) as CodeEditor
+
+  // Fold every innermost region `foldRanges` offers (one that holds no
+  // other): members fold and the classes around them stay open, so the text
+  // reads as its outline.
+  foldAll() as CodeEditor
+
+  // Unfold everything.
+  unfoldAll() as CodeEditor
+
+  // Where the caret is drawn, in the page's client coordinates (the space a
+  // right-click reports and a popover anchors in), or null before the editor
+  // is laid out. An inline prompt (Rename) anchors here.
+  caretBounds() as ScreenBounds or Null
+
+  // The selected text when it is on one line, else the expression at the
+  // caret ("text1.text"); "" when there is none. For a Quick Watch.
+  expressionAtCaret() as String
+
+  // The text now.
+  getValue() as String
+
+  // Replaces the text (the same as `doc`).
+  setValue(document as String) as CodeEditor
+
+  // Where the caret is: its line and column, 1-based.
+  getSelection() as CodeEditorSelection
+
+  // The main selection's extent, `from` before `to`; the two are equal when
+  // nothing is selected. Format Selection and Extract Method read it.
+  selectionRange() as CodeEditorSelectionRange
+
+  // Whether there is an edit to undo.
+  canUndo() as Bool
+
+  // Whether there is an undone edit to redo.
+  canRedo() as Bool
+
+  // The undo history's step names — applied events oldest first, undone
+  // events next-redo first. Changes arrive with `onChange`.
+  history() as CodeEditorHistory
+
+  // Replace spans of the document (1-based, end exclusive) as ONE undo step
+  // named `label` — a rename's edits. Unlike `setValue`, the caret,
+  // bookmarks, folds and breakpoints follow the text, and the change is
+  // reported through `onChange` as the user's edit.
+  applyEdits(edits as List(of CodeEditorTextEdit)) as CodeEditor
+
+  // Replace spans of the document (1-based, end exclusive) as ONE undo step
+  // named `label` — a rename's edits. Unlike `setValue`, the caret,
+  // bookmarks, folds and breakpoints follow the text, and the change is
+  // reported through `onChange` as the user's edit.
+  applyEdits(edits as List(of CodeEditorTextEdit), label as String) as CodeEditor
+
+  // Name the undo step of the next document change the program makes
+  // (`setValue` of a restored version, say). Typing names its own steps.
+  labelNextEdit(label as String) as CodeEditor
+
+  // Undoes the last edit.
+  undo() as CodeEditor
+
+  // Redoes the last undone edit.
+  redo() as CodeEditor
+
+  // Bookmarks — marks on lines that follow the text as it is edited
+  // (replacing the whole document clears them). Toggle acts on the caret's
+  // line; next/previous move the caret, wrapping around.
+  toggleBookmark() as CodeEditor
+
+  // Moves the caret to the next bookmarked line (wrapping round).
+  nextBookmark() as CodeEditor
+
+  // Moves the caret to the previous bookmarked line (wrapping round).
+  previousBookmark() as CodeEditor
+
+  // Removes every bookmark.
+  clearBookmarks() as CodeEditor
+
+  // How many lines are bookmarked.
+  bookmarkCount() as Num
+
+  // Close the completion list; true when one was open. Escape does this
+  // inside the editor — but a dialog's Escape runs first, so an app whose
+  // editor sits in one closes the list itself (`onCompletionChange`).
+  closeCompletion() as Bool
+
+  // Open the in-editor find/replace panel (also bound to mod+f inside the
+  // editor). For an app's Edit ▸ Find menu item.
+  openSearch() as CodeEditor
+
+  // Selects the next match of the find panel's text.
+  findNext() as CodeEditor
+
+  // Selects the previous match of the find panel's text.
+  findPrevious() as CodeEditor
+
+  // Move the caret to a 1-based line/column and scroll it into view.
+  setSelection(selection as CodeEditorSelection) as CodeEditor
+
+  // Types text at the caret (replacing the selection).
+  insertAtCursor(text as String) as CodeEditor
+
+  // Adds text as a line of its own at the end and puts the caret there (at
+  // `cursorOffset` into it, or after it).
+  insertAtEnd(text as String) as CodeEditor
+
+  // Adds text as a line of its own at the end and puts the caret there (at
+  // `cursorOffset` into it, or after it).
+  insertAtEnd(text as String, cursorOffset as Num) as CodeEditor
+
+  // Adds a line at the end.
+  appendLine(text as String) as CodeEditor
+
+  // Replaces the whole text as one edit that can be undone (`doc` loads a new
+  // document instead).
+  replaceAll(text as String) as CodeEditor
+
+  // The text changed (by typing or from code): the text now.
+  onChange(fn as Fn(CodeEditorChangeEvent))
+
+  // The user changed the text (typing, pasting, undo), not code.
+  onUserEdit(fn as Fn(CodeEditorUserEditEvent))
+
+  // The caret moved.
+  onSelectionChange(fn as Fn(CodeEditorSelection))
+
+  // A click in the breakpoint gutter, with the 1-based line clicked.
+  onToggleBreakpoint(fn as Fn(CodeEditorToggleBreakpointEvent))
+
+  // An edit moved breakpoint marks; `lines` is the whole new set.
+  onBreakpointsMoved(fn as Fn(CodeEditorBreakpointsMovedEvent))
+
+  // With `dataTips(true)`: the pointer rests on an expression, or left it
+  // (null). Answer with `dataTip`.
+  onHoverExpression(fn as Fn(CodeEditorHover or Null))
+
+  // With `commandLine()`: Enter submitted this document.
+  onSubmit(fn as Fn(CodeEditorSubmitEvent))
+
+  // With `commandLine()`: Up on the first line (previous) or Down on the last
+  // (next) asked for a history step.
+  onHistoryStep(fn as Fn(CodeEditorHistoryStepEvent))
+
+  // The completion list opened (true) or closed (false).
+  onCompletionChange(fn as Fn(CodeEditorCompletionChangeEvent))
+
+  // A lightbulb was clicked: its 1-based line and where it is drawn (a menu
+  // of the line's code actions opens under it).
+  onCodeActionClick(fn as Fn(CodeEditorCodeActionClickEvent))
+
+  // The link of the data tip shown for this place was clicked.
+  onDataTipLink(fn as Fn(CodeEditorSelection))
+}
+
+// An output transcript and an optional command line. Evaluation, continuation
+// parsing, and persistence belong to the caller. The command line is a code
+// editor, so Tab indents (and accepts an open completion), as in any.
+class Console is Box {
+  // A transcript with a prompt, unless `prompt` is null (a print sink).
+  construct new()
+
+  // A transcript with a prompt, unless `prompt` is null (a print sink).
+  construct new(options as ConsoleOptions)
+
+  // Adds a line, or several, to the transcript (shown in batches, so a flood
+  // of output does not stall the desktop).
+  appendEntries(entry as List(of ConsoleEntry) or ConsoleEntry) as Console
+
+  // Copy the entire transcript, including queued and offscreen entries.
+  copyOutput() as Console
+
+  // Whether entered lines join the history (a busy evaluator can still
+  // receive and echo submissions without saving them).
+  recordHistory(enabled as Bool) as Console
+
+  // The lines entered so far, oldest first (what Up recalls).
+  getHistory() as List(of String)
+
+  // Replaces the history (a saved session's, say).
+  setHistory(history as List(of String)) as Console
+
+  // The prompt's editor, for a language service to wire (completion, hover,
+  // signature help); null for a print sink.
+  promptEditor() as CodeEditor or Null
+
+  // Puts the keyboard in the prompt.
+  focusPrompt() as Console
+
+  // Marks the prompt as continuing an unfinished entry (it shows … instead of
+  // >).
+  continuation(value as Bool) as Console
+
+  // Empties the transcript.
+  clear() as Console
+
+  // The user entered a line at the prompt.
+  onSubmit(fn as Fn(ConsoleSubmission))
+
+  // A linked entry (`ConsoleEntry.link`) was clicked.
+  onLinkActivate(fn as Fn(ConsoleEntry))
+
+  // The history changed: a line was entered, or it was replaced.
+  onHistoryChange(fn as Fn(ConsoleHistoryChangeEvent))
+
+  // The prompt's text changed: typed (`replaced` false), or put there by the
+  // Console — a submit's clear, a history recall — which the editor reports
+  // as no edit of its own.
+  onPromptChange(fn as Fn(ConsolePromptChangeEvent))
+}
+
+// A styled document, rendered: headings, lists, tables, code, quotes and
+// images, in a readable look (Help's by default).
+class MarkdownView is Box {
+  // A view of a document (none: empty until `document`).
+  construct new()
+
+  // A view of a document (none: empty until `document`).
+  construct new(document as StyledDocument)
+
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown as String
+
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown=(value as String)
+
+  // The document to show.
+  document(document as StyledDocument) as MarkdownView
+
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown(text as String) as MarkdownView
+
+  // The Markdown text given to `markdown` ("" once a document is given
+  // instead).
+  getMarkdown() as String
+
+  // `document()` that follows a signal.
+  bindDocument(signal as Signal(of StyledDocument) or Computed(of StyledDocument) or (Fn() as StyledDocument)) as MarkdownView
+
+  // Change the look; unspecified fields keep the default document look.
+  look(look as DocumentLookOverrides) as MarkdownView
+
+  // Resolve resource-keyed images: a ready source shows, loading and hidden
+  // images take no space, a missing one says so.
+  resources(resources as List(of DocumentResource)) as MarkdownView
+
+  // Fills the `embed` blocks with `key` with a widget (null leaves them
+  // empty). The view owns the widget from then on: it disposes the one a key
+  // held before, and every one when it is itself disposed.
+  embed(key as String) as MarkdownView
+
+  // Fills the `embed` blocks with `key` with a widget (null leaves them
+  // empty). The view owns the widget from then on: it disposes the one a key
+  // held before, and every one when it is itself disposed.
+  embed(key as String, widget as Widget) as MarkdownView
+
+  // Disposes every embedded widget (a new page brings its own).
+  clearEmbeds() as MarkdownView
+}
+
+// A word processor's page: styled text with headings, lists, links, colours
+// and floating embeds, kept as HTML (Page's file format). Formatting commands
+// act on the selection. The browser's editing surface stays in the renderer.
+class RichTextEditor is Widget {
+  // An empty editor with a profile's look and commands (`word-processor`, the
+  // one there is, when none is given: a Wrench form's editor).
+  construct new()
+
+  // An empty editor with a profile's look and commands (`word-processor`, the
+  // one there is, when none is given: a Wrench form's editor).
+  construct new(profile as "word-processor")
+
+  // Capture accepted editing work for persistence. Later input belongs to a
+  // later checkpoint; callers must retain request order when writing
+  // snapshots.
+  checkpointHtml() as String
+
+  // Await the accepted export snapshot, resolving live theme colors in the
+  // host.
+  checkpointStandaloneHtml() as String
+
+  // Await a plain-data tree snapshot for structured export.
+  checkpointNodes() as List(of RichTextHtmlNode)
+
+  // The content as HTML (Page's file format; theme colours stay theme
+  // colours).
+  getHtml() as String
+
+  // The markup for a file that leaves the desktop: every theme colour is
+  // written as the colour it paints now.
+  getStandaloneHtml() as String
+
+  // Await document admission and presentation before establishing a save
+  // baseline.
+  loadHtml(html as String) as String
+
+  // Await remote document admission without resetting an equivalent baseline.
+  receiveHtml(html as String) as String
+
+  // Undo or redo one accepted edit and await its presentation.
+  historyAction(action as "undo" or "redo") as String
+
+  // Null identifies the legacy browser owner, which does not expose its
+  // stack.
+  history() as RichTextHistory or Null
+
+  // Replaces the content with HTML (a Page file's). Before the editor is on
+  // screen (a form's Load), it is kept and loaded when the editor is.
+  setHtml(html as String) as RichTextEditor
+
+  // The content as a styled document (runs, headings, lists, quotes, code,
+  // tables). Images and embeds have no styled-document form yet.
+  getDocument() as StyledDocument
+
+  // Replace the content with a styled document (markdownDocument(src)…).
+  setDocument(document as StyledDocument) as RichTextEditor
+
+  // The content's text, without formatting.
+  plainText() as String
+
+  // How many characters the text has (the positions a range counts in).
+  length() as Num
+
+  // The content's HTML as a tree of nodes (for an exporter that walks it).
+  getNodes() as List(of RichTextHtmlNode)
+
+  // The selection now, or null when the editor has none.
+  selection() as RichTextSelection or Null
+
+  // Selects a range of the text.
+  select(selection as RichTextRange) as RichTextEditor
+
+  // The selected text.
+  selectedText() as String
+
+  // Applies a formatting command to the selection (`bold`, `justifyCenter`,
+  // `formatBlock` with `h1`, `fontSize` with a size…).
+  format(command as "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor") as RichTextEditor
+
+  // Applies a formatting command to the selection (`bold`, `justifyCenter`,
+  // `formatBlock` with `h1`, `fontSize` with a size…).
+  format(command as "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor", value as String) as RichTextEditor
+
+  // Colour the selection. Pass `colorPaint(color)`: a theme colour or a
+  // light/dark pair stays live in the document, following the accent and the
+  // mode; a fixed colour is stored as itself.
+  textColor(color as ThemeColor) as RichTextEditor
+
+  // Which of `commands` are on at the selection, and its block style (`P`,
+  // `H1`…).
+  formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState
+
+  // Insert inline HTML at the selection (or over `at`) and await
+  // presentation.
+  insertInline(html as String) as String
+
+  // Insert inline HTML at the selection (or over `at`) and await
+  // presentation.
+  insertInline(html as String, at as RichTextRange) as String
+
+  // The link at a text position, or null.
+  linkAt(at as Num) as RichTextLinkInfo or Null
+
+  // Link a range to an address (null unlinks it), optionally replacing its
+  // text.
+  setLink(range as RichTextRange) as String
+
+  // Link a range to an address (null unlinks it), optionally replacing its
+  // text.
+  setLink(range as RichTextRange, href as String) as String
+
+  // Link a range to an address (null unlinks it), optionally replacing its
+  // text.
+  setLink(range as RichTextRange, href as String, text as String) as String
+
+  // Marks ranges (a find's matches), one of them as the current.
+  setHighlights(ranges as List(of RichTextRange), activeIndex as Num) as RichTextEditor
+
+  // Removes the marks `setHighlights` made.
+  clearHighlights() as RichTextEditor
+
+  // Scrolls a marked range into view and makes it the current.
+  revealHighlight(index as Num) as RichTextEditor
+
+  // Await one replacement batch before refreshing search or persisting it.
+  replaceRanges(ranges as List(of RichTextRange), text as String) as String
+
+  // Replaces a range with plain text.
+  replaceRange(range as RichTextRange, text as String) as RichTextEditor
+
+  // Paste plain text over `range`, line breaks included, leaving the caret
+  // after it. Fires no input event: the caller records the edit.
+  pasteText(range as RichTextRange, text as String) as String
+
+  // The embed that is selected, or null.
+  selectedEmbed() as RichTextEmbedInfo or Null
+
+  // Where an embed is on screen, or null when it is gone.
+  embedRect(embedId as String) as Rect or Null
+
+  // How an embed sits: floated left or right, or inline in the text.
+  embedLayout(embedId as String) as "left" or "right" or "inline"
+
+  // An embed's stored text or style (a FancyText's), or null.
+  embedAttr(embedId as String, name as "data-text" or "data-style") as String or Null
+
+  // Replace an embed, returning its new id or null when the original is gone.
+  replaceEmbed(embedId as String, html as String) as String or Null
+
+  // Delete an embed and await the resulting document.
+  removeEmbed(embedId as String) as String
+
+  // Selects an embed (null: none).
+  setEmbedSelected() as RichTextEditor
+
+  // Selects an embed (null: none).
+  setEmbedSelected(embedId as String) as RichTextEditor
+
+  // Float an embed left or right, or put it inline, then await presentation.
+  setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String
+
+  // Whether the text can be edited.
+  setEditable(editable as Bool) as RichTextEditor
+
+  // Where the editor's page is on screen.
+  hostRect() as Rect
+
+  // The content as a PDF file's bytes.
+  exportPdf() as Bytes
+
+  // The user typed or deleted: the kind of input, its text, and whether an
+  // input method is composing.
+  onInput(fn as Fn(RichTextInputSample))
+
+  // Failed host input retains the original rejection value.
+  onError(fn as Fn(RichTextEditorErrorEvent))
+
+  // The selection changed.
+  onSelectionChange(fn as Fn(RichTextSelection or Null))
+
+  // Show the program's own menu for a right-click (or the menu key) in the
+  // editor; the browser's native menu is suppressed while a handler is set.
+  // Open it with `openContextMenu(request.x, request.y, …)`.
+  onContextMenu(fn as Fn(RichTextContextMenuRequest))
+
+  // An embed was clicked or double-clicked (null: a click outside every
+  // embed).
+  onEmbedClick(fn as Fn(RichTextEmbedClick or Null))
+
+  // The selected embed moved or resized: its id and where it is now (null:
+  // none selected).
+  onEmbedGeometry(fn as Fn(RichTextEmbedGeometry or Null))
+
+  // A key went down in the editor.
+  onKeys(fn as Fn(RichTextEditorKeysEvent))
+}
+
+// A web page in a box: an address or an HTML document, sandboxed. Links and
+// form submissions come back as events instead of navigating the desktop.
+class WebView is Widget {
+  // An empty view.
+  construct new()
+
+  // Shows the page at an address (null: nothing).
+  source() as WebView
+
+  // Shows the page at an address (null: nothing).
+  source(value as String) as WebView
+
+  // Follows a signal with the address.
+  bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as WebView
+
+  // Shows an HTML document given as text (instead of an address).
+  document(value as String) as WebView
+
+  // What the page may do, as the browser's sandbox flags (`allow-scripts
+  // allow-forms`…); none by default.
+  sandbox(value as String) as WebView
+
+  // Sends no referrer with the page's requests.
+  referrerPolicy(value as "no-referrer") as WebView
+
+  // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
+  // document.
+  postMessage(message as Any) as WebView
+
+  // A form in the page was submitted: its method, fields and action address.
+  onForm(fn as Fn(WebViewFormEvent))
+
+  // The page finished loading.
+  onLoad(fn as Fn(WebViewLoadEvent))
+
+  // A message from the page's own document (same origin only): a String, Num,
+  // Bool, null, List or Map. A message carrying binary data is not reported
+  // here.
+  onMessage(fn as Fn(WebViewMessageEvent))
+}
+
+// What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
+// pause, seek), and the playback clock as events.
+class MediaPlayer is Widget {
+  // Plays from this address (null: nothing loaded).
+  source() as MediaPlayer
+
+  // Plays from this address (null: nothing loaded).
+  source(value as String) as MediaPlayer
+
+  // Follows a signal with the source address.
+  bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as MediaPlayer
+
+  // Shows the player's own controls (play, the seek bar, volume).
+  controls() as MediaPlayer
+
+  // Shows the player's own controls (play, the seek bar, volume).
+  controls(value as Bool) as MediaPlayer
+
+  // Loads an address (the same as `source`), finishing once it is set.
+  load(url as String)
+
+  // Starts playing; finishes when playback has started, or fails with why it
+  // could not (the player is not on screen, the media will not play).
+  play()
+
+  // Pauses playback.
+  pause() as MediaPlayer
+
+  // Moves the playhead to a time, in seconds from the start.
+  seek(seconds as Num) as MediaPlayer
+
+  // Whether it is playing now.
+  isPlaying() as Bool
+
+  // The playhead's time, in seconds.
+  currentTime() as Num
+
+  // The media's length in seconds (0 until it is known).
+  duration() as Num
+
+  // The media loaded and can play.
+  onLoaded(fn as Fn(MediaPlayerLoadedEvent))
+
+  // The playhead moved: its time and the media's length, in seconds.
+  onTime(fn as Fn(MediaPlayerTimeEvent))
+
+  // Playback started or stopped.
+  onPlayingChange(fn as Fn(MediaPlayerPlayingChangeEvent))
+}
+
+// Plays a sound file, with the player's own controls.
+class AudioPlayer is MediaPlayer {
+  // A player with nothing loaded.
+  construct new()
+}
+
+// Plays a video, scaled to fit its box, with the player's own controls.
+class VideoPlayer is MediaPlayer {
+  // A player with nothing loaded; the picture fits inside its box.
+  construct new()
+
+  // How the picture fills the box: all of it inside (`contain`), the box
+  // covered (`cover`, cropping), or stretched (`fill`).
+  fit(value as "contain" or "cover" or "fill") as VideoPlayer
+}
+
+// A PDF document's pages, one under another on a grey desk, each drawn as it
+// scrolls into view. Give it a file's bytes with `open`; it reports the
+// document (`onLoad`: its pages and table of contents), the page in view
+// (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds
+// (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+class PdfPages is Widget {
+  // Pages with no document, fitted to their width.
+  construct new()
+
+  // The note shown while it has no document ("" shows none).
+  empty as String
+
+  // The note shown while it has no document ("" shows none).
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit as "width" or "page"
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit=(value as "width" or "page")
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom as Num
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom=(value as Num)
+
+  // Scrolls smoothly to a page (0 is the first).
+  page as Num
+
+  // Scrolls smoothly to a page (0 is the first).
+  page=(value as Num)
+
+  // Opens a document: a `.pdf` file's bytes.
+  open(bytes as Bytes) as PdfPages
+
+  // Closes the document.
+  close() as PdfPages
+
+  // Whether a document is open (from `open` until `close`).
+  hasDocument() as Bool
+
+  // The note shown while it has no document ("" shows none).
+  empty(text as String) as PdfPages
+
+  // The note shown while it has no document.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no document (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PdfPages
+
+  // Answers `onPasswordRequest` with the document's password.
+  password(value as String) as PdfPages
+
+  // Answers `onPasswordRequest` with no password: the document does not open,
+  // and `onLoadError` says why (`reason` "password").
+  cancelPassword() as PdfPages
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit(mode as "width" or "page") as PdfPages
+
+  // How the zoom fits the pages to the view, or null for a fixed scale.
+  getFit() as "width" or "page" or Null
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom(value as Num) as PdfPages
+
+  // The zoom the pages show at (a fit's, for a fit; 1 is 100%).
+  getZoom() as Num
+
+  // Scrolls smoothly to a page (0 is the first).
+  page(index as Num) as PdfPages
+
+  // The page in view (0 is the first).
+  getPage() as Num
+
+  // Shows a page at once (0 is the first), without scrolling to it.
+  jumpToPage(index as Num) as PdfPages
+
+  // How many pages the open document has (0 before it opens).
+  pageCount() as Num
+
+  // Finds text in every page and marks it (case ignored; "" finds nothing).
+  // `onFindResults` lists what it found, and the first is shown.
+  find(query as String) as PdfPages
+
+  // Shows a match `onFindResults` listed (its index) and marks it current.
+  showMatch(index as Num) as PdfPages
+
+  // The document opened: how many pages it has and its table of contents.
+  onLoad(fn as Fn(PdfDocumentInfo))
+
+  // The document did not open.
+  onLoadError(fn as Fn(PdfLoadError))
+
+  // The document wants a password: answer with `password` or
+  // `cancelPassword`.
+  onPasswordRequest(fn as Fn(PdfPasswordRequest))
+
+  // Another page came into view (0 is the first).
+  onPageChange(fn as Fn(PdfPagesPageChangeEvent))
+
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))
+
+  // `find` finished looking.
+  onFindResults(fn as Fn(PdfFindResults))
+}
+
+// The pages of a `PdfPages`, small, one under another: the page in view is
+// marked, and pressing one scrolls the pages to it.
+class PdfThumbnails is Widget {
+  // A strip of thumbnails showing no pages yet.
+  construct new()
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages as PdfPages or Null
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages=(value as PdfPages)
+
+  // The note shown while it has no document ("" shows none).
+  empty as String
+
+  // The note shown while it has no document ("" shows none).
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages() as PdfThumbnails
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages(pages as PdfPages) as PdfThumbnails
+
+  // The `PdfPages` whose pages it shows.
+  getPages() as PdfPages or Null
+
+  // The note shown while it has no document ("" shows none).
+  empty(text as String) as PdfThumbnails
+
+  // The note shown while it has no document.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no document (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PdfThumbnails
+}
+
+// A card stack's player: shows a `SlideDocument`'s cards, plays it in the
+// window (`mode("present")`: buttons follow their links and
+// `onPlayLink`/`onPlayNavigation` report them), presents it full screen and
+// exports it as a PDF. Authoring a stack is Slide's own designer, not this
+// player.
+class Slide is Widget {
+  // A player showing `document` (an empty 640×400 stack when none).
+  construct new()
+
+  // A player showing `document` (an empty 640×400 stack when none).
+  construct new(document as SlideDocument)
+
+  // Shows a stack: its size, backgrounds and cards.
+  document as SlideDocument
+
+  // Shows a stack: its size, backgrounds and cards.
+  document=(value as SlideDocument)
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard as Num
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard=(value as Num)
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode as "author" or "present"
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode=(value as "author" or "present")
+
+  // Shows a stack: its size, backgrounds and cards.
+  document(document as SlideDocument) as Slide
+
+  // The stack it shows.
+  getDocument() as SlideDocument
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard(card as Num) as Slide
+
+  // The card it shows (0 is the first).
+  getActiveCard() as Num
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode(mode as "author" or "present") as Slide
+
+  // Whether it plays the stack or shows a card still.
+  getMode() as "author" or "present"
+
+  // Presents a stack full screen, from a card (0 is the first): arrows and
+  // clicks move through it, and Escape ends it (`onPlayStop`).
+  startPresentation(document as SlideDocument) as Slide
+
+  // Presents a stack full screen, from a card (0 is the first): arrows and
+  // clicks move through it, and Escape ends it (`onPlayStop`).
+  startPresentation(document as SlideDocument, card as Num) as Slide
+
+  // Moves the presentation to a card (0 is the first).
+  navigatePresentation(card as Num) as Slide
+
+  // Ends the presentation.
+  stopPresentation() as Slide
+
+  // A stack as a PDF file's bytes, one page per card.
+  exportPdf(document as SlideDocument) as Bytes
+
+  // A button with a link was pressed while the stack plays or presents: which
+  // object (its id and layer). The program decides where it goes.
+  onPlayLink(fn as Fn(SlidePlayLink))
+
+  // The presentation moved to another card (arrows or a click).
+  onPlayNavigation(fn as Fn(SlidePlayNavigation))
+
+  // The presentation or play asked to end (Escape).
+  onPlayStop(fn as Fn(SlidePlayStopEvent))
+}
+
+// An editor operation's failure, with a readable message and its original
+// rejection.
+class RichTextFailure {
+  // The failure's message for display.
+  message as String // read-only
+
+  // Throw the exact original rejection, including non-Error values.
+  raise()
+}
+
+// A place in the text: a line and column, 1-based.
+class CodeEditorSelection(of T as CodeEditor) {
+  // The line, from 1.
+  line as Num
+
+  // The column, from 1.
+  col as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// The main selection's extent, 1-based, `from` before `to` whichever way it
+// was made; equal when nothing is selected (the caret).
+class CodeEditorSelectionRange {
+  // Where it starts.
+  from as CodeEditorSelection
+
+  // Where it ends (the same place for a caret).
+  to as CodeEditorSelection
+}
+
+// An editor's undo history: the steps it can undo and redo.
+class CodeEditorHistory {
+  // Applied events, oldest first.
+  undo as List(of CodeEditorHistoryStep)
+
+  // Undone events, the next redo first.
+  redo as List(of CodeEditorHistoryStep)
+}
+
+// The expression under the pointer: a name or a dotted chain of names up to
+// the word the pointer is on (`text1.text`, `this.count`, `_total`), with the
+// 1-based line and column it starts at.
+class CodeEditorHover(of T as CodeEditor) {
+  // The expression under the pointer (a dotted chain up to the word).
+  expression as String
+
+  // Its line, from 1.
+  line as Num
+
+  // Its column, from 1.
+  col as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A box in the page's client coordinates.
+class CodeEditorBounds {
+  // The left edge, in desktop pixels.
+  left as Num
+
+  // The top edge.
+  top as Num
+
+  // The right edge.
+  right as Num
+
+  // The bottom edge.
+  bottom as Num
+}
+
+// A line the user entered at the prompt.
+class ConsoleSubmission(of T as Console) {
+  // The text entered.
+  line as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// One line of a console's transcript.
+class ConsoleEntry(of T as Console) {
+  // What the line is: `stdout`, `result`, `error`, `input` or `info`.
+  kind as "stdout" or "result" or "error" or "input" or "info"
+
+  // The line's text.
+  text as String
+
+  // An app-defined target (an error's source line, say). A linked entry is
+  // clickable, and `onLinkActivate` reports the entry back.
+  link as String or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// One node of the content's HTML, as plain data (`getNodes`).
+class RichTextHtmlNode {
+  // The node's kind: 1 an element, 3 text.
+  nodeType as Num
+
+  // A text node's text (null for an element).
+  nodeValue as String or Null
+
+  // An element's tag (`P`, `STRONG`…).
+  tagName as String
+
+  // All the text inside it.
+  textContent as String
+
+  // Its children, text nodes included.
+  childNodes as List(of RichTextHtmlNode)
+
+  // Its element children.
+  children as List(of RichTextHtmlNode)
+
+  // Its attributes, by name.
+  attrs as Map(of String, String)
+
+  // Its HTML, itself included.
+  outerHTML as String
+}
+
+// Accepted edit history, ordered for undo and redo.
+class RichTextHistory {
+  // Accepted undo steps, oldest first.
+  undo as List(of RichTextHistoryStep)
+
+  // Next redo first.
+  redo as List(of RichTextHistoryStep)
+}
+
+// A selection: a range of the text, and which way it was made.
+class RichTextSelection(of T as RichTextEditor) {
+  // Which way it was made: `forward`, `backward`, or `none`.
+  direction as "forward" or "backward" or "none"
+
+  // The first position (characters from the start).
+  from as Num
+
+  // The position after the last (the same as `from` for a caret).
+  to as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Which formatting commands are on at the selection, and its block style.
+class RichTextFormatState {
+  // The commands that are on at the selection.
+  active as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")
+
+  // The selection's block style (`P`, `H1`, `BLOCKQUOTE`…).
+  block as String
+}
+
+// A link in the text: its range, address and text.
+class RichTextLinkInfo {
+  // Where the link starts.
+  from as Num
+
+  // Where it ends.
+  to as Num
+
+  // Its address.
+  href as String
+
+  // Its text.
+  text as String
+}
+
+// An embed in the text: its id, what it is, its position and where it is on
+// screen.
+class RichTextEmbedInfo {
+  // The embed's id.
+  id as String
+
+  // What it is: a `fancytext` or `clipart`.
+  kind as "fancytext" or "clipart"
+
+  // Its position in the text.
+  from as Num
+
+  // Where it is on screen.
+  rect as Rect
+}
+
+// An edit the user made: its kind (`insertText`, `deleteContentBackward`…),
+// its text, and whether an input method is composing.
+class RichTextInputSample(of T as RichTextEditor) {
+  // What kind of input it was (`insertText`, `deleteContentBackward`,
+  // `insertParagraph`…).
+  inputType as String
+
+  // The text it typed, or null.
+  data as String or Null
+
+  // Whether an input method is still composing.
+  composing as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A context-menu request over a `RichTextEditor`: where (the same position
+// and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the
+// same way over any widget) plus the editing state the menu acts on. The
+// caret has already moved to the pressed place when it was outside the
+// selection.
+class RichTextContextMenuRequest(of T as RichTextEditor) {
+  // The selection when it was pressed, or null.
+  selection as RichTextSelection or Null
+
+  // The selected text.
+  selectedText as String
+
+  // The link under the pressed place, or null.
+  link as RichTextLinkInfo or Null
+
+  // The embed under the pressed place, or null.
+  embed as RichTextEmbedInfo or Null
+
+  // Whether the text can be edited.
+  editable as Bool
+
+  // Where the pointer was, in pixels from the left of the window.
+  x as Num
+
+  // Where the pointer was, in pixels from the top of the window.
+  y as Num
+
+  // The left edge, in pixels.
+  left as Num
+
+  // The top edge, in pixels.
+  top as Num
+
+  // The right edge, in pixels.
+  right as Num
+
+  // The bottom edge, in pixels.
+  bottom as Num
+
+  // The widget's rectangle when it happened.
+  bounds as Rect
+
+  // The modifier keys held.
+  modifiers as EventModifiers
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A click on an embed: which one, and whether it was a double click.
+class RichTextEmbedClick(of T as RichTextEditor) {
+  // Whether it was a double click.
+  double as Bool
+
+  // The embed's id.
+  id as String
+
+  // What it is: a `fancytext` or `clipart`.
+  kind as "fancytext" or "clipart"
+
+  // Its position in the text.
+  from as Num
+
+  // Where it is on screen.
+  rect as Rect
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Where an embed is now (`onEmbedGeometry`).
+class RichTextEmbedGeometry(of T as RichTextEditor) {
+  // The embed's id.
+  id as String
+
+  // Where it is on screen.
+  rect as Rect
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A document that opened.
+class PdfDocumentInfo(of T as PdfPages) {
+  // How many pages it has.
+  pages as Num
+
+  // Its table of contents (empty when it has none).
+  outline as List(of PdfOutlineEntry)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Why a document did not open: it wanted a password nobody gave, or it could
+// not be read (`message` says what pdf.js found wrong).
+class PdfLoadError(of T as PdfPages) {
+  // "password": no password was given; "invalid": the file is not a PDF it
+  // can read.
+  reason as "password" or "invalid"
+
+  // What went wrong, when it was "invalid" ("" otherwise).
+  message as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// The document asked for its password.
+class PdfPasswordRequest(of T as PdfPages) {
+  // The last password given was wrong.
+  retry as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What Find found, in page order.
+class PdfFindResults(of T as PdfPages) {
+  // What was looked for.
+  query as String
+
+  // Every place it was found.
+  matches as List(of PdfFindMatch)
+
+  // The match shown as current (-1 when there are none).
+  current as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A stack of cards: what a Slide shows.
+class SlideDocument {
+  // The format's version (1).
+  version as Num
+
+  // A card's width, px.
+  width as Num
+
+  // A card's height, px.
+  height as Num
+
+  // The backgrounds cards are drawn over.
+  backgrounds as List(of SlideBackground)
+
+  // The cards, in order.
+  cards as List(of SlideCard)
+}
+
+// A linked object pressed while the stack plays.
+class SlidePlayLink(of T as Slide) {
+  // The object's id.
+  id as String
+
+  // Whether it is on the card or its background.
+  layer as "card" or "background"
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// The presentation moved.
+class SlidePlayNavigation(of T as Slide) {
+  // The card it shows now (0 is the first).
+  card as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// One named step of the editor's undo history (the History panel).
+class CodeEditorHistoryStep {
+  // The step's id (what `jumpTo` names).
+  id as Num
+
+  // What the step did ("Typing", "Paste", a rename).
+  label as String
+}
+
+// One accepted edit in the rich-text history.
+class RichTextHistoryStep {
+  // Stable edit identifier.
+  id as Num
+
+  // Human-readable operation label.
+  label as String
+}
+
+// One entry of a document's table of contents.
+class PdfOutlineEntry {
+  // What the entry says.
+  title as String
+
+  // The page it goes to (0-based), or null when it names none.
+  page as Num or Null
+
+  // The entries under it.
+  children as List(of PdfOutlineEntry)
+}
+
+// One place Find found the query.
+class PdfFindMatch {
+  // The page (0-based).
+  page as Num
+
+  // The text just before it ("…" first when it goes on).
+  before as String
+
+  // The text found, as the page spells it.
+  match as String
+
+  // The text just after it ("…" last when it goes on).
+  after as String
+}
+
+// What several cards share, drawn under them.
+class SlideBackground {
+  // What cards name it by.
+  id as String
+
+  // Its painting, as a PNG data URL (none: blank).
+  paint as String or Null
+
+  // Its objects, back to front.
+  objects as List(of SlideObject)
+}
+
+// One card of a stack.
+class SlideCard {
+  // Unique in the stack.
+  id as String
+
+  // The background it is drawn over.
+  backgroundId as String
+
+  // Its painting, as a PNG data URL (none: blank).
+  paint as String or Null
+
+  // How it comes in when played ("none", "dissolve", "wipe-left"…).
+  transition as String
+
+  // Its objects, back to front.
+  objects as List(of SlideObject)
+}
+
+// One thing on a card or background: text, a button, an image or a shape
+// (`kind` says which).
+class SlideObject {
+  // Unique on its card or background.
+  id as String
+
+  // Its left edge on the card, px.
+  x as Num
+
+  // Its top edge on the card, px.
+  y as Num
+
+  // Its width, px.
+  width as Num
+
+  // Its height, px.
+  height as Num
+
+  // What it is: "text", "button", "image" or "shape".
+  kind as String
+
+  // Its text, plain.
+  text as String or Null
+
+  // Its text in styled stretches (none: all plain).
+  runs as List(of SlideTextRun) or Null
+
+  // What the button says.
+  label as String or Null
+
+  // The picture's URL (a data URL or a file's).
+  src as String or Null
+
+  // What the picture shows, for whoever cannot see it.
+  alt as String or Null
+
+  // Which shape.
+  shape as "rect" or "ellipse" or "line" or Null
+
+  // `Color` text (`accent`, `#336699`, `#336699/#88aadd`); a theme colour or
+  // a pair stays live, following the accent and mode.
+  stroke as String or Null
+
+  // The outline's width, px.
+  strokeWidth as Num or Null
+
+  // `Color` text, or `none`.
+  fill as String or Null
+}
+
+// A stretch of a text object's text in one style.
+class SlideTextRun {
+  // The characters.
+  text as String
+
+  // Bold.
+  bold as Bool or Null
+
+  // Italic.
+  italic as Bool or Null
+
+  // Underlined.
+  underline as Bool or Null
+}
+
+// What a CodeEditor's Change event carries.
+class CodeEditorChangeEvent(of T as CodeEditor) {
+  // The text changed (by typing or from code): the text now.
+  document as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's UserEdit event carries.
+class CodeEditorUserEditEvent(of T as CodeEditor) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's ToggleBreakpoint event carries.
+class CodeEditorToggleBreakpointEvent(of T as CodeEditor) {
+  // A click in the breakpoint gutter, with the 1-based line clicked.
+  line as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's BreakpointsMoved event carries.
+class CodeEditorBreakpointsMovedEvent(of T as CodeEditor) {
+  // An edit moved breakpoint marks; `lines` is the whole new set.
+  lines as List(of Num)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's Submit event carries.
+class CodeEditorSubmitEvent(of T as CodeEditor) {
+  // With `commandLine()`: Enter submitted this document.
+  document as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's HistoryStep event carries.
+class CodeEditorHistoryStepEvent(of T as CodeEditor) {
+  // With `commandLine()`: Up on the first line (previous) or Down on the last
+  // (next) asked for a history step.
+  direction as "previous" or "next"
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's CompletionChange event carries.
+class CodeEditorCompletionChangeEvent(of T as CodeEditor) {
+  // The completion list opened (true) or closed (false).
+  open as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a CodeEditor's CodeActionClick event carries.
+class CodeEditorCodeActionClickEvent(of T as CodeEditor) {
+  // A lightbulb was clicked: its 1-based line and where it is drawn (a menu
+  // of the line's code actions opens under it).
+  line as Num
+
+  // A lightbulb was clicked: its 1-based line and where it is drawn (a menu
+  // of the line's code actions opens under it).
+  bounds as CodeEditorBounds
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Console's HistoryChange event carries.
+class ConsoleHistoryChangeEvent(of T as Console) {
+  // The history changed: a line was entered, or it was replaced.
+  history as List(of String)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Console's PromptChange event carries.
+class ConsolePromptChangeEvent(of T as Console) {
+  // The prompt's text changed: typed (`replaced` false), or put there by the
+  // Console — a submit's clear, a history recall — which the editor reports
+  // as no edit of its own.
+  text as String
+
+  // The prompt's text changed: typed (`replaced` false), or put there by the
+  // Console — a submit's clear, a history recall — which the editor reports
+  // as no edit of its own.
+  replaced as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a RichTextEditor's Error event carries.
+class RichTextEditorErrorEvent(of T as RichTextEditor) {
+  // Failed host input retains the original rejection value.
+  error as RichTextFailure
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a RichTextEditor's Keys event carries.
+class RichTextEditorKeysEvent(of T as RichTextEditor) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // Whether the key went "down" or "up".
+  kind as "up" or "down"
+
+  // The key's value ("a", "Enter", "ArrowUp").
+  key as String
+
+  // The physical key ("KeyA", "Enter"), whatever the layout.
+  code as String
+
+  // The key's number (65 for A), 0 when the platform has none.
+  keyCode as Num or Null
+
+  // Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2
+  // right, 3 keypad.
+  location as Num or Null
+
+  // Whether the focus is in a text field.
+  inText as Bool or Null
+
+  // Whether the key is repeating because it is held down.
+  repeat as Bool
+
+  // Whether an input method is composing text.
+  composing as Bool
+
+  // The modifier keys held.
+  modifiers as EventModifiers
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a WebView's Form event carries.
+class WebViewFormEvent(of T as WebView) {
+  // A form in the page was submitted: its method, fields and action address.
+  method as "GET" or "POST"
+
+  // A form in the page was submitted: its method, fields and action address.
+  fields as Map(of String, String)
+
+  // A form in the page was submitted: its method, fields and action address.
+  action as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a WebView's Load event carries.
+class WebViewLoadEvent(of T as WebView) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a WebView's Message event carries.
+class WebViewMessageEvent(of T as WebView) {
+  // A message from the page's own document (same origin only): a String, Num,
+  // Bool, null, List or Map. A message carrying binary data is not reported
+  // here.
+  message as Any
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a MediaPlayer's Loaded event carries.
+class MediaPlayerLoadedEvent(of T as MediaPlayer) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a MediaPlayer's Time event carries.
+class MediaPlayerTimeEvent(of T as MediaPlayer) {
+  // The playhead moved: its time and the media's length, in seconds.
+  currentTime as Num
+
+  // The playhead moved: its time and the media's length, in seconds.
+  duration as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a MediaPlayer's PlayingChange event carries.
+class MediaPlayerPlayingChangeEvent(of T as MediaPlayer) {
+  // Playback started or stopped.
+  playing as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a PdfPages's PageChange event carries.
+class PdfPagesPageChangeEvent(of T as PdfPages) {
+  // Another page came into view (0 is the first).
+  page as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a PdfPages's ZoomChange event carries.
+class PdfPagesZoomChangeEvent(of T as PdfPages) {
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  zoom as Num
+
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  fit as "width" or "page" or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Slide's PlayStop event carries.
+class SlidePlayStopEvent(of T as Slide) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}

@@ -6,8 +6,8 @@
 import {
   Box,
   Button,
+  CodeEditor,
   EmptyState,
-  Input,
   Label,
   SelectList,
   Tree,
@@ -24,7 +24,14 @@ import {
 import { root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import type { WrenDebugVariable, WrenEvaluation, WrenValueRef } from "../../sdk/wren/index.ts";
-import { localsNodes, refOfKey, stackRows, valueNode, type StackRow } from "./debug-model.ts";
+import {
+  localsNodes,
+  refOfKey,
+  stackRows,
+  valueNode,
+  typedValue,
+  type StackRow,
+} from "./debug-model.ts";
 import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 
 export interface DebugPanelOpts {
@@ -88,7 +95,7 @@ function valueTree(
   effect(() => {
     const list = nodes(loaded.get()) ?? [];
     const expanded = open.get();
-    untrack(() => tree.nodes(list).expanded(expanded));
+    untrack(() => tree.nodes(list).expanded([...expanded]));
   });
   return tree;
 }
@@ -118,19 +125,16 @@ export function buildCallStackPanel(opts: DebugPanelOpts): Box {
     return pause ? stackRows(pause, opts.unitName) : [];
   });
   const current = computed(() => `f${opts.frame.get()}`);
-  const list = new SelectList<string>(
-    computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))),
-    current,
-    {
-      onChange: (id) => {
-        const row = rows.get().find((r) => r.id === id);
-        if (row?.frame === null || row?.frame === undefined) return;
-        opts.frame.set(row.frame);
-        opts.onFrame(row.frame);
-      },
-      empty: "The call stack shows here when the program is stopped.",
-    },
-  )
+  const list = new SelectList<string>()
+    .bindRows(computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))))
+    .bindValue(current)
+    .onChange((id) => {
+      const row = rows.get().find((r) => r.id === id);
+      if (row?.frame === null || row?.frame === undefined) return;
+      opts.frame.set(row.frame);
+      opts.onFrame(row.frame);
+    })
+    .empty("The call stack shows here when the program is stopped.")
     .grow()
     .minH(0)
     .scrollY();
@@ -142,6 +146,9 @@ export interface QuickWatchOpts {
   readonly expression: string;
   readonly evaluate: (expression: string) => Promise<WrenEvaluation>;
   readonly children: (ref: WrenValueRef) => Promise<readonly WrenDebugVariable[]>;
+  /** Give the expression editor the app's language service (completion
+   *  and hover over the program and the stopped frame). */
+  readonly wire?: (editor: CodeEditor) => void;
 }
 
 /** Quick Watch: evaluate an expression in the selected frame and expand its
@@ -153,9 +160,8 @@ export async function openQuickWatch(opts: QuickWatchOpts): Promise<string | nul
     dispose,
   }));
   try {
-    // VB6's Quick Watch: Add Watch is the default button (Enter), Close
-    // (Escape) leaves. Evaluate re-reads the value after the expression is
-    // edited.
+    // VB6's Quick Watch: Add Watch is the default button, Close (Escape)
+    // leaves. Enter in the expression, or Evaluate, re-reads its value.
     const choice = await customDialog({
       title: "Quick Watch",
       body,
@@ -169,10 +175,18 @@ export async function openQuickWatch(opts: QuickWatchOpts): Promise<string | nul
   }
 }
 
-function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
+function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: CodeEditor } {
   const result = signal<WrenEvaluation | null>(null);
   const stamp = signal(0);
-  const input = new Input().value(opts.expression).codeFont().grow().minW(0);
+  // A code editor's command line: Enter evaluates what is typed.
+  const input = new CodeEditor()
+    .language("wren")
+    .commandLine()
+    .doc(opts.expression)
+    .grow()
+    .minW(0)
+    .onSubmit(() => void run());
+  opts.wire?.(input);
   async function run(): Promise<void> {
     const expression = input.getValue().trim();
     if (!expression) return;
@@ -185,7 +199,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
         const r = result.get();
         if (!r) return "";
         if (!r.ok) return `${r.kind === "compile" ? "Compile" : "Runtime"} error: ${r.message}`;
-        return `${r.value.value}   (${r.value.type})`;
+        return typedValue(r.value.type, r.value.value);
       }),
     )
     .codeFont()
@@ -227,7 +241,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
       tree,
       new Label("Evaluating runs the code: a method or property the expression calls really runs.")
         .size(12)
-        .color(fg(0.55)),
+        .foreground(fg(0.55)),
     ]);
   void run();
   return { body, input };

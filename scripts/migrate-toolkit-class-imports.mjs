@@ -202,24 +202,43 @@ function widgetExports() {
 }
 const WIDGET_EXPORTS = widgetExports();
 
-function toolkitExports() {
-  const path = resolve(root, "sdk/gui/toolkit.ts");
-  if (!existsSync(path)) return new Set();
-  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+/** Resolves a relative module specifier written in `fromPath` to an absolute
+ * on-disk path, or null when it is not a local relative specifier (a bare
+ * package import) or the target file does not exist. */
+function resolveRelativeSpecifier(fromPath, specifierText) {
+  if (!specifierText.startsWith(".")) return null;
+  const resolved = resolve(dirname(fromPath), specifierText.replace(/[?#].*$/, ""));
+  return existsSync(resolved) ? resolved : null;
+}
+
+/** Every name importable from `path`, following `export * from "<local>"`
+ * barrels (toolkit.ts's Bars/Status/Lists/Content group modules) so a name
+ * only reachable through one of them is not missed. */
+function collectExportedNames(path, visited = new Set()) {
   const names = new Set();
+  const real = resolve(path);
+  if (visited.has(real) || !existsSync(real)) return names;
+  visited.add(real);
+  const file = ts.createSourceFile(real, readFileSync(real, "utf8"), ts.ScriptTarget.Latest, true);
   for (const statement of file.statements) {
-    if (
-      ts.isExportDeclaration(statement) &&
-      statement.exportClause &&
-      ts.isNamedExports(statement.exportClause)
-    ) {
-      for (const item of statement.exportClause.elements) {
-        // Keep compatibility base implementation names so direct imports can
-        // be canonicalized to their retained public aliases (RBox as Box).
-        names.add(item.name.text);
-        if (item.propertyName && WIDGET_RENAME_EXCLUSIONS.has(item.name.text))
-          names.add(item.propertyName.text);
+    if (ts.isExportDeclaration(statement)) {
+      if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+        for (const item of statement.exportClause.elements) {
+          // Keep compatibility base implementation names so direct imports can
+          // be canonicalized to their retained public aliases (RBox as Box).
+          names.add(item.name.text);
+          if (item.propertyName && WIDGET_RENAME_EXCLUSIONS.has(item.name.text))
+            names.add(item.propertyName.text);
+        }
+      } else if (
+        !statement.exportClause &&
+        statement.moduleSpecifier &&
+        ts.isStringLiteral(statement.moduleSpecifier)
+      ) {
+        const target = resolveRelativeSpecifier(real, statement.moduleSpecifier.text);
+        if (target) for (const name of collectExportedNames(target, visited)) names.add(name);
       }
+      continue;
     }
     if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
       continue;
@@ -237,46 +256,70 @@ function toolkitExports() {
   }
   return names;
 }
+function toolkitExports() {
+  const path = resolve(root, "sdk/gui/toolkit.ts");
+  if (!existsSync(path)) return new Set();
+  return collectExportedNames(path);
+}
 const TOOLKIT_EXPORTS = toolkitExports();
+
+/** Named-export items reachable from `path` whose defining module specifier
+ * contains "widgets/", following `export * from "<local>"` barrels the same
+ * way `collectExportedNames` does — so a widget class re-exported through a
+ * group module (bars.ts, status.ts, lists.ts, content.ts, …) is found the
+ * same as one toolkit.ts exports directly. */
+function widgetExportItems(path, visited = new Set()) {
+  const real = resolve(path);
+  if (visited.has(real) || !existsSync(real)) return [];
+  visited.add(real);
+  const file = ts.createSourceFile(real, readFileSync(real, "utf8"), ts.ScriptTarget.Latest, true);
+  const items = [];
+  for (const statement of file.statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      !statement.moduleSpecifier ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
+    const specifierText = statement.moduleSpecifier.text;
+    if (!statement.exportClause) {
+      const target = resolveRelativeSpecifier(real, specifierText);
+      if (target) items.push(...widgetExportItems(target, visited));
+      continue;
+    }
+    if (!ts.isNamedExports(statement.exportClause)) continue;
+    if (!/(?:^|\/)widgets\//.test(specifierText)) continue;
+    items.push(...statement.exportClause.elements);
+  }
+  return items;
+}
 
 function widgetRenameMap() {
   const result = new Map();
   const path = resolve(root, "sdk/gui/toolkit.ts");
   if (!existsSync(path)) return result;
-  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
-  for (const statement of file.statements) {
-    if (
-      ts.isExportDeclaration(statement) &&
-      statement.exportClause &&
-      ts.isNamedExports(statement.exportClause) &&
-      statement.moduleSpecifier &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      /(?:^|\/)widgets\//.test(statement.moduleSpecifier.text)
-    ) {
-      for (const item of statement.exportClause.elements) {
-        const sourceName = item.propertyName?.text;
-        const publicName = item.name.text;
-        const rawPublic = !sourceName && publicName.startsWith("R");
-        const naturalRawPublic =
-          !sourceName && /^[A-Z][A-Za-z0-9]*$/.test(publicName) && !publicName.startsWith("R");
-        const exactAlias = sourceName && publicName === sourceName.slice(1);
-        const naturalPublic =
-          sourceName && /^[A-Z][A-Za-z0-9]*$/.test(sourceName) && publicName === sourceName;
-        const name = rawPublic
-          ? publicName
-          : naturalRawPublic
-            ? `R${publicName}`
-            : exactAlias
-              ? sourceName
-              : naturalPublic
-                ? `R${sourceName}`
-                : null;
-        if (!name || !name.startsWith("R") || name.length < 2) continue;
-        if (WIDGET_RENAME_EXCLUSIONS.has(name)) continue;
-        const replacement = name.slice(1);
-        if (/^[A-Z]/.test(replacement)) result.set(name, replacement);
-      }
-    }
+  for (const item of widgetExportItems(path)) {
+    const sourceName = item.propertyName?.text;
+    const publicName = item.name.text;
+    const rawPublic = !sourceName && publicName.startsWith("R");
+    const naturalRawPublic =
+      !sourceName && /^[A-Z][A-Za-z0-9]*$/.test(publicName) && !publicName.startsWith("R");
+    const exactAlias = sourceName && publicName === sourceName.slice(1);
+    const naturalPublic =
+      sourceName && /^[A-Z][A-Za-z0-9]*$/.test(sourceName) && publicName === sourceName;
+    const name = rawPublic
+      ? publicName
+      : naturalRawPublic
+        ? `R${publicName}`
+        : exactAlias
+          ? sourceName
+          : naturalPublic
+            ? `R${sourceName}`
+            : null;
+    if (!name || !name.startsWith("R") || name.length < 2) continue;
+    if (WIDGET_RENAME_EXCLUSIONS.has(name)) continue;
+    const replacement = name.slice(1);
+    if (/^[A-Z]/.test(replacement)) result.set(name, replacement);
   }
   return result;
 }
@@ -1037,8 +1080,8 @@ function isWidgetSourcePath(path) {
 }
 // Only in-memory fixture programs share the registry: a whole-project program
 // would pin ~2800 parsed trees (and their text) for the life of the process.
-function createProjectLanguageService(sources, { shareLib = false } = {}) {
-  const fileNames = [...sources.keys()];
+function createProjectLanguageService(sources, { shareLib = false, rootPaths = null } = {}) {
+  const fileNames = rootPaths ?? [...sources.keys()];
   const host = {
     getCompilationSettings: () => ({
       target: ts.ScriptTarget.Latest,
@@ -1190,6 +1233,57 @@ function kernelTerminologySources(overrides = new Map(), { tracked = true, paths
   return { sources, selected: paths ? new Set(paths.map((path) => resolve(root, path))) : null };
 }
 
+function moduleSpecifierStems(moduleRenames) {
+  const stems = new Set();
+  for (const from of moduleRenames.keys()) {
+    const base = from
+      .replace(/\.tsx?$/, "")
+      .split(/[\\/]/)
+      .pop();
+    if (base) stems.add(base);
+  }
+  return stems;
+}
+
+// A rename location is always a literal occurrence of the renamed
+// identifier's text, and a rewritten relative import specifier always
+// contains the moved module's basename. So any file that could possibly
+// need an edit contains one of these substrings — a cheap text scan finds
+// every candidate without parsing the ~2800 tracked files that can't
+// possibly match. Building the TypeScript program with only this root set
+// (instead of the whole tracked tree) is what turns a multi-second
+// whole-project parse+bind into a handful of root files; the host still
+// falls back to disk for anything a root file imports, so semantic
+// resolution (declarations, findRenameLocations, alias checks) is
+// unaffected.
+function kernelTerminologyScanPaths(
+  sources,
+  overrides,
+  { renameMap, declarationPaths, moduleRenames },
+) {
+  const scan = new Set();
+  for (const path of overrides.keys()) scan.add(resolve(root, path));
+  // A declaration path may name a file that no longer exists (a stale
+  // MOUNT_API_DECLARATION_PATHS entry pointing past a since-removed module) —
+  // only scan it if it is one of the sources actually on hand, exactly as the
+  // unrestricted scan only ever parsed paths present in `sources`.
+  for (const relPath of declarationPaths.values()) {
+    const path = resolve(root, relPath);
+    if (sources.has(path)) scan.add(path);
+  }
+  const needles = [...renameMap.keys()];
+  const moduleStems = moduleRenames ? [...moduleSpecifierStems(moduleRenames)] : [];
+  for (const [path, text] of sources) {
+    if (scan.has(path)) continue;
+    if (needles.some((needle) => text.includes(needle))) {
+      scan.add(path);
+      continue;
+    }
+    if (moduleStems.some((stem) => text.includes(stem))) scan.add(path);
+  }
+  return scan;
+}
+
 export function migrateKernelTerminologySources(overrides = new Map(), options = {}) {
   const { allowUnsupported = false } = options;
   const renameMap = options.renameMap ?? KERNEL_TERMINOLOGY_RENAMES;
@@ -1197,14 +1291,25 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   const moduleRenames = options.moduleRenames ?? null;
   const tracked = options.tracked !== false;
   const { sources, selected } = kernelTerminologySources(overrides, options);
-  const language = createProjectLanguageService(sources, { shareLib: !tracked });
+  // Fixture mode (tracked: false) already hands in a small, hand-curated
+  // source set — scan it in full. A tracked run reads the whole project, so
+  // narrow the program's root files to the ones a match could possibly live
+  // in (see kernelTerminologyScanPaths).
+  const scanPaths = tracked
+    ? kernelTerminologyScanPaths(sources, overrides, { renameMap, declarationPaths, moduleRenames })
+    : new Set(sources.keys());
+  const language = createProjectLanguageService(sources, {
+    shareLib: !tracked,
+    rootPaths: [...scanPaths],
+  });
   const program = language.getProgram();
   if (!program) throw new MigrationError("cannot create TypeScript program for kernel terminology");
   const checker = program.getTypeChecker();
-  // The language service already parses the whole project. Reuse its trees;
+  // The language service already parses the scanned files. Reuse its trees;
   // only parse directly if the compiler omitted a source from the program.
   const parsed = new Map();
-  for (const [path, text] of sources) {
+  for (const path of scanPaths) {
+    const text = sources.get(path);
     parsed.set(
       path,
       program.getSourceFile(path) ??

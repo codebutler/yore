@@ -17,8 +17,11 @@ git -C "$SOURCE" diff --cached --quiet
 (cd "$SOURCE" && GIT_SYNC_DEPS_SKIP_EMSDK=1 python3 tools/git-sync-deps)
 [[ $(git -C "$SOURCE/third_party/externals/emsdk" rev-parse HEAD) == "$EMSDK_COMMIT" ]]
 [[ $(shasum -a 256 "$HERE/patches/css-line-height.patch" | cut -d' ' -f1) == 377e9462fb011ce68ddb943c14fbeb386c67d25a7d22164b04ad44d0f1c78fbf ]]
+[[ $(shasum -a 256 "$HERE/patches/memory.patch" | cut -d' ' -f1) == 7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9 ]]
 git -C "$SOURCE" apply --check "$HERE/patches/css-line-height.patch"
+git -C "$SOURCE" apply --check "$HERE/patches/memory.patch"
 git -C "$SOURCE" apply "$HERE/patches/css-line-height.patch"
+git -C "$SOURCE" apply "$HERE/patches/memory.patch"
 
 docker run --rm --platform linux/amd64 -v "$SOURCE:/src" -w /src "$IMAGE" \
   bash -lc 'third_party/externals/emsdk/emsdk install 4.0.7 &&

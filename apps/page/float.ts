@@ -23,6 +23,7 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { Rect } from "../../sdk/platform/renderer/types.ts";
@@ -60,7 +61,7 @@ export function hideFloatPopover(entry: PageEntry): void {
 // what PAINTED was base.css's button face minus those two: its `3px 12px`
 // padding applied, and inside the 26px border-box width that padding is what
 // places the chevron glyphs. Hence no `.p(0)` here (it would re-center them
-// 6px left of where the classic app draws them), and `borderNone()` rather
+// 6px left of where the classic app draws them), and `noBorder()` rather
 // than `border("none")` — the border family composes a shorthand, so the
 // latter used to build `border: 1px solid none`, an invalid declaration the
 // browser drops, silently leaving Button's default accent border in place.
@@ -69,18 +70,16 @@ function floatButton(key: string, current: Signal<string>) {
     .minW(0)
     .w(26)
     .h(24)
-    .borderNone()
-    .bg(transparent())
-    .color(fg(0.85))
+    .noBorder()
+    .background(transparent())
+    .foreground(fg(0.85))
     .size(14)
     .lineHeight(1)
     .rounded(3)
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.15)).color(fg()))
-    .selected(
-      computed(() => current.get() === key),
-      (s) => s.bg(accent(0.3)).color(fg()),
-    );
+    .hover(new Style().background(accent(0.15)).foreground(fg()))
+    .bindSelected(computed(() => current.get() === key))
+    .selectedStyle(new Style().background(accent(0.3)).foreground(fg()));
 }
 
 function ensurePopover(entry: PageEntry): FloatState {
@@ -106,11 +105,11 @@ function ensurePopover(entry: PageEntry): FloatState {
     .flexRow()
     .gap(2)
     .p(2)
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.5))
     .rounded(4)
     .shadow(rgb(0, 0, 0, 0.3), 0, 2, 8)
-    .color(fg())
+    .foreground(fg())
     .bindHidden(hidden)
     .children([leftBtn, noneBtn, rightBtn]);
 
@@ -171,10 +170,9 @@ function ensurePopover(entry: PageEntry): FloatState {
     });
   }
 
-  popover.bindOutsidePress(
-    computed(() => !hidden.get()),
-    () => dismiss(entry, state),
-  );
+  popover
+    .onOutsidePress(() => dismiss(entry, state))
+    .bindOutsidePress(computed(() => !hidden.get()));
 
   entry.view.mountFloat(popover);
   return state;

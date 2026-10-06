@@ -13,6 +13,7 @@
 // follow the text as it is edited), the line a stopped program resumes at,
 // and data tips while it is stopped.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Box,
@@ -23,6 +24,7 @@ import {
   Segmented,
   Select,
   Spacer,
+  Menu,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -37,7 +39,6 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
@@ -54,6 +55,7 @@ import {
 import { foldRegions } from "./code-nav.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { TypingLevel } from "../../sdk/wren/language/types.ts";
 import type {
   Definition,
   HelpRef,
@@ -164,7 +166,7 @@ export interface CodeView {
   applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
   /** The editor's own commands — Find, folding, procedures, bookmarks — as
    *  menu rows (the document menu's Code). */
-  menuItems(): MenuItem[];
+  menuItems(): Menu[];
   /** Quick fixes and refactorings at the caret (Ctrl+.). */
   showCodeActions(): void;
   /** Format this file, or the selected lines; one step each. */
@@ -208,6 +210,8 @@ export interface CodeViewOpts {
   readonly runCommand: (command: CodeActionCommand) => string | null;
   /** Wrench's Format on Save option. */
   readonly formatOnSave: ReadSignal<boolean>;
+  /** The project's type checking level (Code ▸ Type Checking). */
+  readonly typing: { get(): TypingLevel; set(level: TypingLevel): void };
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -310,7 +314,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .icon("file-text")
     .tooltip("Insert File…")
     .ariaLabel("Insert File")
-    .bindDisabled(readOnly)
+    .bindEnabled(computed(() => !readOnly.get()))
     .onClick(() => void insertFromFile());
   async function insertFromFile(): Promise<void> {
     const text = await opts.pickText();
@@ -334,6 +338,20 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       .shortcut(opts.shortcut(command))
       .onClick(() => opts.command(command));
   const paused = store.debug?.paused;
+  /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
+  const bookmarkRows = (): Menu[] => {
+    const none = editor.bookmarkCount() === 0;
+    return bookmarkCommands(editor).map((c, i) =>
+      new Menu(c.label)
+        .icon(c.icon)
+        .enabled(!(i > 0 && none))
+        .onClick(() => {
+          c.run();
+          editor.focus();
+        }),
+    );
+  };
+
   const header = new Toolbar()
     .flexNone()
     .ariaLabel("Code")
@@ -344,8 +362,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       ideButton("wrench", "View Object", "view-object"),
       new ToolbarSeparator(),
       ideButton("circle", "Toggle Breakpoint", "debug-toggle-breakpoint"),
-      ideButton("search", "Quick Watch", "debug-quick-watch").bindDisabled(
-        computed(() => !paused?.get()),
+      ideButton("search", "Quick Watch", "debug-quick-watch").bindEnabled(
+        computed(() => paused?.get() === true),
       ),
       ideButton("arrow-right", "Go to Definition", "go-to-definition"),
       new ToolbarSeparator(),
@@ -357,30 +375,25 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .icon("bookmark")
         .tooltip("Bookmarks")
         .ariaLabel("Bookmarks")
-        .menu(() => bookmarkMenuItems()),
+        .menu(liveMenu("", bookmarkRows)),
     ]);
   /** A menu row that runs an editor command and hands the editor back the
    *  keyboard. */
-  const editRow = (
-    c: { label: string; icon: string; run(): void },
-    disabled = false,
-  ): MenuItem => ({
-    label: c.label,
-    iconName: c.icon,
-    disabled,
-    action: () => {
-      c.run();
-      editor.focus();
-    },
-  });
-  function menuItems(): MenuItem[] {
+  const editRow = (c: { label: string; icon: string; run(): void }, disabled = false): Menu =>
+    new Menu(c.label)
+      .icon(c.icon)
+      .enabled(!disabled)
+      .onClick(() => {
+        c.run();
+        editor.focus();
+      });
+  function menuItems(): Menu[] {
     return [
-      {
-        ...editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }),
-        shortcut: standardShortcut("find"),
-      },
+      editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }).shortcutHint(
+        standardShortcut("find"),
+      ),
       ...foldCommands(editor).map((c) => editRow(c)),
-      { separator: true },
+      new Menu().separator(),
       editRow(
         { label: "Add Procedure…", icon: "plus", run: () => void openAddProcedure() },
         readOnly.get(),
@@ -389,14 +402,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         { label: "Insert File…", icon: "file-text", run: () => void insertFromFile() },
         readOnly.get(),
       ),
-      { separator: true },
-      { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenuItems },
+      new Menu().separator(),
+      liveMenu("Bookmarks", bookmarkRows).icon("bookmark"),
     ];
-  }
-  /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
-  function bookmarkMenuItems(): MenuItem[] {
-    const none = editor.bookmarkCount() === 0;
-    return bookmarkCommands(editor).map((c, i) => editRow(c, i > 0 && none));
   }
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────
@@ -449,11 +457,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // ── Hover, completion, Go to Definition (wren/language/editor.ts) ──────
   // Always on: at design time a hover answers from the language service; in
   // break mode the debugger's value wins and the docs are the fallback.
-  const shortcutOf = (command: string) => {
-    const shortcut = opts.shortcut(command);
-    return shortcut ? { shortcut } : {};
-  };
   const language = wireCodeLanguage(editor, {
+    typing: opts.typing,
     service: opts.language,
     unit: opts.unit,
     window: opts.window,
@@ -471,29 +476,21 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     unitLabel: opts.rename.unitLabel,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
-      { separator: true },
+      new Menu().separator(),
       ...(debug
         ? [
-            {
-              label: "Toggle Breakpoint",
-              iconName: "circle",
-              ...shortcutOf("debug-toggle-breakpoint"),
-              action: () => debug.toggle(caretLine.get()),
-            },
+            new Menu("Toggle Breakpoint")
+              .icon("circle")
+              .shortcutHint(opts.shortcut("debug-toggle-breakpoint"))
+              .onClick(() => debug.toggle(caretLine.get())),
           ]
         : []),
-      {
-        label: "Toggle Bookmark",
-        iconName: "bookmark",
-        action: () => void editor.toggleBookmark(),
-      },
-      { separator: true },
-      {
-        label: "Find…",
-        iconName: "search",
-        shortcut: standardShortcut("find"),
-        action: () => void editor.openSearch(),
-      },
+      new Menu("Toggle Bookmark").icon("bookmark").onClick(() => void editor.toggleBookmark()),
+      new Menu().separator(),
+      new Menu("Find…")
+        .icon("search")
+        .shortcutHint(standardShortcut("find"))
+        .onClick(() => void editor.openSearch()),
     ],
   });
 
@@ -528,18 +525,17 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         new FormRow("Name:", name, { labelWidth: 60 }),
         new FormRow(
           "Type:",
-          new Segmented<ProcedureKind>(
-            [
-              { value: "method", label: "Method" },
-              { value: "getter", label: "Getter" },
-              { value: "setter", label: "Setter" },
-              { value: "static", label: "Static" },
-            ],
-            kind,
-          ),
+          new Segmented<ProcedureKind>([
+            { value: "method", label: "Method" },
+            { value: "getter", label: "Getter" },
+            { value: "setter", label: "Setter" },
+            { value: "static", label: "Static" },
+          ])
+            .bindValue(kind)
+            .onChange((value) => kind.set(value)),
           { labelWidth: 60 },
         ),
-        new Label("Wren method names start with a lowercase letter.").size(12).color(fg(0.6)),
+        new Label("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
       ]);
     const ok = await customDialog({
       title: "Add Procedure",
@@ -576,7 +572,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .flexCol()
     .grow()
     .minH(0)
-    .bg(bgInput())
+    .background(bgInput())
     .ariaLabel("Code")
     .children([header, new Box().flexCol().grow().minH(0).clip().child(editor)]);
   show(store.code.get());

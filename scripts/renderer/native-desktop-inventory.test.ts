@@ -447,5 +447,5 @@ test("the regular checker validates the current tree without historical git obje
   });
   expect(run.stderr).toBe("");
   expect(run.status).toBe(0);
-  expect(run.stdout).toContain("94 apps");
+  expect(run.stdout).toContain("93 apps");
 });

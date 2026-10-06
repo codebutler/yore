@@ -14,13 +14,13 @@ import {
   signal,
   computed,
   effect,
-  bindWidget,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
   autoLength,
   type Widget,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
@@ -35,6 +35,7 @@ import {
   REGISTRY_LARGE_THRESHOLD,
 } from "./store.ts";
 import { monBtn, monToolbar } from "./chrome.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 type Selection = { kind: "leaf"; key: string } | { kind: "branch"; path: string } | null;
 
@@ -64,7 +65,7 @@ export function buildRegistryTab(win: Window): Box {
   const treeView = new Tree()
     .boxBorder()
     .borderRight(accent(0.3))
-    .bg(accent(0.03))
+    .background(accent(0.03))
     .padY(4)
     .onSelect((id, kind) => {
       selection.set(kind === "branch" ? { kind: "branch", path: id } : { kind: "leaf", key: id });
@@ -92,7 +93,7 @@ export function buildRegistryTab(win: Window): Box {
   // so bind all three to the disabled state explicitly.
   const delDisabled = computed(() => selection.get()?.kind !== "leaf");
   const delBtn = monBtn("Delete")
-    .bindDisabled(delDisabled)
+    .bindEnabled(computed(() => !delDisabled.get()))
     .bindBackground(computed(() => (delDisabled.get() ? bgButton() : accent(0.08))))
     .onClick(() => void onDelete());
   const toolbar = monToolbar()
@@ -137,7 +138,7 @@ export function buildRegistryTab(win: Window): Box {
       .padY(4)
       .padX(6)
       .border(accent(0.3))
-      .bg(accent(0.05))
+      .background(accent(0.05))
       .wordBreak("break-all")
       .flexNone()
       .text(text);
@@ -162,7 +163,7 @@ export function buildRegistryTab(win: Window): Box {
           .cursor("pointer")
           .clip()
           .ellipsis()
-          .hover((s) => s.bg(accent(0.1)))
+          .hover(new Style().background(accent(0.1)))
           .tooltip(k)
           .text(k)
           .onClick(() => {
@@ -181,7 +182,7 @@ export function buildRegistryTab(win: Window): Box {
       .lineNumbers()
       .doc(text)
       .foldRanges(jsonFoldRanges(text))
-      .bg(accent(0.03))
+      .background(accent(0.03))
       .grow();
   }
 
@@ -236,10 +237,10 @@ export function buildRegistryTab(win: Window): Box {
             .padY(6)
             .padX(8)
             .border(accent(0.25))
-            .bg(accent(0.03))
+            .background(accent(0.03))
             .grow()
             .minH(60)
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .text(preview)
         : valueEditor(raw, preview).readOnly(true).border(accent(0.25)).minH(60),
     );

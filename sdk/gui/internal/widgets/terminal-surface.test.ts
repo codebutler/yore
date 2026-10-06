@@ -66,6 +66,12 @@ test("TerminalSurface exposes byte I/O, geometry, readiness, and errors as value
   ]);
 });
 
+test("TerminalSurface defaults to an interactive xterm terminal", () => {
+  expect(new TerminalSurface().snapshot()).toMatchObject({
+    state: { content: { terminalSurface: { renderer: "xterm" } } },
+  });
+});
+
 test("TerminalSurface ignores ordinary commands before mount and rejects synchronous fit", () => {
   const surface = new TerminalSurface(options);
 
@@ -100,7 +106,9 @@ test("TerminalSurface exposes interactive terminal policy as values", () => {
     .onLink((url) => events.push(["link", url]))
     .onMarksChange((marks) => events.push(["marks", marks]))
     .onViewportChange((viewport) => events.push(["viewport", viewport]))
-    .onKey((key) => key.code !== "KeyT");
+    .onKey((key) => {
+      if (key.code === "KeyT") key.consume();
+    });
 
   surface.mount(renderer, "terminal");
   const marks = [{ line: 10 }, { line: 20, exit: 1, running: false }];

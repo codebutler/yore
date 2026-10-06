@@ -1,8 +1,8 @@
 # ArgumentError
 
 An `ArgumentError` says that a function was called with a bad argument. It is
-an [Error](help://wren:desktop:Error) with a message you choose.
-[Ensure](help://wren:desktop:Ensure)'s checks create one and raise it, which
+an [Error](help://ref:wren/builtin:Error) with a message you choose.
+[Ensure](help://ref:wren/builtin:Ensure)'s checks create one and raise it, which
 is where their messages come from. It works everywhere the Desktop Library is
 loaded: Scribe, droplets, and Wrench programs.
 
@@ -25,7 +25,7 @@ System.print(err) //> Below absolute zero: -300
 
 Creates an error with the [String](help://wren:core:String) `message`.
 Creating it doesn't stop anything; call `raise()` (inherited from
-[Error](help://wren:desktop:Error)) to abort the fiber with it.
+[Error](help://ref:wren/builtin:Error)) to abort the fiber with it.
 
 ```wren
 var e = ArgumentError.new("name can't be empty")

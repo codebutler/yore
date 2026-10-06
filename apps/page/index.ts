@@ -12,6 +12,7 @@
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import { YoreError } from "../../sdk/std/errors.ts";
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
@@ -154,19 +155,14 @@ export function create() {
     extraMenuItems: (win) => {
       const entry = getWindowInstance(win, pageWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: "Print…",
-          shortcut: standardShortcut("print"),
-          action: () => entry?.driver?.print(),
-        },
-        { separator: true },
-        {
-          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
-          action: async () => {
-            if (entry) await onShareClick(entry);
-          },
-        },
+        new Menu().separator(),
+        new Menu("Print…")
+          .shortcutHint(standardShortcut("print"))
+          .onClick(() => void entry?.driver?.print()),
+        new Menu().separator(),
+        new Menu(entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };

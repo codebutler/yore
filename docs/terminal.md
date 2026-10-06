@@ -1689,6 +1689,29 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
 
 ### 22.3 The renderer — source-built libghostty-vt
 
+**Built-in scrollbar suppression:** Yore uses its shared scrollbar and passes
+`scrollbar: false` to Ghostty. Every bridge render path must honor that setting,
+including synchronous resize and font-change paints. Omitting the opacity
+argument on either path restored the renderer's fully visible default; toggling
+Find exposed it because the toolbar changes terminal rows.
+`scripts/e2e/ghostty-scroll-indicator.js` checks pixels immediately after each
+resize/font change, before another animation frame can conceal the flash, and
+keeps an explicitly enabled scrollbar as a positive control.
+
+**Selection redraws:** the browser bridge schedules a coalesced animation frame
+for every selection invalidation, including drag movement and clearing. It must
+not depend on output or cursor blink to repaint. The old no-op invalidation
+waited about 540 ms in the measured browser run; the fixed path painted in
+11–18 ms. `scripts/e2e/terminal-selection.js` checks real canvas pixels with
+blinking both off and on, current drag endpoints, clearing, and event coalescing.
+For live diagnosis, set `localStorage["yore.terminal.selectionDebug"]="1"` before
+opening Terminal, then inspect `yoreTerminalSelection.dump()`. Its bounded samples
+record mouse-to-render delay, event count and visibility, never terminal text;
+listeners are removed when the renderer is disposed. The page-level
+`yore.canvas.clockDebug` probe distinguishes browser frame stalls from terminal
+invalidation delays.
+
+
 **Maintenance rule: source-only, never npm.** Follow
 [vendor/ghostty/README.md](../vendor/ghostty/README.md) to check the true native
 upstream, update the codebutler engine fork and bridge submodule, publish exact
@@ -1706,7 +1729,7 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`1a1f10df9c9b63bc414ce9572a790b5d78f9417f`, based on the native C API work in
+`1b6e43d0817b2767d21eb22f740cad6e56b33e1e`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route
@@ -1718,7 +1741,15 @@ wrapper supplies `ScrollbackViewport`, a native scroll container styled by the
 same scrollbar sheet as other toolkit controls. A sticky terminal surface and
 a virtual history extent map native `scrollTop` to Ghostty's bottom-relative
 viewport; output and programmatic navigation synchronize the thumb back to the
-engine. The stable gutter is excluded from cell fitting. No scrollbar colors,
+engine. The stable gutter is excluded from cell fitting. Canvas CSS dimensions retain
+Ghostty's native cell grid; they must not be stretched to `100%` of the host.
+Opening Find removes rows, not pixels from each glyph. Any right/bottom remainder
+is painted with the engine's resolved background, including OSC 11/111 changes.
+History extent and native scroll positions use the same unscaled cell height.
+The bridge's fit guard covers only nested resize calls, so successive fits do
+not drop a new size during a 50 ms lockout. `scripts/e2e/terminal-cell-sizing.js`
+checks Find-sized and sub-cell resizes, stable cell dimensions, scroll mapping,
+mouse coordinates and background overrides. No scrollbar colors,
 arrow graphics, thumb geometry, or drag behavior are duplicated in the wrapper.
 The source bridge's generic `scrollbar: false` option disables its own canvas
 bar and hit testing while keeping wheel input and scrolling APIs active.

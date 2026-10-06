@@ -1,0 +1,529 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "wrapper": "0d638b2c2b142c86a2e3955f70abf0575f80d1ef",
+  "engine": "f08e4aa189eb02015568aea1085dab77a187c330",
+  "pcImplementationCommit": "048e92d1a",
+  "runs": [
+    {
+      "name": "browser/WebGL, live theme and same-page disc upgrade",
+      "probe": "scripts/e2e/surf-gecko-probe.mjs",
+      "checks": [
+        {
+          "name": "previous disc booted before update",
+          "ok": true
+        },
+        {
+          "name": "installed disc replaced and new engine booted",
+          "ok": true
+        },
+        {
+          "name": "HTTP fetch through Surf TCP transport",
+          "ok": true
+        },
+        {
+          "name": "requested JIT mode applied",
+          "ok": true
+        },
+        {
+          "name": "webgl",
+          "ok": true
+        },
+        {
+          "name": "webgl2",
+          "ok": true
+        },
+        {
+          "name": "JavaScript hot loops and recursion",
+          "ok": true
+        },
+        {
+          "name": "Deep recursion returns through the portable interpreter",
+          "ok": true
+        },
+        {
+          "name": "Shared functions survive allocation churn and type changes",
+          "ok": true
+        },
+        {
+          "name": "webgl displayed color",
+          "ok": true
+        },
+        {
+          "name": "webgl2 displayed color",
+          "ok": true
+        },
+        {
+          "name": "window resize reaches Gecko",
+          "ok": true
+        },
+        {
+          "name": "keyboard and form submission",
+          "ok": true
+        },
+        {
+          "name": "select popup pixels reach the host",
+          "ok": true
+        },
+        {
+          "name": "pointer selection fires one input then change",
+          "ok": true
+        },
+        {
+          "name": "open popup keyboard selection",
+          "ok": true
+        },
+        {
+          "name": "Escape cancels popup without change events",
+          "ok": true
+        },
+        {
+          "name": "outside click dismisses popup without changing selection",
+          "ok": true
+        },
+        {
+          "name": "popup skips disabled options and disabled optgroups",
+          "ok": true
+        },
+        {
+          "name": "open popup tracks option mutations",
+          "ok": true
+        },
+        {
+          "name": "long popup stays inside the host viewport",
+          "ok": true
+        },
+        {
+          "name": "popup wheel scrolls options without scrolling the page",
+          "ok": true
+        },
+        {
+          "name": "long popup keyboard reaches the last option",
+          "ok": true
+        },
+        {
+          "name": "removing the select closes its popup",
+          "ok": true
+        },
+        {
+          "name": "wheel scrolling",
+          "ok": true
+        },
+        {
+          "name": "wheel scroll back to top",
+          "ok": true
+        },
+        {
+          "name": "Go submits the edited address",
+          "ok": true
+        },
+        {
+          "name": "link navigation",
+          "ok": true
+        },
+        {
+          "name": "history back",
+          "ok": true
+        },
+        {
+          "name": "history forward",
+          "ok": true
+        },
+        {
+          "name": "repeated history traversal preserves forward entries",
+          "ok": true
+        },
+        {
+          "name": "host alert dialog",
+          "ok": true
+        },
+        {
+          "name": "host prompt dialog",
+          "ok": true
+        },
+        {
+          "name": "prompt result preserves whitespace",
+          "ok": true
+        },
+        {
+          "name": "host context menu",
+          "ok": true
+        },
+        {
+          "name": "theme-aware engine API is present",
+          "ok": true
+        },
+        {
+          "name": "Yore default fields, checks, ranges, iframe, and shadow controls",
+          "ok": true
+        },
+        {
+          "name": "Yore UI font loaded in Gecko",
+          "ok": true
+        },
+        {
+          "name": "light green accent updates existing controls and frames",
+          "ok": true
+        },
+        {
+          "name": "light green preserves value, focus, and selection",
+          "ok": true
+        },
+        {
+          "name": "light green preserves page-authored CSS",
+          "ok": true
+        },
+        {
+          "name": "light green keeps the authored input painted",
+          "ok": true
+        },
+        {
+          "name": "dark purple accent updates existing controls and frames",
+          "ok": true
+        },
+        {
+          "name": "dark purple preserves value, focus, and selection",
+          "ok": true
+        },
+        {
+          "name": "dark purple preserves page-authored CSS",
+          "ok": true
+        },
+        {
+          "name": "dark purple keeps the authored input painted",
+          "ok": true
+        },
+        {
+          "name": "native dropdown preserves author-styled option pixels",
+          "ok": true
+        },
+        {
+          "name": "changing accent repaints an open dropdown",
+          "ok": true
+        },
+        {
+          "name": "themed dropdown retains native keyboard selection",
+          "ok": true
+        },
+        {
+          "name": "focused listbox selection uses the selected accent",
+          "ok": true
+        },
+        {
+          "name": "themed checkbox retains native checked state",
+          "ok": true
+        },
+        {
+          "name": "themed form retains native submission",
+          "ok": true
+        },
+        {
+          "name": "target blank opens a Surf window",
+          "ok": true
+        },
+        {
+          "name": "new Surf window loads its target",
+          "ok": true
+        },
+        {
+          "name": "target blank preserves the original page",
+          "ok": true
+        },
+        {
+          "name": "native popup defaults use Yore typography",
+          "ok": true
+        },
+        {
+          "name": "native popup retains page-authored option typography",
+          "ok": true
+        }
+      ],
+      "errors": [],
+      "upgradeFrom": {
+        "size": 70451200,
+        "version": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+      }
+    },
+    {
+      "name": "native pickers and fonts",
+      "probe": "scripts/e2e/surf-gecko-inputs-probe.mjs",
+      "checks": [
+        {
+          "name": "date constraints disable out-of-step calendar days",
+          "ok": true
+        },
+        {
+          "name": "date commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "cancel preserves date",
+          "ok": true
+        },
+        {
+          "name": "time commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "local date/time commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "color cancellation preserves value and emits no changes",
+          "ok": true
+        },
+        {
+          "name": "color commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "binary upload retains name, MIME, bytes and lastModified",
+          "ok": true
+        },
+        {
+          "name": "single upload commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "file input exposes a fake path rather than a Yore filesystem path",
+          "ok": true
+        },
+        {
+          "name": "multiple upload retains both selected files including the empty one",
+          "ok": true
+        },
+        {
+          "name": "multiple upload commits native trusted events",
+          "ok": true
+        },
+        {
+          "name": "FormData contains the real selected files",
+          "ok": true
+        },
+        {
+          "name": "file cancel preserves the previous FileList and emits trusted cancel",
+          "ok": true
+        },
+        {
+          "name": "navigation dismisses the native picker without a late value",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: el",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: uk",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ar",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: he",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: hi",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: bn",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ta",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: te",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: th",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: km",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ja",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: zh",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ko",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ka",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: hy",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: am",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: ∀ ∑ ∫ ≠ → ♜ ★",
+          "ok": true
+        },
+        {
+          "name": "offline font fallback: 😀 🌊 🦎 ❤️ 👩‍💻",
+          "ok": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "YoreNet documents",
+      "probe": "scripts/e2e/surf-yorenet-probe.mjs",
+      "checks": [
+        {
+          "name": "publisher returns compiled HTML for directory index",
+          "ok": true
+        },
+        {
+          "name": "HEAD preserves counter state and missing-file errors",
+          "ok": true
+        },
+        {
+          "name": "gecko: Markdown heading and table",
+          "ok": true
+        },
+        {
+          "name": "gecko: scripts blocked",
+          "ok": true
+        },
+        {
+          "name": "gecko: #relative navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #explicit navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #key-link navigation",
+          "ok": true
+        },
+        {
+          "name": "gecko: #get-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: #post-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: POST retains action query",
+          "ok": true
+        },
+        {
+          "name": "gecko: #override-form button action and encoded fields",
+          "ok": true
+        },
+        {
+          "name": "gecko: sandboxed page opens native dropdown",
+          "ok": true
+        },
+        {
+          "name": "gecko: native dropdown selection",
+          "ok": true
+        },
+        {
+          "name": "gecko: inline handler blocked",
+          "ok": true
+        },
+        {
+          "name": "gecko: live accent keeps value and selection",
+          "ok": true
+        },
+        {
+          "name": "gecko: authored input color survives",
+          "ok": true
+        },
+        {
+          "name": "gecko: full HTML retains authored document",
+          "ok": true
+        },
+        {
+          "name": "gecko: full HTML scripts blocked",
+          "ok": true
+        },
+        {
+          "name": "blue: document theme",
+          "ok": true
+        },
+        {
+          "name": "blue: document fonts",
+          "ok": true
+        },
+        {
+          "name": "dark-green: document theme",
+          "ok": true
+        },
+        {
+          "name": "dark-green: document fonts",
+          "ok": true
+        },
+        {
+          "name": "Surf has no host iframe renderer",
+          "ok": true
+        },
+        {
+          "name": "local Markdown uses bundled fonts",
+          "ok": true
+        },
+        {
+          "name": "local document title reaches Surf",
+          "ok": true
+        },
+        {
+          "name": "local Markdown follows the current accent",
+          "ok": true
+        },
+        {
+          "name": "unsupported addresses use native status UI",
+          "ok": true
+        },
+        {
+          "name": "Reload retries the attempted address",
+          "ok": true
+        },
+        {
+          "name": "Back dismisses status without changing the document",
+          "ok": true
+        },
+        {
+          "name": "engine Back and Forward survive a native status screen",
+          "ok": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "external HTTPS",
+      "probe": "agent-browser: address bar, Go, Connect, guest DOM inspection",
+      "checks": [
+        {
+          "name": "External HTTPS renders through the normal Connect flow with JIT enabled",
+          "ok": true
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "redaction": "Assertion names and results retained. Generated test identities, raw document content, session names, and diagnostic details omitted; complete reports and screenshots remain local."
+}

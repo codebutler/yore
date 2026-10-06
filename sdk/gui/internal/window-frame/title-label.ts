@@ -33,8 +33,8 @@ export class WindowTitleLabel extends Widget {
       .w("100%")
       .h("100%")
       .font("inherit")
-      .color(foregroundColor())
-      .bg(windowColor())
+      .foreground(foregroundColor())
+      .background(windowColor())
       .padding(0)
       .margin(0)
       .boxBorder();

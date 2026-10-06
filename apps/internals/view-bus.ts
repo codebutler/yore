@@ -9,11 +9,10 @@ import {
   Label,
   StatusBar,
   EmptyState,
-  TabbedPane,
+  Tabs,
   ListDetail,
   signal,
   computed,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -40,6 +39,7 @@ import {
   monSelectableRow,
   detailPanel,
 } from "./chrome.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Both Bus sub-splits pair a scrollable log/list (pane A) with a fixed-width
 // payload pane (pane B, clamped 220-320px — the classic `.yore-detail-split`
@@ -52,14 +52,15 @@ const LOG_CAP = 500;
 
 export function buildBusTab(): Box {
   const sub = signal("events");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "events", label: "Events" },
       { value: "properties", label: "Properties" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const log = signal<BusLogEvent[]>([]);
   const paused = signal(false);
@@ -172,18 +173,18 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
     .padY(2)
     .items("baseline")
     .nowrap()
-    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Label().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
         .size(12)
         .uppercase()
         .letterSpacing(0.06)
         .opacity(0.8)
-        .color(evt.kind === "property" ? accent(0.85) : fg(0.55))
+        .foreground(evt.kind === "property" ? accent(0.85) : fg(0.55))
         .text(evt.kind === "property" ? "prop" : "sig"),
     )
-    .child(new Label().color(fg(0.95)).weight(600).text(evt.topic))
-    .child(new Label().color(fg(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
+    .child(new Label().foreground(fg(0.95)).weight(600).text(evt.topic))
+    .child(new Label().foreground(fg(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
 }
 
 function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
@@ -243,10 +244,10 @@ function buildPropRow(
     () => selectedTopic.set(topic),
   )
     .padY(4)
-    .child(new Label().color(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
+    .child(new Label().foreground(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
     .child(
       new Label()
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(13)
         .clip()
         .ellipsis()

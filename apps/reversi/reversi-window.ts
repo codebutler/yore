@@ -9,6 +9,7 @@ import {
   accentColor as accent,
   backgroundColor as background,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   EMPTY,
@@ -41,12 +42,13 @@ export interface ReversiDriver {
 
 export function createReversiDriver(container: Box, callbacks: ReversiCallbacks): ReversiDriver {
   const board = new Box()
-    .cols(8)
+    .gridCols(8)
     .gap(0)
     .border(fg(0.6), 2)
-    .bg(accent(0.1))
+    .background(accent(0.1))
     .shadow(fg(0.2), 0, 0, 0, 1, true)
-    .semantics({ role: "grid", label: "Reversi board" });
+    .role("grid")
+    .ariaLabel("Reversi board");
   container.child(board);
 
   const state = {
@@ -70,9 +72,9 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
       .w(12)
       .h(12)
       .rounded(999)
-      .bg(fg(0.18))
+      .background(fg(0.18))
       .opacity(0)
-      .parentHover((style) => style.opacity(1));
+      .parentHover(new Style().opacity(1));
     const cell = new Box()
       .w(40)
       .h(40)
@@ -81,8 +83,9 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
       .items("center")
       .justify("center")
       .relative()
-      .bg(accent(0.05))
-      .semantics({ role: "gridcell", label: `Square ${i + 1}` })
+      .background(accent(0.05))
+      .role("gridcell")
+      .ariaLabel(`Square ${i + 1}`)
       .onClick(() => onCellClick(i))
       .child(disc)
       .child(legalDot);
@@ -103,8 +106,8 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
       const v = state.board[i];
       const disc = discs[i];
       disc.hidden(v === EMPTY);
-      if (v === BLACK) disc.bg(fg(0.9)).border(fg(0.9));
-      else if (v === WHITE) disc.bg(background()).border(fg(0.8));
+      if (v === BLACK) disc.background(fg(0.9)).border(fg(0.9));
+      else if (v === WHITE) disc.background(background()).border(fg(0.8));
       const legal = legalSet.has(i);
       cells[i].cursor(legal ? "pointer" : "default");
       legalDots[i].hidden(!legal);

@@ -15,7 +15,7 @@ System.print("Hello, world!")  //> Hello, world!
 The number of seconds, with a fraction, since the program started. Its
 starting point is arbitrary, so only the difference between two readings
 means anything — use it to time a stretch of code. For the date and time of
-day, use [Time](help://wren:desktop:Time).
+day, use [Time](help://ref:std/time).
 
 ```wren
 var start = System.clock

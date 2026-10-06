@@ -556,6 +556,87 @@ test("repeat measurements reuse the shaped result without building a paragraph",
   expect(text.resourceCount).toBe(0);
 });
 
+test("wrap bands shorten the lines beside a float and free the lines below it", () => {
+  const { fonts, text } = makeText();
+  // 8px a character, 20px a line: "word " is 40px.
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  const value = Array.from({ length: 20 }, () => "word").join(" ");
+  // A 100px float beside the first 40px of a 200px box.
+  const wrap = [
+    { top: 0, bottom: 40, left: 0, right: 100 },
+    { top: 40, bottom: Infinity, left: 0, right: 0 },
+  ];
+  const surface = kit.MakeSurface(200, 200)!;
+  try {
+    const plain = text.measure(value, style, 200);
+    const wrapped = text.measure(value, style, 200, null, wrap);
+    // Beside the float: two 100px lines of two words; then 200px lines of
+    // four or five words.
+    expect(wrapped.height).toBeGreaterThan(plain.height);
+    expect(wrapped.height % 20).toBe(0);
+    expect(text.measure(value, style, 200, null, [])).toEqual(plain);
+    surface.getCanvas().clear(kit.BLACK);
+    text.draw(surface.getCanvas(), value, style, 0, 0, 200, kit.WHITE, null, null, wrap);
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: 200,
+        height: 200,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      const ink = (x0: number, x1: number, y0: number, y1: number) => {
+        let count = 0;
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) if (pixels[(y * 200 + x) * 4] > 0) count++;
+        return count;
+      };
+      // Rows 1–2 stop short of the float; row 3 runs under it.
+      expect(ink(0, 100, 0, 40)).toBeGreaterThan(20);
+      expect(ink(104, 200, 0, 40)).toBe(0);
+      expect(ink(104, 200, 40, 60)).toBeGreaterThan(20);
+      // The lines after the cut start at the left edge (no leading space).
+      expect(ink(0, 6, 40, 60)).toBeGreaterThan(0);
+    } finally {
+      image.delete();
+    }
+    // Hit testing follows the segments: the third line's first word.
+    expect(text.wordAt(value, style, 200, null, 10, 50, wrap)).toBe("word");
+    expect(text.wordAt(value, style, 200, null, 150, 10, wrap)).toBe("");
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("a word wider than the room beside a float overflows into it, never throws", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  // A 240px word; the float leaves 100px of a 300px box.
+  const value = `${"w".repeat(30)} and more words after it`;
+  const wrap = [
+    { top: 0, bottom: 40, left: 0, right: 200 },
+    { top: 40, bottom: Infinity, left: 0, right: 0 },
+  ];
+  const surface = kit.MakeSurface(300, 100)!;
+  try {
+    const metrics = text.measure(value, style, 300, null, wrap);
+    expect(metrics.height).toBeGreaterThanOrEqual(40);
+    expect(() =>
+      text.draw(surface.getCanvas(), value, style, 0, 0, 300, kit.WHITE, null, null, wrap),
+    ).not.toThrow();
+    expect(text.wordAt(value, style, 300, null, 200, 10, wrap)).toBe("w".repeat(30));
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
 test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines", () => {
   const { fonts, text } = makeText();
   const style = { family: "ui", size: 20, lineHeight: 1, preWrap: true } as const;

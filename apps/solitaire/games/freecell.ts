@@ -98,7 +98,8 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     sfx("deal");
     // Cards arrive from a notional "deck" spot — the first cell's position
     // serves as the deal origin so the animation comes from the top row.
-    cancelDeal = table.dealAnimate("C0", dealOrder).cancel;
+    void table.dealAnimate("C0", dealOrder);
+    cancelDeal = () => table.cancelDeal();
     ctx.history.clear();
   }
 
@@ -351,12 +352,15 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   table
-    .canDrag(canDrag)
-    .canDrop(canDrop)
-    .onMove((m) => commitMove(m.cards, m.from, m.to))
+    // The rules answer the table: which cards a press lifts, whether a drop
+    // stands (a refused one snaps back).
+    .onDragRequest((tap) => table.dragCards(canDrag(tap) ?? []))
+    .onMove((m) =>
+      canDrop(m.cards, m.from, m.to) ? commitMove(m.cards, m.from, m.to) : table.rejectMove(),
+    )
     .onTap(onTap)
     .onDoubleTap(onTap)
-    .sounds(sfx);
+    .onSound(sfx);
 
   return {
     id,

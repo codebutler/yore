@@ -1,14 +1,16 @@
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 // Semantic cluster policy. Dock placement and drag values are expressed in
 // Window operations; the renderer owns all native frame realization.
 
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
-import { transparentColor, type Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { semanticWindowHandle } from "./semantic-window.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 interface DockState {
   target: string | null;
@@ -21,7 +23,7 @@ const docks = new WeakMap<Window, DockState>();
 function dock(win: Window): DockState {
   let state = docks.get(win);
   if (!state) {
-    const options = windowFrameNode(win).state.content.windowFrame!;
+    const options = widgetKernel(windowFrameNode(win)).state.content.windowFrame!;
     state = {
       target: options.dockTo ?? null,
       side: options.dockSide ?? "bottom",
@@ -42,7 +44,7 @@ function setDetached(win: Window, detached: boolean): void {
   if (detached) coverEdge(win, null);
 }
 export function isClusterDetached(win: Window): boolean {
-  return win.isGroupDetached();
+  return windowSystem(win).isGroupDetached();
 }
 
 const CELL = 10;
@@ -65,7 +67,7 @@ function setJson(key: string, value: unknown): void {
 function members(group: string): Window[] {
   return desktopWindowSystem()
     .windows()
-    .filter((win) => win.group() === group);
+    .filter((win) => windowSystem(win).group() === group);
 }
 function title(frame: Window): string {
   return frame.name();
@@ -78,7 +80,12 @@ export function restoreClusterDocks(group: string | null | undefined): void {
   const all = members(group);
   for (const [name, savedDock] of Object.entries(saved)) {
     const frame = all.find((m) => title(m) === name);
-    if (!frame || frame.isGroupLead() || !all.some((m) => title(m) === savedDock.dockTo)) continue;
+    if (
+      !frame ||
+      windowSystem(frame).isGroupLead() ||
+      !all.some((m) => title(m) === savedDock.dockTo)
+    )
+      continue;
     setDock(frame, savedDock.dockTo, savedDock.dockSide, savedDock.dockAlign);
   }
 }
@@ -86,7 +93,7 @@ export function saveClusterOpenState(group: string | null | undefined): void {
   if (!group) return;
   const state: Record<string, 0 | 1> = {};
   for (const frame of members(group))
-    if (!frame.isGroupLead()) state[title(frame)] = isWindowUserClosed(frame) ? 1 : 0;
+    if (!windowSystem(frame).isGroupLead()) state[title(frame)] = isWindowUserClosed(frame) ? 1 : 0;
   setJson(OPEN_KEY(group), state);
 }
 export function restoreClusterOpenState(group: string | null | undefined): void {
@@ -94,17 +101,19 @@ export function restoreClusterOpenState(group: string | null | undefined): void 
   const saved = getJson<Record<string, number>>(OPEN_KEY(group));
   if (!saved) return;
   for (const frame of members(group))
-    if (!frame.isGroupLead() && saved[title(frame)] != null) {
+    if (!windowSystem(frame).isGroupLead() && saved[title(frame)] != null) {
       const closed = !!saved[title(frame)];
       setWindowUserClosed(frame, closed);
-      frame.applyFrameState({ closed });
+      windowSystem(frame).applyFrameState({ closed });
     }
 }
 export function ensureDefaultDocks(group: string): void {
   const all = members(group),
-    lead = all.find((m) => m.isGroupLead());
+    lead = all.find((m) => windowSystem(m).isGroupLead());
   if (!lead) return;
-  const missing = all.filter((m) => m !== lead && !dock(m).target && !m.isGroupDetached());
+  const missing = all.filter(
+    (m) => m !== lead && !dock(m).target && !windowSystem(m).isGroupDetached(),
+  );
   missing.sort((a, b) => a.frame().top - b.frame().top);
   let parent = lead;
   for (const frame of missing) {
@@ -113,7 +122,7 @@ export function ensureDefaultDocks(group: string): void {
   }
 }
 export function isDescendantOf(candidate: Window, ancestor: Window): boolean {
-  const group = ancestor.group();
+  const group = windowSystem(ancestor).group();
   if (!group) return false;
   const wanted = title(ancestor);
   let current: Window | undefined = candidate;
@@ -126,22 +135,26 @@ export function isDescendantOf(candidate: Window, ancestor: Window): boolean {
   return false;
 }
 export function collectDockSubtree(node: Window): Window[] {
-  const group = node.group();
+  const group = windowSystem(node).group();
   if (!group) return [node];
   const all = members(group),
     out = [node];
   for (let i = 0; i < out.length; i++)
     for (const frame of all)
-      if (!out.includes(frame) && !frame.isGroupDetached() && dock(frame).target === title(out[i]))
+      if (
+        !out.includes(frame) &&
+        !windowSystem(frame).isGroupDetached() &&
+        dock(frame).target === title(out[i])
+      )
         out.push(frame);
   return out;
 }
 export function findDockTarget(
   dragged: Window,
 ): { target: Window; side: string; dist: number } | null {
-  const group = dragged.group();
+  const group = windowSystem(dragged).group();
   if (!group) return null;
-  const all = members(group).filter((m) => m !== dragged && !m.isGroupDetached());
+  const all = members(group).filter((m) => m !== dragged && !windowSystem(m).isGroupDetached());
   const d = dragged.frame();
   let best: { target: Window; side: string; dist: number } | null = null;
   const overlap = (a: number, b: number, c: number, e: number) => Math.min(b, e) - Math.max(a, c);
@@ -164,7 +177,7 @@ export function findDockTarget(
 export function saveClusterDocks(group: string): void {
   const snapshot: DockSnapshot = {};
   for (const frame of members(group))
-    if (!frame.isGroupLead() && dock(frame).target)
+    if (!windowSystem(frame).isGroupLead() && dock(frame).target)
       snapshot[title(frame)] = {
         dockTo: dock(frame).target!,
         dockSide: dock(frame).side ?? "bottom",
@@ -226,12 +239,15 @@ function coverEdge(win: Window, side: string | null): void {
   const old = coveredEdges.get(win);
   if (old?.key === key) return;
   if (old) {
-    frame.paint({ [old.key]: old.prior });
+    widgetKernel(frame).paint({ [old.key]: old.prior });
     coveredEdges.delete(win);
   }
-  if (key && !frame.state.content.windowFrame?.mobile) {
-    coveredEdges.set(win, { key, prior: frame.state.paint[key] });
-    frame.paint({ [key]: { color: transparentColor(), width: 0, pattern: "solid" } });
+  if (key && !widgetKernel(frame).state.content.windowFrame?.mobile) {
+    coveredEdges.set(win, { key, prior: widgetKernel(frame).state.paint[key] });
+    // Retained paint takes a ThemeColor, not a Color.
+    widgetKernel(frame).paint({
+      [key]: { color: { rgb: [0, 0, 0], opacity: 0 }, width: 0, pattern: "solid" },
+    });
   }
 }
 function markEdgeCoverage(child: Window, all: Window[]): void {
@@ -250,7 +266,7 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
             : c.left + c.width;
   const intervals: Array<[number, number]> = [];
   for (const n of all) {
-    if (n === child || n.frameState().minimized) continue;
+    if (n === child || windowSystem(n).frameState().minimized) continue;
     const f = n.frame(),
       ns = size(n),
       nEdge =
@@ -289,7 +305,12 @@ function fitColumnHeight(child: Window, all: Window[]): void {
     const next = all.find(
       (frame) => dock(frame).side === "bottom" && dock(frame).target === title(current),
     );
-    if (!next || column.includes(next) || next.frameState().minimized || next.frameState().closed)
+    if (
+      !next ||
+      column.includes(next) ||
+      windowSystem(next).frameState().minimized ||
+      windowSystem(next).frameState().closed
+    )
       break;
     const nextFrame = next.frame();
     const underlaps =
@@ -308,9 +329,10 @@ function fitColumnHeight(child: Window, all: Window[]): void {
 export function reflowCluster(group: string | null | undefined): void {
   if (!group) return;
   ensureDefaultDocks(group);
-  for (const frame of members(group)) if (frame.isGroupDetached()) coverEdge(frame, null);
-  const all = members(group).filter((m) => !m.isGroupDetached()),
-    lead = all.find((m) => m.isGroupLead());
+  for (const frame of members(group))
+    if (windowSystem(frame).isGroupDetached()) coverEdge(frame, null);
+  const all = members(group).filter((m) => !windowSystem(m).isGroupDetached()),
+    lead = all.find((m) => windowSystem(m).isGroupLead());
   if (!lead) return;
   const placed = new Set([lead]),
     queue = [lead];
@@ -340,14 +362,14 @@ export function bindClusterDrag(frame: Window): void {
   let starts: Array<{ frame: Window; left: number; top: number }> | null = null;
   let head: { left: number; top: number } | null = null;
   frame.own(
-    frame.onFrameEvent((event) => {
+    windowSystem(frame).onFrameEvent((event) => {
       if (event.type === "drag-start") {
-        const group = frame.group();
+        const group = windowSystem(frame).group();
         if (!group) return;
         ensureDefaultDocks(group);
         const subtree = collectDockSubtree(frame);
-        if (!frame.isGroupLead())
-          for (const m of subtree) if (!m.isGroupLead()) setDetached(m, true);
+        if (!windowSystem(frame).isGroupLead())
+          for (const m of subtree) if (!windowSystem(m).isGroupLead()) setDetached(m, true);
         head = event.gesture.frame;
         starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
         activeDrags.set(
@@ -378,14 +400,14 @@ export function bindClusterDrag(frame: Window): void {
             s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
             semanticWindowHandle(s.frame)?.setDragVisual("settling");
             s.frame.own(
-              s.frame.environment!.services.scheduler.delay(200, () =>
+              widgetKernel(s.frame).environment!.services.scheduler.delay(200, () =>
                 semanticWindowHandle(s.frame)?.clearSettlingVisual(),
               ),
             );
           }
         }
-        const group = frame.group();
-        if (group && frame.isGroupDetached()) {
+        const group = windowSystem(frame).group();
+        if (group && windowSystem(frame).isGroupDetached()) {
           const hit = findDockTarget(frame);
           if (hit) {
             setDock(frame, hit.target.name(), hit.side);

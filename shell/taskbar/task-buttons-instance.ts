@@ -24,10 +24,12 @@ import {
   transparentColor,
   windowColor,
   each,
-  bindWidget,
   Box as IconStroke,
   signal,
+  Menu,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { isTaskbarLead, taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
@@ -35,6 +37,8 @@ import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { glyphFromName } from "../../sdk/system/icons/policy.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 type TaskModel = {
   readonly identity: string;
   readonly win: Window;
@@ -117,85 +121,67 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   }
 
   function glyphForWindow(win: Window): GlyphSpec | null {
-    const iconImg = win.iconImage();
+    const iconImg = windowSystem(win).iconImage();
     if (iconImg) return { avatarImg: iconImg };
-    const pixels = win.iconPixels();
+    const pixels = windowSystem(win).iconPixels();
     if (pixels) return { pixels };
     const icon = win.icon();
     return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
   }
 
-  function openContextMenu(
-    x: number,
-    y: number,
-    items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean }[],
-  ) {
+  function openContextMenu(x: number, y: number, menu: Menu) {
     import("../../sdk/gui/menu.ts").then((m) =>
-      m.openContextMenu(x, y, items, desktopEnvironment()),
+      m.openContextMenu(x, y, menu, desktopEnvironment()),
     );
   }
 
   async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
     const win = model.win;
-    const state = win.frameState();
+    const state = windowSystem(win).frameState();
     const minimized = state.minimized;
     const maximized = state.maximized ?? false;
     const active = state.active;
     const appId = win.app();
     const pinTarget = appId ? appPath(appId) : null;
     const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
-    const items: Array<{
-      label?: string;
-      action?: () => unknown;
-      disabled?: boolean;
-      separator?: boolean;
-    }> = [
-      {
-        label: "Restore",
-        action: () => (minimized ? restoreWindow(win) : win.activate()),
-        disabled: active && !minimized && !maximized,
-      },
-      {
-        label: "Minimize",
-        action: () => minimizeWindow(win),
-        disabled: !win.canMinimize() ? true : minimized,
-      },
-      {
-        label: maximized ? "Unmaximize" : "Maximize",
-        action: () => toggleMaximize(win),
-        disabled: !win.canMaximize(),
-      },
-    ];
+    const menu = new Menu().replaceItems([
+      new Menu("Restore")
+        .enabled(!(active && !minimized && !maximized))
+        .onClick(() => void (minimized ? restoreWindow(win) : win.activate())),
+      new Menu("Minimize")
+        .enabled(win.canMinimize() && !minimized)
+        .onClick(() => void minimizeWindow(win)),
+      new Menu(maximized ? "Unmaximize" : "Maximize")
+        .enabled(win.canMaximize())
+        .onClick(() => void toggleMaximize(win)),
+    ]);
     if (pinTarget) {
-      items.push({ separator: true });
-      items.push({
-        label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-        action: async () => {
-          if (pinned) {
-            const pinPath = await findPinByTarget(pinTarget);
-            if (pinPath) unpinFromQuickLaunch(pinPath);
-          } else if (appId) {
-            const entry = appsById[appId];
-            pinToQuickLaunch({
-              name: entry?.label || appId,
-              target: pinTarget,
-              icon: entry?.icon ? glyphFromName(entry.icon) : null,
-            });
-          }
-        },
-      });
+      menu.add(new Menu().separator());
+      menu.add(
+        new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+          void (async () => {
+            if (pinned) {
+              const pinPath = await findPinByTarget(pinTarget);
+              if (pinPath) unpinFromQuickLaunch(pinPath);
+            } else if (appId) {
+              const entry = appsById[appId];
+              pinToQuickLaunch({
+                name: entry?.label || appId,
+                target: pinTarget,
+                icon: entry?.icon ? glyphFromName(entry.icon) : null,
+              });
+            }
+          })();
+        }),
+      );
     }
-    items.push({ separator: true });
-    items.push({
-      label: "Close",
-      action: () => closeWindow(win),
-      disabled: !win.canClose(),
-    });
-    openContextMenu(x, y, items);
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Close").enabled(win.canClose()).onClick(() => void closeWindow(win)));
+    openContextMenu(x, y, menu);
   }
 
   function clickButton(model: TaskModel) {
-    const state = model.win.frameState();
+    const state = windowSystem(model.win).frameState();
     if (state.minimized) restoreWindow(model.win);
     else if (state.active) minimizeWindow(model.win);
     else model.win.activate();
@@ -217,7 +203,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   function updateModel(model: TaskModel) {
     model.title.set(titleFor(model.win));
     model.glyph.set(glyphForWindow(model.win));
-    const state = model.win.frameState();
+    const state = windowSystem(model.win).frameState();
     model.pressed.set(state.active && !state.minimized);
     model.minimized.set(state.minimized);
     model.attention.set(model.win.attention());
@@ -232,7 +218,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       overlayOffset: -2,
       badge: 5,
       accent: 1,
-    }).color(accentColor(0.95));
+    }).foreground(accentColor(0.95));
     glyph.own(
       effect(() => {
         glyph.spec(model.glyph.get());
@@ -256,7 +242,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .wFull()
       .hFull()
       .border(accentColor(0.35))
-      .bg(transparentColor())
+      .background(transparentColor())
       .repeatingLinearGradient(0, [
         { color: transparentColor(), position: px(0) },
         { color: transparentColor(), position: px(1) },
@@ -264,19 +250,21 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         { color: accentColor(0.04), position: px(2) },
       ])
       .overflow("hidden")
-      .bindBackgroundPulse(model.attention, accentColor(0.1), accentColor(0.4), 1400)
+      .pulseColors(accentColor(0.1), accentColor(0.4), 1400)
+      .bindBackgroundPulse(model.attention)
       .bindOpacity(computed(() => (model.minimized.get() ? 0.7 : 1)))
       .cursor("pointer")
       .ariaLabel(model.title.get())
-      .when(!canPreview(), (button) => button.bindTooltip(model.title))
       .controlId(taskButtonControlId(model.win))
       .reorderItem(model.identity)
-      .pressed(model.pressed, (s) => s.bg(accentColor(0.18)))
-      .hover((s) => s.bg(accentColor(0.08)))
-      .active((s) => s.bg(accentColor(0.18)))
+      .bindPressed(model.pressed)
+      .selectedStyle(new Style().background(accentColor(0.18)))
+      .hover(new Style().background(accentColor(0.08)))
+      .active(new Style().background(accentColor(0.18)))
       .child(glyph)
       .child(title)
       .motion(["opacity", "border", "background"], 140, "ease-out");
+    if (!canPreview()) button.bindTooltip(model.title);
     button.own(
       effect(() => {
         const vertical = isVertical(taskbarEdge.get());
@@ -338,10 +326,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   function activeWindow(wins: Window[]) {
     return (
       wins.find((w) => {
-        const state = w.frameState();
+        const state = windowSystem(w).frameState();
         return state.active && !state.minimized;
       }) ||
-      wins.find((w) => !w.frameState().minimized) ||
+      wins.find((w) => !windowSystem(w).frameState().minimized) ||
       null
     );
   }
@@ -357,7 +345,11 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .gap(2)
       .p(2)
       .overflow("hidden");
-    root.own(effect(() => root.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })));
+    root.own(
+      effect(() =>
+        widgetKernel(root).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+      ),
+    );
     const taskModels = new Map<string, TaskModel>();
     const order = signal<string[]>([]);
     const version = signal(0);
@@ -386,19 +378,21 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .reorderable({
           axis: isVertical(edge) ? "y" : "x",
           mime: "application/x-yore-task-reorder",
-          onReorder: (src, target, after) => {
-            const ids = order.get().slice();
-            const from = ids.indexOf(src);
-            if (from < 0) return;
-            const [item] = ids.splice(from, 1);
-            const at = ids.indexOf(target);
-            if (at < 0) return;
-            ids.splice(at + (after ? 1 : 0), 0, item);
-            order.set(ids);
-          },
+        })
+        .onItemReorder(({ item: source, target, after }) => {
+          const ids = order.get().slice();
+          const from = ids.indexOf(source);
+          if (from < 0) return;
+          const [item] = ids.splice(from, 1);
+          const at = ids.indexOf(target);
+          if (at < 0) return;
+          ids.splice(at + (after ? 1 : 0), 0, item);
+          order.set(ids);
         });
       strip.own(
-        effect(() => strip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+        effect(() =>
+          widgetKernel(strip).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+        ),
       );
       each(
         taskItems,
@@ -417,7 +411,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .grow()
       .bindVisible(computed(() => !mobileState.get()));
     taskStrip.own(
-      effect(() => taskStrip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+      effect(() =>
+        widgetKernel(taskStrip).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+      ),
     );
     root.child(taskStrip);
     const switcherLabel = signal("—");
@@ -436,9 +432,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .h("100%")
       .padL(12)
       .cursor("pointer")
-      .selected(drawerOpen, (s) => s.bg(accentColor(0.18)))
+      .bindSelected(drawerOpen)
+      .selectedStyle(new Style().background(accentColor(0.18)))
       .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
-    switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
+    switcher.own(effect(() => widgetKernel(switcher).semantics({ pressed: drawerOpen.get() })));
     const switcherIcon = new Glyph(switcherGlyph.get(), {
       box: 14,
       icon: 14,
@@ -463,7 +460,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .inlineFlex()
       .items("center")
       .justify("center")
-      .color(fg(0.85))
+      .foreground(fg(0.85))
       .noDrag()
       .ariaLabel("Close window")
       .bindVisible(switcherHasWindow)
@@ -474,7 +471,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           .left("50%")
           .w(12)
           .h(1.5)
-          .bg(fg(0.85))
+          .background(fg(0.85))
           .translate(percent(-50), percent(-50))
           .rotate(45),
         new IconStroke()
@@ -483,7 +480,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           .left("50%")
           .w(12)
           .h(1.5)
-          .bg(fg(0.85))
+          .background(fg(0.85))
           .translate(percent(-50), percent(-50))
           .rotate(-45),
       ])
@@ -509,7 +506,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       drawer = null;
       if (current)
         void current.surface
-          .exit({ opacity: 0, translateY: -4 }, 140)
+          .exit({ opacity: 0, translateY: px(-4) }, 140)
           .then(() => current.surface.dispose());
     };
     const renderDrawer = (wins: Window[]) => {
@@ -535,7 +532,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       const content = new Box()
         .flexCol()
         .h("100%")
-        .bg(windowColor())
+        .background(windowColor())
         .borderBottom(accentColor(0.55))
         .repeatingLinearGradient(0, [
           { color: transparentColor(), position: px(0) },
@@ -559,7 +556,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .size(16)
         .borderBottom(accentColor(0.2))
         .cursor("pointer")
-        .hover((s) => s.bg(accentColor(0.12)))
+        .hover(new Style().background(accentColor(0.12)))
         .child(new Icon("grid-2x2").w(18).h(18).flexNone())
         .child(new Span("Show desktop"))
         .onClick(() => {
@@ -580,10 +577,11 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
             .borderBottom(accentColor(0.2))
             .overflow("hidden")
             .cursor("pointer")
-            .selected(model.pressed, (s) => s.bg(accentColor(0.12)))
-            .active((s) => s.bg(accentColor(0.18)))
+            .bindSelected(model.pressed)
+            .selectedStyle(new Style().background(accentColor(0.12)))
+            .active(new Style().background(accentColor(0.18)))
             .onClick(() => {
-              if (win.frameState().minimized) restoreWindow(win);
+              if (windowSystem(win).frameState().minimized) restoreWindow(win);
               else win.activate();
               closeDrawer();
             });
@@ -595,7 +593,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
             badge: 6,
             accent: 1,
           })
-            .color(accentColor(0.95))
+            .foreground(accentColor(0.95))
             .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
           icon.own(effect(() => icon.spec(model.glyph.get())));
           const label = new Span()
@@ -627,15 +625,15 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       );
       content.children([showDesktop, rows]);
       surface.child(content);
-      surface
-        .onOutsidePress((event) => {
+      widgetKernel(surface)
+        .onOutsidePressEvent((event) => {
           if (event.targetWidgets.includes(switcher.id)) return;
           closeDrawer();
         })
         .open(desktopEnvironment());
       drawer = { surface, items };
       drawerOpen.set(true);
-      surface.enter({ opacity: 0, translateY: -4 }, 140);
+      surface.enter({ opacity: 0, translateY: px(-4) }, 140);
     };
     switcher.onClick(() => openDrawer());
 
@@ -690,7 +688,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         // removed outright (killApp, the dev-loop relaunch) is already
         // unmounted and cannot report state — it is as gone as closed.
         const gone = model.win.lifecycle !== "mounted";
-        if (!gone && !model.win.frameState().closed) {
+        if (!gone && !windowSystem(model.win).frameState().closed) {
           if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
           model.leaveTimer = null;
           model.leaving = false;

@@ -40,6 +40,10 @@ export interface UiEnvironmentServices {
   readonly keyboard: KeyboardRegistrationPort;
   /** Opens a link selected from styled content. */
   readonly links: { open(href: string): void };
+  /** Where the pointer last was, in viewport pixels (null before it has
+   *  moved): a menu popped up "at the pointer" opens there. Optional: a host
+   *  with no pointer leaves it out. */
+  readonly pointer?: { read(): { readonly x: number; readonly y: number } | null };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */
@@ -80,7 +84,7 @@ export class UiEnvironment {
       nativeMount.dispose();
       throw new Error("UI environment is disposed");
     }
-    if (root.environment !== this) {
+    if ((root._root?.environment ?? null) !== this) {
       nativeMount.dispose();
       throw new Error("Host mount did not attach the owning UI environment");
     }

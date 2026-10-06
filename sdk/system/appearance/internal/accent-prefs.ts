@@ -76,10 +76,12 @@ function apply(id: AccentId): void {
   applyShellAccent(id);
 }
 
+/** The desktop's accent colour, by id ("blue", "green"…). */
 export function accentId(): AccentId {
   return load();
 }
 
+/** Changes the accent colour everywhere at once (remembered); an unknown id is blue. */
 export function setAccent(id: AccentId | string): AccentId {
   const next = parseAccentId(id);
   cached = next;

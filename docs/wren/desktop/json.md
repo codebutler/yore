@@ -2,7 +2,7 @@
 
 `JSON` turns JSON text into Wren values and back. Use it for settings files,
 data from other programs, or anything you want to save and load with
-[Files](help://wren:desktop:Files). It is plain Wren, with no host calls, so it
+[Files](help://ref:system/files). It is plain Wren, with no host calls, so it
 works the same in Scribe, droplets, and Wrench programs, and never pauses the
 script.
 

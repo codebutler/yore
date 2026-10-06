@@ -37,6 +37,7 @@ export function engineEnv(): Record<string, string> {
       env.GECKO_PRESENT_DEBUG = "1";
     }
     if (ls["yore.gecko.chromeDebug"] === "1") env.GECKO_SELECT_DEBUG = "1";
+    if (ls["yore.gecko.lifecycleDebug"] === "1") env.GECKO_LIFECYCLE_DEBUG = "1";
   } catch {
     // localStorage can throw in a partitioned/blocked context; tracing is optional.
   }
@@ -46,6 +47,7 @@ export function engineEnv(): Record<string, string> {
 /** Structural view of the gecko.js seam (plain JS bundle, no types to import). */
 export interface GeckoOptions {
   canvas: HTMLCanvasElement;
+  onFrame?: () => void;
   wasm: { url: string; compressed?: boolean };
   width?: number;
   height?: number;
@@ -104,6 +106,7 @@ export interface BootProgress {
 
 export interface BootOpts {
   canvas: HTMLCanvasElement;
+  onFrame?: () => void;
   readonly controller: GeckoSurfaceController;
   width: number;
   height: number;
@@ -146,6 +149,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
   );
   const g = new mod.Gecko({
     canvas: opts.canvas,
+    onFrame: opts.onFrame,
     wasm: { url: resources.wasmUrl, compressed: resources.compressed },
     width: Math.max(1, opts.width),
     height: Math.max(1, opts.height),

@@ -1,0 +1,266 @@
+import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
+// Pure logic tests for the menu engine — placement, the safe-zone triangle,
+// typeahead, and the menu stack controller. No DOM: safe under bun test.
+import { test, expect } from "bun:test";
+import {
+  placeRootMenu,
+  placeFlyoutMenu,
+  clampToViewport,
+  pointInTriangle,
+  SafeZone,
+  jumpToLetter,
+  MenuStack,
+  type Viewport,
+} from "./menu-engine.ts";
+
+const VP: Viewport = { width: 1000, height: 800 };
+
+// ── placeRootMenu (parity item #9) ──
+
+test("placeRootMenu anchors at the click point when it fits", () => {
+  const { left, top, maxHeight } = placeRootMenu(100, 100, 150, 200, VP);
+  expect(left).toBe(100);
+  expect(top).toBe(100);
+  expect(maxHeight).toBeUndefined();
+});
+
+test("placeRootMenu flips left when it would overflow the right edge", () => {
+  const { left } = placeRootMenu(950, 100, 150, 200, VP);
+  expect(left).toBe(950 - 150);
+});
+
+test("placeRootMenu flips above when there's more room above than below", () => {
+  // y=700: space below = 800-700-8=92, space above = 700-8=692. Menu 200 fits above.
+  const { top } = placeRootMenu(100, 700, 150, 200, VP);
+  expect(top).toBe(700 - 200);
+});
+
+test("placeRootMenu clamps maxHeight+scroll when NEITHER side fits (oversize)", () => {
+  // A 600px-tall menu at y=400: space above=392, space below=392 — spaceAbove>=spaceBelow
+  // picks above, but 600 > 392, so it clamps to the margin and sets maxHeight.
+  const { top, maxHeight } = placeRootMenu(100, 400, 150, 600, VP);
+  expect(top).toBe(8); // EDGE_MARGIN
+  expect(maxHeight).toBe(392);
+});
+
+test("placeRootMenu clamps maxHeight when only the below side is picked and it doesn't fit", () => {
+  // y=100: space above=92, space below=692 → below picked; a 900px-tall menu
+  // still overflows even the (bigger) below side.
+  const { maxHeight, top } = placeRootMenu(100, 100, 150, 900, VP);
+  expect(top).toBe(100); // unchanged — the below branch never rewrites `top`
+  expect(maxHeight).toBe(692);
+});
+
+// ── placeFlyoutMenu (parity item #10) ──
+
+test("placeFlyoutMenu opens to the right of the parent at the row's top", () => {
+  const parentRect = { left: 100, top: 100, right: 220, bottom: 400 };
+  const rowRect = { left: 100, top: 150, right: 220, bottom: 180 };
+  const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, 150, 200, VP);
+  expect(left).toBe(220);
+  expect(top).toBe(150);
+  expect(side).toBe("right");
+});
+
+test("placeFlyoutMenu flips to the parent's left edge when it wouldn't fit on the right", () => {
+  const parentRect = { left: 850, top: 100, right: 970, bottom: 400 };
+  const rowRect = { left: 850, top: 150, right: 970, bottom: 180 };
+  const { left, side } = placeFlyoutMenu(parentRect, rowRect, 150, 200, VP);
+  expect(side).toBe("left");
+  expect(left).toBe(850 - 150);
+});
+
+test("placeFlyoutMenu clamps top so it doesn't overflow the bottom edge", () => {
+  const parentRect = { left: 100, top: 100, right: 220, bottom: 780 };
+  const rowRect = { left: 100, top: 700, right: 220, bottom: 730 };
+  const { top } = placeFlyoutMenu(parentRect, rowRect, 150, 300, VP);
+  expect(top).toBe(800 - 300 - 8);
+});
+
+// ── clampToViewport (final re-clamp) ──
+
+test("clampToViewport pulls a right-overflowing box back to the gutter", () => {
+  const { left } = clampToViewport(950, 100, 150, 100, VP);
+  expect(left).toBe(1000 - 150 - 8);
+});
+
+test("clampToViewport pulls a left-overflowing box up to the gutter", () => {
+  const { left } = clampToViewport(-20, 100, 150, 100, VP);
+  expect(left).toBe(8);
+});
+
+// ── pointInTriangle + SafeZone (parity items #3, #4) ──
+
+test("pointInTriangle: a point inside the triangle reads true", () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 100 };
+  const c = { x: 100, y: 50 };
+  expect(pointInTriangle({ x: 20, y: 50 }, a, b, c)).toBe(true);
+});
+
+test("pointInTriangle: a point outside the triangle reads false", () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 100 };
+  const c = { x: 100, y: 50 };
+  expect(pointInTriangle({ x: 200, y: 50 }, a, b, c)).toBe(false);
+});
+
+test("SafeZone.open runs immediately when no zone is active", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
+  let ran = false;
+  const sync = zone.open(500, 500, () => (ran = true));
+  expect(sync).toBe(true);
+  expect(ran).toBe(true);
+});
+
+test("SafeZone.open defers when the cursor is inside the active triangle, then fires after the delay", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
+  const active: boolean[] = [];
+  zone.begin({
+    rect: { left: 300, top: 100, right: 420, bottom: 300 },
+    cursorX: 50,
+    cursorY: 200,
+    side: "right",
+    onActive: (a) => active.push(a),
+  });
+  expect(active).toEqual([true]);
+  let ran = false;
+  // A point between the origin (50,200) and the submenu's near edge
+  // (x=300) — inside the triangle formed by (origin, top-left, bottom-left).
+  const sync = zone.open(150, 200, () => (ran = true), 20);
+  expect(sync).toBe(false);
+  expect(ran).toBe(false);
+  scheduler.advance(40);
+  expect(ran).toBe(true);
+});
+
+test("SafeZone.open's deferred action can be cancelled", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
+  zone.begin({
+    rect: { left: 300, top: 100, right: 420, bottom: 300 },
+    cursorX: 50,
+    cursorY: 200,
+    side: "right",
+    onActive: () => {},
+  });
+  let ran = false;
+  zone.open(150, 200, () => (ran = true), 20);
+  zone.cancelPending();
+  scheduler.advance(40);
+  expect(ran).toBe(false);
+});
+
+test("SafeZone.end() clears the active zone and notifies onActive(false)", () => {
+  const scheduler = new ManualUiScheduler();
+  const zone = new SafeZone(scheduler);
+  const active: boolean[] = [];
+  zone.begin({
+    rect: { left: 300, top: 100, right: 420, bottom: 300 },
+    cursorX: 50,
+    cursorY: 200,
+    onActive: (a) => active.push(a),
+  });
+  zone.end();
+  expect(active).toEqual([true, false]);
+  // With no active zone, open() always runs synchronously.
+  let ran = false;
+  expect(zone.open(150, 200, () => (ran = true))).toBe(true);
+  expect(ran).toBe(true);
+});
+
+// ── jumpToLetter (typeahead, parity item #6) ──
+
+test("jumpToLetter finds the next matching item, wrapping around", () => {
+  const labels = ["Apple", "Banana", "Cherry", "Avocado"];
+  // active=0 (Apple); next 'a' match wrapping past the end is Avocado (i=3).
+  expect(jumpToLetter(labels, 0, "a")).toBe(3);
+});
+
+test("jumpToLetter is case-insensitive", () => {
+  const labels = ["Apple", "Banana"];
+  expect(jumpToLetter(labels, 0, "B")).toBe(1);
+});
+
+test("jumpToLetter returns null when nothing matches — caller must not consume the key", () => {
+  const labels = ["Apple", "Banana"];
+  expect(jumpToLetter(labels, 0, "z")).toBeNull();
+});
+
+test("jumpToLetter wraps to find a match before the active index", () => {
+  const labels = ["Apple", "Banana", "Avocado"];
+  expect(jumpToLetter(labels, 2, "a")).toBe(0);
+});
+
+// ── MenuStack (pure stack controller, parity items #14/#15) ──
+
+test("MenuStack.closeFrom tears down deepest-first and fires onClose per level", () => {
+  const stack = new MenuStack<string>();
+  const order: string[] = [];
+  stack.push({
+    depth: 0,
+    teardown: () => order.push("teardown-0"),
+    onClose: () => order.push("close-0"),
+  });
+  stack.push({
+    depth: 1,
+    teardown: () => order.push("teardown-1"),
+    onClose: () => order.push("close-1"),
+  });
+  stack.closeFrom(0);
+  expect(order).toEqual(["teardown-1", "close-1", "teardown-0", "close-0"]);
+  expect(stack.length).toBe(0);
+});
+
+test("MenuStack.closeFrom(depth) only closes levels at or deeper than depth", () => {
+  const stack = new MenuStack<string>();
+  const order: string[] = [];
+  stack.push({ depth: 0, teardown: () => order.push(0) });
+  stack.push({ depth: 1, teardown: () => order.push(1) });
+  stack.push({ depth: 2, teardown: () => order.push(2) });
+  stack.closeFrom(1);
+  expect(order).toEqual([2, 1]);
+  expect(stack.length).toBe(1);
+});
+
+test("MenuStack detaches an entry from the stack SYNCHRONOUSLY before its teardown runs any async work", () => {
+  const stack = new MenuStack<string>();
+  stack.push({
+    depth: 0,
+    teardown: () => {
+      // At the moment teardown runs, the entry is already gone from the
+      // stack — a subsequent open can't see a still-registered, mid-close
+      // entry (this is what lets rapid close/reopen never collide).
+      expect(stack.length).toBe(0);
+    },
+  });
+  stack.closeFrom(0);
+});
+
+test("MenuStack.all() exposes every live entry for outside-click hit testing", () => {
+  const stack = new MenuStack<string>();
+  stack.push({ depth: 0, teardown: () => {}, data: "host-0" });
+  stack.push({ depth: 1, teardown: () => {}, data: "host-1" });
+  expect(stack.all().map((e) => e.data)).toEqual(["host-0", "host-1"]);
+});
+
+// ── action() exception isolation (parity item #15) ──
+
+test("an item action that throws is caught — the pattern used by buildRow's activate()", () => {
+  const errors: unknown[] = [];
+  const runActivate = (action: () => void) => {
+    try {
+      action();
+    } catch (err) {
+      errors.push(err);
+    }
+  };
+  expect(() =>
+    runActivate(() => {
+      throw new Error("boom");
+    }),
+  ).not.toThrow();
+  expect(errors.length).toBe(1);
+});

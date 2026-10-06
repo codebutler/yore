@@ -4,7 +4,7 @@
 // neither this module nor the toolkit sits in main.ts's boot graph.
 //
 // It is a pure view over the fabric's bus signals (networkState,
-// peerStatsProp, TOPIC_NETWORK_PROGRESS) and drives it only through the public
+// peerStats, TOPIC_NETWORK_PROGRESS) and drives it only through the public
 // API (ensureOnline / disconnect / cancelConnect).
 //
 // Built from sdk/gui toolkit widgets — every visual property is a fluent call,
@@ -14,7 +14,7 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { semanticWindowHandle } from "../../sdk/system/windows/internal/semantic-window.ts";
+import { setWindowCloseAction } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
@@ -25,13 +25,13 @@ import {
   cancelConnect,
   getState,
   getLastError,
-  getPeerStats,
   getRelayCount,
   networkState,
-  peerStatsProp,
+  peerStats,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the
@@ -120,15 +120,15 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .flexCol()
     .items("center")
     .justify("center")
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .child(modem);
   if (mobile) logo.flexNone().padT(36).padX(20).padB(28);
   else logo.padT(18).padX(12).padB(14);
 
   const status = new Box()
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .italic()
     .minH(17)
     .size(mobile ? 16 : 13);
@@ -139,11 +139,11 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .top(0)
     .bottom(0)
     .w("0%")
-    .bg(accent(0.5))
+    .background(accent(0.5))
     .motion(["width"], 250, "linear");
   const progressWrap = new Box()
     .h(6)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.3))
     .clip()
     .relative()
@@ -151,8 +151,8 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
 
   const error = new Box()
     .size(13)
-    .color(fg(0.9))
-    .bg(accent(0.06))
+    .foreground(fg(0.9))
+    .background(accent(0.06))
     .border(accent(0.3))
     .padY(5)
     .padX(7);
@@ -169,11 +169,11 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .gaps(2, 12)
     .padY(8)
     .padX(10)
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .border(accent(0.2))
     .mono()
     .size(12)
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .children([
       statLabel("Peers"),
       statPeers,
@@ -281,9 +281,7 @@ async function ensureModal() {
     // Route the titlebar × through hideStatusWindow() so it clears
     // userOpenedModal like every other close path (fail toasts reappear once
     // Status is gone).
-    const frame = semanticWindowHandle(win);
-    if (!frame) throw new Error("network status window has no native host peer");
-    frame.setCloseAction(() => hideStatusWindow());
+    setWindowCloseAction(win, () => hideStatusWindow());
     els.connect.onClick(() => ensureOnline().catch(() => {}));
     els.retry.onClick(() => ensureOnline().catch(() => {}));
     els.cancel.onClick(() => cancelConnect());
@@ -327,7 +325,9 @@ export function isStatusRequested() {
  * "open", not "hide something that isn't up yet").
  */
 export function isStatusVisible() {
-  return !!modalWin && !modalWin.frameState().minimized;
+  if (!modalWin) return false;
+  const state = windowSystem(modalWin).frameState();
+  return state.visible && !state.closed && !state.minimized;
 }
 
 // Subscribe once, on first mount — before that there is nothing to render
@@ -337,7 +337,7 @@ function bindFabricSignals() {
   if (bound) return;
   bound = true;
   networkState.on(() => updateModalForState());
-  peerStatsProp.on(() => updateModalForState());
+  peerStats.on(() => updateModalForState());
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, ({ text, frac }) => {
     setStatus(text);
     if (frac != null) setProgress(frac);
@@ -393,7 +393,7 @@ function updateModalForState() {
   {
     setShown(modalEls.stats, state === "online");
     if (state === "online") {
-      const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
+      const { peerCount, roomCount, txMsgs, rxMsgs } = peerStats.get();
       modalEls.statPeers.text(String(peerCount));
       modalEls.statRooms.text(String(roomCount));
       modalEls.statRelays.text(String(getRelayCount()));

@@ -5,7 +5,7 @@
 // the two cannot drift. Pure data over the toolkit widget — no DOM.
 
 import type { CodeEditor } from "./toolkit.ts";
-import type { MenuItem } from "./menu.ts";
+import { Menu } from "./internal/menu-tree.ts";
 
 export interface CodeEditorCommand {
   readonly icon: string;
@@ -31,17 +31,15 @@ export function bookmarkCommands(editor: CodeEditor): CodeEditorCommand[] {
   ];
 }
 
-/** Find… / Find Next / Find Previous rows for a titlebar menu. The editor
- *  binds the same keys itself while it has focus. */
-export function findMenuItems(editor: () => CodeEditor | undefined): MenuItem[] {
+/** Find… / Find Next / Find Previous items for a titlebar menu, made
+ *  fresh. The editor binds the same keys itself while it has focus. */
+export function findMenuItems(editor: () => CodeEditor | undefined): Menu[] {
   return [
-    {
-      label: "Find…",
-      iconName: "search",
-      shortcut: "Ctrl+F",
-      action: () => editor()?.openSearch(),
-    },
-    { label: "Find Next", shortcut: "F3", action: () => editor()?.findNext() },
-    { label: "Find Previous", shortcut: "Shift+F3", action: () => editor()?.findPrevious() },
+    new Menu("Find…")
+      .icon("search")
+      .shortcutHint("Ctrl+F")
+      .onClick(() => void editor()?.openSearch()),
+    new Menu("Find Next").shortcutHint("F3").onClick(() => void editor()?.findNext()),
+    new Menu("Find Previous").shortcutHint("Shift+F3").onClick(() => void editor()?.findPrevious()),
   ];
 }

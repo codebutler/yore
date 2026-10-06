@@ -1,0 +1,1211 @@
+{
+  "gaps": [
+    {
+      "id": "L2",
+      "phase": "G3",
+      "detector": "registerDynamicAppFields",
+      "args": [
+        "scheme"
+      ]
+    },
+    {
+      "id": "L3",
+      "phase": "G3",
+      "detector": "registerDynamicAppFields",
+      "args": [
+        "opens",
+        "openExts",
+        "creates"
+      ]
+    },
+    {
+      "id": "L4",
+      "phase": "G3",
+      "detector": "registerDynamicAppFields",
+      "args": [
+        "verbs"
+      ]
+    },
+    {
+      "id": "L5",
+      "phase": "G3",
+      "detector": "trayResidentAppSupport"
+    },
+    {
+      "id": "L6",
+      "phase": "G5",
+      "detector": "runtimeImports",
+      "args": [
+        "system/wallpaper"
+      ]
+    },
+    {
+      "id": "L7",
+      "phase": "G7",
+      "detector": "appSpecFields",
+      "args": [
+        "document"
+      ]
+    },
+    {
+      "id": "L8",
+      "phase": "G3",
+      "detector": "appSpecFields",
+      "args": [
+        "launch"
+      ]
+    },
+    {
+      "id": "S1",
+      "phase": "G6a",
+      "detector": "services",
+      "args": [
+        "sdk/net/http.ts"
+      ]
+    },
+    {
+      "id": "S2",
+      "phase": "G6b",
+      "detector": "services",
+      "args": [
+        "sdk/system/yorenet.ts",
+        "sdk/net/rooms.ts",
+        "sdk/net/chat.ts",
+        "sdk/system/presence.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "phase": "G0",
+      "detector": "services",
+      "args": [
+        "sdk/system/identity.ts"
+      ]
+    },
+    {
+      "id": "S4",
+      "phase": "G6c",
+      "detector": "services",
+      "args": [
+        "sdk/system/audio.ts",
+        "sdk/system/speech.ts"
+      ]
+    },
+    {
+      "id": "S4-midi",
+      "phase": "G6c",
+      "detector": "services",
+      "args": [
+        "sdk/system/midi.ts"
+      ]
+    },
+    {
+      "id": "S5",
+      "phase": "G7",
+      "detector": "runtimeImports",
+      "args": [
+        "net/yorelink"
+      ]
+    },
+    {
+      "id": "S6",
+      "phase": "G6d",
+      "detector": "services",
+      "args": [
+        "sdk/system/appearance.ts",
+        "sdk/system/screensaver.ts",
+        "sdk/system/network.ts",
+        "sdk/system/sharing.ts",
+        "sdk/system/sync.ts",
+        "sdk/system/security.ts"
+      ]
+    },
+    {
+      "id": "S7",
+      "phase": "G3",
+      "detector": "registerDynamicAppFields",
+      "args": [
+        "packages"
+      ]
+    },
+    {
+      "id": "S8",
+      "phase": "G6a",
+      "detector": "services",
+      "args": [
+        "sdk/lib/archive.ts",
+        "sdk/lib/markdown.ts"
+      ]
+    },
+    {
+      "id": "S8-pdf",
+      "phase": "G6a",
+      "detector": "controls",
+      "args": [
+        "PdfPages",
+        "PdfThumbnails"
+      ]
+    },
+    {
+      "id": "S9",
+      "phase": "G0",
+      "detector": "serviceMember",
+      "args": [
+        "sdk/system/files.ts",
+        "listVersions"
+      ]
+    },
+    {
+      "id": "S10",
+      "phase": "G0",
+      "detector": "clipboardBeyondText"
+    },
+    {
+      "id": "C1",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "Toolbar",
+        "StatusBar",
+        "ToolButton",
+        "Spacer",
+        "ToolbarSeparator"
+      ]
+    },
+    {
+      "id": "C2",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "SplitView",
+        "Sidebar",
+        "ListDetail"
+      ]
+    },
+    {
+      "id": "C3",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "Tabs",
+        "TabbedPane",
+        "Segmented",
+        "DocumentTabs"
+      ]
+    },
+    {
+      "id": "C4",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "Tree"
+      ]
+    },
+    {
+      "id": "C5",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "DataTable"
+      ]
+    },
+    {
+      "id": "C6",
+      "phase": "G4",
+      "detector": "controls",
+      "args": [
+        "Canvas"
+      ]
+    },
+    {
+      "id": "C7",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "VirtualList",
+        "IconGrid"
+      ]
+    },
+    {
+      "id": "C8",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "WebView",
+        "MarkdownView"
+      ]
+    },
+    {
+      "id": "C9",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "CodeEditor"
+      ]
+    },
+    {
+      "id": "C10-sheet",
+      "phase": "G7",
+      "detector": "generatedClasses",
+      "args": [
+        "Sheet"
+      ]
+    },
+    {
+      "id": "C10-slide",
+      "phase": "G7",
+      "detector": "generatedClasses",
+      "args": [
+        "Slide"
+      ]
+    },
+    {
+      "id": "C10-slide-authoring",
+      "phase": "after-release",
+      "note": "Out of scope for this release: Eric decided (2026-10-01) that made-app authoring surfaces (SlideObjectView, SlidePaintLayer) come after the release; the player (C10-slide) is what G7.8 needs.",
+      "detector": "generatedClasses",
+      "args": [
+        "SlideObjectView",
+        "SlidePaintLayer"
+      ]
+    },
+    {
+      "id": "C10-vector",
+      "phase": "G7",
+      "detector": "generatedClasses",
+      "args": [
+        "VectorCanvas"
+      ]
+    },
+    {
+      "id": "C11",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "AudioPlayer",
+        "VideoPlayer"
+      ]
+    },
+    {
+      "id": "C12",
+      "phase": "G2",
+      "detector": "generatedClasses",
+      "args": [
+        "CardTable"
+      ]
+    },
+    {
+      "id": "C13",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "Console"
+      ]
+    },
+    {
+      "id": "C14",
+      "phase": "G2",
+      "detector": "controls",
+      "args": [
+        "LcdDevice",
+        "AssistantCharacter"
+      ]
+    },
+    {
+      "id": "P2",
+      "phase": "G0",
+      "detector": "busPropertyChangeEvent"
+    },
+    {
+      "id": "P3",
+      "phase": "never",
+      "detector": "always",
+      "args": [
+        false
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "app": "amp",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L5",
+        "C1",
+        "C6",
+        "S1",
+        "S4-midi"
+      ]
+    },
+    {
+      "app": "archiver",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L8",
+        "C1",
+        "C5",
+        "C11",
+        "S8"
+      ]
+    },
+    {
+      "app": "arkanoid",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "asteroids",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "C1",
+        "C6"
+      ]
+    },
+    {
+      "app": "atlas",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C1",
+        "C6",
+        "S1",
+        "S7"
+      ]
+    },
+    {
+      "app": "beacon",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L5",
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "bouncing-logo",
+      "kind": "saver",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "brush",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L7",
+        "S3",
+        "S5",
+        "S8",
+        "S10"
+      ]
+    },
+    {
+      "app": "burst",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L7",
+        "C10-vector",
+        "S3",
+        "S5",
+        "S8",
+        "S10"
+      ]
+    },
+    {
+      "app": "butler",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3",
+        "L5",
+        "C14",
+        "S4",
+        "S7"
+      ]
+    },
+    {
+      "app": "buzz",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L4",
+        "L5",
+        "L8",
+        "C1",
+        "C2",
+        "C13",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "calc",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L4",
+        "L8"
+      ]
+    },
+    {
+      "app": "calendar",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L4",
+        "L5",
+        "C2",
+        "C3",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "cam",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "cards",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L4",
+        "C2"
+      ]
+    },
+    {
+      "app": "chirp",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L5",
+        "C3",
+        "C11",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "chomp",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "classicube",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "clock",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": []
+    },
+    {
+      "app": "conway",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "crosshair",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "doom",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3",
+        "S2"
+      ]
+    },
+    {
+      "app": "dosbox",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "egg",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L5",
+        "C6",
+        "C14",
+        "S4"
+      ]
+    },
+    {
+      "app": "executor",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "filer",
+      "kind": "app (shell)",
+      "bucket": "out-of-scope",
+      "gaps": [
+        "L2",
+        "L3",
+        "L4",
+        "L8",
+        "C1",
+        "C2",
+        "C4",
+        "C7",
+        "S9"
+      ]
+    },
+    {
+      "app": "flash",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "flick",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "C11",
+        "S1"
+      ]
+    },
+    {
+      "app": "flying-toasters",
+      "kind": "saver",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "glider",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C6",
+        "S4"
+      ]
+    },
+    {
+      "app": "glyphs",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C2",
+        "C7",
+        "S1",
+        "P2"
+      ]
+    },
+    {
+      "app": "groove",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C1",
+        "S4"
+      ]
+    },
+    {
+      "app": "hearts",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C12"
+      ]
+    },
+    {
+      "app": "help",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "C2",
+        "C3",
+        "C4",
+        "C7",
+        "C8",
+        "S1",
+        "S8"
+      ]
+    },
+    {
+      "app": "hud-grid",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "installer",
+      "kind": "app",
+      "bucket": "out-of-scope",
+      "gaps": [
+        "S6",
+        "S7"
+      ]
+    },
+    {
+      "app": "internals",
+      "kind": "app",
+      "bucket": "out-of-scope",
+      "gaps": [
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "S2",
+        "S4"
+      ]
+    },
+    {
+      "app": "invaders",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "linux",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "machines",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "mail",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L4",
+        "L5",
+        "C2",
+        "C5",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "mandelbrot",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "matrix",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "mines",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "omnia",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C2",
+        "C3",
+        "C7",
+        "C8",
+        "S7",
+        "S8"
+      ]
+    },
+    {
+      "app": "page",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L3",
+        "L7",
+        "S5",
+        "S8"
+      ]
+    },
+    {
+      "app": "pinball",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C6"
+      ]
+    },
+    {
+      "app": "pipes",
+      "kind": "saver",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "retro",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "reversi",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": []
+    },
+    {
+      "app": "scribe",
+      "kind": "app",
+      "bucket": "out-of-scope",
+      "gaps": [
+        "L3",
+        "L7",
+        "C9",
+        "C13"
+      ]
+    },
+    {
+      "app": "scummvm",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "settings-display",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-network",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L5",
+        "C3",
+        "C5",
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-packages",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "S6",
+        "S7"
+      ]
+    },
+    {
+      "app": "settings-screensaver",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-security",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "S3",
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-speech",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "S4",
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-sync",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "S6"
+      ]
+    },
+    {
+      "app": "settings-yorenet",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C3",
+        "C4",
+        "S2",
+        "S3",
+        "S6"
+      ]
+    },
+    {
+      "app": "sheet",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L7",
+        "C10-sheet",
+        "S5"
+      ]
+    },
+    {
+      "app": "slide",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L3",
+        "L4",
+        "L7",
+        "C10-slide",
+        "C10-slide-authoring",
+        "S5"
+      ]
+    },
+    {
+      "app": "snake",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "snow",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "solitaire",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C12"
+      ]
+    },
+    {
+      "app": "sonar",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "spin",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "C2",
+        "C3",
+        "C4",
+        "C8",
+        "C9",
+        "C13",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "starfield",
+      "kind": "saver",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "stickies",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L8"
+      ]
+    },
+    {
+      "app": "surf",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "L3",
+        "L4",
+        "C1",
+        "C2",
+        "C8",
+        "S1",
+        "S2",
+        "S7",
+        "S9"
+      ]
+    },
+    {
+      "app": "tama",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "tasks",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L4",
+        "L5",
+        "C3"
+      ]
+    },
+    {
+      "app": "teapot",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "terminal",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3",
+        "C3",
+        "S2"
+      ]
+    },
+    {
+      "app": "tetris",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2",
+        "C6",
+        "S4-midi"
+      ]
+    },
+    {
+      "app": "text",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "L4",
+        "L7",
+        "C8",
+        "C9",
+        "S4",
+        "S5"
+      ]
+    },
+    {
+      "app": "tic80",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "tips",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L2"
+      ]
+    },
+    {
+      "app": "turing",
+      "kind": "wallpaper",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "tuxracer",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "usage",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "C2",
+        "C5",
+        "C6",
+        "P2"
+      ]
+    },
+    {
+      "app": "viewer",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L3",
+        "C2",
+        "C3",
+        "C4",
+        "S8-pdf"
+      ]
+    },
+    {
+      "app": "walls",
+      "kind": "game",
+      "bucket": "in-scope",
+      "gaps": [
+        "L6",
+        "C6"
+      ]
+    },
+    {
+      "app": "wasm4",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "wine",
+      "kind": "app",
+      "bucket": "impossible",
+      "gaps": [
+        "P3"
+      ]
+    },
+    {
+      "app": "wire",
+      "kind": "app",
+      "bucket": "in-scope",
+      "gaps": [
+        "L5",
+        "L7",
+        "L8",
+        "C3",
+        "C5",
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "app": "wrench",
+      "kind": "app",
+      "bucket": "out-of-scope",
+      "gaps": []
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
@@ -22,20 +23,21 @@ export function onWindowTitlePress(win: Window, handler: TitlePress): () => void
     };
     const title = find(windowFrameNode(win));
     const owned = callbacks;
-    title?.onPress((event) => {
-      if (readLocalStorage("yore.window.presentationDebug") === "1")
-        console.debug("[window-presentation] title press", {
-          window: win.name(),
-          lifecycle: win.lifecycle,
-          count: event.clickCount,
-          listeners: owned.size,
-        });
-      if (win.lifecycle !== "mounted") return;
-      for (const callback of Array.from(owned)) {
-        if (owned.has(callback)) callback(event.clickCount, event.bounds);
-      }
-      return { type: "consume" };
-    });
+    if (title)
+      widgetKernel(title).onPressEvent((event) => {
+        if (readLocalStorage("yore.window.presentationDebug") === "1")
+          console.debug("[window-presentation] title press", {
+            window: win.name(),
+            lifecycle: win.lifecycle,
+            count: event.clickCount,
+            listeners: owned.size,
+          });
+        if (win.lifecycle !== "mounted") return;
+        for (const callback of Array.from(owned)) {
+          if (owned.has(callback)) callback(event.clickCount, event.bounds);
+        }
+        return { type: "consume" };
+      });
     win.own(() => owned.clear());
   }
   callbacks.add(handler);

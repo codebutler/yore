@@ -24,7 +24,11 @@ fixes generic: no Yore-specific entry points, package recipes, or application
 behavior in either fork. Host link navigation is an optional generic callback;
 its application handler belongs in pc. The bridge also preserves wrapped history
 rows, full grapheme clusters, and absolute buffer coordinates in its public
-buffer/selection APIs; the terminal Find UI and search policy belong in pc.
+buffer/selection APIs. Selection invalidation wakes the coalesced render scheduler,
+including idle drags and clearing; it does not wait for output or cursor blink.
+Resize and font-change paints honor the configured scrollbar visibility too.
+The fit addon guards synchronous recursion without dropping later size changes.
+The terminal Find UI and search policy belong in pc.
 
 Only publish to **codebutler-owned repositories**. Original upstream repositories
 are read-only provenance: fetch and inspect them, but never post issues, PRs,

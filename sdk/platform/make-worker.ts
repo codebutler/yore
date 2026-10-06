@@ -20,6 +20,22 @@
  * @param {string | URL} url absolute URL of the real `{ type: "module" }` worker
  * @returns {Worker}
  */
+/** Terminates `worker`; settles once its thread has exited. A browser frees a
+ *  terminated worker at once. Bun (whose Worker has a `threadId`) tears one
+ *  down after `terminate()` returns and fires "close" when it is done; a
+ *  measurement that starts the next worker before then shares the CPU with
+ *  that teardown. */
+export function terminateWorker(worker: Worker): Promise<void> {
+  const exited =
+    "threadId" in worker
+      ? new Promise<void>((resolve) =>
+          worker.addEventListener("close", () => resolve(), { once: true }),
+        )
+      : Promise.resolve();
+  worker.terminate();
+  return exited;
+}
+
 export function createModuleWorker(url: string | URL): Worker {
   const swControlled = typeof navigator !== "undefined" && navigator.serviceWorker?.controller;
   if (!swControlled) return new Worker(url, { type: "module" });

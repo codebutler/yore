@@ -100,16 +100,14 @@ describe("Run", () => {
   test("links index into a shared table; hover styles ride the link", () => {
     const { styled } = lowerStyledText([
       "see ",
-      run("problems", run(" now").bold())
-        .link("wrench:problems")
-        .hover((s) => s.underline()),
+      run("problems", run(" now").bold()).link("wrench:problems").hover(run().underline()),
     ]);
     expect(styled?.links).toEqual([{ href: "wrench:problems", hover: { underline: true } }]);
     expect(styled?.ranges).toEqual([
       { start: 4, end: 12, format: {}, link: 0 },
       { start: 12, end: 16, format: { weight: "bold" }, link: 0 },
     ]);
-    expect(() => run("x").hover((s) => s.bold())).toThrow();
+    expect(() => run("x").hover(run().bold())).toThrow();
   });
 
   test("an inner link wins over an outer one", () => {

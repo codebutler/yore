@@ -12,6 +12,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // discards the previous widget).
 
 import {
+  Menu,
   Box,
   accentColor as accent,
   foregroundColor as fg,
@@ -20,6 +21,7 @@ import {
   windowColor as bgWindow,
   fr,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   monthGridDays,
@@ -60,12 +62,14 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     .gridCols(7)
     .gridAutoRows(fr(1))
     .gap(1)
-    .bg(accent(0.25))
+    .background(accent(0.25))
     .minH(0)
     .minW(0);
 
   for (const lbl of WEEKDAY_LABELS) {
-    grid.child(new Box().bg(accent(0.1)).align("center").size(12).weight(700).padY(3).text(lbl));
+    grid.child(
+      new Box().background(accent(0.1)).align("center").size(12).weight(700).padY(3).text(lbl),
+    );
   }
 
   const focusMonth = startOfMonth(focusDate).getMonth();
@@ -82,8 +86,8 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     const dayNumBox = new Box().size(13).weight(700).text(String(day.getDate()));
     if (isToday) {
       dayNumBox
-        .bg(accent(0.85))
-        .color(rgb(255, 255, 255))
+        .background(accent(0.85))
+        .foreground(rgb(255, 255, 255))
         .rounded(2)
         .padX(4);
     }
@@ -98,7 +102,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     const cell = new Box()
       .flexCol()
       .gap(2)
-      .bg(bgWindow())
+      .background(bgWindow())
       .padT(2)
       .padX(4)
       .padB(4)
@@ -112,15 +116,15 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
         openContextMenu(
           e.x,
           e.y,
-          [
-            { header: formatDateLong(day) },
-            { label: "New Event", action: () => onCreate(new Date(day)) },
-          ],
+          new Menu().replaceItems([
+            new Menu(formatDateLong(day)).header(),
+            new Menu("New Event").onClick(() => onCreate(new Date(day))),
+          ]),
           desktopEnvironment(),
         );
       })
       .children([dayNumRow, chipsList]);
-    if (outside) cell.bg(accent(0.04)).color(fg(0.45));
+    if (outside) cell.background(accent(0.04)).foreground(fg(0.45));
 
     grid.child(cell);
   }
@@ -135,8 +139,8 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     : formatTime(new Date(event.dtStart)) + " " + (event.title || "(untitled)");
   const tip = label + (event.location ? ` — ${event.location}` : "");
   return new Box()
-    .bg(hex(color))
-    .color(rgb(255, 255, 255))
+    .background(hex(color))
+    .foreground(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
@@ -144,7 +148,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().background(hex(brighten(color))))
     .tooltip(tip)
     .text(label)
     .onClick((click) => {
@@ -158,10 +162,10 @@ function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => v
   // day-detail popover lands with the day view in Phase 2.
   return new Box()
     .size(11)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .cursor("pointer")
     .padL(2)
-    .hover((s) => s.color(fg()))
+    .hover(new Style().foreground(fg()))
     .text("+ " + count + " more")
     .onClick((event) => {
       event.consume();

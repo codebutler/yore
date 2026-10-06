@@ -15,6 +15,7 @@
 // key; private rooms keep password-derived AES-GCM.
 
 import { requireCurrent, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
+import type { MessageBody } from "../message.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
@@ -87,12 +88,9 @@ export interface PresencePayload {
 }
 export type PresenceEnvelope = Signed<PresencePayload>;
 
-/** A chat message's text and styling, as it rides an IM or room payload. */
-export interface Body {
-  text?: string;
-  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
-  action?: boolean;
-}
+/** A chat message's text and styling, as it rides an IM or room payload
+ *  (the shape and its validator live in `sdk/net/chat/message.ts`). */
+export type Body = MessageBody;
 
 export interface ImPayload {
   msgId: string;

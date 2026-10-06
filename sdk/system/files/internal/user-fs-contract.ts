@@ -1,27 +1,27 @@
-import type { FileEntry } from "./entries.ts";
-
 /** Stable logical root of every user filesystem backend. */
 export const USER_FS_ROOT_ID = "__root__";
 
-export type UserRecord = FileEntry & {
-  id: string;
-  parentId: string | null;
-  name: string;
-  type: string;
-  modifiedAt: number;
-};
-
-export type VersionRow = {
-  vid: number;
-  recordId: string;
-  ts: number;
-  size: number;
-  snapshot: UserRecord;
-};
-
-export type VersionListRow = { vid: number; ts: number; size: number; type?: string };
+export type {
+  UserRecord,
+  VersionRow,
+  VersionListRow,
+  SessionInfo,
+  WriteCtx,
+} from "./file-records.ts";
+import type {
+  UserRecord,
+  VersionRow,
+  VersionListRow,
+  SessionInfo,
+  WriteCtx,
+  SessionParticipant,
+} from "./file-records.ts";
+import type { LedgerStore, sweepSessions } from "./version-ledger.ts";
+import type { SessionRow } from "./versions-policy.ts";
 
 export interface UserFsReadTransaction {
+  readonly ledger: LedgerStore;
+  allSessions(): Promise<SessionRow[]>;
   getRecord(id: string): Promise<UserRecord | null>;
   getChild(parentId: string | null, name: string): Promise<UserRecord | null>;
   listChildren(parentId: string): Promise<UserRecord[]>;
@@ -47,6 +47,11 @@ export interface UserFsWriteTransaction extends UserFsReadTransaction {
  */
 export interface UserFsStorage {
   readonly name: string;
+  /** Storage may materialize packed snapshots after closing its read transaction. */
+  readVersion?(vid: number): Promise<VersionRow | null>;
+  /** Host observations only; session recovery decisions live in the inode engine. */
+  aliveOwners?(): Promise<Set<string> | null>;
+  readonly ownerId?: string;
   ready(): Promise<void>;
   prepareInput(input: object): Promise<Record<string, unknown>>;
   read<T>(operation: (tx: UserFsReadTransaction) => Promise<T>): Promise<T>;
@@ -63,25 +68,56 @@ export interface UserFsBackend {
   list(subPath: string): Promise<UserRecord[]>;
   stat(subPath: string): Promise<(UserRecord & { path: string | null }) | null>;
   read(subPath: string): Promise<UserRecord & { path: string | null }>;
-  write(subPath: string, record: object): Promise<UserRecord & { path: string | null }>;
+  write(
+    subPath: string,
+    record: object,
+    ctx?: WriteCtx,
+  ): Promise<UserRecord & { path: string | null }>;
   mkdir(subPath: string, init?: object): Promise<UserRecord & { path: string | null }>;
-  patch(subPath: string, partial: object): Promise<UserRecord & { path: string | null }>;
+  patch(
+    subPath: string,
+    partial: object,
+    ctx?: WriteCtx,
+  ): Promise<UserRecord & { path: string | null }>;
   remove(subPath: string): Promise<void>;
   move(srcSubPath: string, dstSubPath: string): Promise<UserRecord & { path: string | null }>;
   statById(id: string): Promise<(UserRecord & { path: string | null }) | null>;
   readById(id: string): Promise<UserRecord & { path: string | null }>;
-  writeById(id: string, record: object): Promise<UserRecord & { path: string | null }>;
-  patchById(id: string, partial: object): Promise<UserRecord & { path: string | null }>;
+  writeById(
+    id: string,
+    record: object,
+    ctx?: WriteCtx,
+  ): Promise<UserRecord & { path: string | null }>;
+  patchById(
+    id: string,
+    partial: object,
+    ctx?: WriteCtx,
+  ): Promise<UserRecord & { path: string | null }>;
   removeById(id: string): Promise<void>;
   pathFor(id: string): Promise<string | null>;
   renameById(
     id: string,
-    options?: { parentId?: string | null; name?: string },
+    options?: { parentId?: string | null; name?: string; overwrite?: boolean },
   ): Promise<UserRecord & { path: string | null }>;
   listVersionsById(id: string): Promise<VersionListRow[]>;
   readVersionById(id: string, vid: number): Promise<VersionRow | null>;
   deleteVersionById(id: string, vid: number): Promise<void>;
-  restoreVersionById(id: string, vid: number): Promise<UserRecord & { path: string | null }>;
+  restoreVersionById(
+    id: string,
+    vid: number,
+    ctx?: WriteCtx,
+  ): Promise<UserRecord & { path: string | null }>;
+  checkpointById(id: string, label?: string | null): Promise<VersionListRow | null>;
+  labelVersionById(id: string, vid: number, label: string): Promise<VersionListRow>;
+  beginSessionById(
+    id: string,
+    opts: { app: string; participants?: SessionParticipant[] },
+  ): Promise<SessionInfo>;
+  endSession(sid: string): Promise<SessionInfo | null>;
+  addSessionParticipants(sid: string, people: SessionParticipant[]): Promise<void>;
+  getSession(sid: string): Promise<SessionInfo | null>;
+  listSessionsById(id: string): Promise<SessionInfo[]>;
+  sweepSessions(): ReturnType<typeof sweepSessions>;
 }
 
 export class UserFsTransactionInactiveError extends Error {

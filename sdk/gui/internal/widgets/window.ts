@@ -7,7 +7,7 @@ import type {
 } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
-import { computed, signal, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   buildApplicationWindow,
   applyWindowGroupPresentation,
@@ -38,13 +38,92 @@ import type {
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
-import type { Rect } from "../../../platform/renderer/types.ts";
+import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+import { PrintHost } from "./print-host.ts";
+import { openMenu } from "../menu-engine.ts";
+import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
-import { windowColor, type Widget } from "./widget.ts";
+import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
-import { windowPresenter } from "../window-presenter.ts";
+import { keepWindow, windowPresenter } from "../window-presenter.ts";
+import { setWindowDrawing } from "../window-drawing.ts";
+import { documentOf, type WindowDocument } from "../document.ts";
+import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+
+/** The page a window's prints start from (`Window.pageSetup`). */
+export interface PageSetup {
+  /** Portrait (the default) or landscape. */
+  readonly orientation?: "portrait" | "landscape";
+  /** The page margin: the browser's normal one, narrow, or none. */
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
+/** A key pressed while the window is active (`Window.onKey`). */
+export interface WindowKeySample {
+  /** The key's value ("a", "Enter", "ArrowUp"). */
+  readonly key: string;
+  /** The physical key ("KeyF"), for a chord whose `key` a modifier changes (⌥⇧F types "Ï" on a Mac). */
+  readonly code: string;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether the focus is in a text field. */
+  readonly inText: boolean;
+  /** Whether the focus is in a control that uses the key itself (a list's arrows). */
+  readonly inLocalControl: boolean;
+  /**
+   * Stops what the key does by default in the page. From Wren it is recorded, and the embedder
+   * that runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+  /**
+   * Keeps the key from the window's content: the handler took it. From Wren it is recorded, and
+   * the embedder that runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  consume(): void;
+}
+
+/** A right-click on the window's frame (`Window.onContextMenu`): where, on the page. */
+export interface WindowContextSample {
+  /** The pointer's x on the page. */
+  readonly clientX: number;
+  /** The pointer's y on the page. */
+  readonly clientY: number;
+  /**
+   * Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that
+   * runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+}
+
+/** Where a window goes and how big it is, in pixels; a field left out stays as it is. */
+export interface WindowGeometry {
+  /** The frame's left edge (null: the desktop's default place). */
+  readonly left?: number | null;
+  /** The frame's top edge (null: the desktop's default place). */
+  readonly top?: number | null;
+  /** The frame's width (null: the window's default size). */
+  readonly width?: number | null;
+  /** The frame's height (null: the window's default size). */
+  readonly height?: number | null;
+  /** Its place in the stack of windows (null: the desktop's). */
+  readonly zIndex?: number | null;
+}
 
 /** Frame names for windows built in code: unique within the page. */
 let codeWindows = 0;
@@ -65,11 +144,96 @@ export interface DeferredWindowReveal {
 }
 
 /**
+ * The window system's half of a Window: its identity in the desktop's
+ * policy (group, instance key, document), its frame state and the frame
+ * commands no program needs. sdk/system, shell and the toolkit reach it
+ * with `windowSystem(window)`; programs never do, and Wren has none of it.
+ */
+export interface WindowSystem {
+  /**
+   * Renderer identity of the realized frame. `id` stays the content root's,
+   * like any widget; only host code that looks a window up in a renderer's
+   * frame registry needs this one.
+   */
+  frameId(): WidgetId;
+  /** Observe pointers anywhere on the window, titlebar and resize grip included. */
+  onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): Window;
+  /** The group of windows the window belongs to, or null. */
+  group(): string | null;
+  /** Whether the window leads its group. */
+  isGroupLead(): boolean;
+  /** Whether the window has a taskbar button (not hidden from it, not pinned). */
+  showsInTaskbar(): boolean;
+  /** Immutable stacking band selected when the window was built. */
+  isAlwaysOnTop(): boolean;
+  /** Whether this group member currently requests independent raise order. */
+  usesIndependentStack(): boolean;
+  /** Free-floating group members are excluded from shared dock placement. */
+  isGroupDetached(): boolean;
+  /** Mounted with the shared document-window chrome (a file-backed editor). */
+  isDocument(): boolean;
+  /** The image the window uses as its icon, by URL, or null. */
+  iconImage(): string | null;
+  /** The window's own icon as pixels, when a program supplied one. */
+  iconPixels(): CanvasPixels | null;
+  /** Whether the window is on the current virtual desktop. */
+  isOnCurrentWorkspace(): boolean;
+  /** The key the window is cached under in its app (a file's inode, a peer). */
+  instanceKey(): string | number | null;
+  /** Host window/group policy selects which semantic root receives shortcuts. */
+  selectInputLead(selected: boolean): Window;
+  /** Read the renderer's complete authored geometry without resolving percentages. */
+  authoredGeometry(): WindowFrameAuthoredGeometry;
+  /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
+  setFrameGeometry(geometry: WindowFrameGeometry): Window;
+  /** Starts editing the title in place in the titlebar. */
+  beginTitleEdit(edit: WindowFrameTitleEdit): Dispose;
+  /** Hears the frame's events (geometry settled, close requested…). */
+  onFrameEvent(event: WindowFrameEventSink): Dispose;
+  /** Hears right-clicks on the frame until the returned disposer runs. */
+  onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
+  /** Sets the window's identity in the desktop's policy: its app and instance. */
+  configure(identity: WindowFrameIdentity): Window;
+  /** Sets an image, by URL, as the window's icon (null: none). */
+  setIconImage(imageUrl: string | null | undefined): Window;
+  /** Read frame state as values; native classes/attributes remain renderer-private. */
+  frameState(): Readonly<WindowFrameProjectionState>;
+  /** A number that changes whenever the frame state does. */
+  frameStateRevision(): number;
+  /** Apply accepted semantic state. onCommitted runs after semantic and renderer
+   * commits, before reactive publication/input suspension, and may reenter or throw. */
+  applyFrameState(
+    patch: Partial<WindowFrameProjectionState>,
+    onCommitted?: (receipt: WindowFrameTransition) => void,
+  ): WindowFrameTransition;
+  /** Capture one deferred reveal for this exact mounted lifetime. */
+  deferReveal(): DeferredWindowReveal;
+  /** The frame state as it is now, to check later whether it moved on. */
+  captureFrameTransition(): WindowFrameTransition;
+  /** Shows the window (the desktop's reveal; a sheet may own the appearance). */
+  reveal(sheetOwnsAppear: boolean): Window;
+  /** Rolls the window up to its titlebar, or back down. */
+  toggleCollapse(): Window;
+  /** Keeps a dragged window's position inside a clamp (null: none). */
+  setDragClamp(clamp: WindowFramePositionClamp | null): Window;
+  /** Snaps a dragged window to the desktop grid while the source says so (null: never). */
+  setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
+}
+
+/** A window's `WindowSystem` half (see there). Not for programs. */
+export let windowSystem: (window: Window) => WindowSystem = () => {
+  throw new Error("Window is not loaded");
+};
+
+/** The content size a window built in code gets when none is given. */
+const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
+
+/**
  * The semantic application window: the program-facing content root, plus the
  * typed frame API for its renderer-realized chrome.
  *
  * A Window IS its own content host, so ordinary fluent composition reads as one
- * chain — `window.flexCol().fill().bg(windowColor()).child(toolbar)` styles and
+ * chain — `window.flexCol().fill().background(windowColor()).child(toolbar)` styles and
  * fills the content, exactly like any other widget. The frame around it
  * (titlebar, resize grip) is renderer-owned and private; app code reaches it
  * only through the named frame methods below.
@@ -78,18 +242,63 @@ export interface DeferredWindowReveal {
  * on CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
  * `measure()`), while the named frame methods act on the WINDOW
  * (`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
+ *
+ * @example
+ * ```ts
+ * import { Label, Window, windowColor } from "../../sdk/gui/toolkit.ts";
+ * // An app's own window is `cx.window` in its view; a window built in code:
+ * const about = new Window().title("About").setBodySize(240, 80);
+ * about.flexCol().p(12).background(windowColor()).child(new Label("Made in Yore."));
+ * about.show(window); // a window of the program `window` belongs to
+ * ```
  */
 export class Window extends WindowBody {
+  static {
+    // A test double that stands in for a Window carries the system half's
+    // methods itself; a real Window builds its half once.
+    windowSystem = (w) => {
+      if (!(#system in w)) return w as unknown as WindowSystem;
+      return (w.#system ??= {
+        frameId: () => w.frameId(),
+        onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
+        group: () => w.group(),
+        isGroupLead: () => w.isGroupLead(),
+        showsInTaskbar: () => w.showsInTaskbar(),
+        isAlwaysOnTop: () => w.isAlwaysOnTop(),
+        usesIndependentStack: () => w.usesIndependentStack(),
+        isGroupDetached: () => w.isGroupDetached(),
+        isDocument: () => w.isDocument(),
+        iconImage: () => w.iconImage(),
+        iconPixels: () => w.iconPixels(),
+        isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
+        instanceKey: () => w.instanceKey(),
+        selectInputLead: (selected) => w.selectInputLead(selected),
+        authoredGeometry: () => w.authoredGeometry(),
+        setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
+        beginTitleEdit: (edit) => w.beginTitleEdit(edit),
+        onFrameEvent: (event) => w.onFrameEvent(event),
+        onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
+        configure: (identity) => w.configure(identity),
+        setIconImage: (imageUrl) => w.setIconImage(imageUrl),
+        frameState: () => w.frameState(),
+        frameStateRevision: () => w.frameStateRevision(),
+        applyFrameState: (patch, onCommitted) => w.applyFrameState(patch, onCommitted),
+        deferReveal: () => w.deferReveal(),
+        captureFrameTransition: () => w.captureFrameTransition(),
+        reveal: (sheetOwnsAppear) => w.reveal(sheetOwnsAppear),
+        toggleCollapse: () => w.toggleCollapse(),
+        setDragClamp: (clamp) => w.setDragClamp(clamp),
+        setSnapToGrid: (source) => w.setSnapToGrid(source),
+      });
+    };
+  }
+
+  #system: WindowSystem | null = null;
+
   readonly #frame: WindowFrameNode;
-  readonly visible: ReadSignal<boolean>;
-  /**
-   * Nobody can see this window: minimized, on another virtual desktop, hidden,
-   * or not mounted. The toolkit's version of xdg-toplevel's `suspended` state.
-   * It is for work the DISPLAY does not already pace — a simulation tick, a
-   * poll, a self-paced render worker. A display-paced worker surface needs
-   * nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`).
-   */
-  readonly suspended: ReadSignal<boolean>;
+  readonly #showing: ReadSignal<boolean>;
+  readonly #suspended: ReadSignal<boolean>;
+  readonly #active: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
   #label: string;
@@ -112,6 +321,8 @@ export class Window extends WindowBody {
   #lifecyclePublication = 0;
   #disposingFrame = false;
   #deferredReveal: { active: boolean } | null = null;
+  #pageSetup: PageSetup = {};
+  #printHost: PrintHost | null = null;
 
   /**
    * Makes a window. With no options it is a window built in code: give it a
@@ -120,7 +331,7 @@ export class Window extends WindowBody {
   constructor(options?: WindowOptions) {
     super();
     // Built in code: a window's own background, like any app window's.
-    if (!options) this.bg(windowColor());
+    if (!options) this.paintBackground(windowColor());
     options ??= { frame: { name: `window-${++codeWindows}` } };
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });
@@ -134,30 +345,34 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
-    this.visible = computed(() => {
+    this.#showing = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
     });
-    this.suspended = computed(() => {
+    this.#suspended = computed(() => {
       this.#frameStateTick.get();
       if (this.lifecycle !== "mounted") return true;
       const state = this.frameState();
       return !state.visible || state.closed || state.minimized || state.offDesktop;
     });
+    this.#active = computed(() => {
+      this.#frameStateTick.get();
+      return this.lifecycle === "mounted" && this.frameState().active;
+    });
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),
     });
-    this.#frame.onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
-  override mount<TTarget, TTree>(
+  protected override mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
     environment?: UiEnvironment,
     options: WidgetMountOptions = {},
   ): MountedWidgetTree<TTarget, TTree> {
-    return this.#frame.mount(renderer, target, environment, options);
+    return widgetKernel(this.#frame).mount(renderer, target, environment, options);
   }
 
   override _mountableAsRoot(): boolean {
@@ -185,17 +400,24 @@ export class Window extends WindowBody {
    * `id` stays the content root's, like any widget; only host code that looks a
    * window up in a renderer's frame registry needs this one.
    */
-  frameId(): WidgetId {
+  private frameId(): WidgetId {
     return this.#frame.id;
   }
 
   /** Observe pointers anywhere on the window, titlebar and resize grip included. */
-  onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
-    this.#frame.onPointerEvent(...args);
+  private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
+    widgetKernel(this.#frame).onPointerEvent(...args);
     return this;
   }
 
-  /** Sets the title in the window's titlebar (null: its name). */
+  /**
+   * Sets the title in the window's titlebar (null: its name).
+   *
+   * @example
+   * ```ts
+   * window.title("notes.txt — Text");
+   * ```
+   */
   title(value: string | null): this {
     if (value !== null && value !== this.#label) {
       this.#label = value;
@@ -217,9 +439,128 @@ export class Window extends WindowBody {
   }
 
   /**
+   * Sets the page every print from this window starts from: its content's
+   * `print()`, `printContent()` and `Printer.print`. Options a print gives
+   * win over it.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().pageSetup({"orientation": "landscape"})
+   * System.print(win.getPageSetup().orientation) //> landscape
+   * ```
+   */
+  pageSetup(setup: PageSetup): this {
+    this.#pageSetup = { ...setup };
+    return this;
+  }
+
+  /** The page prints from this window start from (pageSetup's). */
+  getPageSetup(): PageSetup {
+    return { ...this.#pageSetup };
+  }
+
+  /**
+   * Prints `content` without ever showing it — a report, a listing, pages
+   * composed only for paper — on this window's page setup. The window must be
+   * showing. It keeps the content until the next print.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label, Window
+   * var win = Window.new()
+   * if (false) win.printContent(Label.new("Only on paper"))
+   * ```
+   */
+  printContent(content: WidgetNode, options: PrintOptions = {}): this {
+    if (!this.#printHost || this.#printHost.parent !== this) {
+      this.#printHost = new PrintHost();
+      this.child(this.#printHost);
+    }
+    this.#printHost.printContent(content, { ...this.printDefaults(), ...options });
+    return this;
+  }
+
+  /**
+   * Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels
+   * from its content's corner), else where the pointer is. It returns at
+   * once; a pick runs the item's Click handlers. The window must be showing.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu, Window
+   * var edit = Menu.new().add(Menu.new("Cut")).add(Menu.new("Paste"))
+   * var win = Window.new()
+   * if (false) win.popupMenu(edit, 10, 20)
+   * ```
+   */
+  popupMenu(menu: Menu, x?: number, y?: number): this {
+    const environment = this.requireEnvironment();
+    let at: { x: number; y: number } | null = null;
+    if (x !== undefined && y !== undefined) {
+      const box = this.measure();
+      at = { x: box.left + x, y: box.top + y };
+    } else {
+      at = environment.services.pointer?.read() ?? null;
+      if (!at) {
+        const box = this.measure();
+        at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }
+    }
+    openMenu({ x: at.x, y: at.y, items: menu }, environment);
+    return this;
+  }
+
+  #menu: Menu | null = null;
+  #menuKeys = false;
+
+  /**
+   * Gives the window a titlebar menu: its title opens `menu`'s items, and
+   * their shortcuts pick them while the window has the focus; null takes
+   * it away. Set it before the window is shown — the title's chevron is
+   * built with the frame (a window mounted with `titleMenu: true` has one).
+   * The menu is live: bind its items' state, or fill it from `onOpen`.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu, Window
+   * var file = Menu.new()
+   * file.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })
+   * var win = Window.new().title("Notes").menu(file)
+   * System.print(win.getMenu().items().count) //> 1
+   * ```
+   */
+  menu(menu: Menu | null): this {
+    this.#menu = menu;
+    if (menu && !this.#menuKeys) {
+      this.#menuKeys = true;
+      this.onKeyStroke((sample) => {
+        if (sample.kind !== "down" || sample.repeat || !this.#menu) return;
+        const item = menuForShortcut(this.#menu, sample);
+        if (!item) return;
+        item.click();
+        return { type: "consume" };
+      });
+    }
+    if (this.#frame.lifecycle === "mounted") windowPresenter()?.titleMenu?.(this, menu);
+    return this;
+  }
+
+  /** The window's titlebar menu, or null. */
+  getMenu(): Menu | null {
+    return this.#menu;
+  }
+
+  protected override printDefaults(): PrintOptions {
+    return { title: this.#label, ...this.#pageSetup };
+  }
+
+  /**
    * Shows the window. The first time, it goes on the desktop as a window of
    * the program `owner` belongs to (a script's own window, supplied for it);
-   * after that it comes back where it was.
+   * after that it comes back where it was. Given a lifetime (a script's,
+   * supplied for it), the window closes when the lifetime ends. Its
+   * canvases paint in that program's drawing thread (supplied for it).
    *
    * @example
    * ```wren
@@ -227,109 +568,290 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()
    * ```
    */
-  show(owner: Window | null = null): this {
+  show(owner: Window | null = null, signal?: AbortSignal, drawing?: DrawingThread): this {
+    if (drawing) setWindowDrawing(this, drawing);
+    if (signal && this.#frame.lifecycle !== "mounted") {
+      if (signal.aborted) throw new Error("the program that showed the window has ended");
+      keepWindow(signal, this, () => this.dispose());
+    }
+    return this.present(owner, { sheet: false, center: false });
+  }
+
+  /** Puts the window on the desktop the first time (a subclass's dialog
+   *  shows as a sheet on its owner); after that brings it back. */
+  protected present(
+    owner: Window | null,
+    how: { readonly sheet: boolean; readonly center: boolean },
+  ): this {
     if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();
     if (!presenter) throw new Error("there is no desktop to show the window on");
-    presenter.present(this, { owner, title: this.#label, bodySize: this.#pendingBodySize });
+    presenter.present(this, {
+      owner,
+      title: this.#label,
+      bodySize: this.#pendingBodySize,
+      position: this.#pendingPosition,
+      sheet: how.sheet,
+      center: how.center && !this.#pendingPosition,
+      closeRequest: this.#closeRequest,
+      menu: this.#menu,
+    });
+    return this;
+  }
+
+  #closeRequest: (() => void) | null = null;
+
+  /**
+   * Takes over the close box: pressing it calls the handler instead of
+   * closing the window, which stays until the handler closes it (a form
+   * runs its Unload first). The latest handler wins. Set it before the
+   * window is shown.
+   */
+  onCloseRequest(handler: () => void): this {
+    this.#closeRequest = handler;
     return this;
   }
 
   #pendingBodySize: { width: number; height: number } | null = null;
+  #pendingPosition: { left: number; top: number } | null = null;
 
-  /** Semantic identity helpers used by application policy code. */
+  /** Moves the window's frame to x, y on the desktop and, given a width or
+   *  height, sizes its content area. */
+  override move(x: number, y: number, width?: number, height?: number): this {
+    if (this.#frame.lifecycle === "detached") this.#pendingPosition = { left: x, top: y };
+    else this.setGeometry({ left: x, top: y });
+    if (width !== undefined || height !== undefined)
+      this.setBodySize(width ?? this.getWidth(), height ?? this.getHeight());
+    return this;
+  }
+
+  /** Moves the frame's left edge to this many pixels from the desktop's. */
+  override left(value: LengthValue): this {
+    return this.move(typeof value === "number" ? value : this.getLeft(), this.getTop());
+  }
+
+  /** Moves the frame's top edge to this many pixels from the desktop's. */
+  override top(value: LengthValue): this {
+    return this.move(this.getLeft(), typeof value === "number" ? value : this.getTop());
+  }
+
+  /** Sizes the content area this many pixels wide. */
+  override width(value: number): this {
+    return this.setBodySize(value, this.getHeight());
+  }
+
+  /** Sizes the content area this many pixels tall. */
+  override height(value: number): this {
+    return this.setBodySize(this.getWidth(), value);
+  }
+
+  /** The frame's left edge on the desktop, in pixels. */
+  override getLeft(): number {
+    if (this.#frame.lifecycle === "detached") return this.#pendingPosition?.left ?? 0;
+    return Math.round(this.frame().left);
+  }
+
+  /** The frame's top edge on the desktop, in pixels. */
+  override getTop(): number {
+    if (this.#frame.lifecycle === "detached") return this.#pendingPosition?.top ?? 0;
+    return Math.round(this.frame().top);
+  }
+
+  /** The content area's width, in pixels. */
+  override getWidth(): number {
+    if (this.#frame.lifecycle === "detached")
+      return this.#pendingBodySize?.width ?? DEFAULT_BODY_SIZE.width;
+    return Math.round(this.measureLayout().width);
+  }
+
+  /** The content area's height, in pixels. */
+  override getHeight(): number {
+    if (this.#frame.lifecycle === "detached")
+      return this.#pendingBodySize?.height ?? DEFAULT_BODY_SIZE.height;
+    return Math.round(this.measureLayout().height);
+  }
+
+  /** Brings the window in front of the others and makes it the active one. */
+  override bringToFront(): this {
+    return this.activate();
+  }
+
+  /**
+   * Whether the window is showing on the desktop. Read in a computed or an
+   * effect, it is followed: the computed runs again when the window shows or
+   * hides.
+   */
+  isShowing(): boolean {
+    return this.#showing.get();
+  }
+
+  /** The window started (true) or stopped (false) showing on the desktop. */
+  onShowingChange(handler: (showing: boolean) => void): this {
+    return this.#onChange(this.#showing, handler);
+  }
+
+  /**
+   * Whether nobody can see the window: minimized, on another virtual desktop,
+   * hidden, or not shown yet. The toolkit's version of xdg-toplevel's
+   * `suspended` state, for work the DISPLAY does not already pace — a
+   * simulation tick, a poll, a self-paced render worker. A display-paced
+   * worker surface needs nothing here: its frame callbacks simply stop
+   * (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
+   */
+  isSuspended(): boolean {
+    return this.#suspended.get();
+  }
+
+  /** Nobody can see the window any more (true), or somebody can again (false). */
+  onSuspendedChange(handler: (suspended: boolean) => void): this {
+    return this.#onChange(this.#suspended, handler);
+  }
+
+  /**
+   * The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
+   *
+   * A game that tracks held keys forgets them here: their releases go to
+   * whichever window is active by then.
+   */
+  onActiveChange(handler: (active: boolean) => void): this {
+    return this.#onChange(this.#active, handler);
+  }
+
+  #onChange(value: ReadSignal<boolean>, handler: (value: boolean) => void): this {
+    let previous = untrack(() => value.get());
+    return this.own(
+      effect(() => {
+        const next = value.get();
+        if (next === previous) return;
+        previous = next;
+        untrack(() => handler(next));
+      }),
+    );
+  }
+
+  /** The window's name: unique among the program's windows, and what it is found by. */
   name(): string {
     return this.#name;
   }
 
+  /** The window's label: how lists of windows (the taskbar's, Butler's) name it. */
   label(): string {
     this.#presentation.get();
     return this.#label;
   }
 
+  /** The id of the app the window belongs to, or null for one no app owns. */
   app(): string | null {
     return this.#app;
   }
 
-  group(): string | null {
+  private group(): string | null {
     return this.#identityGroup;
   }
 
-  isGroupLead(): boolean {
+  private isGroupLead(): boolean {
     return this.#groupLead;
   }
 
   /** Immutable stacking band selected when this semantic Window was built. */
-  isAlwaysOnTop(): boolean {
+  private isAlwaysOnTop(): boolean {
     return this.#frameOptions.alwaysOnTop === true;
   }
 
   /** Free-floating group members are excluded from shared dock placement. */
-  isGroupDetached(): boolean {
+  private isGroupDetached(): boolean {
     return this.#groupDetached;
   }
 
   /** Whether this cluster member currently requests independent raise order. */
-  usesIndependentStack(): boolean {
+  private usesIndependentStack(): boolean {
     return this.#independentStack;
   }
 
-  showsInTaskbar(): boolean {
+  private showsInTaskbar(): boolean {
     return !this.frameState().taskButtonHidden && !this.frameState().pinned;
   }
 
+  /** Whether the user can close the window (it has a close button). */
   canClose(): boolean {
     return !this.#frameOptions.noClose;
   }
 
   /** Mounted with the shared document-window chrome (a file-backed editor). */
-  isDocument(): boolean {
+  private isDocument(): boolean {
     return this.#frameOptions.document === true;
   }
 
+  /**
+   * The document the window shows, or null when it shows none.
+   *
+   * A made app's document form (Project Properties ▸ App ▸ Document) opens
+   * one window per file, and this is that file: its path, and its content
+   * as one value to read, replace and hear changes to.
+   *
+   * @example
+   * ```wren
+   * import "gui/form" for Form
+   * class Jot is Form {
+   *   Form_Load() {
+   *     if (document != null) System.print(document.name)
+   *   }
+   * }
+   * System.print(Jot is Class) //> true
+   * ```
+   */
+  get document(): WindowDocument | null {
+    return documentOf(this);
+  }
+
+  /** Whether the user can minimize the window. */
   canMinimize(): boolean {
     return !this.#frameOptions.noMinimize;
   }
 
+  /** Whether the user can maximize the window. */
   canMaximize(): boolean {
     return !this.#frameOptions.noMaximize;
   }
 
+  /** The window's icon: a `px-` glyph name, or null for its app's. */
   icon(): string | null {
     this.#presentation.get();
     return this.#icon;
   }
 
-  iconImage(): string | null {
+  private iconImage(): string | null {
     this.#presentation.get();
     return this.#iconImage;
   }
 
-  /** The window's own icon as pixels, when a program supplied one. */
-  iconPixels(): CanvasPixels | null {
+  private iconPixels(): CanvasPixels | null {
     this.#presentation.get();
     return this.#iconPixels;
   }
 
+  /** What the window's taskbar button says, or null for its title. */
   taskLabel(): string | null {
     this.#presentation.get();
     return this.#taskLabel;
   }
 
+  /** Whether the window is asking for attention (its taskbar button pulses). */
   attention(): boolean {
     return this.frameState().attention ?? false;
   }
 
+  /** Whether the window is maximized. */
   isMaximized(): boolean {
     return this.frameState().maximized ?? false;
   }
 
-  isOnCurrentWorkspace(): boolean {
+  private isOnCurrentWorkspace(): boolean {
     return !(this.frameState().offDesktop ?? false);
   }
 
-  instanceKey(): string | number | null {
+  private instanceKey(): string | number | null {
     return this.#instanceKey;
   }
 
@@ -337,7 +859,46 @@ export class Window extends WindowBody {
 
   #keyHandler: WindowFrameKeyHandler | null = null;
 
-  onKey(handler: WindowFrameKeyHandler | null): this {
+  /**
+   * Hears every key pressed while the window is active, before its content
+   * does; `consume()` takes the key. null removes the handler. A view's
+   * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+   *
+   * @example
+   * ```ts
+   * window.onKey((key) => {
+   *   if (key.key === "Escape" && !key.inText) {
+   *     window.setVisibility(false);
+   *     key.consume();
+   *   }
+   * });
+   * ```
+   */
+  onKey(handler: ((key: WindowKeySample) => void) | null): this {
+    return this.#setKeyHandler(
+      handler &&
+        ((info) => {
+          let consumed = false;
+          handler({
+            key: info.key,
+            code: info.code ?? "",
+            ctrl: info.ctrl,
+            meta: info.meta,
+            alt: info.alt,
+            shift: info.shift,
+            inText: info.inText,
+            inLocalControl: info.inLocalControl ?? false,
+            preventDefault: () => info.preventDefault(),
+            consume: () => {
+              consumed = true;
+            },
+          });
+          return consumed;
+        }),
+    );
+  }
+
+  #setKeyHandler(handler: WindowFrameKeyHandler | null): this {
     this.#keyHandler = handler;
     this.#command({ type: "set-key-handler", handler });
     return this;
@@ -355,12 +916,12 @@ export class Window extends WindowBody {
 
   override _contentGenerationDisposed(mark: unknown): void {
     const handler = mark as WindowFrameKeyHandler | null;
-    if (handler !== this.#keyHandler) this.onKey(handler);
+    if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  selectInputLead(selected: boolean): this {
-    this.#frame.setInputRouteLead(selected);
+  private selectInputLead(selected: boolean): this {
+    widgetKernel(this.#frame).setInputRouteLead(selected);
     return this;
   }
 
@@ -369,7 +930,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Read the authored frame rectangle through the renderer contract. */
+  /** The window frame's place and size on the desktop, in pixels. */
   frame(): WindowFrameRect {
     const result = this.#command({ type: "read-frame" });
     if (result.type !== "frame") throw new Error("window frame returned no frame");
@@ -377,14 +938,18 @@ export class Window extends WindowBody {
   }
 
   /** Read the renderer's complete authored geometry without resolving percentages. */
-  authoredGeometry(): WindowFrameAuthoredGeometry {
+  private authoredGeometry(): WindowFrameAuthoredGeometry {
     const result = this.#command({ type: "read-authored-geometry" });
     if (result.type !== "authored-geometry")
       throw new Error("window frame returned no authored geometry");
     return result.geometry;
   }
 
-  /** Select the identity used by the host's persisted geometry store. */
+  /**
+   * Sets the key the desktop remembers the window's place and size under
+   * (null: the window's name). Windows that share a key reopen where the last
+   * one was.
+   */
   setGeometryPersistenceKey(key: string | null): this {
     setWindowGeometryKey(this, key);
     return this;
@@ -392,27 +957,37 @@ export class Window extends WindowBody {
 
   /** Whether this is the window the user is working in. */
   isActive(): boolean {
-    return this.frameState().active;
+    return this.#frame.lifecycle === "mounted" && this.frameState().active;
   }
 
+  /** Whether the window was closed (a window not yet shown is not). */
   isClosed(): boolean {
-    return this.frameState().closed;
+    if (this.#frame.lifecycle === "disposed") return true;
+    return this.#frame.lifecycle === "mounted" && this.frameState().closed;
   }
 
   /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
-    return this.frameState().minimized;
+    return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
   /** Whether the window is showing. */
-  isVisible(): boolean {
+  override isVisible(): boolean {
     return this.frameState().visible;
   }
 
-  onGeometryChange(handler: (frame: WindowFrameRect) => void): Dispose {
-    return this.onFrameEvent((event) => {
-      if (event.type === "geometry-settled") handler(event.frame);
-    });
+  /** Shows the window (or, given false, hides it). */
+  override visible(value = true): this {
+    return this.setVisibility(value);
+  }
+
+  /** The user finished moving or resizing the window: its new place and size. */
+  onGeometryChange(handler: (frame: WindowFrameRect) => void): this {
+    return this.own(
+      this.onFrameEvent((event) => {
+        if (event.type === "geometry-settled") handler(event.frame);
+      }),
+    );
   }
 
   override rect(): Rect {
@@ -422,17 +997,18 @@ export class Window extends WindowBody {
     return { left, top, right: left + width, bottom: top + height, width, height };
   }
 
+  /** Sets the frame's height in pixels, keeping its width. */
   setHeight(height: number): this {
     return this.setGeometry({ height });
   }
 
-  /** Run a renderer-owned geometry effect without exposing transition syntax. */
+  /** Moves the frame's top-left corner to left, top, sliding there over durationMs (0: at once). */
   moveTo(left: number, top: number, durationMs = 0): Promise<void> {
     const result = this.#command({ type: "move-to", left, top, durationMs });
     return result.type === "completion" ? result.completion : Promise.resolve();
   }
 
-  beginTitleEdit(edit: WindowFrameTitleEdit): Dispose {
+  private beginTitleEdit(edit: WindowFrameTitleEdit): Dispose {
     const nodes = [...this.#frame.childNodes];
     for (const node of nodes) {
       if (node instanceof WindowTitleLabel) return node.beginEdit(edit);
@@ -441,11 +1017,11 @@ export class Window extends WindowBody {
     return () => {};
   }
 
-  onFrameEvent(event: WindowFrameEventSink): Dispose {
+  private onFrameEvent(event: WindowFrameEventSink): Dispose {
     return this.#policy.onEvent(event);
   }
 
-  configure(identity: WindowFrameIdentity): this {
+  private configure(identity: WindowFrameIdentity): this {
     this.#app = identity.app;
     this.#instanceKey = identity.instanceKey ?? null;
     if (identity.startClosed) this.applyFrameState({ closed: true, visible: false });
@@ -453,7 +1029,11 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Apply renderer-owned chrome/stacking policy without exposing its host. */
+  /**
+   * Sets how the window's frame and taskbar button look and stack: its group,
+   * whether it draws its own title bar, its icon and taskbar label. A field
+   * left out stays as it is.
+   */
   appearance(appearance: WindowFrameAppearance): this {
     if (appearance.independentStack !== undefined)
       this.#independentStack = appearance.independentStack;
@@ -489,47 +1069,53 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Sets the window's icon: a `px-` glyph name, or null for its app's. */
   setIcon(icon: string | null): this {
     return this.appearance({ icon });
   }
 
-  setIconImage(imageUrl: string | null | undefined): this {
+  private setIconImage(imageUrl: string | null | undefined): this {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
 
-  /** Show these pixels as the window's icon (its taskbar button); null restores the app's. */
+  /** Shows these pixels as the window's icon (its taskbar button); null restores the app's. */
   setIconPixels(pixels: CanvasPixels | null): this {
     return this.appearance({ iconPixels: pixels });
   }
 
+  /** Sets what the window's taskbar button says (null: its title). */
   setTaskLabel(label: string | null): this {
     return this.appearance({ taskLabel: label });
   }
 
-  /** Associate this window with another semantic window for owner stacking. */
+  /**
+   * Keeps this window above `owner`, hidden while it is minimized and closed
+   * with it (null: no owner). In Wren `owner()` takes no argument: the owner
+   * is the program's own window.
+   */
   owner(owner: Window | null): this {
     this.#command({ type: "set-owner", ownerId: owner?.frameId() ?? null });
     return this;
   }
 
-  /** Remove this window through the renderer's lifecycle boundary. */
+  /** Takes the window off the desktop for good, without asking. */
   detach(): this {
     this.#command({ type: "detach" });
     return this;
   }
 
   /** Read frame state as values; native classes/attributes remain renderer-private. */
-  frameState(): Readonly<WindowFrameProjectionState> {
+  private frameState(): Readonly<WindowFrameProjectionState> {
     return this.#frame.readState();
   }
 
-  frameStateRevision(): number {
+  private frameStateRevision(): number {
     return this.#frame.stateRevision();
   }
 
   /** Apply accepted semantic state. onCommitted runs after semantic and renderer
    * commits, before reactive publication/input suspension, and may reenter or throw. */
-  applyFrameState(
+  private applyFrameState(
     patch: Partial<WindowFrameProjectionState>,
     onCommitted?: (receipt: WindowFrameTransition) => void,
   ): WindowFrameTransition {
@@ -538,7 +1124,7 @@ export class Window extends WindowBody {
 
   /** Capture one deferred reveal for this exact mounted lifetime. Explicit
    * accepted availability writes cancel it; appearance/state refinements do not. */
-  deferReveal(): DeferredWindowReveal {
+  private deferReveal(): DeferredWindowReveal {
     const lifetime = this.#lifecyclePublication;
     const intent = { active: true };
     if (this.#deferredReveal) this.#deferredReveal.active = false;
@@ -564,34 +1150,54 @@ export class Window extends WindowBody {
     };
   }
 
-  captureFrameTransition(): WindowFrameTransition {
+  private captureFrameTransition(): WindowFrameTransition {
     return this.#frame.captureState();
   }
 
-  /** Store one coherent concrete paper appearance in retained Window state. */
+  /** Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none). */
   setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
-    this.#frame.content({
+    widgetKernel(this.#frame).content({
       windowPaper:
         appearance === undefined ? undefined : copyWindowFramePaperAppearance(appearance),
     });
     return this;
   }
 
-  paperColorId(): string | undefined {
-    return this.#frame.state.content.windowPaper?.colorId ?? undefined;
+  /** The id of the window's paper colour, or null when it has none. */
+  paperColorId(): string | null {
+    return widgetKernel(this.#frame).state.content.windowPaper?.colorId ?? null;
   }
 
+  /** Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar). */
   isPinned(): boolean {
     return this.frameState().pinned;
   }
 
+  /**
+   * Pins the window to the desktop (true) or lets it go (false). A pinned
+   * window leaves the taskbar and the window switcher; an unpinned one
+   * returns to them.
+   */
   setPinned(pinned: boolean): this {
-    this.applyFrameState({ pinned });
+    // Pin and task-button flags stay paired, or an unpinned sticky note
+    // never gets its taskbar button back.
+    this.applyFrameState({ pinned, taskButtonHidden: pinned });
     return this;
   }
 
-  onContextMenu(handler: (sample: WindowFrameContextSample) => void): Dispose {
-    const result = this.#command({ type: "on-context-menu", handler });
+  /** The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away. */
+  onContextMenu(handler: (sample: WindowContextSample) => void): this {
+    return this.own(this.#frameContextMenu(handler));
+  }
+
+  #frameContextMenu(handler: (sample: WindowContextSample) => void): Dispose {
+    const sink = (sample: WindowFrameContextSample) =>
+      handler({
+        clientX: sample.clientX,
+        clientY: sample.clientY,
+        preventDefault: () => sample.preventDefault(),
+      });
+    const result = this.#command({ type: "on-context-menu", handler: sink });
     return result.type === "dispose" ? result.dispose : () => {};
   }
 
@@ -601,20 +1207,38 @@ export class Window extends WindowBody {
     return this;
   }
 
-  reveal(sheetOwnsAppear: boolean): this {
+  private reveal(sheetOwnsAppear: boolean): this {
     void sheetOwnsAppear;
     this.applyFrameState({ visible: true });
     return this;
   }
 
-  setGeometry(geometry: WindowFrameGeometry): this {
+  /**
+   * Moves and sizes the window frame, in pixels; a field left out stays as
+   * it is.
+   *
+   * @example
+   * ```ts
+   * window.setGeometry({ left: 40, top: 40, width: 480, height: 320 });
+   * ```
+   */
+  setGeometry(geometry: WindowGeometry): this {
+    return this.#setFrameGeometry(geometry);
+  }
+
+  #setFrameGeometry(geometry: WindowFrameGeometry): this {
     this.#command({ type: "set-geometry", geometry: normalizeWindowFrameGeometry(geometry) });
     return this;
   }
 
-  /** Size the frame so this window's BODY content box is exactly width × height.
-   *  The window system measures its own chrome; callers never add an allowance. */
-  /** Sizes the window so its content area is width × height pixels. */
+  /**
+   * Sizes the window so its content area is width × height pixels.
+   *
+   * @example
+   * ```ts
+   * window.setBodySize(320, 240); // the content box, not the frame
+   * ```
+   */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
     // Before it is shown the size waits for the frame (show() carries it).
@@ -658,12 +1282,13 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Makes the window the active one (true), or not (false). */
   setActive(active: boolean): this {
     this.applyFrameState({ active });
     return this;
   }
 
-  toggleCollapse(): this {
+  private toggleCollapse(): this {
     if (this.lifecycle === "disposed") {
       this.applyFrameState({ collapsed: false });
       return this;
@@ -672,18 +1297,19 @@ export class Window extends WindowBody {
     return this;
   }
 
-  setDragClamp(clamp: WindowFramePositionClamp | null): this {
+  private setDragClamp(clamp: WindowFramePositionClamp | null): this {
     this.#command({ type: "set-drag-clamp", clamp });
     return this;
   }
 
-  setSnapToGrid(source: WindowFrameBooleanSource | null): this {
+  private setSnapToGrid(source: WindowFrameBooleanSource | null): this {
     this.#command({ type: "set-snap-to-grid", source });
     return this;
   }
 
+  /** Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s. */
   paperSkin(): this {
-    this.#frame.paint({ recipe: "paper-window" });
+    widgetKernel(this.#frame).paint({ recipe: "paper-window" });
     return this;
   }
 

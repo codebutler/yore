@@ -10,7 +10,7 @@ import {
   type FilesManifest,
   type FilesInstallDeps,
 } from "./files-install.ts";
-import { CancelError } from "../../packages.ts";
+import { CancelError } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
 
 const ENTRY: PackageEntry = {

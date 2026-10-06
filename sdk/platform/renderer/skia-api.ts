@@ -46,6 +46,9 @@ export interface SkiaTextStyle {
   heightMultiplier?: number;
   halfLeading?: boolean;
   letterSpacing?: number;
+  /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
+   *  cut). CanvasKit draws them; the native binding ignores them for now. */
+  shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
 }
 export interface SkiaStrutStyle {
   strutEnabled?: boolean;

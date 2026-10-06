@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
@@ -75,7 +76,9 @@ test("frame drag preserves clicks below threshold and suppresses them after move
   let clicks = 0;
   const events: string[] = [];
   try {
-    f.child.onPress(() => clicks++);
+    widgetKernel(f.child).onPressEvent(() => {
+      clicks++;
+    });
     f.root.onFrameEvent((event) => events.push(event.type));
     f.root.flush();
     f.pointer();
@@ -216,7 +219,7 @@ test("pointer press counts preserve double clicks and reset after cancellation o
   const counts: number[] = [];
   try {
     f.child.child(new Box().w(30).h(30));
-    f.child.onPress((event) => counts.push(event.clickCount));
+    widgetKernel(f.child).onPressEvent((event) => counts.push(event.clickCount));
     f.root.flush();
     const click = () => {
       f.pointer();

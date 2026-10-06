@@ -1,19 +1,25 @@
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 // The taskbar's drawing of the system tray. The icons themselves are the
-// tray model's (sdk/system/tray.ts — add/update/remove); this file renders that list,
+// tray model's (sdk/system/tray/internal/model.ts, edited through the public
+// sdk/system/tray.ts); this file renders that list, opens an icon's menu,
 // animates icons in and out, and pulses a glyph on activity. Rebuilding the
 // taskbar rebuilds these views from the model.
 //
 // Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
-import { trayIcons, type TrayIcon, type TrayIconSpec } from "../../sdk/system/tray.ts";
+import {
+  trayIcons,
+  type TrayIcon,
+  type TrayIconState,
+} from "../../sdk/system/tray/internal/model.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import type { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   Icon,
   Box,
   Canvas,
   Glyph,
   accentColor,
-  bindWidget,
   computed,
   each,
   effect,
@@ -23,8 +29,11 @@ import {
   untrack,
   type CanvasPixels,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 type TrayView = {
   readonly icon: TrayIcon;
@@ -70,7 +79,7 @@ export function createTrayInstance({
   let trayHost: Box | null = null;
   let trayGeneration = 0;
 
-  const snapshot = (icon: TrayIcon): TrayIconSpec => untrack(() => icon.spec.get());
+  const snapshot = (icon: TrayIcon): TrayIconState => untrack(() => icon.spec.get());
 
   function glyphWidget(
     source: ReadSignal<string | null | undefined>,
@@ -81,12 +90,11 @@ export function createTrayInstance({
     const content = bindWidget(() => {
       const image = pixels.get();
       if (image) {
-        // A retained scene, not a blit: this runs before the canvas mounts.
-        return new Canvas("scene")
-          .backing(image.width, image.height)
-          .w(size)
-          .h(size)
-          .scene([{ type: "pixels", pixels: image, origin: [0, 0] }]);
+        const canvas = new Canvas().backing(image.width, image.height).w(size).h(size);
+        // A blit needs a mounted surface; onResize fires once laid out, which
+        // only happens after mount, so this is the first safe moment.
+        canvas.onResize(() => blitCanvasPixels(canvas, image, 0, 0));
+        return canvas;
       }
       const icon = source.get();
       if (typeof icon === "string") return new Icon(icon).w(size).h(size);
@@ -117,13 +125,13 @@ export function createTrayInstance({
       .w(6)
       .h(6)
       .rounded(3)
-      .bg(rgbColor(255, 68, 68))
+      .background(rgbColor(255, 68, 68))
       .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
       .pointerEvents("none")
       .bindVisible(attention)
       .attentionPulse(1400);
     const bars = [1, 2, 3].map((i) => {
-      const bar = new Box().w(4).hFull().bg(accentColor(0.95));
+      const bar = new Box().w(4).hFull().background(accentColor(0.95));
       bar.own(
         effect(() => {
           const level = icon.spec.get().equalizer?.[i - 1] ?? 0.2;
@@ -157,19 +165,27 @@ export function createTrayInstance({
       .h(size)
       .overflow("hidden")
       .cursor("pointer")
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
       .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-      .hover((s) => s.color(accentColor(0.95)))
-      .pressed(attention, (s) => s.color(accentColor(0.95)))
+      .hover(new Style().foreground(accentColor(0.95)))
+      .bindPressed(attention)
+      .selectedStyle(new Style().foreground(accentColor(0.95)))
       .bindTooltip(computed(() => snapshot(icon).label || icon.id))
       .onClick((sample) => {
-        icon.spec.get().onClick?.({ ...sample, source: root.id });
+        const click = untrack(() => icon.handlers.get().click);
+        if (click) click({ ...sample, source: root.id });
+        else {
+          const menu = snapshot(icon).menu;
+          if (menu) openIconMenu(menu, sample.x, sample.y);
+        }
       })
       .onRightClick((sample) => {
-        const open = icon.spec.get().onContextMenu;
-        if (!open) return;
-        open(sample);
+        const open = untrack(() => icon.handlers.get().contextMenu);
+        const menu = snapshot(icon).menu;
+        if (open) open(sample);
+        else if (menu) openIconMenu(menu, sample.x, sample.y);
+        else return;
         // The taskbar menu listens on the bar and opens after this handler.
         // A second openMenu() bumps the menu sequence and drops this icon's
         // menu, so a handled right-click has to stop here.
@@ -192,6 +208,11 @@ export function createTrayInstance({
       }),
     );
     return { icon, root };
+  }
+
+  /** An icon's own menu (its spec's `menu`), read as it is now. */
+  function openIconMenu(menu: Menu, x: number, y: number): void {
+    openMenu({ menu, x, y }, desktopEnvironment());
   }
 
   function pulse(glyph: Box): void {

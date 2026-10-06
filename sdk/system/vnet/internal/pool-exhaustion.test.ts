@@ -10,16 +10,7 @@ import { test, expect, beforeAll, afterEach } from "bun:test";
 
 let vnet;
 beforeAll(async () => {
-  // Same vendored-bundle node-loader dodge as tap-pool.test.js — index.js
-  // statically imports vendor/tcpip/tcpip.mjs, so the dodge must wrap the
-  // import of index.js itself.
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    vnet = await import("../../vnet.ts");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  vnet = await import("../../vnet.ts");
 });
 
 afterEach(async () => {

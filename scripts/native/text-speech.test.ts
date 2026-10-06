@@ -48,20 +48,24 @@ if (import.meta.main && process.argv[2] === "child") {
       ...speech,
       createVoice: () => {
         const voice = createVoice();
-        return {
-          ...voice,
-          setEngine(id: string) {
-            selectedEngines.push(id);
-            voice.setEngine(id);
+        return new Proxy(voice, {
+          get(target, key) {
+            if (key === "dispose")
+              return async () => {
+                disposalCalls++;
+                entered.resolve();
+                await release.promise;
+                await target.dispose();
+                if (failing) throw failure;
+              };
+            const value = Reflect.get(target, key, target);
+            return typeof value === "function" ? value.bind(target) : value;
           },
-          async dispose() {
-            disposalCalls++;
-            entered.resolve();
-            await release.promise;
-            await voice.dispose();
-            if (failing) throw failure;
+          set(target, key, value) {
+            if (key === "voice") selectedEngines.push(value);
+            return Reflect.set(target, key, value, target);
           },
-        };
+        });
       },
     }));
     const share = await import("../../apps/text/share.ts");
@@ -86,7 +90,7 @@ if (import.meta.main && process.argv[2] === "child") {
     const win = desktop.owner.windows.windows().find((window) => window.app() === "text");
     assert.ok(win);
     await win.whenReady();
-    const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+    const { titleMenuItems } = await import("./text-document-menu-test.ts");
     const voiceOptions = async () => {
       const menu = (await titleMenuItems(win)).find(
         (item) => "label" in item && item.label === "Voice",
@@ -97,7 +101,7 @@ if (import.meta.main && process.argv[2] === "child") {
     const elf = (await voiceOptions()).find((item) => "label" in item && item.label === "Elf");
     assert.ok(elf && "action" in elf && elf.action);
     await elf.action();
-    assert.equal(speech.preferredEngine(), "sam-elf");
+    assert.equal(speech.preferredVoice(), "sam-elf");
     const checked = (await voiceOptions()).filter((item) => "current" in item && item.current);
     assert.equal(checked.length, 1);
     assert.ok("label" in checked[0]! && checked[0].label === "Elf");

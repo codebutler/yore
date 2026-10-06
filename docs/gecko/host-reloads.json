@@ -1,0 +1,59 @@
+{
+  "driver": "agent-browser 0.38.2",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "ok": true,
+      "worstHeartbeatMs": 485.3900001049042,
+      "workers": 34
+    },
+    {
+      "round": 1,
+      "ok": true,
+      "worstHeartbeatMs": 489.4849998950958,
+      "workers": 33
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "worstHeartbeatMs": 503.31500005722046,
+      "workers": 33
+    },
+    {
+      "round": 3,
+      "ok": true,
+      "worstHeartbeatMs": 441.5050001144409,
+      "workers": 33
+    },
+    {
+      "round": 4,
+      "ok": true,
+      "worstHeartbeatMs": 448.25,
+      "workers": 33
+    },
+    {
+      "round": 5,
+      "ok": true,
+      "worstHeartbeatMs": 429.99500012397766,
+      "workers": 33
+    },
+    {
+      "round": 6,
+      "ok": true,
+      "worstHeartbeatMs": 473.6749999523163,
+      "workers": 33
+    }
+  ],
+  "errors": [],
+  "installed": {
+    "bytes": 70516736,
+    "fetchNative": true,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce",
+    "version": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  }
+}

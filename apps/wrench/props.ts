@@ -16,24 +16,28 @@ import type {
   PropertyValues as GridValues,
 } from "../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../sdk/gui/property-font.ts";
+import { Font } from "../../sdk/std/font.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
-  controlType,
+  builtinControlType,
+  type ControlRegistry,
   type PropSpec,
   type PropValue,
 } from "../../sdk/wren/runtime/controls/registry.ts";
-import { propSpecs } from "../../sdk/wren/runtime/controls/types.ts";
-import { Form } from "../../sdk/wren/runtime/model/form.ts";
 import {
   blankForm,
   renameControl,
   renameForm,
   resizeControl,
   setFormProp,
+  USER_CONTROL_ICONS,
+  USER_CONTROL_MIN,
+  userControlIcon,
   type FormPropKey,
   setProp,
   setTabIndex,
+  setFormHandler,
   setHandler,
   type ControlSpec,
   type FormDoc,
@@ -52,10 +56,163 @@ import {
   anchorValue,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
+import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
+import {
+  formatExposed,
+  formatSlots,
+  formatRaises,
+  parseExposed,
+  parseSlots,
+  parseRaises,
+} from "../../sdk/wren/runtime/surface-model.ts";
 
-/** The form's own rows: the Form descriptor's design rows (its Wren
- *  props, and the design-only ones — the window switches, StartUpPosition). */
-export const FORM_PROPS: readonly PropSpec[] = propSpecs(Form);
+/** The form's own rows: what the designer stores about a form (FormSpec) —
+ *  its toolkit Form's title, content size and background, the frame switches
+ *  it is made with, where it opens, whether it takes drops. */
+export const FORM_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "text",
+    description:
+      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
+  },
+  {
+    key: "text",
+    label: "Title",
+    kind: "text",
+    description: "The text in the form's title bar at run time (`this.title` in code).",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    min: 100,
+    description: "Width of the form's client area, in pixels (`this.width`).",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    min: 60,
+    description: "Height of the form's client area, in pixels (`this.height`).",
+  },
+  {
+    key: "resizable",
+    label: "Resizable",
+    kind: "boolean",
+    description:
+      "Whether the user can resize the form's window by its edges (and maximize it). Off while Titlebar is off.",
+  },
+  {
+    key: "titlebar",
+    label: "Titlebar",
+    kind: "boolean",
+    description:
+      "Whether the form's window has a titlebar. Without one it has no title, buttons or resize edges, and the other window switches do nothing.",
+  },
+  {
+    key: "closable",
+    label: "Closable",
+    kind: "boolean",
+    description:
+      "Whether the titlebar has a Close button. Code can still close the form (close()).",
+  },
+  {
+    key: "minimizable",
+    label: "Minimizable",
+    kind: "boolean",
+    description: "Whether the titlebar has a Minimize button.",
+  },
+  {
+    key: "maximizable",
+    label: "Maximizable",
+    kind: "boolean",
+    description:
+      "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
+  },
+  {
+    key: "backColor",
+    label: "Background",
+    kind: "color",
+    theme: true,
+    description:
+      "Background colour of the form (`this.background`). Theme follows the desktop's light/dark palette.",
+  },
+  {
+    key: "startPosition",
+    label: "StartUpPosition",
+    kind: "enum",
+    options: [
+      { value: "center", label: "Center" },
+      { value: "remember", label: "Remember position" },
+    ],
+    description:
+      "Where the form's window opens: Center centres it on the screen every time; Remember position centres it the first time, then opens it where the user last left it.",
+  },
+  {
+    key: "allowDrop",
+    label: "AllowDrop",
+    kind: "boolean",
+    description:
+      "Whether things can be dropped on the running form: dragged controls and files from Filer raise the form's DragOver and Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
+  },
+];
+
+/** A UserControl surface's own rows (F15): it is no window, so it has only
+ *  its name and its size. */
+const USER_CONTROL_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "text",
+    description:
+      "The UserControl's class name in code (`class Rating is UserControl`), and the control type a form places. Renaming it renames the class.",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    min: USER_CONTROL_MIN.width,
+    description: "Width a placed one starts at, in pixels.",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    min: USER_CONTROL_MIN.height,
+    description: "Height a placed one starts at, in pixels.",
+  },
+  {
+    key: "icon",
+    label: "Icon",
+    kind: "enum",
+    options: USER_CONTROL_ICONS.map((icon) => ({ value: icon, label: icon, trailingIcon: icon })),
+    description:
+      "Its glyph in the Toolbox and the Project Explorer. Give each UserControl its own, so the Toolbox tells them apart.",
+  },
+  {
+    key: "exposed",
+    label: "Exposed",
+    kind: "list",
+    description:
+      "What a form that places it can set, each forwarding to one of its controls' properties: one per line, name = control.property (color = score.foreground). Its controls themselves stay its own. A property its code declares with an annotated setter (value=(n as Num)) is exposed without a line here.",
+  },
+  {
+    key: "slots",
+    label: "Slots",
+    kind: "list",
+    description:
+      "Where a form that places it can put its own controls, one per line: name = container (body = panel1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
+  },
+  {
+    key: "raises",
+    label: "Raises",
+    kind: "list",
+    description:
+      'The events it raises for the form to handle, one per line: Changed(value: num). raise("Changed", {"value": 3}) in its code raises one; the form wires it in the placed one\'s Events rows.',
+  },
+];
 
 /** The window switches that do nothing without a titlebar. */
 const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);
@@ -99,7 +256,7 @@ const SIZING_KEYS = new Set(["widthSizing", "heightSizing"]);
 
 /** Icons for the alignment pickers (the grid's segmented rows). */
 const ALIGN_ICONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  alignment: {
+  textAlign: {
     left: "text-align-left",
     center: "text-align-center",
     right: "text-align-right",
@@ -124,16 +281,23 @@ function readOnly(spec: PropSpec, why: string): PropSpec {
 /** The rows for a selection: the form's when nothing is selected, one type's
  *  rows for a single control, and the intersection (by key) for several —
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
-export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpec[] {
+export function specsFor(
+  types: ControlRegistry,
+  doc: FormDoc,
+  ids: readonly string[],
+): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return formSpecs(doc);
-  const types = [...new Set(controls.map((c) => c.type))];
-  let specs = controlType(types[0]!).props;
-  for (const type of types.slice(1)) {
-    const keys = new Set(controlType(type).props.map((p) => p.key));
+  if (!controls.length)
+    return doc.form.userControl
+      ? [...USER_CONTROL_PROPS, ...eventRows(doc, USER_CONTROL_EVENTS)]
+      : [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
+  const kinds = [...new Set(controls.map((c) => c.type))];
+  let specs = types.type(kinds[0]!).props;
+  for (const type of kinds.slice(1)) {
+    const keys = new Set(types.type(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
   }
-  specs = [...placementSpecs(doc, controls, specs), ...eventSpecs(doc, controls)];
+  specs = [...placementSpecs(doc, controls, specs), ...eventSpecs(types, doc, controls)];
   return controls.length > 1 ? specs.filter((p) => p.key !== "name") : specs;
 }
 
@@ -152,11 +316,13 @@ function placementSpecs(
   return flowed.length ? specs : [...specs, ANCHOR_SPEC];
 }
 
-// ── Events rows (F11) ───────────────────────────────────────────────────
-// One row per event the selection shares: which method handles it. Blank is
-// the default `<Name>_<Event>` handler; a method picked here gets one Event
-// (e.sender …), so any controls — of any types — can share it. Picking for a
-// multi-selection hands every selected control's event to the method.
+// ── Events rows (F11, T3) ─────────────────────────────────────────────────
+// One row per event the selection shares (the form's own, with nothing
+// selected): which method it runs. This is the only wiring there is — a
+// method's name means nothing, and an event with no method runs nothing. The
+// method gets the event (e.source is the control), so any controls — of any
+// types — can share it. Picking for a multi-selection wires every selected
+// control's event to the method.
 
 /** An Events row's key: "on:Click". */
 export const EVENT_KEY = "on:";
@@ -168,32 +334,45 @@ export function eventOfKey(key: string): string | null {
   return key.startsWith(EVENT_KEY) ? key.slice(EVENT_KEY.length) : null;
 }
 
-/** Methods an event can be handed to: the form class's instance methods,
- *  plus any name a control already names (kept visible when its method was
- *  deleted or is not written yet). Sorted. */
+/** Methods an event can be wired to: the form class's instance methods,
+ *  plus any name something is already wired to (kept visible when its
+ *  method was deleted or is not written yet). Sorted. */
 export function handlerChoices(doc: FormDoc): string[] {
   const names = new Set<string>();
   for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
     if (m.kind === "method") names.add(m.name);
+  for (const method of Object.values(doc.form.handlers ?? {})) names.add(method);
   for (const c of doc.controls)
     for (const method of Object.values(c.handlers ?? {})) names.add(method);
+  for (const m of doc.menus) if (m.handler) names.add(m.handler);
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] {
+function eventSpecs(
+  types: ControlRegistry,
+  doc: FormDoc,
+  controls: readonly ControlSpec[],
+): PropSpec[] {
   const [first, ...rest] = controls;
   if (!first) return [];
-  const shared = controlType(first.type).events.filter((e) =>
-    rest.every((c) => controlType(c.type).events.some((o) => o.name === e.name)),
-  );
+  const shared = types
+    .type(first.type)
+    .events.filter((e) =>
+      rest.every((c) => types.type(c.type).events.some((o) => o.name === e.name)),
+    );
+  return eventRows(doc, shared);
+}
+
+/** One Events row per event: which method it runs. */
+function eventRows(doc: FormDoc, events: readonly { readonly name: string }[]): PropSpec[] {
   const choices = handlerChoices(doc);
-  return shared.map((e) => ({
+  return events.map((e) => ({
     key: EVENT_KEY + e.name,
     label: e.name,
     kind: "enum" as const,
-    description: `Which method handles ${e.name}. (default) is the control's own <Name>_${e.name}(${e.params.join(", ")}). A method picked here gets one Event — e.sender, and for key and mouse events e.key, e.x, e.shift … — so several controls can share it. It runs for the user only, never when code sets a property.`,
+    description: `The method ${e.name} runs, or (none): nothing runs. The method gets the event as its one parameter — e.source is what it happened to, and a key or mouse event has e.key, e.x, e.shift … — so several controls can share one. It runs for the user only, never when code sets a property.`,
     options: [
-      { value: "", label: "(default)" },
+      { value: "", label: "(none)" },
       ...choices.map((name) => ({ value: name, label: name })),
       { value: NEW_HANDLER, label: "New handler…" },
     ],
@@ -204,7 +383,8 @@ function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] 
 export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
   // The form's window switches decide which of its rows are read-only.
-  if (!controls.length) return `form|${doc.form.titlebar}|${doc.form.resizable}`;
+  if (!controls.length)
+    return `form|${doc.form.titlebar}|${doc.form.resizable}|${handlerChoices(doc).join(",")}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -294,23 +474,30 @@ export function toGridValue(value: PropValue): GridValue {
 }
 
 export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
+  const event = eventOfKey(key);
+  if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
+  if (!control && doc.form.userControl && key === "exposed") return formatExposed(doc);
+  if (!control && doc.form.userControl && key === "raises") return formatRaises(doc);
+  if (!control && doc.form.userControl && key === "slots") return formatSlots(doc);
+  if (!control && doc.form.userControl && key === "icon") return userControlIcon(doc.form);
   if (!control) {
-    // Every form row is the FormSpec field of the same name.
+    // Every other form row is the FormSpec field of the same name.
     const form = doc.form as unknown as Readonly<Record<string, PropValue | undefined>>;
     return FORM_PROPS.some((p) => p.key === key) ? (form[key] ?? null) : null;
   }
-  const event = eventOfKey(key);
   if (event !== null) return control.handlers?.[event] ?? "";
   switch (key) {
-    case "font":
-      // The Font row stands for five stored props; it reads them as one value.
+    case "font": {
+      // Stored as the Font's text (`serif 18px bold`); the grid edits a record.
+      const font = Font.parse(String(control.props.font ?? "")) ?? Font.parse("default 14px")!;
       return formatPropertyFont({
-        family: String(control.props.fontName ?? ""),
-        size: Number(control.props.fontSize ?? 14),
-        bold: control.props.fontBold === true,
-        italic: control.props.fontItalic === true,
-        underline: control.props.fontUnderline === true,
+        family: font.name,
+        size: font.size,
+        bold: font.bold,
+        italic: font.italic,
+        underline: font.underline,
       });
+    }
     case "name":
       return control.name;
     case "left":
@@ -358,17 +545,26 @@ function asLaidOut(control: ControlSpec, laidOut: LaidOut | undefined): ControlS
 /** Values for every spec in the selection, plus the keys where the selected
  *  controls disagree (rendered blank; an edit still applies to all). */
 export function valuesFor(
+  types: ControlRegistry,
   doc: FormDoc,
   ids: readonly string[],
   laidOut?: LaidOut,
-): { values: GridValues; mixed: ReadonlySet<string> } {
+): { values: GridValues; mixed: readonly string[] } {
   const controls = selectedControls(doc, ids).map((c) => asLaidOut(c, laidOut));
-  const specs = specsFor(doc, ids);
+  const specs = specsFor(types, doc, ids);
   const values: Record<string, GridValue> = {};
-  const mixed = new Set<string>();
+  const mixed: string[] = [];
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
+  // A control whose type is not the Toolbox's (a UserControl, F15) keeps
+  // only the values set on it: a row it has none for reads its default.
+  const read = (target: ControlSpec | null, key: string): PropValue => {
+    const value = readProp(doc, target, key);
+    if (value !== null || !target || builtinControlType(target.type) || !types.has(target.type))
+      return value;
+    return types.type(target.type).defaultProps(target.name)[key] ?? null;
+  };
   for (const spec of specs) {
-    const first = readProp(doc, targets[0]!, spec.key);
+    const first = read(targets[0]!, spec.key);
     // A read-only switch reads like the editable one does (True/False).
     values[spec.key] =
       spec.kind === "readonly" && typeof first === "boolean"
@@ -376,7 +572,7 @@ export function valuesFor(
           ? "True"
           : "False"
         : toGridValue(first);
-    if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.add(spec.key);
+    if (targets.slice(1).some((t) => read(t, spec.key) !== first)) mixed.push(spec.key);
   }
   return { values, mixed };
 }
@@ -389,8 +585,12 @@ const ALWAYS_SET = new Set(["name", "left", "top", "tabIndex"]);
  *  type — the grid bolds every value that differs. A control's defaults can
  *  depend on its name (a Label's Text starts as its name), so they are
  *  computed per object, never baked into the sections. */
-export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
-  const specs = specsFor(doc, ids);
+export function defaultsFor(
+  types: ControlRegistry,
+  doc: FormDoc,
+  ids: readonly string[],
+): GridValues {
+  const specs = specsFor(types, doc, ids);
   const control = selectedControls(doc, ids)[0];
   const out: Record<string, GridValue> = {};
   if (!control) {
@@ -405,7 +605,7 @@ export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
       if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
     return out;
   }
-  const kind = controlType(control.type);
+  const kind = types.type(control.type);
   // A fresh control has every event on its default handler.
   const { handlers: _handlers, ...plain } = control;
   const fresh: ControlSpec = {
@@ -469,6 +669,7 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
 /** One grid edit → one document. Throws `PropertyEditError` with the message
  *  the user should see (a bad name, a bad colour, a read-only row). */
 export function applyPropertyEdit(
+  types: ControlRegistry,
   doc: FormDoc,
   ids: readonly string[],
   key: string,
@@ -478,23 +679,37 @@ export function applyPropertyEdit(
   elsewhere?: ProjectNames,
   laidOut?: LaidOut,
 ): FormDoc {
-  const specs = specsFor(doc, ids);
+  const specs = specsFor(types, doc, ids);
   const spec = specs.find((p) => p.key === key);
   if (!spec) return doc;
   if (spec.kind === "readonly")
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
   const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
+  const event = eventOfKey(key);
+  if (event !== null && next === NEW_HANDLER)
+    throw new PropertyEditError("Name the new handler first.");
   if (!controls.length) {
+    if (event !== null) return setFormHandler(doc, event, next === "" ? null : String(next));
     if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
+    // A UserControl's public face (F15.3): its text form, checked.
+    if (doc.form.userControl && (key === "exposed" || key === "raises" || key === "slots")) {
+      const parsed =
+        key === "exposed"
+          ? parseExposed(types, doc, String(next))
+          : key === "raises"
+            ? parseRaises(String(next))
+            : parseSlots(doc, String(next));
+      if (typeof parsed === "string") throw new PropertyEditError(parsed);
+      return setFormProp(doc, key, parsed as never);
+    }
     // Every other form row is the FormSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).
     return setFormProp(doc, key as FormPropKey, next as never);
   }
-  const event = eventOfKey(key);
   if (event !== null) {
-    if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
     return setHandler(
+      types,
       doc,
       controls.map((c) => c.id),
       event,
@@ -536,16 +751,9 @@ export function applyPropertyEdit(
         break;
       case "font": {
         const font = parsePropertyFont(next);
-        out = setProp(out, control.id, "fontName", font.family);
-        out = setProp(
-          out,
-          control.id,
-          "fontSize",
-          Math.max(6, Math.min(96, Math.round(font.size))),
-        );
-        out = setProp(out, control.id, "fontBold", font.bold);
-        out = setProp(out, control.id, "fontItalic", font.italic);
-        out = setProp(out, control.id, "fontUnderline", font.underline);
+        const size = Math.max(6, Math.min(96, Math.round(font.size)));
+        const text = new Font(font.family, size, font.bold, font.italic, font.underline).toString();
+        out = setProp(out, control.id, "font", text);
         break;
       }
       default:
@@ -575,7 +783,9 @@ export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null)
   // Typing never renames anything: (Name) is not a type-to-edit target.
   const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
-  // Text is what typing means (never the Name).
-  if (specs.some((p) => p.key === "text" && textual(p))) return "text";
+  // The control's text is what typing means (never the Name): its Text,
+  // a field's Value, a GroupBox's Title.
+  for (const key of ["text", "value", "title"])
+    if (specs.some((p) => p.key === key && textual(p))) return key;
   return specs.find(textual)?.key ?? null;
 }

@@ -105,3 +105,136 @@ test("outlining reuses an immutable token stream without changing source offsets
   for (const token of tokenize(operators))
     expect(operators.slice(token.start, token.end)).toBe(token.text);
 });
+
+// ── Type annotations (docs/superpowers/plans/2026-09-29-wren-type-hints.md) ──
+
+const TYPED = `record Contact { name as String, phone as String or Null }
+record Page(of T) {
+  items as List(of T)
+  next as String or Null
+}
+
+class Stack(of T, V as Widget) is Store(of T) {
+  _items as List(of T)
+  __made as Num
+
+  construct new(label as String) { _items = [] }
+  pop() as T or Null { _items.removeAt(-1) }
+  count as Num { _items.count }
+  label=(value as String) { _label = value }
+  [index as Num] as T { _items[index] }
+  map(of U)(fn as Fn(T) as U) as List(of U) { _items.map(fn).toList }
+  pick(of X)(a as Map(of String, X), b) { a }
+  static empty(of X) as List(of X) { [] }
+  +(other as Stack(of T, V)) as Stack(of T, V) { this }
+  foreign static now() as Num
+}
+`;
+
+test("a generic class is outlined, with its type parameters and superclass", () => {
+  const [cls] = outline(TYPED).classes;
+  expect(cls?.name).toBe("Stack");
+  expect(cls?.superclass).toBe("Store");
+  expect(cls?.superclassType?.text).toBe("Store(of T)");
+  expect(cls?.typeParams.map((p) => [p.name, p.bound?.text ?? null])).toEqual([
+    ["T", null],
+    ["V", "Widget"],
+  ]);
+});
+
+test("field declarations are fields, not members", () => {
+  const [cls] = outline(TYPED).classes;
+  expect(cls?.fields.map((f) => [f.name, f.isStatic, f.type?.text, f.line])).toEqual([
+    ["_items", false, "List(of T)", 8],
+    ["__made", true, "Num", 9],
+  ]);
+  expect(cls?.members.some((m) => m.name.startsWith("_") || m.name === "as")).toBe(false);
+});
+
+test("a member's head reads its parameters, their types and its return", () => {
+  const [cls] = outline(TYPED).classes;
+  const row = (m: NonNullable<typeof cls>["members"][number]) => [
+    m.signature,
+    m.kind,
+    m.parameters.map((p) => `${p.name}${p.type ? `: ${p.type.text}` : ""}`).join(", "),
+    m.typeParams.map((p) => p.name).join(","),
+    m.returns?.text ?? null,
+    m.bodyStart !== null,
+  ];
+  expect(cls?.members.map(row)).toEqual([
+    ["new(_)", "constructor", "label: String", "", null, true],
+    ["pop()", "method", "", "", "T or Null", true],
+    ["count", "getter", "", "", "Num", true],
+    ["label=(_)", "setter", "value: String", "", null, true],
+    ["[_]", "method", "index: Num", "", "T", true],
+    ["map(_)", "method", "fn: Fn(T) as U", "U", "List(of U)", true],
+    ["pick(_,_)", "method", "a: Map(of String, X), b", "X", null, true],
+    ["empty()", "static", "", "X", "List(of X)", true],
+    ["+(_)", "method", "other: Stack(of T, V)", "", "Stack(of T, V)", true],
+    ["now()", "static", "", "", "Num", false],
+  ]);
+  // Each parameter's offset is its name's, not a same-named type's.
+  const pick = cls!.members.find((m) => m.name === "pick")!;
+  expect(TYPED.slice(pick.parameters[0]!.start, pick.parameters[0]!.start + 1)).toBe("a");
+});
+
+test("records are outlined with their fields", () => {
+  expect(
+    outline(TYPED).records.map((r) => ({
+      name: r.name,
+      typeParams: r.typeParams.map((p) => p.name),
+      fields: r.fields.map((f) => `${f.name}: ${f.type?.text}`),
+      lines: [r.startLine, r.endLine],
+    })),
+  ).toEqual([
+    {
+      name: "Contact",
+      typeParams: [],
+      fields: ["name: String", "phone: String or Null"],
+      lines: [1, 1],
+    },
+    {
+      name: "Page",
+      typeParams: ["T"],
+      fields: ["items: List(of T)", "next: String or Null"],
+      lines: [2, 5],
+    },
+  ]);
+  // `record` is a record only where it begins a statement.
+  expect(outline("var record = 1\nrecord = 2\nSystem.print(record)").records).toEqual([]);
+});
+
+test("the outline tree has a row per record and class, in order", () => {
+  const tree = codeOutline(TYPED);
+  expect(tree.nodes.map((n) => [n.label, n.icon])).toEqual([
+    ["Contact", "card-text"],
+    ["Page", "card-text"],
+    ["Stack", "script"],
+  ]);
+  expect(tree.nodes[1]?.children?.map((n) => n.label)).toEqual(["items", "next"]);
+  expect(tree.rowAt(3)).toBe(tree.nodes[1]?.id);
+  expect(tree.rowAt(12)).toBe(tree.nodes[2]?.children?.[1]?.id);
+});
+
+test("the outline tree shows annotated members by their names", () => {
+  expect(codeOutline(TYPED).nodes[2]?.children?.map((n) => n.label)).toEqual([
+    "new(label)",
+    "pop()",
+    "count",
+    "label=(value)",
+    "[]",
+    "map(fn)",
+    "pick(a, b)",
+    "static empty",
+    "+(other)",
+    "static now()",
+  ]);
+});
+
+test("a parameter named `of` is still a parameter", () => {
+  const [cls] = outline("class A {\n  one(of) { of }\n  two(of, or) { of }\n}").classes;
+  expect(cls?.members.map((m) => [m.signature, m.params.join(","), m.typeParams.length])).toEqual([
+    ["one(_)", "of", 0],
+    ["two(_,_)", "of,or", 0],
+  ]);
+});

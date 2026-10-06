@@ -1,4 +1,18 @@
-import { contentChanged, payloadSize, pruneVersions } from "./versions-policy.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import {
+  addParticipants,
+  beginSession,
+  captureLive,
+  endSession,
+  labelVersion,
+  pruneRecord,
+  recordWrite,
+  resolveWriteSession,
+  sweepSessions,
+} from "./version-ledger.ts";
+import type { WriteCtx, SessionInfo } from "./file-records.ts";
+import type { SessionRow } from "./versions-policy.ts";
+import { contentChanged } from "./versions-policy.ts";
 import {
   USER_FS_ROOT_ID,
   type UserFsBackend,
@@ -9,6 +23,10 @@ import {
   type VersionListRow,
   type VersionRow,
 } from "./user-fs-contract.ts";
+
+function dbg(...args: unknown[]) {
+  if (readLocalStorage("yore.files.versionsDebug") === "1") console.log("[vfs-versions]", ...args);
+}
 
 function basename(path: string) {
   if (path === "/" || !path) return "";
@@ -60,29 +78,6 @@ async function withPath<T extends Pick<UserRecord, "id" | "parentId" | "name">>(
   return { ...record, path: await pathOf(tx, record) };
 }
 
-async function maybeCaptureVersion(
-  tx: UserFsWriteTransaction,
-  prior: UserRecord | null | undefined,
-  next: UserRecord,
-  now: () => number,
-) {
-  if (!prior || prior.type === "folder") return;
-  if (prior.versioning === false || next.versioning === false) return;
-  if (!contentChanged(prior, next)) return;
-  await tx.addVersionSnapshot({
-    recordId: prior.id,
-    ts: prior.modifiedAt || now(),
-    size: payloadSize(prior),
-    snapshot: { ...prior },
-  });
-  const all = await tx.listVersions(prior.id);
-  const drop = pruneVersions(
-    all.map(({ vid, ts, size }) => ({ vid, ts, size })),
-    now(),
-  );
-  for (const vid of drop) await tx.deleteVersion(vid);
-}
-
 function defaultCreateId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -102,6 +97,49 @@ export function createUserFs({
 }): UserFsBackend {
   const prepare = (input: object) => storage.prepareInput(input);
 
+  const owner = storage.ownerId ?? createId();
+  async function accountWrite(
+    tx: UserFsWriteTransaction,
+    prior: UserRecord | null | undefined,
+    next: UserRecord,
+    ctx?: WriteCtx,
+  ) {
+    if (prior?.type === "folder" || next.type === "folder" || next.versioning === false) return;
+    if (prior && !contentChanged(prior, next)) return;
+    const source =
+      ctx?.source ||
+      (typeof next.creator === "string" && next.creator) ||
+      (typeof prior?.creator === "string" && prior.creator) ||
+      "unknown";
+    const session = await resolveWriteSession(tx.ledger, next.id, {
+      sid: ctx?.session ?? ctx?.sessionFor?.(next.id) ?? null,
+      source,
+      now: next.modifiedAt,
+      tab: owner,
+    });
+    const result = await recordWrite(tx.ledger, prior ?? null, next, {
+      session,
+      now: next.modifiedAt,
+      force: ctx?.force,
+      reason: ctx?.reason,
+    });
+    dbg("write", next.id, session.app, session.implicit ? "implicit" : "explicit", {
+      captured: result.captured,
+    });
+  }
+  const listRow = (v: VersionRow): VersionListRow => ({
+    vid: v.vid,
+    ts: v.ts,
+    size: v.size,
+    type: v.snapshot?.type,
+    session: v.session ?? null,
+    reason: v.reason ?? "legacy",
+    label: v.label ?? null,
+  });
+  const sessionInfo = (row: SessionRow): SessionInfo => {
+    const { tab: _owner, ...info } = row;
+    return { ...info, participants: row.participants.map((p) => ({ ...p })) };
+  };
   const backend: UserFsBackend = {
     name: "userFS",
     rootId: USER_FS_ROOT_ID,
@@ -109,6 +147,7 @@ export function createUserFs({
     async init() {
       await storage.ready();
       await backend.purgePhantomRootChildren();
+      await backend.sweepSessions();
     },
 
     dispose() {
@@ -151,7 +190,7 @@ export function createUserFs({
       return record;
     },
 
-    async write(subPath, record) {
+    async write(subPath, record, ctx) {
       const prepared = await prepare(record);
       return storage.write(async (tx) => {
         if (!subPath || subPath === "/") {
@@ -165,7 +204,7 @@ export function createUserFs({
             name: "",
             modifiedAt: now(),
           } as UserRecord;
-          await maybeCaptureVersion(tx, existing, next, now);
+          await accountWrite(tx, existing, next, ctx);
           return { ...(await tx.putRecord(next)), path: "/" };
         }
         const name = basename(subPath);
@@ -183,7 +222,7 @@ export function createUserFs({
           name,
           modifiedAt: now(),
         } as UserRecord;
-        await maybeCaptureVersion(tx, existing, next, now);
+        await accountWrite(tx, existing, next, ctx);
         return { ...(await tx.putRecord(next)), path: subPath };
       });
     },
@@ -198,9 +237,9 @@ export function createUserFs({
       return backend.write(subPath, { type: "folder", ...init });
     },
 
-    async patch(subPath, partial) {
+    async patch(subPath, partial, ctx) {
       const existing = await backend.read(subPath);
-      return backend.write(subPath, { ...existing, ...partial });
+      return backend.write(subPath, { ...existing, ...partial }, ctx);
     },
 
     remove(subPath) {
@@ -233,6 +272,8 @@ export function createUserFs({
           name: destinationName,
           modifiedAt: now(),
         };
+        if (record.type !== "folder")
+          await captureLive(tx.ledger, record, "rename", updated.modifiedAt);
         await tx.putRecord(updated);
         return { ...updated, path: dstSubPath };
       });
@@ -248,7 +289,7 @@ export function createUserFs({
       return record;
     },
 
-    async writeById(id, record) {
+    async writeById(id, record, ctx) {
       const prepared = await prepare(record);
       return storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
@@ -260,7 +301,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         } as UserRecord;
-        await maybeCaptureVersion(tx, existing, next, now);
+        await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
         if (!result) throw new Error("ENOENT: id " + id);
@@ -268,7 +309,7 @@ export function createUserFs({
       });
     },
 
-    async patchById(id, partial) {
+    async patchById(id, partial, ctx) {
       const prepared = await prepare(partial);
       return storage.write(async (tx) => {
         const existing = await tx.getRecord(id);
@@ -281,7 +322,7 @@ export function createUserFs({
           name: existing.name,
           modifiedAt: now(),
         };
-        await maybeCaptureVersion(tx, existing, next, now);
+        await accountWrite(tx, existing, next, ctx);
         await tx.putRecord(next);
         const result = await withPath(tx, next);
         if (!result) throw new Error("ENOENT: id " + id);
@@ -300,7 +341,7 @@ export function createUserFs({
       return storage.read(async (tx) => pathOf(tx, await tx.getRecord(id)));
     },
 
-    renameById(id, { parentId, name } = {}) {
+    renameById(id, { parentId, name, overwrite = true } = {}) {
       return storage.write(async (tx) => {
         const record = await tx.getRecord(id);
         if (!record) throw new Error("ENOENT: id " + id);
@@ -314,6 +355,7 @@ export function createUserFs({
         }
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
+          if (!overwrite) throw new Error("EEXIST: " + nextName);
           await tx.purgeVersions(clash.id);
           await tx.deleteRecord(clash.id);
         }
@@ -323,6 +365,8 @@ export function createUserFs({
           name: nextName,
           modifiedAt: now(),
         };
+        if (record.type !== "folder")
+          await captureLive(tx.ledger, record, "rename", updated.modifiedAt);
         await tx.putRecord(updated);
         const result = await withPath(tx, updated);
         if (!result) throw new Error("ENOENT: id " + id);
@@ -332,22 +376,15 @@ export function createUserFs({
 
     listVersionsById(id): Promise<VersionListRow[]> {
       return storage.read(async (tx) =>
-        (await tx.listVersions(id))
-          .map((version) => ({
-            vid: version.vid,
-            ts: version.ts,
-            size: version.size,
-            type: version.snapshot?.type,
-          }))
-          .sort((a, b) => b.ts - a.ts || b.vid - a.vid),
+        (await tx.listVersions(id)).map(listRow).sort((a, b) => b.ts - a.ts || b.vid - a.vid),
       );
     },
 
-    readVersionById(id, vid): Promise<VersionRow | null> {
-      return storage.read(async (tx) => {
-        const version = await tx.getVersion(vid);
-        return version?.recordId === id ? version : null;
-      });
+    async readVersionById(id, vid): Promise<VersionRow | null> {
+      const version = storage.readVersion
+        ? await storage.readVersion(vid)
+        : await storage.read((tx) => tx.getVersion(vid));
+      return version?.recordId === id ? version : null;
     },
 
     deleteVersionById(id, vid) {
@@ -357,7 +394,7 @@ export function createUserFs({
       });
     },
 
-    async restoreVersionById(id, vid) {
+    async restoreVersionById(id, vid, ctx) {
       const version = await backend.readVersionById(id, vid);
       if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
       const current = await backend.readById(id);
@@ -367,7 +404,81 @@ export function createUserFs({
         if (current[key] !== undefined) next[key] = current[key];
         else delete next[key];
       }
-      return backend.writeById(id, next);
+      return backend.writeById(id, next, { ...ctx, force: true, reason: "restore" });
+    },
+    checkpointById(id, label) {
+      return storage.write(async (tx) => {
+        const rec = await tx.getRecord(id);
+        if (!rec) throw new Error("ENOENT: id " + id);
+        if (rec.type === "folder") return null;
+        const vid = await captureLive(tx.ledger, rec, "checkpoint", now(), label);
+        dbg("checkpoint", id, vid, label ?? "");
+        return vid === null ? null : listRow((await tx.getVersion(vid))!);
+      });
+    },
+    labelVersionById(id, vid, label) {
+      return storage.write(async (tx) => {
+        const row = await labelVersion(tx.ledger, id, vid, label, now());
+        if (!row) throw new Error("ENOENT: version " + vid + " of id " + id);
+        return listRow(row as VersionRow);
+      });
+    },
+    beginSessionById(id, options) {
+      return storage.write(async (tx) => {
+        const rec = await tx.getRecord(id);
+        if (!rec) throw new Error("ENOENT: id " + id);
+        const row = await beginSession(tx.ledger, rec, { ...options, now: now(), tab: owner });
+        dbg("begin", id, options.app, row.sid, "open vid", row.openVid);
+        return sessionInfo(row);
+      });
+    },
+    endSession(sid) {
+      return storage.write(async (tx) => {
+        const row = await tx.ledger.getSession(sid);
+        if (!row) return null;
+        const ended = await endSession(tx.ledger, sid, await tx.getRecord(row.recordId), {
+          now: now(),
+        });
+        dbg("end", row.recordId, row.app, sid, "close vid", ended?.closeVid);
+        if (ended) await pruneRecord(tx.ledger, row.recordId, now());
+        return ended ? sessionInfo(ended) : null;
+      });
+    },
+    addSessionParticipants(sid, people) {
+      return storage.write((tx) => addParticipants(tx.ledger, sid, people));
+    },
+    getSession(sid) {
+      return storage.read(async (tx) => {
+        const row = await tx.ledger.getSession(sid);
+        return row ? sessionInfo(row) : null;
+      });
+    },
+    listSessionsById(id) {
+      return storage.read(async (tx) =>
+        (await tx.ledger.sessionsOf(id)).map(sessionInfo).sort((a, b) => b.startedAt - a.startedAt),
+      );
+    },
+    async sweepSessions() {
+      // Observe liveness only for sessions that already existed. A different
+      // owner may open a session between the observation and our write tx.
+      const candidates = await storage.read(async (tx) =>
+        (await tx.allSessions()).filter((s) => s.endedAt === null).map((s) => s.sid),
+      );
+      const alive = storage.aliveOwners ? await storage.aliveOwners() : null;
+      return storage.write(async (tx) => {
+        const sessions: SessionRow[] = [];
+        for (const sid of candidates) {
+          const row = await tx.ledger.getSession(sid);
+          if (row?.endedAt === null) sessions.push(row);
+        }
+        const ended = await sweepSessions(tx.ledger, sessions, {
+          now: now(),
+          aliveTabs: alive,
+          liveOf: (id) => tx.getRecord(id),
+        });
+        if (ended.length) dbg("sweep", ended);
+        return ended;
+      });
     },
   };
 

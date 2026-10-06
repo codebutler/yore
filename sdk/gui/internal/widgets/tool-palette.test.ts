@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { signal } from "../../../std/signal.ts";
+import { effect, signal } from "../../../std/signal.ts";
 import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { ToolPalette, type ToolPaletteItem } from "./tool-palette.ts";
@@ -39,47 +39,36 @@ function setup() {
   const value = signal<Tool>("pencil");
   const snap = signal(false);
   const log: string[] = [];
-  const tools: ToolPaletteItem<Tool>[] = [
+  const tools: ToolPaletteItem[] = [
     { id: "pencil", icon: "pencil", label: "Pencil", shortcut: "P" },
     { id: "brush", icon: "paint-brush", label: "Brush" },
     { id: "eraser", icon: "paint-eraser", label: "Eraser" },
     { id: "fill", icon: "fill-half", label: "Fill" },
     { id: "line", icon: "paint-line", label: "Line" },
   ];
-  const extras: ToolPaletteItem<Tool>[] = [
-    {
-      kind: "action",
-      id: "place",
-      icon: "image",
-      label: "Place image",
-      onPress: () => log.push("place"),
-    },
-    {
-      kind: "toggle",
-      id: "snap",
-      icon: "grid-2x2",
-      label: "Snap",
-      pressed: snap,
-      onToggle: () => {
-        log.push("snap");
-        snap.set(!snap.get());
-      },
-    },
+  const extras: ToolPaletteItem[] = [
+    { kind: "action", id: "place", icon: "image", label: "Place image" },
+    { kind: "toggle", id: "snap", icon: "grid-2x2", label: "Snap" },
   ];
-  const palette = new ToolPalette<Tool>({
-    groups: [tools, extras],
-    value,
-    onPick: (tool) => {
+  const palette = new ToolPalette<Tool>()
+    .groups([{ items: tools }, { items: extras }])
+    .bindValue(value)
+    .onPick((tool) => {
       log.push(`pick:${tool}`);
       value.set(tool);
-    },
-  });
+    })
+    .onAction((id) => log.push(id))
+    .onToggle((id) => {
+      log.push(id);
+      snap.set(!snap.get());
+    });
+  palette.own(effect(() => palette.toggled("snap", snap.get())));
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
   // Cells in document order: the first group's grid, then the second group's
-  // rule → grid.
-  const firstGrid = palette.childNodes[0];
-  const secondGrid = palette.childNodes[1].childNodes[0];
+  // rule → grid (both in the groups host, before the options slot).
+  const firstGrid = palette.childNodes[0].childNodes[0];
+  const secondGrid = palette.childNodes[0].childNodes[1].childNodes[0];
   const cells = [...firstGrid.childNodes, ...secondGrid.childNodes];
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
@@ -105,7 +94,7 @@ test("tooltips carry the shortcut hint; the accessible name is the bare label", 
   expect(cells[1].state.content.tooltip).toBe("Brush");
 });
 
-test("the value signal drives the pressed face; the widget never self-selects", () => {
+test("the value drives the pressed face; the widget never self-selects", () => {
   const { value, cells } = setup();
   expect(cells.map((cell) => cell.state.semantics.pressed)).toEqual([
     true,
@@ -120,16 +109,14 @@ test("the value signal drives the pressed face; the widget never self-selects", 
   expect(cells[0].state.semantics.pressed).toBe(false);
   expect(cells[3].state.semantics.pressed).toBe(true);
 
-  const inert = signal<Tool>("pencil");
-  const palette = new ToolPalette<Tool>({
-    groups: [[{ id: "brush", icon: "paint-brush", label: "Brush" }]],
-    value: inert,
-    onPick: () => {},
-  });
+  const palette = new ToolPalette<Tool>()
+    .groups([{ items: [{ id: "brush", icon: "paint-brush", label: "Brush" }] }])
+    .value("pencil")
+    .onPick(() => {});
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
-  renderer.emit(press(palette.childNodes[0].childNodes[0].id));
-  expect(inert.get()).toBe("pencil");
+  renderer.emit(press(palette.childNodes[0].childNodes[0].childNodes[0].id));
+  expect(palette.getValue()).toBe("pencil");
 });
 
 test("a click picks a tool, runs an action, flips a toggle", () => {
@@ -201,55 +188,80 @@ test("Home/End jump to the ends; edges clamp; chords and other keys pass through
 });
 
 test("the options slot sits under a rule and can be hidden with it", () => {
-  const value = signal("pencil");
   const shown = signal(false);
   const extra = new Box();
-  const palette = new ToolPalette({
-    groups: [[{ id: "pencil", icon: "pencil", label: "Pencil" }]],
-    value,
-    onPick: () => {},
-  }).options(extra, { visible: shown });
+  const palette = new ToolPalette().groups([
+    { items: [{ id: "pencil", icon: "pencil", label: "Pencil" }] },
+  ]);
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
   const slot = palette.childNodes[1];
+  // No content: no slot, whatever optionsVisible says.
+  expect(slot.state.layout.hidden).toBe(true);
+  palette.options(extra).bindOptionsVisible(shown);
   expect(slot.childNodes[0]).toBe(extra);
   expect(slot.state.paint.borderTop).toBeDefined();
   expect(slot.state.layout.hidden).toBe(true);
   shown.set(true);
   expect(slot.state.layout.hidden).toBe(false);
+  expect(palette.isOptionsVisible()).toBe(true);
+  // New content replaces the old, which is disposed.
+  const other = new Box();
+  palette.options(other);
+  expect(slot.childNodes).toEqual([other]);
+});
+
+test("a labelled group shows its caption over its buttons, under the rule", () => {
+  const palette = new ToolPalette().groups([
+    { items: [{ id: "pencil", icon: "pencil", label: "Pencil" }] },
+    { label: "Stars", items: [{ id: "Rating", icon: "package", label: "Rating" }] },
+  ]);
+  const renderer = new RecordingRenderer();
+  palette.mount(renderer, "root");
+  const rule = palette.childNodes[0].childNodes[1];
+  expect(rule.state.paint.borderTop).toBeDefined();
+  const [caption, grid] = rule.childNodes[0].childNodes;
+  expect(caption.state.content.text).toBe("Stars");
+  expect(grid.childNodes[0].state.semantics.label).toBe("Rating");
+  // The caption is no stop: the labelled group's tool still is.
+  palette.value("Rating");
+  expect(grid.childNodes[0].state.semantics.tabIndex).toBe(0);
 });
 
 test("a group can carry its own selection set and hide out of the keyboard order", () => {
   const tool = signal("pointer");
-  const paintTool = signal("pencil");
-  const painting = signal(false);
   const log: string[] = [];
-  const palette = new ToolPalette({
-    groups: [
-      [
-        { id: "pointer", icon: "cursor", label: "Pointer" },
-        { id: "paint", icon: "edit", label: "Paint" },
-      ],
+  const palette = new ToolPalette()
+    // Set before the groups exist: kept by id.
+    .groupValue("paint", "pencil")
+    .groupVisible("paint", false)
+    .groups([
       {
+        items: [
+          { id: "pointer", icon: "cursor", label: "Pointer" },
+          { id: "paint", icon: "edit", label: "Paint" },
+        ],
+      },
+      {
+        id: "paint",
+        own: true,
         items: [
           { id: "pencil", icon: "pencil", label: "Pencil" },
           { id: "brush", icon: "brush", label: "Brush" },
         ],
-        value: paintTool,
-        onPick: (id) => log.push(`paint:${id}`),
-        visible: painting,
       },
-    ],
-    value: tool,
-    onPick: (id) => {
+    ])
+    .bindValue(tool)
+    .onPick((id) => {
       log.push(`tool:${id}`);
       tool.set(id);
-    },
-  });
+    })
+    .onGroupPick(({ group, tool }) => log.push(`${group}:${tool}`));
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
-  const group = palette.childNodes[1];
-  const [pointer, paint] = palette.childNodes[0].childNodes;
+  const host = palette.childNodes[0];
+  const group = host.childNodes[1];
+  const [pointer, paint] = host.childNodes[0].childNodes;
   const [pencil, brush] = group.childNodes[0].childNodes;
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
@@ -267,7 +279,8 @@ test("a group can carry its own selection set and hide out of the keyboard order
 
   // Shown: it joins the order, and a pick routes to its own handler.
   renderer.emit(press(paint.id));
-  painting.set(true);
+  palette.groupVisible("paint", true);
+  expect(palette.isGroupVisible("paint")).toBe(true);
   expect(group.state.layout.hidden).toBe(false);
   renderer.emit(key(paint.id, "ArrowDown"));
   expect(focused()).toEqual([brush.id]);
@@ -275,39 +288,44 @@ test("a group can carry its own selection set and hide out of the keyboard order
   expect(log).toEqual(["tool:paint", "paint:brush"]);
   expect(tool.get()).toBe("paint");
 
+  // The app writes the sub-tool back.
+  palette.groupValue("paint", "brush");
+  expect(brush.state.semantics.pressed).toBe(true);
+  expect(palette.getGroupValue("paint")).toBe("brush");
+
   // Hiding the group again moves the tab stop back to the active main tool.
-  painting.set(false);
+  palette.groupVisible("paint", false);
   expect(paint.state.semantics.tabIndex).toBe(0);
   expect(brush.state.semantics.tabIndex).toBe(-1);
 });
 
 test("a double-click on a main tool reports onLock after its pick; locked paints a border", () => {
-  const value = signal<Tool>("pencil");
-  const locked = signal<Tool | null>(null);
   const log: string[] = [];
-  const palette = new ToolPalette<Tool>({
-    groups: [
-      [
-        { id: "pencil", icon: "pencil", label: "Pencil" },
-        { id: "brush", icon: "paint-brush", label: "Brush" },
-      ],
-    ],
-    value,
-    locked,
-    onPick: (tool) => log.push(`pick:${tool}`),
-    onLock: (tool) => {
+  const palette = new ToolPalette<Tool>()
+    .groups([
+      {
+        items: [
+          { id: "pencil", icon: "pencil", label: "Pencil" },
+          { id: "brush", icon: "paint-brush", label: "Brush" },
+        ],
+      },
+    ])
+    .value("pencil")
+    .onPick((tool) => log.push(`pick:${tool}`))
+    .onLock((tool) => {
       log.push(`lock:${tool}`);
-      locked.set(tool);
-    },
-  });
+      palette.locked(tool);
+    });
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
-  const brush = palette.childNodes[0].childNodes[1];
+  const grid = palette.childNodes[0].childNodes[0];
+  const brush = grid.childNodes[1];
   renderer.emit(press(brush.id));
   renderer.emit({ ...press(brush.id), clickCount: 2 });
   expect(log).toEqual(["pick:brush", "pick:brush", "lock:brush"]);
+  expect(palette.getLocked()).toBe("brush");
   expect(brush.state.semantics.selected).toBe(true);
-  expect(palette.childNodes[0].childNodes[0].state.semantics.selected).toBeFalsy();
+  expect(grid.childNodes[0].state.semantics.selected).toBeFalsy();
 });
 
 test("without onLock a double-click is just two picks", () => {
@@ -319,55 +337,54 @@ test("without onLock a double-click is just two picks", () => {
 
 // ── Views (a dock-panel palette) ──────────────────────────────────────────
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
+
+let releaseStorage = () => {};
 
 function memoryStore(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
-  setPersistentValueStore({
-    read: (key) => values.get(key) ?? null,
-    write: (key, value) => {
-      values.set(key, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   return values;
 }
 
 /** Seven tools in one group, then an action — a palette with views. */
 function setupViews() {
-  const value = signal("t0");
   const ids = ["t0", "t1", "t2", "t3", "t4", "t5", "t6"];
-  const palette = new ToolPalette({
-    groups: [
-      ids.map((id) => ({ id, icon: "pencil", label: `Tool ${id}` })),
-      [{ kind: "action", id: "go", icon: "image", label: "Go", onPress: () => {} }],
-    ],
-    value,
-    onPick: (tool) => value.set(tool),
-    views: { persistKey: "test.tools" },
-  });
+  const palette: ToolPalette = new ToolPalette({ views: { persistKey: "test.tools" } })
+    .groups([
+      { items: ids.map((id) => ({ id, icon: "pencil", label: `Tool ${id}` })) },
+      { items: [{ kind: "action", id: "go", icon: "image", label: "Go" }] },
+    ])
+    .value("t0")
+    .onPick((tool) => palette.value(tool));
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
   // [first grid, rule → second grid] — no toggle row: the view is chosen from
   // the dock panel's ⋯ menu.
-  const grids = [palette.childNodes[0], palette.childNodes[1].childNodes[0]];
+  const host = palette.childNodes[0];
+  const grids = [host.childNodes[0], host.childNodes[1].childNodes[0]];
   const cells = grids.flatMap((grid) => [...grid.childNodes]);
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
   const pick = (label: string) => {
-    const row = palette.viewMenuItems().find((item) => item.label === label);
-    if (!row?.action) throw new Error(`no ${label} row`);
-    row.action();
+    const item = palette
+      .viewMenu()
+      .items()
+      .find((i) => i.getText() === label);
+    if (!item) throw new Error(`no ${label} item`);
+    item.click();
   };
   return { palette, renderer, grids, cells, focused, pick };
 }
 
 test("a fixed palette keeps its framed N-up grid and offers no view rows", () => {
   const { palette } = setup();
-  expect(palette.childNodes[0].state.layout.columns).toBe(2);
-  expect(palette.childNodes[0].state.layout.autoFillColumnWidth).toBeUndefined();
+  const grid = palette.childNodes[0].childNodes[0];
+  expect(grid.state.layout.columns).toBe(2);
+  expect(grid.state.layout.autoFillColumnWidth).toBeUndefined();
   expect(palette.state.paint.border).toBeDefined();
-  expect(palette.viewMenuItems()).toEqual([]);
+  expect(palette.viewMenu().items()).toEqual([]);
 });
 
 test("with views the palette fills its slot, frameless, and icon view auto-fills 32px columns", () => {
@@ -412,8 +429,9 @@ test("icon view arrows follow the live column count its grid reports", () => {
 test("the view menu rows are a radio pair marking the current view", () => {
   memoryStore();
   const { palette, pick } = setupViews();
+  const menu = palette.viewMenu();
   const marks = () =>
-    palette.viewMenuItems().map((item) => [item.label, item.indicator, item.current]);
+    menu.items().map((item) => [item.getText(), item.getIndicator(), item.isChecked()]);
   expect(marks()).toEqual([
     ["Icons", "radio", true],
     ["List", "radio", false],
@@ -455,4 +473,48 @@ test("the stored view wins over the initial one; junk falls back", () => {
   expect(setupViews().grids[0].state.layout.columns).toBe(1);
   memoryStore({ "yore-tool-palette.test.tools.view": "tiles" });
   expect(setupViews().grids[0].state.layout.autoFillColumnWidth).toBe(32);
+});
+
+test("replacing the groups rebuilds the buttons and keeps the value and toggles", () => {
+  const { palette, renderer } = setup();
+  palette.groups([
+    { items: [{ id: "fill", icon: "fill-half", label: "Fill" }] },
+    { items: [{ kind: "toggle", id: "snap", icon: "grid-2x2", label: "Snap" }] },
+  ]);
+  palette.value("fill");
+  palette.toggled("snap", true);
+  const host = palette.childNodes[0];
+  const fill = host.childNodes[0].childNodes[0];
+  const snap = host.childNodes[1].childNodes[0].childNodes[0];
+  expect(host.childNodes).toHaveLength(2);
+  expect(fill.state.semantics.pressed).toBe(true);
+  expect(fill.state.semantics.tabIndex).toBe(0);
+  expect(snap.state.semantics.pressed).toBe(true);
+  expect(palette.isToggled("snap")).toBe(true);
+  renderer.emit(key(fill.id, "ArrowRight"));
+  expect(renderer.commands.filter((c) => c.type === "focus").at(-1)?.id).toBe(snap.id);
+});
+
+test("a palette that never locks has no lock border; bindLocked keeps following", () => {
+  const { cells } = setup();
+  expect(cells.every((cell) => !cell.state.semantics.selected)).toBe(true);
+
+  const locked = signal<Tool | null>(null);
+  const palette = new ToolPalette<Tool>()
+    .groups([
+      {
+        items: [
+          { id: "pencil", icon: "pencil", label: "Pencil" },
+          { id: "brush", icon: "paint-brush", label: "Brush" },
+        ],
+      },
+    ])
+    .bindLocked(locked);
+  palette.mount(new RecordingRenderer(), "root");
+  const [pencil, brush] = palette.childNodes[0].childNodes[0].childNodes;
+  locked.set("brush");
+  expect(brush.state.semantics.selected).toBe(true);
+  locked.set("pencil");
+  expect(pencil.state.semantics.selected).toBe(true);
+  expect(brush.state.semantics.selected).toBe(false);
 });

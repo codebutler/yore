@@ -22,10 +22,12 @@ function load(): boolean {
   return on;
 }
 
+/** Whether windows snap to the desktop's 10-pixel grid as they move and resize. */
 export function snapEnabled(): boolean {
   return load();
 }
 
+/** Turns snapping windows to the grid on or off (remembered). */
 export function setSnapEnabled(on: boolean): boolean {
   const v = !!on;
   cached = v;

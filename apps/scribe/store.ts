@@ -254,6 +254,8 @@ export interface ScribeRuntimeState {
   /** Scribe's own window: a script's dialogs sheet onto it and the windows
    *  it builds are Scribe's. Absent in headless tests. */
   callerWindow?: Window;
+  /** The script, as `Program` answers for it: its name and its folder. */
+  program?: { readonly title: () => string; readonly path: () => string };
   view: {
     getEditorValue(): string;
     appendOutput(text: string, kind: ConsoleEntryKind): void;
@@ -407,6 +409,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
     thread: "worker",
     stdlib: true,
     hosts: { bindings: [], caller: () => ({ window: entry.callerWindow ?? null }) },
+    ...(entry.program ? { program: entry.program } : {}),
     debug: {
       onPause: (pause) => {
         if (entry.vmEpoch !== epoch) return;

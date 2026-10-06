@@ -67,32 +67,30 @@ if (import.meta.main && process.argv[2] === "child") {
         assert.equal(desktop.audio.resources, 0);
       }
       const voice = createVoice();
-      voice.setEngine("sam");
+      voice.voice = "sam";
       let began = false;
-      assert.equal(
-        await voice.speak("Hello from Yore.", {
-          onStart() {
-            began = true;
-            assert.ok(desktop.audio.queuedBytes > 0);
-            assert.ok(desktop.audio.gains.every((gain) => gain === 0));
-            assert.ok(voice.getWaveform());
-          },
-        }),
-        true,
-      );
+      let stopOnStart = false;
+      voice.onStart(() => {
+        if (stopOnStart) {
+          voice.stop();
+          return;
+        }
+        began = true;
+        assert.ok(desktop.audio.queuedBytes > 0);
+        assert.ok(desktop.audio.gains.every((gain) => gain === 0));
+        assert.ok(Array.isArray(voice.waveform()));
+      });
+      assert.equal(await voice.speak("Hello from Yore."), true);
       assert.ok(began);
       assert.equal(desktop.audio.resources, 0);
-      voice.setEngine("dectalk");
-      voice.setRate(0.5);
-      const stopped = voice.speak("Stop this speech.", {
-        onStart() {
-          voice.stop();
-        },
-      });
+      voice.voice = "dectalk";
+      voice.rate = 0.5;
+      stopOnStart = true;
+      const stopped = voice.speak("Stop this speech.");
       assert.equal(await stopped, false);
       assert.equal(desktop.audio.resources, 0);
       // Deliberately leave pending synthesis to the shared desktop session owner.
-      voice.setEngine("flite");
+      voice.voice = "flite";
       const pending = voice.speak("Shutdown while loading.");
       await desktop.dispose();
       assert.equal(await pending, false);

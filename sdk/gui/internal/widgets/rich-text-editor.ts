@@ -1,3 +1,4 @@
+import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
 // Renderer-owned rich-text capability widget (#950).
 
 import type { StyledDocument } from "../../styled-document.ts";
@@ -8,6 +9,7 @@ import type {
   WidgetEventResponse,
   RichTextAction,
   RichTextContextMenuSample,
+  RichTextEmbedClick,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -23,25 +25,59 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { Widget, type RightClickSample } from "./widget.ts";
 
+/** A key the rich-text editor reports to its `onKeys` handler (a key-down,
+ *  with the widget's value-event fields). */
+export type RichTextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
+
+/** Where an embed is now (`onEmbedGeometry`). */
+export interface RichTextEmbedGeometry {
+  /** The embed's id. */
+  readonly id: string;
+  /** Where it is on screen. */
+  readonly rect: Rect;
+}
+
 /** A context-menu request over a `RichTextEditor`: where (the same position
  *  and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the
  *  same way over any widget) plus the editing state the menu acts on. The
  *  caret has already moved to the pressed place when it was outside the
  *  selection. */
 export interface RichTextContextMenuRequest extends RightClickSample {
+  /** The selection when it was pressed, or null. */
   readonly selection: RichTextSelection | null;
+  /** The selected text. */
   readonly selectedText: string;
+  /** The link under the pressed place, or null. */
   readonly link: RichTextLinkInfo | null;
+  /** The embed under the pressed place, or null. */
   readonly embed: RichTextEmbedInfo | null;
+  /** Whether the text can be edited. */
   readonly editable: boolean;
 }
 
-/** Renderer-owned rich-text editing capability. HTML is the persisted document
- * codec; browser selection, events, sanitizer, embeds, CSS, and native editor
- * lifetime remain below the retained port. */
+/**
+ * A word processor's page: styled text with headings, lists, links, colours
+ * and floating embeds, kept as HTML (Page's file format). Formatting commands
+ * act on the selection. The browser's editing surface stays in the renderer.
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for RichTextEditor
+ * var page = RichTextEditor.new("word-processor")
+ * page.onSelectionChange {|e| System.print(e == null ? "none" : e.from) }
+ * ```
+ *
+ * @wren-control icon=edit-box size=320x200 min=80x60 event=Input
+ * @wren-category Content
+ */
 export class RichTextEditor extends Widget {
-  constructor(profile: RichTextProfile) {
+  readonly #profile: RichTextProfile;
+
+  /** An empty editor with a profile's look and commands (`word-processor`,
+   *  the one there is, when none is given: a Wrench form's editor). */
+  constructor(profile: RichTextProfile = "word-processor") {
     super("rich-text-editor");
+    this.#profile = profile;
     this.flexCol().minH(0).content({ richTextProfile: profile });
     // A Tab stop in its own right: its editable surface is private to the
     // renderer, which forwards traversal focus there. Tab still traverses
@@ -91,7 +127,10 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** The content as HTML (Page's file format; theme colours stay theme colours). */
   getHtml(): string {
+    // Before it is mounted, what setHtml gave it (the renderer loads it then).
+    if (this.lifecycle !== "mounted") return this.state.content.richTextHtml ?? "";
     return this.#string({ type: "read-html" });
   }
 
@@ -115,6 +154,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Undo or redo one accepted edit and await its presentation. */
   async historyAction(action: "undo" | "redo"): Promise<string> {
     const result = this.#result({ type: "history-action", action });
     if (result.type !== "string-task")
@@ -129,7 +169,11 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Replaces the content with HTML (a Page file's). Before the editor is on
+   *  screen (a form's Load), it is kept and loaded when the editor is. */
   setHtml(html: string): this {
+    if (this.lifecycle !== "mounted")
+      return this.content({ richTextProfile: this.#profile, richTextHtml: html });
     return this.#write({ type: "set-html", html });
   }
 
@@ -147,39 +191,49 @@ export class RichTextEditor extends Widget {
   }
 
   override getText(): string {
+    // Off screen there is no text yet (a designer reads it to outline the
+    // control): the renderer holds the document.
+    if (this.lifecycle !== "mounted") return "";
     return this.#string({ type: "read-offset-text" });
   }
 
+  /** The content's text, without formatting. */
   plainText(): string {
     return this.#string({ type: "read-plain-text" });
   }
 
+  /** How many characters the text has (the positions a range counts in). */
   length(): number {
     const result = this.#result({ type: "read-length" });
     if (result.type !== "number") throw new Error("renderer returned no rich-text length");
     return result.value;
   }
 
+  /** The content's HTML as a tree of nodes (for an exporter that walks it). */
   getNodes(): readonly RichTextHtmlNode[] {
     const result = this.#result({ type: "read-nodes" });
     if (result.type !== "nodes") throw new Error("renderer returned no rich-text nodes");
     return result.value;
   }
 
+  /** The selection now, or null when the editor has none. */
   selection(): RichTextSelection | null {
     const result = this.#result({ type: "read-selection" });
     if (result.type !== "selection") throw new Error("renderer returned no rich-text selection");
     return result.value;
   }
 
+  /** Selects a range of the text. */
   select(selection: RichTextRange): this {
     return this.#write({ type: "set-selection", selection });
   }
 
+  /** The selected text. */
   selectedText(): string {
     return this.#string({ type: "read-selected-text" });
   }
 
+  /** Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…). */
   format(command: RichTextFormatCommand, value?: string): this {
     return this.#write({ type: "format", command, ...(value === undefined ? {} : { value }) });
   }
@@ -191,12 +245,14 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "text-color", color });
   }
 
+  /** Which of `commands` are on at the selection, and its block style (`P`, `H1`…). */
   formatState(commands: readonly RichTextFormatCommand[]): RichTextFormatState {
     const result = this.#result({ type: "read-format-state", commands });
     if (result.type !== "format-state") throw new Error("renderer returned no format state");
     return result.value;
   }
 
+  /** Insert inline HTML at the selection (or over `at`) and await presentation. */
   async insertInline(html: string, at?: RichTextRange): Promise<string> {
     const result = this.#result({
       type: "insert-inline",
@@ -208,34 +264,36 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** The link at a text position, or null. */
   linkAt(at: number): RichTextLinkInfo | null {
     const result = this.#result({ type: "read-link", at });
     if (result.type !== "link") throw new Error("renderer returned no rich-text link");
     return result.value;
   }
 
-  async setLink(
-    range: RichTextRange,
-    link: { href: string | null; text?: string },
-  ): Promise<string> {
+  /** Link a range to an address (null unlinks it), optionally replacing its text. */
+  async setLink(range: RichTextRange, href: string | null, text?: string): Promise<string> {
     const result = this.#result({
       type: "set-link",
       range,
-      href: link.href,
-      ...(link.text === undefined ? {} : { text: link.text }),
+      href,
+      ...(text === undefined ? {} : { text }),
     });
     if (result.type !== "string-task") throw new Error("renderer returned no rich link receipt");
     return result.value;
   }
 
+  /** Marks ranges (a find's matches), one of them as the current. */
   setHighlights(ranges: readonly RichTextRange[], activeIndex: number): this {
     return this.#write({ type: "set-highlights", ranges, activeIndex });
   }
 
+  /** Removes the marks `setHighlights` made. */
   clearHighlights(): this {
     return this.#write({ type: "clear-highlights" });
   }
 
+  /** Scrolls a marked range into view and makes it the current. */
   revealHighlight(index: number): this {
     return this.#write({ type: "reveal-highlight", index });
   }
@@ -248,6 +306,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Replaces a range with plain text. */
   replaceRange(range: RichTextRange, text: string): this {
     return this.#write({ type: "replace-range", range, text });
   }
@@ -260,18 +319,21 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** The embed that is selected, or null. */
   selectedEmbed(): RichTextEmbedInfo | null {
     const result = this.#result({ type: "read-selected-embed" });
     if (result.type !== "embed") throw new Error("renderer returned no selected embed");
     return result.value;
   }
 
+  /** Where an embed is on screen, or null when it is gone. */
   embedRect(embedId: string): Rect | null {
     const result = this.#result({ type: "read-embed-rect", embedId });
     if (result.type !== "rect") throw new Error("renderer returned no embed rectangle");
     return result.value;
   }
 
+  /** How an embed sits: floated left or right, or inline in the text. */
   embedLayout(embedId: string): "left" | "right" | "inline" {
     const value = this.#string({ type: "read-embed-layout", embedId });
     if (value !== "left" && value !== "right" && value !== "inline") {
@@ -280,6 +342,7 @@ export class RichTextEditor extends Widget {
     return value;
   }
 
+  /** An embed's stored text or style (a FancyText's), or null. */
   embedAttr(embedId: string, name: "data-text" | "data-style"): string | null {
     const result = this.#result({ type: "read-embed-attribute", embedId, name });
     if (result.type !== "nullable-string") {
@@ -288,6 +351,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Replace an embed, returning its new id or null when the original is gone. */
   async replaceEmbed(embedId: string, html: string): Promise<string | null> {
     const result = this.#result({ type: "replace-embed", embedId, html });
     if (result.type !== "nullable-string-task")
@@ -295,6 +359,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Delete an embed and await the resulting document. */
   async removeEmbed(embedId: string): Promise<string> {
     const result = this.#result({ type: "remove-embed", embedId });
     if (result.type !== "string-task")
@@ -302,10 +367,12 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Selects an embed (null: none). */
   setEmbedSelected(embedId: string | null): this {
     return this.#write({ type: "select-embed", embedId });
   }
 
+  /** Float an embed left or right, or put it inline, then await presentation. */
   async setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): Promise<string> {
     const result = this.#result({ type: "set-embed-layout", embedId, layout });
     if (result.type !== "string-task")
@@ -313,11 +380,13 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
     this.control({ readOnly: !editable });
     return this.#write({ type: "set-editable", editable });
   }
 
+  /** Where the editor's page is on screen. */
   hostRect(): Rect {
     const result = this.#result({ type: "read-host-rect" });
     if (result.type !== "rect" || !result.value) {
@@ -326,6 +395,7 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
+  /** The content as a PDF file's bytes. */
   exportPdf(): Promise<Uint8Array> {
     const result = this.#result({ type: "export-pdf" });
     if (result.type !== "bytes-task") throw new Error("renderer returned no PDF task");
@@ -336,6 +406,11 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "focus" });
   }
 
+  /**
+   * The user typed or deleted: the kind of input, its text, and whether an input method is composing.
+   *
+   * @wren-design
+   */
   onInput(
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
@@ -343,8 +418,8 @@ export class RichTextEditor extends Widget {
   }
 
   /** Failed host input retains the original rejection value. */
-  onError(handler: (error: unknown) => void): this {
-    return this.onRichTextErrorEvent((event) => handler(event.error));
+  onError(handler: (error: RichTextFailure) => void): this {
+    return this.onRichTextErrorEvent((event) => handler(richTextFailure(event.error)));
   }
 
   onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
@@ -354,6 +429,11 @@ export class RichTextEditor extends Widget {
     }));
   }
 
+  /**
+   * The selection changed.
+   *
+   * @wren-design
+   */
   onSelectionChange(handler: (selection: RichTextSelection | null) => void): this {
     return this.onRichTextSelectionEvent((event) => handler(event.selection));
   }
@@ -374,15 +454,17 @@ export class RichTextEditor extends Widget {
     );
   }
 
-  onEmbedClick(
-    handler: (embed: (RichTextEmbedInfo & { readonly double: boolean }) | null) => void,
-  ): this {
+  /**
+   * An embed was clicked or double-clicked (null: a click outside every embed).
+   *
+   * @wren-design
+   */
+  onEmbedClick(handler: (embed: RichTextEmbedClick | null) => void): this {
     return this.onRichTextEmbedEvent((event) => handler(event.embed));
   }
 
-  onEmbedGeometry(
-    handler: (geometry: { readonly id: string; readonly rect: Rect } | null) => void,
-  ): this {
+  /** The selected embed moved or resized: its id and where it is now (null: none selected). */
+  onEmbedGeometry(handler: (geometry: RichTextEmbedGeometry | null) => void): this {
     return this.onRichTextEmbedGeometryEvent((event) => handler(event.geometry));
   }
 
@@ -393,18 +475,11 @@ export class RichTextEditor extends Widget {
     }));
   }
 
-  onKeys(
-    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
-  ): this {
+  /** A key went down in the editor. */
+  onKeys(handler: (event: RichTextKeyEvent) => WidgetEventResponse | void): this {
     return this.onKeyEvent((event) => {
       if (event.kind !== "down") return;
       return handler(event);
-    });
-  }
-
-  onBlur(handler: () => void): this {
-    return this.onFocusEvent((event) => {
-      if (!event.focused) handler();
     });
   }
 }

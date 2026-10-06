@@ -17,7 +17,7 @@
 // handler keys abort with a clear error rather than being ignored.
 
 class FolderAction {
-  static watch(path, handlers) {
+  static watch(path as String, handlers as Map(of String, Fn)) as FolderActionHandle_ {
     Ensure.string(path, "path")
     Ensure.map(handlers, "handlers")
     var topics = {
@@ -50,7 +50,7 @@ class FolderActionHandle_ {
     _subs = subs
   }
 
-  stop() {
+  stop() as Null {
     if (_subs == null) return
     for (s in _subs) s.cancel()
     _subs = null

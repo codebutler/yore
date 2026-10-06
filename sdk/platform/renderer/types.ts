@@ -9,7 +9,7 @@ import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./e
 import type {
   RichTextAction,
   RichTextContextMenuSample,
-  RichTextEmbedInfo,
+  RichTextEmbedClick,
   RichTextInputSample,
   RichTextPasteSample,
   RichTextPasteVerdict,
@@ -45,7 +45,16 @@ import type {
 } from "./slider-control-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
-import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
+import type {
+  PdfDocumentInfo,
+  PdfFindResults,
+  PdfLoadError,
+  PdfPagesAction,
+  PdfPagesState,
+  PdfPasswordRequest,
+  PdfThumbnailsState,
+  PdfZoom,
+} from "./pdf-viewer-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
 import {
@@ -101,14 +110,16 @@ import type {
   CanvasImage,
   CanvasKitSurfaceReceipt,
   CanvasPixels,
+  CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 export type {
-  CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
   CanvasKitSurfaceReceipt,
   CanvasPixels,
+  CanvasPixelEditor,
+  CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 import type {
@@ -119,8 +130,7 @@ import type {
 export type {
   EngineSurfaceAction,
   DoomBootPolicy,
-  DoomMode,
-  DoomSurfaceController,
+  DoomWad,
   EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
@@ -153,6 +163,7 @@ export type {
   TerminalNotification,
   TerminalSearchResult,
   TerminalSurfaceAction,
+  TerminalSurfaceOptions,
   TerminalSurfaceSize,
   TerminalSurfaceState,
   TerminalViewport,
@@ -167,6 +178,7 @@ export type {
 export type {
   RichTextAction,
   RichTextContextMenuSample,
+  RichTextEmbedClick,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -187,6 +199,8 @@ export type {
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
+  CodeEditorContextCompletion,
+  CodeEditorContextOption,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
@@ -255,7 +269,6 @@ export type {
   VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
-  VectorCanvasColor,
   VectorCanvasModifiers,
   VectorCanvasNode,
   VectorCanvasPointerSample,
@@ -378,7 +391,6 @@ export type WidgetKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "html-document"
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
@@ -434,8 +446,21 @@ export interface Insets {
 
 export interface LayoutState {
   readonly boxSizing?: "border-box" | "content-box";
-  readonly mode?: "block" | "row" | "column" | "grid" | "stack" | "contents";
+  /** How the children are laid out. `flow` is a document column: its
+   *  children stack top to bottom, a child with `float` sits against a side
+   *  out of the flow, the text of the children after it wraps beside it and
+   *  runs the full width below it, any other child beside it is narrowed to
+   *  the room left, and the container's height includes its floats. Its
+   *  children's margins are not collapsed by every renderer: give each gap
+   *  one margin. */
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
   readonly inline?: boolean;
+  /** In a `flow` container: sit against this side, out of the flow, with
+   *  the following text wrapping beside it. */
+  readonly float?: "left" | "right";
+  /** In a `flow` container: start below the earlier floats on these sides
+   *  (a float that clears its own side stacks under the one before it). */
+  readonly clear?: "left" | "right" | "both";
   readonly position?: "relative" | "absolute" | "fixed";
   readonly inset?: Insets;
   readonly top?: Length;
@@ -512,16 +537,25 @@ export interface RgbColor {
   readonly opacity: number;
 }
 
+/** The colours of a paper window (a sticky note). */
 export interface WindowFramePaperPalette {
+  /** The title band and the frame's edge. */
   readonly accent: RgbColor;
+  /** The sheet. */
   readonly paper: RgbColor;
+  /** The text. */
   readonly ink: RgbColor;
+  /** The ruled lines. */
   readonly lineColor: RgbColor;
+  /** The scroll bar's thumb. */
   readonly thumb: RgbColor;
 }
 
+/** The paper a paper window is drawn on: its colour's id and its palette. */
 export interface WindowFramePaperAppearance {
+  /** The id of the paper's colour ("yellow"), or null for none. */
   readonly colorId: string | null;
+  /** The colours it is drawn in. */
   readonly palette: WindowFramePaperPalette;
 }
 
@@ -560,222 +594,20 @@ export interface AdaptiveColor {
   readonly dark: ThemeColor;
 }
 
-/** Renderer-neutral gradient values. The renderer creates native gradients
- * only while realizing these retained scene values. */
-export interface CanvasGradientStop {
-  readonly offset: number;
-  readonly color: ThemeColor;
-}
-
-export interface CanvasLinearGradientValue {
-  readonly type: "linear-gradient";
-  readonly from: readonly [number, number];
-  readonly to: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export interface CanvasRadialGradientValue {
-  readonly type: "radial-gradient";
-  readonly center: readonly [number, number];
-  readonly radius: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export interface CanvasConicGradientValue {
-  readonly type: "conic-gradient";
-  readonly angle: number;
-  readonly center: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export type CanvasFill =
-  | ThemeColor
-  | CanvasLinearGradientValue
-  | CanvasRadialGradientValue
-  | CanvasConicGradientValue;
-
-export interface CanvasShadow {
-  readonly color: ThemeColor;
-  readonly blur: number;
-  readonly offset?: readonly [number, number];
-}
-
-export interface CanvasDitherSpec {
-  readonly density: number;
-  readonly surface: ThemeColor;
-}
-
-export interface CanvasLine {
-  readonly type: "line";
-  readonly from: readonly [number, number];
-  readonly to: readonly [number, number];
-  readonly color: ThemeColor;
-  readonly width?: number;
-  readonly cap?: "butt" | "round" | "square";
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasRectangle {
-  readonly type: "rectangle";
-  readonly origin: readonly [number, number];
-  readonly size: readonly [number, number];
-  readonly fill: CanvasFill;
-  readonly stroke?: ThemeColor;
-  readonly strokeWidth?: number;
-  readonly dither?: CanvasDitherSpec;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasCircle {
-  readonly type: "circle";
-  readonly center: readonly [number, number];
-  readonly radius: number;
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasEllipse {
-  readonly type: "ellipse";
-  readonly center: readonly [number, number];
-  readonly radius: readonly [number, number];
-  readonly rotation?: number;
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasSector {
-  readonly type: "sector";
-  readonly center: readonly [number, number];
-  readonly innerRadius: number;
-  readonly outerRadius: number;
-  /** Radians clockwise from 12 o'clock. */
-  readonly startAngle: number;
-  /** Radians clockwise from 12 o'clock. */
-  readonly endAngle: number;
-  readonly fill: CanvasFill;
-  readonly dither?: {
-    readonly density: number;
-    readonly surface: ThemeColor;
-  };
-  readonly stroke?: ThemeColor;
-  readonly strokeWidth?: number;
-  readonly fillOpacity?: number;
-}
-
-export interface CanvasText {
-  readonly type: "text";
-  readonly at: readonly [number, number];
-  readonly text: string;
-  readonly color: ThemeColor;
-  readonly size: number;
-  readonly family?: "ui" | "mono" | "display";
-  readonly weight?: "normal" | "bold" | number;
-  readonly align?: "left" | "center" | "right";
-  readonly baseline?: "top" | "middle" | "alphabetic" | "bottom";
-  readonly shadow?: CanvasShadow;
-}
-
-/** A closed path value. Commands are data, rather than methods on a path
- * object, so paths can be retained, serialized, and rendered off-thread. */
-export type CanvasPathCommand =
-  | { readonly type: "move" | "line"; readonly to: readonly [number, number] }
-  | {
-      readonly type: "quadratic";
-      readonly control: readonly [number, number];
-      readonly to: readonly [number, number];
-    }
-  | {
-      readonly type: "cubic";
-      readonly control1: readonly [number, number];
-      readonly control2: readonly [number, number];
-      readonly to: readonly [number, number];
-    }
-  | {
-      readonly type: "arc";
-      readonly center: readonly [number, number];
-      readonly radius: number;
-      readonly startAngle: number;
-      readonly endAngle: number;
-      readonly anticlockwise?: boolean;
-    }
-  | { readonly type: "close" };
-
-export interface CanvasPath {
-  readonly type: "path";
-  readonly commands: readonly CanvasPathCommand[];
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly cap?: "butt" | "round" | "square";
-  readonly join?: "miter" | "round" | "bevel";
-  readonly fillRule?: "nonzero" | "evenodd";
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasImagePrimitive {
-  readonly type: "image";
-  readonly image: CanvasImage;
-  readonly origin: readonly [number, number];
-  readonly size?: readonly [number, number];
-  readonly source?: readonly [number, number, number, number];
-  readonly opacity?: number;
-  readonly pixelated?: boolean;
-}
-
-export interface CanvasPixelsPrimitive {
-  readonly type: "pixels";
-  readonly pixels: CanvasPixels;
-  readonly origin: readonly [number, number];
-}
-
-export interface CanvasTransform {
-  readonly translate?: readonly [number, number];
-  readonly scale?: readonly [number, number];
-  readonly rotate?: number;
-}
-
-export interface CanvasClip {
-  readonly type: "rectangle";
-  readonly origin: readonly [number, number];
-  readonly size: readonly [number, number];
-}
-
-export interface CanvasGroup {
-  readonly type: "group";
-  readonly children: readonly CanvasPrimitive[];
-  readonly transform?: CanvasTransform;
-  readonly clip?: CanvasClip;
-  readonly opacity?: number;
-}
-
-export type CanvasPrimitive =
-  | CanvasLine
-  | CanvasRectangle
-  | CanvasCircle
-  | CanvasEllipse
-  | CanvasSector
-  | CanvasText
-  | CanvasPath
-  | CanvasImagePrimitive
-  | CanvasPixelsPrimitive
-  | CanvasGroup;
-
-export interface CanvasSceneState {
-  readonly width: number;
-  readonly height: number;
-  readonly pixelated?: boolean;
-  readonly resolution?: "fixed" | "device";
-  readonly primitives: readonly CanvasPrimitive[];
-}
-
 /** Native-canvas configuration that stays value-only in retained state. The
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
-export type CanvasSurfaceProfile = "scene" | "blit" | "skia" | "worker" | "mirror" | "camera";
+/** `unclaimed` is a canvas whose mode is not chosen yet (the toolkit Canvas
+ * claims lazily); a renderer lets it take one profile, once. `pixel` is the
+ * renderer-owned pixel editor (Sketchbook, Wren's `Canvas.pixelEditor`). */
+export type CanvasSurfaceProfile =
+  | "unclaimed"
+  | "blit"
+  | "pixel"
+  | "skia"
+  | "worker"
+  | "mirror"
+  | "camera";
 
 export interface CanvasSurfaceState {
   /** Closed realization family claimed before the widget enters a renderer.
@@ -797,26 +629,11 @@ export interface CanvasSurfaceState {
   readonly opaque?: boolean;
 }
 
-export interface CanvasClientBox {
-  readonly width: number;
-  readonly height: number;
-  readonly dpr: number;
-}
-
 export type CanvasSurfaceAction =
   | {
       readonly type: "set-backing";
       readonly width: number;
       readonly height: number;
-    }
-  | { readonly type: "fit-backing" }
-  | { readonly type: "client-box" }
-  | {
-      readonly type: "measure-text";
-      readonly text: string;
-      readonly size: number;
-      readonly family?: "ui" | "mono" | "display";
-      readonly weight?: "normal" | "bold" | number;
     }
   | {
       readonly type: "transfer-to-worker";
@@ -868,8 +685,57 @@ export type CanvasSurfaceAction =
       readonly composite?: "source-over" | "screen";
       readonly scanlines?: { readonly step: number; readonly height: number };
     }
+  | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
   | { readonly type: "camera-snapshot" }
   | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
+  | {
+      readonly type: "pixel-resize";
+      readonly width: number;
+      readonly height: number;
+    }
+  | { readonly type: "pixel-clear" }
+  | { readonly type: "pixel-fill"; readonly color: string }
+  | {
+      readonly type: "pixel-stamp-line";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-rect";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-stroke-ellipse";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly color: string;
+      readonly size: number;
+    }
+  | {
+      readonly type: "pixel-flood-fill";
+      readonly x: number;
+      readonly y: number;
+      readonly color: string;
+    }
+  | {
+      readonly type: "pixel-pick-color";
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "pixel-read" }
+  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
+  | { readonly type: "pixel-snapshot" }
   | { readonly type: "borrow-skia-surface" }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
@@ -1180,24 +1046,6 @@ export interface PaintState {
   readonly recipe?: PaintRecipe;
 }
 
-export type HtmlDocumentResource =
-  | {
-      readonly key: string;
-      readonly state: "ready";
-      readonly source?: string;
-    }
-  | {
-      readonly key: string;
-      readonly state: "loading" | "missing" | "hidden";
-    };
-
-export interface HtmlDocumentPopover {
-  readonly html: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-}
-
 /** How one range of a widget's styled text differs from the widget's own
  *  typography. Every field is optional: an absent field inherits the
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
@@ -1281,19 +1129,18 @@ export interface ContentState {
   readonly webDocument?: string;
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
-  readonly htmlDocument?: string;
-  readonly htmlStyles?: string;
-  readonly htmlMobile?: boolean;
-  readonly htmlResources?: readonly HtmlDocumentResource[];
-  readonly htmlPopover?: HtmlDocumentPopover;
   readonly richTextProfile?: RichTextProfile;
+  /** A rich-text editor's HTML given before it was mounted (a form's Load
+   *  sets it before the window shows): the renderer loads it on attach. */
+  readonly richTextHtml?: string;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
-  readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
+  readonly pdfPages?: PdfPagesState;
+  readonly pdfThumbnails?: PdfThumbnailsState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
@@ -1334,9 +1181,13 @@ export interface AssistantCharacterState {
   readonly waveform: readonly number[] | null;
 }
 
+/** A span of selected text: from start up to (not including) end, and which way it was made. */
 export interface TextSelection {
+  /** Where it starts, a character offset. */
   readonly start: number;
+  /** Where it ends (exclusive), a character offset. */
   readonly end: number;
+  /** Which end the caret is at: "forward", "backward" or "none". */
   readonly direction?: "forward" | "backward" | "none";
 }
 
@@ -1471,6 +1322,11 @@ export interface SemanticsState {
   readonly hidden?: boolean;
   readonly capturesInput?: boolean;
   readonly live?: "off" | "polite" | "assertive";
+  /** The letter or digit (lowercase) whose Alt chord is this control's
+   *  access key — the `&x` in its caption (`aria-keyshortcuts`). */
+  readonly accessKey?: string;
+  /** A label's control: its access key moves the focus there. */
+  readonly accessTarget?: WidgetId;
 }
 
 export interface InteractionState {
@@ -1497,10 +1353,8 @@ export interface InteractionState {
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
-  readonly htmlIntent?: boolean;
   /** Report the word under a double-click (any text widget). */
   readonly word?: boolean;
-  readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextError?: boolean;
   readonly richTextPaste?: boolean;
@@ -1528,6 +1382,7 @@ export interface InteractionState {
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
   readonly engineSurfaceNewWindow?: boolean;
+  readonly engineSurfaceBusy?: boolean;
   readonly terminalData?: boolean;
   readonly terminalResize?: boolean;
   readonly terminalReady?: boolean;
@@ -1551,6 +1406,12 @@ export interface InteractionState {
   readonly flashOpenFile?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
+  readonly pdfLoad?: boolean;
+  readonly pdfLoadError?: boolean;
+  readonly pdfPassword?: boolean;
+  readonly pdfPage?: boolean;
+  readonly pdfZoom?: boolean;
+  readonly pdfFind?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
@@ -1760,9 +1621,9 @@ export type RenderCommand =
       readonly action: FlashConsoleAction;
     }
   | {
-      readonly type: "pdf-viewer-surface";
+      readonly type: "pdf-pages";
       readonly id: WidgetId;
-      readonly thumbnailsId: WidgetId;
+      readonly action: PdfPagesAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -1800,8 +1661,6 @@ export type RenderResult =
   | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
   | { readonly type: "terminal-marks"; readonly marks: readonly TerminalMark[] }
   | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
-  | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
-  | { readonly type: "canvas-text-width"; readonly width: number }
   /** CSS size a window mirror took; 0×0 when the window cannot be mirrored. */
   | { readonly type: "canvas-mirror"; readonly width: number; readonly height: number }
   | {
@@ -1819,8 +1678,7 @@ export type RenderResult =
     }
   | { readonly type: "vector-canvas-svg"; readonly source: string }
   | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
-  | { readonly type: "slide"; readonly result: SlideResult }
-  | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
+  | { readonly type: "slide"; readonly result: SlideResult };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
@@ -1956,18 +1814,12 @@ export type WidgetEvent =
           };
     }
   | {
-      readonly type: "html-intent";
-      readonly id: WidgetId;
-      readonly intent: { readonly name: string; readonly value: string };
-    }
-  | {
       readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;
       readonly y: number;
     }
-  | { readonly type: "html-popover-dismiss"; readonly id: WidgetId }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;
@@ -2001,7 +1853,7 @@ export type WidgetEvent =
   | {
       readonly type: "rich-text-embed";
       readonly id: WidgetId;
-      readonly embed: (RichTextEmbedInfo & { readonly double: boolean }) | null;
+      readonly embed: RichTextEmbedClick | null;
     }
   | {
       readonly type: "rich-text-embed-geometry";
@@ -2111,6 +1963,14 @@ export type WidgetEvent =
       readonly url: string;
     }
   | {
+      /** The engine could not start: another engine holds the emscripten
+       *  slot. `engine` and `holder` are display names ("DOOM"). */
+      readonly type: "engine-surface-busy";
+      readonly id: WidgetId;
+      readonly engine: string;
+      readonly holder: string;
+    }
+  | {
       readonly type: "terminal-data";
       readonly id: WidgetId;
       readonly bytes: Uint8Array;
@@ -2215,6 +2075,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly state: FlashConsoleState;
     }
+  | { readonly type: "pdf-load"; readonly id: WidgetId; readonly document: PdfDocumentInfo }
+  | { readonly type: "pdf-load-error"; readonly id: WidgetId; readonly error: PdfLoadError }
+  | { readonly type: "pdf-password"; readonly id: WidgetId; readonly request: PdfPasswordRequest }
+  | { readonly type: "pdf-page"; readonly id: WidgetId; readonly page: number }
+  | { readonly type: "pdf-zoom"; readonly id: WidgetId; readonly zoom: PdfZoom }
+  | { readonly type: "pdf-find"; readonly id: WidgetId; readonly results: PdfFindResults }
   | {
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;
@@ -2326,23 +2192,37 @@ export type WidgetEvent =
       readonly visible: boolean;
     }
   | {
+      /** The kind of event. */
       readonly type: "pointer";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** "down", "move", "up", "cancel", "enter" or "leave". */
       readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+      /** Which pointer (one per finger or pen). */
       readonly pointerId: number;
+      /** "mouse", "touch", "pen" or "unknown". */
       readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      /** It is the primary pointer (the mouse, or the first finger). */
       readonly primary: boolean;
+      /** The button that changed: 0 primary, 1 middle, 2 secondary. */
       readonly button: number;
+      /** The buttons held, as bits (1 primary, 2 secondary, 4 middle). */
       readonly buttons: number;
-      /** Native click count for popup/guest protocols that distinguish
-       * single and multiple presses. */
+      /** The click count (2 for a double-click), where the platform has one. */
       readonly detail?: number;
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** How far it moved across since the last event. */
       readonly movementX: number;
+      /** How far it moved down since the last event. */
       readonly movementY: number;
+      /** A pen's pressure, 0 to 1. */
       readonly pressure: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {
@@ -2366,20 +2246,35 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | {
+      /** The kind of event. */
       readonly type: "drag";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** "start", "move", "end" or "cancel". */
       readonly phase: "start" | "move" | "end" | "cancel";
+      /** Which pointer (one per finger or pen). */
       readonly pointerId: number;
+      /** "mouse", "touch", "pen" or "unknown". */
       readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      /** Where the drag started, across the window. */
       readonly startX: number;
+      /** Where the drag started, down the window. */
       readonly startY: number;
+      /** Where the pointer is, across the window. */
       readonly clientX: number;
+      /** Where the pointer is, down the window. */
       readonly clientY: number;
+      /** How far it has moved across since the start. */
       readonly deltaX: number;
+      /** How far it has moved down since the start. */
       readonly deltaY: number;
+      /** How far it moved across since the last event. */
       readonly stepX: number;
+      /** How far it moved down since the last event. */
       readonly stepY: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     };
 

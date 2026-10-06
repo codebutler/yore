@@ -10,33 +10,29 @@
 //           its file's own line) → boot one instance per form → the startup
 //           object: show the startup form, or run `Main.run()`.
 //   forms   the prelude runs VB6's lifecycle in Wren: show() loads the form
-//           (the host builds its controls; Form_Load runs in place) and mounts
+//           (the host builds its controls; the form's Load runs in place) and mounts
 //           a window sized by contentWidth/contentHeight = the form's client
 //           size, where StartUpPosition puts it; hide() drops the window and
-//           keeps the controls; close() runs Form_Unload, then unloads. When
+//           keeps the controls; close() runs the form's Unload, then unloads. When
 //           no form is left loaded after a step, the program has ended.
-//   events  every control event goes through `fire`, with what its one Event
-//           carries (a KeyEvent's key and modifiers, a MouseEvent's button
-//           and x/y…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
+//   events  every control and form event goes through `fire`, with the
+//           value its widget or window reports (a KeySample, a MouseSample,
+//           a PressSample…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
 //           in a Dialog is never re-entered and later events wait their
 //           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
 //           a newer one only updates it (and a Timer's tick waits once). Setting a property from
 //           code raises nothing (M1.2): events come from the user.
-//   drags   (F17) a Draggable control drags once it is pressed and moved a
-//           few pixels (the form's pointer reports, not the kernel's
-//           captured drag: capture takes a ListBox row's own click away).
-//           It carries data: the dragged control, or what its DragStart
-//           puts in e.data. The innermost control under the pointer whose
-//           AllowDrop is on — else the form, if its own is — hears DragOver
-//           enter / over / leave and takes the drop by calling e.accept()
-//           (with no DragOver, AllowDrop alone takes it); the one under the
-//           release hears Drop; the source then hears DragEnd. The data,
-//           the acceptances and whether a Drop ran live on the Wren side
-//           (WrenchDrag_). No
-//           Mouse* event runs meanwhile, and only the source's own form is a
-//           target. Files from Filer dropped on an AllowDrop control or form
-//           raise Drop with e.paths (also its data).
+//   drags   (F17) the toolkit's drag and drop (Widget.draggable, allowDrop,
+//           dropFilter): a control's DragStart / DragOver / Drop / DragEnd
+//           route like any control event, the form's DragOver and Drop are
+//           its window's. DragStart's e.preventDefault() cancels the drag
+//           (the widget's cancelDrag) after the handler; DragOver's "over"
+//           moves coalesce per enter; a DragOver's or Drop's data is read when its
+//           handler runs, so a queued DragStart that set it is seen. No
+//           Mouse* event runs while a drag does. Files from Filer dropped on
+//           a control or form whose AllowDrop takes files raise Drop with
+//           e.paths.
 //   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
@@ -58,7 +54,7 @@
 //           run window when a handler runs past its budget without yielding.
 //           End aborts just that handler: Output says so, and the form keeps
 //           running for the next event.
-//   debug   Every event, Form_Load/Unload, the boot and the startup object run
+//   debug   Every event, the form's Load/Unload, the boot and the startup object run
 //           under the debugger (F18): breakpoints per file, Break, stepping
 //           and Set Next Statement stop the program's own lines (the glue
 //           never stops). A runtime error nothing catches stops at its line
@@ -72,18 +68,18 @@
 //           breakpoint, a step, Break): an IDE run with none costs nothing
 //           (vendor/wren/wren_host.c). A made app (mode "app") has no
 //           debugger at all; its errors get End / Continue.
-//   menus   A form with menu items gets a titlebar menu (the chevron the
-//           designer drew), built from run-menus.ts's live state each time
-//           it opens; `popup` opens the same rows at the mouse. A pick, or
-//           an item's shortcut while its form is focused, runs
-//           WrenchHost_.menuClick_: the item's closure, else its named
-//           handler on the item's own form, with an Event whose sender is
-//           the item. It always enters the VM — a closure has no handler
-//           name the host could check first.
+//   menus   A form's Menu Editor items are toolkit Menus (run-menus.ts),
+//           built each time it loads. A form with items gets a titlebar menu
+//           (the chevron the designer drew), read from them each time it
+//           opens. A pick, or an item's shortcut while its form is focused,
+//           clicks the Menu: a designed item's named handler runs on its
+//           form as an event (its MenuClickEvent, e.source the item), and
+//           blocks code gave onClick run through the
+//           bindings, after it. `menu.popup()` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
-//           its Form_Unload first when the VM is idle.
+//           its Unload first when the VM is idle.
 //
 // Per-form state (handlers, controls, window) lives in one RunForm
 // each, so a hot swap of one form class can replace just that form's
@@ -91,30 +87,69 @@
 //
 // Every timer the run uses (Time.sleep, Timers.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
-// killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
-// Timer and the Printer are the run's own implementations of their
-// descriptors (createVM `hosts`): a Dialog sheets onto the form whose code
-// asked; a timer belongs to the form that made it, stops when it unloads,
-// and ticks through the dispatch queue (or a dialog's loop) like an event.
+// killApp/maybeQuit sweep it even if End never runs. The generated services
+// get the run as their caller (createVM `hosts.caller`): a Dialog sheets onto
+// the form whose code asked, and Printer.print prints from it on the project's
+// Print Setup; a timer belongs to the form that made it, stops when it
+// unloads, and ticks through the dispatch queue (or a dialog's loop) like an
+// event; Program answers for the project.
 
-import { colorFields, colorText } from "./controls/appearance.ts";
-import type { KeyStrokeSample, Window } from "../../gui/toolkit.ts";
-import { Label } from "../../gui/toolkit.ts";
-import { viewport } from "../../platform/viewport.ts";
+import type { JsonValue } from "../../std/json-value.ts";
+import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
+import {
+  mountDesktopLayer,
+  type DesktopLayer,
+  type DesktopLayerKind,
+} from "../../system/wallpaper/internal/desktop-layer.ts";
+import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
+import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
+import { onWindowBlur } from "../../platform/input.ts";
+import { Box, Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
-import { mountToolkitWindow } from "../../system/windows/toolkit-app.ts";
+import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
+import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
-import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
-import { openMenu } from "../../gui/menu.ts";
-import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
-import { beep } from "../../system/audio.ts";
+import {
+  closeDocumentWindow,
+  createDraft,
+  installAuxiliaryTitleMenu,
+  isDraftPath,
+  markDocumentEdited,
+  noteDocumentParticipants,
+  restoreDrafts,
+  type DocumentCfg,
+} from "../../system/documents.ts";
+import {
+  isWindowDocumentEdited,
+  setWindowHistory,
+  setWindowRevert,
+} from "../../system/windows/internal/window-policy-state.ts";
+import { historyKeydown } from "../../lib/history.ts";
+import { followById } from "../../system/files/follow.ts";
+import * as browserVfs from "../../system/files.ts";
+import { YoreError } from "../../std/errors.ts";
+import { attachDocument } from "../../gui/internal/document.ts";
+import {
+  buildDocumentExport,
+  documentCfgFor,
+  openDocumentFile,
+  openSharedDocument,
+  type DocumentShareHooks,
+  type OpenDocument,
+} from "./document-runtime.ts";
+import { host as hostSession, join as joinSession } from "../../net/yorelink.ts";
+import { makeShareInfo } from "../../net/yorelink/share.ts";
+import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
+import { menuForShortcut, Menu } from "../../gui/internal/menu-tree.ts";
+import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
-import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
 import { customDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
+  WrenDebugFrame,
   WrenDebugPause,
   WrenDebugVariable,
   WrenEvaluation,
@@ -126,25 +161,50 @@ import type {
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { controlType, type PropValue } from "./controls/registry.ts";
-import { parseMnemonic } from "./controls/mnemonic.ts";
-import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
+import { controlShape, type PropValue } from "./controls/registry.ts";
+import {
+  libraryControlsOf,
+  projectControls,
+  runControls,
+  type LibraryControls,
+} from "./controls/project-controls.ts";
+import {
+  PLACED_MEMBERS,
+  placedMember,
+  codeValues,
+  placedSurface,
+  slotControl,
+  tagValue,
+  userControlEventClass,
+  type UserControlUnit,
+} from "./controls/user-control.ts";
+import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
+import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import { wrapForm } from "../generated/gui/form/host.ts";
+import type { HostBindings } from "../bindings/dispatch.ts";
+import { pointLabels } from "./label-targets.ts";
+import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
+import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import {
   FORM_EVENTS,
-  bootClassSource,
   bootSource,
+  formBaseName,
+  formBaseSource,
+  newCopySource,
+  runnableFormCode,
+  runnableUserControlCode,
+  exportCallSource,
+  verbCallSource,
+  verbMethods,
+  verbsSource,
   formObjects,
   eventSource,
   eventTuple,
   type EventData,
   type EventRoute,
   closeFormSource,
-  runClassName,
-  controlArg,
-  formArg,
-  menuClickSource,
+  type ObjectRef,
   preludeForms,
-  type DragArg,
   preludeSource,
   startSource,
   type BootForm,
@@ -153,38 +213,45 @@ import {
   accessKeyOf,
   canActivateControl,
   errorReports,
+  uncompiledLibrary,
   genericKeyDefault,
   holdKey,
-  keyData,
   mouseData,
   windowKey,
   type ErrorReport,
 } from "./run-bridge.ts";
-import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
-import { implement, type Caller, type ClassDesc, type Instance } from "../bindings/define.ts";
-import { controlHost } from "./control-host.ts";
-import { Form } from "./model/form.ts";
-import { WRENCH_DESCRIPTORS } from "./model/index.ts";
-import { Program, Screen } from "./model/library.ts";
+import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
+import type { Caller } from "../bindings/define.ts";
+import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
-import { Printer } from "./model/printer.ts";
+import {
+  isLibraryModule,
+  locateLibraryLine,
+  resolveLibraries,
+  type LibraryReader,
+  type ResolvedLibraries,
+} from "./libraries.ts";
+import {
+  isWritablePath,
+  pathFor,
+  readById,
+  readText,
+  stat as vfsStat,
+  writeById,
+} from "../../system/files.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
-import {
-  dragBeginSteps,
-  dragEndSteps,
-  dragMoveSteps,
-  dragSourceOf,
-  dropTargetOf,
-  ghostOrigin,
-  pastThreshold,
-  pointerDragAction,
-  type DragStep,
-} from "./drag-session.ts";
-import { type ControlSpec, type FormDoc, type FormSpec } from "./form-model.ts";
+import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
+import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from "./form-model.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
+  selfPlacingUserControl,
   locateLine,
   projectSource,
   type ProjectDoc,
@@ -235,15 +302,29 @@ export interface RunCallbacks {
 export interface RunFrame {
   /** Its index in the VM's stack (what evaluate and children take). */
   readonly index: number;
-  /** Wren's name for the function: "button1_Click()", "(script)". */
+  /** Wren's name for the function: "addContact(_)", "(script)". */
   readonly function: string;
   /** The form or module (id) the frame runs in; null for library code. */
   readonly unit: string | null;
   /** Its line in that file (the library's own line when unit is null). */
   readonly line: number;
-  /** Wren's stdlib, Wrench's prelude or core: code the user did not write. */
+  /** Wren's stdlib, Wrench's prelude or core: code the user did not write
+   *  — or another project's (then `imported` says which). */
   readonly library: boolean;
+  /** A frame in a project this one imports (F12): which, and where. */
+  readonly imported?: ImportedFrame;
   readonly variables: readonly WrenDebugVariable[];
+}
+
+/** Where a frame in an imported project runs. */
+export interface ImportedFrame {
+  /** The library's file. */
+  readonly path: string;
+  /** Its project name. */
+  readonly title: string;
+  /** The module the frame is in, by id and by name. */
+  readonly moduleId: string;
+  readonly module: string;
 }
 
 /** Break mode: where the program stopped and what it holds. */
@@ -307,6 +388,26 @@ export interface RunInfo {
   readonly page?: PageSetup;
   /** Step Into from design: stop at the startup object's first line. */
   readonly breakAtFirstLine?: boolean;
+  /** The project's own file: its relative `import "….wrench"` lines are
+   *  resolved against it (F12). Absent: only absolute library paths work. */
+  readonly file?: string;
+  /** Reads a library's text (F12); the VFS by default. A made app reads the
+   *  copies Make App kept first. */
+  readonly readLibrary?: LibraryReader;
+  /** Program.resource: reads a file beside the project by its checked
+   *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
+   *  app has none unless it ships with the desktop (made-app.ts). */
+  readonly readResource?: (name: string) => Promise<Uint8Array>;
+  /** A made game, wallpaper or screensaver (G5): the first form shown is
+   *  put full-desktop as that kind's layer instead of in a window, sized to
+   *  the desktop (its anchored controls follow). `onExit` is the user
+   *  leaving it (a game's Escape). Other forms show in windows. */
+  readonly desktop?: {
+    readonly kind: DesktopLayerKind;
+    readonly onExit: () => void;
+    /** A game's pointer: its own forms', or (B4) the desktop's beneath it. */
+    readonly pointer?: "own" | "desktop";
+  };
 }
 
 /** What one Edit and Continue apply did. */
@@ -339,7 +440,7 @@ export interface RunHandle {
   evaluate(line: string, frame?: number): void;
   /** Watches: each expression's value (or error) after the queue settles —
    *  or, in break mode, evaluated in stack frame `frame` at once. */
-  watch(expressions: readonly string[], frame?: number): Promise<readonly string[]>;
+  watch(expressions: readonly string[], frame?: number): Promise<readonly WatchValue[]>;
   readonly debug: RunDebug;
   /** Resolves when the run has ended, however it ended. */
   readonly ended: Promise<void>;
@@ -350,6 +451,33 @@ export interface RunHandle {
   /** The code the program is running, per form and module id (the
    *  snapshot, then each applied edit). */
   readonly appliedCode: () => ReadonlyMap<string, string>;
+  /** A launch from the desktop (a made app's file, URL or relaunch): the
+   *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
+   *  first listens. Ignored once the run has ended. */
+  deliver(intent: ProgramIntent): void;
+  /** A relaunch: show every loaded form's window, the hidden ones too. */
+  raise(): void;
+  /** A relaunch with Launch "new window": a new copy of the startup form. */
+  newWindow(): void;
+  /** `Apps.tell(app, verb, args)`: the program's `Verbs.<verb>(args)`, run
+   *  between events; resolves with what it returned. */
+  callVerb(verb: string, args: unknown): Promise<unknown>;
+}
+
+/** A watch's value as the program has it: its text, and its class (null
+ *  when the expression failed). */
+export interface WatchValue {
+  readonly value: string;
+  readonly type: string | null;
+}
+
+/** A library read from the VFS; null when there is no such file. */
+async function readVfsText(path: string): Promise<string | null> {
+  try {
+    return await readText(path);
+  } catch {
+    return null;
+  }
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -373,7 +501,7 @@ function dtrace(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-/** A Form_Unload may not hold a closing window's VM forever. */
+/** The form's Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
 const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
@@ -381,16 +509,26 @@ const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
 /** One form of the running project. */
 interface RunForm {
   readonly id: string;
-  /** The form as it was when Run began. */
+  /** The form as it was when Run began (a copy's with its own ids). */
   readonly doc: FormDoc;
+  /** Which copy it is, as the program names it (`this.key`): Remember
+   *  Position keeps its place per key. */
+  key: string | null;
   /** Its live form-level properties (text, size, BackColor). */
   readonly form: { -readonly [K in keyof FormSpec]: FormSpec[K] };
   /** Handler method name → how many parameters it declares. */
   handlers: Map<string, number>;
   /** Its controls, from the load until the unload. */
   view: RunView | null;
-  /** Its window, while it shows. */
+  /** The toolkit Form its Wren object has adopted: made unshown, shown by
+   *  show()/showDialog(), closed by the unload (a fresh one replaces it). */
+  host: Form | null;
+  /** Its window, while it is on the desktop (shown, or hidden by hide()). */
   win: Window | null;
+  /** The full-desktop layer it shows in instead (a made visual, G5). */
+  layer: DesktopLayer | null;
+  /** hide() put it away: still loaded, its window kept. */
+  hidden: boolean;
   /** Wrench itself is dropping the window (a hide or unload): its close
    *  callback is not the user's. */
   dropping: boolean;
@@ -403,51 +541,51 @@ interface RunForm {
   /** Which control's host a key stroke came up through (set by the control's
    *  own report, read by the window's handler for the same stroke). */
   keyFrom: RunControl | null;
-  /** Access keys: each control's `&` letter (first one wins, in Tab order). */
-  readonly accessKeys: Map<string, RunControl>;
-  /** Where the pointer last was over the form, in form coordinates
-   *  (`popup` with no position opens there). */
+  /** Keys it heard go down and not yet up: released (KeyUp) when its window
+   *  stops being the active one or the page loses focus. */
+  readonly heldKeys: HeldKeys<RunControl | null, KeyStrokeSample>;
+  /** Where the pointer last was over the form, in form coordinates (a
+   *  click on the form itself is reported there). */
   pointer: { x: number; y: number } | null;
+  /** Its Menu Editor items as Menus, while it is loaded. */
+  menus: FormMenus | null;
+  /** The file it shows, when it is a document window (G7): a copy of the
+   *  app's document form, made for one file. */
+  document: OpenDocument | null;
+  /** That file's inode (the window's instance key). */
+  inode: string | null;
+  /** The user closed its window: its draft goes as the chrome decided. */
+  userClose: boolean;
+  /** The UserControls on it, while it is loaded (F15): each a run form of
+   *  its own, embedded in one of this form's containers (or itself). */
+  parts: RunForm[];
 }
 
-/** A control being dragged (F17). One at a time, on the source's form. */
-interface DragSession {
-  readonly form: RunForm;
-  readonly source: RunControl;
-  /** One per drag: the Wren side keys the drag's data and refusals by it. */
-  readonly serial: number;
-  /** Where in the source the pointer held it, so the outline keeps its place. */
-  readonly grab: { x: number; y: number };
-  readonly size: { width: number; height: number };
-  /** The page point the pointer is at. */
-  at: { x: number; y: number };
-  /** What it is over: a control id, "" = the form, null = nothing that
-   *  takes drops. */
-  target: string | null;
-  /** The target takes it: it has no DragOver handler (AllowDrop said
-   *  yes), or its DragOver called e.accept(). */
-  accepted: boolean;
-}
-
-/** An entry for a dialog's message loop (the prelude's loop_): [form,
- *  kind, …] — "event" (eventTuple), "menu" [item, method], "close" (a
- *  window's close button), "host" [step]. */
+/** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
+ *  …] — "event" (eventTuple), "menu" [item, method], "close" (a window's
+ *  close button), "block" [op, id, json], "host" [step]. */
 type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
 interface ModalLoop {
   readonly formId: string;
-  /** The form whose handler is waiting in the loop (dialogs sheet onto it
-   *  between the loop's own events). */
+  /** The form whose handler is waiting in showDialog (dialogs sheet onto
+   *  it between the dialog's own events). */
   readonly owner: RunForm | null;
+  /** Entries waiting for the parked call to wait again (a MouseMove
+   *  coalesces here): it takes one at a time. */
   readonly queue: ModalEvent[];
-  waiter: ((event: ModalEvent | null) => void) | null;
+  /** Set while the parked showDialog call waits: hands it one entry. */
+  waiter: ((event: ModalEvent) => void) | null;
+  /** Settles the parked call: the dialog unloaded (or the run ended). */
+  readonly finish: () => void;
+  readonly finished: Promise<string>;
   done: boolean;
 }
 
 /** The methods an event can reach on a form's class: name → how many
- *  parameters it declares. Every instance method, not only `<Name>_<Event>`
- *  ones: a shared handler (`digitClick(e)`) is any method the designer hands
- *  an event to. The first declared of an overloaded name wins. */
+ *  parameters it declares. Every instance method: a handler is any method
+ *  the project wires an event to. The first declared of an overloaded name
+ *  wins. */
 function handlerTable(doc: FormDoc, code: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of findClass(outline(code), doc.form.name)?.members ?? [])
@@ -457,6 +595,12 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
 
 export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
   const proc = getProc(info.app);
+  /** The UserControls the project's libraries export (F15.5): known once
+   *  they are read, at start. */
+  let libraryUnits: LibraryControls = [];
+  /** The control types the project can use (F15), its libraries' included
+   *  once they are read. */
+  let types = projectControls(project);
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -477,38 +621,337 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const forms = new Map<string, RunForm>();
   /** Control id → the form it is on. */
   const formOfControl = new Map<string, RunForm>();
-  for (const { id, doc } of project.forms) {
+  /** A run form: a designer form, or a copy of one its class made. */
+  function addRunForm(id: string, designed: FormDoc): RunForm {
+    const doc = copyDoc(designed, id);
     const f: RunForm = {
       id,
       doc,
+      key: null,
       form: { ...doc.form },
-      handlers: handlerTable(doc, doc.code),
+      handlers: handlerTable(doc, live.get(docFormId(id)) ?? doc.code),
       view: null,
+      host: null,
       win: null,
+      hidden: false,
       dropping: false,
       lastFrame: null,
+      layer: null,
       modal: false,
       focusedId: null,
       keyFrom: null,
-      accessKeys: new Map(),
+      heldKeys: createHeldKeys<RunControl | null, KeyStrokeSample>(),
       pointer: null,
+      menus: null,
+      document: null,
+      inode: null,
+      userClose: false,
+      parts: [],
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
+    return f;
   }
+  /** How many copies each designer form's class has made (`Note.new()`). */
+  const copies = new Map<string, number>();
+  /** A new copy of designer form `docId`, for an object its class made. */
+  function newCopy(docId: string): string {
+    const designed = project.forms.find((f) => f.id === docId);
+    if (!designed) throw new Error("That form is not in the running project.");
+    const n = (copies.get(docId) ?? 0) + 1;
+    copies.set(docId, n);
+    const id = copyFormId(docId, n);
+    const f = addRunForm(id, designed.doc);
+    // The copy the runtime is making for a file (openDocumentNow).
+    if (pendingDocument && docId === docForm?.id) {
+      f.document = pendingDocument.open;
+      f.inode = pendingDocument.inode;
+      f.key = pendingDocument.open.document.path;
+      pendingDocument = null;
+    }
+    dbg("copy", designed.doc.form.name, id);
+    return id;
+  }
+  // ── Documents (G7): a document app opens one copy of its document form
+  // per file, mounted with the file's inode and the shared document chrome
+  // (document-runtime.ts). The program reads the file as `this.document`.
+  const docSpec = project.project.app.document;
+  const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
+  /** The file the next copy of the document form is made for. */
+  let pendingDocument: { inode: string | null; open: OpenDocument } | null = null;
+  /** Files the launch asked to open (a double-clicked file), until the
+   *  startup step opens them instead of the drafts; null once it has run. */
+  let launchPaths: string[] | null = [];
+  /** Invites the launch asked to open (`<scheme>:join?…`), the same way. */
+  let launchJoins: string[] = [];
+  /** True while the startup step runs: an open then runs inside it. */
+  let inStartup = false;
+  const docCfg: DocumentCfg | null = docSpec
+    ? documentCfgFor(docSpec, info.app, {
+        open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
+        menuItems: (win) => {
+          const f = [...forms.values()].find((g) => g.win === win);
+          const own = f?.menus ? f.menus.root.items() : [];
+          const open = f?.document;
+          if (!docSpec?.share || !open) return own;
+          // YoreLink… / Stop YoreLink (G7.3), then the form's own menus.
+          const shared = !!open.session();
+          return [
+            new Menu().separator(),
+            new Menu(shared ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+              void (shared ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
+                (error: unknown) =>
+                  cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
+              );
+            }),
+            ...own,
+          ];
+        },
+        export: (win, format) => {
+          const doc = [...forms.values()].find((g) => g.win === win)?.document;
+          if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
+          return buildDocumentExport(docSpec.content, doc.document.value, format, {
+            answered: new Set(exportMethods.keys()),
+            call: (name, value) => callExport(name, value),
+            pdf: async (text) =>
+              (await import("../../platform/vendors/pdf-export.ts")).pdfFromText(text),
+          });
+        },
+      })
+    : null;
+  const documentFiles = {
+    readById: async (id: string) => (await readById(id)) as { body?: unknown },
+    writeById: (id: string, record: Record<string, unknown>, opts: { window?: Window }) =>
+      writeById(id, record as Parameters<typeof writeById>[1], opts),
+    pathFor: (id: string) => pathFor(id),
+    follow: (id: string, on: { onPath(path: string): void; onGone(): void }) =>
+      followById(browserVfs, id, {
+        onPath: (path) => {
+          if (path) on.onPath(path);
+        },
+        onGone: on.onGone,
+      }),
+    isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
+    isWritable: (path: string) => isWritablePath(path),
+    markEdited: (win: Window) => markDocumentEdited(win),
+    isEdited: (win: Window) => isWindowDocumentEdited(win),
+    setTimeout: (fn: () => void, ms: number) => later(ms, fn),
+    clearTimeout: (handle: unknown) => {
+      timers.delete(handle as number);
+      proc.clearTimeout(handle as number);
+    },
+  };
+
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  // ── Sharing (G7.3): a document in a YoreLink session. The host's window
+  // keeps its file; everyone who opens the invite gets a peer window, a copy
+  // of the document form with no file, read only until the host is there.
+  /** The invite sheet of each shared document (makeShareInfo). */
+  const shareSheets = new Map<OpenDocument, ReturnType<typeof makeShareInfo>>();
+  /** The invite's scheme: the app's own, so opening it opens the app. */
+  const shareScheme = project.project.app.scheme || undefined;
+  const windowOfDocument = (open: OpenDocument) =>
+    [...forms.values()].find((f) => f.document === open)?.win ?? null;
+  const shareHooks: DocumentShareHooks = {
+    async share(open) {
+      if (!docSpec?.share) throw new Error("This app's documents are not shared.");
+      if (open.session()) return shareHooks.showShareInfo(open);
+      const session = await hostSession({
+        name: open.document.name,
+        ...(shareScheme ? { scheme: shareScheme } : {}),
+        signal: runLifetime.signal,
+        program,
+      });
+      if (over()) return void session.leave();
+      open.attachSession(session);
+      // The file's history names everyone who took part.
+      session.onMembersChange(() => {
+        const win = windowOfDocument(open);
+        if (win && open.session() === session)
+          noteDocumentParticipants(
+            win,
+            session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
+          );
+      });
+      sheetFor(open, "host", session.invite).open();
+    },
+    async stopSharing(open) {
+      shareSheets.get(open)?.close();
+      shareSheets.delete(open);
+      await open.detachSession();
+    },
+    showShareInfo(open) {
+      const session = open.session();
+      if (!session) return;
+      void sheetFor(open, session.role === "host" ? "host" : "peer", session.invite).toggle();
+    },
+  };
+  /** The share sheet for a document: who is here, Copy link, Stop. */
+  function sheetFor(open: OpenDocument, role: "host" | "peer", invite: string) {
+    let sheet = shareSheets.get(open);
+    if (sheet) return sheet;
+    const win = windowOfDocument(open);
+    sheet = makeShareInfo({
+      app: info.app,
+      role,
+      link: invite,
+      ...(win ? { parentWin: win } : {}),
+      onStop: () => void shareHooks.stopSharing(open),
+    });
+    shareSheets.set(open, sheet);
+    const made = sheet;
+    const update = () => {
+      const session = open.session();
+      if (!session) return;
+      made.update({
+        participants: session.members(),
+        state: session.state,
+        hostName: session.hostName,
+      });
+    };
+    open.document.onShareChange(update);
+    update();
+    return sheet;
+  }
+
+  /** Open an invite someone sent (`<scheme>:join?…`) in a peer window.
+   *  Runs inside a queued step. */
+  async function joinDocumentNow(invite: string): Promise<boolean> {
+    if (!docSpec?.share || !docForm || state !== "running") return false;
+    let session;
+    try {
+      session = await joinSession(invite, {
+        ...(shareScheme ? { scheme: shareScheme } : {}),
+        signal: runLifetime.signal,
+        program,
+      });
+    } catch (error) {
+      cb.output({ kind: "error", text: `The invite could not be opened: ${errorText(error)}` });
+      return false;
+    }
+    const open = openSharedDocument(docSpec, session, { share: shareHooks });
+    pendingDocument = { inode: null, open };
+    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
+    pendingDocument = null;
+    const made = [...forms.values()].find((f) => f.document === open);
+    if (rc !== 0) {
+      const runtime = reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, " opening a shared document");
+    }
+    if (!made?.win) {
+      void open.close();
+      return false;
+    }
+    // Its title is the host's document, once the host has said it.
+    const retitle = () => made.win?.title(documentTitle(open.document.path) || "Connecting…");
+    open.document.onShareChange(retitle);
+    retitle();
+    return true;
+  }
+
+  /** Show `path` in a document window, raising the one that shows it
+   *  already. Runs inside a queued step. False when it could not. */
+  async function openDocumentNow(path: string): Promise<boolean> {
+    if (!docSpec || !docForm || state !== "running") return false;
+    const entry = await vfsStat(path).catch(() => null);
+    if (!entry?.id) return false;
+    const inode = String(entry.id);
+    const showing = [...forms.values()].find((f) => f.inode === inode && f.view);
+    if (showing) {
+      if (showing.win) {
+        showing.hidden = false;
+        showWindowGroup(showing.win);
+      }
+      return true;
+    }
+    let made: RunForm | undefined;
+    let open: OpenDocument;
+    try {
+      open = await openDocumentFile(
+        documentFiles,
+        docSpec,
+        info.app,
+        inode,
+        () => made?.win ?? null,
+        {
+          onGone: () => {
+            if (made) closeDocumentForm(made);
+          },
+          onPath: (next) => {
+            const win = made?.win;
+            if (win) win.title(documentTitle(next));
+          },
+          share: shareHooks,
+        },
+      );
+    } catch (error) {
+      cb.output({ kind: "error", text: `${path} could not be opened: ${String(error)}` });
+      return false;
+    }
+    pendingDocument = { inode, open };
+    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
+    pendingDocument = null;
+    made = [...forms.values()].find((f) => f.document === open);
+    if (rc !== 0) {
+      const runtime = reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` opening ${documentTitle(path)}`);
+    }
+    return !!made?.win;
+  }
+
+  /** The same from outside a step (an open request, the document menu). */
+  function openDocumentPath(path: string): Promise<boolean> {
+    return new Promise((resolve) => enqueue(async () => resolve(await openDocumentNow(path))));
+  }
+
+  /** The startup of a document app whose startup form is its document
+   *  form: the files it was launched with, else the drafts it left, else a
+   *  new draft. */
+  async function startDocuments(): Promise<void> {
+    if (!docCfg) return;
+    if (await openLaunched()) return;
+    inStartup = true;
+    try {
+      if ((await restoreDrafts(docCfg)) > 0) return;
+      await openDocumentNow(await createDraft(docCfg));
+    } finally {
+      inStartup = false;
+    }
+  }
+
+  /** Open the files the launch asked for, in the startup step (so the
+   *  program is not over before a window shows); whether there were any. */
+  async function openLaunched(): Promise<boolean> {
+    const launched = launchPaths ?? [];
+    const joins = launchJoins;
+    launchPaths = null;
+    launchJoins = [];
+    for (const path of launched) await openDocumentNow(path);
+    for (const invite of joins) await joinDocumentNow(invite);
+    return launched.length + joins.length > 0;
+  }
+
+  /** A document window's title: its file's name, without the extension. */
+  function documentTitle(path: string): string {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(0, dot) : name;
+  }
+
+  /** Close a document form as its close box would (its file is gone). */
+  function closeDocumentForm(f: RunForm): void {
+    if (f.win && !f.win.isClosed()) onRunWindowClose(f);
+  }
+
   const modals: ModalLoop[] = [];
   /** The coalescing key of a queued modal entry. */
   const modalKeys = new WeakMap<ModalEvent, string>();
-  /** The control being dragged, if any. */
-  let drag: DragSession | null = null;
-  /** The form whose press just ended a drag: the Click that same release
-   *  raises (on the source, or on the form under both ends) is the drop's. */
-  let swallowClicks: RunForm | null = null;
-  /** A press on a Draggable control that has not moved far enough yet. */
-  let pressed: { form: RunForm; source: RunControl; at: { x: number; y: number } } | null = null;
-  let dragSerial = 0;
-  /** Every menu item's live state (the Menu Editor's and code's). */
-  const runMenus = createRunMenus(project.forms);
+  /** DragStarts whose handler may call e.preventDefault(): serial → the
+   *  control whose drag it would cancel. */
+  const dragStarts = new Map<number, RunControl>();
+  /** Bumped on every DragOver enter/leave, so "over" moves coalesce only
+   *  among themselves. */
+  let overSerial = 0;
   /** The form whose event is being dispatched (a runtime error's sheet). */
   let current: RunForm | null = null;
   // Edit and Continue: the code each form and module runs (moves forward
@@ -517,8 +960,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const live = new Map<string, string>([
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
+    ...project.userControls.map((u) => [u.id, u.doc.code] as const),
   ]);
-  // Print Setup's page: this.printForm and Printer.print start from it.
+  for (const { id, doc } of project.forms) addRunForm(id, doc);
+  // Print Setup's page: every form window's page setup (this.print() and
+  // Printer.print start from it).
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
@@ -552,8 +998,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const life of formLifetimes.values()) life.abort();
     formLifetimes.clear();
     blocks.clear();
-    for (const m of modals.splice(0)) m.waiter?.(null);
-    drag = null;
+    for (const m of modals.splice(0)) m.finish();
+    for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
+    startupDone();
+    verbWaits.clear();
+    dragStarts.clear();
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) {
@@ -594,21 +1043,178 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f;
   }
 
+  // ── UserControls (F15): each placed one is a run form of its own ─────────
+  /** The parts the load in progress made: [run id, UserControl id, its code
+   *  properties' stored values], for the VM to make their objects (and set
+   *  those values) before the form's Load (prelude load_). */
+  let madeParts: [string, string, Record<string, JsonValue>][] = [];
+  /** Each part's host form and the control there that places it (F15.3:
+   *  its raised events go to that control's wiring). */
+  const hostOfPart = new Map<string, { host: RunForm; controlId: string }>();
+  /** A placed UserControl's run form, by the id of the control placing it. */
+  const partOfControl = new Map<string, RunForm>();
+  /** The registry a form's controls are built with: its UserControls are
+   *  embedded as parts of it. */
+  function formControls(f: RunForm) {
+    return runControls(
+      project,
+      (unit, props, context) => embedPart(f, unit, props, context),
+      libraryUnits,
+    );
+  }
+  /** Build the UserControl `unit` placed on `host` as control
+   *  `context.controlId`: its run form (id `<unit>~<control>`, its controls'
+   *  ids suffixed the same way), loaded, its surface the control's widget. */
+  function embedPart(
+    host: RunForm,
+    unit: UserControlUnit,
+    props: Readonly<Record<string, PropValue>>,
+    context: { readonly controlId?: string },
+  ) {
+    const controlId = context.controlId;
+    if (!controlId) throw new Error(`A ${unit.doc.form.name} needs the control that places it.`);
+    const id = `${unit.id}~${controlId}`;
+    const part = forms.get(id) ?? addRunForm(id, unit.doc);
+    host.parts.push(part);
+    partOfControl.set(controlId, part);
+    hostOfPart.set(part.id, { host, controlId });
+    loadForm(part);
+    // Its forwarded properties are its controls' (F15.3): the form's stored
+    // values go straight to them.
+    for (const e of unit.doc.form.exposed ?? [])
+      if (props[e.name] !== undefined)
+        part.view?.controls
+          .get(copyObjectId(part.id, e.control))
+          ?.instance.set(e.prop, props[e.name]!);
+    // Its code properties' values are set on its object, before any Load.
+    // After its own parts: a nested UserControl's Load runs before its host's.
+    madeParts.push([part.id, unit.id, codeValues(unit.doc, props)]);
+    const view = part.view!;
+    return placedSurface(
+      view.form,
+      props,
+      () => {
+        if (part.view === view) unloadForm(part);
+      },
+      // Each slot is one of its containers: the form's controls placed in
+      // it go there (F15.6).
+      (name) => {
+        const control = slotControl(unit.doc, name);
+        return control === null
+          ? null
+          : (view.controls.get(copyObjectId(part.id, control))?.instance.widget ?? null);
+      },
+    );
+  }
+  /** A forwarded property of part `fid` (F15.3): its control's value, or set
+   *  it (`value` given). */
+  function forwardPart(fid: string, name: string, value?: PropValue): JsonValue {
+    const part = formById(fid);
+    // The placing control's own (Visible, Enabled, Width, Height, Tag).
+    if (PLACED_MEMBERS.includes(name)) {
+      const placed = hostOfPart.get(fid);
+      const c = placed && placed.host.view?.controls.get(placed.controlId);
+      if (!c) throw new Error(`${part.form.name} is not on a loaded form.`);
+      return placedMember(c.instance, name, value as JsonValue | undefined);
+    }
+    const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
+    const c = e && part.view?.controls.get(copyObjectId(fid, e.control));
+    if (!e || !c) throw new Error(`${part.form.name} has no property ${name}.`);
+    if (value !== undefined) c.instance.set(e.prop, value);
+    const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
+    return tagValue(kind, c.instance.get(e.prop));
+  }
+  /** An event part `fid` raised (F15.3): to the method the placing control's
+   *  Events row wires, as a `<UserControl><Event>Event`. */
+  function raiseFromPart(fid: string, event: string, fields: Record<string, JsonValue>): void {
+    const part = formById(fid);
+    const declared = (part.doc.form.raises ?? []).find((e) => e.name === event);
+    if (!declared)
+      throw new Error(`${part.form.name} does not raise ${event}: add it to its Raises list.`);
+    for (const key of Object.keys(fields))
+      if (!declared.params.some((p) => p.name === key))
+        throw new Error(`${part.form.name}'s ${event} carries no ${key}.`);
+    const placed = hostOfPart.get(fid);
+    const from = placed && placed.host.view?.controls.get(placed.controlId);
+    if (!placed || !from) return;
+    fire(placed.host, from, event, {
+      type: event,
+      sample_: userControlEventClass(part.form.name, event),
+      fields_: { ...fields, source: { part_: fid } },
+    });
+  }
+  /** Every part on `f`, nested ones after their host (the Unload order:
+   *  a host's before its parts', as a form's runs before its parts'). */
+  function partsOf(f: RunForm): RunForm[] {
+    return f.parts.flatMap((p) => [p, ...partsOf(p)]);
+  }
+
   function loadForm(f: RunForm): void {
     if (f.view) return;
     dbg("load", f.form.name);
-    f.view = buildRunView(f.doc);
+    f.view = buildRunView(formControls(f), f.doc);
+    f.menus = buildFormMenus(f.doc);
+    for (const [item, spec] of f.menus.specOf)
+      if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
     wireEvents(f);
   }
 
-  /** Mount a window around the form's live controls, where StartUpPosition
-   *  (or the last hide) put it. A modal form is a sheet on the form that
-   *  asked, so that form is blocked the way a Dialog blocks it. */
+  /** The toolkit Form form `f` is now: the one its Wren object adopted, or
+   *  a fresh one (its first, or the next after an unload closed the last).
+   *  Its frame is the designer's (form-chrome.ts), fixed when it is made. */
+  function hostForm(f: RunForm): Form {
+    if (f.host && !f.host.isClosed()) return f.host;
+    const doc = f.document;
+    const host = new Form({
+      frame: {
+        name: `wrench-run:${serial}:${f.id}`,
+        label: doc ? documentTitle(doc.document.path) || "Connecting…" : f.doc.form.text,
+        ...formFrameFlags(f.doc.form),
+        // Its menu is the titlebar menu (pc has no menubars); a document
+        // window's is the document menu, with the form's menus in it.
+        ...(doc && f.inode
+          ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
+          : f.doc.menus.length
+            ? { titleMenu: true }
+            : {}),
+        // Mounted hidden, so a placed form never flashes at the cascade.
+        minimized: true,
+      },
+    })
+      .setBodySize(f.doc.form.width, f.doc.form.height)
+      .pageSetup(page)
+      .allowDrop(f.form.allowDrop)
+      // The form's own drop events are its window's. They come from the
+      // toolkit, not a generated host, so the dragged widget is wrapped as
+      // its handle here, as a control's event has it.
+      .onDragOver((e) => dragEvent(f, null, "DragOver", { e: withHandle(e) }))
+      .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
+    // Its canvases and picture boxes draw in the program's own thread.
+    setWindowDrawing(host, vm?.drawing ?? null);
+    if (doc) {
+      attachDocument(host, doc.document);
+      host.title(documentTitle(doc.document.path));
+    }
+    f.host = host;
+    return host;
+  }
+  /** The form's title now (code may have changed it). */
+  const titleOf = (f: RunForm) => f.host?.getTitle() ?? f.form.text;
+
+  /** Put the form's toolkit Form on the desktop around its live controls,
+   *  where StartUpPosition (or the last hide) put it. A modal form is a
+   *  sheet on the form that asked, so that form is blocked the way a Dialog
+   *  blocks it. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
+    if (info.desktop && !f.win && (f.layer || ![...forms.values()].some((g) => g.layer))) {
+      showOnDesktop(f, info.desktop);
+      return;
+    }
     if (f.win) {
       if (modal && !f.modal)
         throw new Error(`${f.form.name} is already showing; hide it before showing it modally.`);
+      f.hidden = false;
       showWindowGroup(f.win);
       return;
     }
@@ -616,44 +1222,51 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const sheet = owner && owner !== f && owner.win ? owner.win : null;
     // Remember position: where the user last left this form's window (the
     // window system's geometry store), else centred like Center.
-    const placeKey = `wrench-run:${info.placeKey}:${f.id}`;
+    const placeKey = `wrench-run:${info.placeKey}:${docFormId(f.id)}${f.key !== null ? `#${f.key}` : ""}`;
     const remembered = f.form.startPosition === "remember" ? loadGeom(placeKey) : null;
-    const placed = f.lastFrame ?? remembered;
+    // A copy of a form already showing would open exactly on top of it: it
+    // steps down and right from the last one shown (a cascade).
+    const placed = f.lastFrame ?? remembered ?? (sheet ? null : cascadeFrom(f));
     dbg("show", f.form.name, { modal, sheet: !!sheet });
     const view = f.view!;
-    const { win } = await mountToolkitWindow(
-      {
-        app: info.app,
-        title: `wrench-run:${serial}:${f.id}`,
-        label: f.form.text,
-        contentWidth: f.form.width,
-        contentHeight: f.form.height,
-        // The frame the designer drew around the form (form-chrome.ts).
-        ...formFrameFlags(f.form),
-        // Its menu is the titlebar menu (pc has no menubars).
-        ...(f.doc.menus.length ? { titleMenu: true } : {}),
-        ...(sheet
-          ? { sheet }
-          : {
-              // Mounted hidden, so a placed form never flashes at the cascade.
-              minimized: true,
-              ...(placed ? {} : { center: true }),
-            }),
-        onClose: () => onRunWindowClose(f),
-      },
-      (runWindow) => view.attach(runWindow),
-    );
+    const win = hostForm(f);
+    view.setFormSize(win.getWidth(), win.getHeight());
+    view.attach(win);
+    await presentToolkitWindow(win, {
+      app: info.app,
+      title: win.name(),
+      contentWidth: win.getWidth(),
+      contentHeight: win.getHeight(),
+      ...(sheet ? { sheet } : placed ? {} : { center: true }),
+      // A document window: its file's inode, and the shared chrome.
+      ...(f.document && f.inode && docCfg ? { instanceKey: f.inode, document: docCfg } : {}),
+      onClose: () => onRunWindowClose(f),
+    });
     if (over() || f.view !== view) {
       view.detach();
       destroyWindowGroup(win);
       return;
     }
     f.win = win;
-    if (f.doc.menus.length)
-      installAuxiliaryTitleMenu(win, () =>
+    // A key held when another window is clicked is released there: the form
+    // hears its KeyUp now, not never.
+    win.onActiveChange((active) => {
+      if (!active) releaseHeldKeys(f);
+    });
+    // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
+    // document's own history, over its value.
+    if (f.document && f.inode) {
+      setWindowHistory(win, f.document.history);
+      setWindowRevert(win, f.document.revert);
+    }
+    // What code titled it before it showed (the form's Load's this.title = …): the
+    // frame was made with the designer's text.
+    if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
+    if (f.doc.menus.length && f.menus && !f.document)
+      installAuxiliaryTitleMenu(win, f.menus.root, {
         // A modal form elsewhere blocks this one's menu too.
-        activeModalBlocks(f) ? [] : runMenus.rows(runMenus.top(f.id), (item) => clickMenu(f, item)),
-      );
+        blocked: () => activeModalBlocks(f) || !f.menus,
+      });
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =
@@ -667,7 +1280,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     showWindowGroup(win);
     if (modal) {
       f.modal = true;
-      modals.push({ formId: f.id, owner: owner ?? null, queue: [], waiter: null, done: false });
+      let finish!: () => void;
+      const finished = new Promise<string>((resolve) => (finish = () => resolve("null")));
+      modals.push({
+        formId: f.id,
+        owner: owner ?? null,
+        queue: [],
+        waiter: null,
+        finish,
+        finished,
+        done: false,
+      });
       applyModality();
     }
     // VB6 gives the first control in Tab order the focus when a form shows.
@@ -676,11 +1299,55 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     else view.focusForm();
   }
 
+  /** Put form `f` full-desktop as a made visual's layer (G5): no window,
+   *  the desktop's size, its controls anchored as in a resized window. */
+  function showOnDesktop(f: RunForm, desktop: NonNullable<RunInfo["desktop"]>): void {
+    if (f.layer) {
+      f.hidden = false;
+      f.layer.root.hidden(false);
+      return;
+    }
+    const view = f.view!;
+    const host = new Box().widthSizing("fill").heightSizing("fill");
+    // Its canvases and picture boxes draw in the program's own thread.
+    setWindowDrawing(host, vm?.drawing ?? null);
+    // A wallpaper or screensaver lets the desktop show where it draws
+    // nothing, and so does a game that leaves the pointer to the windows
+    // beneath it: they must be seen to be used.
+    view.attach(host, { seeThrough: desktop.kind !== "game" || desktop.pointer === "desktop" });
+    f.layer = mountDesktopLayer(host, {
+      kind: desktop.kind,
+      onExit: desktop.onExit,
+      // A game that leaves the pointer to the desktop takes none itself.
+      ...(desktop.pointer === "desktop" ? { pointer: "none" as const } : {}),
+      // A game hears every key as its form's KeyDown and KeyUp.
+      onKey: (sample) => onWindowKey(f, sample),
+    });
+    f.hidden = false;
+    host.onResize(({ id, width, height }) => {
+      if (id === host.id && width > 0 && height > 0) view.setFormSize(width, height);
+    });
+    dbg("show on desktop", f.form.name, desktop.kind);
+  }
+
+  /** Where a copy cascades to: 24px down and right of the last shown
+   *  window of its design (the default copy included), or null. */
+  function cascadeFrom(f: RunForm): { left: number; top: number } | null {
+    const doc = docFormId(f.id);
+    const showing = [...forms.values()].filter(
+      (g) => g !== f && g.win && !g.hidden && docFormId(g.id) === doc,
+    );
+    const last = showing.at(-1)?.win;
+    if (!last) return null;
+    const frame = last.frame();
+    return { left: frame.left + 24, top: frame.top + 24 };
+  }
+
   function dropWindow(f: RunForm): void {
-    // A drag on a form that goes away just stops (no Drop, no DragEnd).
-    if (drag?.form === f) {
-      f.view?.setDragGhost(null);
-      drag = null;
+    if (f.layer) {
+      f.view?.detach();
+      f.layer.dispose();
+      f.layer = null;
     }
     const win = f.win;
     if (!win) return;
@@ -690,8 +1357,111 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.lastFrame = { left: frame.left, top: frame.top };
       f.view?.detach();
       f.dropping = true;
-      destroyWindowGroup(win);
+      // A document window the user closed: its draft goes as the document
+      // chrome's prompt decided (deleted, or to the Trash), then the window.
+      if (f.document && f.userClose) void closeDocumentWindow(win);
+      else destroyWindowGroup(win);
       f.dropping = false;
+    }
+  }
+
+  function closesToTray(f: RunForm): boolean {
+    // Closing a document window closes the document, tray or not.
+    return project.project.app.closeToTray && !f.modal && !f.document && proc.record.tray.size > 0;
+  }
+
+  // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
+  const codeUnits = [...project.forms.map((f) => f.doc), ...project.modules];
+  const verbs = verbMethods(codeUnits);
+  // A document app's Export ▸ rows (G7.2): its Exports class's statics.
+  const exportMethods = new Map(
+    [...verbMethods(codeUnits, "Exports")].filter(([, m]) => m.takesArgs),
+  );
+  let verbSerial = 0;
+  /** Settles once the startup object is queued (or the run could not
+   *  start): verb calls queue behind it. */
+  let startupDone: () => void = () => {};
+  const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
+  const verbWaits = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
+
+  /** Run `Verbs.<verb>(args)` in the program, between events, and answer
+   *  what it returned. */
+  function callVerb(verb: string, args: unknown): Promise<unknown> {
+    if (over()) return Promise.reject(new Error("The app has ended."));
+    if (!verbs.has(verb))
+      return Promise.reject(
+        Object.assign(new Error(`its Verbs class has no static ${verb}(args)`), {
+          code: "VERB_NOT_IMPLEMENTED",
+        }),
+      );
+    return callProgram(`Verbs.${verb}`, (serial) => verbCallSource(serial, verb, args));
+  }
+
+  /** Run `Exports.<format>(value)` in the program; its answer. */
+  function callExport(format: string, value: unknown): Promise<unknown> {
+    if (over()) return Promise.reject(new Error("The app has ended."));
+    return callProgram(`Exports.${format}`, (serial) => exportCallSource(serial, format, value));
+  }
+
+  /** Run a static method through the dispatcher (WrenchVerbs_), between
+   *  events, and answer what it returned (`wrench.verbResult`). */
+  function callProgram(what: string, source: (serial: number) => string): Promise<unknown> {
+    const serial = ++verbSerial;
+    return new Promise((resolve, reject) => {
+      verbWaits.set(serial, { resolve, reject });
+      // A call that starts the app runs after its startup object (the
+      // startup form's Load), as the first event would.
+      void startupQueued.then(() =>
+        enqueue(async () => {
+          if (state !== "running") {
+            verbWaits.delete(serial);
+            reject(new Error("The app has ended."));
+            return;
+          }
+          current = null;
+          runningHandler = what;
+          try {
+            const { reports } = await interpret(source(serial), true);
+            const waiting = verbWaits.get(serial);
+            if (!waiting) return;
+            verbWaits.delete(serial);
+            const runtime = reports.find((r) => r.kind === "runtime");
+            waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
+            if (runtime) await runtimeError(runtime, ` in ${what}`);
+          } finally {
+            runningHandler = null;
+          }
+        }),
+      );
+    });
+  }
+
+  /** A relaunch with Launch set to "new window": a new copy of the startup
+   *  form, shown (Main.run() has no form to copy: its forms show again). */
+  function newWindow(): void {
+    if (over()) return;
+    const startup = project.project.startup;
+    const f = startup === STARTUP_MAIN ? undefined : forms.get(startup);
+    if (!f) return raise();
+    enqueue(async () => {
+      if (state !== "running") return;
+      const { rc, reports } = await interpret(newCopySource(f.form.name), true);
+      const runtime = rc === 0 ? undefined : reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` in a new ${f.form.name}`);
+    });
+  }
+
+  /** A relaunch: every loaded form's window shows again, hidden ones too. */
+  function raise(): void {
+    if (over()) return;
+    for (const f of forms.values()) {
+      if (f.layer) f.layer.root.hidden(false);
+      if (!f.win) continue;
+      f.hidden = false;
+      showWindowGroup(f.win);
     }
   }
 
@@ -699,25 +1469,46 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.modal)
       throw new Error(`${f.form.name} is a dialog: it ends with close(result), not hide().`);
     dbg("hide", f.form.name);
-    dropWindow(f);
+    if (f.layer && !f.hidden) {
+      f.hidden = true;
+      f.layer.root.hidden(true);
+      return;
+    }
+    if (!f.win || f.hidden) return;
+    f.hidden = true;
+    hideWindowGroup(f.win);
   }
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
+    // Its UserControls go with it.
+    for (const part of f.parts) if (part.view) unloadForm(part);
+    f.parts = [];
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
     dropWindow(f);
+    // A document window's file: what is pending is written, then it is let
+    // go (after dropWindow, which hands a user-closed draft to the chrome).
+    if (f.document) {
+      void f.document.close();
+      f.document = null;
+      f.inode = null;
+      f.userClose = false;
+    }
     finishModal(f);
+    // Its toolkit Form is done; the Wren object adopts a fresh one.
+    if (f.host && !f.host.isClosed()) f.host.dispose();
+    f.host = null;
+    f.hidden = false;
     f.view?.dispose();
     f.view = null;
     f.focusedId = null;
     f.keyFrom = null;
-    f.accessKeys.clear();
     // A form loaded again starts where the designer put it, menus included.
     f.lastFrame = null;
     f.pointer = null;
-    runMenus.reset(f.id);
+    f.menus = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -727,9 +1518,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.modal = false;
     for (const m of modals)
       if (m.formId === f.id && !m.done) {
+        dbg("modal finished", f.form.name);
         m.done = true;
-        m.waiter?.(null);
         m.waiter = null;
+        m.finish();
       }
     applyModality();
   }
@@ -741,23 +1533,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const f of forms.values()) f.view?.form.inert(top !== undefined && top.formId !== f.id);
   }
 
-  /** The next entry for a dialog's loop. The form it belongs to is the one
-   *  whose event runs until the loop asks again (a dialog sheets onto it). */
-  function modalWait(formId: string): Promise<ModalEvent | null> {
+  /** The parked showDialog call of the dialog `formId`: each time it waits
+   *  it takes the next entry (the form it belongs to is the one whose event
+   *  runs until it waits again — a dialog sheets onto it); it settles when
+   *  the dialog unloads. */
+  function modalWait(formId: string): Promise<string> {
     const loop = modals.find((m) => m.formId === formId && !m.done);
-    if (!loop) return Promise.resolve(null);
-    current = loop.owner;
-    const handOut = (event: ModalEvent | null) => {
-      if (event) current = forms.get(event[0]) ?? current;
-      return event;
-    };
-    const next = loop.queue.shift();
-    if (next) return Promise.resolve(handOut(next));
-    return new Promise((resolve) => {
-      loop.waiter = (event) => {
+    if (!loop || !bindings || dispatcher === null) {
+      dbg("modal wait: none", formId, { loop: !!loop, dispatcher });
+      return Promise.resolve("null");
+    }
+    const through = dispatcher;
+    return bindings.park(loop.finished, (run) => {
+      // Closed by one of its own entries: the call settles with nothing more.
+      if (loop.done) return;
+      current = loop.owner;
+      dbg("modal waits", formId, { queued: loop.queue.length });
+      const hand = (event: ModalEvent) => {
         loop.waiter = null;
-        resolve(handOut(event));
+        current = forms.get(event[0]) ?? current;
+        dbg("modal hands", formId, event[1], event[2]);
+        run(through, JSON.stringify([event]));
       };
+      const next = loop.queue.shift();
+      if (next) hand(next);
+      else loop.waiter = hand;
     });
   }
 
@@ -772,7 +1572,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return modals.filter((m) => !m.done).at(-1);
   }
 
-  /** Hand an entry to a dialog's loop. `coalesce` names entries of which
+  /** Hand an entry to a waiting dialog. `coalesce` names entries of which
    *  only the newest runs (a MouseMove, a timer tick): one still queued with
    *  the same key takes the new one's place. */
   function deliverModal(loop: ModalLoop, event: ModalEvent, coalesce?: string): void {
@@ -790,7 +1590,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** After a step: a modal loop cannot outlive the handler it ran in (an
-   *  error unwound it). When no form is loaded, the program has ended. */
+   *  error unwound it). When no form is loaded and no window the program
+   *  built in code is open, the program has ended. */
   function afterStep(): void {
     if (over()) return;
     if (modals.length) {
@@ -798,7 +1599,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       for (const f of forms.values()) f.modal = false;
       applyModality();
     }
-    if (![...forms.values()].some((f) => f.view)) end();
+    if (![...forms.values()].some((f) => f.view) && windowsKeptOpen(runLifetime.signal) === 0)
+      end();
   }
 
   // ── Host bridge (the prelude's WrenchHost_ and the library classes) ──────
@@ -809,69 +1611,145 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   /** How code names a control in a message: its name, or its type's for one
    *  made at run time. */
-  const nameOf = (c: RunControl) => c.spec.name || controlType(c.spec.type).label;
+  const nameOf = (c: RunControl) => c.spec.name || controlShape(c.spec.type).label;
 
-  // ── Events → handlers (F11, M1.1) ────────────────────────────────────────
-  // An event runs the form's method for it — the one the designer picked in
-  // Events (`spec.handlers`), else the default `<Name>_<Event>` — and then a
-  // closure code gave with on<Event> {…}: both, in that order. `listeners`
-  // holds which (control or form) id has a closure for which event.
-  const listeners = new Map<string, Set<string>>();
-
+  // ── Events → handlers (F11, M1.1, T3) ────────────────────────────────────
+  // An event runs the method the project file wires it to (the control's or
+  // the form's `handlers:`, set in Properties ▸ Events) — nothing else: a
+  // method's name means nothing. Blocks code gave with on<Event> {…} are the
+  // widget's (or the form's window's) own: the bindings deliver them.
   function routeOf(f: RunForm, from: RunControl | null, event: string): EventRoute | null {
-    const id = from ? from.spec.id : f.id;
-    const listen = listeners.get(id)?.has(event) === true;
-    const picked = from?.spec.handlers?.[event];
-    let method: string | null = null;
-    if (picked !== undefined) method = f.handlers.has(picked) ? picked : null;
-    else if (!from || from.spec.name) {
-      const named = handlerName(from ? from.spec.name : FORM_OBJECT, event);
-      if (f.handlers.has(named)) method = named;
-    }
-    if (method === null && !listen) return null;
-    return { method, listen, sender: from ? from.spec.id : null };
+    const method = (from ? from.spec.handlers : f.form.handlers)?.[event];
+    if (method === undefined || !f.handlers.has(method)) return null;
+    return { method, arity: f.handlers.get(method) ?? 0 };
+  }
+
+  // ── Controls as the widgets they are ─────────────────────────────────────
+  // A control is its toolkit widget; Wren holds the widget's generated handle,
+  // interned in the VM's own bindings (createVM's onBindings).
+  let bindings: HostBindings | null = null;
+  /** The prelude's dispatcher block (WrenchHost_.listen_), a Callbacks_ id. */
+  let dispatcher: number | null = null;
+  function widgetRef(c: RunControl): ObjectRef {
+    if (!bindings) throw new Error("The run's bindings are not ready.");
+    return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
+  }
+  /** A control's event as the Wren side makes its sample value of it: what
+   *  its hook fired with (`{ e: sample }`), marshalled as a block gets it. */
+  function sampleData(
+    c: RunControl,
+    event: string,
+    args: Record<string, unknown>,
+    extra: { serial?: number; press?: number } = {},
+  ): EventData {
+    const sample = types.type(c.spec.type).sampleOf(event);
+    if (!sample || !bindings) return { type: event, ...extra };
+    const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
+    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+  }
+
+  /** The form's own event as its window's sample (what an on<Event> block
+   *  on the form gets): FORM_EVENTS says which. */
+  function formSample(
+    f: RunForm,
+    event: string,
+    args: Record<string, unknown>,
+    extra: { serial?: number; press?: number } = {},
+  ): EventData {
+    const sample = FORM_EVENTS.find((e) => e.name === event)?.sample ?? null;
+    if (!sample || !bindings || !f.host) return { type: event, ...extra };
+    const [fields] = bindings.eventWire(wrapForm.wrap(f.host), event, args);
+    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+  }
+  /** A click on the form itself, as the PressSample its window's onClick
+   *  would give (where the pointer last was over it). */
+  function formPress(f: RunForm, clickCount: number) {
+    const at = f.pointer ?? { x: 0, y: 0 };
+    const width = f.form.width,
+      height = f.form.height;
+    const bounds = { left: 0, top: 0, right: width, bottom: height, width, height };
+    const modifiers = { shift: false, ctrl: false, alt: false, meta: false };
+    return {
+      type: "press",
+      id: f.host?.id ?? 0,
+      button: 0,
+      clientX: at.x,
+      clientY: at.y,
+      clickCount,
+      pointerType: "mouse",
+      bounds,
+      modifiers,
+      ...bounds,
+      x: at.x,
+      y: at.y,
+      ...modifiers,
+      preventDefault: () => {},
+      consume: () => {},
+    };
   }
 
   // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
-  /** Controls on no form: made with new() and not yet added, or removed. */
+  /** Controls on no form: made with new() and added, then removed. */
   const loose = new Map<string, RunControl>();
+  /** Every control this run knows, by its widget. */
+  const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
 
-  function create(type: string): string {
-    const kind = controlType(type);
+  /** The running control a widget Wren handed back is: one on a form, or —
+   *  a widget code made with `Button.new()` — a new one around it. */
+  function controlOfRef(ref: unknown): RunControl {
+    const instance = bindings?.resolve(ref);
+    if (!instance) throw new Error("That control no longer exists.");
+    const widget = wrapWidget.unwrap(instance);
+    const known = byWidget.get(widget);
+    if (known) return known;
+    const type = designTypeOf(widget);
+    if (!type)
+      throw new Error("Only the Toolbox's controls (Button, Label, Input …) can be put on a form.");
+    const kind = types.type(type);
     const id = `rt_${serial}_${++madeSerial}`;
+    const width = widget.getWidth() || kind.defaultSize.width;
+    const height = widget.getHeight() || kind.defaultSize.height;
     const spec: ControlSpec = {
       id,
       type,
       name: "",
-      x: 0,
-      y: 0,
-      width: kind.defaultSize.width,
-      height: kind.defaultSize.height,
+      x: widget.getLeft(),
+      y: widget.getTop(),
+      width,
+      height,
       // After every designed control in Tab order, in the order code made them.
       tabIndex: 100000 + madeSerial,
-      props: kind.defaultProps(""),
+      props: {},
     };
-    loose.set(id, {
+    const c: RunControl = {
       spec,
-      instance: kind.build("run", spec.props, { name: kind.label }),
-      rect: { x: 0, y: 0, width: spec.width, height: spec.height },
-      visible: spec.props.visible !== false,
-    });
-    dbg("create", type, id);
-    return id;
+      instance: kind.adopt(widget),
+      rect: { x: spec.x, y: spec.y, width, height },
+    };
+    byWidget.set(widget, c);
+    loose.set(id, c);
+    dbg("adopt", type, id);
+    return c;
   }
 
-  /** Put a control on form `formId` (inside `parent`), or — formId null —
-   *  take it off the form it is on. */
-  function placeControl(id: string, formId: string | null, parent: string | null): null {
-    const c = control(id);
+  /** Put a control on form `formId` (inside `parent`, in its slot `slot`:
+   *  a SplitView's "b", a TabbedPane's tab), or — formId null — take it off
+   *  the form it is on. */
+  function placeControl(
+    ref: unknown,
+    formId: string | null,
+    parentRef: unknown,
+    slot: string | null = null,
+  ): null {
+    const c = controlOfRef(ref);
+    const id = c.spec.id;
     const from = formOfControl.get(id);
     if (from?.view?.controls.get(id)) {
       moveFocusFrom(from, c);
       from.view.removeControl(id);
       formOfControl.delete(id);
-      refreshAccessKeys(from);
+      refreshLabels(from);
     }
     if (formId === null) {
       loose.set(id, c);
@@ -880,262 +1758,91 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const f = formById(formId);
     loadForm(f);
-    if (parent !== null) {
-      const container = f.view!.controls.get(parent);
-      if (!container || !controlType(container.spec.type).container)
-        throw new Error("Only a GroupBox, PictureBox, Row or Column can hold other controls.");
-      if (parent === id) throw new Error(`${nameOf(c)} cannot hold itself.`);
+    let parent: string | null = null;
+    if (parentRef !== null) {
+      const container = controlOfRef(parentRef);
+      if (
+        formOfControl.get(container.spec.id) !== f ||
+        !controlShape(container.spec.type).container
+      )
+        throw new Error(
+          "A control goes inside a container on the form (a GroupBox, PictureBox, Row, Column, SplitView, TabbedPane…).",
+        );
+      if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
+      parent = container.spec.id;
     }
     loose.delete(id);
-    f.view!.addControl(c, parent);
+    f.view!.addControl(c, parent, slot ?? undefined);
     formOfControl.set(id, f);
-    wireControl(f, c);
-    refreshAccessKeys(f);
+    wireControl(c);
+    refreshLabels(f);
     dbg("add", f.form.name, id, parent);
     return null;
   }
 
   /** `this.group(name)` (name null: `this.controls`): the controls, in Tab order. */
-  function groupOf(f: RunForm, name: string | null): Instance<ClassDesc>[] {
+  function groupOf(f: RunForm, name: string | null) {
     loadForm(f);
     return [...f.view!.controls.values()]
       .filter((c) => name === null || c.instance.get("group") === name)
       .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex)
-      .map(hostOfControl);
+      .map((c) => wrapWidget.wrap(c.instance.widget));
   }
 
-  /** on<Event> {…} on a control or a form (id): a closure now listens
-   *  (true), or no longer does (false). */
-  function listen(id: string, event: string, on: unknown): null {
-    const f = forms.get(id);
-    const events = f ? FORM_EVENTS : controlType(control(id).spec.type).events;
-    if (!events.some((e) => e.name === event))
-      throw new Error(`${f ? f.form.name : nameOf(control(id))} has no ${event} event.`);
-    let set = listeners.get(id);
-    if (!set) listeners.set(id, (set = new Set()));
-    if (on === true) set.add(event);
-    else set.delete(event);
-    return null;
+  /** Code added or took off a control: each Label's access key follows the
+   *  Tab order it now labels. */
+  function refreshLabels(f: RunForm): void {
+    if (f.view) pointLabels(types, f.view.controls.values());
+  }
+  // ── Menus ─────────────────────────────────────────────────────────────────
+  /** A menu item, as its generated handle ref (its form's getter for it). */
+  function menuRef(item: Menu): ObjectRef {
+    if (!bindings) throw new Error("The run's bindings are not ready.");
+    return bindings.ref(wrapMenu.wrap(item)) as ObjectRef;
   }
 
-  function refreshAccessKeys(f: RunForm): void {
-    f.accessKeys.clear();
-    collectAccessKeys(f);
-  }
-  /** One control of a type may hold an exclusive boolean — per form
-   *  (Button Default/Cancel) or per container (RadioButton Value): the
-   *  others let go without raising anything. */
-  function clearOthers(f: RunForm, c: RunControl, key: string, scope: true | "container"): void {
-    const view = f.view;
-    if (!view) return;
-    const home = view.parentOf(c.spec.id);
-    for (const other of view.controls.values())
-      if (
-        other.spec.type === c.spec.type &&
-        other.spec.id !== c.spec.id &&
-        (scope !== "container" || view.parentOf(other.spec.id) === home)
-      )
-        other.instance.set(key, false);
-  }
-
-  // ── Host instances (the descriptors' implementations) ─────────────────────
-  // The generated Wren sends each member to the host by the object's id (a
-  // control's, form's or menu item's designer id): `instances` resolves it
-  // on every call, since a form loaded again rebuilds its controls under the
-  // same ids.
-  const hostIds = new WeakMap<object, string>();
-  const controlHosts = new WeakMap<RunControl, Instance<ClassDesc>>();
-  const formHosts = new Map<string, Instance<ClassDesc>>();
-
-  function hostOfControl(c: RunControl): Instance<ClassDesc> {
-    let host = controlHosts.get(c);
-    if (host) return host;
-    const kind = controlType(c.spec.type);
-    const id = c.spec.id;
-    /** The form the control is on now (none: made with new() and not added). */
-    const owner = () =>
-      formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
-    host = controlHost(kind.desc, c.instance, {
-      name: () => nameOf(c),
-      rect: () => {
-        // A Row/Column places its children; Left/Top/Width/Height are that layout.
-        owner()?.view?.syncFlow(id);
-        return c.rect;
-      },
-      setRect: (rect) => {
-        const f = owner();
-        if (f) f.view!.setRect(id, rect);
-        else c.rect = rect;
-      },
-      visible: () => c.visible,
-      setVisible: (visible) => {
-        const f = owner();
-        if (f) f.view!.setVisible(id, visible);
-        else c.visible = visible;
-        if (f && !visible) moveFocusFrom(f, c);
-      },
-      setEnabled: (enabled) => {
-        const f = owner();
-        f?.view?.setEnabled(id, enabled);
-        if (f && !enabled) moveFocusFrom(f, c);
-      },
-      setFileDrop: (on) => owner()?.view?.setFileDrop(id, on),
-      tabIndex: () => c.spec.tabIndex,
-      focus: () => {
-        if (!canFocus(c))
-          throw new Error(
-            c.visible && c.instance.get("enabled") !== false
-              ? `${c.spec.name} can't take the focus.`
-              : `${c.spec.name}.setFocus: the control is hidden or disabled.`,
-          );
-        c.instance.focus();
-      },
-      setZ: (position) => owner()?.view?.setZ(id, position),
-      clearOthers: (key, scope) => {
-        const f = owner();
-        if (f) clearOthers(f, c, key, scope);
-      },
-      changed: () => {
-        if (kind.flow) owner()?.view?.setFlow(id);
-      },
-      sizingChanged: () => owner()?.view?.setSizing(id),
-    });
-    controlHosts.set(c, host);
-    hostIds.set(host, id);
-    return host;
-  }
-
-  function hostOfForm(f: RunForm): Instance<ClassDesc> {
-    let host = formHosts.get(f.id);
-    if (host) return host;
-    host = implement(Form, {
-      props: {
-        name: { get: () => f.form.name },
-        text: {
-          get: () => f.form.text,
-          set: (text) => {
-            f.form.text = text;
-            f.win?.title(f.form.text);
-          },
-        },
-        width: {
-          get: () => f.form.width,
-          set: (width) => {
-            f.form.width = Math.max(100, Math.round(width));
-            f.view?.setFormSize(f.form.width, f.form.height);
-          },
-        },
-        height: {
-          get: () => f.form.height,
-          set: (height) => {
-            f.form.height = Math.max(60, Math.round(height));
-            f.view?.setFormSize(f.form.width, f.form.height);
-          },
-        },
-        backColor: {
-          get: () => colorFields(f.form.backColor),
-          set: (color) => {
-            f.form.backColor = colorText(color);
-            f.view?.setFormBackColor(f.form.backColor);
-          },
-        },
-        allowDrop: {
-          get: () => f.form.allowDrop,
-          set: (on) => {
-            f.form.allowDrop = on;
-            f.view?.setFileDrop("", on);
-          },
-        },
-        controls: { get: () => groupOf(f, null) },
-      },
-      methods: {
-        group: ({ name }) => groupOf(f, name),
-        printForm: () => f.view?.printForm({ title: f.form.text, ...page }),
-        popup: ({ menu, x, y }) =>
-          popup(
-            f,
-            Array.isArray(menu) ? menu.map(menuIdOf) : runMenus.items(menuIdOf(menu)),
-            x ?? null,
-            y ?? null,
-          ),
-      },
-    }) as unknown as Instance<ClassDesc>;
-    formHosts.set(f.id, host);
-    hostIds.set(host, f.id);
-    return host;
-  }
-
-  const menuHostOf = menuHosts(runMenus);
-  const menuIdOf = menuHostOf.idOf;
-
-  /** The host instance an id names: a form, a menu item, or a control. */
-  function hostOf(id: string): Instance<ClassDesc> {
-    const f = forms.get(id);
-    if (f) return hostOfForm(f);
-    if (runMenus.item(id)) return menuHostOf.host(id) as unknown as Instance<ClassDesc>;
-    return hostOfControl(control(id));
-  }
-
-  /** `popup(menu)`: a Menu's items, or a List of Menus, at x/y in the form
-   *  (else where the pointer last was over it). It returns at once; a pick
-   *  runs as the next event. */
-  function popup(f: RunForm, ids: readonly string[], x: number | null, y: number | null): void {
-    const view = f.view;
-    const win = f.win;
-    if (!view || !win) throw new Error(`${f.form.name} is not showing, so it can't pop up a menu.`);
-    const at =
-      x !== null && y !== null
-        ? { x, y }
-        : (f.pointer ?? { x: f.form.width / 2, y: f.form.height / 2 });
-    const box = view.form.rect();
-    openMenu(
-      {
-        x: box.left + at.x,
-        y: box.top + at.y,
-        items: () => runMenus.rows(ids, (item) => clickMenu(f, item)),
-      },
-      win.requireEnvironment(),
-    );
-  }
-
-  /** A menu item was picked (or its shortcut pressed) on form `f`. */
-  function clickMenu(f: RunForm, item: RunMenu): void {
+  /** A designed menu item was picked (or its shortcut pressed) on form `f`:
+   *  its named handler, if the form's code has one, runs as the item's
+   *  event. Blocks code gave the item's onClick run through the bindings. */
+  function clickMenu(f: RunForm, item: Menu, spec: MenuItemSpec): void {
     if (state !== "running") return;
-    // A Menu Editor item's handler is on its own form's class; an item code
-    // made belongs to the form that showed it.
-    const target = (item.formId ? forms.get(item.formId) : undefined) ?? f;
-    const method = item.formId === target.id ? menuMethod(item, target.handlers) : null;
-    dbg("menu", f.form.name, item.name ?? item.text, method ?? "(closure or nothing)");
-    const loop = activeModal();
-    if (loop) {
-      deliverModal(loop, [target.id, "menu", item.id, method]);
-      return;
-    }
-    enqueue(async () => {
-      if (state !== "running") return;
-      current = target;
-      runningHandler = `${target.form.name}.${method ?? `${item.name ?? "Menu"}.onClick`}`;
-      try {
-        const { rc, reports } = await interpret(menuClickSource(target.id, item.id, method), true);
-        if (rc !== 2) return;
-        const runtime = reports.find((r) => r.kind === "runtime");
-        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
-      } finally {
-        runningHandler = null;
-      }
-    });
+    const method = menuMethod(spec, f.handlers);
+    dbg("menu", f.form.name, spec.name, method ?? "(no handler)");
+    if (!method || !f.view || !bindings) return;
+    const [fields] = bindings.eventWire(wrapMenu.wrap(item), "Click", { e: {} });
+    const route: EventRoute = {
+      method,
+      arity: f.handlers.get(method) ?? 0,
+    };
+    send(f, route, method, { type: "Click", sample_: "MenuClickEvent", fields_: fields ?? null });
   }
 
   /** A form's lifecycle step, from the prelude's Form class. */
-  async function formStep(id: string, what: string, arg: unknown): Promise<PropValue> {
+  async function formStep(id: string, what: string, arg: unknown): Promise<JsonValue> {
     const f = formById(id);
     switch (what) {
-      case "load":
+      case "load": {
+        // The parts this load made: the VM makes their objects (prelude).
+        madeParts = [];
         loadForm(f);
-        return null;
+        const made = madeParts;
+        madeParts = [];
+        return made.length ? made : null;
+      }
+      // Its UserControls, nested ones included (their Unload runs first).
+      case "parts":
+        return partsOf(f).map((p) => p.id);
+      // The method wired to the form's own Load or Unload (or null).
+      case "route":
+        return routeOf(f, null, String(arg))?.method ?? null;
       case "show": {
         const [modal, ownerId] = Array.isArray(arg) ? arg : [false, null];
-        await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        try {
+          await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        } catch (e) {
+          dbg("show failed", f.form.name, e instanceof Error ? e.stack : e);
+          throw e;
+        }
         return null;
       }
       case "hide":
@@ -1145,7 +1852,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         unloadForm(f);
         return null;
       case "visible":
-        return f.win !== null;
+        return (f.win !== null || f.layer !== null) && !f.hidden;
+      case "key":
+        f.key = arg === null || arg === undefined ? null : String(arg);
+        return null;
       default:
         throw new Error(`Form has no ${what}.`);
     }
@@ -1159,7 +1869,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? current;
-    return f?.form.text ?? info.title ?? "Wrench";
+    return (f ? titleOf(f) : null) ?? info.title ?? "Wrench";
   }
 
   // ── Who calls the generated services (Dialog, Timer, Bus…) ───────────
@@ -1167,47 +1877,59 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
   const runLifetime = new AbortController();
+  // The page lost the keyboard (another browser tab, another program): every
+  // form's held keys are released.
+  const stopBlur = onWindowBlur(() => {
+    for (const f of forms.values()) releaseHeldKeys(f);
+  });
+  runLifetime.signal.addEventListener("abort", stopBlur, { once: true });
+  // A window code showed outside any form's event (Main.run()'s) keeps the
+  // program running; when the last one closes, the next step may end it.
+  onKeptWindowClosed(runLifetime.signal, () => {
+    if (!over()) enqueue(async () => {});
+  });
   const formLifetimes = new Map<string, AbortController>();
   function formLifetime(id: string): AbortSignal {
     let life = formLifetimes.get(id);
     if (!life) formLifetimes.set(id, (life = new AbortController()));
     return life.signal;
   }
-  function caller(): Caller {
+  // Program.resource: an IDE run reads beside the project's file.
+  const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
+  const readResource =
+    info.readResource ??
+    (info.mode === "ide" && folder
+      ? async (name: string) => {
+          const path = `${folder}/${name}`;
+          if (!(await browserVfs.stat(path)))
+            throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+          return new Uint8Array(await (await browserVfs.readBlob(path)).arrayBuffer());
+        }
+      : undefined);
+  // The program Program answers for: the project (a made app's, too).
+  const program = makeProgram({
+    title: info.title ?? project.forms[0]?.doc.form.name ?? "",
+    path: info.path ?? "",
+    app: info.app,
+    // After the host call that asked returns: ending disposes the VM.
+    end: () => void later(0, () => end()),
+    ...(readResource ? { resource: readResource } : {}),
+  });
+  function caller(): Omit<Caller, "environment"> {
     return {
       window: dialogParent(),
       signal: current ? formLifetime(current.id) : runLifetime.signal,
+      program,
     };
   }
   /** The form each block handed to the host belongs to (a timer's tick
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
 
-  const programHost = implement(Program, {
-    props: {
-      title: { get: () => info.title ?? project.forms[0]?.doc.form.name ?? "" },
-      path: { get: () => info.path ?? "" },
-    },
-    // After this host call returns: ending disposes the VM that asked.
-    end: () => void later(0, () => end()),
-    beep: () => beep(),
-  });
-  const screenHost = implement(Screen, {
-    props: { width: { get: () => viewport().width }, height: { get: () => viewport().height } },
-  });
-
-  const printerHost = implement(Printer, {
-    print: ({ doc, options }) => {
-      const printed = printerDocument(doc, options ?? null, page);
-      // Printed from a showing form's window (the current one first).
-      const host =
-        current?.win && current.view ? current : [...forms.values()].find((f) => f.win && f.view);
-      if (printed) host?.view?.printDocument(printed, { title: `${host.form.text} — Printer` });
-    },
-  });
-
-  /** Blocks whose call is queued and not yet run: a tick waits once. */
-  const blocks = new Set<number>();
+  /** Block calls queued and not yet run, by block and arguments: a timer's
+   *  tick waits once, while calls that say something different (two files
+   *  opened, two bus messages) each run. */
+  const blocks = new Set<string>();
 
   /** The host calls a Wren block back (a timer's tick) or lets it go. It
    *  runs like an event on the form it belongs to: in the dispatch queue,
@@ -1222,17 +1944,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       deliverModal(
         loop,
         [f?.id ?? loop.formId, "block", op, id, json],
-        op === "fire" ? `block:${id}` : undefined,
+        op === "fire" ? `block:${id}:${json}` : undefined,
       );
       return;
     }
     const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
+    const queued = `${id}:${json}`;
     if (op === "fire") {
-      if (blocks.has(id)) return;
-      blocks.add(id);
+      if (blocks.has(queued)) return;
+      blocks.add(queued);
     }
     enqueue(async () => {
-      blocks.delete(id);
+      blocks.delete(queued);
       if (state !== "running") return;
       // A tick for a form that unloaded meanwhile does not run; letting a
       // block go still does (its closure would otherwise stay in the VM).
@@ -1262,7 +1985,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const methods: Record<string, (arg: string) => unknown> = {
     // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
-      if (typeof serial === "number") prevented.add(serial);
+      if (typeof serial !== "number") return null;
+      // A DragStart's handler stopped its drag.
+      const started = dragStarts.get(serial);
+      if (started) started.instance.widget.cancelDrag();
+      else prevented.add(serial);
       return null;
     }),
     // A dialog's loop reached host work queued behind its events.
@@ -1272,24 +1999,59 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       step?.();
       return null;
     }),
-    "wrench.dragCancel": json((serial: unknown) => dragAnswer(serial, "cancel")),
-    "wrench.dragAccept": json((serial: unknown, accepted: unknown) =>
-      dragAnswer(serial, "accept", accepted),
-    ),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
-    // Controls as objects (F11): new(), add / remove, on<Event>, groups.
-    "wrench.create": json((type: string) => create(type)),
-    "wrench.place": json((id: string, formId: string | null, parent: string | null) =>
-      placeControl(id, formId, parent),
+    // A designed control's widget, as its handle ref (a form's getter).
+    // A designed control's widget, or menu item's Menu, as its handle ref
+    // (the form's getter for it).
+    "wrench.control": json((formId: string, designed: string) => {
+      const id = copyObjectId(formId, designed);
+      const item = formById(formId).menus?.byId.get(id);
+      if (item) return menuRef(item);
+      // A UserControl is its object in the VM (F15), by its run id.
+      const part = partOfControl.get(id);
+      if (part) return { part_: part.id };
+      return widgetRef(control(id));
+    }),
+    // A copy of a form its class made (`Note.new(path)`): its run form's id.
+    "wrench.newInstance": json((docId: string) => newCopy(docId)),
+    "wrench.forward": json((fid: string, name: string, value?: PropValue) =>
+      forwardPart(fid, name, value),
     ),
-    "wrench.listen": json((id: string, event: string, handler: unknown) =>
-      listen(id, event, handler),
+    "wrench.raise": json((fid: string, event: string, fields: Record<string, JsonValue>) => {
+      raiseFromPart(fid, event, fields);
+      return null;
+    }),
+    // this.add(control, container?) / this.remove(control).
+    "wrench.place": json(
+      (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) =>
+        placeControl(ref, formId, parent, slot ?? null),
     ),
-    // Menu.new(text): a new item, placed nowhere.
-    "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
-    // A modal form's message loop asks for its next event.
-    "wrench.modalWait": async (arg: string) =>
-      JSON.stringify(await modalWait(String(JSON.parse(arg)))),
+    // A form's toolkit Form, as its handle ref: the Wren object adopts it
+    // at boot and after each unload.
+    "wrench.formRef": json((id: string) => {
+      if (!bindings) throw new Error("The run's bindings are not ready.");
+      return bindings.ref(wrapForm.wrap(hostForm(formById(id))));
+    }),
+    // this.controls (name null) and this.group(name).
+    "wrench.group": json((id: string, name: string | null) => {
+      if (!bindings) throw new Error("The run's bindings are not ready.");
+      const b = bindings;
+      return groupOf(formById(id), name).map((w) => b.ref(w));
+    }),
+    // A dialog's showDialog waits, parked, for its events (prelude wait_).
+    "wrench.modalWait": (arg: string) => modalWait(String(JSON.parse(arg))),
+    // The held block a waiting dialog's entries run through (listen_).
+    "wrench.dispatcher": json((id: unknown) => {
+      dispatcher = typeof id === "number" ? id : null;
+      return null;
+    }),
+    // A verb's answer (WrenchVerbs_.call_).
+    "wrench.verbResult": json((serial: number, value: unknown) => {
+      const waiting = verbWaits.get(serial);
+      verbWaits.delete(serial);
+      waiting?.resolve(value);
+      return null;
+    }),
     // Watches read an expression's value through here.
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));
@@ -1339,6 +2101,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function report(r: ErrorReport, where: string): { unit: string; line: number } | null {
+    if (r.module) {
+      // In a library: its name, its module and that module's own line. (Not
+      // clickable: the library is another file.)
+      const lib = resolved?.libraries.get(r.module);
+      const at = lib && r.line !== null ? locateLibraryLine(lib, r.line) : null;
+      const label = r.kind === "compile" ? "Compile error" : "Runtime error";
+      const loc = at
+        ? ` (${lib!.title} › ${at.module}, line ${at.line})`
+        : ` (${lib?.title ?? r.module})`;
+      cb.output({ kind: "error", text: `${label}${where}${loc}: ${r.message}` });
+      return null;
+    }
     const at = place(r.line);
     const label = r.kind === "compile" ? "Compile error" : "Runtime error";
     const loc = at ? ` (${unitName(at.unit)}, line ${at.line})` : "";
@@ -1405,7 +2179,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** Queued coalescing events: key → the newest data. */
-  const coalesced = new Map<string, EventData>();
+  /** The newest queued event per coalesce key, and how to read it fresh. */
+  const coalesced = new Map<string, { data: EventData; refresh?: () => EventData }>();
 
   /** Raise `event` on a control (`from`) or, with null, on the form. `data`
    *  is what its Event carries (at least its type). */
@@ -1417,6 +2192,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     /** Coalesce with an equal key still queued (DragOver's "over" moves,
      *  keyed per enter so an enter/leave never merges with them). */
     coalesceKey?: string,
+    /** The data as it is when the handler runs (a DragOver's or Drop's). */
+    refresh?: () => EventData,
   ): void {
     const route = routeOf(f, from, event);
     dbg(
@@ -1430,7 +2207,29 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!route || state !== "running" || !f.view) return;
     const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
     const key = coalesceKey ?? `${f.id}:${from?.spec.id ?? ""}:${event}`;
-    const coalesce = coalesceKey !== undefined || COALESCE.has(event);
+    send(
+      f,
+      route,
+      what,
+      data,
+      coalesceKey !== undefined || COALESCE.has(event) ? key : undefined,
+      refresh,
+    );
+  }
+
+  /** Run `route`'s handler on form `f` with `data`: next in the queue, or in
+   *  the waiting dialog's loop. With `coalesce`, a newer event with that key
+   *  replaces one still queued. */
+  function send(
+    f: RunForm,
+    route: EventRoute,
+    what: string,
+    data: EventData,
+    coalesceKey?: string,
+    refresh?: () => EventData,
+  ): void {
+    const key = coalesceKey ?? "";
+    const coalesce = coalesceKey !== undefined;
     // A dialog's loop is waiting in a handler: the queue is blocked behind
     // it, so the event goes to the loop.
     const loop = activeModal();
@@ -1440,15 +2239,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (coalesce) {
       const queued = coalesced.has(key);
-      coalesced.set(key, data);
+      coalesced.set(key, refresh ? { data, refresh } : { data });
       if (queued) return;
     }
     enqueue(async () => {
       if (state !== "running" || !f.view) return;
-      let now = data;
+      let now = refresh?.() ?? data;
       if (coalesce) {
-        now = coalesced.get(key) ?? data;
+        const newest = coalesced.get(key);
         coalesced.delete(key);
+        if (newest) now = newest.refresh?.() ?? newest.data;
       }
       current = f;
       runningHandler = `${f.form.name}.${what}`;
@@ -1492,10 +2292,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  the press's preventDefault() was called (the Wren side checks). */
   const presses = new Map<string, number>();
 
-  /** A Click or DblClick, tied to the press that made it. */
-  function clickData(id: string, type: "Click" | "DblClick"): EventData {
-    const press = presses.get(id);
-    return press === undefined ? { type } : { type, press };
+  /** The form's Click or DoubleClick, tied to the press that made it. */
+  function clickData(f: RunForm, type: "Click" | "DoubleClick"): EventData {
+    const press = presses.get("");
+    return formSample(
+      f,
+      type,
+      { e: formPress(f, type === "Click" ? 1 : 2) },
+      press === undefined ? {} : { press },
+    );
   }
 
   function onInput(f: RunForm, id: string, input: RunInput): void {
@@ -1503,14 +2308,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("input", f.form.name, id || "(form)", input);
     const c = id === "" ? null : (f.view?.controls.get(id) ?? null);
     switch (input.type) {
-      case "files":
-        dropFiles(f, id, input);
-        return;
       case "focus":
         if (!c) return;
         if (input.focused) f.focusedId = c.spec.id;
         else if (f.focusedId === c.spec.id) f.focusedId = null;
-        fire(f, c, input.focused ? "GotFocus" : "LostFocus");
+        {
+          const event = input.focused ? "Focus" : "Blur";
+          fire(f, c, event, sampleData(c, event, { e: {} }));
+        }
         return;
       case "key":
         // The window's handler raises it (on this control, then the form)
@@ -1519,8 +2324,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       case "pointer": {
         f.pointer = formPoint(f, id, input.x, input.y);
-        if (pointerDuringDrag(f, input)) return;
-        if (pressToDrag(f, c, input)) return;
+        // A drag's pointer is the drag's, not a Mouse event.
+        if (dragging()) return;
         let serial: number | undefined;
         if (input.phase === "down") {
           presses.delete(id);
@@ -1534,230 +2339,36 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             });
         }
         const data = mouseData(input, serial);
-        fire(f, c, data.type, data);
+        if (c) {
+          // A control hears its widget's MouseSample (what onMouseDown gives).
+          const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
+          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          fire(
+            f,
+            c,
+            data.type,
+            sampleData(c, data.type, { e: sample }, serial === undefined ? {} : { serial }),
+          );
+        } else {
+          // The form hears its window's MouseSample.
+          const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
+          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          fire(
+            f,
+            null,
+            data.type,
+            formSample(f, data.type, { e: sample }, serial === undefined ? {} : { serial }),
+          );
+        }
         return;
       }
       case "click":
-        if (swallowClicks !== f) fire(f, null, "Click", clickData("", "Click"));
+        if (!swallowsClick()) fire(f, null, "Click", clickData(f, "Click"));
         return;
       case "dblclick":
-        if (swallowClicks !== f) fire(f, null, "DblClick", clickData("", "DblClick"));
+        if (!swallowsClick()) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
         return;
     }
-  }
-
-  // ── Drag and drop (F17) ──────────────────────────────────────────────────
-  // drag-session.ts says which events each step raises; this keeps the one
-  // live drag, the outline, and the event queue. What the drag carries, and
-  // which targets refused it, live on the Wren side (WrenchDrag_).
-  /** The control a drag step lands on; null for the form. */
-  function controlOf(f: RunForm, target: string): RunControl | null {
-    return target === "" ? null : (f.view?.controls.get(target) ?? null);
-  }
-  function targetArg(f: RunForm, target: string) {
-    return target === "" ? formArg(f.id) : controlArg(target);
-  }
-
-  /** Bumped on every enter/leave, so "over" moves coalesce only among themselves. */
-  let overSerial = 0;
-
-  function dragArg(
-    s: DragSession,
-    kind: DragArg["drag_"],
-    on: string | null,
-    state?: DragArg["state"],
-  ): DragArg {
-    const at = s.form.view?.localPoint(on ?? s.source.spec.id, s.at.x, s.at.y) ?? { x: 0, y: 0 };
-    return {
-      drag_: kind,
-      serial: s.serial,
-      source: controlArg(s.source.spec.id),
-      target: on === null ? null : targetArg(s.form, on),
-      x: at.x,
-      y: at.y,
-      ...(state ? { state } : {}),
-    };
-  }
-
-  function raiseSteps(s: DragSession, steps: readonly DragStep[]): void {
-    for (const step of steps) {
-      const on = controlOf(s.form, step.target);
-      const object = on ? on.spec.id : FORM_OBJECT;
-      if (step.event === "Drop") {
-        fire(s.form, on, "Drop", dragArg(s, "drop", step.target));
-        continue;
-      }
-      if (step.state !== "over") overSerial++;
-      fire(
-        s.form,
-        on,
-        "DragOver",
-        dragArg(s, "over", step.target, step.state),
-        step.state === "over" ? `${s.form.id}:${object}:DragOver:${overSerial}` : undefined,
-      );
-    }
-  }
-
-  function showGhost(s: DragSession): void {
-    s.form.view?.setDragGhost({
-      ...ghostOrigin(s.at, s.grab),
-      ...s.size,
-      over: s.target !== null && s.accepted ? "target" : "none",
-    });
-  }
-
-  /** Whether a target takes a drag before its DragOver has answered: only
-   *  when it has no DragOver to ask. */
-  function takesUnasked(f: RunForm, target: string | null): boolean {
-    return target !== null && !routeOf(f, controlOf(f, target), "DragOver");
-  }
-
-  /** The drop target under a page point on the form. */
-  function targetAt(f: RunForm, at: { x: number; y: number }): string | null {
-    const view = f.view;
-    if (!view) return null;
-    return dropTargetOf(view.pointChain(at.x, at.y), (id) =>
-      id === "" ? f.form.allowDrop : view.controls.get(id)?.instance.get("allowDrop") === true,
-    );
-  }
-
-  /** A press on a Draggable control (or inside one) arms a drag; moving it
-   *  far enough with the button held starts it. Returns true when the report
-   *  started one (it is then no MouseMove). */
-  function pressToDrag(
-    f: RunForm,
-    c: RunControl | null,
-    input: Extract<RunInput, { type: "pointer" }>,
-  ): boolean {
-    const view = f.view;
-    const at = { x: input.clientX, y: input.clientY };
-    if (input.phase === "down") {
-      const id =
-        c && view && input.button === 0
-          ? dragSourceOf(c.spec.id, view.parentOf, (candidate) => {
-              const control = view.controls.get(candidate);
-              return (
-                !!control && control.instance.get("draggable") === true && activatable(control)
-              );
-            })
-          : null;
-      pressed = id ? { form: f, source: view!.controls.get(id)!, at } : null;
-      return false;
-    }
-    if (!pressed || pressed.form !== f) return false;
-    if (input.phase === "up" || input.buttons === 0) {
-      pressed = null;
-      return false;
-    }
-    if (!pastThreshold(pressed.at, at)) return false;
-    const { source } = pressed;
-    pressed = null;
-    beginDrag(f, source, at);
-    return true;
-  }
-
-  function beginDrag(f: RunForm, c: RunControl, at: { x: number; y: number }): void {
-    if (drag) endDrag(false);
-    const view = f.view;
-    if (!view || !f.win || state !== "running") return;
-    const box = view.bounds(c.spec.id);
-    const s: DragSession = {
-      form: f,
-      source: c,
-      serial: ++dragSerial,
-      grab: box ? { x: at.x - box.left, y: at.y - box.top } : { x: 0, y: 0 },
-      size: { width: box?.width ?? c.rect.width, height: box?.height ?? c.rect.height },
-      at,
-      target: targetAt(f, at),
-      accepted: false,
-    };
-    s.accepted = takesUnasked(f, s.target);
-    drag = s;
-    dbg("drag begin", c.spec.name, s.serial);
-    fire(f, c, "DragStart", dragArg(s, "start", null));
-    showGhost(s);
-    raiseSteps(s, dragBeginSteps(s.target));
-  }
-
-  function moveDrag(at: { x: number; y: number }): void {
-    const s = drag;
-    if (!s) return;
-    s.at = at;
-    const target = targetAt(s.form, at);
-    const steps = dragMoveSteps(s.target, target);
-    // A new target has not said yet whether it takes it.
-    if (target !== s.target) s.accepted = takesUnasked(s.form, target);
-    s.target = target;
-    showGhost(s);
-    raiseSteps(s, steps);
-  }
-
-  /** Drop it where it is, or stop without a drop; the source hears DragEnd
-   *  either way. */
-  function endDrag(drop: boolean): void {
-    const s = drag;
-    if (!s) return;
-    drag = null;
-    s.form.view?.setDragGhost(null);
-    dbg("drag end", s.source.spec.name, drop ? `drop on ${s.target ?? "(nothing)"}` : "cancel");
-    raiseSteps(s, dragEndSteps(s.target, drop));
-    fire(s.form, s.source, "DragEnd", dragArg(s, "end", null));
-  }
-
-  /** The Wren side's answers: DragStart's preventDefault(), DragOver's
-   *  accept(). */
-  function dragAnswer(serial: unknown, what: "cancel" | "accept", accepted?: unknown): null {
-    const s = drag;
-    if (!s || s.serial !== serial) return null;
-    if (what === "cancel") endDrag(false);
-    else {
-      s.accepted = accepted !== false;
-      showGhost(s);
-    }
-    return null;
-  }
-
-  /** The release that ended a drag raises a click (on the source, or on the
-   *  form when it was pressed and let go over different controls): it is
-   *  part of the drag, not a Click. */
-  function swallowReleaseClick(f: RunForm): void {
-    swallowClicks = f;
-    later(0, () => {
-      if (swallowClicks === f) swallowClicks = null;
-    });
-  }
-
-  /** A pointer report while a drag runs: it moves or ends the drag, and is no
-   *  Mouse* event. Returns false when no drag is running. */
-  function pointerDuringDrag(f: RunForm, input: Extract<RunInput, { type: "pointer" }>): boolean {
-    const s = drag;
-    if (!s) return false;
-    if (s.form !== f) return true;
-    const action = pointerDragAction(input.phase, input.buttons);
-    if (action === "move" || action === "drop") moveDrag({ x: input.clientX, y: input.clientY });
-    // Always offered: the Wren side runs the queued DragOver first and skips
-    // the Drop when it did not accept — so a release that beats DragOver's
-    // answer back here loses nothing. (`accepted` is only the outline.)
-    if (action === "drop") endDrag(true);
-    else if (action === "cancel") endDrag(false);
-    if (input.phase === "up") swallowReleaseClick(f);
-    return true;
-  }
-
-  /** Files from Filer dropped on an AllowDrop control or form: Drop, with
-   *  their paths as the data and no source. */
-  function dropFiles(f: RunForm, id: string, input: Extract<RunInput, { type: "files" }>): void {
-    const at = f.view?.localPoint(id, input.clientX, input.clientY) ?? { x: 0, y: 0 };
-    const arg: DragArg = {
-      drag_: "drop",
-      serial: ++dragSerial,
-      source: null,
-      target: targetArg(f, id),
-      x: at.x,
-      y: at.y,
-      paths: [...input.paths],
-    };
-    fire(f, controlOf(f, id), "Drop", arg);
   }
 
   /** A point on control `id` ("" = the form) in the form's coordinates. */
@@ -1777,9 +2388,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A key on the control it came up through (if any), then on the form,
    *  which hears every key in its window (VB6's KeyPreview, always on). */
   function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
-    const data = keyData(sample, serial);
-    if (from) fire(f, from, data.type, data);
-    fire(f, null, data.type, data);
+    const type = sample.kind === "down" ? "KeyDown" : "KeyUp";
+    const extra = serial === undefined ? {} : { serial };
+    // A control hears its widget's KeySample; the form, its window's.
+    if (from) fire(f, from, type, sampleData(from, type, { e: sample }, extra));
+    fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
   /** VB6: disabling or hiding the focused control moves the focus to the
@@ -1789,17 +2402,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const next = nextFocusable(f, c);
     if (next && next !== c) next.instance.focus();
     else f.view?.focusForm();
-  }
-
-  function collectAccessKeys(f: RunForm): void {
-    for (const c of f.view?.controls.values() ?? []) {
-      if (!controlType(c.spec.type).mnemonic) continue;
-      const text = c.instance.get("text");
-      if (typeof text !== "string") continue;
-      if (c.instance.get("useMnemonic") === false) continue;
-      const key = parseMnemonic(text).key;
-      if (key && !f.accessKeys.has(key)) f.accessKeys.set(key, c);
-    }
   }
 
   /** The next control after `from` in Tab order that can take the focus. */
@@ -1815,25 +2417,39 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Visible, enabled, and not inside a hidden or disabled container. */
   function activatable(c: RunControl): boolean {
     return canActivateControl({
-      visible: c.visible,
-      enabled: c.instance.get("enabled"),
+      visible: c.instance.widget.isVisible(),
+      enabled: c.instance.widget.isEnabled(),
       reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
     });
   }
   function canFocus(c: RunControl): boolean {
-    const kind = controlType(c.spec.type);
-    return activatable(c) && kind.events.some((e) => e.name === "GotFocus");
+    const kind = types.type(c.spec.type);
+    return activatable(c) && kind.events.some((e) => e.name === "Focus");
   }
 
   /** Every key stroke in a run window, after the focused control's host
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied
    *  only after the handlers ran without preventDefault(). */
+  /** The form hears KeyUp for every key still held (its window stopped
+   *  being the active one, or the page lost focus). */
+  function releaseHeldKeys(f: RunForm): void {
+    const held = f.heldKeys.release();
+    if (state !== "running" || !held.length) return;
+    dbg(
+      "release held keys",
+      f.form.name,
+      held.map((h) => h.sample.key),
+    );
+    for (const { sample, from } of held) raiseKey(f, from, sample);
+  }
+
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
     dbg("window key", f.form.name, sample);
     const from = f.keyFrom;
     f.keyFrom = null;
     if (state !== "running") return false;
+    f.heldKeys.note(sample, from);
     if (sample.kind === "up") {
       raiseKey(f, from, sample);
       return false;
@@ -1870,27 +2486,26 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  Cancel button. True when it did something (the key goes no further). */
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
     if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
-      const item = runMenus.shortcutTarget(f.id, sample);
+      const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
       if (item) {
-        clickMenu(f, item);
+        item.click();
         return true;
       }
+      // A document's Undo/Redo keys, outside a text field (its own undo
+      // wins there, as in every editor).
+      if (f.document && !sample.inText)
+        if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
+          return true;
     }
+    // An access key (the toolkit's: a caption's &x): the key was held
+    // while the handlers ran, so it is pressed here, not by the window.
     const letter = accessKeyOf(sample);
-    if (letter) {
-      const target = f.accessKeys.get(letter);
-      if (!target || !activatable(target)) return false;
-      if (controlType(target.spec.type).accessKeyFocusesNext)
-        nextFocusable(f, target)?.instance.focus();
-      else target.instance.activate();
-      return true;
-    }
+    if (letter) return f.win?.pressAccessKey(letter) ?? false;
     if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt) return false;
     if (sample.key === "Enter") {
       // Enter on a focused Button clicks THAT button; in a multi-line box it
       // is a new line. Anywhere else it clicks the Default button.
-      if (from && (from.spec.type === "button" || from.instance.get("multiline") === true))
-        return false;
+      if (from && (from.spec.type === "Button" || from.spec.type === "TextArea")) return false;
       return pressFlag(f, "default");
     }
     if (sample.key === "Escape") return pressFlag(f, "cancel");
@@ -1909,50 +2524,118 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** One control's own events → its handlers. Run
    *  again when code adds the control to a form. */
-  function wireControl(f: RunForm, c: RunControl): void {
-    for (const event of controlType(c.spec.type).events)
-      c.instance.on(event.name, () => {
-        // The release that ended a drag is part of the drag, not a Click.
-        if (
-          (event.name === "Click" || event.name === "DblClick") &&
-          (swallowClicks === f || drag?.source === c)
-        )
-          return;
-        // The user chose an exclusive option (a RadioButton): the others let go.
-        for (const spec of controlType(c.spec.type).props)
-          if (spec.exclusive && c.instance.get(spec.key) === true)
-            clearOthers(f, c, spec.key, spec.exclusive);
-        const name = event.name;
-        fire(
-          f,
-          c,
-          name,
-          name === "Click" || name === "DblClick" ? clickData(c.spec.id, name) : { type: name },
-        );
-      });
+  /** A control's own events (Click, Change, Input, ItemDoubleClick…) →
+   *  the handlers of the form it is on now: subscribed once per control
+   *  (its widget's hooks cannot be taken back), through the widget's
+   *  generated adapter so the handler's `e` is what a block gets. Keys, the
+   *  pointer and the focus come through the run view instead (onInput). */
+  const wired = new WeakSet<RunControl>();
+  /** A drag sample with its dragged widget as the handle a generated
+   *  host passes (what eventWire and a Drop's refresh read). */
+  function withHandle<E extends { readonly dragSource: Widget | null }>(e: E) {
+    return { ...e, dragSource: e.dragSource ? wrapWidget.wrap(e.dragSource) : null };
+  }
+
+  /** A drag event on control `c` (null: the form itself): DragStart carries
+   *  a serial its preventDefault() cancels the drag by; DragOver's "over"
+   *  moves coalesce per enter; a DragOver's or Drop's data is read when it runs. */
+  function dragEvent(
+    f: RunForm,
+    c: RunControl | null,
+    name: string,
+    args: Record<string, unknown>,
+  ): void {
+    const data = (now: Record<string, unknown> = args, extra: { serial?: number } = {}) =>
+      c ? sampleData(c, name, now, extra) : formSample(f, name, now, extra);
+    if (name === "DragStart" && c) {
+      const serial = ++eventSerial;
+      dragStarts.set(serial, c);
+      fire(f, c, name, data(args, { serial }));
+      return;
+    }
+    if (name === "DragEnd" && c)
+      for (const [serial, from] of dragStarts) if (from === c) dragStarts.delete(serial);
+    // What the drag carries when a DragOver or Drop handler runs: a
+    // DragStart handler queued before it has set it by then. (The generated
+    // host has already wrapped dragSource as its handle.)
+    const e = args["e"] as
+      | { state?: string; dragSource?: Parameters<typeof wrapWidget.unwrap>[0] | null }
+      | undefined;
+    const source = e?.dragSource ? wrapWidget.unwrap(e.dragSource) : null;
+    const fresh = () => data(source ? { e: { ...e, data: source.getDragData() } } : args);
+    if (name === "DragOver") {
+      if (e?.state !== "over") overSerial++;
+      const key = `${f.id}:${c ? c.spec.id : FORM_OBJECT}:DragOver:${overSerial}`;
+      fire(f, c, name, fresh(), e?.state === "over" ? key : undefined, fresh);
+      return;
+    }
+    if (name === "Drop") {
+      fire(f, c, name, fresh(), undefined, fresh);
+      return;
+    }
+    fire(f, c, name, data());
+  }
+
+  function wireControl(c: RunControl): void {
+    if (wired.has(c)) return;
+    wired.add(c);
+    const kind = types.type(c.spec.type);
+    for (const { name } of kind.events) {
+      if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
+      c.instance.on(
+        name,
+        (args) => {
+          const f = formOfControl.get(c.spec.id);
+          if (!f?.view?.controls.get(c.spec.id)) return;
+          const click = name === "Click" || name === "DoubleClick";
+          const press = click ? presses.get(c.spec.id) : undefined;
+          if (name.startsWith("Drag") || name === "Drop") {
+            dragEvent(f, c, name, args);
+            return;
+          }
+          fire(f, c, name, sampleData(c, name, args, press === undefined ? {} : { press }));
+        },
+        // A Canvas paints in the program's own thread (its Painter).
+        { drawing: vm?.drawing ?? null },
+      );
+    }
   }
 
   function wireEvents(f: RunForm): void {
     const view = f.view!;
-    for (const c of view.controls.values()) wireControl(f, c);
+    for (const c of view.controls.values()) {
+      byWidget.set(c.instance.widget, c);
+      wireControl(c);
+    }
     view.onInput((id, input) => onInput(f, id, input));
     // The window was resized (or code set Width/Height): the form's size
-    // follows its client area, and Form_Resize runs.
+    // follows its client area, and the form's Resize runs.
     view.onFormResize((width, height) => {
       if (view !== f.view) return;
       f.form.width = width;
       f.form.height = height;
-      fire(f, null, "Resize");
+      fire(
+        f,
+        null,
+        "Resize",
+        formSample(f, "Resize", { e: { type: "resize", id: f.host?.id ?? 0, width, height } }),
+      );
     });
     view.onWindowKey((sample) => onWindowKey(f, sample));
-    collectAccessKeys(f);
   }
 
   /** A form window's ×. In a modal loop: the loop unloads it. Idle:
-   *  Form_Unload gets its turn (bounded). Busy (a handler parked in a
+   *  the form's Unload gets its turn (bounded). Busy (a handler parked in a
    *  dialog, or looping): end at once — waiting could be forever. */
   function onRunWindowClose(f: RunForm): void {
     if (f.dropping) return;
+    if (f.document) f.userClose = true;
+    // Close to tray (Project Properties ▸ App): while the program has an
+    // icon in the tray, a form's close box hides it; the program runs on.
+    if (state === "running" && closesToTray(f)) {
+      hideForm(f);
+      return;
+    }
     if (state === "starting") end();
     else if (state === "running") {
       const loop = activeModal();
@@ -2021,32 +2704,43 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (result.value.type !== "Null") cb.print({ kind: "result", text: result.value.value });
   }
 
-  function watch(expressions: readonly string[], frame = 0): Promise<readonly string[]> {
+  function watch(expressions: readonly string[], frame = 0): Promise<readonly WatchValue[]> {
     const stopped = pause ? vm?.debugger : undefined;
     if (stopped) {
       return (async () => {
-        const values: string[] = [];
+        const values: WatchValue[] = [];
         for (const expr of expressions) {
           const r = await stopped.evaluate(expr, { frame }).catch(() => null);
-          values.push(!r ? "" : r.ok ? r.value.value : `<${r.message}>`);
+          values.push(
+            !r
+              ? { value: "", type: null }
+              : r.ok
+                ? { value: r.value.value, type: r.value.type }
+                : { value: `<${r.message}>`, type: null },
+          );
         }
         return values;
       })();
     }
     return new Promise((resolve) => {
       if (state !== "running" || !expressions.length) {
-        resolve(expressions.map(() => ""));
+        resolve(expressions.map(() => ({ value: "", type: null })));
         return;
       }
-      const values: string[] = [];
+      const values: WatchValue[] = [];
       enqueue(async () => {
         for (const expr of expressions) {
           if (state !== "running") break;
           captured = [];
-          // A Fiber keeps a failing expression from aborting the others.
-          const src = `Fiber.new {\n  Host.callJSON("wrench.watch", (${expr}).toString)\n}.try()`;
+          // A Fiber keeps a failing expression from aborting the others. The
+          // value's class is a fact about a value that exists (§ 4.5).
+          const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
           const { rc } = await interpret(src, true, false);
-          values.push(rc === 0 && captured.length ? captured[0]! : "<error>");
+          values.push(
+            rc === 0 && captured.length
+              ? { value: captured[0]!, type: captured[1] ?? null }
+              : { value: "<error>", type: null },
+          );
           captured = null;
         }
       }, false);
@@ -2102,7 +2796,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (cb.code(m.id) !== live.get(m.id))
         return { status: "restart-required", reason: `changes the module ${m.name}` };
     let applied = false;
-    for (const f of forms.values()) {
+    // One swap per designer form: its copies are objects of the same class.
+    for (const f of [...forms.values()].filter((g) => isDefaultCopy(g.id))) {
       const code = cb.code(f.id);
       const plan = planSwap(live.get(f.id) ?? "", code, f.form.name);
       if (plan.kind === "unchanged") continue;
@@ -2112,7 +2807,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       busy++;
       let result;
       try {
-        result = await running.hotSwap("\n".repeat(start - 1) + plan.source, f.form.name);
+        // The class compiles against its base, as the project's text did.
+        const source = runnableFormCode(plan.source, f.form.name) ?? plan.source;
+        result = await running.hotSwap("\n".repeat(start - 1) + source, f.form.name);
       } catch (error) {
         // End disposed the VM mid-swap.
         if (over()) return { status: "not-running" };
@@ -2141,22 +2838,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const changed =
         next.size !== f.handlers.size ||
         [...next].some(([name, arity]) => f.handlers.get(name) !== arity);
-      f.handlers = next;
-      // A new, removed or re-aritied handler: the form's boot class's raise_
-      // table (events raised inside a property assignment) must list them.
+      for (const g of forms.values()) if (docFormId(g.id) === f.id) g.handlers = next;
+      // A new, removed or re-aritied handler: the form's base class's raise_
+      // table must list them.
       if (changed) {
         const raise = await running.hotSwap(
-          bootClassSource(
-            {
-              id: f.id,
-              name: f.form.name,
-              userConstructor: userConstructors.get(f.id) === true,
-              handlers: [...f.handlers].map(([method, arity]) => ({ method, arity })),
-              objects: formObjects(f.doc),
-            },
-            true,
-          ),
-          runClassName(f.form.name),
+          formBaseSource({
+            id: f.id,
+            name: f.form.name,
+            handlers: [...next].map(([method, arity]) => ({ method, arity })),
+            objects: formObjects(f.doc),
+          }),
+          formBaseName(f.form.name),
           { library: true },
         );
         if (raise.status !== "ok" && !over())
@@ -2210,12 +2903,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function toRunPause(p: WrenDebugPause): RunPause {
     const frames = p.frames.map((f, index): RunFrame => {
       const at = f.library ? null : place(f.line);
+      const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
+      const inLib = lib ? locateLibraryLine(lib, f.line) : null;
       return {
         index,
         function: f.function,
         unit: at?.unit ?? null,
-        line: at?.line ?? f.line,
+        line: inLib?.line ?? at?.line ?? f.line,
         library: f.library,
+        ...(lib && inLib
+          ? {
+              imported: {
+                path: lib.path,
+                title: lib.title,
+                moduleId: inLib.moduleId,
+                module: inLib.module,
+              },
+            }
+          : {}),
         variables: f.variables,
       };
     });
@@ -2230,7 +2935,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
   }
 
-  /** "button1_Click() in Form1", for the error sheet. */
+  /** "Contacts › Contacts, line 12" when the innermost frame anyone wrote
+   *  is in a library, else null. */
+  function libraryFrame(frames: readonly WrenDebugFrame[]): string | null {
+    const written = frames.find((f) => f.module === "main" || isLibraryModule(f.module));
+    if (!written || !isLibraryModule(written.module)) return null;
+    const lib = resolved?.libraries.get(written.module);
+    const at = lib ? locateLibraryLine(lib, written.line) : null;
+    return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
+  }
+
+  /** "addContact(_) in Form1", for the error sheet. */
   function whereStopped(p: RunPause): string {
     const frame = p.frames.find((f) => !f.library);
     if (!frame) return "the program";
@@ -2248,17 +2963,26 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     }
     const next = toRunPause(raw);
+    // An import of a library that does not compile: its compile error, not
+    // this stop, says why (errorReports), so let the import fail.
+    if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {
+      vm?.debugger?.resume("continue");
+      return;
+    }
     // A runtime error: VB6's sheet, while the program waits at the line.
     // Debug is break mode there; Continue lets the error end the handler;
     // End ends the program. (A stop that moved while already in break mode —
     // Set Next Statement — is not a new error.)
     if (next.reason === "error" && !pause) {
       const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
+      // Raised inside a library: say where there, then the call that got it.
+      const lib = libraryFrame(raw.frames);
+      const where = lib
+        ? `In ${lib}, called from ${whereStopped(next)}${loc}.`
+        : `In ${whereStopped(next)}${loc}.`;
       const choice = await customDialog({
         title: `${titleFor()} — Run-time error`,
-        body: new Label(`${next.message ?? "Error"}\n\nIn ${whereStopped(next)}${loc}.`)
-          .preWrap()
-          .maxW(420),
+        body: new Label(`${next.message ?? "Error"}\n\n${where}`).preWrap().maxW(420),
         okLabel: "End",
         cancel: false,
         extraButtons: [
@@ -2350,8 +3074,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     end();
   }
 
+  /** The libraries the project imports (F12), once they are read. */
+  let resolved: ResolvedLibraries | null = null;
+
   async function start(): Promise<void> {
     setState("starting");
+    const runnableCode = new Map<string, string>();
     cb.diagnostics([]);
     cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
     const boot: BootForm[] = [];
@@ -2364,6 +3092,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         );
         return;
       }
+      const code = runnableFormCode(doc.code, doc.form.name);
+      if (code === null) {
+        refuse(
+          `Compile error: ${doc.form.name}'s class must be declared \`class ${doc.form.name} is Form\`.`,
+          id,
+          cls.startLine,
+        );
+        return;
+      }
+      runnableCode.set(id, code);
       const userConstructor = cls.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
       );
@@ -2376,6 +3114,46 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         objects: formObjects(doc),
       });
     }
+    // Each UserControl's class on its base class (F15): its instances are
+    // made when a form that places one loads.
+    const partBoot: BootForm[] = [];
+    const circular = selfPlacingUserControl(project);
+    if (circular) {
+      refuse(
+        `${circular.doc.form.name} is placed inside itself, so it could never be built. Remove it from its own surface.`,
+        circular.id,
+      );
+      return;
+    }
+    for (const { id, doc } of project.userControls) {
+      const name = doc.form.name;
+      const cls = findClass(outline(doc.code), name);
+      const code = cls ? runnableUserControlCode(doc.code, name) : null;
+      if (!cls || code === null) {
+        refuse(
+          `Compile error: ${name}'s class must be declared \`class ${name} is UserControl\`.`,
+          id,
+          cls?.startLine,
+        );
+        return;
+      }
+      runnableCode.set(id, code);
+      const userConstructor = cls.members.some(
+        (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
+      );
+      partBoot.push({ id, name, userConstructor, handlers: [], objects: formObjects(doc) });
+    }
+    const runnable: ProjectDoc = {
+      ...project,
+      forms: project.forms.map((f) => ({
+        id: f.id,
+        doc: { ...f.doc, code: runnableCode.get(f.id) ?? f.doc.code },
+      })),
+      userControls: project.userControls.map((u) => ({
+        id: u.id,
+        doc: { ...u.doc, code: runnableCode.get(u.id) ?? u.doc.code },
+      })),
+    };
     const startup = project.project.startup;
     if (startup === STARTUP_MAIN) {
       if (!hasMainRun(project)) {
@@ -2388,28 +3166,35 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       refuse("The project has no startup form. Choose one in Project Properties.");
       return;
     }
+    // Its libraries, and theirs: read now, since the VM loads an import
+    // synchronously. One that cannot be used stops the run at its import.
+    resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
+    if (over()) return;
+    libraryUnits = libraryControlsOf(resolved);
+    types = projectControls(project, libraryUnits);
+    const bad = resolved.problems[0];
+    if (bad) {
+      const lib = bad.from ? resolved.libraries.get(bad.from) : null;
+      if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
+      else refuse(`Compile error in the library ${lib?.title ?? bad.from}: ${bad.message}`);
+      return;
+    }
     try {
       const { createVM } = await import("../index.ts");
       const created = await createVM({
         thread: "worker",
         stdlib: true,
-        library: preludeSource(preludeForms(project.forms)),
+        modules: resolved.modules,
+        // The project's run-time type checks: an IDE run only, never a made app.
+        ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
+        ...(info.file ? { mainPath: info.file } : {}),
+        library: preludeSource(preludeForms(project.forms), preludeForms(project.userControls)),
         methods,
         hosts: {
-          bindings: [printerHost, programHost, screenHost],
+          bindings: [],
           caller,
-          classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
-          instances: {
-            resolve: hostOf,
-            idOf: (instance) => {
-              const id = hostIds.get(instance);
-              if (id !== undefined) return id;
-              try {
-                return menuIdOf(instance);
-              } catch {
-                return undefined;
-              }
-            },
+          onBindings: (made) => {
+            bindings = made;
           },
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
@@ -2453,16 +3238,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    // Every module and form, exactly as written, as one text.
-    const compiled = await interpret(projectSource(project).source, false);
+    // Every module and form, exactly as written, as one text — each form's
+    // class on its base class (runnableFormCode; same lines).
+    const compiled = await interpret(projectSource(runnable).source, false);
     if (over()) return;
     if (compiled.rc !== 0) {
       // Wren reports a cascade after the first syntax error; VB6 shows the
       // first, and so does Wrench (the live check marks the rest as you fix).
+      // A library that does not compile fails its import at run time (rc 2),
+      // and its compile error is the one that says why.
       const first =
-        compiled.rc === 1
-          ? compiled.reports.find((r) => r.kind === "compile")
-          : compiled.reports.find((r) => r.kind === "runtime");
+        compiled.reports.find((r) => r.kind === "compile") ??
+        compiled.reports.find((r) => r.kind === "runtime");
       const at = first ? report(first, "") : null;
       if (at && first) cb.diagnostics([{ ...at, message: first.message }]);
       end();
@@ -2470,7 +3257,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    const booted = await interpret(bootSource(boot), true);
+    // The Verbs class's statics, reachable by Apps.tell (G3.4).
+    if (verbs.size || exportMethods.size) {
+      const declared = await interpret(verbsSource(verbs.values(), exportMethods.values()), true);
+      if (over()) return;
+      if (declared.rc !== 0) {
+        cb.output({ kind: "error", text: "The run could not reach its Verbs class." });
+        end();
+        return;
+      }
+    }
+    const booted = await interpret(bootSource(boot, partBoot), true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");
@@ -2491,15 +3288,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     setState("running");
     // Step Into from design: the startup interpret is armed as a step, so
-    // the first line of the user's own code it runs stops — Form_Load, or
+    // the first line of the user's own code it runs stops — the form's Load, or
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
+    // Verb calls made while the run started wait for this, then queue.
+    queueMicrotask(() => startupDone());
     // The startup object runs as the first step: the startup form's show()
-    // (Form_Load, then its window), or Main.run(). A program that has no
+    // (the form's Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
     enqueue(async () => {
       if (state !== "running") return;
+      // A document app starts on its files (its document form is the
+      // startup object): the ones it was launched with, else its drafts.
+      if (docForm && startup === docForm.id) {
+        await startDocuments();
+        return;
+      }
       current = startup === STARTUP_MAIN ? null : (forms.get(startup) ?? null);
       dtrace("startup interpret begins", startup, "stepInto", stepPending);
       const { rc, reports } = await interpret(
@@ -2507,12 +3312,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         true,
       );
       dtrace("startup interpret returned rc", rc);
+      // A document app whose startup form is another (a launcher): the
+      // files it was launched with open after it.
+      if (docForm) await openLaunched();
       if (rc === 0) return;
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime)
         await runtimeError(
           runtime,
-          startup === STARTUP_MAIN ? " in Main.run()" : ` in ${current?.form.name ?? ""}.Form_Load`,
+          startup === STARTUP_MAIN ? " in Main.run()" : ` in ${current?.form.name ?? ""}'s Load`,
         );
     });
   }
@@ -2532,5 +3340,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     applyCode,
     appliedCode: () => live,
     debug,
+    deliver: (intent) => {
+      if (over()) return;
+      // A document app opens files itself: each in a document window.
+      if (docForm && intent.kind === "open") {
+        // Before the startup step, it opens them (a cold launch by a file).
+        if (launchPaths) launchPaths.push(...intent.paths);
+        else for (const path of intent.paths) void openDocumentPath(path);
+        return;
+      }
+      // An invite to a shared document opens a peer window (G7.3).
+      if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
+        if (launchPaths) launchJoins.push(intent.url);
+        else enqueue(async () => void (await joinDocumentNow(intent.url)));
+        return;
+      }
+      deliverIntent(program, intent);
+    },
+    raise,
+    newWindow,
+    callVerb,
   };
 }

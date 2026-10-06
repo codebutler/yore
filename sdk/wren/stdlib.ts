@@ -24,8 +24,10 @@ import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
+import { makeProgram } from "../system/program/internal/program.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
-import type { VMHosts } from "./types.ts";
+import type { VMHosts, VMProgram } from "./types.ts";
+import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
 
@@ -66,14 +68,19 @@ export async function loadStdlibSource(): Promise<string> {
   if (cachedSource) return cachedSource;
   const parts = await Promise.all(STDLIB_FILES.map(fetchText));
   const modules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames())} }\n}\n`;
-  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(), modules].join("\n");
+  const classModules: Record<string, string> = {};
+  for (const m of GENERATED_MODULES)
+    for (const d of m.descriptors) if (d.kind !== "topic") classModules[d.name] = m.path;
+  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(classModules), modules].join(
+    "\n",
+  );
   if (bindingsDebug()) console.debug(`[wren-bindings] bootstrap\n${debugDump(cachedSource)}`);
   return cachedSource;
 }
 
 /** The modules a stdlib VM may import, by name. */
 export async function loadStdlibModules(): Promise<Record<string, string>> {
-  if (cachedModules) return cachedModules;
+  if (cachedModules) return withAppsModule(cachedModules);
   const out: Record<string, string> = {};
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
@@ -81,13 +88,22 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
   out[SIGNAL_MODULE] = await fetchText(STDLIB_MODULE_FILES[SIGNAL_MODULE]!);
-  out[APPS_MODULE] =
-    `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);
   cachedModules = out;
-  return out;
+  return withAppsModule(out);
+}
+
+/** The "apps" module is made for each VM: apps come and go (a made app is
+ *  registered, re-made with new verbs, uninstalled) while the rest of the
+ *  library stays as it was. */
+function withAppsModule(modules: Record<string, string>): Record<string, string> {
+  return {
+    ...modules,
+    [APPS_MODULE]:
+      `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS),
+  };
 }
 
 // The per-VM handle createVM threads through (vm is filled in after the
@@ -96,6 +112,10 @@ type VmRefLike = {
   /** Interpret stdlib glue as library code (no user-line offset). */
   interpretLibrary: ((src: string) => Promise<number>) | null;
   disposers: Array<() => void>;
+  /** Disposes the VM (set once it is made): Program.end(). */
+  end?: (() => void) | null;
+  /** Where the VM's program draws (a worker VM's thread; set once made). */
+  drawing?: DrawingThread | null;
 };
 
 /** The generated classes' host methods for one VM (JSON and binary): every
@@ -104,7 +124,11 @@ type VmRefLike = {
  *  Disposed with the VM, which ends everything its calls started (timers,
  *  subscriptions: the caller's signal aborts). */
 export async function stdlibBindings(
-  opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {},
+  opts: {
+    vmRef?: VmRefLike;
+    hosts?: VMHosts;
+    program?: VMProgram;
+  } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
   const own = opts.hosts?.bindings ?? [];
@@ -118,9 +142,20 @@ export async function stdlibBindings(
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
-    ...(opts.hosts?.caller ? { caller: opts.hosts.caller } : {}),
+    caller: () => ({ drawing: vmRef?.drawing ?? null, ...opts.hosts?.caller?.() }),
+    program: makeProgram({
+      get title() {
+        return opts.program?.title() ?? "";
+      },
+      get path() {
+        return opts.program?.path?.() ?? "";
+      },
+      // After the host call that asked returns: ending disposes its VM.
+      end: () => void setTimeout(() => vmRef?.end?.(), 0),
+    }),
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => bindings.dispose());
+  opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

@@ -30,7 +30,8 @@ import {
   type LinkableHistory,
 } from "../../sdk/lib/history/linked.ts";
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
-import type { Position, RenamePlan, SymbolInfo } from "../../sdk/wren/language/types.ts";
+import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/language/types.ts";
+import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
@@ -79,6 +80,9 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     else project.setModuleCode(unit, code);
   }
 
+  /** Every designed unit: the forms and the UserControls (F15). */
+  const designed = () => [...project.forms.get(), ...project.userControls.get()];
+
   /** What the designer must follow for this symbol. */
   function designerHalf(
     symbol: SymbolInfo,
@@ -89,13 +93,13 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
       if (ref) return { formId: ref.formId, change: { objectId: ref.controlId, name } };
     }
     if (symbol.kind === "class") {
-      const form = project.forms.get().find((f) => f.store.doc.get().form.name === symbol.name);
+      const form = designed().find((f) => f.store.doc.get().form.name === symbol.name);
       if (form) return { formId: form.id, change: { objectId: "", name } };
       const mod = project.modules.get().find((m) => m.name === symbol.name);
       if (mod) return { moduleId: mod.id };
     }
     if (symbol.kind === "method" && symbol.owner) {
-      const form = project.forms.get().find((f) => f.store.doc.get().form.name === symbol.owner);
+      const form = designed().find((f) => f.store.doc.get().form.name === symbol.owner);
       const doc = form?.store.doc.get();
       if (form && doc && repointHandlers(doc, symbol.name, name) !== doc)
         return { formId: form.id, change: { method: { from: symbol.name, to: name } } };
@@ -122,8 +126,54 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     return { ...fallback, order };
   }
 
-  function apply(plan: RenamePlan): string | null {
-    if (!plan.ok) return plan.error;
+  /** A UserControl renamed (F15.3): its event classes are named after it
+   *  (`RatingChangedEvent`), so every use of them follows in the same plan. */
+  function withEventClasses(plan: RenamePlan & { ok: true }): RenamePlan & { ok: true } {
+    if (plan.symbol.kind !== "class") return plan;
+    const unit = project.userControls
+      .get()
+      .find((u) => u.store.doc.get().form.name === plan.oldName);
+    const raises = unit?.store.doc.get().form.raises ?? [];
+    if (!raises.length) return plan;
+    const extra = new Map<string, TextEdit[]>();
+    for (const e of raises) {
+      const from = userControlEventClass(plan.oldName, e.name);
+      const to = userControlEventClass(plan.newName, e.name);
+      const found = opts.service().referencesOf({
+        key: `ext:class:${from}`,
+        name: from,
+        kind: "class",
+        fixed: null,
+      });
+      for (const r of found.references)
+        extra.set(r.unit, [
+          ...(extra.get(r.unit) ?? []),
+          { start: r.start, end: r.end, line: r.line, col: r.col, endCol: r.endCol, text: to },
+        ]);
+    }
+    if (!extra.size) return plan;
+    const units = new Map(plan.units.map((u) => [u.unit, u]));
+    for (const [id, edits] of extra) {
+      const had = units.get(id);
+      const before = had?.before ?? codeOf(id);
+      const all = [...(had?.edits ?? []), ...edits].sort((a, b) => a.start - b.start);
+      let after = before;
+      for (const edit of [...all].reverse())
+        after = after.slice(0, edit.start) + edit.text + after.slice(edit.end);
+      units.set(id, {
+        unit: id,
+        label: had?.label ?? project.storeOf(id)?.doc.get().form.name ?? id,
+        edits: all,
+        before,
+        after,
+      });
+    }
+    return { ...plan, units: [...units.values()] };
+  }
+
+  function apply(given: RenamePlan): string | null {
+    if (!given.ok) return given.error;
+    const plan = withEventClasses(given);
     if (project.readOnly.get()) return "This copy is read only until the host is back.";
     const designer = designerHalf(plan.symbol, plan.newName);
     if (designer && project.running.get())
@@ -168,6 +218,18 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
         if (step !== null && step !== before)
           members.push({ history: store.history, stepId: step, order: 1 });
       }
+      // A UserControl renamed: the controls placing it follow, on every form.
+      if (project.userControls.get().some((u) => u.id === designer.formId))
+        for (const f of designed()) {
+          const from = plan.oldName;
+          if (!f.store.doc.get().controls.some((c) => c.type === from)) continue;
+          const before = lastStepId(f.store.history);
+          const refusal = f.store.applyRename({ retype: { from, to: plan.newName } }, plan.label);
+          if (refusal) return refusal;
+          const step = lastStepId(f.store.history);
+          if (step !== null && step !== before)
+            members.push({ history: f.store.history, stepId: step, order: 1 });
+        }
     }
     // A rename that left no step in any history (a module renamed from the
     // Project Explorer, its references in closed files) is anchored in the

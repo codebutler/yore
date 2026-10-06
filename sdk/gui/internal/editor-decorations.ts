@@ -4,6 +4,7 @@ import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/ty
 export interface EditorInlineHint {
   readonly offset: number;
   readonly label: string;
+  readonly insert?: string;
   readonly kind: "parameter" | "type";
 }
 
@@ -23,12 +24,15 @@ export function editorDecorations(
   };
   const overlays: TextRangeState[] = [...syntax];
   for (const token of code.semanticTokens) {
-    const foreground = ["class", "module", "object"].includes(token.type) ? "accent" : "foreground";
+    const foreground = ["class", "module", "object", "type"].includes(token.type)
+      ? "accent"
+      : "foreground";
     overlays.push({
       start: offset(token.line, token.col),
       end: offset(token.line, token.endCol),
       format: {
         foreground: { token: foreground, opacity: 1 },
+        italic: token.type === "type",
         strike: token.modifiers.includes("deprecated"),
         ...(token.modifiers.includes("declaration") ? { weight: "bold" } : {}),
       },
@@ -60,6 +64,7 @@ export function editorDecorations(
       offset: offset(h.line, h.col),
       label: h.label,
       kind: h.kind,
+      ...(h.insert !== undefined ? { insert: h.insert } : {}),
     })),
   };
 }

@@ -83,9 +83,9 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .justify("center")
     .padY(16)
     .padX(0)
-    .bg(accent(0.1))
+    .background(accent(0.1))
     .borderRight(fg(0.15))
-    .child(new Icon("lightbulb").w(44).h(44).bg(accent(0.95)));
+    .child(new Icon("lightbulb").w(44).h(44).background(accent(0.95)));
 
   const content = new Box()
     .flexCol()
@@ -99,7 +99,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
       new Label()
         .size(15)
         .lineHeight(1.4)
-        .color(fg(0.8))
+        .foreground(fg(0.8))
         .bindText(computed(() => TIPS[tipIndex.get() % TIPS.length])),
     );
 

@@ -2,6 +2,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.ts";
 import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 export const DEFAULT_WIDTH = 600;
 export const DEFAULT_HEIGHT = 420;
@@ -77,7 +78,7 @@ export function initializeWindowSize(
   if (sizePlan.defaultFallback && !host.mobile && !request.noResize) {
     host.microtask(() => {
       if (!host.current()) return;
-      const authored = appWindow.authoredGeometry();
+      const authored = windowSystem(appWindow).authoredGeometry();
       if (authored.width === null && authored.height === null) {
         appWindow.setGeometry({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
@@ -98,7 +99,8 @@ export function placeWindow(
   if (key && !host.mobile)
     appWindow.own(
       host.onGeometrySettled(() => {
-        if (!host.current() || appWindow.frameState().maximized || host.isSnapped()) return;
+        if (!host.current() || windowSystem(appWindow).frameState().maximized || host.isSnapped())
+          return;
         const saveKey = host.geometryKey();
         if (!saveKey) return;
         const frame = appWindow.frame();
@@ -111,7 +113,7 @@ export function placeWindow(
         });
       }),
     );
-  const placed = appWindow.authoredGeometry();
+  const placed = windowSystem(appWindow).authoredGeometry();
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
     appWindow.setGeometry(seed);

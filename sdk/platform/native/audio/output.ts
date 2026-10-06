@@ -1,3 +1,4 @@
+import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
 import type { AudioHost } from "../../audio-host.ts";
 import type { SystemToneOptions } from "../../audio.ts";
 
@@ -15,12 +16,33 @@ export interface AudioDriver {
 }
 
 /** SDL owns consumption on its audio thread. The desktop pump feeds bounded tone chunks. */
-export function createAudioOutput(driver: AudioDriver) {
+export function createAudioOutput(driver: AudioDriver, now = () => performance.now() / 1000) {
   let disposed = false;
   let started = false;
   let gain = 1;
   const epoch = performance.now();
-  const players = new Set<{ close(): void; handle: number; rate: number; channels: number }>();
+  const players = new Set<{
+    close(): void;
+    handle: number;
+    rate: number;
+    channels: number;
+    history: AudioHistory;
+  }>();
+  const analysis = nativeAudioAnalysis((samples, time) => {
+    alive();
+    let active = false;
+    for (const owner of players)
+      if (owner.handle) {
+        active = true;
+        owner.history.addTo(
+          samples,
+          driver.queued(owner.handle) / (4 * owner.channels),
+          time,
+          driver.readGain(owner.handle),
+        );
+      }
+    return active;
+  }, now);
   const tones = new Set<() => void>();
   const consumers = new Set<() => void>();
   function alive() {
@@ -45,12 +67,14 @@ export function createAudioOutput(driver: AudioDriver) {
     alive();
     if (players.size >= 64) throw new Error("Native audio stream capacity exceeded");
     let closed = false;
-    const owner = { handle: 0, rate: 0, channels: 0, close };
+    const owner = { handle: 0, rate: 0, channels: 0, history: new AudioHistory(), close };
     players.add(owner);
     function close() {
       if (closed) return;
       closed = true;
       players.delete(owner);
+      owner.history.clear();
+      analysis.invalidate();
       if (owner.handle) driver.close(owner.handle);
       owner.handle = 0;
     }
@@ -105,6 +129,7 @@ export function createAudioOutput(driver: AudioDriver) {
         if (queued + data.byteLength > rate * channels.length * 4 * 2)
           throw new Error("Native PCM queue exceeds two seconds");
         driver.put(owner.handle, data);
+        owner.history.write(data, rate, channels.length, queued / (4 * channels.length), now());
       },
     };
   }
@@ -201,6 +226,7 @@ export function createAudioOutput(driver: AudioDriver) {
     readonly gains: number[];
   } = {
     ensure,
+    analysis,
     subscribe(callback) {
       alive();
       consumers.add(callback);
@@ -222,6 +248,7 @@ export function createAudioOutput(driver: AudioDriver) {
             failures.push(error);
           }
         }
+      analysis.invalidate();
       if (failures.length) throw new AggregateError(failures, "Native gain update failed");
       gain = value;
     },

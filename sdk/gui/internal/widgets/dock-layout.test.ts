@@ -6,7 +6,7 @@ import type {
   WidgetEvent,
   WidgetId,
 } from "../../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import {
@@ -21,17 +21,21 @@ import {
 } from "../dock-layout-model.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import {
-  DOCK_DEFAULT_MODE,
-  DockLayout,
-  type DockFloatHost,
-  type DockFloatRequest,
-} from "./dock-layout.ts";
+import { DOCK_DEFAULT_MODE, DockLayout, dockPanelMenuRows } from "./dock-layout.ts";
 import { Window } from "./window.ts";
+import { setDockFloatHost, type DockFloatHost, type DockFloatRequest } from "../dock-float-host.ts";
+
+/** Floats through `host`, as the desktop's float host would. */
+function useFloatHost(dock: DockLayout, host: DockFloatHost): void {
+  setDockFloatHost(host);
+  dock.floating();
+}
+afterEach(() => setDockFloatHost(null));
 import { DockPanelFrame } from "./dock-panel-frame.ts";
-import { ToolButton } from "./tool-button.ts";
-import type { MenuItem } from "../../menu.ts";
+import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
+import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
+import { windowSystem } from "./window.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -53,39 +57,38 @@ function shape(node: DockTree): unknown {
       : { [node.axis]: node.children.map(shape) };
 }
 
+let releaseStorage = () => {};
+
 function store() {
   const values = new Map<string, string>();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   return values;
 }
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+afterEach(() => releaseStorage());
 
 function fixture(options: { persistKey?: string; minWidth?: number; minHeight?: number } = {}) {
-  const built = { props: 0, layers: 0, tools: 0 };
+  const built = { props: 0, layers: 0 };
   const props = new Box();
   const layers = new Box();
   const tool = new Box();
   const center = new Box();
-  const dock = new DockLayout({ persistKey: options.persistKey, defaultLayout: burstDefault() })
-    .panel({
-      id: "props",
-      title: "Properties",
-      content: () => (built.props++, props),
+  // Content built on first showing: the layout asks, the handler answers.
+  const dock = new DockLayout({ persistKey: options.persistKey, defaultLayout: burstDefault() });
+  dock
+    .onPanelNeeded((id) => {
+      if (id === "props") built.props++;
+      if (id === "layers") built.layers++;
+      dock.panelContent(id, id === "props" ? props : layers);
     })
+    .panel({ id: "props", title: "Properties" })
     .panel({
       id: "layers",
       title: "Layers",
       minWidth: options.minWidth,
       minHeight: options.minHeight,
-      content: () => (built.layers++, layers),
-      headerTools: () => (built.tools++, [tool]),
+      headerTools: [tool],
     })
     .center(center);
   return { dock, props, layers, tool, center, built };
@@ -171,7 +174,7 @@ test("renders the default arrangement and builds each panel's content once", () 
   expect(within(layers, layersFrame!.body)).toBe(true);
   expect(within(tool, band(layersFrame!))).toBe(true);
   expect(within(center, dock)).toBe(true);
-  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
+  expect(built).toEqual({ props: 1, layers: 1 });
 });
 
 test("a re-dock moves the retained content — it is never rebuilt", () => {
@@ -195,7 +198,7 @@ test("a re-dock moves the retained content — it is never rebuilt", () => {
   expect(props.parent).toBe(propsHost);
   expect(within(layers, dock) && within(props, dock) && within(center, dock)).toBe(true);
   expect(within(tool, dock)).toBe(true);
-  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
+  expect(built).toEqual({ props: 1, layers: 1 });
   expect(layers.lifecycle).toBe("mounted");
   // The Properties frame is rebuilt only if its node changed; its content is not.
   expect(untouched).toBeDefined();
@@ -266,31 +269,28 @@ test("a press on a header tool never starts a dock drag", () => {
 });
 
 test("activating a tab that was inactive when the frame was built shows its tools", () => {
-  const built = { tools: 0 };
   const tool = new Box();
   const dock = new DockLayout({
     defaultLayout: dockLayout(
       dockSplit("x", [dockCenter(), dockTabs(["props", "layers"], "props")], [1, 200]),
     ),
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
     .panel({
       id: "layers",
       title: "Layers",
-      content: () => new Box(),
-      headerTools: () => (built.tools++, [tool]),
+      content: new Box(),
+      headerTools: [tool],
     })
     .center(new Box());
   const renderer = new RecordingRenderer();
   const mounted = dock.mount(renderer, "root");
   const frame = frames(dock)[0]!;
   expect(frame.activePanel()).toBe("props");
-  expect(built.tools).toBe(0);
   expect(within(tool, frame)).toBe(false);
 
   dock.activatePanel("layers");
   expect(frames(dock)[0]).toBe(frame);
-  expect(built.tools).toBe(1);
   expect(within(tool, frame)).toBe(true);
   mounted.dispose();
 });
@@ -322,26 +322,24 @@ test("tabbing two panels shows a tab strip; the inactive pane stays laid out", (
 });
 
 test("activating an inactive tab shows the tools built with its content", () => {
-  const built = { tools: 0 };
   const tool = new Box();
   const dock = new DockLayout({
     defaultLayout: dockLayout(
       dockSplit("x", [dockCenter(), dockTabs(["props", "layers"])], [1, 200]),
     ),
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
     .panel({
       id: "layers",
       title: "Layers",
-      content: () => new Box(),
-      headerTools: () => (built.tools++, [tool]),
+      content: new Box(),
+      headerTools: [tool],
     })
     .center(new Box());
   const renderer = new RecordingRenderer();
   dock.mount(renderer, "root");
   const frame = frames(dock)[0]!;
   expect(frame.activePanel()).toBe("props");
-  expect(built.tools).toBe(0);
   expect(within(tool, frame)).toBe(false);
   const layersTab = findAll(
     dock,
@@ -350,13 +348,11 @@ test("activating an inactive tab shows the tools built with its content", () => 
   press(renderer, layersTab.id);
   expect(frames(dock)[0]).toBe(frame);
   expect(frame.activePanel()).toBe("layers");
-  expect(built.tools).toBe(1);
   expect(within(tool, frame)).toBe(true);
   dock.activatePanel("props");
   expect(within(tool, frame)).toBe(false);
   dock.activatePanel("layers");
   expect(frames(dock)[0]).toBe(frame);
-  expect(built.tools).toBe(1);
   expect(within(tool, frame)).toBe(true);
 });
 
@@ -449,7 +445,7 @@ test("keyboard steps follow a fixed pane that leads the center", () => {
   const dock = new DockLayout({
     defaultLayout: dockLayout(dockSplit("x", [dockTabs(["props"]), dockCenter()], [200, 1])),
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
     .center(new Box());
   const renderer = new RecordingRenderer();
   dock.mount(renderer, "root");
@@ -468,7 +464,8 @@ test("keyboard steps follow a fixed pane that leads the center", () => {
 
 test("close parks the content, show restores the position, reset restores the default", () => {
   const { dock, layers, built } = fixture();
-  const visible = dock.isVisible("layers");
+  // Reactive when read in a computed.
+  const visible = computed(() => dock.isPanelVisible("layers"));
   dock.close("layers");
   expect(visible.get()).toBe(false);
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
@@ -483,7 +480,7 @@ test("close parks the content, show restores the position, reset restores the de
   expect(shape(dock.value().root)).toBe("C");
   dock.reset();
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
-  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
+  expect(built).toEqual({ props: 1, layers: 1 });
 });
 
 test("a closed panel's content is not built until it is first shown", () => {
@@ -491,9 +488,14 @@ test("a closed panel's content is not built until it is first shown", () => {
   const fallback = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 200]), [
     "output",
   ]);
-  const dock = new DockLayout({ defaultLayout: fallback })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
-    .panel({ id: "output", title: "Output", content: () => (built.output++, new Box()) })
+  const dock = new DockLayout({ defaultLayout: fallback });
+  dock
+    .onPanelNeeded((id) => {
+      built.output++;
+      dock.panelContent(id, new Box());
+    })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "output", title: "Output" })
     .center(new Box());
   expect(built.output).toBe(0);
   dock.show("output");
@@ -504,18 +506,18 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
   const { dock } = fixture();
   dock.close("layers");
   const items = dock.viewMenuItems();
-  expect(items.map((item) => item.label ?? "-")).toEqual([
+  expect(items.map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
     "Properties",
     "Layers",
     "-",
     "Reset Layout",
   ]);
-  expect(items.map((item) => item.current)).toEqual([true, false, undefined, undefined]);
-  items[1]!.action!();
-  expect(dock.isVisible("layers").get()).toBe(true);
+  expect(items.map((item) => item.isChecked())).toEqual([true, false, false, false]);
+  items[1]!.click();
+  expect(dock.isPanelVisible("layers")).toBe(true);
   dock.close("props");
-  items[3]!.action!();
-  expect(dock.isVisible("props").get()).toBe(true);
+  items[3]!.click();
+  expect(dock.isPanelVisible("props")).toBe(true);
 });
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {
@@ -677,12 +679,12 @@ test("the header pushpin auto-hides a panel; its content moves into a slide-out"
 
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
   expect(dock.value().autoHide.right).toEqual(["layers"]);
-  expect(dock.isVisible("layers").get()).toBe(true); // auto-hidden is still open
+  expect(dock.isPanelVisible("layers")).toBe(true); // auto-hidden is still open
   const box = slideOut(dock, "Layers");
   expect(within(layers, box)).toBe(true);
   expect(layers.parent).toBe(layersHost); // the same host moved, never rebuilt
   expect(within(tool, box)).toBe(true);
-  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
+  expect(built).toEqual({ props: 1, layers: 1 });
   // Closed: laid out but invisible and inert — never display-less, so scroll
   // offsets and half-typed fields survive.
   expect(box.state.paint.visibility).toBe("hidden");
@@ -697,7 +699,7 @@ test("a strip tab slides the panel out; outside press and Escape slide it back",
   const box = slideOut(dock, "Layers");
 
   press(renderer, tab.id);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   expect(box.state.paint.visibility).toBe("visible");
   expect(tab.state.semantics.selected).toBe(true);
 
@@ -709,14 +711,14 @@ test("a strip tab slides the panel out; outside press and Escape slide it back",
     clientY: 0,
     targetWidgets: [tab.id],
   });
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   renderer.emit({ type: "outside-press", id: box.id, clientX: 0, clientY: 0, targetWidgets: [] });
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
   expect(box.state.paint.visibility).toBe("hidden");
 
   // Keyboard: Enter opens and focuses it; Escape closes and returns focus.
   pressKey(renderer, tab.id, "Enter");
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
   keyboard.dispatch({
     kind: "down",
@@ -734,13 +736,13 @@ test("a strip tab slides the panel out; outside press and Escape slide it back",
     preventDefault: () => {},
     consume: () => {},
   });
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === tab.id)).toBe(true);
 
   // Clicking the tab of an open, pinned-open slide-out toggles it shut.
   press(renderer, tab.id);
   press(renderer, tab.id);
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
 });
 
 test("hover shows a slide-out after a pause and hides it when the pointer leaves", () => {
@@ -749,16 +751,16 @@ test("hover shows a slide-out after a pause and hides it when the pointer leaves
   const tab = stripTab(dock, "Layers");
   const box = slideOut(dock, "Layers");
   renderer.emit(pointer(tab.id, "enter", 0, 0));
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
   scheduler.advance(300);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   renderer.emit(pointer(tab.id, "leave", 0, 0));
   renderer.emit(pointer(box.id, "enter", 0, 0)); // crossing into the slide-out keeps it
   scheduler.advance(1000);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   renderer.emit(pointer(box.id, "leave", 0, 0));
   scheduler.advance(400);
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
 
   // A press inside a hover-shown slide-out makes it stay.
   renderer.emit(pointer(tab.id, "enter", 0, 0));
@@ -766,7 +768,7 @@ test("hover shows a slide-out after a pause and hides it when the pointer leaves
   renderer.emit(pointer(box.id, "down", 0, 0));
   renderer.emit(pointer(box.id, "leave", 0, 0));
   scheduler.advance(1000);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
 });
 
 test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
@@ -776,20 +778,20 @@ test("Enter on a hover-opened slide-out keeps it open and focuses it", () => {
   const box = slideOut(dock, "Layers");
   renderer.emit(pointer(tab.id, "enter", 0, 0));
   scheduler.advance(300);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
 
   pressKey(renderer, tab.id, "Enter");
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   expect(renderer.commands.some((c) => c.type === "focus" && c.id === box.id)).toBe(true);
 
   // Pinned open: the pointer leaving no longer dismisses it.
   renderer.emit(pointer(tab.id, "leave", 0, 0));
   scheduler.advance(1000);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
 
   // A second Enter toggles the pinned-open slide-out shut.
   pressKey(renderer, tab.id, "Enter");
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
 });
 
 test("reopening a slide-out during its close animation brings it back on screen", () => {
@@ -802,12 +804,12 @@ test("reopening a slide-out during its close animation brings it back on screen"
   expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
 
   press(renderer, tab.id);
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
   expect(box.state.paint.transform?.translateX).toBeGreaterThan(0);
 
   press(renderer, tab.id);
   scheduler.advance(16);
-  expect(dock.slidOut().get()).toBe("layers");
+  expect(dock.slidOut()).toBe("layers");
   expect(box.state.paint.visibility).toBe("visible");
   expect(box.state.paint.transform?.translateX ?? 0).toBe(0);
   expect(box.state.paint.transform?.translateY ?? 0).toBe(0);
@@ -822,7 +824,7 @@ test("the slide-out's pushpin docks the panel where it was, content intact", () 
   const [dockPin] = findAll(slideOut(dock, "Layers"), labelled("Dock"));
   press(renderer, dockPin!.id);
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBeNull();
   expect(findAll(dock, (n) => n.state.semantics.role === "group")).toHaveLength(0);
   expect(layers.parent).toBe(layersHost);
   expect(layers.lifecycle).toBe("mounted");
@@ -876,7 +878,7 @@ test("a slide-out resizes from the keyboard and its size persists", () => {
   expect(again.built.layers).toBe(0); // built on first slide-out, not at mount
   again.dock.show("layers");
   expect(again.built.layers).toBe(1);
-  expect(again.dock.slidOut().get()).toBe("layers");
+  expect(again.dock.slidOut()).toBe("layers");
   expect(slideOut(again.dock, "Layers").state.layout.width).toEqual({ value: 208, unit: "px" });
 });
 
@@ -918,7 +920,7 @@ test("closing an auto-hidden panel parks it; show docks it where it was", () => 
   const { dock, layers } = mounted();
   dock.pin("layers");
   dock.close("layers");
-  expect(dock.isVisible("layers").get()).toBe(false);
+  expect(dock.isPanelVisible("layers")).toBe(false);
   expect(findAll(dock, (n) => n.state.semantics.role === "group")).toHaveLength(0);
   expect(within(layers, dock)).toBe(true);
   dock.show("layers");
@@ -946,9 +948,15 @@ function modal(persistKey?: string) {
     persistKey,
     defaultLayout: burstDefault(),
     modes: { run: runLayout() },
-  })
-    .panel({ id: "props", title: "Properties", content: () => (built.props++, props) })
-    .panel({ id: "layers", title: "Layers", content: () => (built.layers++, layers) })
+  });
+  dock
+    .onPanelNeeded((id) => {
+      if (id === "props") built.props++;
+      if (id === "layers") built.layers++;
+      dock.panelContent(id, id === "props" ? props : layers);
+    })
+    .panel({ id: "props", title: "Properties" })
+    .panel({ id: "layers", title: "Layers" })
     .center(new Box());
   env.environment.mount(dock);
   return { ...env, dock, props, layers, built };
@@ -965,14 +973,14 @@ test("setMode swaps arrangements and moves content without rebuilding it", () =>
   const { dock, renderer, props, layers, built } = modal();
   const propsHost = props.parent!;
   const layersHost = layers.parent!;
-  expect(dock.mode().get()).toBe(DOCK_DEFAULT_MODE);
+  expect(dock.getMode()).toBe(DOCK_DEFAULT_MODE);
 
   dock.flush();
   const retained = new Set(findAll(dock, () => true).map((node) => node.id));
   const before = renderer.batches.length;
-  dock.setMode("run");
+  dock.mode("run");
   dock.flush();
-  expect(dock.mode().get()).toBe("run");
+  expect(dock.getMode()).toBe("run");
   expect(shape(dock.value().root)).toEqual({ x: ["props", "C"] });
   expect(dock.value().autoHide.right).toEqual(["layers"]);
   expect(props.parent).toBe(propsHost);
@@ -1004,41 +1012,41 @@ test("setMode swaps arrangements and moves content without rebuilding it", () =>
   });
   expect(moved.has(layersHost.id)).toBe(true); // into the new slide-out
   expect(moved.size).toBeGreaterThan(1); // and the Properties frame into a new split
-  dock.setMode(DOCK_DEFAULT_MODE);
+  dock.mode(DOCK_DEFAULT_MODE);
   expect(shape(dock.value().root)).toEqual({ x: ["C", { y: ["props", "layers"] }] });
   expect(props.parent).toBe(propsHost);
   expect(layers.parent).toBe(layersHost);
   expect(built).toEqual({ props: 1, layers: 1 });
-  expect(() => dock.setMode("nope")).toThrow();
+  expect(() => dock.mode("nope")).toThrow();
 });
 
 test("each mode keeps and persists its own arrangement; reset is per mode", () => {
   const values = store();
   const { dock } = modal("t.modes");
   dock.close("props"); // default mode
-  dock.setMode("run");
-  expect(dock.isVisible("props").get()).toBe(true);
+  dock.mode("run");
+  expect(dock.isPanelVisible("props")).toBe(true);
   dock.unpin("layers"); // run mode
   expect(JSON.parse(values.get("yore-dock.t.modes")!).hidden).toEqual(["props"]);
   expect(JSON.parse(values.get("yore-dock.t.modes#run")!).autoHide.right).toEqual([]);
 
   const again = modal("t.modes");
   expect(again.dock.value().hidden).toEqual(["props"]);
-  again.dock.setMode("run");
+  again.dock.mode("run");
   expect(shape(again.dock.value().root)).toEqual({ x: ["props", "C", "layers"] });
   again.dock.reset();
   expect(again.dock.value().autoHide.right).toEqual(["layers"]);
-  again.dock.setMode(DOCK_DEFAULT_MODE);
+  again.dock.mode(DOCK_DEFAULT_MODE);
   expect(again.dock.value().hidden).toEqual(["props"]); // untouched by run's reset
 });
 
 test("switching modes slides an open panel away first", () => {
   const { dock, renderer } = modal();
-  dock.setMode("run");
+  dock.mode("run");
   press(renderer, stripTab(dock, "Layers").id);
-  expect(dock.slidOut().get()).toBe("layers");
-  dock.setMode(DOCK_DEFAULT_MODE);
-  expect(dock.slidOut().get()).toBeNull();
+  expect(dock.slidOut()).toBe("layers");
+  dock.mode(DOCK_DEFAULT_MODE);
+  expect(dock.slidOut()).toBeNull();
   expect(findAll(dock, (n) => n.state.semantics.role === "group")).toHaveLength(0);
 });
 
@@ -1071,7 +1079,7 @@ function floating(options: { persistKey?: string } = {}) {
   const owner = new Window({ frame: { name: "owner" } }).child(parts.dock);
   env.environment.mount(owner);
   const floats = floatHost(env);
-  parts.dock.floatHost(floats.host);
+  useFloatHost(parts.dock, floats.host);
   return { ...env, ...parts, owner, ...floats };
 }
 
@@ -1101,10 +1109,11 @@ test("float moves the live content into a tool window owned by the layout's wind
   expect(layers.parent).toBe(layersHost); // moved, never rebuilt
   expect(within(tool, win!)).toBe(true);
   expect(layers.lifecycle).toBe("mounted");
-  expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
-  expect(dock.isVisible("layers").get()).toBe(true);
-  expect(dock.isFloating("layers").get()).toBe(true);
-  expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
+  expect(built).toEqual({ props: 1, layers: 1 });
+  expect(dock.isPanelVisible("layers")).toBe(true);
+  expect(dock.isFloating("layers")).toBe(true);
+  expect(dock.viewMenuItems()[1]!.getText()).toBe("Layers");
+  expect(dock.viewMenuItems()[1]!.isChecked()).toBe(true);
 });
 
 test("a second float is not cancelled by the first panel leaving the tree", async () => {
@@ -1140,7 +1149,7 @@ test("moving or resizing the tool window is recorded in the layout value", async
   const frame = { left: 40, top: 60, width: 300, height: 200 };
   renderer.emit({
     type: "window-frame",
-    id: windows[0]!.frameId(),
+    id: windowSystem(windows[0]!).frameId(),
     event: { type: "geometry-settled", frame },
   });
   expect(dock.value().floating).toEqual([
@@ -1153,7 +1162,7 @@ test("dragging a tool window's titlebar onto a guide docks it there; Escape canc
     const { dock, renderer, windows, closed, keyboard } = floating();
     dock.float("layers", floatRect);
     await settle();
-    const id = windows[0]!.frameId();
+    const id = windowSystem(windows[0]!).frameId();
     // The float's tree: the guide surface mounts after it once the drag starts.
     const tree = renderer.mounts.at(-1)!;
     const frame = { left: 900, top: 120, width: 220, height: 320 };
@@ -1259,12 +1268,12 @@ test("switching to a floating arrangement does not park live content", () => {
     defaultLayout: burstDefault(),
     modes: { run: floatPanel(burstDefault(), "layers", floatRect) },
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
-    .panel({ id: "layers", title: "Layers", content: () => layers })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers", content: layers })
     .center(new Box());
   env.environment.mount(new Window({ frame: { name: "hold-owner" } }).child(dock));
   const host = layers.parent!;
-  dock.setMode("run");
+  dock.mode("run");
   expect(dock.value().floating.map((entry) => entry.panel)).toEqual(["layers"]);
   expect(host.parent).not.toBeNull();
   expect(host.parent!.isHidden()).toBe(false);
@@ -1286,7 +1295,7 @@ test("reset while a float window is still opening does not float the panel", asy
   const { dock } = floating();
   let resolveOpen: (win: Window) => void = () => {};
   const closed: Window[] = [];
-  dock.floatHost({
+  useFloatHost(dock, {
     open: () =>
       new Promise((resolve) => {
         resolveOpen = resolve;
@@ -1311,14 +1320,14 @@ test("a mode switch while a float window is still opening does not float into th
     defaultLayout: burstDefault(),
     modes: { run: runLayout() },
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
-    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
     .center(new Box());
   const owner = new Window({ frame: { name: "mode-owner" } }).child(dock);
   env.environment.mount(owner);
   let resolveOpen: (win: Window) => void = () => {};
   const closed: Window[] = [];
-  dock.floatHost({
+  useFloatHost(dock, {
     open: () =>
       new Promise((resolve) => {
         resolveOpen = resolve;
@@ -1328,11 +1337,11 @@ test("a mode switch while a float window is still opening does not float into th
     },
   });
   dock.float("props", floatRect);
-  dock.setMode("run");
+  dock.mode("run");
   const win = new Window({ frame: { name: "late-mode" } });
   resolveOpen(win);
   await settle();
-  expect(dock.mode().get()).toBe("run");
+  expect(dock.getMode()).toBe("run");
   expect(dock.value().floating).toEqual([]);
   expect(dock.value().autoHide.right).toEqual(["layers"]);
   expect(closed).toEqual([win]);
@@ -1342,7 +1351,7 @@ test("a pin while a float window is still opening is not undone", async () => {
   const { dock, layers } = floating();
   let resolveOpen: (win: Window) => void = () => {};
   const closed: Window[] = [];
-  dock.floatHost({
+  useFloatHost(dock, {
     open: () =>
       new Promise((resolve) => {
         resolveOpen = resolve;
@@ -1368,7 +1377,7 @@ test("a close while a float window is still opening is not undone", async () => 
   const { dock, layers } = floating();
   let resolveOpen: (win: Window) => void = () => {};
   const closed: Window[] = [];
-  dock.floatHost({
+  useFloatHost(dock, {
     open: () =>
       new Promise((resolve) => {
         resolveOpen = resolve;
@@ -1435,9 +1444,12 @@ test("a restored float outside the viewport is clamped and the correction is sav
 
 test("the header menu offers Float only once a float host is set", () => {
   const { dock } = fixture();
-  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual(["Auto Hide", "Close"]);
-  dock.floatHost({ open: () => new Promise(() => {}), close: () => {} });
-  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual([
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
+    "Auto Hide",
+    "Close",
+  ]);
+  useFloatHost(dock, { open: () => new Promise(() => {}), close: () => {} });
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
     "Float",
     "Auto Hide",
     "Close",
@@ -1445,27 +1457,27 @@ test("the header menu offers Float only once a float host is set", () => {
 });
 
 test("a panel's own menu rows lead its header menu, above the standard ones", () => {
-  let view = "icons";
+  const view = signal("icons");
   const dock = new DockLayout({ defaultLayout: burstDefault() })
     .panel({
       id: "props",
       title: "Properties",
-      content: () => new Box(),
-      menuItems: () => [
-        { label: "Icons", indicator: "radio", current: view === "icons" },
-        { label: "List", indicator: "radio", current: view === "list" },
-      ],
+      content: new Box(),
+      menu: new Menu().replaceItems([
+        new Menu("Icons").indicator("radio").bindChecked(computed(() => view.get() === "icons")),
+        new Menu("List").indicator("radio").bindChecked(computed(() => view.get() === "list")),
+      ]),
     })
-    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
     .center(new Box());
   const rows = (panel: string) =>
-    dock.panelMenuItems(panel).map((item) => (item.separator ? "—" : item.label));
+    dockPanelMenuRows(dock, panel).map((item) => (item.separator ? "—" : item.label));
   expect(rows("props")).toEqual(["Icons", "List", "—", "Auto Hide", "Close"]);
   expect(rows("layers")).toEqual(["Auto Hide", "Close"]);
-  // Read on every open: the marks follow the panel's state.
-  view = "list";
-  expect(dock.panelMenuItems("props").map((item) => item.current)).toEqual([
-    false,
+  // The marks follow the panel's state.
+  view.set("list");
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.current)).toEqual([
+    undefined,
     true,
     undefined,
     undefined,
@@ -1478,10 +1490,10 @@ test("only a panel with its own rows gets a ⋯, and it holds only those rows", 
     .panel({
       id: "props",
       title: "Properties",
-      content: () => new Box(),
-      menuItems: () => [{ label: "Icons", indicator: "radio", current: true }],
+      content: new Box(),
+      menu: new Menu().add(new Menu("Icons").indicator("radio").checked(true)),
     })
-    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
     .center(new Box());
   dock.mount(new RecordingRenderer(), "root");
   const buttons = findAll(dock, labelled("Panel Menu"));
@@ -1492,7 +1504,7 @@ test("only a panel with its own rows gets a ⋯, and it holds only those rows", 
   expect(more.state.semantics.hasPopup).toBe("menu");
   // The ellipsis says "menu": no corner caret.
   expect(more.state.paint.menuCaret).toBe("none");
-  const rows = await (more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const rows = await sourceRows(toolButtonMenuRow(more).items!);
   expect(rows.map((row) => row.label)).toEqual(["Icons"]);
 });
 
@@ -1505,10 +1517,10 @@ test("a tab strip shows the ⋯ only while a panel with rows is active", () => {
     .panel({
       id: "props",
       title: "Properties",
-      content: () => new Box(),
-      menuItems: () => [{ label: "Icons" }],
+      content: new Box(),
+      menu: new Menu().add(new Menu("Icons")),
     })
-    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
     .center(new Box());
   dock.mount(new RecordingRenderer(), "root");
   const more = () => findAll(dock, labelled("Panel Menu"))[0]!;
@@ -1536,8 +1548,8 @@ test("a kept tab strip keeps following its active tab across renders", () => {
       dockSplit("x", [dockCenter(), dockTabs(["props", "layers"])], [1, 200]),
     ),
   })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
-    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
     .center(new Box());
   dock.mount(new RecordingRenderer(), "root");
   const tab = (label: string) =>
@@ -1560,26 +1572,24 @@ test("a kept tab strip keeps following its active tab across renders", () => {
 });
 
 test("lazily built content keeps reacting after a float and a re-dock", async () => {
-  // The content's own reactive state is created inside the content thunk,
+  // The content's own reactive state is created inside the onPanelNeeded handler,
   // which the layout calls during a render. It must outlive that render.
   const count = signal(0);
   let label: Box | null = null;
   const env = recordingEnvironment();
-  const dock = new DockLayout({ defaultLayout: burstDefault() })
-    .panel({ id: "props", title: "Properties", content: () => new Box() })
-    .panel({
-      id: "layers",
-      title: "Layers",
-      content: () => {
-        label = new Box();
-        label.bindText(computed(() => `steps ${count.get()}`));
-        return label;
-      },
+  const dock = new DockLayout({ defaultLayout: burstDefault() });
+  dock
+    .onPanelNeeded((id) => {
+      label = new Box();
+      label.bindText(computed(() => `steps ${count.get()}`));
+      dock.panelContent(id, label);
     })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers" })
     .center(new Box());
   const owner = new Window({ frame: { name: "owner" } }).child(dock);
   env.environment.mount(owner);
-  dock.floatHost(floatHost(env).host);
+  useFloatHost(dock, floatHost(env).host);
   count.set(1);
   expect(label!.state.content.text).toBe("steps 1");
   dock.float("layers", floatRect);
@@ -1594,4 +1604,21 @@ test("lazily built content keeps reacting after a float and a re-dock", async ()
   dock.show("layers");
   count.set(4);
   expect(label!.state.content.text).toBe("steps 4");
+});
+
+test("a panel showing before onPanelNeeded is given is asked after the turn", async () => {
+  const layers = new Box();
+  const asked: string[] = [];
+  const dock = new DockLayout({ defaultLayout: burstDefault() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers" })
+    .onPanelNeeded((id) => {
+      asked.push(id);
+      dock.panelContent(id, layers);
+    })
+    .center(new Box());
+  expect(asked).toEqual([]);
+  await Promise.resolve();
+  expect(asked).toEqual(["layers"]);
+  expect(within(layers, dock)).toBe(true);
 });

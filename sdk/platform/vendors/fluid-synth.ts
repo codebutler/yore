@@ -1,3 +1,4 @@
+import { readAudioAsset } from "../audio-assets.ts";
 // Renderer/platform-owned FluidSynth realization. Applications control a
 // domain player and never receive AudioContext, AudioNode, or the vendor UMD
 // instance.
@@ -24,6 +25,9 @@ interface VendorSynth {
   midiControl(channel: number, control: number, value: number): void;
   midiAllSoundsOff(channel: number): void;
   midiAllNotesOff(channel: number): void;
+  midiNoteOn(channel: number, key: number, velocity: number): void;
+  midiNoteOff(channel: number, key: number): void;
+  midiProgramChange(channel: number, preset: number): void;
   close(): void;
 }
 
@@ -74,7 +78,7 @@ export class FluidSynthBackend {
     await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
     await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
 
-    const Synth = window.JSSynth?.AudioWorkletNodeSynthesizer;
+    const Synth = (globalThis as unknown as Window).JSSynth?.AudioWorkletNodeSynthesizer;
     if (!Synth) throw new Error("JSSynth global not loaded");
     const synth = new Synth();
     synth.init(context.sampleRate);
@@ -86,28 +90,34 @@ export class FluidSynthBackend {
     this.#synthNode = synthNode;
     this.#output = output;
 
-    const response = await fetch(this.soundFontUrl);
-    if (!response.ok) {
-      throw new Error(`SoundFont fetch failed: ${response.status} ${this.soundFontUrl}`);
-    }
-    await synth.loadSFont(await response.arrayBuffer());
+    await synth.loadSFont(await readAudioAsset(this.soundFontUrl));
   }
 
   dispose(): void {
-    try {
-      this.#synth?.stopPlayer();
-      this.#synth?.resetPlayer();
-      this.#synthNode?.disconnect();
-      this.#output?.disconnect();
-      this.#synth?.close();
-    } catch {
-      // Best-effort vendor teardown.
-    }
+    const synth = this.#synth,
+      node = this.#synthNode,
+      output = this.#output;
     this.#synth = null;
     this.#synthNode = null;
     this.#output = null;
     this.#currentMidi = null;
     this.playing = false;
+    const errors: unknown[] = [];
+    // close resets the worklet synth; resetPlayer is asynchronous and must not
+    // be fired without awaiting its reply immediately before closing ports.
+    for (const release of [
+      () => synth?.stopPlayer(),
+      () => node?.disconnect(),
+      () => output?.disconnect(),
+      () => synth?.close(),
+    ]) {
+      try {
+        release();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "FluidSynth disposal failed");
   }
 
   async loadMidi(midi: MidiTiming | null, buffer: ArrayBuffer): Promise<void> {
@@ -183,6 +193,26 @@ export class FluidSynthBackend {
   setOutputVolume(volume: number): void {
     this.#outputVolume = Math.max(0, Math.min(1, volume));
     if (this.#output) this.#output.gain.value = this.#outputVolume;
+  }
+
+  /** Starts `note` (0..127) on `channel` (0..15) at `velocity` (1..127). */
+  noteOn(channel: number, note: number, velocity: number): void {
+    this.#synth?.midiNoteOn(channel, note, velocity);
+  }
+
+  /** Releases `note` on `channel`. */
+  noteOff(channel: number, note: number): void {
+    this.#synth?.midiNoteOff(channel, note);
+  }
+
+  /** Gives `channel` the General MIDI instrument `program` (0..127). */
+  programChange(channel: number, program: number): void {
+    this.#synth?.midiProgramChange(channel, program);
+  }
+
+  /** Releases every note on every channel. */
+  allNotesOff(): void {
+    this.#silenceAll();
   }
 
   setChannelMuted(channel: number, muted: boolean): void {

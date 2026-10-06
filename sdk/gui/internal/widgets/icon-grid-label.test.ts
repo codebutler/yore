@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { IconGridLabel } from "./icon-grid-label.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -11,14 +11,14 @@ test("IconGridLabel carries the editable-name semantic kind", () => {
   });
 });
 
-test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
+test("IconGridLabel swaps in a toolkit input and commits on Enter", async () => {
   const renderer = new RecordingRenderer();
   const label = new IconGridLabel("Home");
   const root = new Box().child(label);
   root.mount(renderer, "root");
   const commits: string[] = [];
 
-  label.beginRename({ onCommit: (name) => commits.push(name) });
+  const renamed = label.beginRename().then((name) => name && commits.push(name));
   const input = root.childNodes[0];
   expect(input).toBeInstanceOf(Input);
   (input as Input).editValue("Work", 4, 4);
@@ -35,6 +35,7 @@ test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
 
   expect(root.childNodes).toEqual([label]);
   expect(label.state.content.text).toBe("Work");
+  await renamed;
   expect(commits).toEqual(["Work"]);
 });
 
@@ -44,10 +45,8 @@ test("disposing an active rename owns the detached label and cannot commit it", 
   const root = new Box().child(label);
   root.mount(renderer, "root");
   const commits: string[] = [];
-  label.beginRename({
-    onCommit: (name) => {
-      commits.push(name);
-    },
+  void commitIconGridLabelRename(label, (name) => {
+    commits.push(name);
   });
   const input = root.childNodes[0] as Input;
   input.editValue("Work", 4, 4);
@@ -55,4 +54,37 @@ test("disposing an active rename owns the detached label and cannot commit it", 
   expect(input.lifecycle).toBe("disposed");
   expect(label.lifecycle).toBe("disposed");
   expect(commits).toEqual([]);
+});
+
+test("failed asynchronous rename restores its original label", async () => {
+  const renderer = new RecordingRenderer();
+  const label = new IconGridLabel("original");
+  const root = new Box().child(label);
+  root.mount(renderer, "root");
+  let fail!: (reason: unknown) => void;
+  const commit = new Promise<void>((_, reject) => {
+    fail = reject;
+  });
+  const renamed = commitIconGridLabelRename(label, () => commit);
+  const input = root.childNodes[0] as Input;
+  input.editValue("renamed", 7, 7);
+  renderer.emit({
+    type: "key",
+    id: input.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(label.state.content.text).toBe("renamed");
+  label.beginRename();
+  expect(root.childNodes).toEqual([label]); // No edit can capture a pending, uncommitted name.
+  fail(new Error("EEXIST"));
+  await renamed;
+  expect(label.state.content.text).toBe("original");
+  label.beginRename();
+  expect(root.childNodes[0]).toBeInstanceOf(Input);
+  root.dispose();
 });

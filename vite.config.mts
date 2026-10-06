@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type HmrContext, type Plugin } from "vite";
+import { markDirectoryUrls, markTemplateUrls } from "./scripts/vite-directory-urls.mjs";
 
 const root = import.meta.dirname;
 // Per-module revision of every app-local module (absolute file path → stamp).
@@ -227,13 +228,28 @@ function yoreHmr(): Plugin {
   };
 }
 
+// Directory URLs and templates with a substitution stay the browser's to
+// resolve (see scripts/vite-directory-urls.mjs).
+function keepDirectoryUrls(): Plugin {
+  return {
+    name: "yore-keep-directory-urls",
+    enforce: "pre",
+    transform(code, id) {
+      if (id.includes("/node_modules/") || !/\.(?:[cm]?[jt]s)(?:\?|$)/.test(id)) return null;
+      const directories = markDirectoryUrls(code);
+      const marked = markTemplateUrls(directories ?? code) ?? directories;
+      return marked == null ? null : { code: marked, map: null };
+    },
+  };
+}
+
 export default defineConfig({
   root,
   appType: "mpa",
   // Files an app fetches by `new URL(…, import.meta.url)` rather than imports:
   // Wrench's sample projects are YAML, which import analysis cannot lex.
   assetsInclude: ["**/*.pem", "**/*.wrench"],
-  plugins: [yoreHmr()],
+  plugins: [yoreHmr(), keepDirectoryUrls()],
   server: {
     host: "127.0.0.1",
     port: 8000,

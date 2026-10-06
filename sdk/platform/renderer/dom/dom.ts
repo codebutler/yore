@@ -750,7 +750,7 @@ export function scheduleIdle(cb: () => void, timeout = 500): void {
 
 // ── module-level window events (#627 Phase 3 §1) ────────────────────────
 // Window-scoped — not tied to any one `HTMLElement` — for the "keyup anywhere / blur
-// clears held keys" pattern several games need (asteroids/tetris/chopper):
+// clears held keys" pattern several games need (asteroids/tetris):
 // a movement key's DOWN is handled through an arbitrated, focus-scoped path
 // (an element's `onKeys`, or a window's own key-routing), but its UP must
 // still be observed even if focus moved on in the meantime, or the held

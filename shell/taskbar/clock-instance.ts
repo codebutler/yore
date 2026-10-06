@@ -3,6 +3,7 @@ import { now } from "../../sdk/std/time.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import type { UiScheduler } from "../../sdk/platform/ui-environment.ts";
 export interface ClockDependencies {
   toggleAppVisibility: (id: string) => unknown;
@@ -41,39 +42,40 @@ export function createClock({
   const mobile = isMobile();
   const narrowViewport = signal(isNarrowViewport());
   const stopNarrowViewport = onNarrowViewportChange((matches) => narrowViewport.set(matches));
-  const time = new Span()
-    .nowrap()
-    .weight(500)
-    .when(mobile, (time) => time.size(16));
+  const time = new Span().nowrap().weight(500);
+  if (mobile) time.size(16);
   const date = new Span()
     .nowrap()
-    .color(fg(0.55))
-    .bindVisible(computed(() => mobile || !narrowViewport.get()))
-    .when(mobile, (date) => date.size(11));
-  const clock = new Box()
-    .inlineFlex()
-    .flexNone()
-    .items("center")
-    .gap(8)
-    .padX(10)
-    .borderLeft(accent(0.35))
-    .color(fg(0.85))
-    .nowrap()
-    .when(mobile, (clock) => clock.lineHeight(1.05))
-    .cursor("pointer")
-    .semantics({ role: "button", focusable: true, tabIndex: 0 })
-    .ariaLabel("Clock")
-    .tooltip("Clock")
-    .child(time)
-    .child(date)
-    .onClick(() => {
-      toggleAppVisibility("clock");
-    })
-    .onKeyEvent((event) => {
-      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-      toggleAppVisibility("clock");
-      return { type: "consume" };
-    });
+    .foreground(fg(0.55))
+    .bindVisible(computed(() => mobile || !narrowViewport.get()));
+  if (mobile) date.size(11);
+  const clock = widgetKernel(
+    widgetKernel(
+      new Box()
+        .inlineFlex()
+        .flexNone()
+        .items("center")
+        .gap(8)
+        .padX(10)
+        .borderLeft(accent(0.35))
+        .foreground(fg(0.85))
+        .nowrap()
+        .cursor("pointer"),
+    )
+      .semantics({ role: "button", focusable: true, tabIndex: 0 })
+      .ariaLabel("Clock")
+      .tooltip("Clock")
+      .child(time)
+      .child(date)
+      .onClick(() => {
+        toggleAppVisibility("clock");
+      }),
+  ).onKeyEvent((event) => {
+    if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+    toggleAppVisibility("clock");
+    return { type: "consume" };
+  });
+  if (mobile) clock.lineHeight(1.05);
   clock.own(stopNarrowViewport);
 
   let timer: Dispose | null = null;

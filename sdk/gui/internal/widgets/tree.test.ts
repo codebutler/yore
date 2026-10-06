@@ -3,6 +3,7 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { RenderCommand, RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { effect, signal } from "../../../std/signal.ts";
+import { Box } from "./box.ts";
 import { Tree, type TreeNode } from "./tree.ts";
 import type { Input } from "./input.ts";
 
@@ -133,8 +134,8 @@ test("Enter does what a click does; an app key callback still wins", () => {
   press("Enter");
   expect(selects).toEqual(["c:branch", "c:branch"]);
   expect(toggles).toEqual(["c:open"]);
-  tree.onKeys((value, preventDefault) => {
-    if (value === "Enter" || value === "ArrowDown") preventDefault();
+  tree.onKeys(({ key, preventDefault }) => {
+    if (key === "Enter" || key === "ArrowDown") preventDefault();
   });
   press("ArrowDown");
   press("Enter");
@@ -343,7 +344,7 @@ test("row toggles report the state they ask for without selecting the row", () =
   mounted.dispose();
 });
 
-test("sortable drags land between siblings, inside open branches, and honour the veto", () => {
+test("sortable drags land between siblings, inside open branches, and honour fixed rows", () => {
   const list: TreeNode[] = [
     {
       id: "f",
@@ -358,10 +359,7 @@ test("sortable drags land between siblings, inside open branches, and honour the
   const { renderer, tree, mounted, row } = outline(list);
   tree.expanded(["f"]);
   const moves: string[] = [];
-  let veto = false;
-  tree
-    .sortable((move) => !veto && move.parent !== null)
-    .onReorder((m) => moves.push(`${m.id}>${m.parent}@${m.index}`));
+  tree.sortable({ topLevel: false }).onReorder((m) => moves.push(`${m.id}>${m.parent}@${m.index}`));
   // Rows F, A, B, C are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     if (phase !== "start") {
@@ -396,12 +394,13 @@ test("sortable drags land between siblings, inside open branches, and honour the
   // C to the lower half of the open branch F → first child.
   drag("C", "start", 70, 0);
   drag("C", "end", 15, 1);
-  // B onto its own upper half is a no-op; the root level is vetoed.
+  // B onto its own upper half is a no-op; the top level is refused.
   drag("B", "start", 50, 0);
   drag("B", "end", 45, 3);
   drag("B", "start", 50, 0);
   drag("B", "end", 5, 1);
-  veto = true;
+  // A fixed row does not move.
+  tree.nodes([{ ...list[0]!, children: list[0]!.children!.map((n) => ({ ...n, fixed: true })) }]);
   drag("A", "start", 30, 0);
   drag("A", "end", 75, 4);
   expect(moves).toEqual(["a>f@2", "c>f@0"]);
@@ -651,16 +650,12 @@ test("a sortable drag of a selected row moves its selected siblings as one block
         { id: "d", label: "D" },
       ],
     },
-    { id: "g", label: "G", children: [{ id: "g1", label: "G1" }] },
+    { id: "g", label: "G", holds: false, children: [{ id: "g1", label: "G1" }] },
   ];
   const { renderer, tree, mounted, values, row } = multi(list, ["f", "g"]);
   const moves: string[] = [];
-  const vetted: string[] = [];
   tree
-    .sortable((move) => {
-      vetted.push(move.ids.join(","));
-      return move.parent === "f";
-    })
+    .sortable({ topLevel: false })
     .onReorder((m) => moves.push(`${m.id}[${m.ids.join(",")}]>${m.parent}@${m.index}`));
   // Rows F, A, B, C, D, G, G1 are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
@@ -707,7 +702,6 @@ test("a sortable drag of a selected row moves its selected siblings as one block
   drag("D", "end", 25, 2);
   expect(moves.at(-1)).toBe("d[d]>f@0");
   expect(values.get()).toEqual(["d"]);
-  expect(vetted).toContain("a,c");
   mounted.dispose();
 });
 
@@ -880,5 +874,197 @@ test("single-select dnd reports the dragged row alone and never selects on drag"
   emit("B", "end", 90, 5);
   expect(moves).toEqual(["b[b]>c"]);
   expect(selected).toEqual([]);
+  mounted.dispose();
+});
+
+// ── Revealing a programmatic selection ──────────────────────────────────────
+
+const layout = (top: number, height: number) => ({
+  type: "rect" as const,
+  rect: { left: 0, top, right: 100, bottom: top + height, width: 100, height },
+});
+const scrolls = (renderer: RecordingRenderer) =>
+  renderer.commands.filter(
+    (c): c is Extract<RenderCommand, { type: "scroll-into-view" }> => c.type === "scroll-into-view",
+  );
+
+test("an app selection opens its collapsed ancestors and scrolls its row in", () => {
+  const { tree, mounted, renderer, toggles, selects, rowId, focusIds } = fixture();
+  tree.value("c1");
+  // Opened like a twisty: reported, so an app mirroring expansion follows.
+  expect(toggles).toEqual(["c:open"]);
+  expect(selects).toEqual([]);
+  const row = rowId("c1");
+  expect(row).toBeDefined();
+  expect(scrolls(renderer).map((c) => [c.id, c.block])).toEqual([[row!, "center"]]);
+  // A reveal is not a focus request.
+  expect(focusIds()).toEqual([]);
+  mounted.dispose();
+});
+
+test("a revealed row already in view is not scrolled", () => {
+  const { tree, mounted, renderer } = fixture();
+  tree.expanded(["a"]);
+  // The tree's box, then the row's: inside it.
+  renderer.commandResults.push(layout(0, 200), layout(40, 18));
+  tree.value("a2");
+  expect(scrolls(renderer)).toEqual([]);
+  // Out of view (below the tree's box): scrolled.
+  renderer.commandResults.push(layout(0, 200), layout(240, 18));
+  tree.value("b");
+  expect(scrolls(renderer)).toHaveLength(1);
+  mounted.dispose();
+});
+
+test("a tree that grows in a scrolling pane is judged by the pane's view", () => {
+  const renderer = new RecordingRenderer();
+  const tree = new Tree().nodes(nodes).expanded(["a", "c"]);
+  const pane = new Box().scrollY().child(tree);
+  const mounted = new WidgetNode("column").append(pane).mount(renderer, "window");
+  // The tree is 400 tall and shows everything; the pane shows 0–100.
+  renderer.commandResults.push(layout(0, 400), layout(0, 100), layout(300, 18));
+  tree.value("c1");
+  expect(scrolls(renderer)).toHaveLength(1);
+  renderer.commandResults.push(layout(0, 400), layout(0, 100), layout(40, 18));
+  tree.value("a1");
+  expect(scrolls(renderer)).toHaveLength(1);
+  mounted.dispose();
+});
+
+test("re-pushing the same value never re-opens a branch the user closed", () => {
+  const { tree, mounted, renderer, rowId, toggles, selects } = fixture();
+  tree.value("a1");
+  expect(toggles).toEqual(["a:open"]);
+  const reveals = () => scrolls(renderer).filter((c) => c.block === "center");
+  expect(reveals()).toHaveLength(1);
+  // The user closes A with its twisty (the selection stays A1, hidden).
+  const twisty = tree.childNodes.find((row) => row.id === rowId("a"))!.childNodes[0];
+  renderer.emit({
+    type: "press",
+    id: twisty.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { ...noMods },
+  });
+  expect(toggles).toEqual(["a:open", "a:shut"]);
+  // Filer's refresh: expanded() then value(currentPath), unchanged.
+  tree.expanded([]).value("a1");
+  expect(toggles).toEqual(["a:open", "a:shut"]);
+  // (The visibility repair's own nearest-scroll to A is not a reveal.)
+  expect(reveals()).toHaveLength(1);
+  expect(selects).toEqual([]);
+  mounted.dispose();
+});
+
+test("the app echoing a click reveals nothing", () => {
+  const { tree, mounted, renderer, rowId, toggles } = fixture();
+  renderer.emit({
+    type: "press",
+    id: rowId("b")!,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { ...noMods },
+  });
+  tree.value("b");
+  expect(scrolls(renderer)).toEqual([]);
+  expect(toggles).toEqual([]);
+  mounted.dispose();
+});
+
+test("a reveal waits for its node and for the tree to be laid out", () => {
+  const renderer = new RecordingRenderer();
+  const toggles: string[] = [];
+  // A path named at construction, before the nodes arrive.
+  const tree = new Tree().value("c1");
+  tree.onToggle((id, open) => toggles.push(`${id}:${open ? "open" : "shut"}`));
+  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  expect(scrolls(renderer)).toEqual([]);
+  // A hidden tab: the tree has no height, so the scroll waits.
+  renderer.commandResults.push(layout(0, 0));
+  tree.nodes(nodes);
+  expect(toggles).toEqual(["c:open"]);
+  expect(scrolls(renderer)).toEqual([]);
+  // Shown again: its own resize finishes the reveal (a row's does not).
+  const c1 = tree.childNodes.find((row) => row.state.semantics.label === "C1")!;
+  renderer.emit({ type: "resize", id: c1.id, width: 100, height: 18 });
+  expect(scrolls(renderer)).toEqual([]);
+  renderer.commandResults.push(layout(0, 200), layout(300, 18));
+  renderer.emit({ type: "resize", id: tree.id, width: 100, height: 200 });
+  expect(scrolls(renderer).map((c) => c.id)).toEqual([c1.id]);
+  // Done: a later resize does not scroll again.
+  renderer.emit({ type: "resize", id: tree.id, width: 100, height: 240 });
+  expect(scrolls(renderer)).toHaveLength(1);
+  mounted.dispose();
+});
+
+test("an onToggle handler that re-pushes the tree during a reveal", () => {
+  const deep: TreeNode[] = [
+    {
+      id: "r",
+      label: "R",
+      children: [
+        {
+          id: "m",
+          label: "M",
+          children: [{ id: "k", label: "K", children: [{ id: "leaf", label: "Leaf" }] }],
+        },
+      ],
+    },
+    { id: "z", label: "Z" },
+  ];
+  const renderer = new RecordingRenderer();
+  const open = new Set<string>();
+  const tree = new Tree();
+  // Help's shape: mirror each report, then rebuild nodes + expanded — so
+  // the deeper ancestors are closed again for a moment by each partial set.
+  tree.onToggle((id, isOpen) => {
+    if (isOpen) open.add(id);
+    else open.delete(id);
+    tree.nodes(deep).expanded(open);
+  });
+  tree.nodes(deep).expanded(open);
+  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  tree.value("leaf");
+  expect([...open]).toEqual(["r", "m", "k"]);
+  // The selection never climbed to a parent on the way.
+  const selected = tree.childNodes.filter((row) => row.state.semantics.selected === true);
+  expect(selected.map((row) => row.state.semantics.label)).toEqual(["Leaf"]);
+  const leaf = tree.childNodes.find((row) => row.state.semantics.label === "Leaf")!;
+  expect(scrolls(renderer).map((c) => [c.id, c.block])).toEqual([[leaf.id, "center"]]);
+  mounted.dispose();
+});
+
+test("an app that closes the revealed branch again wins, and the reveal ends", () => {
+  const renderer = new RecordingRenderer();
+  const tree = new Tree().nodes(nodes);
+  tree.onToggle(() => tree.expanded([]));
+  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  tree.value("c1");
+  expect(scrolls(renderer).filter((c) => c.block === "center")).toEqual([]);
+  // No pending reveal is left to re-open it on the next resize.
+  renderer.emit({ type: "resize", id: tree.id, width: 100, height: 200 });
+  expect(tree.childNodes.map((row) => row.state.semantics.label)).toEqual(["A", "B", "C"]);
+  mounted.dispose();
+});
+
+test("an outside multi-selection reveals its new focus row; an answer does not", () => {
+  const { tree, mounted, renderer, values, click } = multi(nodes, []);
+  const toggles: string[] = [];
+  tree.onToggle((id, open) => toggles.push(`${id}:${open ? "open" : "shut"}`));
+  const reveals = () => scrolls(renderer).filter((c) => c.block === "center");
+  values.set(["c1"]);
+  expect(toggles).toEqual(["c:open"]);
+  expect(reveals()).toHaveLength(1);
+  // A click's proposal, answered by the app: no reveal (the gesture's own
+  // nearest-scroll is all).
+  click("B");
+  expect(reveals()).toHaveLength(1);
+  expect(toggles).toEqual(["c:open"]);
   mounted.dispose();
 });

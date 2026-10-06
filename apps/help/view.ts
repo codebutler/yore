@@ -8,12 +8,12 @@
 //   Developer    — the project's reference docs (README + docs/*.md), plus
 //                  the Application Index and Scripting Reference generated
 //                  from the registry (content.js).
-//   Wren         — the Wren language guide, the core and desktop library
-//                  references and any app's object model (Wrench), built by
-//                  wren-store.ts from source + authored docs/wren/ pages.
-//   System APIs  — every shared module in the js/ tree, grouped by directory
-//                  from the committed sdk-index.json (regenerated on main); each page is generated
-//                  from the module's own source at view time (api-doc.js).
+//   Wren         — the Wren language guide, the core library and the App
+//                  Classes, built by wren-store.ts from source + authored
+//                  docs/wren/ pages.
+//   Reference    — every public module of the SDK, in TypeScript and in Wren
+//                  (a toolbar switch picks which, remembered in Prefs), from
+//                  the generated catalog sdk-index.json (reference.ts).
 //
 // The data model — the SDK index loader, the Contents outline build, markdown
 // page resolution, and the back/forward navigation history — lives in
@@ -23,11 +23,15 @@
 //
 // The article pane is a MarkdownView inside an ordinary scrollY() Box: the
 // page's markdown becomes a StyledDocument of styled runs rendered as toolkit
-// widgets — no HTML, no stylesheet. Links return as href values.
+// widgets — no HTML, no stylesheet. Links return as href values. Wren and
+// TypeScript examples are embeds the view fills with read-only CodeEditors.
 
 import {
   Box,
+  CodeEditor,
   Label,
+  Segmented,
+  Spacer,
   Icon,
   TabbedPane,
   MarkdownView,
@@ -49,15 +53,17 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
-import { linkifyInlineCode } from "./api-doc.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
   ICON_PAGE,
-  createHelpIndex,
+  codeExamples,
+  createHelpReference,
+  linkifyInlineCode,
   loadMarkdown,
+  loadSearchText,
   buildOutline,
   outlineToTreeNodes,
-  ancestors,
   breadcrumb,
   createHelpHistory,
   createHelpSearch,
@@ -68,6 +74,21 @@ import {
   type Outline,
 } from "./store.ts";
 import { createWrenCatalog, type IndexEntry } from "./wren-store.ts";
+import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
+
+/** A Wren example's one unit: each example is a program of its own. */
+const EXAMPLE_UNIT = "example";
+import type { ReferenceLanguage } from "./reference-catalog.ts";
+import {
+  REFERENCE_OVERVIEW,
+  referenceClassTopic,
+  referenceIndexEntries,
+  referenceLinkMap,
+} from "./reference.ts";
 
 // The registry's inferred literal type has no string index — the help pages
 // look apps up dynamically by id.
@@ -78,18 +99,26 @@ export interface HelpView {
   navigate(value: string | null): Promise<void>;
   /** Open the page for Wren class `name` (the Wren overview when none covers
    *  it); see WrenCatalog.classTopic. */
-  navigateToClass(name: string, objectModel?: string): Promise<void>;
+  navigateToClass(name: string): Promise<void>;
   dispose(): void;
 }
 
 function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
-  const helpIndex = createHelpIndex();
+  const reference = createHelpReference();
   const helpHistory = createHelpHistory();
   const wren = createWrenCatalog(APPS_RAW, fetchText);
 
   let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
 
-  const expanded = new Set<string>(["grp:apps", "grp:wren", "grp:dev", "grp:sysapi"]);
+  const expanded = new Set<string>(["grp:apps", "grp:wren", "grp:ref", "grp:dev"]);
+
+  // The Reference's language, remembered across sessions. A deep link from a
+  // Wren editor shows Wren without changing what the reader chose.
+  const storedLanguage = getAppValue("help", "referenceLanguage");
+  const language = signal<ReferenceLanguage>(storedLanguage === "wren" ? "wren" : "ts");
+  const isReferencePage = (value: string | null) =>
+    value === REFERENCE_OVERVIEW || !!value?.startsWith("ref:");
+  let refLinks = new Map<string, string>();
 
   const currentSig = signal<string | null>(null); // mirrors helpHistory.current() for bindings
   const canBack = signal(false);
@@ -103,12 +132,12 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const searchStatus = signal("Type a word or two to search every page.");
   const search = createHelpSearch(
     () => outline,
-    (value) => loadMarkdown(value, APPS, helpIndex, wren),
+    (value) => loadSearchText(value, APPS, reference.catalog(), wren),
   );
 
   const tree = new Tree()
     .padY(4)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .onSelect((id, kind) => {
       if (kind === "leaf") select(id);
     })
@@ -122,7 +151,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     });
 
   function renderTree(showCurrent = true): void {
-    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded(expanded);
+    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded([...expanded]);
     const cur = helpHistory.current();
     if (showCurrent && cur != null) tree.value(cur);
   }
@@ -137,31 +166,92 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
     }
   });
-  const articlePane = new Box().grow().minW(0).minH(0).scrollY().bg(bgWindow()).child(article);
+  const articlePane = new Box()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .scrollY()
+    .background(bgWindow())
+    .child(article);
+
+  /** Hover and Go to Definition in one Wren example: its own program. */
+  function wireExample(editor: CodeEditor, source: string): void {
+    const service = createWrenLanguageService({
+      library: () => wrenLibrary().get(),
+      provider: { units: () => [{ id: EXAMPLE_UNIT, source }] },
+    });
+    const navigation = {
+      app: "help",
+      service,
+      goTo: (place: { line: number; col: number }) => {
+        editor.setSelection({ line: place.line, col: place.col });
+        editor.focus();
+      },
+      openHelp: (help: HelpRef) => void openWrenHelp(help, "help"),
+    };
+    const code = wireCodeLanguage(editor, {
+      service,
+      unit: EXAMPLE_UNIT,
+      window: cx.window,
+      readOnly: true,
+      goTo: (definition) => void goToDefinition(definition, navigation),
+      openHelp: navigation.openHelp,
+    });
+    editor.onKeyStroke((key) => {
+      if (key.kind !== "down" || key.key !== "F12" || key.shift || key.ctrl || key.alt || key.meta)
+        return;
+      return code.goToDefinition() ? { type: "consume" } : undefined;
+    });
+  }
 
   async function renderContent(value: string): Promise<void> {
     let md: string;
+    const lang = language.get();
     try {
-      md = await loadMarkdown(value, APPS, helpIndex, wren);
+      md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren);
     } catch (err) {
       md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
     }
-    // Stale-guard: a faster click may have moved on while we awaited.
-    if (helpHistory.current() !== value) return;
-    // Wren pages cross-link class names within the section; everything else
-    // links JS module exports to their System API pages.
-    const links = value.startsWith("wren") ? wren.linkMap() : helpIndex.linkMap();
-    article.document(markdownDocument(linkifyInlineCode(md, links)));
+    // Stale-guard: a faster click (or a language switch) may have moved on
+    // while we awaited.
+    if (helpHistory.current() !== value || language.get() !== lang) return;
+    // Wren pages cross-link the core classes first; every page links the
+    // reference's modules and classes.
+    const all = value.startsWith("wren") ? new Map([...refLinks, ...wren.linkMap()]) : refLinks;
+    // A page does not link to itself.
+    const links = new Map([...all].filter(([, target]) => target !== value));
+    const built = codeExamples(markdownDocument(linkifyInlineCode(md, links)));
+    // The page's examples are read-only editors in its embed blocks. A Wren
+    // one reads like code in an editor: hover says what a name is, F12 and
+    // the right-click menu go to its definition or its Help page.
+    article.clearEmbeds();
+    for (const [key, example] of built.examples) {
+      const editor = new CodeEditor()
+        .language(example.language)
+        .doc(example.text)
+        .readOnly(true)
+        .fitContent()
+        .mT(4)
+        .mB(14);
+      if (example.language === "wren") wireExample(editor, example.text);
+      article.embed(key, editor);
+    }
+    article.document(built.document);
     articlePane.scrollTo(0, 0);
   }
 
   // Reflect the active topic in the tree, the Index list, the window title,
   // and the locator.
   function syncSelection(value: string): void {
-    for (const id of ancestors(outline.parentOf, value)) expanded.add(id);
+    // The tree reveals a page it did not select itself: it opens the page's
+    // folders (onToggle above mirrors them into `expanded`) and scrolls the
+    // row in, once the Contents tab is showing.
     renderTree();
     currentSig.set(value);
-    const label = outline.labelOf.get(value);
+    // An Overview page is named by its section (a module's is the module).
+    const own = outline.labelOf.get(value);
+    const label =
+      own === "Overview" ? (outline.labelOf.get(outline.parentOf.get(value) ?? "") ?? own) : own;
     cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
     locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
   }
@@ -200,35 +290,82 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   // the shared base-sheet rule already supplies the hover/press wash AND the
   // [disabled] opacity/cursor/pointer-events treatment, so no inline style
   // overrides are needed here.
-  const navGroup = new NavGroup({
-    gap: 2,
-    back: { tooltip: "Back", enabled: canBack, onClick: () => cx.dispatch("back") },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => cx.dispatch("forward") },
-    home: { tooltip: "Home", onClick: () => cx.dispatch("home") },
-  });
+  const navGroup = new NavGroup({ gap: 2, home: { tooltip: "Home" } })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => cx.dispatch("back"))
+    .onForward(() => cx.dispatch("forward"))
+    .onHome(() => cx.dispatch("home"));
+  const languageSwitch = new Segmented<ReferenceLanguage>([
+    { value: "ts", label: "TypeScript" },
+    { value: "wren", label: "Wren" },
+  ])
+    .bindValue(language)
+    .onChange((value) => language.set(value))
+    .onChange((lang) => setAppValue("help", "referenceLanguage", lang))
+    .flexNone()
+    .tooltip("The language the API Reference is shown in");
   const toolbar = new Toolbar()
     .gap(2)
     .child(navGroup)
     .child(
-      new Label().mL(10).size(13).color(fg(0.7)).clip().nowrap().ellipsis().bindText(locatorText),
-    );
+      new Label()
+        .mL(10)
+        .size(13)
+        .foreground(fg(0.7))
+        .clip()
+        .nowrap()
+        .ellipsis()
+        .minW(0)
+        .bindText(locatorText),
+    )
+    .child(new Spacer())
+    .child(languageSwitch);
+
+  // A switch re-labels the Reference's classes (`LocalDate` is Wren's
+  // `Date`) and shows the open page in the new language.
+  let seenLanguage = language.get();
+  effect(() => {
+    const lang = language.get();
+    if (lang === seenLanguage) return;
+    seenLanguage = lang;
+    outline = buildOutline(APPS, reference.catalog(), lang, wren);
+    renderTree();
+    const cur = helpHistory.current();
+    if (cur != null) {
+      syncSelection(cur);
+      if (isReferencePage(cur)) void renderContent(cur);
+    }
+  });
 
   // ── Left pane: Contents tree + Index + Search ──────────────────────
   const indexRows = computed(() => filterIndexEntries(indexEntries.get(), indexQuery.get()));
-  const indexList = new VirtualList(
-    indexRows,
-    { estimateSize: 26, key: (entry) => `${entry.label}\u0000${entry.value}` },
-    (entry) =>
-      new ListRow({
-        selected: computed(() => currentSig.get() === entry.get().value),
-        onClick: () => select(entry.get().value),
-      })
-        .h(26)
-        .boxBorder()
-        .padY(0)
-        .nowrap()
-        .child(new Span().bindText(computed(() => entry.get().label)).ellipsis()),
-  )
+  const indexByKey = new Map<string, { label: string; value: string }>();
+  const indexKeys = computed(() => {
+    indexByKey.clear();
+    return indexRows.get().map((entry) => {
+      const key = `${entry.label}\u0000${entry.value}`;
+      indexByKey.set(key, entry);
+      return key;
+    });
+  });
+  const indexList: VirtualList = new VirtualList({ estimateSize: 26 })
+    .bindKeys(indexKeys)
+    .onRowNeeded(({ key }) => {
+      const entry = indexByKey.get(key);
+      if (!entry) return;
+      indexList.setRow(
+        key,
+        new ListRow()
+          .bindSelected(computed(() => currentSig.get() === entry.value))
+          .onClick(() => select(entry.value))
+          .h(26)
+          .boxBorder()
+          .padY(0)
+          .nowrap()
+          .child(new Span(entry.label).ellipsis()),
+      );
+    })
     .grow()
     .minH(0)
     .thinScrollbar();
@@ -237,7 +374,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .grow()
     .minH(0)
     .child(
-      new SearchField(indexQuery, { placeholder: "Type a keyword" })
+      new SearchField({ placeholder: "Type a keyword" })
+        .bindValue(indexQuery)
+        .onInput((value) => indexQuery.set(value))
         .flexNone()
         .borderBottom(accent(0.15)),
     )
@@ -276,53 +415,46 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .grow()
     .minH(0)
     .child(
-      new SearchField(searchQuery, { placeholder: "Search all pages" })
+      new SearchField({ placeholder: "Search all pages" })
+        .bindValue(searchQuery)
+        .onInput((value) => searchQuery.set(value))
         .flexNone()
         .borderBottom(accent(0.15)),
     )
-    .child(new Label().padX(10).padY(4).size(13).color(fg(0.6)).bindText(searchStatus))
+    .child(new Label().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       each(
         searchResults,
         (hit) =>
-          new ListRow({
-            leading: new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7),
-            selected: computed(() => currentSig.get() === hit.value),
-            onClick: () => select(hit.value),
-          })
+          new ListRow({ leading: new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7) })
+            .bindSelected(computed(() => currentSig.get() === hit.value))
+            .onClick(() => select(hit.value))
             .nowrap()
             .child(new Span().text(hit.label).ellipsis()),
         new Box().flexCol().grow().minH(0).scrollY().thinScrollbar(),
       ),
     );
 
-  const paneTabs = new TabbedPane(
-    [
-      { value: "contents", label: "Contents" },
-      { value: "index", label: "Index" },
-      { value: "search", label: "Search" },
-    ],
-    pane,
-  )
-    .flexNone()
+  const paneTabs = new TabbedPane([
+    { value: "contents", label: "Contents" },
+    { value: "index", label: "Index" },
+    { value: "search", label: "Search" },
+  ])
+    .bindValue(pane)
+    .onChange((value) => pane.set(value))
     .pane("contents", new Box().grow().minH(0).scrollY().thinScrollbar().child(tree))
     .pane("index", indexPane)
     .pane("search", searchPane);
 
-  const leftPane = new Box()
-    .flexCol()
-    .minH(0)
-    .p(6)
-    .bg(accent(0.04))
-    .child(paneTabs)
-    .child(paneTabs.panes);
+  const leftPane = new Box().flexCol().minH(0).background(accent(0.04)).child(paneTabs);
 
   // ── Assembly ────────────────────────────────────────────────────────
-  // `slotPx` is the classic leftPane's declared 210px border-box width, whose
-  // now-removed 1px borderRight the divider replaces.
+  // `slotPx` is the rail's border-box width including the divider. 224 fits
+  // the Contents/Index/Search strip's natural 220px; the classic 210 clipped
+  // Search and, since tab strips overflow into a » menu, hid it.
   const split = new SplitView(leftPane, articlePane, {
     persistKey: "help.sidebar.w",
-    slotPx: 210,
+    slotPx: 224,
     min: 150,
     max: 420,
   });
@@ -330,17 +462,36 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   cx.window.fill().minH(0);
   const root = cx.window.child(toolbar.flexNone()).child(split);
 
-  async function navigate(value: string | null): Promise<void> {
-    await Promise.all([helpIndex.ensureLoaded(), wren.ensureLoaded()]);
-    outline = buildOutline(APPS, helpIndex, wren);
-    indexEntries.set(buildIndexEntries(outline, wren.indexEntries()));
+  let loaded = false;
+  async function load(): Promise<void> {
+    if (loaded) return;
+    await Promise.all([reference.ensureLoaded(), wren.ensureLoaded()]);
+    loaded = true;
+    const catalog = reference.catalog();
+    refLinks = catalog ? referenceLinkMap(catalog) : new Map();
+    outline = buildOutline(APPS, catalog, language.get(), wren);
+    indexEntries.set(
+      buildIndexEntries(outline, [
+        ...wren.indexEntries(),
+        ...(catalog ? referenceIndexEntries(catalog) : []),
+      ]),
+    );
     renderTree();
+  }
+
+  async function navigate(value: string | null): Promise<void> {
+    await load();
     select(value || helpHistory.current() || "welcome");
   }
 
-  async function navigateToClass(name: string, objectModel?: string): Promise<void> {
-    await wren.ensureLoaded();
-    await navigate(wren.classTopic(name, objectModel) ?? "wren");
+  async function navigateToClass(name: string): Promise<void> {
+    await load();
+    const catalog = reference.catalog();
+    const topic = wren.classTopic(name, (n) => (catalog ? referenceClassTopic(catalog, n) : null));
+    // A Wren editor asked: show the Wren side, without storing it as the
+    // reader's choice.
+    if (topic && isReferencePage(topic)) language.set("wren");
+    await navigate(topic ?? "wren");
   }
 
   return { root, navigate, navigateToClass };

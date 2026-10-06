@@ -87,7 +87,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .flexNone()
     .padX(10)
     .padY(4)
-    .bg(fg(0.06))
+    .background(fg(0.06))
     .borderBottom(fg(0.2))
     .size(13)
     .lineHeight(1.3)
@@ -110,7 +110,12 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   let previewHtml = "";
   const realizePreview = () => {
     if (!previewFrame) {
-      previewFrame = new WebView().sandbox("").grow().minW(0).bg(bgWindow()).document(previewHtml);
+      previewFrame = new WebView()
+        .sandbox("")
+        .grow()
+        .minW(0)
+        .background(bgWindow())
+        .document(previewHtml);
       previewPane.child(previewFrame);
     }
   };
@@ -127,7 +132,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   const lineCol = new Label().text("Line 1, Col 1").tabularNums();
   const words = new Label().text("0 words");
   const chars = new Label().text("0 chars").tabularNums();
-  const sep = () => new Label().text("·").color(fg(0.45)).padX(2);
+  const sep = () => new Label().text("·").foreground(fg(0.45)).padX(2);
 
   const previewToggle = new GhostButton()
     .child(new Icon("eye").w(14).h(14))
@@ -150,7 +155,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .child(previewToggle)
     .child(shareStatus);
 
-  window.flexCol().fill().bg(bgWindow());
+  window.flexCol().fill().background(bgWindow());
   const root = window.child(banner).child(split).child(statusbar);
 
   return {

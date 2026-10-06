@@ -139,7 +139,7 @@ const scriptIds = new WeakMap<object, string>();
 
 export function ensureWindowId(win: DispatchWin | null | undefined) {
   if (!win) return null;
-  const instanceKey = win.instanceKey();
+  const instanceKey = windowSystem(win).instanceKey();
   if (instanceKey != null) return instanceKey;
   const existing = scriptIds.get(win);
   if (existing) return existing;
@@ -157,9 +157,10 @@ function snapshotWindow(win: DispatchWin) {
     id: ensureWindowId(win),
     app: win.app() || null,
     label: win.label() || "",
-    group: win.group(),
-    minimized: win.frameState().minimized,
-    focused: win.frameState().active,
+    group: windowSystem(win).group(),
+    minimized: windowSystem(win).frameState().minimized,
+    collapsed: windowSystem(win).frameState().collapsed === true,
+    focused: windowSystem(win).frameState().active,
     bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
   };
 }
@@ -168,7 +169,15 @@ function snapshotWindow(win: DispatchWin) {
 // `group` is deliberately read-only: regrouping a live window would orphan
 // its cluster members (issue #63). Pure — bun-tested without a DOM.
 const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
-const WINDOW_READ_ONLY_PROPS = new Set(["group", "app", "id", "label", "minimized", "focused"]);
+const WINDOW_READ_ONLY_PROPS = new Set([
+  "group",
+  "app",
+  "id",
+  "label",
+  "minimized",
+  "collapsed",
+  "focused",
+]);
 
 export function validateWindowSet(prop: string, value: unknown) {
   if (!WINDOW_SETTABLE_PROPS.has(prop)) {
@@ -252,7 +261,7 @@ export function createAppDispatcher({
     if (!win) return;
     // flag("closed") covers a hidden window still mid-fade (hideWindowGroup
     // adds minimized only after the fade-out completes).
-    const state = win.frameState();
+    const state = windowSystem(win).frameState();
     if (state.minimized || state.closed) {
       const restore = wm.restoreWindow || (await import("../system/windows.ts")).restoreWindow;
       restore(win);
@@ -267,10 +276,10 @@ export function createAppDispatcher({
   function frontWindowOf(id: string) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
-      if (w && !w.frameState().closed) return w;
+      if (w && !windowSystem(w).frameState().closed) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w) => w.frameState().active) || wins[wins.length - 1] || null;
+    return wins.find((w) => windowSystem(w).frameState().active) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
@@ -351,7 +360,7 @@ export function createAppDispatcher({
     // are already foreground by virtue of starting.
     if (WINDOWED_KINDS.has(entry.kind || "")) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w) => !w.frameState().minimized) || wins[0];
+      const first = wins.find((w) => !windowSystem(w).frameState().minimized) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
@@ -432,6 +441,12 @@ export function createAppDispatcher({
     return snapshotWindow(resolveWinRef(ref));
   }
 
+  /** The snapshot of a desktop window an app owns (its obstacle, B5), or
+   *  null for a window of no app. */
+  function windowSnapshot(win: DispatchWin) {
+    return win.app() ? snapshotWindow(win) : null;
+  }
+
   async function actOnWindow(ref: WinRef, method: string) {
     const win = resolveWinRef(ref);
     await gate(ref?.app || "", method);
@@ -451,6 +466,10 @@ export function createAppDispatcher({
         return null;
       case "restore":
         wa.restoreWindow(win);
+        return null;
+      case "collapse":
+      case "expand":
+        wa.setWindowCollapsed(win, method === "collapse");
         return null;
       default:
         fail("UNKNOWN_VERB", `window method "${method}" not supported`);
@@ -666,9 +685,11 @@ export function createAppDispatcher({
     tell,
     getWindow,
     actOnWindow,
+    windowSnapshot,
     setWindowProp,
   };
 }
 
 export { DispatchError };
 import { YoreError } from "../std/errors.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";

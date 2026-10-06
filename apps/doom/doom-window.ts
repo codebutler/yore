@@ -20,9 +20,6 @@
 // fires when the user clicks Host/Join (or enters the join sub-screen,
 // which begins scanning). Single-player never touches the network.
 
-import { getProc } from "../../sdk/system/apps.ts";
-import { alertDialog } from "../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten.ts";
 import {
   Box,
   Button,
@@ -32,14 +29,14 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
+  type DoomBootPolicy,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
-import type {
-  DoomBootPolicy,
-  DoomMode,
-} from "../../sdk/platform/renderer/engine-surface-contract.ts";
 import * as net from "./net.ts";
+
+type DoomMode = "sp" | "host" | "join";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
 interface LobbyMatch {
@@ -61,21 +58,28 @@ export function createDoomDriver(container: Box): DoomDriver {
   const stage = new Box()
     .relative()
     .clip()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .w(640)
     .h(480)
     .flexRow()
     .items("center")
     .justify("center");
   container.child(stage);
-  const engineSurface = new EngineSurface("doom", {
-    doom: { prepare: bootEngineWhenReady, shutdown: async () => {} },
-  })
+  const engineSurface = new EngineSurface("doom")
     .absolute()
     .inset(0)
     .park()
     .onStatus((message) => {
       if (message === "Idle") engineSurface.park();
+    })
+    // Another classic-glue engine is running (the surface has told the user
+    // to quit it): back to the mode picker, out of any match.
+    .onBusy(() => {
+      const mode = bootMode;
+      bootStarted = false;
+      bootMode = null;
+      showPicker();
+      if (mode === "host" || mode === "join") void net.leaveMatch?.();
     });
   stage.child(engineSurface);
 
@@ -89,20 +93,19 @@ export function createDoomDriver(container: Box): DoomDriver {
       .gap(6)
       .align("center")
       .p(24)
-      .bg(hex("#050000"))
-      .radialGradient(
-        "ellipse",
-        [50, 50],
-        [{ color: rgb(80, 8, 8, 0.45) }, { color: rgb(0, 0, 0, 0.85), position: 60 }],
-      )
-      .color(hex("#eee"))
+      .background(hex("#050000"))
+      .radialGradient("ellipse", 50, 50, [
+        { color: rgb(80, 8, 8, 0.45) },
+        { color: rgb(0, 0, 0, 0.85), position: 60 },
+      ])
+      .foreground(hex("#eee"))
       .font("'VT323', monospace");
   const title = (): Span =>
     new Span("DOOM")
       .workbenchFont()
       .size(42)
       .letterSpacing(0.18)
-      .color(hex("#d83b2c"))
+      .foreground(hex("#d83b2c"))
       .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0);
   const modeButtons = (): Box => new Box().flexCol().gap(10).mT(18).minW(220);
   const modeButton = (label: string, variant: "normal" | "primary" | "secondary" = "normal") => {
@@ -111,24 +114,24 @@ export function createDoomDriver(container: Box): DoomDriver {
       .size(15)
       .padY(9)
       .padX(14)
-      .bg(
+      .background(
         variant === "secondary"
           ? transparent()
           : rgb(216, 59, 44, variant === "primary" ? 0.35 : 0.18),
       )
       .border(variant === "secondary" ? rgb(255, 255, 255, 0.25) : rgb(216, 59, 44, 0.55))
-      .color(hex("#eee"))
+      .foreground(hex("#eee"))
       .cursor("pointer")
       .letterSpacing(0.05)
-      .align("center")
-      .when(variant === "primary", (b) => b.weight(600))
-      .when(variant === "secondary", (b) => b.opacity(0.75));
-    return button.hover((b) =>
+      .align("center");
+    if (variant === "primary") button.weight(600);
+    if (variant === "secondary") button.opacity(0.75);
+    return button.hover(
       variant === "primary"
-        ? b.bg(rgb(216, 59, 44, 0.55))
+        ? new Style().background(rgb(216, 59, 44, 0.55))
         : variant === "secondary"
-          ? b.bg(rgb(255, 255, 255, 0.08)).opacity(1)
-          : b.bg(rgb(216, 59, 44, 0.32)),
+          ? new Style().background(rgb(255, 255, 255, 0.08)).opacity(1)
+          : new Style().background(rgb(216, 59, 44, 0.32)),
     );
   };
 
@@ -145,7 +148,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       .size(12)
       .padY(1)
       .padX(4)
-      .bg(rgb(255, 255, 255, 0.08))
+      .background(rgb(255, 255, 255, 0.08))
       .rounded(2),
   );
   const placeholderEmpty = placeholder().children([
@@ -194,7 +197,7 @@ export function createDoomDriver(container: Box): DoomDriver {
     .maxH(160)
     .scrollY()
     .border(rgb(216, 59, 44, 0.4))
-    .bg(rgb(0, 0, 0, 0.4));
+    .background(rgb(0, 0, 0, 0.4));
   const joinButtons = modeButtons()
     .display("none")
     .children([
@@ -274,7 +277,10 @@ export function createDoomDriver(container: Box): DoomDriver {
   }
 
   function startEngine(mode: DoomMode): void {
-    engineSurface.unpark().load({ url: `doom://${mode}` });
+    void bootEngineWhenReady(mode).then((policy) => {
+      if (policy) engineSurface.unpark().load({ url: `doom://${mode}`, doom: policy });
+      else engineSurface.park();
+    });
   }
 
   // Begin live-listing matches while on the join sub-screen. The user can Back
@@ -282,18 +288,20 @@ export function createDoomDriver(container: Box): DoomDriver {
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
 
-    status.text("Connecting…").color(hex("#eee")).opacity(0.7);
+    status.text("Connecting…").foreground(hex("#eee")).opacity(0.7);
 
     let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
       const e = err as { code?: string; message?: string } | null;
-      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color(hex("#d83b2c"));
+      status
+        .text("Offline (" + (e?.code || e?.message || "error") + ")")
+        .foreground(hex("#d83b2c"));
       return;
     }
 
-    status.text("Online — scanning for matches").color(hex("#79c46a")).opacity(1);
+    status.text("Online — scanning for matches").foreground(hex("#79c46a")).opacity(1);
 
     let lastKey = "";
     let alive = true;
@@ -348,7 +356,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .padX(8)
         .cursor("pointer")
         .align("left")
-        .hover((r) => r.bg(rgb(216, 59, 44, 0.25)))
+        .hover(new Style().background(rgb(216, 59, 44, 0.25)))
         .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);
@@ -359,29 +367,10 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   async function bootEngineWhenReady(mode: DoomMode): Promise<DoomBootPolicy | null> {
     if (bootStarted) return null;
-    // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run at a
-    // time — they share emscripten's window globals. Claim the slot
-    // synchronously so a concurrent launch is refused, not booted over us.
-    try {
-      acquireSlot("doom", "DOOM");
-    } catch (e) {
-      if (e instanceof EngineBusyError) {
-        await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
-          title: "Can't start DOOM",
-          parent: null, // centered screen modal, not a sheet on the running emulator
-          // Goes with the app when it is killed or quit.
-          signal: getProc("doom").signal,
-        });
-        return null;
-      }
-      throw e;
-    }
-
     bootStarted = true;
     bootMode = mode;
-    // Hold the slot only while the engine is actually running; on any bail-out
-    // reset boot state and release. A live engine is released later by
-    // teardown → shutdownEngine.
+    // On any bail-out before the engine loads, reset the boot state. The
+    // engine surface holds the emscripten slot while DOOM runs.
     let running = false;
     try {
       stopJoinScan();
@@ -420,17 +409,15 @@ export function createDoomDriver(container: Box): DoomDriver {
       if (!running) {
         bootStarted = false;
         bootMode = null;
-        releaseSlot("doom");
       }
     }
   }
 
   async function teardown(): Promise<void> {
     stopJoinScan();
-    // The platform owns native engine teardown; app policy only releases its
-    // slot and leaves the network session.
+    // The platform owns native engine teardown and the emscripten slot; app
+    // policy only leaves the network session.
     engineSurface.dispose();
-    releaseSlot("doom");
     await net.leaveLobby?.();
     await net.leaveMatch?.();
     net.uninstallPolyfill?.();

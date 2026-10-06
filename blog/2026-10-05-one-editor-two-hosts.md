@@ -565,10 +565,38 @@ Cut/Paste before clipboard access, while allowing Copy and editing in search.
 The Text PR's E2E run also exposed a test-startup race in the QEMU audio probe.
 It treated a service-worker controller plus a 1.5-second sleep as proof that the
 desktop environment existed. On the runner, the module graph was still loading
-and the test failed before booting its guest. The probe now waits for the actual
-desktop Start button before opening its retained surface. The existing audio
+and the test failed before booting its guest. The first correction waited for the actual
+desktop Start button before opening its retained surface; integration with main
+now uses its direct desktop-environment readiness check. The existing audio
 E2E passes locally with non-silent PCM reaching the bridge; the audio assertions
 and guest deadlines are unchanged.
+
+### Merging without losing the editor that grew alongside it
+
+By the time the code-editor PR was ready for integration, main had gained a live
+menu tree, typed Wren, TypeScript examples and context-sensitive suggestions.
+Deleting the old browser adapter was no longer enough: its newer behaviors had to
+move into the shared session too. Type hints now carry their insertion text through
+both renderers, but the session checks the current document and hint before making
+an undoable change. Rendering a stale label must never grant permission to edit a
+new document.
+
+The native file journeys found the more surprising conflict. The new menu tree
+invoked handlers but threw away their returned promises. Open appeared complete
+before the selected document existed, and Export appeared complete before its file
+was written. Retaining asynchronous completion in the host menu projection restored
+the existing document contract. The test also waits for all handlers before returning
+the original failure object. The UI abstraction changed; its ownership obligations
+still applied.
+
+The integrated Metal editing and persistence journeys pass, as does Text's
+controlled speech-retirement test. Local full-suite timing remains an explicit
+caveat: the two Wren worker-startup budgets also fail on a clean checkout of current
+main, and a Help-example timeout passes in isolation. Those are recorded failures,
+not a reason to raise a budget or label the local suite green. The code editor can
+be reviewed separately from the rich-text work, with both its evidence and its
+remaining limits visible.
+
 
 
 Rich text starts at a different boundary from plain text. Page persists HTML,
@@ -1710,3 +1738,25 @@ The next full run passes all four gates: 7,227 tests passed, 62 conditional skip
 and zero failures. The original timing assertions remain intact, and the earlier
 failed runs stay in the validation record. Native Page's block layout and mounted
 surface are still ahead.
+
+
+## Rejoining the desktop after Text shipped
+
+Merging Text first gave the rich editor a concrete shared foundation, but it
+also exposed how much the desktop had changed while the document model was
+being built. The newer toolkit uses live Menu objects, hides widget state
+behind its internal access boundary, and generates Wren bindings from the
+public TypeScript API. Keeping the rich branch's old surface signatures would
+have discarded those changes. The integration instead retains awaited editing
+receipts and adapts them to the current public API, including named history
+records and failure notifications that can rethrow their original rejection.
+
+The rendering dependency needed the same care. Main had reduced CanvasKit's
+initial memory and added shared-module instantiation while the rich branch
+had corrected inline CSS line height. Choosing either generated binary would
+lose the other change. Both recorded patches now build together using the
+pinned toolchain. The CPU smoke render and actual native paragraph suite pass;
+that says the typography survived integration, not that Page is ready to use
+on native. Its mounted input surface and complete document journeys are still
+the next work. The first repository-wide run also retains its two worker
+boot timing failures and local-server sandbox failure; no budget was changed.

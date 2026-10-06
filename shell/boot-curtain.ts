@@ -11,12 +11,12 @@ export function createRetainedBootPresentation(
   const curtains = new Map<BootCurtain, { unmount(): void; label: Para }>();
   function mountBootCurtain(): BootCurtain {
     const token: BootCurtain = { kind: "boot-curtain" };
-    const label = new Para().hidden(true).color(accentColor());
+    const label = new Para().hidden(true).foreground(accentColor());
     const root = new Box()
       .fixed()
       .inset(0)
       .z(Z_LAYERS.curtain)
-      .bg(windowColor())
+      .background(windowColor())
       .linearGradient(160, [
         { color: accentColor(0.4), position: 0 },
         { color: windowColor(), position: 100 },

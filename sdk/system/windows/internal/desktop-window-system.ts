@@ -9,6 +9,7 @@ import {
   setWindowUserClosed,
 } from "./window-policy-state.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopWindowSystemCallbacks {
   readonly windowsChanged: () => void;
@@ -98,6 +99,28 @@ export class DesktopWindowSystem {
   }
   readonly #transients: Array<{ win: Window; parent: Window | null; current(): boolean }> = [];
 
+  /** Accepted transient lifetimes, independent of how either host paints them. */
+  modalityState(): {
+    readonly modalOpen: boolean;
+    readonly sheetOpen: boolean;
+    readonly modalPolicyCount: number;
+    readonly sheetPolicyCount: number;
+  } {
+    let modalPolicyCount = 0;
+    let sheetPolicyCount = 0;
+    for (const transient of this.#transients) {
+      if (!transient.current()) continue;
+      if (transient.parent) sheetPolicyCount++;
+      else modalPolicyCount++;
+    }
+    return {
+      modalOpen: modalPolicyCount > 0,
+      sheetOpen: sheetPolicyCount > 0,
+      modalPolicyCount,
+      sheetPolicyCount,
+    };
+  }
+
   constructor(
     scheduler: UiScheduler,
     callbacks: DesktopWindowSystemCallbacks,
@@ -154,8 +177,10 @@ export class DesktopWindowSystem {
 
   members(win: Window): readonly Window[] {
     if (!this.#isRegistered(win)) return [];
-    const group = win.group();
-    return group ? this.windows().filter((candidate) => candidate.group() === group) : [win];
+    const group = windowSystem(win).group();
+    return group
+      ? this.windows().filter((candidate) => windowSystem(candidate).group() === group)
+      : [win];
   }
 
   setOwner(win: Window, owner: Window | null): void {
@@ -211,12 +236,14 @@ export class DesktopWindowSystem {
       if (previous && previousRegistration?.current() && previous._presentationAlive())
         this.#syncInputLead(previous, previousRegistration.current);
       else this.focusPrevious();
+      if (index >= 0) this.#callbacks.windowsChanged();
     };
     try {
       if (parent) this.setOwner(win, parent);
       win.setGeometry({ zIndex: this.#nextZ(win) });
       this.#activationOperation++;
       this.#syncInputLead(win, record.current);
+      this.#callbacks.windowsChanged();
       return release;
     } catch (error) {
       try {
@@ -257,7 +284,7 @@ export class DesktopWindowSystem {
     if (transient) {
       if (transient.parent) this.#raiseWindow(transient.parent);
       this.#syncInputLead(admitted, () => this.#isRegistered(admitted));
-      return admitted === win ? win.captureFrameTransition() : null;
+      return admitted === win ? windowSystem(win).captureFrameTransition() : null;
     }
     return this.#raiseWindow(win);
   }
@@ -270,7 +297,7 @@ export class DesktopWindowSystem {
     const group = this.members(win);
     if (!ownsOperation()) return null;
     let ordered: Window[];
-    if (group.some((member) => member.usesIndependentStack())) {
+    if (group.some((member) => windowSystem(member).usesIndependentStack())) {
       const ownedInGroup = new Set(
         this.#ownedDescendants(win).filter((owned) => group.includes(owned)),
       );
@@ -301,9 +328,9 @@ export class DesktopWindowSystem {
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const item of this.windows()) {
       if (!ownsOperation()) return null;
-      if (!orderedSet.has(item) && item.frameState().active) {
+      if (!orderedSet.has(item) && windowSystem(item).frameState().active) {
         if (!ownsOperation()) return null;
-        const transition = item.applyFrameState({ active: false });
+        const transition = windowSystem(item).applyFrameState({ active: false });
         if (!transition.current() || !ownsOperation()) return null;
         deactivated.push(transition);
       }
@@ -318,7 +345,7 @@ export class DesktopWindowSystem {
       item.setGeometry({ zIndex: this.#nextZ(item) });
       if (!ownsOperation() || !this.#isRegistered(item)) return null;
       if (orderedSet.has(item)) {
-        const transition = item.applyFrameState({ active: true, attention: false });
+        const transition = windowSystem(item).applyFrameState({ active: true, attention: false });
         if (!transition.current() || !ownsOperation()) return null;
         if (item === win) windowTransition = transition;
         activated.push({ item, transition });
@@ -357,9 +384,9 @@ export class DesktopWindowSystem {
       if (
         this.#isRegistered(candidate) &&
         candidate._presentationAlive() &&
-        !candidate.frameState().pinned &&
-        !candidate.frameState().offDesktop &&
-        !candidate.frameState().minimized
+        !windowSystem(candidate).frameState().pinned &&
+        !windowSystem(candidate).frameState().offDesktop &&
+        !windowSystem(candidate).frameState().minimized
       ) {
         if (!ownsOperation()) return;
         this.bringToFront(candidate);
@@ -370,9 +397,9 @@ export class DesktopWindowSystem {
     for (const candidate of this.windows()) {
       if (!ownsOperation()) return;
       if (!candidate._presentationAlive()) continue;
-      const state = candidate.frameState();
+      const state = windowSystem(candidate).frameState();
       if (state.pinned || state.offDesktop || state.minimized) continue;
-      const zIndex = candidate.authoredGeometry().zIndex ?? 0;
+      const zIndex = windowSystem(candidate).authoredGeometry().zIndex ?? 0;
       if (!ownsOperation()) return;
       visible.push({ window: candidate, zIndex });
     }
@@ -390,14 +417,15 @@ export class DesktopWindowSystem {
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       const candidate = this.#activeStack[index];
       if (!this.#isRegistered(candidate)) continue;
-      const state = candidate.frameState();
+      const state = windowSystem(candidate).frameState();
       if (!state.pinned && !state.minimized) return candidate;
     }
     return null;
   }
 
   activeGroup(): string | null {
-    return this.activeWindow()?.group() ?? null;
+    const active = this.activeWindow();
+    return active ? windowSystem(active).group() : null;
   }
 
   frontmost(app?: string): Window | null {
@@ -408,9 +436,12 @@ export class DesktopWindowSystem {
     }
     const all = this.windows().filter(
       (candidate) =>
-        (app === undefined || candidate.app() === app) && !candidate.frameState().closed,
+        (app === undefined || candidate.app() === app) &&
+        !windowSystem(candidate).frameState().closed,
     );
-    return all.find((candidate) => !candidate.frameState().minimized) ?? all.at(-1) ?? null;
+    return (
+      all.find((candidate) => !windowSystem(candidate).frameState().minimized) ?? all.at(-1) ?? null
+    );
   }
 
   /** Shared semantic show policy. Presentation adapters may decorate accepted
@@ -426,14 +457,14 @@ export class DesktopWindowSystem {
       if (!this.#isRegistered(member)) continue;
       transitions.set(
         member,
-        member.applyFrameState({ closed: false, visible: false, minimized: false }),
+        windowSystem(member).applyFrameState({ closed: false, visible: false, minimized: false }),
       );
     }
     const shown: Window[] = [];
     for (const member of members) {
       const transition = transitions.get(member);
       if (!transition?.current() || !this.#isRegistered(member)) continue;
-      const revealed = member.applyFrameState({ visible: true });
+      const revealed = windowSystem(member).applyFrameState({ visible: true });
       if (revealed.current() && this.#isRegistered(member)) shown.push(member);
     }
     if (bringToFront && record.active) this.bringToFront(win);
@@ -451,7 +482,7 @@ export class DesktopWindowSystem {
     for (const { member, registration } of members) {
       if (!lead.current() || !registration?.current() || isWindowUserClosed(member)) continue;
       this.#cancelHide(member);
-      const transition = member.applyFrameState({ minimized: true, active: false });
+      const transition = windowSystem(member).applyFrameState({ minimized: true, active: false });
       if (!transition.current() || !registration.current()) continue;
       this.removeFromActiveStack(member);
     }
@@ -478,8 +509,8 @@ export class DesktopWindowSystem {
         !members.every(
           (member) =>
             minimized.get(member)?.current() === true &&
-            member.frameState().closed &&
-            member.frameState().minimized,
+            windowSystem(member).frameState().closed &&
+            windowSystem(member).frameState().minimized,
         )
       )
         return;
@@ -491,7 +522,11 @@ export class DesktopWindowSystem {
     for (const member of members) {
       this.#cancelHide(member);
       if (!this.#isRegistered(member)) continue;
-      const transition = member.applyFrameState({ closed: true, visible: false, active: false });
+      const transition = windowSystem(member).applyFrameState({
+        closed: true,
+        visible: false,
+        active: false,
+      });
       if (!transition.current()) continue;
       this.removeFromActiveStack(member);
       const registration = this.registration(member);
@@ -500,7 +535,7 @@ export class DesktopWindowSystem {
       cancel = registration.delay(this.showHideMilliseconds, () => {
         if (this.#hideDelays.get(member) === cancel) this.#hideDelays.delete(member);
         if (transition.current())
-          minimized.set(member, member.applyFrameState({ minimized: true }));
+          minimized.set(member, windowSystem(member).applyFrameState({ minimized: true }));
         settleIfComplete();
       });
       this.#hideDelays.set(member, cancel);
@@ -512,13 +547,17 @@ export class DesktopWindowSystem {
     if (!registration) return false;
     this.#cancelHide(win);
     setWindowUserClosed(win, true);
-    const transition = win.applyFrameState({ closed: true, visible: false, active: false });
+    const transition = windowSystem(win).applyFrameState({
+      closed: true,
+      visible: false,
+      active: false,
+    });
     if (!transition.current() || !registration.current()) return false;
     this.removeFromActiveStack(win);
     let cancel = () => {};
     cancel = registration.delay(milliseconds, () => {
       if (this.#hideDelays.get(win) === cancel) this.#hideDelays.delete(win);
-      if (transition.current()) win.applyFrameState({ minimized: true });
+      if (transition.current()) windowSystem(win).applyFrameState({ minimized: true });
     });
     this.#hideDelays.set(win, cancel);
     return true;
@@ -529,9 +568,13 @@ export class DesktopWindowSystem {
     if (!registration) return false;
     this.#cancelHide(win);
     setWindowUserClosed(win, false);
-    const hidden = win.applyFrameState({ closed: false, visible: false, minimized: false });
+    const hidden = windowSystem(win).applyFrameState({
+      closed: false,
+      visible: false,
+      minimized: false,
+    });
     if (!hidden.current() || !registration.current()) return false;
-    const revealed = win.applyFrameState({ visible: true });
+    const revealed = windowSystem(win).applyFrameState({ visible: true });
     if (!revealed.current() || !registration.current()) return false;
     return this.bringToFront(win)?.current() === true;
   }
@@ -580,7 +623,7 @@ export class DesktopWindowSystem {
       if (!authorization.current()) return null;
       if (result !== "continue-default") return { kind: "handled" };
     }
-    if (win.group() !== null && !win.isGroupLead()) {
+    if (windowSystem(win).group() !== null && !windowSystem(win).isGroupLead()) {
       if (!authorization.current()) return null;
       this.hideMember(win);
       return { kind: "handled" };
@@ -618,7 +661,7 @@ export class DesktopWindowSystem {
     const transitions: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const member of members) {
       if (!current()) return null;
-      const transition = member.applyFrameState({
+      const transition = windowSystem(member).applyFrameState({
         closed: true,
         visible: false,
         active: false,
@@ -692,8 +735,8 @@ export class DesktopWindowSystem {
     const ownsOperation = () => operation === this.#activationOperation;
     for (const win of this.windows()) {
       if (!ownsOperation() || !this.#isRegistered(win)) return;
-      if (!win.frameState().active) continue;
-      const transition = win.applyFrameState({ active: false });
+      if (!windowSystem(win).frameState().active) continue;
+      const transition = windowSystem(win).applyFrameState({ active: false });
       if (!transition.current() || !ownsOperation()) return;
       this.#clearInputLead(win);
       if (!transition.current() || !ownsOperation()) return;
@@ -716,7 +759,7 @@ export class DesktopWindowSystem {
       const selected = this.#selectedInputLead;
       this.#selectedInputLead = null;
       try {
-        selected.selectInputLead(false);
+        windowSystem(selected).selectInputLead(false);
       } catch (error) {
         failures.push(error);
       }
@@ -941,16 +984,16 @@ export class DesktopWindowSystem {
     const transient = this.#transients.find((item) => item.win === win);
     if (transient)
       return transient.parent
-        ? (transient.parent.authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2
+        ? (windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2
         : WINDOW_Z.dialog +
             this.#transients.filter((item) => item.parent === null).indexOf(transient) * 4 +
             1;
-    if (win.frameState().pinned) {
+    if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
       return this.#nextStickyZ;
     }
-    if (win.isAlwaysOnTop()) {
+    if (windowSystem(win).isAlwaysOnTop()) {
       this.#nextAlwaysOnTopZ++;
       if (this.#nextAlwaysOnTopZ >= WINDOW_Z.modal)
         this.#nextAlwaysOnTopZ = WINDOW_Z.alwaysOnTop + 1;
@@ -963,23 +1006,23 @@ export class DesktopWindowSystem {
 
   #syncInputLead(win: Window, current: () => boolean): void {
     win = this.inputWindow(win);
-    const lead = win.group()
-      ? (this.members(win).find((candidate) => candidate.isGroupLead()) ?? win)
+    const lead = windowSystem(win).group()
+      ? (this.members(win).find((candidate) => windowSystem(candidate).isGroupLead()) ?? win)
       : win;
     if (!current()) return;
     if (this.#selectedInputLead === lead) return;
     const previous = this.#selectedInputLead;
-    previous?.selectInputLead(false);
+    if (previous) windowSystem(previous).selectInputLead(false);
     if (!current()) return;
     this.#selectedInputLead = lead;
-    lead.selectInputLead(true);
+    windowSystem(lead).selectInputLead(true);
     if (!current() && this.#selectedInputLead === lead) this.#selectedInputLead = null;
   }
 
   #clearInputLead(win: Window): void {
     if (this.#selectedInputLead !== win) return;
     this.#selectedInputLead = null;
-    win.selectInputLead(false);
+    windowSystem(win).selectInputLead(false);
   }
 
   #assertLive(): void {

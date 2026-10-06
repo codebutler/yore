@@ -2,8 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { blankForm, setCode, type FormDoc } from "./form-model.ts";
 import { addMenuItem, menuChildren, setMenuProp } from "./menu-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
-import { createRunMenus } from "./run-menus.ts";
-import { startTestRun } from "./test-run.ts";
+import { buildFormMenus } from "./run-menus.ts";
+import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
 function menus(): FormDoc {
@@ -35,103 +41,59 @@ function menus(): FormDoc {
   return doc;
 }
 
-const stroke = (key: string, ctrl = false) => ({
-  key,
-  code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key,
-  ctrl,
-  meta: false,
-  alt: false,
-  shift: false,
-});
-
-describe("run-time menu state", () => {
-  test("rows: checks, shortcuts, submenus; hidden items and stray separators go", () => {
-    const run = createRunMenus([{ id: "f_1", doc: menus() }]);
-    const top = run.rows(run.top("f_1"), () => {});
-    expect(top.map((r) => r.label)).toEqual(["File", "View"]);
-    const file = (top[0]!.items as () => ReturnType<typeof run.rows>)();
-    expect(file.map((r) => (r.separator ? "-" : r.label))).toEqual(["New", "-", "Open", "Recent"]);
-    expect(file[2]!.shortcut).toBe("Ctrl+O");
-    const view = (top[1]!.items as () => ReturnType<typeof run.rows>)();
-    expect(view[0]).toMatchObject({ label: "Status Bar", current: true });
-    // Hiding New leaves the separator first: it goes too.
-    run.set("m_new", "visible", false);
-    run.set("m_open", "enabled", false);
-    const after = (run.rows(run.top("f_1"), () => {})[0]!.items as () => typeof file)();
-    expect(after.map((r) => (r.separator ? "-" : r.label))).toEqual(["Open", "Recent"]);
-    expect(after[0]!.disabled).toBe(true);
-  });
-
-  test("properties are real values; a bad one is refused with a reason", () => {
-    const run = createRunMenus([{ id: "f_1", doc: menus() }]);
-    run.set("m_open", "text", "Open…");
-    expect(run.get("m_open", "text")).toBe("Open…");
-    expect(() => run.set("m_open", "checked", "yes")).toThrow(/true or false/);
-    expect(() => run.set("m_open", "shortcut", "Q")).toThrow(/Ctrl or Alt/);
-    run.set("m_open", "shortcut", "ctrl+shift+o");
-    expect(run.get("m_open", "shortcut")).toBe("Ctrl+Shift+O");
-    expect(() => run.set("m_sep", "text", "x")).toThrow(/separator/);
-  });
-
-  test("a shortcut clicks only a reachable item", () => {
-    const run = createRunMenus([{ id: "f_1", doc: menus() }]);
-    expect(run.shortcutTarget("f_1", stroke("o", true))?.id).toBe("m_open");
-    expect(run.shortcutTarget("f_1", stroke("o"))).toBeNull();
-    run.set("m_file", "enabled", false);
-    expect(run.shortcutTarget("f_1", stroke("o", true))).toBeNull();
-    run.set("m_file", "enabled", true);
-    run.set("m_open", "visible", false);
-    expect(run.shortcutTarget("f_1", stroke("o", true))).toBeNull();
-  });
-
-  test("code-made items move between submenus; nothing goes inside itself", () => {
-    const run = createRunMenus([{ id: "f_1", doc: menus() }]);
-    const made = run.create("Three");
-    run.add("m_recent", made, null);
-    expect(run.items("m_recent")).toEqual(["m_one", "m_two", made]);
-    run.add("m_view", made, 0);
-    expect(run.items("m_recent")).toEqual(["m_one", "m_two"]);
-    expect(run.items("m_view")).toEqual([made, "m_status"]);
-    expect(() => run.add("m_one", "m_file", null)).toThrow(/its own submenu/);
-    run.clear("m_recent");
-    expect(run.items("m_recent")).toEqual([]);
-    // An unload puts the form's items back as designed.
-    run.reset("f_1");
-    expect(run.items("m_recent")).toEqual(["m_one", "m_two"]);
-    expect(run.items("m_view")).toEqual(["m_status"]);
-  });
-});
-
-const CODE = `class Form1 is Form {
+const CODE = `import "gui/form" for Form
+import "gui/toolkit" for Menu
+class Form1 is Form {
   construct new() {
     _log = []
   }
   log { _log }
   fileNew_Click(event) {
-    _log.add("new " + event.sender.name)
+    _log.add("new " + (event.source == fileNew).toString)
   }
   fileOpen_Click() {
     _log.add("open")
   }
   Recent_Click(event) {
-    _log.add("recent " + event.sender.tag)
+    _log.add("recent " + event.source.tag)
   }
-  viewStatusBar_Click(event) {
-    event.sender.checked = !event.sender.checked
-    fileOpen.enabled = event.sender.checked
-    fileNew.text = "New (" + event.sender.checked.toString + ")"
+  viewStatusBar_Click() {
+    viewStatusBar.checked = !viewStatusBar.checked
+    fileOpen.enabled = viewStatusBar.checked
+    fileNew.text = "New (" + viewStatusBar.checked.toString + ")"
   }
   Form_Load() {
-    var made = Menu.new("Made") {|event|
-      _log.add("made " + event.sender.text + " on " + this.name)
+    var made = Menu.new("Made")
+    made.onClick {|event|
+      _log.add("made " + made.text + " on " + this.title)
     }
     fileRecent.add(made)
   }
   Form_MouseUp(e) {
-    this.popup([fileNew, Menu.new("Closure") {|m| _log.add("closure") }], e.x, e.y)
+    var popup = Menu.new()
+    popup.add(Menu.new("Closure").onClick {|m| _log.add("closure") })
+    this.popupMenu(popup, e.x, e.y)
   }
 }
 `;
+
+describe("a form's menus as Menus", () => {
+  test("built as the Menu Editor placed them, each item's properties set", () => {
+    const { root, byId, specOf } = buildFormMenus(menus());
+    expect(root.items().map((m) => m.getText())).toEqual(["File", "View"]);
+    const file = byId.get("m_file")!;
+    expect(file.items().map((m) => (m.isSeparator() ? "-" : m.getText()))).toEqual([
+      "New",
+      "-",
+      "Open",
+      "Recent",
+    ]);
+    expect(byId.get("m_open")!.getShortcut()).toBe("Ctrl+O");
+    expect(byId.get("m_status")!.isChecked()).toBe(true);
+    expect(byId.get("m_one")!.getTag()).toBe("/Home/one.txt");
+    expect(specOf.get(byId.get("m_two")!)!.handler).toBe("Recent_Click");
+  });
+});
 
 describe("run-time dispatch (real VM)", () => {
   async function start() {
@@ -144,38 +106,37 @@ describe("run-time dispatch (real VM)", () => {
     return { run, log };
   }
 
-  test("named handlers get an event whose sender is the item; one handler serves two", async () => {
+  test("named handlers get the item's event; e.source serves a shared one", async () => {
     const { run, log } = await start();
     expect(await run.menu("fileNew")).toBe(0);
     expect(await run.menu("fileOpen")).toBe(0);
     expect(await run.menu("fileRecentOne")).toBe(0);
     expect(await run.menu("fileRecentTwo")).toBe(0);
-    expect(await log()).toBe("[new fileNew, open, recent /Home/one.txt, recent /Home/two.txt]");
+    expect(await log()).toBe("[new true, open, recent /Home/one.txt, recent /Home/two.txt]");
   });
 
   test("code changes checked/enabled/text; the menu shows it next time it opens", async () => {
     const { run } = await start();
     expect(await run.menu("viewStatusBar")).toBe(0);
-    const file = (run.menuRows()[0]!.items as () => ReturnType<typeof run.menuRows>)();
+    const file = menuRows(run.menuRows()[0]!.items as Menu);
     expect(file[0]!.label).toBe("New (false)");
     expect(file.find((r) => r.label === "Open")!.disabled).toBe(true);
-    const view = (run.menuRows()[1]!.items as () => ReturnType<typeof run.menuRows>)();
+    const view = menuRows(run.menuRows()[1]!.items as Menu);
     expect(view[0]!.current).toBeUndefined();
   });
 
-  test("an item made in code runs its closure with `this` the form", async () => {
+  test("an item made in code runs its block with `this` the form; popupMenu pops one up", async () => {
     const { run, log } = await start();
-    const recent = (run.menuRows()[0]!.items as () => ReturnType<typeof run.menuRows>)().find(
-      (r) => r.label === "Recent",
-    )!;
-    const rows = (recent.items as () => ReturnType<typeof run.menuRows>)();
+    const recent = menuRows(run.menuRows()[0]!.items as Menu).find((r) => r.label === "Recent")!;
+    const rows = menuRows(recent.items as Menu);
     expect(rows.map((r) => r.label)).toEqual(["One", "Two", "Made"]);
-    // Pick it the way popup/titlebar picks do: through its id.
+    expect(await run.menu("Made")).toBe(0);
+    expect(await log()).toBe("[made Made on Form1]");
     await run.fire("Form", "MouseUp", { button: "right", x: 40, y: 30 });
-    const [, ids, x, y] = run.popups.at(-1)!;
+    const [, popup, x, y] = run.popups.at(-1)!;
     expect([x, y]).toEqual([40, 30]);
-    expect((ids as string[]).length).toBe(2);
+    expect(popup.items().map((m) => m.getText())).toEqual(["Closure"]);
     expect(await run.menu("Closure")).toBe(0);
-    expect(await log()).toBe("[closure]");
+    expect(await log()).toBe("[made Made on Form1, closure]");
   });
 });

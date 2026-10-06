@@ -27,17 +27,13 @@ test("Slide routes play events as values", () => {
   const slide = new Slide()
     .onPlayLink((link) => seen.push(["play-link", link]))
     .onPlayNavigation((navigation) => seen.push(["play-navigation", navigation]))
-    .onPlayStop((stop) => seen.push(["play-stop", stop]));
+    .onPlayStop(() => seen.push(["play-stop"]));
   const mounted = slide.mount(renderer, "test");
   const playLink = { id: "button-1", layer: "background" as const };
   renderer.emit({ type: "slide-play-link", id: slide.id, link: playLink });
   renderer.emit({ type: "slide-play-navigation", id: slide.id, navigation: { card: 1 } });
   renderer.emit({ type: "slide-play-stop", id: slide.id, stop: {} });
-  expect(seen).toEqual([
-    ["play-link", playLink],
-    ["play-navigation", { card: 1 }],
-    ["play-stop", {}],
-  ]);
+  expect(seen).toEqual([["play-link", playLink], ["play-navigation", { card: 1 }], ["play-stop"]]);
   mounted.dispose();
 });
 

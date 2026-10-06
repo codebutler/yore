@@ -5,7 +5,8 @@ import { Surface } from "./internal/widgets/surface.ts";
 import { Popover } from "./internal/widgets/popover.ts";
 import { Listbox } from "./internal/widgets/listbox.ts";
 import { Overlay } from "./internal/widgets/overlay.ts";
-import { openMenu, isMenuTarget } from "./menu.ts";
+import { openMenu, isMenuTarget } from "./internal/menu-engine.ts";
+import { Menu } from "./internal/menu-tree.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 
 const key = (value: string): KeyInput => ({
@@ -63,16 +64,18 @@ test("surfaces and popovers mount and dismiss within the explicitly selected env
 test("listbox placement and highlight jobs use their owner and stop on disposal", () => {
   const host = recordingEnvironment(100);
   try {
-    const listbox = new Listbox<number>({
-      anchor: { left: 95, right: 100, top: 10, bottom: 20 },
-      renderRow: (item) => new Box().text(String(item)),
-      onActivate() {},
-    }).openOverlay(host.environment);
-    host.renderer.commandResults.push({
-      type: "rect",
-      rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
-    });
-    listbox.setItems([1, 2]).highlight(0).highlight(1);
+    const anchor = new Box();
+    host.environment.mount(anchor);
+    const listbox = new Listbox({ anchor }).openOverlay(host.environment);
+    host.renderer.commandResults.push(
+      // The anchor, measured where the list is placed; then the list.
+      { type: "rect", rect: { left: 95, top: 10, right: 100, bottom: 20, width: 5, height: 10 } },
+      { type: "rect", rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 } },
+    );
+    listbox
+      .rows([1, 2].map((item) => new Box().text(String(item))))
+      .highlight(0)
+      .highlight(1);
     expect(listbox.state.layout.left).toEqual({ unit: "px", value: 32 });
     host.scheduler.flush();
     expect(
@@ -92,9 +95,9 @@ test("listbox placement and highlight jobs use their owner and stop on disposal"
 test("overlay escape routing and animated teardown release callbacks and pending jobs", async () => {
   const host = recordingEnvironment(320, false);
   let dismissed = 0;
-  const overlay = new Overlay({ dismissOnEscape: true, onDismiss: () => dismissed++ }).open(
-    host.environment,
-  );
+  const overlay = new Overlay({ dismissOnEscape: true })
+    .onDismiss(() => dismissed++)
+    .open(host.environment);
   expect(host.keyboard.dispatch(key("Escape"))).toEqual(consumedKey);
   expect(dismissed).toBe(1);
   overlay.enter({ opacity: 0 }, 100);
@@ -258,5 +261,71 @@ test("menu outside-press exemptions use surfaces from the same environment", asy
   } finally {
     a.environment.dispose();
     b.environment.dispose();
+  }
+});
+
+test("a menu row's &x chooses it; a letter several rows mark takes turns", async () => {
+  const host = recordingEnvironment(480);
+  const activated: string[] = [];
+  try {
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    openMenu(
+      {
+        items: [
+          { label: "&Open", action: () => activated.push("open") },
+          { label: "Save && Close", action: () => activated.push("close") },
+          { label: "E&xit", action: () => activated.push("exit") },
+          { label: "&Save", action: () => activated.push("save") },
+          { label: "&Settings", action: () => activated.push("settings") },
+        ],
+      },
+      host.environment,
+    );
+    await settle();
+    // Two rows mark S: the key highlights, Enter chooses.
+    expect(host.keyboard.dispatch(key("s"))).toEqual(consumedKey);
+    expect(activated).toEqual([]);
+    expect(host.keyboard.dispatch(key("x"))).toEqual(consumedKey);
+    await settle();
+    expect(activated).toEqual(["exit"]);
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("an open Menu follows its tree: items filled late, and a change above an open submenu", async () => {
+  const host = recordingEnvironment(480);
+  const picked: string[] = [];
+  try {
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    const file = new Menu("File");
+    const recent = new Menu("Recent").add(new Menu("a.txt").onClick(() => picked.push("a")));
+    // A handler that answers a moment later, as a script's does from its thread.
+    file.onOpen(() => {
+      queueMicrotask(() => {
+        file.clear();
+        file.add(new Menu("New").onClick(() => picked.push("new"))).add(recent);
+      });
+    });
+    openMenu({ items: file }, host.environment);
+    await settle();
+    // The rows arrived after the menu opened; the keys reach them.
+    expect(host.keyboard.dispatch(key("End"))).toEqual(consumedKey);
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle, rectangle, rectangle);
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toEqual(consumedKey);
+    await settle();
+    expect(host.environment.mountedRoots).toBe(2);
+    // A change to the level above redraws it; the open submenu stays open
+    // and keeps the keys.
+    file.items()[0]!.text("New File");
+    await settle();
+    expect(host.environment.mountedRoots).toBe(2);
+    expect(host.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
+    await settle();
+    expect(picked).toEqual(["a"]);
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    host.environment.dispose();
   }
 });

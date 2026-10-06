@@ -1,10 +1,8 @@
 /* Screen saver takeover. The orchestrator toggles body.saver-active
-   when a saver is running. While that class is set:
-     - #grid is lifted above page content via z-index
-     - #saver-backdrop fades to opaque (covers windows/dock underneath)
-   The grid canvas continues painting (it just renders pure black + the
-   active saver's layer; the saver-mode flag in canvas-grid.js handles
-   that side). Any input dismisses the saver. */
+   when a saver is running. While that class is set #saver-backdrop fades
+   to opaque (covers windows/dock underneath); the saver's own desktop
+   layer sits above it on a black of its own. Any input dismisses the
+   saver. */
 
 #saver-backdrop {
   position: fixed;
@@ -21,14 +19,10 @@ body.saver-active #saver-backdrop {
   pointer-events: auto;
 }
 
-body.saver-active #grid {
-  z-index: calc(var(--z-saver) + 1);
-}
-
-/* Hosted desktop: #grid lives inside #yore-screen. Lifting the child only
-   restacks inside the host, so the sibling backdrop covered every saver.
-   Lift the host (inline z-index:0 needs !important) and omit windows from
-   the host composite in setScreenHostSaverMode / paintScreenHost. */
+/* Hosted desktop: the desktop's layers live inside #yore-screen, so the
+   sibling backdrop would cover every saver. Lift the host (inline
+   z-index:0 needs !important) and omit windows from the host composite in
+   setScreenHostSaverMode / paintScreenHost. */
 html[data-html-canvas-hosts] body.saver-active #yore-screen.yore-screen-host {
   z-index: calc(var(--z-saver) + 1) !important;
 }

@@ -16,6 +16,7 @@ import * as vfs from "../../files.ts";
 // revert policies (window-policy-state.ts), the VFS version API, and the
 // toolkit's HistoryPanel. No app code, no native handles.
 
+import type { Window } from "../../../gui/toolkit.ts";
 import {
   EMPTY_HISTORY_SAVED,
   EMPTY_HISTORY_TIMELINE,
@@ -23,8 +24,7 @@ import {
   type HistoryPanelSaved,
   type HistoryPanelVersion,
   type HistoryTimeline,
-  type Window,
-} from "../../../gui/toolkit.ts";
+} from "../../../gui/document-history.ts";
 import { root, signal } from "../../../std/signal.ts";
 import { followById } from "../../files/follow.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
@@ -40,15 +40,16 @@ import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts"
 import { appFaceOf } from "./app-face.ts";
 import { currentIdentity } from "../../identity.ts";
 import { groupHistory, type SavedVersionView } from "./version-groups.ts";
-import { activateWindow, workingArea } from "../../windows/internal/index.ts";
+import { workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
-import { semanticWindowHandle } from "../../windows/internal/semantic-window.ts";
+import { desktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import {
   getWindowHistory,
   getWindowRevert,
   onWindowHistoryChange,
   type WindowHistory,
 } from "../../windows/internal/window-policy-state.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // `localStorage["yore.history.panelDebug"]="1"` traces the panel's wiring:
 // which history it follows, every timeline it reads, jumps, restores, and
@@ -131,7 +132,7 @@ function wirePanel(win: Window): HistoryPanel {
     const revert = getWindowRevert(win);
     canRestore.set(!!revert && (revert.enabled ? !!revert.enabled() : true));
   };
-  dbg(serial, "build", win.instanceKey());
+  dbg(serial, "build", windowSystem(win).instanceKey());
 
   // ── Steps: follow whichever history the window has right now ──
   let history: WindowHistory | null = null;
@@ -154,7 +155,7 @@ function wirePanel(win: Window): HistoryPanel {
   bindHistory();
 
   // ── Saved versions ──
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let listRequest = 0;
   const refreshVersions = async () => {
@@ -300,8 +301,7 @@ export async function openDocumentHistory(win: Window): Promise<void> {
   if (existing) {
     const tool = await existing;
     if (tool && tool.lifecycle === "mounted") {
-      const handle = semanticWindowHandle(tool);
-      if (handle) activateWindow(handle);
+      desktopWindowSystem().bringToFront(tool);
       return;
     }
   }
@@ -354,7 +354,7 @@ function followOwner(owner: Window, tool: Window): () => void {
   const moveTool = (left: number, top: number) => {
     if (tool.lifecycle === "mounted") tool.setGeometry({ left, top });
   };
-  return owner.onFrameEvent((event) => {
+  return windowSystem(owner).onFrameEvent((event) => {
     if (tool.lifecycle !== "mounted") return;
     if (event.type === "drag-start") {
       dragBase = { owner: ownerAt, tool: tool.frame() };

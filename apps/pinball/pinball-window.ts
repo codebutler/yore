@@ -29,7 +29,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
-import type { CanvasPrimitive, ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import type { PlayfieldFrame, PlayfieldTable, Segment } from "./playfield-frame.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -137,15 +138,6 @@ function flipperTip(
   return { x: pivot.x + dx, y: pivot.y + dy };
 }
 
-interface Palette {
-  accent: ThemeColor;
-  accentDim: ThemeColor;
-  accentSoft: ThemeColor;
-  fg: ThemeColor;
-  fgDim: ThemeColor;
-  fgSoft: ThemeColor;
-}
-
 export interface PinballKey {
   key: string;
   ctrl: boolean;
@@ -169,19 +161,20 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
-  const stage = new Box().relative().w(PF_W).h(PF_H).bg(fg(0.04));
+  const stage = new Box().relative().w(PF_W).h(PF_H).background(fg(0.04));
   container.child(stage);
-  const canvasEl = new Canvas("scene")
+  const canvasEl = new Canvas()
     .w(PF_W)
     .h(PF_H)
-    .bg(fg(0.03))
-    .radialGradient(
-      "circle",
-      [50, 35],
-      [{ color: accent(0.1) }, { color: accent(0.02), position: 70 }],
-    );
+    .background(fg(0.03))
+    .radialGradient("circle", 50, 35, [
+      { color: accent(0.1) },
+      { color: accent(0.02), position: 70 },
+    ]);
   stage.child(canvasEl);
-  canvasEl.setBacking(PF_W, PF_H);
+  // The playfield draws in its painter worker (playfield-worker.ts): the
+  // table once, then each frame's moving parts.
+  const painter = canvasPainterWorker(canvasEl, new URL("./playfield-worker.ts", import.meta.url));
 
   const overlay = new Box()
     .absolute()
@@ -191,9 +184,9 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(fg(0.95))
+    .foreground(fg(0.95))
     .textShadow(accent(0.6), 0, 0, 6)
-    .bg(accent(0.1))
+    .background(accent(0.1))
     .backdropBlur(1)
     .align("center")
     .cursor("pointer")
@@ -204,7 +197,6 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
   stage.child(overlay);
   let rafId: number | null = null;
   let lastT = 0;
-  let palette: Palette | null = null;
 
   const state = {
     phase: "ready" as "ready" | "plunger" | "play" | "gameover",
@@ -356,7 +348,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     }
     overlay
       .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
-      .child(new Label().text("Click to play again").size(18).color(fg(0.7)))
+      .child(new Label().text("Click to play again").size(18).foreground(fg(0.7)))
       .display("flex")
       .pulse(1600);
   }
@@ -459,124 +451,45 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
 
   // ── Render ─────────────────────────────────────────────────────────
 
-  function readPalette(): Palette {
-    return {
-      accent: accent(1),
-      accentDim: accent(0.35),
-      accentSoft: accent(0.18),
-      fg: fg(1),
-      fgDim: fg(0.55),
-      fgSoft: fg(0.25),
+  const segment = (s: Seg): Segment => [s.ax, s.ay, s.bx, s.by];
+
+  function postTable(): void {
+    const table: PlayfieldTable = {
+      kind: "table",
+      width: PF_W,
+      height: PF_H,
+      lane: [PLUNGER_LANE_X, PLUNGER_LANE_W],
+      walls: walls.map(segment),
+      slings: slings.map(segment),
+      bumpers: bumpers.map((b) => [b.x, b.y, b.r]),
     };
+    painter.post(table);
   }
 
   function render(): void {
-    if (!palette) palette = readPalette();
-    const p = palette;
-    const primitives: CanvasPrimitive[] = [];
-    primitives.push({
-      type: "rectangle",
-      origin: [PLUNGER_LANE_X, 0],
-      size: [PLUNGER_LANE_W, PF_H],
-      fill: p.accentSoft,
-    });
-    for (const w of walls) {
-      primitives.push({
-        type: "line",
-        from: [w.ax, w.ay],
-        to: [w.bx, w.by],
-        color: p.accent,
-        width: 3,
-        cap: "round",
-      });
-    }
-    for (const s of slings) {
-      primitives.push({
-        type: "line",
-        from: [s.ax, s.ay],
-        to: [s.bx, s.by],
-        color: p.fg,
-        width: 6,
-        cap: "round",
-      });
-    }
-
-    for (const b of bumpers) {
-      primitives.push({
-        type: "circle",
-        center: [b.x, b.y],
-        radius: b.r,
-        fill: p.accentSoft,
-        stroke: p.accent,
-        strokeWidth: 2,
-      });
-    }
-
     const now = performance.now();
     state.flashes = state.flashes.filter((f) => f.until > now);
-    for (const f of state.flashes) {
-      const t = (f.until - now) / 140;
-      primitives.push({
-        type: "circle",
-        center: [f.x, f.y],
-        radius: f.r + (1 - t) * 10,
-        stroke: fg(t),
-        strokeWidth: 2,
-      });
-    }
-
-    drawFlipper(primitives, LEFT_PIVOT, state.leftAngle, true);
-    drawFlipper(primitives, RIGHT_PIVOT, state.rightAngle, false);
-    primitives.push({
-      type: "circle",
-      center: [state.bx, state.by],
-      radius: BALL_R,
-      fill: p.fg,
-    });
-    primitives.push({
-      type: "circle",
-      center: [state.bx - 2, state.by - 2],
-      radius: BALL_R * 0.45,
-      fill: p.accentSoft,
-    });
-
-    if (state.phase === "plunger") {
-      const x = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
-      primitives.push({
-        type: "line",
-        from: [x, PF_H - 6],
-        to: [x, PF_H - 6 - 30 * (1 - state.charge)],
-        color: p.fgDim,
-        width: 6,
-        cap: "round",
-      });
-    }
-    canvasEl.scene(primitives, PF_W, PF_H);
-  }
-
-  // Only called from render(), after its `!ctx`/`!palette` guards — assert.
-  function drawFlipper(
-    primitives: CanvasPrimitive[],
-    pivot: { x: number; y: number },
-    angle: number,
-    leftSide: boolean,
-  ): void {
-    const tip = flipperTip(pivot, angle, leftSide);
-    const p = palette!;
-    primitives.push({
-      type: "line",
-      from: [pivot.x, pivot.y],
-      to: [tip.x, tip.y],
-      color: p.fg,
-      width: FLIPPER_THICKNESS,
-      cap: "round",
-    });
-    primitives.push({
-      type: "circle",
-      center: [pivot.x, pivot.y],
-      radius: 3,
-      fill: p.accent,
-    });
+    const flipper = (
+      pivot: { x: number; y: number },
+      angle: number,
+      leftSide: boolean,
+    ): Segment => {
+      const tip = flipperTip(pivot, angle, leftSide);
+      return [pivot.x, pivot.y, tip.x, tip.y];
+    };
+    const frame: PlayfieldFrame = {
+      kind: "frame",
+      flippers: [
+        flipper(LEFT_PIVOT, state.leftAngle, true),
+        flipper(RIGHT_PIVOT, state.rightAngle, false),
+      ],
+      flipperWidth: FLIPPER_THICKNESS,
+      ball: [state.bx, state.by, BALL_R],
+      flashes: state.flashes.map((f) => [f.x, f.y, f.r, (f.until - now) / 140]),
+      charge: state.phase === "plunger" ? state.charge : null,
+    };
+    painter.post(frame);
+    canvasEl.refresh();
   }
 
   // ── Input ──────────────────────────────────────────────────────────
@@ -642,7 +555,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
   }
 
   buildPlayfield();
-  palette = readPalette();
+  postTable();
 
   let offGlobalKeyUp: Dispose | null = null;
 

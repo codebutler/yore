@@ -4,24 +4,11 @@
 import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
 import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
 import { bootEngine, shutdownEngine } from "./doom-engine.ts";
-import type { DoomBootPolicy, DoomMode } from "../renderer/engine-surface-contract.ts";
+import type { EngineSurfaceLoad } from "../renderer/engine-surface-contract.ts";
 
-export interface DoomEngineController {
-  prepare(mode: DoomMode): Promise<DoomBootPolicy | null>;
-  shutdown(): Promise<void>;
-}
-
-function controllerFrom(handlers: EngineSurfaceHandlers): DoomEngineController {
-  const controller = handlers.controller?.doom;
-  if (!controller?.prepare || !controller.shutdown) {
-    throw new Error("DOOM engine surface requires an injected controller");
-  }
-  return controller;
-}
-
-function modeFromUrl(url: string): DoomMode {
+function checkMode(url: string): void {
   const mode = url.replace(/^doom:\/\//, "");
-  if (mode === "sp" || mode === "host" || mode === "join") return mode;
+  if (mode === "sp" || mode === "host" || mode === "join") return;
   throw new Error(`unsupported DOOM mode: ${mode}`);
 }
 
@@ -29,7 +16,6 @@ export function createDoomEngine(
   canvas: HTMLCanvasElement,
   handlers: EngineSurfaceHandlers,
 ): EngineSurfaceEngine {
-  const controller = controllerFrom(handlers);
   canvas.style.display = "block";
   canvas.style.width = "640px";
   canvas.style.height = "480px";
@@ -44,48 +30,44 @@ export function createDoomEngine(
     tabIndex: -1,
     contextMenu: "suppress",
   });
-  let lastMode: DoomMode = "sp";
+  let last: EngineSurfaceLoad | null = null;
   let booting: Promise<boolean> | null = null;
+  let running = false;
   let disposed = false;
 
-  async function load(url: string): Promise<void> {
+  // The engine runs once per surface: a load while it boots or runs is
+  // refused (the emscripten globals cannot hold a second game).
+  async function load(options: EngineSurfaceLoad): Promise<void> {
     if (disposed) return;
     if (booting) {
       await booting;
       return;
     }
-    lastMode = modeFromUrl(url);
+    if (running) return;
+    checkMode(options.url);
+    last = options;
+    const policy = options.doom ?? {};
     handlers.onOverlay("Starting DOOM…");
-    const policy = await controller.prepare(lastMode);
-    if (!policy) {
-      handlers.onStatus("Idle");
-      return;
-    }
     booting = bootEngine({
       host,
       extraArgs: [...(policy.extraArgs ?? [])],
       useUserWads: policy.useUserWads,
       userWads: policy.userWads,
     }).then(() => true);
-    let running: boolean;
     try {
       running = await booting;
     } finally {
       booting = null;
     }
     if (disposed) return;
-    if (!running) {
-      handlers.onStatus("Idle");
-      return;
-    }
     handlers.onOverlay(null);
     handlers.onStatus("Ready");
     host.focus();
   }
 
   return {
-    load: (options) => load(options.url),
-    reload: () => load(`doom://${lastMode}`),
+    load,
+    reload: () => (last ? load(last) : Promise.resolve()),
     resize: async () => {},
     dispose() {
       if (disposed) return;
@@ -96,7 +78,6 @@ export function createDoomEngine(
       );
       void (settled ?? Promise.resolve()).then(async () => {
         await shutdownEngine();
-        await controller.shutdown();
       });
     },
   };

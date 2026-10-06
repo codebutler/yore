@@ -1,0 +1,123 @@
+// The page's side of a TypeScript app's painter worker: the module worker the
+// app names with `Canvas.painterWorker(url)`, where its Update and Paint run
+// and its Painter draws on the canvas's surface (CanvasKit) with no trip back
+// here. This spawns the worker, is the canvas's DrawingThread — surfaces as
+// for a Wren program's worker, plus `frame`, since the handlers live over
+// there — and carries the app's own messages both ways.
+//
+// The worker's side is painter-worker-runtime.ts; the app reaches it through
+// sdk/gui/drawing-worker.ts. The shell installs this as the toolkit's
+// painter-worker spawner (sdk/gui/internal/painter-workers.ts): sdk/gui
+// cannot start a worker itself.
+
+import type { JsonValue } from "../../std/json-value.ts";
+import { postCanvasToWorker } from "../canvas.ts";
+import { createModuleWorker } from "../make-worker.ts";
+import { readLocalStorage } from "../storage.ts";
+import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
+import type { DrawingSurfaceEvents, DrawingThread, PainterWorkerHost } from "./thread.ts";
+import { kitModule } from "./kit-module.ts";
+
+/** The site's root URL: CanvasKit and the fonts load from under it. */
+const SITE_ROOT = new URL("../../../", import.meta.url).href;
+/** The page's compiled CanvasKit for an attach, once it has one. */
+const withKit = () => {
+  const module = kitModule(SITE_ROOT);
+  return module ? { kitModule: module } : {};
+};
+const FRAME_DEBUG = "yore.wrench.frameDebug";
+
+export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
+  const worker = createModuleWorker(url);
+  const surfaces = new Map<number, DrawingSurfaceEvents>();
+  const messages = new Set<(data: JsonValue) => void>();
+  const errors = new Set<(message: string) => void>();
+  let nextSurface = 0;
+  let dead = false;
+
+  const fail = (message: string) => {
+    for (const fn of errors) fn(message);
+    if (!errors.size) console.warn("[painter-worker]", message);
+  };
+  const post = (message: PainterWorkerRequest) => {
+    if (!dead) worker.postMessage(message);
+  };
+
+  worker.onmessage = ({ data }: MessageEvent<PainterWorkerResponse>) => {
+    switch (data.type) {
+      case "committed":
+        surfaces.get(data.surface)?.committed();
+        break;
+      case "idle":
+        surfaces.get(data.surface)?.idle();
+        break;
+      case "message":
+        for (const fn of messages) fn(data.data);
+        break;
+      case "error":
+        fail(data.message);
+        break;
+      case "trace":
+        console.log("[wrench-frame] painter worker", data.text);
+        break;
+    }
+  };
+  worker.onerror = (event) => {
+    event.preventDefault?.();
+    dead = true;
+    fail(event.message || "the painter worker stopped");
+    // Nothing more will be drawn; let every canvas stop waiting on it.
+    for (const events of surfaces.values()) events.idle();
+  };
+
+  const thread: DrawingThread = {
+    attach(transfer, size, appearance, events, options) {
+      const surface = ++nextSurface;
+      surfaces.set(surface, events);
+      if (!dead)
+        postCanvasToWorker(worker, transfer, {
+          type: "surface",
+          op: "attach",
+          surface,
+          size,
+          appearance,
+          root: SITE_ROOT,
+          ...withKit(),
+          trace: readLocalStorage(FRAME_DEBUG) === "1",
+          ...(options?.software ? { software: true } : {}),
+        });
+      return surface;
+    },
+    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
+    picture: (surface, frame, picture) =>
+      post({ type: "surface", op: "picture", surface, frame, picture }),
+    appearance: (surface, appearance) =>
+      post({ type: "surface", op: "appearance", surface, appearance }),
+    detach(surface) {
+      surfaces.delete(surface);
+      post({ type: "surface", op: "detach", surface });
+    },
+    frame(surface, frame) {
+      if (dead) surfaces.get(surface)?.idle();
+      else post({ type: "frame", surface, frame });
+    },
+  };
+
+  return {
+    thread,
+    post: (data) => post({ type: "message", data }),
+    onMessage(fn) {
+      messages.add(fn);
+      return () => messages.delete(fn);
+    },
+    onError(fn) {
+      errors.add(fn);
+      return () => errors.delete(fn);
+    },
+    terminate() {
+      dead = true;
+      surfaces.clear();
+      worker.terminate();
+    },
+  };
+}

@@ -160,11 +160,15 @@ test("a caption change retitles in place; a border change rebuilds the chrome", 
   expect(kinds(frame)).not.toContain("window-resize");
   // The client subtree survives every rebuild.
   expect(frame.childNodes[1].childNodes[0]).toBe(client);
-  expect(frame.insets.get()).toEqual({ left: 1, top: 21, right: 1, bottom: 0 });
+  expect(frame.getInsets()).toEqual({ left: 1, top: 21, right: 1, bottom: 0 });
 
+  // A border change reports the new metrics (an artboard makes room).
+  const reported: number[] = [];
+  frame.onInsetsChange((insets) => reported.push(insets.top));
   look.set({ title: "Hello", border: "none" });
   expect(kinds(frame)).not.toContain("window-titlebar");
-  expect(frame.insets.get().top).toBe(1);
+  expect(frame.getInsets().top).toBe(1);
+  expect(reported).toEqual([1]);
 });
 
 test("inactive frames fade and lose the titlebar stripes", () => {

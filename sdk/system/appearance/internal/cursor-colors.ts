@@ -4,6 +4,7 @@
 
 const CURSOR_COLORS = ["#e91e63", "#3f51b5", "#00bcd4", "#ff9800", "#9c27b0", "#4caf50", "#795548"];
 
+/** The colour a collaborator's cursor is drawn in, the same on every desktop for one public key. */
 export function cursorColorForPubkey(pubkey: string) {
   let h = 0;
   const s = String(pubkey || "");

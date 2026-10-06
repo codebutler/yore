@@ -694,7 +694,9 @@ export class TextEditingSession {
     this.#completionEdits.update(this.#document, constraints.codeState?.completions);
     if (
       this.#completion &&
-      this.#constraints.codeState?.completions !== constraints.codeState?.completions
+      (this.#constraints.codeState?.completions !== constraints.codeState?.completions ||
+        this.#constraints.codeState?.contextCompletions !==
+          constraints.codeState?.contextCompletions)
     ) {
       const selectedName = this.#completion.options[this.#completion.selected].name;
       const refreshed = editorCompletion(
@@ -702,6 +704,7 @@ export class TextEditingSession {
         this.#selection.focus,
         constraints.codeState?.completions,
         true,
+        constraints.codeState?.contextCompletions,
       );
       this.#completion = refreshed
         ? {
@@ -712,6 +715,23 @@ export class TextEditingSession {
             ),
           }
         : null;
+    }
+    const oldContext = this.#constraints.codeState?.contextCompletions;
+    const context = constraints.codeState?.contextCompletions;
+    if (
+      !this.#completion &&
+      this.#focused &&
+      !readOnly &&
+      context &&
+      (oldContext?.line !== context.line || oldContext?.col !== context.col)
+    ) {
+      this.#completion = editorCompletion(
+        this.#document,
+        this.#selection.focus,
+        constraints.codeState?.completions,
+        false,
+        context,
+      );
     }
     const executionChanged =
       this.#constraints.codeState?.executionLine !== constraints.codeState?.executionLine;
@@ -894,6 +914,27 @@ export class TextEditingSession {
         )
           intent = { type: "action", line, bounds: input.bounds };
         else handled = false;
+        break;
+      }
+      case "accept-inlay": {
+        const hint = this.#annotations
+          .present([], null)
+          .hints.find(
+            (candidate) =>
+              candidate.offset === input.hint.offset &&
+              candidate.label === input.hint.label &&
+              candidate.insert === input.hint.insert,
+          );
+        if (readOnly || this.#preedit || input.document !== this.#document || !hint?.insert) {
+          handled = false;
+          break;
+        }
+        const caret = hint.offset + hint.insert.length;
+        this.#buffer.edit(
+          [{ from: hint.offset, to: hint.offset, text: hint.insert }],
+          "Insert type annotation",
+          { anchor: caret, focus: caret },
+        );
         break;
       }
       case "fold":
@@ -1316,6 +1357,7 @@ export class TextEditingSession {
             this.#selection.focus,
             constraints.codeState?.completions,
             true,
+            constraints.codeState?.contextCompletions,
           );
           break;
         }
@@ -1789,6 +1831,7 @@ export class TextEditingSession {
         this.#selection.focus,
         constraints.codeState?.completions,
         false,
+        constraints.codeState?.contextCompletions,
       );
     } else if (
       changed ||
@@ -1801,7 +1844,7 @@ export class TextEditingSession {
     if (
       this.#completion &&
       (readOnly ||
-        !constraints.codeState?.completions ||
+        (!constraints.codeState?.completions && !constraints.codeState?.contextCompletions) ||
         this.#buffer.selections.length !== 1 ||
         this.#selection.anchor !== this.#selection.focus ||
         this.#selection.focus !== this.#completion.to)
@@ -2057,16 +2100,17 @@ export class TextEditingSession {
       this.#completion = null;
       return;
     }
+    const inserted = option.apply ?? option.name;
     const caret =
       completion.from +
-      option.name.length +
+      inserted.length +
       edits.reduce(
         (delta, edit) =>
           delta + (edit.to <= completion.from ? edit.text.length - (edit.to - edit.from) : 0),
         0,
       );
     this.#buffer.edit(
-      [...edits, { from: completion.from, to: completion.to, text: option.name }],
+      [...edits, { from: completion.from, to: completion.to, text: inserted }],
       "Completion",
       { anchor: caret, focus: caret },
     );

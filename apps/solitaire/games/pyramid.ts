@@ -190,7 +190,8 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     }
     sync();
     sfx("deal");
-    cancelDeal = table.dealAnimate("stock", dealOrder).cancel;
+    void table.dealAnimate("stock", dealOrder);
+    cancelDeal = () => table.cancelDeal();
     ctx.history.clear();
   }
 
@@ -404,7 +405,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     .onPileTap((pid) => {
       if (pid === "stock") onStockClick();
     })
-    .sounds(sfx);
+    .onSound(sfx);
 
   return {
     id,

@@ -1,0 +1,41 @@
+// Saved-decision keys: app control, and programs acting as the user.
+
+import { describe, expect, test } from "bun:test";
+import { decisionSubject, programActionKey, PROGRAM_ACTIONS } from "./permissions.ts";
+
+describe("decisionSubject", () => {
+  test("an app id is app control", () => {
+    expect(decisionSubject("mail")).toEqual({ kind: "app", appId: "mail" });
+  });
+
+  test("an action key names its program's folder and title", () => {
+    const key = programActionKey("chat", { path: "/Home/Documents/Wrench", title: "Lounge" });
+    expect(key).toBe("chat:/Home/Documents/Wrench/Lounge");
+    expect(decisionSubject(key)).toEqual({
+      kind: "program",
+      action: "chat",
+      path: "/Home/Documents/Wrench",
+      title: "Lounge",
+    });
+  });
+
+  test("a title-only key (saved before programs needed a file) still reads", () => {
+    expect(decisionSubject("nostr-dms:Form1")).toEqual({
+      kind: "program",
+      action: "nostr-dms",
+      path: "",
+      title: "Form1",
+    });
+  });
+
+  test("an unknown prefix is not an action", () => {
+    expect(decisionSubject("weird:thing")).toEqual({ kind: "app", appId: "weird:thing" });
+  });
+
+  test("every action words its prompt", () => {
+    for (const { title, doing } of Object.values(PROGRAM_ACTIONS)) {
+      expect(title.length).toBeGreaterThan(0);
+      expect(doing.length).toBeGreaterThan(0);
+    }
+  });
+});

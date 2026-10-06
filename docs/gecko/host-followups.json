@@ -1,0 +1,94 @@
+{
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "peerMode": true,
+  "preflight": true,
+  "driver": "agent-browser 0.38.2",
+  "topology": "Independent browser profiles on one host; actual signaling, WebRTC and virtual TCP. Not a cross-NAT test.",
+  "checks": [
+    {
+      "name": "reader has no local fixture",
+      "ok": true
+    },
+    {
+      "name": "publisher: probe cleanup precedes application rooms",
+      "ok": true
+    },
+    {
+      "name": "reader: probe cleanup precedes application rooms",
+      "ok": true
+    },
+    {
+      "name": "raw IPv6 HTTP reaches the publisher",
+      "ok": true
+    },
+    {
+      "name": "named: page, query and original HTTP origin",
+      "ok": true
+    },
+    {
+      "name": "named: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "named: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "named: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: page, query and original HTTP origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "keyed: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "keyed: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: page, query and original HTTP origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "ipv6: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "ipv6: GET form preserves origin",
+      "ok": true
+    },
+    {
+      "name": "friendly: page, query and original HTTP origin",
+      "ok": true
+    },
+    {
+      "name": "friendly: font subresource loads",
+      "ok": true
+    },
+    {
+      "name": "friendly: relative navigation preserves origin",
+      "ok": true
+    },
+    {
+      "name": "friendly: GET form preserves origin",
+      "ok": true
+    }
+  ],
+  "errors": []
+}

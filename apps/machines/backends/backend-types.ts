@@ -62,7 +62,7 @@
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
 //   heavy backend follows the same thin-client + worker shape. `exclusive`
 //   exists for engines built on the emscripten classic-glue globals (acquire
-//   sdk/lib/emscripten/internal/emscripten-slot.js in boot, release in destroy); plain JS+wasm engines
+//   sdk/platform/emscripten-slot.ts in boot, release in destroy); plain JS+wasm engines
 //   set exclusive:false and may run several instances at once.
 //
 // Networking: a backend with a guest NIC bridges it onto the vnet virtual LAN

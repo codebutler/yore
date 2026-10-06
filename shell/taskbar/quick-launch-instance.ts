@@ -8,11 +8,9 @@ import type { OpenableEntry } from "../../sdk/system/files/internal/file-opener.
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import type { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
 import { fileIconForGlyph } from "../../sdk/system/icons/policy.ts";
-import {
-  openContextMenu as showContextMenu,
-  type MenuItem,
-  type MenuHandle,
-} from "../../sdk/gui/menu.ts";
+import { openContextMenu as showContextMenu, type MenuHandle } from "../../sdk/gui/menu.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 /** A pinned launcher alias: an alias record with its place in the strip. */
 export interface LauncherRecord extends FileRecord {
@@ -45,8 +43,9 @@ import {
   effect,
   foregroundColor as fg,
   signal,
-  bindWidget,
   type Signal,
+  Menu,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 
 const PIN_DIR = "/Home/Library/Launcher";
@@ -101,8 +100,8 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
   function assertLive() {
     if (retired) throw new Error("Quick Launch is disposed");
   }
-  function openContextMenu(x: number, y: number, items: MenuItem[]) {
-    if (!retired) contextMenu = showContextMenu(x, y, items, desktopEnvironment());
+  function openContextMenu(x: number, y: number, menu: Menu) {
+    if (!retired) contextMenu = showContextMenu(x, y, menu, desktopEnvironment());
   }
 
   async function resolvePin(pinEntry: PinEntry): Promise<PinResolution | null> {
@@ -282,10 +281,11 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         .h(size)
         .overflow("hidden")
         .cursor("pointer")
-        .color(fg(0.85))
+        .foreground(fg(0.85))
         .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-        .hover((s) => s.color(accentColor(0.95)).bg(accentColor(0.08)))
-        .selected(broken, (s) => s.opacity(0.5))
+        .hover(new Style().foreground(accentColor(0.95)).background(accentColor(0.08)))
+        .bindSelected(broken)
+        .selectedStyle(new Style().opacity(0.5))
         .reorderItem(model.path)
         .bindTooltip(computed(() => tooltipFor(model.pin.get())))
         .ariaLabel(tooltipFor(model.pin.get()));
@@ -333,7 +333,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
           if (!disposed && !retired) onError("Open pin", error);
         }
       });
-      root.onContextPress((event) => {
+      widgetKernel(root).onContextPressEvent((event) => {
         if (disposed || retired || model.leaving) return { type: "consume" };
         const pinPath = model.path;
         const x = event.clientX;
@@ -342,11 +342,10 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
           .then((fresh) => {
             if (!current()) return;
             const resolved = fresh?.resolved;
-            const menu: MenuItem[] = [];
+            const menu = new Menu();
             if (resolved) {
-              menu.push({
-                label: "Open",
-                action: async () => {
+              menu.add(
+                new Menu("Open").onClick(async () => {
                   if (!current()) return;
                   onLaunch();
                   try {
@@ -355,16 +354,15 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
                   } catch (error) {
                     if (!disposed && !retired) onError("Open pin", error);
                   }
-                },
-              });
-              menu.push({ separator: true });
+                }),
+              );
+              menu.add(new Menu().separator());
             }
-            menu.push({
-              label: "Unpin from Taskbar",
-              action: () => {
+            menu.add(
+              new Menu("Unpin from Taskbar").onClick(() => {
                 if (!disposed && !retired) void unpinFromQuickLaunch(pinPath);
-              },
-            });
+              }),
+            );
             openContextMenu(x, y, menu);
           })
           .catch((error) => {
@@ -485,15 +483,12 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         .flexRow()
         .items("center")
         .gap(isMobile() ? 10 : 2)
-        .reorderable({
-          axis: vertical ? "y" : "x",
-          mime: REORDER_MIME,
-          onReorder: (srcPath, refPath, after) => {
-            if (disposed || retired) return;
-            void reorder(srcPath, refPath, after, () => !disposed).catch((error) => {
-              if (!disposed && !retired) onError("Reorder pins", error);
-            });
-          },
+        .reorderable({ axis: vertical ? "y" : "x", mime: REORDER_MIME })
+        .onItemReorder(({ item: srcPath, target: refPath, after }) => {
+          if (disposed || retired) return;
+          void reorder(srcPath, refPath, after, () => !disposed).catch((error) => {
+            if (!disposed && !retired) onError("Reorder pins", error);
+          });
         });
       return each(models, pinWidget, strip);
     });

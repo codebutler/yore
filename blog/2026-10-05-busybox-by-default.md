@@ -178,3 +178,59 @@ ordinary YoreUI widgets. Both Ghostty and xterm passed the same browser checks,
 including wrapped history, Unicode, erased text, resizing, and alternate screens.
 
 ![Terminal Find highlights retained output and shows the current match count.](./assets/busybox-by-default/terminal-search.png)
+
+## The half-second selection
+
+Mouse selection felt slow for a surprisingly small reason: the bridge's
+`requestRender()` method for selection was empty. Its comment still assumed
+that a continuous render loop would notice changes. The terminal had moved to
+rendering on demand, so a drag updated the selection coordinates but waited
+for some other event to paint them.
+
+The cursor blink made this look like bad performance instead of a missing
+notification. In the browser probe, a drag waited about 540 ms for the next
+blink. Turning blinking off made the control more revealing: four animation
+frames passed with updated coordinates and no selection repaint.
+
+The generic bridge now connects selection invalidation to the terminal's
+existing frame scheduler. The measured delay fell to 11–18 ms in this browser
+run (visible page, DPR 1, ten reported logical cores). Bursts of mouse moves
+still share one frame, and clearing a selection also wakes an idle terminal.
+A pixel-based browser regression checks both blinking and non-blinking modes.
+The application keeps an opt-in timing probe for checking future regressions
+without recording any terminal text.
+
+The lesson was in that stale comment: removing a render loop means auditing
+everything that used to rely on it. Cursor blink can hide a missed invalidation
+just well enough to make a broken interaction look merely slow.
+
+
+## The scrollbar that returned for one paint
+
+Opening Find briefly brought back Ghostty's own scroll indicator beside the
+shared Yore scrollbar. The app already passed `scrollbar: false`. Two less
+frequent render paths—resizing and changing fonts—omitted the opacity argument,
+so the canvas renderer used its default of fully visible. Opening the Find bar
+changes the terminal's height and exposed the resize path.
+
+The fix belongs in the generic bridge: those two calls now honor the same
+visibility setting as ordinary rendering. The regression test inspects the
+canvas immediately after resizing, before a later frame can conceal the flash.
+It also enables the built-in indicator as a control, proving the check can see
+it. Waiting for a settled screenshot would have missed the timing that made
+this bug visible.
+
+
+## Keeping the cells the same size
+
+The Find toolbar revealed one more geometry mistake: the wrapper stretched the
+text canvas to fill its host. With Find closed, 384 raster pixels were displayed
+at 394 pixels high. Opening Find changed that to 352 displayed at 358. Both were
+stretched, but by different amounts, so the text visibly changed proportions.
+
+The canvas now keeps its native cell dimensions. The unused strip below or
+beside the grid follows the engine's background color, and the scrollbar uses
+the same unscaled row height. The browser regression also caught a 50 ms fit
+lockout that discarded rapid successive size changes; the generic bridge now
+guards only synchronous recursion. Opening and closing Find changes the row
+count while every cell stays 9 by 16 CSS pixels in the measured setup.

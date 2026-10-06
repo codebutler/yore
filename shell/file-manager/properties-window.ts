@@ -11,6 +11,7 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
+import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "../../sdk/system/files.ts";
@@ -144,8 +145,8 @@ function formatValue(v: unknown) {
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
-  list.child(new tk.Label().align("right").color(tk.foregroundColor(0.55)).text(label));
-  list.child(new tk.Label().wordBreak("break-all").color(tk.foregroundColor(0.9)).text(value));
+  list.child(new tk.Label().align("right").foreground(tk.foregroundColor(0.55)).text(label));
+  list.child(new tk.Label().wordBreak("break-all").foreground(tk.foregroundColor(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
@@ -204,7 +205,7 @@ async function buildBody(
     new Label()
       .size(16)
       .weight(500)
-      .color(tk.foregroundColor(1))
+      .foreground(tk.foregroundColor(1))
       .wordBreak("break-word")
       .text(entry.label || entry.name || ""),
   );
@@ -280,9 +281,9 @@ async function buildBody(
         .lineHeight("normal")
         .padX(10)
         .padY(4)
-        .bg(tk.accentColor(0.08))
+        .background(tk.accentColor(0.08))
         .border(tk.accentColor(0.35))
-        .hover((s) => s.bg(tk.accentColor(0.18)))
+        .hover(new Style().background(tk.accentColor(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);

@@ -1,0 +1,307 @@
+// A designer's metadata for each `@wren-control` widget (plan
+// 2026-09-25-wrench-g1.md § G1.3c, bindings plan § 5.5): its Toolbox facts
+// from the class tags, one Properties row per `@wren-design` property (its
+// kind from the type, refined by the tag's text), one Events row per
+// `@wren-design` event, and each row's default — read by the PROBE, which
+// builds the widget headlessly the way a designer would and reads every
+// row back. Written to `sdk/wren/generated/designer/<Widget>.ts`.
+
+import { iconAsset } from "../../platform/renderer/icon-assets.ts";
+import { GENERATED_DIR, type GeneratedFiles } from "./emit-ts.ts";
+import type { ClassIR, ProgramIR, PropIR, TypeIR } from "./ir.ts";
+import type {
+  DesignRow,
+  DesignRowKind,
+  DesignValue,
+  DesignerControl,
+} from "../bindings/designer.ts";
+
+type Row = Omit<DesignRow, "default"> & { readonly defaultTag?: string };
+
+const title = (name: string) => name[0]!.toUpperCase() + name.slice(1);
+const words = (value: string) =>
+  title(value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]/g, " "));
+
+/** `key=value` pairs of a tag's text (`icon=wrench-button size=100x30`). */
+function pairs(text: string, where: string, problems: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of text.split(/\s+/).filter(Boolean)) {
+    const at = part.indexOf("=");
+    if (at <= 0) {
+      problems.push(`${where}: "${part}" is not key=value.`);
+      continue;
+    }
+    out.set(part.slice(0, at), part.slice(at + 1));
+  }
+  return out;
+}
+
+function size(value: string | undefined, fallback: { width: number; height: number }) {
+  const m = value ? /^(\d+)x(\d+)$/.exec(value) : null;
+  return m ? { width: Number(m[1]), height: Number(m[2]) } : fallback;
+}
+
+/** A row's kind from its type (before the tag's `row=` refines it). */
+function kindOf(type: TypeIR): DesignRowKind | null {
+  switch (type.k) {
+    case "string":
+    case "text":
+      return "text";
+    case "path":
+      return "path";
+    case "int":
+    case "num":
+      return "number";
+    case "bool":
+      return "boolean";
+    case "enum":
+      return "enum";
+    case "value":
+      return type.cls === "Color" ? "color" : type.cls === "Font" ? "font" : null;
+    case "list":
+      return type.of.k === "string" ? "list" : null;
+    case "oneOf":
+      if (type.of.some((t) => t.k === "value" && t.cls === "Font")) return "font";
+      if (type.of.some((t) => t.k === "num" || t.k === "int")) return "number";
+      // Text that may also be styled runs (`Widget.text`): the row edits the plain text.
+      if (type.of.some((t) => t.k === "string" || t.k === "text")) return "text";
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** A list option of a control's tag (`omit=font,KeyDown`, `rows=text,gap`). */
+function listOption(c: ClassIR, name: string): Set<string> {
+  const m = new RegExp(`(?:^|\\s)${name}=(\\S+)`).exec(c.control?.spec ?? "");
+  return new Set(m ? m[1]!.split(",") : []);
+}
+
+/** The inherited rows and events a control leaves out (`omit=font,KeyDown`). */
+const omitted = (c: ClassIR) => listOption(c, "omit");
+
+/** Every class a control inherits design members from, nearest first. */
+function lineage(c: ClassIR, classes: ReadonlyMap<string, ClassIR>): ClassIR[] {
+  const chain: ClassIR[] = [];
+  for (let at: ClassIR | undefined = c; at; at = at.extends ? classes.get(at.extends) : undefined)
+    chain.push(at);
+  return chain;
+}
+
+/** A control's Properties rows (alphabetical by label, as the window lists them). */
+export function designRows(
+  c: ClassIR,
+  classes: ReadonlyMap<string, ClassIR>,
+  problems: string[],
+): Row[] {
+  // The nearest class's setter and reader; the nearest class's design tag.
+  const sugar = new Map<string, PropIR>();
+  const design = new Map<string, NonNullable<PropIR["design"]>>();
+  // An override's own words describe the row on this control.
+  const described = new Map<string, string>();
+  for (const k of lineage(c, classes)) {
+    for (const [name, o] of k.designOverrides ?? []) {
+      if (!described.has(name) && o.description) described.set(name, o.description);
+      if (!design.has(name))
+        design.set(name, {
+          row: true,
+          tag: o.tag,
+          ...(o.default !== undefined ? { default: o.default } : {}),
+        });
+    }
+    for (const p of k.props) {
+      if (p.sugar && !sugar.has(p.name)) sugar.set(p.name, p);
+      if (p.design?.row && !design.has(p.name)) design.set(p.name, p.design);
+    }
+  }
+  // Inherited properties that are rows only on this control (`rows=text`):
+  // their own @wren-design/@wren-default still refine them where tagged.
+  // `rows=text,textAlign:Alignment,value::multiline`: a label and a row
+  // kind after colons, for this control only.
+  const labels = new Map<string, string>();
+  const kinds = new Map<string, DesignRowKind>();
+  for (const entry of listOption(c, "rows")) {
+    const [key, label, kind] = entry.split(":");
+    if (label) labels.set(key!, label);
+    if (kind) kinds.set(key!, kind as DesignRowKind);
+    if (!design.has(key!)) {
+      const p = [...lineage(c, classes)].flatMap((k) => k.props).find((x) => x.name === key);
+      design.set(key!, {
+        row: true,
+        tag: p?.design?.tag ?? "",
+        ...(p?.design?.default !== undefined ? { default: p.design.default } : {}),
+      });
+    }
+  }
+  const rows: Row[] = [];
+  const omit = omitted(c);
+  for (const [key, tag] of design) {
+    if (omit.has(key)) continue;
+    const where = `${c.file}: ${c.name}.${key} @wren-design`;
+    const p = sugar.get(key);
+    if (!p?.sugar) {
+      problems.push(`${where}: a designer row needs a fluent setter with a reader.`);
+      continue;
+    }
+    const opts = pairs(tag.tag, where, problems);
+    const kind = kinds.get(key) ?? (opts.get("row") as DesignRowKind | undefined) ?? kindOf(p.type);
+    if (!kind) {
+      problems.push(`${where}: no row for this type; say row=… in the tag.`);
+      continue;
+    }
+    const num = (name: string) => (opts.has(name) ? Number(opts.get(name)) : undefined);
+    const labelled = opts.get("options");
+    const options =
+      kind === "enum"
+        ? labelled
+          ? labelled.split(",").map((pair) => {
+              const [value, label] = pair.split(":");
+              return { value: value!, label: (label ?? words(value!)).replace(/_/g, " ") };
+            })
+          : p.type.k === "enum"
+            ? p.type.options.map((value) => ({ value, label: words(value) }))
+            : []
+        : undefined;
+    const exclusive = opts.get("exclusive");
+    rows.push({
+      key,
+      label: (labels.get(key) ?? opts.get("label") ?? words(key)).replace(/_/g, " "),
+      description: described.get(key) ?? p.description,
+      kind,
+      ...(options ? { options } : {}),
+      ...(num("min") !== undefined ? { min: num("min")! } : {}),
+      ...(num("max") !== undefined ? { max: num("max")! } : {}),
+      ...(num("step") !== undefined ? { step: num("step")! } : {}),
+      ...(kind === "color" && p.type.optional ? { theme: true } : {}),
+      ...(exclusive === "form" || exclusive === "container" ? { exclusive } : {}),
+      setter: p.sugar.set!,
+      reader: p.sugar.get,
+      ...(tag.default !== undefined ? { defaultTag: tag.default } : {}),
+    });
+  }
+  return rows.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** A value read off a widget, as a `.wrench` file stores it. */
+export function storedValue(value: unknown): DesignValue {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return value;
+  if (Array.isArray(value)) return value.map(String).join("\n");
+  return String(value);
+}
+
+/** A `@wren-default` literal: NAME, a number, true/false/null, or text. */
+function literal(text: string): DesignValue | { name: true } {
+  if (text === "NAME") return { name: true };
+  if (text === "true" || text === "false") return text === "true";
+  if (text === "null") return null;
+  if (text !== "" && Number.isFinite(Number(text))) return Number(text);
+  return text.replace(/^"(.*)"$/, "$1");
+}
+
+/** Every control's metadata: its rows' defaults read by building the widget. */
+export async function probeDesigner(
+  program: ProgramIR,
+  /** Imports a repo-relative TypeScript file (the build script's). */
+  load: (file: string) => Promise<Record<string, unknown>>,
+): Promise<{ controls: DesignerControl[]; problems: string[] }> {
+  const problems: string[] = [];
+  const classes = new Map<string, ClassIR>();
+  for (const m of program.modules) for (const c of m.classes) classes.set(c.name, c);
+  const controls: DesignerControl[] = [];
+  for (const m of program.modules)
+    for (const c of m.classes) {
+      if (!c.control) continue;
+      const where = `${c.file}: ${c.name} @wren-control`;
+      const tag = pairs(c.control.spec, where, problems);
+      const icon = tag.get("icon") ?? `wrench-${c.name.toLowerCase()}`;
+      // Every public widget is a Toolbox control (G1.5): each names its
+      // glyph and the size a new one is drawn at.
+      if (!iconAsset(icon))
+        problems.push(
+          `${where}: no Toolbox glyph "${icon}" — give the widget @wren-control icon=<a px- icon> (sdk/platform/renderer/icon-assets.ts).`,
+        );
+      if (!tag.has("size"))
+        problems.push(
+          `${where}: no designer size — give the widget @wren-control size=WxH (what a new one is drawn at).`,
+        );
+      const rows = designRows(c, classes, problems);
+      let widget: Record<string, unknown> & { dispose?: () => void };
+      try {
+        const Widget = (await load(c.file))[c.tsName] as new () => typeof widget;
+        widget = new Widget();
+      } catch (error) {
+        problems.push(`${where}: the probe could not build it: ${String(error)}`);
+        continue;
+      }
+      const withDefaults: DesignRow[] = rows.map(({ defaultTag, ...row }) => {
+        if (defaultTag !== undefined) return { ...row, default: literal(defaultTag) };
+        const read = widget[row.reader];
+        let value: DesignValue = null;
+        if (typeof read === "function") {
+          try {
+            value = storedValue((read as () => unknown).call(widget));
+          } catch (error) {
+            problems.push(`${where}: reading ${row.reader}() failed: ${String(error)}`);
+          }
+        } else problems.push(`${where}: ${row.reader} is not a reader.`);
+        return { ...row, default: value };
+      });
+      widget.dispose?.();
+      const events = lineage(c, classes)
+        .flatMap((k) => k.events)
+        .filter(
+          (e, i, all) =>
+            e.design && !omitted(c).has(e.name) && all.findIndex((x) => x.name === e.name) === i,
+        )
+        .map((e) => ({ name: e.name, description: e.description, sample: e.sample }));
+      // The default event (what double-clicking the control in a designer
+      // writes a handler for) comes first: `event=` names it.
+      const first = tag.get("event");
+      if (first !== undefined) {
+        const at = events.findIndex((e) => e.name === first);
+        if (at < 0) problems.push(`${where}: event=${first} is not one of its events.`);
+        else events.unshift(...events.splice(at, 1));
+      }
+      controls.push({
+        widget: c.name,
+        module: c.module,
+        file: c.file,
+        category: c.control.category,
+        icon,
+        size: size(tag.get("size"), { width: 100, height: 30 }),
+        min: size(tag.get("min"), { width: 8, height: 8 }),
+        container: c.control.container ?? (c.control.slots?.length ? "place" : null),
+        flow: c.control.flow ?? null,
+        slots: c.control.slots ?? [],
+        rows: withDefaults,
+        events,
+      });
+    }
+  return { controls: controls.sort((a, b) => a.widget.localeCompare(b.widget)), problems };
+}
+
+const HEADER = (from: string) =>
+  `// GENERATED by scripts/build-wren-bindings.mjs from ${from}. Do not edit:\n// change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.\n\n`;
+
+/** The designer files: one per control, and an index. */
+export function emitDesigner(controls: readonly DesignerControl[]): GeneratedFiles {
+  const files: GeneratedFiles = new Map();
+  const dir = `${GENERATED_DIR}/designer`;
+  for (const c of controls)
+    files.set(
+      `${dir}/${c.widget}.ts`,
+      `${HEADER(c.file)}import type { DesignerControl } from "../../bindings/designer.ts";\n\nexport const ${c.widget}Design: DesignerControl = ${JSON.stringify(c, null, 2)};\n`,
+    );
+  const names = controls.map((c) => `${c.widget}Design`);
+  files.set(
+    `${dir}/index.ts`,
+    `${HEADER("every @wren-control widget")}import type { DesignerControl } from "../../bindings/designer.ts";\n${controls
+      .map((c) => `import { ${c.widget}Design } from "./${c.widget}.ts";`)
+      .join(
+        "\n",
+      )}\n\n/** Every control a designer places, by widget name. */\nexport const DESIGNER_CONTROLS: readonly DesignerControl[] = [${names.join(", ")}];\n`,
+  );
+  return files;
+}

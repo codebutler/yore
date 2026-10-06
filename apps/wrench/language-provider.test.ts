@@ -15,7 +15,7 @@ import {
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import { parseProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
-import { eventClass, parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 let library: WrenLibrary;
@@ -41,7 +41,7 @@ function serviceFor(project: ProjectDoc): WrenLanguageService {
  *  last name the position sits on. */
 function at(project: ProjectDoc, unit: string, lineText: string, expression: string) {
   const source =
-    project.forms.find((f) => f.id === unit)?.doc.code ??
+    [...project.forms, ...project.userControls].find((f) => f.id === unit)?.doc.code ??
     project.modules.find((m) => m.id === unit)!.code;
   const lines = source.split("\n");
   const line = lines.findIndex((l) => l.includes(lineText)) + 1;
@@ -76,14 +76,14 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
-    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 10, col: 3 });
+    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 13, col: 3 });
     expect(c.hover?.text).toBe("Book.refresh_()");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
 
   test("form → a module's static method and the module class", () => {
     const load = cell(svc, p, "f_book", "Contacts.load()", "Contacts.load");
-    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 14, col: 10 });
+    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 16, col: 10 });
     expect(load.hover?.text).toBe("static Contacts.load()");
     const cls = cell(svc, p, "f_book", "Contacts.load()", "Contacts");
     expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 6, col: 7 });
@@ -94,9 +94,9 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → another form, its methods, and the Form it inherits", () => {
     const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
-    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 3, col: 7 });
+    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 5, col: 7 });
     expect(card.members).toEqual(
-      expect.arrayContaining(["okButton_Click", "showDialog", "close", "text"]),
+      expect.arrayContaining(["okButtonClick", "showDialog", "close", "text"]),
     );
     const show = cell(
       svc,
@@ -110,20 +110,22 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       className: "Form",
       member: "showDialog",
     });
-    expect(show.hover?.help).toEqual({ wrenClass: "Form", objectModel: "wrench" });
+    expect(show.hover?.help).toEqual({ wrenClass: "Form" });
   });
 
   test("a control is a member of its form (M2): its designer, typed by its class", () => {
-    const names = cell(svc, p, "f_book", "names.items =", "names");
+    const names = cell(svc, p, "f_book", "names.options =", "names");
     expect(parseControlRef((names.definition as { ref: string }).ref)).toEqual({
       formId: "f_book",
       controlId: "c_names",
     });
     expect(names.hover?.text).toBe("Book.names: ListBox");
-    expect(names.members).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
+    expect(names.members).toEqual(
+      expect.arrayContaining(["options", "selectedIndex", "selectedOption"]),
+    );
     expect(names.members).not.toContain("addItem");
     // The same control through `this`, inside its form.
-    const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.items =", "names"));
+    const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.options =", "names"));
     expect(self?.definition).toEqual({ kind: "provider", ref: "control:f_book:c_names" });
     // Another form's control is reached through that form, from anywhere…
     const nameText = svc.resolve("f_book", "Forms.Card.nameText", { line: 3, col: 5 });
@@ -135,9 +137,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(card.members).toEqual(expect.arrayContaining(["nameText", "okButton"]));
     expect(card.members).not.toContain("names");
     // …never as a bare name in another form: Book has no nameText.
-    expect(svc.resolve("f_book", "nameText", at(p, "f_book", "names.items =", "names"))).toBeNull();
+    expect(
+      svc.resolve("f_book", "nameText", at(p, "f_book", "names.options =", "names")),
+    ).toBeNull();
     // A property is typed, so the chain goes on: nameText.text.trim → String.
-    const trim = cell(svc, p, "f_card", "nameText.text.trim() ==", "nameText.text.trim");
+    const trim = cell(svc, p, "f_card", "nameText.value.trim() ==", "nameText.value.trim");
     expect(trim.definition).toEqual({
       kind: "declaration",
       className: "String",
@@ -146,37 +150,49 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     });
   });
 
-  test("this is the form; a handler and a Form member are found through it", () => {
-    const self = cell(svc, p, "f_card", "this.text = arg", "this");
-    expect(self.hover?.text).toBe("this: Card");
+  test("this is the form; its methods and a Form member are found through it", () => {
+    const self = cell(svc, p, "f_card", "this.title = arg", "this");
+    expect(self.hover?.text).toBe("this as Card");
     expect(self.members).toEqual(
-      expect.arrayContaining(["Form_Load", "close", "text", "showDialog"]),
+      expect.arrayContaining(["formLoad", "close", "title", "showDialog", "controls"]),
     );
-    const text = cell(svc, p, "f_card", "this.text = arg", "this.text");
+    const text = cell(svc, p, "f_card", "this.title = arg", "this.title");
+    // The title is the Window's: a Form is a Window.
     expect(text.definition).toMatchObject({
       kind: "declaration",
-      className: "Form",
-      member: "text",
+      className: "Window",
+      member: "title",
     });
-    const handler = cell(svc, p, "f_book", "this.editButton_Click()", "this.editButton_Click");
-    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 26, col: 3 });
+    const code = p.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
+    const edit = cell(svc, p, "f_book", "{ edit_() }", "edit_");
+    expect(edit.definition).toEqual({
+      kind: "source",
+      unit: "f_book",
+      line: code.findIndex((l) => l.startsWith("  edit_() {")) + 1,
+      col: 3,
+    });
   });
 
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
-    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 20 });
-    expect(contact.hover?.text).toBe("(variable) contact");
-    const arg = cell(svc, p, "f_card", "nameText.text = arg", "arg");
-    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 6, col: 13 });
-    expect(arg.hover?.text).toBe("(parameter) arg");
+    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 23 });
+    expect(contact.hover?.text).toBe("(variable) contact as Any");
+    const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
+    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 9, col: 9 });
+    // FormLoadEvent.arg is any value the opener passed.
+    expect(arg.hover?.text).toBe("(variable) arg as Any");
+    // The Load handler's parameter is its annotated event.
+    const e = cell(svc, p, "f_card", "var arg = e.arg", "e");
+    expect(e.hover?.text).toBe("(parameter) e as FormLoadEvent");
   });
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
     const sort = cell(svc, p, "m_contacts", "    sort_()", "sort_");
-    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 42 });
+    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 44 });
     const field = cell(svc, p, "m_contacts", "__all.add(contact)", "__all");
-    expect(field.hover?.text).toBe("(field) __all: List");
-    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 10 });
+    // Declared on its own line, where Go to Definition lands.
+    expect(field.hover?.text).toBe("(field) __all as List(of Map)");
+    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 7 });
     const add = cell(svc, p, "m_contacts", "__all.add(contact)", "__all.add");
     expect(add.definition).toEqual({
       kind: "declaration",
@@ -192,7 +208,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       member: "readText",
       isStatic: true,
     });
-    expect(read.hover?.text).toBe("static Files.readText(path: string) → string");
+    expect(read.hover?.text).toBe("static Files.readText(path as String) as String");
     // Files.readText returns a String: `Files.readText(path).` completes String's members.
     expect(read.members).toEqual(expect.arrayContaining(["trim", "split", "count"]));
     const json = cell(svc, p, "m_contacts", "JSON.parse(Files", "JSON.parse");
@@ -219,10 +235,9 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("runtime, desktop, core and app classes all have a definition and Help", () => {
     const pos = { line: 3, col: 5 };
     for (const [name, help] of [
-      ["Form", { wrenClass: "Form", objectModel: "wrench" }],
-      ["Button", { wrenClass: "Button", objectModel: "wrench" }],
-      ["Event", { wrenClass: "Event", objectModel: "wrench" }],
-      ["KeyEvent", { wrenClass: "KeyEvent", objectModel: "wrench" }],
+      ["Form", { wrenClass: "Form" }],
+      ["Button", { wrenClass: "Button" }],
+      ["DropSample", { wrenClass: "DropSample" }],
       ["Files", { wrenClass: "Files" }],
       ["Clipboard", { wrenClass: "Clipboard" }],
       ["List", { wrenClass: "List" }],
@@ -254,7 +269,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("a declaration names each member on its own line, and F12 works inside it", () => {
     const decl = svc.declaration("Files")!;
     const line = decl.lineOf("read", true)!;
-    expect(decl.source.split("\n")[line - 1]).toBe("  static read(path)");
+    expect(decl.source.split("\n")[line - 1]).toBe("  static read(path as String) as FileEntry");
     // Inside the declaration, a bare member is the class's own.
     expect(svc.definition(decl.unit, "write", { line, col: 10 })).toMatchObject({
       kind: "declaration",
@@ -262,8 +277,12 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       member: "write",
     });
     const list = svc.declaration("List")!;
-    expect(list.source).toContain("class List is Sequence {");
-    expect(svc.definition(list.unit, "Sequence", { line: 3, col: 16 })).toEqual({
+    // Real annotated Wren (T7): the class's parameter and its superclass's.
+    expect(list.source).toContain("class List(of T) is Sequence(of T) {");
+    const lines = list.source.split("\n");
+    const head = lines.findIndex((l) => l.startsWith("class List"));
+    const col = lines[head]!.indexOf("Sequence") + 1;
+    expect(svc.definition(list.unit, "Sequence", { line: head + 1, col })).toEqual({
       kind: "declaration",
       className: "Sequence",
     });
@@ -271,12 +290,12 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("things that are not Wren resolve to nothing", () => {
     expect(
-      svc.resolve("f_book", "this.nameText", at(p, "f_book", "names.items =", "names")),
+      svc.resolve("f_book", "this.nameText", at(p, "f_book", "names.options =", "names")),
     ).toBeNull();
     expect(svc.resolve("f_book", "nothingHere", { line: 3, col: 5 })).toBeNull();
   });
 
-  test("completion: the file's scope has locals, this, handlers and the library", () => {
+  test("completion: the file's scope has locals, this, the controls and the library", () => {
     const scope = svc.completionScope("f_book");
     const names = new Set(scope.symbols.map((s) => s.name));
     for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "Files", "Calc"])
@@ -287,9 +306,8 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const module = new Set(svc.completionScope("m_contacts").symbols.map((s) => s.name));
     expect(module).not.toContain("names");
     expect(module).not.toContain("nameText");
-    // Handlers complete as bare words with their parameters.
-    const handler = scope.symbols.find((s) => s.name === "names_KeyDown");
-    expect(handler?.detail).toBe("names_KeyDown(e)");
+    // No name is offered as "a handler": a method's name means nothing.
+    expect(names).not.toContain("names_KeyDown");
     // The forms first; a class object also answers Class's members.
     expect(
       completionMembersAt(scope, ["Forms"], 3)
@@ -307,22 +325,22 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     svc = serviceFor(p);
   });
 
-  test("a field is typed by what it is assigned: _bill = Bill.new()", () => {
+  test("a field is typed by its declaration: _bill as Bill", () => {
     const bill = cell(svc, p, "f_1", "_bill = Bill.new()", "_bill");
-    expect(bill.hover?.text).toBe("(field) _bill: Bill");
+    expect(bill.hover?.text).toBe("(field) _bill as Bill");
     expect(bill.members).toEqual(
       expect.arrayContaining(["addPerson", "split", "summary", "people"]),
     );
     const add = cell(svc, p, "f_1", "_bill.addPerson(name)", "_bill.addPerson");
     expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
-    // A getter returning a field carries the field's class.
+    // A getter's declared result types what it gives.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
-    expect(people.hover?.text).toBe("(variable) people: List");
+    expect(people.hover?.text).toBe("(variable) people as List(of String)");
   });
 
   test("closures see the enclosing names; block parameters are locals", () => {
     const f = cell(svc, p, "f_1", "var f = Fiber.new(fn)", "f");
-    expect(f.hover?.text).toBe("(variable) f: Fiber");
+    expect(f.hover?.text).toBe("(variable) f as Fiber");
     const s = cell(svc, p, "f_1", '|s| "%(s[', "s");
     expect(s.hover?.text).toBe("(parameter) s");
     // `_bill` inside a closure body is still the form's field.
@@ -336,19 +354,33 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(inside.definition).toMatchObject({ kind: "source", unit: "m_1" });
   });
 
-  test("a handler's parameter is the Event its event passes", () => {
+  test("a handler's parameter is the class its annotation says: e. completes", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
-    expect(e.hover?.text).toBe("(parameter) e: KeyEvent");
+    expect(e.hover?.text).toBe("(parameter) e as KeySample(of Input)");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
-    expect(eventClass("MouseDown")).toBe("MouseEvent");
-    expect(eventClass("Drop")).toBe("DragEvent");
-    expect(eventClass("Click")).toBe("Event");
+  });
+
+  test("the provider lists each object's events, what is wired to each, and its type", () => {
+    const slots = wrenchLanguageProvider(() => p).handlers!("f_1");
+    expect(slots.find((h) => h.own && h.event === "Load")).toMatchObject({
+      object: "Form",
+      method: "formLoad",
+      sample: "FormLoadEvent",
+    });
+    expect(slots.find((h) => h.object === "personName" && h.event === "KeyDown")).toMatchObject({
+      method: "personNameKeyDown",
+      sample: "KeySample(of Input)",
+    });
+    // An event nothing is wired to has no method.
+    expect(slots.find((h) => h.object === "personName" && h.event === "KeyUp")?.method).toBeNull();
   });
 
   test("a completion scope is cheap enough to rebuild on every keystroke", () => {
-    // It runs in an effect per edit. Measured ~5 ms on this sample; the bound
-    // is loose so a slow CI box does not flake, while a return of the
-    // per-query rebuilds (319 ms before they were cached) still fails.
+    // It runs in an effect per edit. Measured ~5 ms on this sample; a return
+    // of the per-query rebuilds (319 ms before they were cached) fails the
+    // bound. Wall time is asserted only off CI (the lima runners share a Mac
+    // with every local agent; #1192); the rebuilt scopes are checked
+    // everywhere.
     const form = p.forms[0]!;
     const edited = (i: number): ProjectDoc => ({
       ...p,
@@ -359,13 +391,21 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       library: () => library,
       provider: wrenchLanguageProvider(() => current),
     });
-    live.completionScope("f_1");
+    const names = (scope: { symbols: readonly { name: string }[] }) =>
+      scope.symbols.map((symbol) => symbol.name).sort();
+    const first = names(live.completionScope("f_1"));
+    expect(first.length).toBeGreaterThan(10);
+    const rebuilt: ReturnType<typeof live.completionScope>[] = [];
     const started = performance.now();
     for (let i = 1; i <= 10; i++) {
       current = edited(i);
-      live.completionScope("f_1");
+      rebuilt.push(live.completionScope("f_1"));
     }
-    expect((performance.now() - started) / 10).toBeLessThan(50);
+    const perEdit = (performance.now() - started) / 10;
+    // Whitespace-only edits: every rebuild offers exactly what the first did.
+    for (const scope of rebuilt) expect(names(scope)).toEqual(first);
+    console.log(`[perf] Bill Splitter completion scope: ${perEdit.toFixed(1)} ms per edit`);
+    if (!process.env.CI) expect(perEdit).toBeLessThan(50);
   });
 
   test("module → the desktop library and the core", () => {
@@ -432,7 +472,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
   test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
     const svc = serviceFor(clock);
     expect(signatureAt(svc, clock, "f_1", "Timers.every(1000)", "Timers.every(")).toBe(
-      "Timers.every([ms: num], fn: Fn()) → TimerHandle",
+      "Timers.every([ms as Num], fn as Fn()) as Timer",
     );
   });
 
@@ -444,31 +484,33 @@ describe("signature help, highlights and inferred chains over the samples", () =
     expect(help?.signatures[help.active]?.label).toMatch(/color/);
   });
 
-  test("loop variables, block parameters and constructed results are typed", () => {
+  test("loop variables, block parameters and declared results are typed", () => {
     const svc = serviceFor(bill);
     const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
-    expect(name.hover?.text).toBe("(variable) name: String");
+    expect(name.hover?.text).toBe("(variable) name as String");
     const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
-    expect(i.hover?.text).toBe("(parameter) i: Num");
-    // fromJson ends `var bill = Bill.new() … return bill`.
+    expect(i.hover?.text).toBe("(parameter) i as Num");
+    // fromJson declares its result: `static fromJson(text) as Bill`.
     const fromJson = svc.resolve(
       "m_1",
       "Bill.fromJson",
       at(bill, "m_1", "static fromJson(text)", "fromJson"),
     );
-    expect(fromJson?.type).toEqual({ className: "Bill" });
+    expect(fromJson?.type).toEqual({ kind: "class", name: "Bill" });
   });
 
-  test("a form's controls are a List of Control: a subscript completes Control's members", () => {
+  test("a form's controls are a List of Widget: a subscript completes Widget's members", () => {
     const svc = serviceFor(book);
     const line = at(book, "f_book", "    refresh_()", "refresh_").line;
     const members = completionMembersAt(svc.completionScope("f_book"), ["controls", "[]"], line);
-    expect(members?.map((m) => m.name)).toEqual(expect.arrayContaining(["visible", "setFocus"]));
+    expect(members?.map((m) => m.name)).toEqual(
+      expect.arrayContaining(["visible", "focus", "enabled"]),
+    );
     const all = completionMembersAt(svc.completionScope("f_book"), ["controls"], line);
     expect(all?.map((m) => m.name)).toEqual(expect.arrayContaining(["count", "add"]));
   });
 
-  test("highlight: a control's uses and its handler's prefix; a field; a local", () => {
+  test("highlight: a control's uses; a field; a local", () => {
     const svc = serviceFor(book);
     const names = svc.documentHighlights(
       "f_book",
@@ -477,8 +519,8 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const source = book.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
     const text = names.map((h) => source[h.line - 1]!.slice(h.col - 1, h.endCol - 1));
     expect(text.every((t) => t === "names")).toBe(true);
-    // names.items, two names.selectedIndex and names_DblClick's prefix.
-    expect(names.length).toBe(4);
+    // names.options and two names.selectedIndex.
+    expect(names.length).toBe(3);
     const billSvc = serviceFor(bill);
     const field = billSvc.documentHighlights("f_1", at(bill, "f_1", "_bill = Bill.new()", "_bill"));
     expect(field[0]?.kind).toBe("declaration");
@@ -504,5 +546,315 @@ describe("signature help, highlights and inferred chains over the samples", () =
       `[perf] Bill Splitter highlight: cold ${cold.toFixed(1)} ms, per caret move ${warm.toFixed(2)} ms`,
     );
     if (!process.env.CI) expect(warm).toBeLessThan(5);
+  });
+});
+
+describe("declared verbs (G3.4)", () => {
+  test("a verb no Verbs static answers is a warning on class Verbs, or on the startup form", async () => {
+    const { unansweredVerbs } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const verb = (name: string) => ({ name, description: "", args: [], returns: "void" as const });
+    let p = pm.setProjectInfo(pm.blankProject(), {
+      app: { ...pm.DEFAULT_APP_SPEC, verbs: [verb("newNote"), verb("count")] },
+    });
+    // No Verbs class anywhere: both are marked on the startup form's class.
+    const onForm = unansweredVerbs(p, "f_1");
+    expect(onForm.map((d) => d.code)).toEqual(["unanswered-verb", "unanswered-verb"]);
+    expect(onForm[0]!.line).toBe(3);
+    p = pm.setModuleCode(
+      pm.addModule(p, "m_1").project,
+      "m_1",
+      "class Verbs {\n  static newNote(args) {}\n}\n",
+    );
+    expect(unansweredVerbs(p, "f_1")).toEqual([]);
+    const onVerbs = unansweredVerbs(p, "m_1");
+    expect(onVerbs.map((d) => d.message)).toEqual([
+      "The app declares the verb count, but nothing answers it: add `static count(args)` to class Verbs.",
+    ]);
+    expect([onVerbs[0]!.line, onVerbs[0]!.col, onVerbs[0]!.endCol]).toEqual([1, 7, 12]);
+  });
+});
+
+describe("a document app's exports (G7.2)", () => {
+  test("a format only Exports can answer, and nothing does, is a warning on class Exports", async () => {
+    const { unansweredExports } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const document = {
+      form: "f_1",
+      label: "Jotter",
+      type: "jot",
+      icon: "",
+      content: "text" as const,
+      share: false,
+      exports: ["md", "html", "pdf", "csv"],
+    };
+    let p = pm.setProjectInfo(pm.blankProject(), { app: { ...pm.DEFAULT_APP_SPEC, document } });
+    // A text document is its own Markdown and PDF: only html and csv need answers.
+    expect(unansweredExports(p, "f_1").map((d) => d.code)).toEqual([
+      "unanswered-export",
+      "unanswered-export",
+    ]);
+    p = pm.setModuleCode(
+      pm.addModule(p, "m_1").project,
+      "m_1",
+      'class Exports {\n  static html(value) { "" }\n}\n',
+    );
+    expect(unansweredExports(p, "f_1")).toEqual([]);
+    expect(unansweredExports(p, "m_1").map((d) => d.message)).toEqual([
+      "The document exports csv, but nothing answers it: add `static csv(value)` to class Exports, returning the file's text.",
+    ]);
+  });
+});
+
+describe("a project that imports a library (Phone Book → Contacts, F12)", () => {
+  const LIB = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+  async function withLibrary(code?: (c: string) => string) {
+    const { resolveLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
+    const { libraryUnitId } = await import("./language-provider.ts");
+    let book = await sample("phone-book.wrench");
+    if (code)
+      book = {
+        ...book,
+        forms: book.forms.map((f) => ({ ...f, doc: { ...f.doc, code: code(f.doc.code) } })),
+      };
+    const libText = await Bun.file(
+      join(import.meta.dir, "samples", "contacts-library.wrench"),
+    ).text();
+    const resolved = await resolveLibraries(book, "/Home/Documents/Phone Book.wrench", async (p) =>
+      p === LIB ? libText : null,
+    );
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(
+        () => book,
+        () => resolved,
+      ),
+    });
+    const moduleId = resolved.libraries.get(LIB)!.project.modules[0]!.id;
+    return { book, svc, unit: book.forms[0]!.id, libUnit: libraryUnitId(LIB, moduleId) };
+  }
+
+  test("the library's class hovers, completes and opens in the library", async () => {
+    const { book, svc, unit, libUnit } = await withLibrary();
+    const place = at(book, unit, "Contacts.add(", "Contacts.add");
+    expect(svc.definition(unit, "Contacts.add", place)).toMatchObject({
+      kind: "source",
+      unit: libUnit,
+    });
+    expect(
+      svc.hover(unit, "Contacts", at(book, unit, "Contacts.add(", "Contacts"))?.detail,
+    ).toContain("Declared in Contacts › Contacts");
+    const scope = svc.completionScope(unit);
+    expect(completionMembersAt(scope, ["Contacts"], place.line)?.map((m) => m.name)).toEqual(
+      expect.arrayContaining(["all", "add", "matching", "card"]),
+    );
+    // The shipped pair has no problems at all.
+    expect(svc.diagnostics(unit)).toEqual([]);
+    expect([...svc.problems().keys()]).toEqual([unit]);
+  });
+
+  test("a name the library does not declare is marked on the import", async () => {
+    const { svc, unit } = await withLibrary((c) => c.replace("for Contacts", "for Contacts, Card"));
+    const marks = svc.diagnostics(unit).filter((d) => d.code === "library-import");
+    expect(marks.map((d) => [d.line, d.message])).toEqual([
+      [2, "Contacts has no Card: it exports Contacts."],
+    ]);
+  });
+});
+
+describe("a form that places a library's UserControl (F15.5)", () => {
+  const LIB = "/Home/Library/Wrench/Controls/Stars.wrench";
+  async function withLibrary() {
+    const { resolveLibraries, libraryUnitId } = await import("../../sdk/wren/runtime/libraries.ts");
+    const { serializeProject } = await import("../../sdk/wren/runtime/project-model.ts");
+    const stars = await sample("star-rating.wrench");
+    const lib = { ...stars, forms: [], project: { ...stars.project, startup: "main" } };
+    const p: ProjectDoc = {
+      ...stars,
+      userControls: [],
+      forms: stars.forms.map((f) => ({
+        ...f,
+        doc: { ...f.doc, code: `import "${LIB}" for Rating\n${f.doc.code}` },
+      })),
+    };
+    const resolved = await resolveLibraries(p, "/Home/Documents/Dinner.wrench", async (path) =>
+      path === LIB ? serializeProject(lib) : null,
+    );
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(
+        () => p,
+        () => resolved,
+      ),
+    });
+    return { p, svc, unit: p.forms[0]!.id, ratingUnit: libraryUnitId(LIB, "u_rating") };
+  }
+
+  test("its class, its event class and its members resolve; nothing is marked", async () => {
+    const { p, svc, unit, ratingUnit } = await withLibrary();
+    expect(svc.diagnostics(unit)).toEqual([]);
+    // e is the library's RatingChangedEvent, whose value is its field.
+    expect(svc.hover(unit, "e.value", at(p, unit, "%(e.value)", "e.value"))?.detail).toBe(
+      "The value it carries.",
+    );
+    // Go to Definition on the class lands in the library's UserControl.
+    const imp = at(p, unit, "for Rating", "Rating");
+    expect(svc.definition(unit, "Rating", imp)).toMatchObject({ kind: "source", unit: ratingUnit });
+  });
+});
+
+describe("a control whose type nothing provides (F15.1)", () => {
+  test("is a problem on the form's class line", async () => {
+    const { unknownControlTypes } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const p = pm.blankProject();
+    const form = p.forms[0]!;
+    const withGizmo = {
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            controls: [
+              {
+                id: "c_g",
+                type: "Gizmo",
+                name: "gizmo1",
+                x: 0,
+                y: 0,
+                width: 40,
+                height: 40,
+                tabIndex: 0,
+                props: {},
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(unknownControlTypes(p, form.id)).toEqual([]);
+    const found = unknownControlTypes(withGizmo, form.id);
+    expect(found.map((d) => [d.code, d.message])).toEqual([
+      [
+        "unknown-control-type",
+        "gizmo1 is a Gizmo, which no UserControl or imported library of this project provides.",
+      ],
+    ]);
+  });
+});
+
+describe("Star Rating: a UserControl (F15.2)", () => {
+  test("its code is a unit; its controls are its members; a placed one is its class", async () => {
+    const p = await sample("star-rating.wrench");
+    const svc = serviceFor(p);
+    expect(svc.diagnostics("u_rating")).toEqual([]);
+    expect(svc.diagnostics("f_1")).toEqual([]);
+    // Inside the UserControl, its controls are members of its class.
+    const score = cell(svc, p, "u_rating", 'score.text = "%(n) / 5"', "score");
+    expect(score.hover?.text).toBe("Rating.score: Label");
+    expect(score.definition).toEqual({ kind: "provider", ref: "control:u_rating:c_score" });
+    // The class it is declared on is the object model's UserControl.
+    const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });
+    expect(base?.definition).toEqual({ kind: "declaration", className: "UserControl" });
+    // On the form, a placed Rating is typed by the UserControl's class.
+    const food = svc.resolve("u_rating", "Forms.Form1.food", { line: 1, col: 1 });
+    expect(food?.definition).toEqual({ kind: "provider", ref: "control:f_1:c_rating1" });
+    expect(food?.type).toEqual({ kind: "class", name: "Rating" });
+    // Go to Symbol lists it as a UserControl.
+    expect(svc.workspaceSymbols().find((s) => s.name === "Rating")?.kind).toBe("usercontrol");
+  });
+});
+
+describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", () => {
+  test("a form's send to one is private-member; the UserControl's own code is clean", async () => {
+    const p = await sample("star-rating.wrench");
+    const form = p.forms[0]!;
+    const peeking: ProjectDoc = {
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            code: form.doc.code.replace(
+              'heard.text = "%(which): %(e.value) of 5"',
+              'heard.text = "%(which): %(e.value) of 5"\n    food.star1.foreground = null',
+            ),
+          },
+        },
+      ],
+    };
+    const svc = serviceFor(peeking);
+    expect(svc.diagnostics("f_1").map((d) => [d.code, d.message])).toEqual([
+      [
+        "private-member",
+        "star1 is Rating's own: only Rating's code reaches it. Expose what a form needs (Rating's Exposed list, or a property in its code).",
+      ],
+    ]);
+    // Its own code, bare and through this, is clean.
+    expect(svc.diagnostics("u_rating")).toEqual([]);
+    // Completion offers them inside the UserControl only; what it exposes
+    // is offered everywhere.
+    const outside = completionMembersAt(svc.completionScope("f_1"), ["food"], 9)?.map(
+      (m) => m.name,
+    );
+    expect(outside).toEqual(expect.arrayContaining(["value", "color", "visible"]));
+    expect(outside).not.toContain("star1");
+    const inside = completionMembersAt(svc.completionScope("u_rating"), ["this"], 9)?.map(
+      (m) => m.name,
+    );
+    expect(inside).toEqual(expect.arrayContaining(["star1", "score", "value"]));
+  });
+});
+
+describe("Star Rating: what a UserControl exposes (F15.3)", () => {
+  test("its event's e is typed; raise and its forwarded property resolve", async () => {
+    const p = await sample("star-rating.wrench");
+    const svc = serviceFor(p);
+    // The form's handler: e.source is a Rating, e.value a Num.
+    const value = cell(svc, p, "f_1", 'heard.text = "%(which): %(e.value)', "e.value");
+    expect(value.hover?.text).toBe("RatingChangedEvent.value: num");
+    const source = svc.resolve("f_1", "e.source", at(p, "f_1", "e.source == food", "e.source"));
+    expect(source?.type).toEqual({ kind: "class", name: "Rating" });
+    // Inside the UserControl, raise is the object model's.
+    const raise = cell(svc, p, "u_rating", 'raise("Changed"', "raise");
+    expect(raise.definition).toMatchObject({ kind: "declaration", className: "UserControl" });
+    // The forwarded colour is a member of Rating, typed by the row it forwards.
+    const color = svc.resolve("u_rating", "Forms.Form1.food.color", { line: 1, col: 1 });
+    expect(color?.type).toEqual({ kind: "class", name: "Color" });
+  });
+
+  test("an unannotated pair is a hint; a forward to a control that is gone, a warning", async () => {
+    const { userControlProblems } = await import("./language-provider.ts");
+    const p = await sample("star-rating.wrench");
+    const u = p.userControls[0]!;
+    const broken = {
+      ...p,
+      userControls: [
+        {
+          ...u,
+          doc: {
+            ...u.doc,
+            form: {
+              ...u.doc.form,
+              exposed: [
+                ...(u.doc.form.exposed ?? []),
+                { name: "gone", control: "c_x", prop: "text" },
+              ],
+            },
+            code: u.doc.code.replace(
+              "  stars_ {",
+              "  mood { _mood }\n  mood=(m) { _mood = m }\n\n  stars_ {",
+            ),
+          },
+        },
+      ],
+    };
+    expect(userControlProblems(p, u.id)).toEqual([]);
+    expect(userControlProblems(broken, u.id).map((d) => [d.code, d.severity])).toEqual([
+      ["unannotated-property", "info"],
+      ["dangling-forward", "warning"],
+    ]);
   });
 });

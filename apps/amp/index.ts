@@ -43,12 +43,14 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
-import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
+import { Menu, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
@@ -140,6 +142,7 @@ export function create() {
   let closed = false;
   let sourceRevision = 0;
   let transportRevision = 0;
+  let backendRevision = 0;
   const retiringMedia = new Set<Promise<void>>();
   const mediaCleanupErrors: unknown[] = [];
   function retireMedia(media: AudioMedia | null): void {
@@ -161,6 +164,10 @@ export function create() {
     onReorder: () => {
       const cur = store.currentItem.get();
       if (cur) driver.highlightPlaylist(cur.file);
+    },
+    onVizFrame: () => {
+      refreshTrayPlayingState();
+      updateTrayEqBars();
     },
     onBackendMenu: (x, y) => openBackendMenu(x, y),
     onMuteToggle: (_trackIdx, channel, muted) => {
@@ -186,11 +193,32 @@ export function create() {
   }
 
   // ── backend ──────────────────────────────────────────────────────────────
+  function observeBackend(owner: AmpBackend): void {
+    owner.onError = (error) => {
+      if (closed || backend !== owner) return;
+      store.playing.set(false);
+      stopProgressLoop();
+      driver.stopViz();
+      setDisplayState("stopped");
+      driver.setNowPlaying(
+        "Playback failed: " + (error instanceof Error ? error.message : String(error)),
+      );
+      publishActivity();
+    };
+  }
   function ensureBackendInit(): Promise<void> {
     if (backendInitPromise) return backendInitPromise;
     ensureAudio();
     backendInitPromise = (async () => {
-      if (!backend) backend = await createBackend(store.backendName.get());
+      if (!backend) {
+        const next = await createBackend(store.backendName.get());
+        if (closed) {
+          await next.dispose?.();
+          return;
+        }
+        backend = next;
+      }
+      observeBackend(backend);
       await backend.init();
     })();
     return backendInitPromise;
@@ -201,14 +229,16 @@ export function create() {
     const cur = store.backendKey();
     openMenu(
       {
+        menu: new Menu().replaceItems(
+          BACKEND_OPTIONS.map((opt) =>
+            new Menu(opt.label)
+              .indicator("radio")
+              .checked(opt.key === cur)
+              .onClick(() => void swapBackend(opt.backend, opt.sf)),
+          ),
+        ),
         x,
         y,
-        items: BACKEND_OPTIONS.map((opt) => ({
-          label: opt.label,
-          indicator: "radio",
-          current: opt.key === cur,
-          action: () => void swapBackend(opt.backend, opt.sf),
-        })),
       },
       desktopEnvironment(),
     );
@@ -231,50 +261,72 @@ export function create() {
 
   // Hot-swap the MIDI backend without a reload: tear down, pick up, re-load the
   // active MIDI, resume if we were playing. Persists the choice.
-  async function swapBackend(name: string, soundfontUrl: string | null): Promise<void> {
-    ensureAudio();
-    const wasPlaying = store.playing.get();
-    const pos = backend?.getPositionSec ? backend.getPositionSec() : 0;
-    stopProgressLoop();
-    if (backend) {
+  function swapBackend(name: string, soundfontUrl: string | null): Promise<void> {
+    const previous = backendInitPromise;
+    const generation = ++backendRevision;
+    const transport = ++transportRevision;
+    const operation = (async () => {
+      await previous?.catch(() => {});
+      if (closed || generation !== backendRevision) return;
+      ensureAudio();
+      const wasPlaying = store.playing.get();
+      let pos = 0;
       try {
-        backend.stop();
+        pos = backend?.getPositionSec() ?? 0;
       } catch {
-        /* best-effort */
+        /* Failed playback can be replaced. */
+      }
+      stopProgressLoop();
+      const old = backend;
+      backend = null;
+      const errors: unknown[] = [];
+      try {
+        old?.stop();
+      } catch (error) {
+        errors.push(error);
       }
       try {
-        backend.dispose?.();
-      } catch {
-        /* best-effort */
+        await old?.dispose?.();
+      } catch (error) {
+        errors.push(error);
       }
-    }
-    store.setBackend(name, soundfontUrl);
-    const next = await createBackend(name);
-    await next.init();
-    backend = next;
-    backendInitPromise = Promise.resolve();
-
-    if (midi && midiBuffer) {
-      loadPromise = backend.loadMidi(midi, midiBuffer, store.currentItem.get()?.file);
-      await loadPromise;
-    }
-    syncSequencerCatChannels();
-    if (wasPlaying) {
-      await backend.play(pos);
-      store.playing.set(true);
-      setDisplayState("playing");
-      driver.startViz();
-      startProgressLoop();
-      publishActivity();
-    } else if (pos > 0) {
-      // Seed the new backend with the old position so the next Play resumes
-      // there instead of from the start.
-      try {
-        backend.seek(pos);
-      } catch {
-        /* best-effort */
+      if (errors.length) throw new AggregateError(errors, "MIDI backend retirement failed");
+      if (closed || generation !== backendRevision) return;
+      store.setBackend(name, soundfontUrl);
+      const next = await createBackend(name);
+      if (closed || generation !== backendRevision) {
+        await next.dispose?.();
+        return;
       }
-    }
+      backend = next;
+      observeBackend(next);
+      await next.init();
+      if (closed || generation !== backendRevision) return;
+      if (midi && midiBuffer) {
+        loadPromise = next.loadMidi(midi, midiBuffer, store.currentItem.get()?.file);
+        await loadPromise;
+      }
+      if (closed || generation !== backendRevision) return;
+      syncSequencerCatChannels();
+      if (wasPlaying && transport === transportRevision) {
+        await next.play(pos);
+        if (closed || generation !== backendRevision || transport !== transportRevision) return;
+        store.playing.set(true);
+        setDisplayState("playing");
+        driver.startViz();
+        startProgressLoop();
+        publishActivity();
+      } else if (pos > 0 && transport === transportRevision) next.seek(pos);
+    })();
+    backendInitPromise = operation;
+    void operation.catch((error) => {
+      if (closed || generation !== backendRevision) return;
+      store.playing.set(false);
+      driver.setNowPlaying(
+        "Backend failed: " + (error instanceof Error ? error.message : String(error)),
+      );
+    });
+    return operation;
   }
 
   // ── display helpers ─────────────────────────────────────────────────────
@@ -334,9 +386,10 @@ export function create() {
       driver.seekSetValue(0);
       driver.setPlaylistLoading(item.file, false);
       driver.seqInit(loadedMidi);
-      loadPromise = ensureBackendInit().then(() =>
-        backend!.loadMidi(loadedMidi, midiBuffer!, item.file),
-      );
+      loadPromise = ensureBackendInit().then(async () => {
+        if (closed || generation !== sourceRevision || !backend) return;
+        await backend.loadMidi(loadedMidi, loaded.buffer, item.file);
+      });
       loadPromise
         .then(syncSequencerCatChannels)
         .catch((e) => console.warn("backend loadMidi failed:", e));
@@ -382,6 +435,7 @@ export function create() {
       if (item) driver.setNowPlaying(item.title);
       store.playing.set(true);
       setDisplayState("playing");
+      driver.startViz();
       refreshTrayPlayingState();
       publishActivity();
       return;
@@ -406,7 +460,14 @@ export function create() {
 
     let startPos = backend.getPositionSec();
     if (startPos < 0.01 && skipToSec > 0) startPos = skipToSec;
-    await backend.play(startPos);
+    const owner = backend;
+    try {
+      await owner.play(startPos);
+    } catch (error) {
+      if (!closed && generation === transportRevision) owner.onError?.(error);
+      return;
+    }
+    if (closed || generation !== transportRevision || backend !== owner) return;
     store.playing.set(true);
     setDisplayState("playing");
     driver.startViz();
@@ -421,10 +482,8 @@ export function create() {
     else if (backend) backend.pause();
     store.playing.set(false);
     setDisplayState("paused");
-    if (!audioEl) {
-      stopProgressLoop();
-      driver.pauseViz();
-    }
+    if (!audioEl) stopProgressLoop();
+    driver.pauseViz();
     refreshTrayPlayingState();
     publishActivity();
   }
@@ -439,10 +498,8 @@ export function create() {
     driver.seekSetValue(0);
     store.timeCur.set("0:00");
     setDisplayState("stopped");
-    if (!audioEl) {
-      stopProgressLoop();
-      driver.stopViz();
-    }
+    if (!audioEl) stopProgressLoop();
+    driver.stopViz();
     refreshTrayPlayingState();
     publishActivity();
   }
@@ -507,8 +564,6 @@ export function create() {
         }
         const lat = activeBackend.getLatencySec ? activeBackend.getLatencySec() : 0;
         driver.seqTick(Math.max(0, cur - lat));
-        refreshTrayPlayingState();
-        updateTrayEqBars();
       },
       onEnd: () => {
         progressLoop = null;
@@ -547,36 +602,38 @@ export function create() {
       id: "amp",
       label: "Amp",
       icon: "px-audio-waveform",
-      onClick: () => toggleAppVisibility("amp"),
-      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     });
+    onTrayClick("amp", () => toggleAppVisibility("amp"));
+    onTrayContextMenu("amp", (e) =>
+      openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
+    );
   }
-  function buildTrayMenu(): MenuItem[] {
+  function buildTrayMenu(): Menu {
     const item = store.currentItem.get();
-    const items: MenuItem[] = [{ header: item ? item.title : "NO TRACK LOADED" }];
+    const menu = new Menu().add(new Menu(item ? item.title : "NO TRACK LOADED").header());
     if (store.playing.get()) {
-      items.push({ label: "Pause", icon: new Icon("pause-solid"), action: () => playerPause() });
+      menu.add(new Menu("Pause").icon("pause-solid").onClick(() => void playerPause()));
     } else {
-      items.push({
-        label: "Play",
-        icon: new Icon("play-solid"),
-        action: () => void playerPlay(),
-        disabled: !midi && !audioEl,
-      });
+      menu.add(
+        new Menu("Play")
+          .icon("play-solid")
+          .enabled(!!midi || !!audioEl)
+          .onClick(() => void playerPlay()),
+      );
     }
-    items.push({
-      label: "Stop",
-      icon: new Icon("stop"),
-      action: () => playerStop(),
-      disabled: !midi && !audioEl,
-    });
-    items.push({ separator: true });
-    items.push({ label: "Previous", icon: new Icon("prev"), action: () => playerPrev() });
-    items.push({ label: "Next", icon: new Icon("next"), action: () => playerNext() });
-    items.push({ separator: true });
-    items.push({ label: "Show Amp", action: () => void openApp("amp"), disabled: isVisible() });
-    items.push({ label: "Quit", action: () => quitApp("amp") });
-    return items;
+    menu.add(
+      new Menu("Stop")
+        .icon("stop")
+        .enabled(!!midi || !!audioEl)
+        .onClick(() => void playerStop()),
+    );
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Previous").icon("prev").onClick(() => void playerPrev()));
+    menu.add(new Menu("Next").icon("next").onClick(() => void playerNext()));
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => void openApp("amp")));
+    menu.add(new Menu("Quit").onClick(() => void quitApp("amp")));
+    return menu;
   }
   function refreshTrayLabel(): void {
     const item = store.currentItem.get();
@@ -782,7 +839,9 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
-    leadWin.onKey((e) => onPlayerKey(e));
+    leadWin.onKey((e) => {
+      if (onPlayerKey(e)) e.consume();
+    });
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../sdk/system/windows/internal/cluster.ts");
@@ -897,6 +956,7 @@ export function create() {
     closed = true;
     sourceRevision++;
     transportRevision++;
+    backendRevision++;
     const cleanup = (action: () => void) => {
       try {
         action();
@@ -915,8 +975,15 @@ export function create() {
     cleanup(() => removeTray("amp"));
     leadWin = vizWin = playlistWin = seqWin = null;
     mounted = false;
+    // Abort worker-owned asset reads before waiting for initialization. Browser
+    // backends retain their existing awaited initialization/retirement order.
+    cleanup(() => backend?.cancelPending?.());
     await Promise.all([backendInitPromise, loadPromise].map((pending) => pending?.catch(() => {})));
-    cleanup(() => backend?.dispose?.());
+    try {
+      await backend?.dispose?.();
+    } catch (error) {
+      mediaCleanupErrors.push(error);
+    }
     backend = null;
     await Promise.all(retiringMedia);
     if (mediaCleanupErrors.length)
@@ -1002,6 +1069,7 @@ export function create() {
     }
     store.playing.set(false);
     setDisplayState("stopped");
+    driver.stopViz();
     driver.setNowPlaying(
       "Audio failed: " + (error instanceof Error ? error.message : String(error)),
     );

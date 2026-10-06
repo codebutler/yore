@@ -127,7 +127,7 @@ export const tinyemuBackend: Backend = {
     })
       .absolute()
       .inset(0)
-      .bg(rgb(0, 0, 0))
+      .background(rgb(0, 0, 0))
       .p(4)
       .boxBorder();
     // The console opens once the monospace face has loaded (its cell grid is

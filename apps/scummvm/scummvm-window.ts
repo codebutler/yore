@@ -48,7 +48,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   const stage = new Box()
     .relative()
     .clip()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .wFull()
     // The frame's bottom edge occupies the final body pixel. The former
     // fitToCanvas path subtracted the 22 px chrome from the 502 px frame,
@@ -60,19 +60,18 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
 
   const decoratePlaceholder = (placeholder: Box): Box =>
     placeholder
-      .bg(hex("#00050a"))
-      .radialGradient(
-        "ellipse",
-        [50, 50],
-        [{ color: rgb(28, 48, 80, 0.5) }, { color: rgb(0, 0, 0, 0.85), position: 65 }],
-      );
+      .background(hex("#00050a"))
+      .radialGradient("ellipse", 50, 50, [
+        { color: rgb(28, 48, 80, 0.5) },
+        { color: rgb(0, 0, 0, 0.85), position: 65 },
+      ]);
   const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
   readmeHint.child(
     new InlineCode("vendor/scummvm/README.md")
       .size(12)
       .padY(1)
       .padX(4)
-      .bg(rgb(255, 255, 255, 0.08))
+      .background(rgb(255, 255, 255, 0.08))
       .rounded(2),
   );
   const placeholderEmpty = decoratePlaceholder(new Box())
@@ -84,7 +83,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .gap(6)
     .align("center")
     .p(24)
-    .color(hex("#eee"))
+    .foreground(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
@@ -92,7 +91,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(hex("#e8a33d"))
+        .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
       readmeHint,
@@ -108,14 +107,14 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .gap(6)
     .align("center")
     .p(24)
-    .color(hex("#eee"))
+    .foreground(hex("#eee"))
     .font("'VT323', monospace")
     .child(
       new Span("ScummVM")
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(hex("#e8a33d"))
+        .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
     )
     .child(progressLabel);
@@ -132,7 +131,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .gap(6)
     .align("center")
     .p(24)
-    .color(hex("#eee"))
+    .foreground(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
@@ -140,7 +139,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(hex("#e8a33d"))
+        .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Failed to start — see console.").size(16).opacity(0.85),
     ]);
@@ -214,7 +213,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
           stage.remove(engineCanvas);
           engineCanvas.dispose();
         }
-        const canvas = new Canvas("worker")
+        const canvas = new Canvas()
           // The engine framebuffer has no alpha (measured: min alpha 255).
           .opaque()
           .fill()
@@ -223,7 +222,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
           .capturesInput()
           .keepFocused()
           .pixelated()
-          .bg(hex("#000"))
+          .background(hex("#000"))
           .noOutline()
           .opacity(0)
           .onRightClick(() => {});

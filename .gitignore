@@ -112,3 +112,6 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 # built out of tree — never committed.
 .gecko-tmp/
 .tmp-bun/
+
+# Isolated Bun-only Web Audio vendor recipe dependencies.
+/vendor/web-audio-core/node_modules/

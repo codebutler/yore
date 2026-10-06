@@ -26,14 +26,7 @@ const SYN = hex(
 
 let createStack;
 beforeAll(async () => {
-  // Same vendored-bundle node-loader dodge as services.test.js.
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 /** Fake guest side of a slot lease: inject frames, collect replies. */

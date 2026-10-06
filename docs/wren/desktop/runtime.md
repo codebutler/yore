@@ -43,7 +43,7 @@ A [List](help://wren:core:List) of the modules a program may import, sorted:
 every module generated from the desktop's TypeScript (named after its
 source file's path, like `"system/files"` or `"std/time"`), the hand-written
 `"wren/stdlib/folder-action"`, and `"apps"` (the scriptable apps' classes).
-`Ensure`, `Error`, `ArgumentError` and `Runtime` itself need no import
+`Ensure`, `Error`, `ArgumentError`, `Droplet` and `Runtime` itself need no import
 (`JSON` does: `import "std/json" for JSON`).
 
 ```wren
@@ -64,7 +64,7 @@ System.print(Runtime.hasModule("sockets")) //> false
 
 A [Map](help://wren:core:Map) with all of the above in one place: `name`,
 `wrenVersion`, `version` and `modules`. Handy for logging, or for
-[JSON.stringify](help://wren:desktop:JSON).
+[JSON.stringify](help://ref:std/json).
 
 ```wren
 var d = Runtime.details

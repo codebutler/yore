@@ -1,7 +1,17 @@
+/** One accepted edit in the rich-text history. */
+export interface RichTextHistoryStep {
+  /** Stable edit identifier. */
+  readonly id: number;
+  /** Human-readable operation label. */
+  readonly label: string;
+}
+
+/** Accepted edit history, ordered for undo and redo. */
 export interface RichTextHistory {
-  readonly undo: readonly { readonly id: number; readonly label: string }[];
+  /** Accepted undo steps, oldest first. */
+  readonly undo: readonly RichTextHistoryStep[];
   /** Next redo first. */
-  readonly redo: readonly { readonly id: number; readonly label: string }[];
+  readonly redo: readonly RichTextHistoryStep[];
 }
 
 // Renderer-neutral contract for the retained rich-text capability. The
@@ -60,24 +70,37 @@ export interface RichTextHtmlPolicy {
   dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
 }
 
+/** A range of the text: character positions, `from` up to `to`. */
 export interface RichTextRange {
+  /** The first position (characters from the start). */
   readonly from: number;
+  /** The position after the last (the same as `from` for a caret). */
   readonly to: number;
 }
 
+/** A selection: a range of the text, and which way it was made. */
 export interface RichTextSelection extends RichTextRange {
+  /** Which way it was made: `forward`, `backward`, or `none`. */
   readonly direction: "forward" | "backward" | "none";
 }
 
+/** An edit the user made: its kind (`insertText`, `deleteContentBackward`…), its text, and whether an input method is composing. */
 export interface RichTextInputSample {
+  /** What kind of input it was (`insertText`, `deleteContentBackward`, `insertParagraph`…). */
   readonly inputType: string;
+  /** The text it typed, or null. */
   readonly data: string | null;
+  /** Whether an input method is still composing. */
   readonly composing: boolean;
 }
 
+/** A paste: the clipboard's text and HTML, and whether Shift was held (paste as plain text). */
 export interface RichTextPasteSample {
+  /** The clipboard's plain text. */
   readonly text: string;
+  /** The clipboard's HTML (empty when it has none). */
   readonly html: string;
+  /** Whether Shift was held (paste as plain text). */
   readonly shift: boolean;
 }
 
@@ -87,17 +110,33 @@ export type RichTextPasteVerdict =
   | { readonly insertText: string }
   | { readonly insertHtml: string };
 
+/** An embed in the text: its id, what it is, its position and where it is on screen. */
 export interface RichTextEmbedInfo {
+  /** The embed's id. */
   readonly id: string;
+  /** What it is: a `fancytext` or `clipart`. */
   readonly kind: "fancytext" | "clipart";
+  /** Its position in the text. */
   readonly from: number;
+  /** Where it is on screen. */
   readonly rect: Rect;
 }
 
+/** A click on an embed: which one, and whether it was a double click. */
+export interface RichTextEmbedClick extends RichTextEmbedInfo {
+  /** Whether it was a double click. */
+  readonly double: boolean;
+}
+
+/** A link in the text: its range, address and text. */
 export interface RichTextLinkInfo {
+  /** Where the link starts. */
   readonly from: number;
+  /** Where it ends. */
   readonly to: number;
+  /** Its address. */
   readonly href: string;
+  /** Its text. */
   readonly text: string;
 }
 
@@ -123,14 +162,23 @@ export interface RichTextContextMenuSample {
   readonly editable: boolean;
 }
 
+/** One node of the content's HTML, as plain data (`getNodes`). */
 export interface RichTextHtmlNode {
+  /** The node's kind: 1 an element, 3 text. */
   readonly nodeType: number;
+  /** A text node's text (null for an element). */
   readonly nodeValue: string | null;
+  /** An element's tag (`P`, `STRONG`…). */
   readonly tagName: string;
+  /** All the text inside it. */
   readonly textContent: string;
+  /** Its children, text nodes included. */
   readonly childNodes: readonly RichTextHtmlNode[];
+  /** Its element children. */
   readonly children: readonly RichTextHtmlNode[];
+  /** Its attributes, by name. */
   readonly attrs: Readonly<Record<string, string>>;
+  /** Its HTML, itself included. */
   readonly outerHTML: string;
 }
 
@@ -157,8 +205,11 @@ export type RichTextFormatCommand =
   | "fontSize"
   | "foreColor";
 
+/** Which formatting commands are on at the selection, and its block style. */
 export interface RichTextFormatState {
-  readonly active: ReadonlySet<RichTextFormatCommand>;
+  /** The commands that are on at the selection. */
+  readonly active: readonly RichTextFormatCommand[];
+  /** The selection's block style (`P`, `H1`, `BLOCKQUOTE`…). */
   readonly block: string;
 }
 

@@ -70,16 +70,15 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     () => filtered.get().find((r) => r.demo.id === selectedId.get()) ?? null,
   );
 
-  const sidebar = new Sidebar(
-    [
-      { items: [{ id: ALL, label: "All Programs" }] },
-      {
-        header: "Categories",
-        items: opts.groups.map((g) => ({ id: g, label: g })),
-      },
-    ],
-    group,
-  );
+  const sidebar = new Sidebar([
+    { items: [{ id: ALL, label: "All Programs" }] },
+    {
+      header: "Categories",
+      items: opts.groups.map((g) => ({ id: g, label: g })),
+    },
+  ])
+    .bindValue(group)
+    .onChange((value) => group.set(value));
 
   const openBtn = new ToolButton("Open…")
     .tooltip("Run a Windows program (.exe or .scr) from your files")
@@ -97,7 +96,10 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
       if (r?.installed) opts.onRemove(r.demo);
     });
 
-  const search = new SearchField(query, { placeholder: "Search programs" }).w(200);
+  const search = new SearchField({ placeholder: "Search programs" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
+    .w(200);
 
   const toolbar = new Toolbar()
     .child(openBtn)
@@ -106,35 +108,21 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .child(new Spacer())
     .child(search);
 
-  const table = new DataTable<DemoRow>()
+  const byId = new Map<string, DemoRow>();
+  const table = new DataTable()
     .columns([
-      {
-        id: "name",
-        header: "Program",
-        accessor: (r: DemoRow) => r.demo.label,
-        sortable: true,
-      },
-      {
-        id: "group",
-        header: "Category",
-        accessor: (r: DemoRow) => r.demo.group,
-        sortable: true,
-        width: 170,
-      },
-      {
-        id: "status",
-        header: "Status",
-        accessor: (r: DemoRow) => (r.installed ? "Installed" : ""),
-        sortable: true,
-        width: 90,
-      },
+      { id: "name", header: "Program", sortable: true },
+      { id: "group", header: "Category", sortable: true, width: 170 },
+      { id: "status", header: "Status", sortable: true, width: 90 },
     ])
     .persist("wine-demos.table")
-    .rowClass((r: DemoRow) => (r.demo.id === selectedId.get() ? "is-selected" : null))
-    .onRowClick((r: DemoRow) => selectedId.set(r.demo.id))
-    .onRowDblClick((r: DemoRow) => {
-      selectedId.set(r.demo.id);
-      opts.onRun(r.demo);
+    .rowSelection()
+    .onRowClick(({ id }) => selectedId.set(id))
+    .onRowDblClick((id) => {
+      const row = byId.get(id);
+      if (!row) return;
+      selectedId.set(id);
+      opts.onRun(row.demo);
     });
 
   const status = new Label().text(`${opts.groups.length} categories`);
@@ -157,14 +145,20 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
   });
 
   const root = window;
-  root.fill().bg(bgWindow()).child(split).child(statusbar);
+  root.fill().background(bgWindow()).child(split).child(statusbar);
 
-  // The one data feed (replaces bindData): repaint on filter/rows change AND
-  // on selection change, since rowClass is only read at render time.
-  table.own(
-    effect(() => {
-      selectedId.get();
-      table.data(filtered.get());
+  table.bindData(
+    computed(() => {
+      const current = selectedId.get();
+      byId.clear();
+      return filtered.get().map((r) => {
+        byId.set(r.demo.id, r);
+        return {
+          id: r.demo.id,
+          cells: [r.demo.label, r.demo.group, r.installed ? "Installed" : ""],
+          selected: r.demo.id === current,
+        };
+      });
     }),
   );
 

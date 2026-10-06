@@ -29,7 +29,7 @@ try {
       creator: "scribe",
       body: [
         'System.print("boot line")',
-        "class Main {",
+        "class Main is Droplet {",
         '  static onRun() { System.print("onRun line") }',
         "}",
       ].join("\n"),

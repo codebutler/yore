@@ -4,11 +4,12 @@
 // bindings.
 
 /** Bootstrap files, in load order: pure-Wren plumbing compiled into every
- *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime). */
+ *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime, Droplet). */
 export const STDLIB_FILES = [
   "sdk/wren/stdlib/json-parser.wren",
   "sdk/wren/stdlib/ensure.wren",
   "sdk/wren/stdlib/runtime.wren",
+  "sdk/wren/stdlib/droplet.wren",
 ] as const;
 
 /** Hand-written Wren library modules a program imports, by module name →

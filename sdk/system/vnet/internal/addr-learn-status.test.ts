@@ -13,19 +13,9 @@ import {
   IPV6_NEXT_UDP,
 } from "./wan/codecs.ts";
 
-// The vendored-bundle node-loader dodge (identical to host-connect.test.ts):
-// index.ts statically imports vendor/tcpip/tcpip.mjs, which picks its
-// Node-vs-browser code path off `process.versions.node` — delete it around the
-// dynamic import so the singleton bundle stays in browser mode.
 let vnet: typeof Vnet;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete (process.versions as { node?: string }).node;
-  try {
-    vnet = await import("../../vnet.ts");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  vnet = await import("../../vnet.ts");
 });
 
 afterEach(async () => {

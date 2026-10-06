@@ -24,7 +24,6 @@ import {
   Toolbar,
   EmptyState,
   each,
-  bindWidget,
   signal,
   computed,
   effect,
@@ -33,6 +32,7 @@ import {
   type SidebarGroup,
   type Window,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -48,6 +48,7 @@ import {
   type GlyphData,
   type Pair,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 interface Selection {
   setId: string;
@@ -110,7 +111,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // The raw field text lives in its own signal; `search` (what filtering
   // reads) trails it through the debounce below.
   const searchText = signal("");
-  const searchBox = new SearchField(searchText, { placeholder: "Filter by name…" }).grow();
+  const searchBox = new SearchField({ placeholder: "Filter by name…" })
+    .bindValue(searchText)
+    .onInput((value) => searchText.set(value))
+    .grow();
   // Debounce — rebuilding 2000+ tiles per keystroke makes typing feel like
   // quicksand; 120ms is the typeahead sweet spot.
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -141,7 +145,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         .filter((it) => it.id === ALL_SET_ID || it.count > 0);
       if (items.length) groups.push({ header: g.header, items });
     }
-    return new Sidebar(groups, active).grow();
+    return new Sidebar(groups)
+      .bindValue(active)
+      .onChange((value) => active.set(value))
+      .grow();
   });
   sidebarSlot.flexCol();
 
@@ -166,17 +173,17 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .border(transparent())
       .rounded(3)
       .cursor("pointer")
-      .bg(accent(0.03))
+      .background(accent(0.03))
       .aspectRatio(1)
       .contentVisibility(32, 32)
-      .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selected(
+      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
+      .bindSelected(
         computed(() => {
           const sel = activeSelection.get();
           return !!sel && sel.setId === p.set.id && sel.file === p.file;
         }),
-        (s) => s.bg(accent(0.28)).border(accent()),
       )
+      .selectedStyle(new Style().background(accent(0.28)).border(accent()))
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => toggleSelect(p))
       .child(glyph);

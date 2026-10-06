@@ -412,7 +412,7 @@ missing Friday and Saturday. Clearing that minimum width made the seven-column
 layout fit. The calendar also replaces the old host-native `promptDate` control,
 so the same picker can serve ordinary Yore applications.
 
-![The Yore date chooser follows the selected accent, shown here in dark purple. This is the host dialog preview; the native engine rebuild is still pending.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
+![The rebuilt engine opens Yore's date chooser in dark purple, with native date editors and multilingual text behind it.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
 
 The font baseline was equally concrete: Japanese mostly worked, while Arabic,
 Hebrew, Indic scripts, Korean and emoji were rows of hexadecimal boxes. The old
@@ -423,7 +423,272 @@ image, not something each page has to retrieve from another site.
 
 
 The host dialogs and their theme changes passed browser checks, along with the
-local test suite. Native verification is still pending: GitHub reported an
-Actions runner-assignment incident while the engine build was queued. The
-changes remain drafts until the rebuilt image passes the Surf probes; the
-currently published engine has not changed.
+local test suite. The first native build told a different story. The date actor
+had moved from a `resource://` URL to `moz-src:///`; a successful C++ compile
+could not catch an import inside a JavaScript module packed into the image.
+Staging now checks those embedding resource references before packaging them.
+
+Getting past that import exposed a second boundary mistake. `nsIVariant` has a
+UTF-8 getter in C++, but that getter is marked `noscript`. Our small JavaScript
+test double had supplied a method that real Gecko did not expose. The response
+now uses `nsISupportsString`, whose data property is available on both sides.
+
+The fonts also needed a real rendering test. The multilingual page crashed
+WebRender while sanitizing its bitmap emoji font. Removing only the emoji
+sample made the same page render. Noto's vector COLRv1 face, pinned to the same
+source revision, rendered the full sample, including joined emoji, without
+that crash. Arabic, Hebrew, Indic scripts, Korean and the other samples were
+already rendering correctly. File integrity proves which font we shipped;
+it does not prove that this renderer can use it.
+
+The native color picker needed one more choice made explicitly. This Gecko
+revision defaults to an HTML popup, which bypassed our `nsIColorPicker`
+component. Selecting its native picker path lets the host chooser participate
+without changing the page's input or event semantics.
+
+File uploads exposed an embedding service dependency. Before opening the first
+file chooser, Gecko looks up the page's last upload directory. That lookup asks
+the startup service whether shutdown has begun. Our windowless embedding had
+registered its app shell only when loading the full Firefox interface, so the
+startup service could not be created. Registering the existing app shell for
+both modes preserves the normal upload-history path.
+
+GitHub's runner incident delayed the rebuild, but the optimized candidate now
+passes all 33 native picker/font checks and 55 WebGL/browser checks without
+diagnostic overrides. The rejected first candidate remains available as failure
+evidence. The published disc also passed 30 local YoreNet document/form checks. Fresh
+installation and the ordinary update dialog both delivered the exact promoted
+image and rendered the new controls. Three remote-peer attempts stalled during
+discovery before Gecko started, and one browser tab became unresponsive during
+an upgrade check; the clean installed-disc control passed. Those limits remain
+in the release evidence. The verified image is now on the live channel, with
+the previous image retained for rollback.
+
+## The address that disappeared at the socket boundary
+
+YoreNet's HTTP gateway could already serve a page at its IPv6 address. A raw
+virtual TCP connection returned the complete document, including the publisher's
+identity marker. Surf could render that same page through a full key-bearing DNS
+name, but entering the bracketed IPv6 URL produced an empty page. The host
+transport never received a connection attempt.
+
+The embedding had two different ideas about IPv6. An old preference disabled it
+because the former SOCKFS WebSocket URL parser could not handle colons. Its
+replacement, the WasmFS socket backend, accepted `AF_INET6` sockets but cast every
+connection address to `sockaddr_in`. Accepting a family at `socket()` did not
+mean its addresses survived `connect()`.
+
+The bridge now stores the complete socket address and passes a textual host to
+JavaScript during the synchronous proxy call. Socket queries retain the original
+family; IPv4-mapped IPv6 addresses become IPv4 only at the transport boundary,
+where Emscripten's synthetic DNS map can recover the original hostname. Address
+replies also respect the caller's buffer capacity. Scoped interface addresses
+are rejected explicitly because neither transport exposes interface selection.
+
+A small WebAssembly program tests the actual patched WasmFS syscalls from a
+pthread. Its test transport echoes the host it received, so the assertion checks
+what crossed the native-to-JavaScript boundary. Literal IPv4, literal IPv6,
+mapped IPv4, and hostname lookup through both families passed. The Surf probe
+also reproduced the old image's failure while its DNS, relative-link, form, and
+font checks passed. But the first full rebuilt engine still failed that same
+browser check. Passing the bridge test had proved only the bridge.
+
+Native Gecko logging showed the full address reaching the socket transport,
+then an immediate NSPR network-unreachable error. Puter's build used NSPR's
+Linux code, whose IPv6 detection recognized glibc and Android but not
+Emscripten's musl environment. Without its native IPv6 flag, NSPR quietly
+inserted an IPv6-to-IPv4 translation layer. That layer rejected YoreNet's real
+IPv6 addresses before the corrected bridge could see them.
+
+A second small WebAssembly test compiles NSPR itself with the engine's actual
+platform definitions. It reproduces the same error before the patch and passes
+IPv6 connections afterward, including the nonblocking API Gecko uses. It also
+caught a resolver trap: enabling the system's newer `getaddrinfo` path broke
+DNS because Emscripten rejects the interface-configuration flag NSPR requests.
+The final configuration enables native IPv6 sockets and keeps the established
+synthetic DNS path. Both levels of socket tests now run before the expensive
+engine build. The rejected candidate remains recorded.
+
+The corrected optimized image now passes the real browser test: the formerly
+blank IPv6 URL renders the publisher's complete page, including its fonts,
+Markdown table, Wren output, relative link and form. All 13 local assertions and
+14 assertions with an independent WebRTC publisher pass. Another 57 browser,
+WebGL, theme and upgrade assertions, 33 picker/font assertions, 30 YoreNet
+assertions, and an ordinary external HTTPS page also pass. The immutable
+candidate was subsequently promoted to the live channel, with the previous
+image preserved for rollback.
+
+
+## The connection probe that outlived its job
+
+Two remaining failures belonged to the host, rather than Gecko. A computer
+could appear online but discover nobody. And a friendly HTTP hostname could
+resolve to the right IPv6 address while displaying Surf's directory instead
+of the requested page.
+
+Discovery traced back to a missing `await`. YoreNet joins a temporary room to
+check relay reachability. Trystero's `leave()` performs asynchronous cleanup,
+including a short grace period. Application rooms were joining before that
+cleanup finished, inheriting the probe's relay selection and an offer pool
+created without TURN configuration. Waiting for cleanup before publishing
+`online` restored the intended ordering. Persistent opt-in diagnostics now
+show the room lifecycle, so the next discovery report can start with evidence.
+
+The friendly-name failure crossed a different boundary. The socket resolver
+already accepted discovered computer names, while the HTTP proxy only
+understood names carrying a public key. The proxy now resolves friendly Host
+headers through its server roster and checks the full identity against the
+connection's destination IPv6 address. Unknown names still show the directory;
+an ambiguous IPv4 gateway request does not choose an arbitrary publisher.
+
+The real-browser baseline displayed the directory for a friendly name while
+its existing address checks passed. After the fix, two separate browser
+profiles passed 20 checks through ordinary connectivity probes, real discovery,
+WebRTC, and virtual TCP. Friendly names, both full-key DNS forms, and literal
+IPv6 all rendered the publisher's page, loaded its fonts, followed relative
+links, and submitted forms. Those profiles ran on one machine; this is not
+proof of traversal between different NATs.
+
+A successful probe must finish its own cleanup before the operation it is
+supposed to validate begins. And resolving a hostname is only half the job:
+the server still has to understand the Host header that arrives afterward.
+
+
+## When the test driver was part of the failure
+
+The remaining startup stall finally became repeatable: after two successful
+starts, the next reload stopped at Installing engine. The page heartbeat kept
+advancing, with no Gecko workers started in that document. Unrelated requests
+stalled too, including ones outside the service worker's scope, while a direct
+request to the development server returned immediately.
+
+A newer Chrome reproduced it. Ten reloads that loaded the installer modules
+without starting Gecko passed. Explicitly terminating the previous engine's
+workers before reload did not help. Those controls narrowed the failure but
+did not justify an engine patch.
+
+Disconnecting the automation debugger did: the same pending page immediately
+finished loading, without a reload or product-code change. Updating the pinned
+agent-browser from 0.36.0 to 0.38.2, which includes CDP transport fixes, then
+passed the ordinary update and six subsequent reloads. The repeatable probe
+now lives in the repository with heartbeat and module-load evidence capture.
+A test driver is another running program in the experiment; sometimes it
+needs its own control run.
+
+## The browser that survived its window
+
+Closing Surf removed its window, but it did not end the browser inside it.
+The wrapper's `destroy()` explicitly left the Wasm module running. A browser
+probe counted 39 Gecko workers before closing the window and the same 39
+afterward. The module and its worker script URL were still retained too.
+The earlier reload stall had a different cause; ruling out those workers in
+that investigation did not make their lifetime correct.
+
+The fix crosses two ownership boundaries. Surf must retain a starting engine
+so it can destroy it before `init()` finishes. The wrapper must then stop the
+runtime itself: pthreads, the main-thread mailbox wait, sockets, clocks, media
+resources, input handlers, paint callbacks, and queued commands. A pending
+connection must release its callbacks immediately even if its dial finishes
+later. Otherwise the network can keep a dead browser's heap reachable.
+
+Teardown also exposes the callbacks that arrive too late. A host picker or
+prompt can complete after the engine has stopped. Its native bridge must
+check the runtime lifetime before allocating a result or waking a Gecko
+thread. Cancelling the host dialog alone is not enough. Likewise, the coarse
+clock and audio state must belong to one module, so closing one Surf window
+does not stop or retain another.
+
+The shutdown is terminal rather than a graceful XPCOM exit. Worker termination
+can be asynchronous, so freeing their native structures immediately would be
+unsafe. The wrapper stops the producers and releases the complete runtime for
+garbage collection. Pending Gecko application state is not guaranteed to be
+flushed to its profile by that operation.
+
+The first candidate caught a mistake in the cleanup itself. Emscripten uses an
+array for GL contexts without threads, but an object table with pthreads. The
+unit fixture used the array. The real build threw while iterating the object,
+after stopping the workers but before revoking the script URL. Seeing the
+shared heap collected was not enough: teardown still raised a desktop error.
+The correction handles both table layouts, and wrapper cleanup continues even
+if a runtime hook fails. The tests now cover both configurations.
+
+The filesystem-provider bridge had the same late-reply problem in another
+form. Its host could return a file after the waiting Gecko thread was gone.
+Tests against the real bridge functions showed that they still allocated and
+finished the native proxy call. Provider operations now race their host promise
+against disposal, then check the runtime lifetime before touching native state.
+The host can finish its own I/O independently; Gecko no longer waits for it or
+accepts its late result.
+
+Repeated reopen found a less obvious owner. The third closed engine had no
+workers, sockets, queued commands, or script URL left, but its heap still could
+not be collected. A Chromium heap snapshot traced the reference through V8's
+allocation-site feedback, an object shape, and an Emscripten export getter.
+The runtime options began as an object literal; Emscripten's generated accessors
+changed its shape and captured the runtime. Making that mutable module a
+dictionary avoids sharing those shape descriptors. Counting workers alone
+would have missed the retained heap.
+
+The published candidate passes 79 lifecycle checks across twelve engine instances. It
+keeps one window playing silent test audio while another closes, interrupts
+startup and filesystem calls, withdraws dialogs, and confirms that each closed
+engine's current shared heap can be collected. The imported engine factory and
+immutable bundle assets still belong to the page's module cache; opening and
+closing windows must not accumulate separate live runtimes behind them.
+
+The broader published-disc matrix passes 246 checks, but its history is not a
+clean sweep. Earlier YoreNet navigations stalled with both the candidate and
+the shipped engine on the updated host. Unchanged-main controls and the final
+untraced replay passed. Those results are recorded together: the cause is not
+isolated, and a passing replay does not turn an intermittent failure into a fix.
+
+## The pixels that waited for a resize
+
+The next report had an unusually useful clue: selecting text or typing into a
+field appeared to do nothing, but resizing the window revealed every change.
+Gecko had received the input. It had also drawn it. The stale image belonged to
+the desktop around it.
+
+Yore's HTML-in-canvas compositor keeps a snapshot of each window. Gecko renders
+through an OffscreenCanvas owned by a worker, whose pixel changes do not look
+like DOM mutations to the outer window. A direct-canvas control showed the
+selection and typed text immediately. With the desktop compositor enabled,
+one trace counted 186 Gecko presents and just one host paint.
+
+The decisive experiment was smaller than a resize. After typing, the actual
+engine canvas contained the new text while the screenshot still showed the old
+value. Calling the existing descendant-invalidation API once made the text
+appear. The automated baseline measured 801 differing pixels in the input,
+6,102 in the textarea selection, and 4,800 in the page selection. The one-call
+repair reduced the input difference to zero.
+
+![Before: the input still displays Before after typing UPDATED.](assets/a-browser-inside-a-browser/repaint-before.png)
+
+The wrapper already had a worker-to-main notification for startup. It stopped
+after 600 presents because its only consumer was waiting for the first visible
+frame. A compositing embedder needs those notifications for the entire lifetime
+of the canvas. The new optional callback subscribes to actual presents and
+routes them through the renderer's ordinary invalidation path. Software uploads
+signal the same callback after copying pixels. Directly displayed canvases keep
+the limited startup notification, and destroyed instances ignore late replies.
+
+The regression probe therefore checks two things that the earlier input tests
+did not: what pixels reached the desktop, and whether those pixels keep changing
+after startup. It types with real keyboard events, drags a selection, checks a
+checkbox, and leaves an animation running past the old notification limit. It
+also records resize calls, so the test cannot accidentally cure the bug it is
+trying to detect. A correct DOM value is evidence that input worked; it says
+nothing about the final image a person can see.
+
+The optimized candidate passes all thirteen repaint checks. Every sampled
+region matches the engine canvas exactly, including text and textarea selection,
+and the host continues painting beyond frame 600. No resize was needed.
+
+![After: the rebuilt engine and host display Before UPDATED without a resize.](assets/a-browser-inside-a-browser/repaint-after.png)
+
+The lifecycle evidence remains less tidy. One local run missed its bounded
+heap-collection check after closing one of two audio-playing windows, although
+workers, sockets and audio had stopped. An unchanged repeat and the published
+disc each passed all 79 lifecycle checks with compositing enabled. The failed
+attempt stays in the report; passing it later does not explain why collection
+was missed earlier.

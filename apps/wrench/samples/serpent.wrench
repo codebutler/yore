@@ -1,0 +1,145 @@
+version: 9
+project:
+  name: Serpent
+  description: "A game on the whole desktop: steer with the arrow keys, eat, grow. Escape leaves."
+  startup: f_1
+  icon: spiral
+  app:
+    kind: game
+forms:
+  - id: f_1
+    form:
+      name: Serpent
+      width: 400
+      height: 300
+      handlers:
+        KeyDown: formKeyDown
+        Load: formLoad
+    controls:
+      - id: c_board
+        type: Canvas
+        name: board
+        x: 0
+        y: 0
+        width: 400
+        height: 300
+        tabIndex: 0
+        handlers:
+          Paint: boardPaint
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+      import "std/timers" for Timers
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/toolkit" for KeySample
+      import "system/screen" for Screen
+      import "random" for Random
+
+      // Made (Project Properties ▸ App ▸ Type: Game), Serpent takes the whole
+      // desktop: an arrow key starts it and steers, Space pauses (or starts
+      // again after a crash), and Escape leaves — the desktop's, never the
+      // game's. The
+      // board is the canvas's size in cells of twice the desktop's grid.
+      class Serpent is Form {
+        formLoad(e as FormLoadEvent) {
+          _cell = Screen.cell() * 2
+          _random = Random.new()
+          _cols = 0
+          _rows = 0
+          _snake = []
+          _body = Paint.new().color(Color.accent)
+          _food = Paint.new().color(Color.danger)
+          _text = Paint.new().color(Color.foreground)
+          Timers.every(90) { tick_() }
+        }
+
+        formKeyDown(e as KeySample) {
+          if (_dead) {
+            if (e.key == " " || e.key == "Enter") reset_()
+            return
+          }
+          if (e.key == " " && !_waiting) _paused = !_paused
+          if (e.key.startsWith("Arrow")) _waiting = false
+          if (e.key == "ArrowUp" && _dy == 0) _turn = [0, -1]
+          if (e.key == "ArrowDown" && _dy == 0) _turn = [0, 1]
+          if (e.key == "ArrowLeft" && _dx == 0) _turn = [-1, 0]
+          if (e.key == "ArrowRight" && _dx == 0) _turn = [1, 0]
+          board.refresh()
+        }
+
+        // Paint draws the board, and learns its size in cells.
+        boardPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          var cols = (p.width / _cell).floor
+          var rows = (p.height / _cell).floor
+          if (cols != _cols || rows != _rows) {
+            _cols = cols
+            _rows = rows
+            reset_()
+          }
+          p.clear(Color.window)
+          for (s in _snake) p.drawRect(s[0] * _cell + 1, s[1] * _cell + 1, _cell - 2, _cell - 2, _body)
+          p.drawCircle(_meal[0] * _cell + _cell / 2, _meal[1] * _cell + _cell / 2, _cell / 2 - 2, _food)
+          var line = "Score %(_snake.count - 3)"
+          if (_waiting) line = line + "   An arrow key starts"
+          if (_paused) line = line + "   Paused: Space to go on"
+          if (_dead) line = line + "   Crashed: Space to play again"
+          p.drawText(line + "   Escape leaves", 12, p.height - 12, _text)
+        }
+
+        reset_() {
+          if (_cols < 4 || _rows < 4) return
+          var x = (_cols / 2).floor
+          var y = (_rows / 2).floor
+          _snake = [[x - 2, y], [x - 1, y], [x, y]]
+          _dx = 1
+          _dy = 0
+          _turn = null
+          _dead = false
+          _paused = false
+          // It waits for the first arrow key.
+          _waiting = true
+          place_()
+          board.refresh()
+        }
+
+        place_() {
+          while (true) {
+            var spot = [_random.int(_cols), _random.int(_rows)]
+            if (!_snake.any {|s| s[0] == spot[0] && s[1] == spot[1] }) {
+              _meal = spot
+              return
+            }
+          }
+        }
+
+        // One step: turn, move, eat or crash.
+        tick_() {
+          if (_snake.isEmpty || _dead || _paused || _waiting) return
+          if (_turn != null) {
+            _dx = _turn[0]
+            _dy = _turn[1]
+            _turn = null
+          }
+          var head = _snake[-1]
+          var next = [head[0] + _dx, head[1] + _dy]
+          var out = next[0] < 0 || next[1] < 0 || next[0] >= _cols || next[1] >= _rows
+          if (out || _snake.any {|s| s[0] == next[0] && s[1] == next[1] }) {
+            _dead = true
+          } else {
+            _snake.add(next)
+            if (next[0] == _meal[0] && next[1] == _meal[1]) {
+              place_()
+            } else {
+              _snake.removeAt(0)
+            }
+          }
+          board.refresh()
+        }
+      }
+modules: []

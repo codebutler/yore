@@ -59,6 +59,36 @@ export interface InputObservers {
     callback: (position: { readonly x: number; readonly y: number }) => void,
   ): Dispose;
   isAppInputCaptured(): boolean;
+  onDesktopPointer?(callback: (sample: DesktopPointerSample) => void): Dispose;
+  onDesktopRightClick?(callback: (sample: DesktopRightClickSample) => void): Dispose;
+}
+
+/** One pointer press, release or move anywhere on the desktop. */
+export interface DesktopPointerSample {
+  readonly phase: "down" | "move" | "up";
+  /** The button that went down or up (0 left, 1 middle, 2 right); -1 for a move. */
+  readonly button: number;
+  /** The buttons held, as bits (1 left, 2 right, 4 middle). */
+  readonly buttons: number;
+  readonly x: number;
+  readonly y: number;
+  /** Over a window, the taskbar, an icon or a control, not the bare desktop. */
+  readonly overChrome: boolean;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
+
+/** A right click on the bare desktop (not over a window, the taskbar, an
+ *  icon, a menu, a popup or a dialog). */
+export interface DesktopRightClickSample {
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
 }
 let inputObservers: InputObservers | null = null;
 export function bindInputObservers(host: InputObservers): Dispose {
@@ -240,6 +270,8 @@ export function onGlobalPointerPosition(
   handler: (position: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
   if (inputObservers) return inputObservers.onGlobalPointerPosition(handler);
+  // No page (a headless test importing a module that tracks the pointer): nothing moves.
+  if (typeof window === "undefined") return () => {};
   const track = (event: PointerEvent) => handler({ x: event.clientX, y: event.clientY });
   const options: AddEventListenerOptions = { capture: true, passive: true };
   window.addEventListener("pointermove", track, options);
@@ -324,6 +356,69 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
   };
   window.addEventListener("contextmenu", guard, true);
   return () => window.removeEventListener("contextmenu", guard, true);
+}
+
+/** Observe the pointer anywhere on the desktop: what a game playing over
+ *  the desktop with its layer pointer-transparent watches (B4 of the
+ *  game-rewrite readiness plan; sdk/system/screen.ts's onPointer). Passive
+ *  capture listeners: nothing is taken from the windows, icons and taskbar
+ *  beneath. */
+export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {
+  if (inputObservers?.onDesktopPointer) return inputObservers.onDesktopPointer(fn);
+  // No page (a headless test): nothing moves.
+  if (typeof window === "undefined") return () => {};
+  const options: AddEventListenerOptions = { capture: true, passive: true };
+  const listen = (type: string, phase: DesktopPointerSample["phase"]): Dispose => {
+    const listener = (event: Event) => {
+      const e = event as PointerEvent;
+      fn({
+        phase,
+        button: phase === "move" ? -1 : e.button,
+        buttons: e.buttons,
+        x: e.clientX,
+        y: e.clientY,
+        overChrome: overInteractiveChrome(e),
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        meta: e.metaKey,
+      });
+    };
+    window.addEventListener(type, listener, options);
+    return () => window.removeEventListener(type, listener, options);
+  };
+  const disposers = [
+    listen("pointerdown", "down"),
+    listen("pointermove", "move"),
+    listen("pointerup", "up"),
+  ];
+  return () => {
+    for (const dispose of disposers) dispose();
+  };
+}
+
+/** Take right clicks on the bare desktop: fn hears each, and the desktop's
+ *  menu (`onDesktopContextRequest`) does not open for it. "Bare" is the
+ *  desktop's own definition (`isDesktopBackgroundTarget`), so right clicks
+ *  on windows, the taskbar, icons, menus, popups and dialogs are left alone. */
+export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => void): Dispose {
+  if (inputObservers?.onDesktopRightClick) return inputObservers.onDesktopRightClick(fn);
+  if (typeof document === "undefined") return () => {};
+  const listener = (event: MouseEvent): void => {
+    if (!isDesktopBackgroundTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    fn({
+      x: event.clientX,
+      y: event.clientY,
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+    });
+  };
+  document.addEventListener("contextmenu", listener, true);
+  return () => document.removeEventListener("contextmenu", listener, true);
 }
 
 /** Whether a renderer-owned application surface currently owns keyboard input. */

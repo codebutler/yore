@@ -713,7 +713,7 @@ export async function createSkiaDesktopEnvironment(
 
   environment = new UiEnvironment(
     services,
-    (root, owner, mountOptions) => root.mount(renderer, target, owner, mountOptions),
+    (root, owner, mountOptions) => root._mountAsRoot(renderer, target, owner, mountOptions),
     release,
   );
   try {

@@ -17,9 +17,10 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
 if (scope.status !== 0) throw Error(scope.stderr);
 const session = `${scope.stdout.trim()}-${process.pid}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
+const traceMode = process.env.GECKO_PROBE_CHROME_TRACE;
 const publisher = peerMode ? `${session}-publisher` : session;
 mkdirSync(output, { recursive: true });
-const report = { session, checks: [], errors: [], samples: {} };
+const report = { session, tracing: traceMode || false, checks: [], errors: [], samples: {} };
 function cmd(args, input, target = session) {
   const r = spawnSync(cli, ["--session", target, ...args], {
     input,
@@ -74,12 +75,24 @@ function click(selector) {
     `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
   );
   const h = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
-  cmd([
-    "mouse",
-    "move",
-    String(Math.round(h.x + r.x + r.width / 2)),
-    String(Math.round(h.y + r.y + r.height / 2)),
-  ]);
+  const visible = ev(
+    `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>{const w=document.querySelector('.yore-window[app="surf"]');return (c.windowHostBitmap(w)||w).getBoundingClientRect().toJSON()})`,
+  );
+  const x = r.x + r.width / 2;
+  const y = r.y + r.height / 2;
+  (report.clicks ??= []).push({ selector, target: r, viewport: h, visible });
+  if (
+    x < 0 ||
+    y < 0 ||
+    x >= h.width ||
+    y >= h.height ||
+    h.x + x < visible.left ||
+    h.x + x >= visible.right ||
+    h.y + y < visible.top ||
+    h.y + y >= visible.bottom
+  )
+    throw Error(`Guest click is outside the visible viewport: ${selector}`);
+  cmd(["mouse", "move", String(Math.round(h.x + x)), String(Math.round(h.y + y))]);
   cmd(["mouse", "down", "left"]);
   cmd(["mouse", "up", "left"]);
 }
@@ -125,13 +138,46 @@ try {
   }
   const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
   report.image = pointer.image;
+  if (traceMode === "buffer") {
+    // Capture the transport handoffs without flooding the automation console
+    // with location-poll messages and changing the timing of every request.
+    ev(
+      `(()=>{globalThis.geckoProbeTransportTrace=[];const log=console.log.bind(console);console.log=(...args)=>{if(args[0]==='[gecko-chrome]'){if(args[1]==='transport'){geckoProbeTransportTrace.push({time:performance.now(),event:args[2]});if(geckoProbeTransportTrace.length>10000)geckoProbeTransportTrace.shift();}return;}log(...args);};return true;})()`,
+    );
+  }
   ev(
-    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", glTrace: false, chromeTrace: false })}))`,
+    `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", glTrace: false, chromeTrace: traceMode === "1" || traceMode === "buffer" })}))`,
   );
   await until(() => ev("!!globalThis.geckoProbeEngine?.cmd"));
   ev(
-    `(async()=>{globalThis.probeIdentity=await (await import('/sdk/system/web/config.ts')).getWebIdentity();globalThis.probeFind=(s,r=document)=>{const found=Array.from(r.querySelectorAll(s));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)found.push(...probeFind(s,e.shadowRoot));return found;};const w=document.querySelector('.yore-window[app="surf"]');w.style.width='880px';w.style.height='740px';return true;})()`,
+    `(async()=>{globalThis.probeIdentity=await (await import('/sdk/system/web/config.ts')).getWebIdentity();globalThis.probeFind=(s,r=document)=>{const found=Array.from(r.querySelectorAll(s));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)found.push(...probeFind(s,e.shadowRoot));return found;};return true;})()`,
   );
+  // Resize through the window manager. A CSS write changes the child layout
+  // without resizing its compositor bitmap, so later clicks can miss the window.
+  const windowRect = ev(
+    "document.querySelector('.yore-window[app=surf]').getBoundingClientRect().toJSON()",
+  );
+  cmd([
+    "mouse",
+    "move",
+    String(Math.round(windowRect.right - 3)),
+    String(Math.round(windowRect.bottom - 3)),
+  ]);
+  cmd(["mouse", "down", "left"]);
+  cmd([
+    "mouse",
+    "move",
+    String(Math.round(windowRect.x + 877)),
+    String(Math.round(windowRect.y + 737)),
+  ]);
+  cmd(["mouse", "up", "left"]);
+  await until(() => doc("innerHeight>600"));
+  await until(() =>
+    ev(
+      `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>{const w=document.querySelector('.yore-window[app="surf"]'),r=w.getBoundingClientRect(),s=c.windowHostSize(w);return !s||Math.abs(s.width-r.width)<1&&Math.abs(s.height-r.height)<1})`,
+    ),
+  );
+  check("Surf resize updates its compositing host", true);
   if (peerMode) ev(`globalThis.probeIdentity=${JSON.stringify(report.peers.publisher)}`);
   let fixture = readFileSync(new URL("./fixtures/yorenet-document.md", import.meta.url), "utf8");
   const id = ev("probeIdentity");
@@ -371,8 +417,26 @@ try {
   }
 } catch (error) {
   report.errors.push(String(error));
+  try {
+    report.failure = {
+      page: doc(`({url:location.href,title:document.title,text:document.body.innerText})`),
+      host: ev(
+        `({url:location.href,engineDestroyed:geckoProbeEngine.destroyed,queue:geckoProbeEngine.queue.length})`,
+      ),
+    };
+    writeFileSync(`${output}/console.txt`, cmd(["console"]));
+    cmd(["screenshot", `${output}/failure.png`]);
+  } catch {}
   throw error;
 } finally {
+  if (traceMode === "buffer") {
+    try {
+      writeFileSync(
+        `${output}/transport.json`,
+        JSON.stringify(ev("geckoProbeTransportTrace"), null, 2) + "\n",
+      );
+    } catch {}
+  }
   writeFileSync(`${output}/report.json`, JSON.stringify(report, null, 2) + "\n");
   if (process.env.YORE_PROBE_KEEP_OPEN !== "1") {
     cmd(["close"]);

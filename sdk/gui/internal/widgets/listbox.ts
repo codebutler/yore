@@ -1,52 +1,67 @@
 // Retained anchored listbox widget (#950).
 
+import { Style } from "../style.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import {
-  Z_BANDS,
-  computePlacement,
-  type Bounds,
-  type Placement,
-  type ZBand,
-} from "../floating-layer.ts";
+import { Z_BANDS, computePlacement, type Placement, type ZBand } from "../floating-layer.ts";
 import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
-export interface ListboxDismissPoint {
+/** A press outside an open listbox, where it would dismiss it. */
+export interface ListboxDismissRequest {
+  /** Where, across the screen. */
   readonly x: number;
+  /** Where, down the screen. */
   readonly y: number;
+  /**
+   * Keeps the listbox open: the press does not dismiss it.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
 }
 
-export type ListboxAnchor = Widget | Bounds | (() => Bounds);
+/** A row of a listbox, by its index. */
+export interface ListboxRowSample {
+  /** The row's index, from 0. */
+  readonly index: number;
+}
 
-export interface ListboxOptions<T> {
-  /** A retained anchor, a captured rectangle, or a fresh rectangle provider. */
-  readonly anchor: ListboxAnchor;
-  readonly renderRow: (item: T, index: number) => Widget;
-  readonly onActivate: (item: T, index: number) => void;
-  readonly onHover?: (item: T, index: number) => void;
-  readonly canDismissOutside?: (point: ListboxDismissPoint) => boolean;
-  readonly onDismiss?: () => void;
+/** Where a listbox hangs and how big it may be. */
+export interface ListboxOptions {
+  /** The widget it hangs from (measured each time the list is placed). */
+  readonly anchor: Widget;
+  /** Which side of the anchor it opens on ("bottom-start" by default). */
   readonly placement?: Placement;
+  /** The gap between the anchor and the list, in pixels (4 by default). */
   readonly gap?: number;
+  /** The list is at least as wide as the anchor. */
   readonly matchWidth?: boolean;
+  /** The list's tallest, in pixels (it scrolls past that). */
   readonly maxHeight?: number;
+  /** The layer it floats in ("menu" by default). */
   readonly band?: ZBand;
 }
 
-export interface ListboxHandle<T> {
-  setItems(items: readonly T[]): void;
-  setHighlight(index: number): void;
-  close(): void;
-}
-
-function anchorBounds(anchor: ListboxAnchor): Bounds {
-  if (typeof anchor === "function") return anchor();
-  if (anchor instanceof Widget) return anchor.measure();
-  return anchor;
-}
-
-export class Listbox<T> extends Widget {
-  readonly #options: ListboxOptions<T>;
+/**
+ * A floating list of rows hung from a widget — a completion or suggestion
+ * popup. The program gives the rows (`rows`) and which one is highlighted
+ * (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered
+ * one (`onHover`), and its dismissal by an outside press (`onDismissRequest`
+ * first, which may keep it open, then `onDismiss`). Keys stay with the field
+ * that opened it. Open it with `openOverlay()`.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Listbox, Label
+ * var field = Label.new("Type here")
+ * var list = Listbox.new({"anchor": field})
+ * list.rows([Label.new("apple"), Label.new("apricot")]).highlight(0)
+ * list.onActivate {|e| System.print(e.index) }
+ * ```
+ */
+export class Listbox extends Widget {
+  readonly #options: ListboxOptions;
   #rows: Widget[] = [];
   #highlights: Signal<boolean>[] = [];
   #highlightIndex = -1;
@@ -54,8 +69,13 @@ export class Listbox<T> extends Widget {
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
   #cancelHighlight: (() => void) | null = null;
+  #activate: ((sample: ListboxRowSample) => void) | null = null;
+  #hover: ((sample: ListboxRowSample) => void) | null = null;
+  #dismissRequest: ((request: ListboxDismissRequest) => void) | null = null;
+  #dismiss: (() => void) | null = null;
 
-  constructor(options: ListboxOptions<T>) {
+  /** A listbox hung from `options.anchor`, with no rows yet. */
+  constructor(options: ListboxOptions) {
     super("popover", "listbox");
     this.#options = options;
     this.own(() => this.#cancelHighlight?.());
@@ -68,15 +88,22 @@ export class Listbox<T> extends Widget {
       .semantics({ role: "listbox" })
       .interactions({ outsidePress: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
-    this.onOutsidePress((event) => {
-      const point = { x: event.clientX, y: event.clientY };
-      if (options.canDismissOutside && !options.canDismissOutside(point)) return;
-      options.onDismiss?.();
+    this.onOutsidePressEvent((event) => {
+      let kept = false;
+      this.#dismissRequest?.({
+        x: event.clientX,
+        y: event.clientY,
+        preventDefault: () => {
+          kept = true;
+        },
+      });
+      if (kept) return;
+      this.#dismiss?.();
       this.close();
     });
   }
 
-  /** Mount this standalone listbox through the renderer-owned body boundary. */
+  /** Opens the listbox on the desktop's floating layer (it must not be in a tree). */
   openOverlay(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root listbox can open as an overlay");
@@ -86,23 +113,22 @@ export class Listbox<T> extends Widget {
     return this;
   }
 
-  setItems(items: readonly T[]): this {
+  /** The rows to show, top to bottom (the listbox owns them until the next call). */
+  rows(rows: readonly Widget[]): this {
     for (const row of this.#rows) row.dispose();
     this.#rows = [];
     this.#highlights = [];
 
-    items.forEach((item, index) => {
+    rows.forEach((row, index) => {
       const highlighted = signal(index === this.#highlightIndex);
-      const row = this.#options
-        .renderRow(item, index)
+      widgetKernel(row)
         .semantics({ role: "option" })
-        .selected(highlighted, (style) =>
-          style.bg(accentColor(0.32)).outline(accentColor(0.7), 1, -1),
-        )
+        .bindSelected(highlighted)
+        .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
-          if (event.phase === "enter") this.#options.onHover?.(item, index);
+          if (event.phase === "enter") this.#hover?.({ index });
           if (event.phase !== "down") return;
-          this.#options.onActivate(item, index);
+          this.#activate?.({ index });
           return { type: "consume" };
         });
       this.child(row);
@@ -115,12 +141,38 @@ export class Listbox<T> extends Widget {
     return this;
   }
 
+  /** Highlights a row (-1: none) and scrolls it into view. */
   highlight(index: number): this {
     this.#highlightIndex = index >= 0 && index < this.#rows.length ? index : -1;
     this.#applyHighlight();
     return this;
   }
 
+  /** A row was pressed. */
+  onActivate(handler: (sample: ListboxRowSample) => void): this {
+    this.#activate = handler;
+    return this;
+  }
+
+  /** The pointer moved onto a row. */
+  onHover(handler: (sample: ListboxRowSample) => void): this {
+    this.#hover = handler;
+    return this;
+  }
+
+  /** A press outside would dismiss the listbox; `preventDefault()` keeps it open. */
+  onDismissRequest(handler: (request: ListboxDismissRequest) => void): this {
+    this.#dismissRequest = handler;
+    return this;
+  }
+
+  /** An outside press dismissed the listbox (it closes next). */
+  onDismiss(handler: () => void): this {
+    this.#dismiss = handler;
+    return this;
+  }
+
+  /** Closes the listbox. */
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
@@ -144,7 +196,7 @@ export class Listbox<T> extends Widget {
   }
 
   #position(): void {
-    const raw = anchorBounds(this.#options.anchor);
+    const raw = this.#options.anchor.measure();
     const gap = this.#options.gap ?? 4;
     const anchor = {
       left: raw.left,
@@ -181,20 +233,24 @@ export class Listbox<T> extends Widget {
   }
 }
 
-/** Open a standalone retained typeahead listbox in the renderer-owned layer. */
-export function openListbox<T>(
-  options: ListboxOptions<T>,
-  environment: UiEnvironment,
-): ListboxHandle<T> {
-  const listbox = new Listbox({
+/**
+ * Opens a listbox on the desktop's floating layer, above its anchor by
+ * default, at most 60% of the screen tall.
+ *
+ * @example
+ * ```ts
+ * import { Label, openListbox } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
+ * const field = new Label("Type here");
+ * const list = openListbox({ anchor: field }, environmentOf(field));
+ * list.rows([new Label("apple")]).onActivate(({ index }) => console.log(index));
+ * ```
+ */
+export function openListbox(options: ListboxOptions, environment: UiEnvironment): Listbox {
+  return new Listbox({
     ...options,
     placement: options.placement ?? "top-start",
     maxHeight: options.maxHeight ?? Math.round(environment.services.geometry.read().height * 0.6),
     band: options.band ?? "menu",
   }).openOverlay(environment);
-  return {
-    setItems: (items) => listbox.setItems(items),
-    setHighlight: (index) => listbox.highlight(index),
-    close: () => listbox.close(),
-  };
 }

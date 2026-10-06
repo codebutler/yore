@@ -29,6 +29,7 @@ import {
   rgbColor as rgb,
   type SelectListItem,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -60,7 +61,7 @@ export interface CardsView {
 function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
   return new Dot(10)
     .bindHidden(computed(() => !tracked()))
-    .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
+    .bindLight(computed(() => (online() ? success(0.95) : fg(0.25))))
     .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
 }
 
@@ -85,7 +86,7 @@ function cardsView(cx: ViewCx): {
       id: c.id,
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
-        ? new Dot(7).bindColor(
+        ? new Dot(7).bindLight(
             computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
           )
         : undefined,
@@ -134,10 +135,11 @@ function cardsView(cx: ViewCx): {
       const hit = jumpToLetter(ch);
       if (hit) selectCard(hit);
     });
-  jumpInput.onKey((event) => {
+  jumpInput.onKeys((event) => {
     if (event.kind === "down" && event.key === "Enter") {
       jumpInput.clear();
-      return { type: "prevent-default" };
+      event.preventDefault();
+      return;
     }
   });
   const toolbar = new Toolbar()
@@ -177,13 +179,14 @@ function cardsView(cx: ViewCx): {
     .minW(0)
     .scrollY()
     .thinScrollbar()
-    .bg(accent(0.03))
+    .background(accent(0.03))
     .boxBorder()
     .child(
-      new SelectList(listItems, activeId, {
-        onChange: selectCard,
-        empty: "(no cards)",
-      })
+      new SelectList<string>()
+        .bindRows(listItems)
+        .bindValue(activeId)
+        .onChange(selectCard)
+        .empty("(no cards)")
         .padY(4)
         .size(16),
     );
@@ -207,14 +210,14 @@ function cardsView(cx: ViewCx): {
     .letterSpacing(0.03)
     .padX(6)
     .padY(4)
-    .color(fg(0.9))
-    .bg(inputColor())
+    .foreground(fg(0.9))
+    .background(inputColor())
     .border(accent(0.4))
-    .focusStyle((s) => s.outline(transparent(), 0))
+    .focusStyle(new Style().outline(transparent(), 0))
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
-    .bindDisabled(computed(() => !hasCard.get()))
+    .bindEnabled(computed(() => hasCard.get()))
     .onInput((v) => {
       const id = activeId.get();
       if (id) updateCardField(id, "title", v);
@@ -232,7 +235,7 @@ function cardsView(cx: ViewCx): {
 
   const titleRow = new Box()
     .borderBottom(accent(0.4), 1, "dashed")
-    .focusWithin((s) => s.borderBottom(accent(0.8), 1, "dashed"))
+    .focusWithin(new Style().borderBottom(accent(0.8), 1, "dashed"))
     .flexRow()
     .gap(8)
     .mB(8)
@@ -260,15 +263,15 @@ function cardsView(cx: ViewCx): {
       .padX(6)
       .padY(4)
       .border(accent(0.4))
-      .bg(inputColor())
-      .color(fg(0.9))
+      .background(inputColor())
+      .foreground(fg(0.9))
       .rounded(3)
-      .focusStyle((s) => s.outline(transparent(), 0).border(accent(0.8)))
+      .focusStyle(new Style().outline(transparent(), 0).border(accent(0.8)))
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
       .placeholder("64 hex characters")
-      .bindDisabled(computed(() => !hasCard.get()))
+      .bindEnabled(computed(() => hasCard.get()))
       .onInput((v) => {
         const id = activeId.get();
         if (!id) return;
@@ -287,7 +290,7 @@ function cardsView(cx: ViewCx): {
       .gap(8)
       .marginY(2)
       .padX(4)
-      .child(new Label().w(56).flexNone().size(14).color(fg(0.6)).text(label))
+      .child(new Label().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
       .child(input);
     return { row, input };
   }
@@ -300,12 +303,12 @@ function cardsView(cx: ViewCx): {
     .padX(4)
     .padY(6)
     .noBorder()
-    .bg(transparent())
-    .color(fg(0.9))
+    .background(transparent())
+    .foreground(fg(0.9))
     .size(16)
     .lineHeight(1.35)
     .resize("none")
-    .focusStyle((s) => s.outline(transparent(), 0))
+    .focusStyle(new Style().outline(transparent(), 0))
     .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
@@ -321,25 +324,25 @@ function cardsView(cx: ViewCx): {
       .padX(10)
       .padY(3)
       .border(accent(0.45))
-      .bg(bgWindow())
-      .color(fg(0.9))
+      .background(bgWindow())
+      .foreground(fg(0.9))
       .rounded(3)
-      .hover((b) => b.bg(accent(0.18)));
+      .hover(new Style().background(accent(0.18)));
   }
   const mailBtn = actionButton("Send Mail")
-    .bindDisabled(computed(() => !hasMail.get()))
+    .bindEnabled(computed(() => hasMail.get()))
     .onClick(() => void sendMailAction());
   const chatBtn = actionButton("Chat (live)")
-    .bindDisabled(computed(() => !hasBuddies.get()))
+    .bindEnabled(computed(() => hasBuddies.get()))
     .onClick(() => void openChatAction());
   const dmBtn = actionButton("Message")
-    .bindDisabled(computed(() => !(hasBuddies.get() || hasMail.get())))
+    .bindEnabled(computed(() => hasBuddies.get() || hasMail.get()))
     .onClick(() => void openDmAction());
   const copyBBtn = actionButton("Copy Buzz")
-    .bindDisabled(computed(() => !hasBuddies.get()))
+    .bindEnabled(computed(() => hasBuddies.get()))
     .onClick(() => void copyAction(copyBBtn, "buddiesPubkey"));
   const copyMBtn = actionButton("Copy Mail")
-    .bindDisabled(computed(() => !hasMail.get()))
+    .bindEnabled(computed(() => hasMail.get()))
     .onClick(() => void copyAction(copyMBtn, "mailPubkey"));
 
   async function sendMailAction(): Promise<void> {
@@ -375,9 +378,9 @@ function cardsView(cx: ViewCx): {
       console.warn("[cards] clipboard:", e);
       return;
     }
-    btn.text("Copied!").disabled(true);
+    btn.text("Copied!").enabled(false);
     setTimeout(() => {
-      btn.text(field === "buddiesPubkey" ? "Copy Buzz" : "Copy Mail").disabled(false);
+      btn.text(field === "buddiesPubkey" ? "Copy Buzz" : "Copy Mail").enabled(true);
     }, 1200);
   }
 
@@ -406,7 +409,7 @@ function cardsView(cx: ViewCx): {
     // background declaration; `bgWindow()` is the real token. Opaque is right:
     // nothing meaningful sits under the card, so a 95% wash would paint
     // identically.)
-    .bg(bgWindow())
+    .background(bgWindow())
     .linearGradient(180, [{ color: fg(0.04) }, { color: fg(0.04) }])
     .border(accent(0.35))
     .rounded(6)
@@ -428,7 +431,7 @@ function cardsView(cx: ViewCx): {
     // Window background (the old `rgb(var(--c-bg) / 0.4)` referenced a token
     // that doesn't exist — the style was dead and the pane showed the
     // Window's own bgWindow anyway, so the opaque token preserves the look).
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(cardBox);
 
   const split = new SplitView(listPane, editorPane, {
@@ -439,7 +442,7 @@ function cardsView(cx: ViewCx): {
   });
 
   const win = cx.window;
-  win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
+  win.fill().background(bgWindow()).foreground(fg()).child(toolbar).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME

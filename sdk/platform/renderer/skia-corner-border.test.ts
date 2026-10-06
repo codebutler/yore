@@ -6,6 +6,7 @@ import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { colorPaint } from "../../gui/canvas-surface.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -14,14 +15,14 @@ const kit = await init({
 const border = (rgb: readonly [number, number, number], width: number) => ({
   width,
   pattern: "solid" as const,
-  color: rgbColor(...rgb),
+  color: colorPaint(rgbColor(...rgb)),
 });
 
 function render(children: readonly Box[], width = 100, height = 40) {
   const root = new Box()
     .w(width)
     .h(height)
-    .bg(rgbColor(230, 230, 230))
+    .background(rgbColor(230, 230, 230))
     .children(children);
   const surface = kit.MakeSurface(width, height)!;
   const text = new SkiaText(kit, {});
@@ -69,14 +70,14 @@ test("scalar and equivalent named corners paint byte-identical solid borders", (
     .top(0)
     .w(40)
     .h(40)
-    .bg(rgbColor(20, 30, 40))
+    .background(rgbColor(20, 30, 40))
     .border(rgbColor(200, 20, 30), 4)
     .rounded(9);
   const named = new Box()
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       border: border([200, 20, 30], 4),
       radius: { topLeft: 9, topRight: 9, bottomRight: 9, bottomLeft: 9 },
     });
@@ -92,7 +93,7 @@ test("uniform and structurally equal per-edge translucent borders paint byte-ide
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       border: { width: 4, pattern: "solid", color },
       radius: { topLeft: 9, topRight: 4, bottomRight: 7, bottomLeft: 2 },
     });
@@ -105,7 +106,7 @@ test("uniform and structurally equal per-edge translucent borders paint byte-ide
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       borderTop: edge(),
       borderRight: edge(),
       borderBottom: edge(),
@@ -123,7 +124,7 @@ test("solid per-edge borders omit zero sides and keep colors in non-overlapping 
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       radius: { topLeft: 8, topRight: 4, bottomRight: 10, bottomLeft: 2 },
       borderTop: border([220, 20, 30], 3),
       borderRight: border([20, 180, 40], 5),
@@ -143,7 +144,7 @@ test("an explicit zero edge suppresses a uniform solid border", () => {
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       border: border([220, 20, 30], 3),
       borderLeft: border([220, 20, 30], 0),
     });
@@ -159,7 +160,7 @@ test("an oversized solid edge is cropped by the fixed raster surface", () => {
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       borderLeft: border([220, 20, 30], 70),
     });
   const pixel = render([item], 40, 30);
@@ -172,7 +173,7 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
   const child = new Box()
     .absolute()
     .inset(0)
-    .bg(rgbColor(20, 80, 230))
+    .background(rgbColor(20, 80, 230))
     .cursor("copy");
   const item = new Box()
     .relative()
@@ -188,7 +189,7 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
   const root = new Box()
     .w(100)
     .h(100)
-    .bg(rgbColor(230, 230, 230))
+    .background(rgbColor(230, 230, 230))
     .cursor("crosshair")
     .child(item);
   const surface = kit.MakeSurface(100, 100)!;
@@ -309,7 +310,7 @@ test("ellipsis clips composed child paint at the cell edge", () => {
     .w(80)
     .h(20)
     .flexNone()
-    .bg(rgbColor(220, 20, 30));
+    .background(rgbColor(220, 20, 30));
   const cell = new Box().w(40).h(20).ellipsis().child(child);
   const pixel = render([cell], 100, 30);
   expect(pixel(20, 10)).toEqual([220, 20, 30, 255]);

@@ -45,3 +45,12 @@ export function encodeStreams(streams: ArrayBuffer[]): Promise<EncodedChunk[][]>
     getWorker().postMessage({ id, streams }, streams);
   });
 }
+
+/** Called by the filesystem owner after its admitted packing work settles. */
+export function disposeChunkWorker(): void {
+  const owned = worker;
+  worker = null;
+  for (const request of pending.values()) request.reject(new Error("Chunk worker disposed"));
+  pending.clear();
+  owned?.terminate();
+}

@@ -30,6 +30,7 @@ interface EditorSyntaxNode {
   readonly children: readonly number[];
 }
 
+const typescript = javascriptParser.configure({ dialect: "ts" });
 const html = htmlParser.configure({
   wrap: configureNesting([
     { tag: "script", parser: javascriptParser },
@@ -43,6 +44,7 @@ const markdown = markdownParser.configure({
 });
 const highlighter = tagHighlighter([
   { tag: tags.keyword, class: "keyword" },
+  { tag: tags.typeName, class: "type" },
   { tag: tags.string, class: "string" },
   { tag: tags.number, class: "number" },
   { tag: tags.comment, class: "comment" },
@@ -58,6 +60,7 @@ const highlighter = tagHighlighter([
 ]);
 const formats: Record<string, TextRangeFormat> = {
   keyword: { foreground: { token: "accent", opacity: 1 } },
+  type: { foreground: { token: "danger", opacity: 1 } },
   string: { foreground: { token: "share", opacity: 1 } },
   number: { foreground: { token: "warning", opacity: 1 } },
   comment: { opacity: 0.5, italic: true },
@@ -74,11 +77,18 @@ function wren(text: string, base = 0): TextRangeState[] {
   // Same lexical categories as the browser's existing Wren stream language;
   // scan the document so multiline comments/strings keep their state.
   const tokens =
-    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|\\?$))|(\b\d+(?:\.\d+)?\b)|(\b(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b)/g;
-  return [...text.matchAll(tokens)].map((match) => ({
-    start: base + match.index,
-    end: base + match.index + match[0].length,
-    format: match[1]
+    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|\\?$))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([\r\n(){},=|])/g;
+  const keywords = new Set(
+    "var if else for while return class static foreign construct import as is in this super break continue true false null".split(
+      " ",
+    ),
+  );
+  const ranges: TextRangeState[] = [];
+  let type = false,
+    depth = 0;
+  for (const match of text.matchAll(tokens)) {
+    const word = match[0];
+    let format = match[1]
       ? formats.heading
       : match[2]
         ? formats.comment
@@ -86,8 +96,41 @@ function wren(text: string, base = 0): TextRangeState[] {
           ? formats.string
           : match[4]
             ? formats.number
-            : formats.keyword,
-  }));
+            : null;
+    if (match[5]) {
+      const lineStart = text.lastIndexOf("\n", match.index - 1) + 1;
+      const prefix = text.slice(lineStart, match.index);
+      const suffix = text.slice(match.index + word.length);
+      if (
+        keywords.has(word) ||
+        (word === "or" && type) ||
+        (word === "record" && /^\s*$/.test(prefix) && /^\s+[A-Za-z_]/.test(suffix)) ||
+        (word === "of" && /\(\s*$/.test(prefix) && /^\s+[A-Za-z_]/.test(suffix))
+      )
+        format = formats.keyword;
+      if (word === "as") {
+        type = true;
+        depth = 0;
+      } else if (word === "in") type = false;
+    } else if (match[6]) {
+      if (word === "\r" || word === "\n") {
+        type = false;
+        depth = 0;
+      } else if (type) {
+        if (word === "(") depth++;
+        else if (word === ")") {
+          if (depth === 0) type = false;
+          else depth--;
+        } else if ((word === "," && depth === 0) || "{=|".includes(word)) type = false;
+      }
+    } else if (/[\r\n]/.test(word)) {
+      type = false;
+      depth = 0;
+    }
+    if (format)
+      ranges.push({ start: base + match.index, end: base + match.index + word.length, format });
+  }
+  return ranges;
 }
 
 export function editorLiteralAt(
@@ -334,13 +377,15 @@ export class EditorSyntax {
   ranges(text: string, language: CodeEditorLanguage): readonly TextRangeState[] {
     if (text === this.#text && language === this.#language) return this.#ranges;
     const parser =
-      language === "json"
-        ? jsonParser
-        : language === "html"
-          ? html
-          : language === "markdown"
-            ? markdown
-            : null;
+      language === "typescript"
+        ? typescript
+        : language === "json"
+          ? jsonParser
+          : language === "html"
+            ? html
+            : language === "markdown"
+              ? markdown
+              : null;
     let fragments: readonly TreeFragment[] = [];
     if (this.#tree && this.#language === language) {
       let start = 0,

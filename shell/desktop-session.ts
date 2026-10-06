@@ -1,6 +1,6 @@
-import { screensaverActive } from "../sdk/system/environment/internal/screensaver-state.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import type { Surface } from "../sdk/gui/toolkit.ts";
-import { createDesktopBackground } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { createDesktopBackground } from "./desktop/blueprint.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import { createStartMenu, type StartMenuDependencies } from "./taskbar/start-menu-instance.ts";

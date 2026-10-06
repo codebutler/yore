@@ -40,6 +40,22 @@ export interface WrenType<V = unknown> extends TypeSpec {
   readonly cls?: { readonly name: string; readonly kind: "class" | "value" };
   /** `fn`: the block's parameters, in call order. */
   readonly params?: Readonly<Record<string, WrenType>>;
+  /** The only values the member takes (`t.literals`): type information for
+   *  the editor. The host's adapter narrows to them; the wire is `type`'s. */
+  readonly literals?: readonly (string | number)[];
+  /** The class's type parameter this is (`t.typeParam`): a sample's
+   *  `source` is its `T`. The wire is `type`'s, the parameter's bound. */
+  readonly param?: string;
+  /** A record's name (T9): its TypeScript interface's, which Wren's
+   *  notation writes it by (`record NavGroupOptions { … }`). */
+  readonly recordName?: string;
+  /** What a value that follows changes gives (`t.follows`): a std/signal
+   *  Signal or Computed of it, or a block returning it. Type information
+   *  for the editor; the wire is `type`'s (any). */
+  readonly follows?: WrenType;
+  /** A std/signal Signal holding `cell` (`t.cell`): a cell a `link` writes
+   *  back to. Type information for the editor; the wire is `type`'s (any). */
+  readonly cell?: WrenType;
   /** Phantom: never set. */
   readonly __host?: V;
 }
@@ -108,10 +124,20 @@ export const t = {
   /** A Map. With `fields`, the declared keys are checked; without, any Map. */
   record<const F extends Params = never>(
     fields?: F,
+    name?: string,
   ): WrenType<[F] extends [never] ? Record<string, unknown> : ArgsOf<F>> & {
     readonly type: "record";
   } {
-    return fields ? { type: "record", fields } : { type: "record" };
+    const named = name ? { recordName: name } : {};
+    return fields ? { type: "record", fields, ...named } : { type: "record", ...named };
+  },
+
+  /** A Map whose keys are Strings and whose values are all `of` (a scalar):
+   *  request headers. A record with no declared fields and a value type. */
+  map<T extends WrenType>(
+    of: T,
+  ): WrenType<Record<string, HostOf<T>>> & { readonly type: "record"; readonly of: T } {
+    return { type: "record", of };
   },
 
   /** An instance proxy (`defineClass`). Crosses as an opaque id; the VM keeps
@@ -120,11 +146,17 @@ export const t = {
     return { type: "handle", cls };
   },
 
-  /** A `defineValue` shape: crosses as a plain Map, a class on the VM side. */
+  /** A `defineValue` shape: crosses as a plain Map, a class on the VM side.
+   *  Its fields are read when a value crosses, not now: a value's stand-in
+   *  (one that names itself, or a value it names) is bound to the real
+   *  shape after both are defined (`bindShape`). */
   value<C extends ValueDesc>(
     cls: C,
   ): WrenType<ArgsOf<C["allFields"]>> & { readonly type: "value" } {
-    return { type: "value", cls, fields: cls.allFields };
+    return Object.defineProperty({ type: "value", cls }, "fields", {
+      get: () => cls.allFields,
+      enumerable: true,
+    }) as never;
   },
 
   /** A Wren block. It never leaves the VM: the generated code keeps it in
@@ -149,7 +181,33 @@ export const t = {
   optional<T extends WrenType>(
     of: T,
   ): WrenType<HostOf<T> | null> & Omit<T, "__host" | "optional"> & { readonly optional: true } {
-    return { ...of, optional: true } as never;
+    return extend(of, { optional: true }) as never;
+  },
+
+  /** Only these values (`1 | 2 | … | 6`, a lone `"auto"` beside a
+   *  number): `of` on the wire, the literals for the editor's types. */
+  literals<T extends WrenType>(of: T, values: readonly (string | number)[]): T {
+    return { ...of, literals: values };
+  },
+
+  /** The class's type parameter `name` (`source as T` in
+   *  `PressSample(of T as Widget)`): `of` — its bound — on the wire. */
+  typeParam<T extends WrenType>(name: string, of: T): T {
+    return { ...of, param: name };
+  },
+
+  /** A value that follows changes to an `of` (`bindText(signal)`,
+   *  `each(items)`): a Signal or Computed of it, or a block giving it.
+   *  Any value on the wire; the VM member reads it. */
+  follows(of: WrenType): WrenType<unknown> {
+    return { type: "any", follows: of };
+  },
+
+  /** A cell: a std/signal Signal holding an `of`, which a two-way link
+   *  (`linkChecked(cell)`) writes back to. Any value on the wire; the VM
+   *  member reads it and refuses anything but a Signal. */
+  cell(of: WrenType): WrenType<unknown> {
+    return { type: "any", cell: of };
   },
 
   /** Optional, and the host sees `value` when it is omitted or null. */
@@ -158,9 +216,15 @@ export const t = {
     value: HostOf<T>,
   ): WrenType<HostOf<T>> &
     Omit<T, "__host" | "optional"> & { readonly optional: true; readonly default: HostOf<T> } {
-    return { ...of, optional: true, default: value } as never;
+    return extend(of, { optional: true, default: value }) as never;
   },
 };
+
+/** `of` with `extra` set, its accessors kept as accessors (a lazy
+ *  `t.value`'s class is not read until the type is used). */
+function extend(of: object, extra: object): object {
+  return Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(of)), extra);
+}
 
 /** The Wren class a value of this type is an instance of (for `Ensure`). */
 export function wrenClassName(type: WrenType): string | null {
@@ -204,7 +268,9 @@ export function typeLabel(type: WrenType): string {
           ? `{${Object.entries(type.fields)
               .map(([k, f]) => `${k}: ${typeLabel(f)}`)
               .join(", ")}}`
-          : "Map";
+          : type.of
+            ? `Map<${typeLabel(type.of)}>`
+            : "Map";
       case "handle":
       case "value":
         return type.cls!.name;
@@ -219,4 +285,25 @@ export function typeLabel(type: WrenType): string {
   if (!type.optional) return base;
   const def = type.default === undefined ? "" : ` = ${JSON.stringify(type.default)}`;
   return type.type === "oneOf" || type.type === "enum" ? `(${base})?${def}` : `${base}?${def}`;
+}
+
+/** Does a value of this type cross a local call as its own slot? */
+export function localSlot(type: WrenType): "scalar" | "bytes" | "value" | "handle" | "json" {
+  switch (type.type) {
+    case "bytes":
+      return "bytes";
+    case "string":
+    case "path":
+    case "int":
+    case "num":
+    case "bool":
+    case "enum":
+      return "scalar";
+    case "value":
+      return "value";
+    case "handle":
+      return "handle";
+    default:
+      return "json";
+  }
 }

@@ -4,13 +4,7 @@
 // unsubscribe the moment they're not visible, matching the classic app's
 // explicit mount/unmount tab controllers.
 
-import {
-  Tabs,
-  signal,
-  bindWidget,
-  foregroundColor as fg,
-  type Window,
-} from "../../sdk/gui/toolkit.ts";
+import { Tabs, signal, foregroundColor as fg, type Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildProcessesTab } from "./view-processes.ts";
 import { buildPerformanceTab } from "./view-performance.ts";
@@ -19,6 +13,7 @@ import { buildBusTab } from "./view-bus.ts";
 import { buildNetworkTab } from "./view-network.ts";
 import { buildCatalogTab } from "./view-catalog.ts";
 import { buildRegistryTab } from "./view-registry.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const TABS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "processes", label: "Processes" },
@@ -41,7 +36,9 @@ export function buildInternalsView(window: Window): InternalsView {
 
 function internalsView(cx: ViewCx): { root: Window } {
   const activeTab = signal("processes");
-  const tabs = new Tabs(TABS as Array<{ value: string; label: string }>, activeTab);
+  const tabs = new Tabs(TABS as Array<{ value: string; label: string }>)
+    .bindValue(activeTab)
+    .onChange((value) => activeTab.set(value));
 
   // .mon-tab-body
   const body = bindWidget(() => buildTab(activeTab.get(), cx.window))
@@ -51,7 +48,7 @@ function internalsView(cx: ViewCx): { root: Window } {
 
   // .mon-body (fill + fg-.9; VT323 inherits through the shadow boundary).
   const win = cx.window;
-  win.fill().color(fg(0.9)).child(tabs).child(body);
+  win.fill().foreground(fg(0.9)).child(tabs).child(body);
   return { root: win };
 }
 

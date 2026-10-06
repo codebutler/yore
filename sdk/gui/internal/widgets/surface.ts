@@ -9,16 +9,30 @@
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Widget } from "./widget.ts";
 
+/** How a surface is realized. */
 export interface SurfaceOptions {
-  /** Isolate children from document CSS in a renderer-owned shadow root. */
+  /** Seal its content off from the page (true by default). */
   readonly shadow?: boolean;
   /** Stable compatibility marker for a renderer-owned surface role. */
   readonly marker?: "context-menu" | "desktop";
 }
 
+/**
+ * A layer over the desktop, above every window — a full-screen canvas, a
+ * floating panel. `open()` puts it up; position it with `fixed()` and the
+ * edge offsets. A closed surface cannot open again.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Surface, Label
+ * var banner = Surface.new().child(Label.new("Saved"))
+ * // banner.open() puts it up over every window; banner.close() takes it down.
+ * ```
+ */
 export class Surface extends Widget {
   #mounted: (() => void) | null = null;
 
+  /** Makes a surface that is not up yet. */
   constructor(options: SurfaceOptions = {}) {
     super("surface");
     this.content({
@@ -29,7 +43,7 @@ export class Surface extends Widget {
     });
   }
 
-  /** Mount this detached surface in its explicit owning environment. */
+  /** Puts the surface up on the desktop. */
   open(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root surface can open");
@@ -39,16 +53,17 @@ export class Surface extends Widget {
     return this;
   }
 
-  /** Resolve after the renderer has completed this surface's realization. */
+  /** Settles once the surface is drawn. */
   override whenReady(): Promise<void> {
     return super.whenReady();
   }
 
-  /** Dispose the surface and its body portal. A closed surface is single-use. */
+  /** Takes the surface down and disposes it. */
   close(): void {
     this.dispose();
   }
 
+  /** Takes the surface down and disposes it (the same as `close`). */
   override dispose(): void {
     const mounted = this.#mounted;
     this.#mounted = null;

@@ -24,6 +24,7 @@ import {
   buttonColor as bgButton,
   foregroundColor as fg,
   type RichTextRange,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -77,8 +78,7 @@ export function closeFind(entry: PageEntry): void {
 const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
 
 const panelButton = (label?: string) =>
-  new Button()
-    .when(label !== undefined, (button) => button.text(label ?? ""))
+  (label === undefined ? new Button() : new Button().text(label))
     .minW(0)
     .h(22)
     .padX(8)
@@ -86,10 +86,10 @@ const panelButton = (label?: string) =>
     .codeFont()
     .size(12)
     .border(accent(0.35))
-    .bg(bgButton())
-    .color(fg(0.85))
+    .background(bgButton())
+    .foreground(fg(0.85))
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.1)));
+    .hover(new Style().background(accent(0.1)));
 
 function mountPanel(entry: PageEntry): FindState {
   const hidden = signal(true);
@@ -97,14 +97,20 @@ function mountPanel(entry: PageEntry): FindState {
 
   const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
-  const count = new Label().text("0/0").minW(44).align("right").codeFont().size(11).color(fg(0.6));
+  const count = new Label()
+    .text("0/0")
+    .minW(44)
+    .align("right")
+    .codeFont()
+    .size(11)
+    .foreground(fg(0.6));
 
   const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
   const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
   const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
   const replOne = panelButton("Replace");
   const replAll = panelButton("Replace all");
-  const caseToggle = new Checkbox("Match case").codeFont().size(11).color(fg(0.7));
+  const caseToggle = new Checkbox("Match case").codeFont().size(11).foreground(fg(0.7));
 
   const row = () => new Box().flexRow().items("center").gap(4);
   const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);
@@ -117,7 +123,7 @@ function mountPanel(entry: PageEntry): FindState {
     .gap(4)
     .padX(6)
     .padY(4)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
     .bindHidden(hidden)
     .children([row1, row2]);
@@ -141,15 +147,17 @@ function mountPanel(entry: PageEntry): FindState {
     caseSensitive.set(on);
     runSearch(entry, state);
   });
-  search.onKey((k) => {
+  search.onKeys((k) => {
     if (k.kind !== "down") return;
     if (k.key === "Enter") {
       step(entry, state, k.modifiers.shift ? -1 : 1);
-      return { type: "consume" };
+      k.consume();
+      return;
     } else if (k.key === "Escape") {
       closeFind(entry);
       entry.surface?.focus();
-      return { type: "consume" };
+      k.consume();
+      return;
     }
   });
   replace.onEscape(() => {
@@ -226,7 +234,7 @@ async function replaceMatches(entry: PageEntry, state: FindState, all: boolean):
     : [state.matches[state.activeIdx]].filter((value): value is RichTextRange => !!value);
   if (!surface || !ranges.length || state.replacing || entry.win.isClosed()) return;
   state.replacing = true;
-  for (const button of state.replaceButtons) button.disabled(true);
+  for (const button of state.replaceButtons) button.enabled(false);
   const active = () =>
     !entry.win.isClosed() && entry.surface === surface && panels.get(entry) === state;
   try {
@@ -243,6 +251,6 @@ async function replaceMatches(entry: PageEntry, state: FindState, all: boolean):
     }
   } finally {
     state.replacing = false;
-    if (active()) for (const button of state.replaceButtons) button.disabled(false);
+    if (active()) for (const button of state.replaceButtons) button.enabled(true);
   }
 }

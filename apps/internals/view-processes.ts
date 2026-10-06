@@ -18,6 +18,7 @@ import {
   dangerColor as danger,
   foregroundColor as fg,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { on } from "../../sdk/system/bus.ts";
 import {
@@ -34,48 +35,38 @@ export function buildProcessesTab(): Box {
   refresh();
   const empty = computed(() => rows.get().length === 0);
 
-  const table = new DataTable<ProcessRow>()
+  const table = new DataTable()
     .persist("internals.processes")
     .columns([
-      {
-        id: "label",
-        header: "App",
-        accessor: (r) => r.label,
-        cell: labelCell,
-        sortable: true,
-        width: 280,
-        minWidth: 120,
-      },
-      {
-        id: "windows",
-        header: "Windows",
-        accessor: (r) => (r.isVisual || r.isService ? -1 : r.windowCount),
-        cell: (r) => (r.isVisual || r.isService ? "—" : String(r.windowCount)),
-        align: "right",
-        sortable: true,
-        width: 100,
-      },
-      {
-        id: "tray",
-        header: "Tray",
-        accessor: (r) => (r.isVisual || r.isService ? -1 : r.hasTray ? 1 : 0),
-        cell: (r) => (r.isVisual || r.isService ? "—" : r.hasTray ? "yes" : "—"),
-        align: "right",
-        sortable: true,
-        width: 80,
-      },
+      { id: "label", header: "App", sortable: true, width: 280, minWidth: 120 },
+      { id: "windows", header: "Windows", align: "right", sortable: true, width: 100 },
+      { id: "tray", header: "Tray", align: "right", sortable: true, width: 80 },
       {
         id: "actions",
         header: "Actions",
-        accessor: () => "",
-        cell: actionsCell,
         sortable: false,
         resizable: false,
         align: "right",
         width: 140,
       },
     ])
-    .bindData(rows)
+    .bindData(
+      computed(() =>
+        rows.get().map((r) => {
+          const quiet = r.isVisual || r.isService;
+          return {
+            id: r.id,
+            cells: [
+              labelCell(r),
+              quiet ? "—" : String(r.windowCount),
+              quiet ? "—" : r.hasTray ? "yes" : "—",
+              actionsCell(r),
+            ],
+            sortKeys: [r.label, quiet ? -1 : r.windowCount, quiet ? -1 : r.hasTray ? 1 : 0, ""],
+          };
+        }),
+      ),
+    )
     .bindVisible(computed(() => !empty.get()));
 
   const emptyEl = new EmptyState("Nothing running.").bindVisible(empty);
@@ -109,7 +100,7 @@ function labelCell(r: ProcessRow): Widget {
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
     wrap.child(
-      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).color(fg(0.85)),
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).foreground(fg(0.85)),
     );
   }
   wrap.child(new CellSpan(r.label));
@@ -125,7 +116,7 @@ function kindTag(text: string): CellSpan {
     .size(11)
     .uppercase()
     .letterSpacing(0.05)
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .border(accent(0.3))
     .rounded(2)
     .lineAlign("middle");
@@ -139,19 +130,19 @@ function processButton(label: string): CellButton {
     .padX(10)
     .padY(2)
     .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((style) => style.bg(accent(0.22)))
-    .active((style) => style.bg(accent(0.34)));
+    .background(accent(0.08))
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.22)))
+    .active(new Style().background(accent(0.34)));
 }
 
 function processKillButton(label: string): CellButton {
   return processButton(label)
     .border(danger(0.7))
-    .bg(danger(0.12))
-    .color(danger(0.95))
-    .hover((style) => style.bg(danger(0.25)))
-    .active((style) => style.bg(danger(0.4)));
+    .background(danger(0.12))
+    .foreground(danger(0.95))
+    .hover(new Style().background(danger(0.25)))
+    .active(new Style().background(danger(0.4)));
 }
 
 function actionsCell(r: ProcessRow): Widget {

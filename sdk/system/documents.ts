@@ -37,13 +37,14 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
-import type { WindowHandle, WindowTitleRect } from "../platform/renderer/dom/window.ts";
+import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
+import { Menu } from "../gui/toolkit.ts";
+import { WindowHandle, type WindowTitleRect } from "../platform/renderer/dom/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
-import { setWindowDirty } from "./windows.ts";
+import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
 import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
@@ -58,6 +59,7 @@ import {
   setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
   createDraft as createPolicyDraft,
@@ -120,7 +122,8 @@ export async function currentPath(
   win: WindowIdentity,
   vfs: Pick<AppVfs, "pathFor"> = boundFileSystem(),
 ): Promise<string | null> {
-  return policyCurrentPath(win, vfs);
+  // A WindowHandle is a frame; the semantic Window's key is the window system's.
+  return policyCurrentPath(win instanceof WindowHandle ? win : windowSystem(win), vfs);
 }
 
 // Opens the document-window menu anchored to the clicked title region.
@@ -135,23 +138,20 @@ export async function openDocumentMenu(
   anchor: WindowTitleRect,
   shouldOpen: () => boolean = () => true,
 ) {
-  const items = await documentMenuItems(win, documentCfg);
+  const menu = await documentMenu(win, documentCfg);
   if (readLocalStorage("yore.window.presentationDebug") === "1")
     console.debug("[window-presentation] document menu ready", {
       window: win.name(),
-      items: items.length,
+      items: menu.items().length,
       current: shouldOpen(),
       anchor,
     });
-  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
+  if (shouldOpen()) openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
 }
 
-/** The document menu's rows as they are now (the menu builds them on every
- *  open; `titleMenuItems` hands them to a command palette). */
-export async function documentMenuItems(
-  win: DocWin,
-  documentCfg: DocumentCfg,
-): Promise<MenuItem[]> {
+/** The document menu as it is now (built on every open; `titleMenu` hands
+ *  it to a command palette). */
+export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promise<Menu> {
   const vfs = documentVfs(documentCfg);
   const path = await currentPath(win, vfs);
   const writable = path ? vfs.isWritablePath(path) : false;
@@ -160,21 +160,19 @@ export async function documentMenuItems(
   // Only recents that still exist: `open` on a moved or deleted path would
   // write a blank document there.
   const recents = (await presentRecents(documentCfg)).filter((p) => p !== path);
-  const items: MenuItem[] = [
+  const separator = () => new Menu().separator();
+  const items: Menu[] = [
     documentCfg.newDocument
-      ? { label: "New…", action: () => documentCfg.newDocument?.(win) }
-      : { label: "New", action: () => doNew(documentCfg) },
-    { label: "Open…", action: () => doOpen(documentCfg) },
-    {
-      label: "Recents",
-      disabled: recents.length === 0,
-      noPalette: true,
-      items: recents.map((p) => ({
-        label: basename(p),
-        action: () => documentCfg.open(p),
-      })),
-    },
-    { separator: true },
+      ? new Menu("New…").onClick(() => documentCfg.newDocument?.(win))
+      : new Menu("New").onClick(() => doNew(documentCfg)),
+    new Menu("Open…").onClick(() => doOpen(documentCfg)),
+    // Filled as it opens, so an empty Recents is still a (disabled) submenu.
+    liveMenu("Recents", () =>
+      recents.map((p) => new Menu(literalCaption(basename(p))).onClick(() => documentCfg.open(p))),
+    )
+      .enabled(recents.length > 0)
+      .inCommandPalette(false),
+    separator(),
   ];
   // Undo/Redo — present for any document app that has installed a history
   // manager on the window's history policy. Disabled state is read
@@ -183,43 +181,34 @@ export async function documentMenuItems(
   const history = getWindowHistory(win);
   if (history) {
     items.push(
-      {
-        label: "Undo",
-        shortcut: standardShortcut("undo"),
-        disabled: !history.canUndo(),
-        action: () => history.undo(),
-      },
-      {
-        label: "Redo",
-        shortcut: standardShortcut("redo"),
-        disabled: !history.canRedo(),
-        action: () => history.redo(),
-      },
+      new Menu("Undo")
+        .shortcutHint(standardShortcut("undo"))
+        .enabled(history.canUndo())
+        .onClick(() => history.undo()),
+      new Menu("Redo")
+        .shortcutHint(standardShortcut("redo"))
+        .enabled(history.canRedo())
+        .onClick(() => history.redo()),
     );
     // History — the shared History panel, for any history that names its
     // steps (createHistory() does). Loaded on first use.
     if (history.timeline) {
-      items.push({
-        label: "History",
-        action: () => showDocumentHistory(win),
-      });
+      items.push(new Menu("History").onClick(() => showDocumentHistory(win)));
     }
-    items.push({ separator: true });
+    items.push(separator());
   }
   if (draft) {
-    items.push({ label: "Save…", disabled: !path, action: () => doSave(win, documentCfg) });
+    items.push(new Menu("Save…").enabled(!!path).onClick(() => doSave(win, documentCfg)));
   } else {
-    items.push({
-      label: "Move…",
-      disabled: !path || !writable,
-      action: () => doMove(win, documentCfg),
-    });
+    items.push(
+      new Menu("Move…").enabled(!!path && writable).onClick(() => doMove(win, documentCfg)),
+    );
   }
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, no item is added.
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
-  items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
+  items.push(new Menu("Duplicate").enabled(!!path).onClick(() => doDuplicate(win, documentCfg)));
   // Revert to ▸ — VFS version history (see sdk/system/files/internal/user-fs.js header). Shown
   // only for apps that installed a version-history policy:
   //   enabled() — live predicate, e.g. off during a collab session (a
@@ -230,7 +219,7 @@ export async function documentMenuItems(
   //   apply()   — reload the restored record into the live editor.
   const revert = getWindowRevert(win);
   if (revert) {
-    const inode = win.instanceKey();
+    const inode = windowSystem(win).instanceKey();
     let versions: VersionRow[] = [];
     if (inode) {
       try {
@@ -238,29 +227,34 @@ export async function documentMenuItems(
       } catch {}
     }
     const revertEnabled = revert.enabled ? !!revert.enabled() : true;
-    items.push({
-      label: "Revert to",
-      disabled: !revertEnabled || versions.length === 0,
-      noPalette: true,
-      // `versions` is only ever non-empty when `inode` resolved above, so
-      // the cast just recovers what the runtime already guarantees.
-      items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
-        label: v.label
-          ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
-          : new Date(v.ts).toLocaleString(),
-        action: () => doRevert(win, documentCfg, inode as string, v.vid, v.ts, v.label),
-      })),
-    });
+    items.push(
+      new Menu("Revert to")
+        .enabled(revertEnabled && versions.length > 0)
+        .inCommandPalette(false)
+        .replaceItems(
+          // `versions` is only ever non-empty when `inode` resolved above, so
+          // the cast just recovers what the runtime already guarantees.
+          versions
+            .slice(0, REVERT_MENU_LIMIT)
+            .map((v) =>
+              new Menu(
+                v.label
+                  ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
+                  : new Date(v.ts).toLocaleString(),
+              ).onClick(() => doRevert(win, documentCfg, inode as string, v.vid, v.ts, v.label)),
+            ),
+        ),
+    );
   }
   // Name This Version… — keep the document as it is now as a named version
   // (sdk/system/files.ts `checkpoint`): never thinned out, like a labelled
   // floppy.
   if (getWindowHistory(win) || revert) {
-    items.push({
-      label: "Name This Version…",
-      disabled: !path || !writable,
-      action: () => void nameDocumentVersion(win),
-    });
+    items.push(
+      new Menu("Name This Version…")
+        .enabled(!!path && writable)
+        .onClick(() => nameDocumentVersion(win)),
+    );
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
   // after the built-in set. Field is omitted by most apps; skipping it
@@ -269,16 +263,16 @@ export async function documentMenuItems(
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) items.push(item);
   }
-  return items;
+  return new Menu().replaceItems(items);
 }
 
-/** The rows a window's titlebar menu would show now — a document window's
- *  document menu, or the rows given to `installAuxiliaryTitleMenu` — for a
- *  command palette (sdk/system/command-palette.ts). Empty for a window with none. */
-export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
+/** The menu a window's titlebar would show now — a document window's
+ *  document menu, or the one given to `installAuxiliaryTitleMenu` — for a
+ *  command palette (sdk/system/command-palette.ts). Null for a window with none. */
+export async function titleMenu(win: DocWin): Promise<Menu | null> {
   const cfg = documentCfgs.get(win);
-  if (cfg) return documentMenuItems(win, cfg);
-  return auxiliaryMenus.get(win)?.() ?? [];
+  if (cfg) return documentMenu(win, cfg);
+  return auxiliaryMenus.get(win) ?? null;
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -292,7 +286,23 @@ export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
 // frame only replaces the entry.
 const documentCfgs = new WeakMap<DocWin, DocumentCfg>();
 
-export function installDocumentWindow(win: DocWin, documentCfg: DocumentCfg): void {
+/** How a document window is mounted beyond its cfg. */
+export interface DocumentWindowOptions {
+  /** The window's owner closes it (a made app's form runs its QueryUnload
+   *  first, or closes to the tray). The chrome still asks "Delete this
+   *  draft?", then hands the close to the owner, which calls
+   *  `closeDocumentWindow` once the window really goes. */
+  readonly ownerClose?: () => void | Promise<void>;
+}
+
+// Each document window's live cfg, for closeDocumentWindow.
+const windowCfgs = new WeakMap<DocWin, DocumentCfg>();
+
+export function installDocumentWindow(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+  options: DocumentWindowOptions = {},
+): void {
   // A mounted document retains its filesystem even if the desktop binding
   // is subsequently retired or replaced.
   documentCfg = { ...documentCfg, vfs: documentVfs(documentCfg) };
@@ -336,7 +346,8 @@ export function installDocumentWindow(win: DocWin, documentCfg: DocumentCfg): vo
     },
   };
   let menuRequest = 0;
-  installDocumentClose(win, live);
+  windowCfgs.set(win, live);
+  installDocumentClose(win, live, options.ownerClose);
   installDocumentRename(win, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
@@ -365,7 +376,7 @@ export function installDocumentWindow(win: DocWin, documentCfg: DocumentCfg): vo
 const documentSessions = new WeakMap<DocWin, Promise<FileSession | null>>();
 
 function installDocumentSession(win: DocWin) {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (!id || documentSessions.has(win)) return;
   let gone = false;
   const opening = beginSessionById(String(id), { window: win }).then(
@@ -395,17 +406,21 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
  *  so a closed dock panel can be shown again without New/Open/Save. Mount the
  *  window with `titleMenu: true` — the disclosure chevron is part of the title
  *  pill, which is built once, and this function only wires the click. */
-const auxiliaryMenus = new WeakMap<DocWin, () => MenuItem[]>();
+const auxiliaryMenus = new WeakMap<DocWin, Menu>();
 
-export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
-  auxiliaryMenus.set(win, items);
+export function installAuxiliaryTitleMenu(
+  win: DocWin,
+  menu: Menu,
+  opts: { readonly blocked?: () => boolean } = {},
+): () => void {
+  auxiliaryMenus.set(win, menu);
   const off = onWindowTitlePress(win, (clickCount, anchor) => {
-    if (clickCount > 1) return;
-    openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
+    if (clickCount > 1 || opts.blocked?.()) return;
+    openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
   });
   return () => {
     off();
-    if (auxiliaryMenus.get(win) === items) auxiliaryMenus.delete(win);
+    if (auxiliaryMenus.get(win) === menu) auxiliaryMenus.delete(win);
   };
 }
 
@@ -451,7 +466,7 @@ export async function nameDocumentVersion(
   vid?: number,
   current?: string | null,
 ): Promise<void> {
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   const name = await promptDialog(
     vid == null ? "Name this version of the document:" : "Name this version:",
@@ -489,7 +504,7 @@ export async function restoreDocumentVersion(
   ts: number,
   name?: string | null,
 ) {
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   const cfg = documentCfgs.get(win);
   if (!cfg) throw new Error("Document policy is not installed");
@@ -654,7 +669,11 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // file and proceeds with the normal hide. Every accepted close also awaits
 // the app's optional beforeClose persistence hook before editor resources are
 // released; windows moved out of Drafts skip only the delete prompt/action.
-export function installDocumentClose(win: SemanticWindow, documentCfg: DocumentCfg) {
+export function installDocumentClose(
+  win: SemanticWindow,
+  documentCfg: DocumentCfg,
+  ownerClose?: () => void | Promise<void>,
+) {
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
@@ -672,12 +691,35 @@ export function installDocumentClose(win: SemanticWindow, documentCfg: DocumentC
     });
   });
   setWindowCloseAction(win, async () => {
+    if (ownerClose) {
+      await ownerClose();
+      return;
+    }
     await removeDocumentDraft(win, { ...documentCfg, vfs });
     // Keep physical teardown with the close operation that owns authorization.
     // Starting a separate animated destroy here lets native close resolve while
     // the document editor is still mounted.
     return "continue-default" as const;
   });
+}
+
+async function discardAndDestroy(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
+  await removeDocumentDraft(win, { ...documentCfg, vfs: documentVfs(documentCfg) });
+  // closeWindow already ran the draft-delete prompt and
+  // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
+  // editor) before invoking the close action, so destroy the window now.
+  destroyWindowGroup(win);
+}
+
+/**
+ * Finish closing a document window whose owner took the close
+ * (`DocumentWindowOptions.ownerClose`): a draft goes (untouched: deleted;
+ * edited: to the Trash, after the prompt already asked), then the window.
+ */
+export async function closeDocumentWindow(win: DocWin): Promise<void> {
+  const cfg = windowCfgs.get(win);
+  if (cfg) await discardAndDestroy(win, cfg);
+  else destroyWindowGroup(win);
 }
 
 // Drafts are inherently unsaved — the red close-button tint and the
@@ -692,7 +734,7 @@ export function installDocumentClose(win: SemanticWindow, documentCfg: DocumentC
 // The same followById callback notes the document into the per-app
 // recents list whenever the path resolves to a non-draft location.
 export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (!id) return;
   const vfs = documentVfs(documentCfg);
   let active = true;
@@ -832,7 +874,7 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   // filename. The app's own updateTitle re-adds the marker if needed
   // after the rename completes.
   const editingFrom = originalText.replace(/^•\s*/, "");
-  win.beginTitleEdit({
+  windowSystem(win).beginTitleEdit({
     initial: editingFrom,
     onCancel: () => {},
     onCommit: async (next) => {

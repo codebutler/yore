@@ -1,109 +1,235 @@
 // Retained Sidebar widget (#950).
 
-import type { Signal } from "../../../std/signal.ts";
+import { Style } from "../style.ts";
+import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Label } from "./label.ts";
 import { SectionHeader } from "./section-header.ts";
-import { type ContextPressSample, Widget, accentColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
+/** One row of a sidebar: the value it selects, its label, and what sits beside it. */
 export interface SidebarItemSpec {
+  /** What picking the row makes the sidebar's value. */
   readonly id: string;
+  /** The row's text, or a widget to show instead. */
   readonly label: string | Widget;
+  /** A dim count at the row's end. */
   readonly count?: number;
+  /** A widget at the row's end, such as a badge. */
   readonly trailing?: Widget;
+  /** A placeholder row that cannot be picked. */
   readonly disabled?: boolean;
-  readonly configure?: (item: Widget) => void;
-  readonly onContext?: (event: ContextPressSample) => void;
+  /** Stack the label and what follows it top to bottom (name over host). */
+  readonly stacked?: boolean;
 }
 
+/** A titled group of sidebar rows, with a widget after them if one is given. */
 export interface SidebarGroup {
+  /** The group's small caption. */
   readonly header?: string;
+  /** The group's rows. */
   readonly items: readonly SidebarItemSpec[];
+  /** A widget after the rows, such as an empty-state hint. */
   readonly extra?: Widget;
 }
 
-/** A retained navigation rail composed from boxes, labels, and semantic
- * button rows. Selection stays signal-driven and re-clicks still call
- * `onChange`, matching the legacy sidebar contract. */
+/** Where a sidebar row was right-clicked: its id and the pointer's position. */
+export interface SidebarItemContext {
+  /** The row's id. */
+  readonly id: string;
+  /** The pointer's x on the page. */
+  readonly clientX: number;
+  /** The pointer's y on the page. */
+  readonly clientY: number;
+}
+
+/**
+ * A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its
+ * `value` is the picked row's id; a pick — even of the row already picked —
+ * reports it through `onChange`.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for Sidebar
+ * var rail = Sidebar.new([{"header": "Mail", "items": [{"id": "inbox", "label": "Inbox"}, {"id": "sent", "label": "Sent"}]}])
+ * rail.value = "inbox"
+ * System.print(rail.value) //> inbox
+ * ```
+ *
+ * @wren-control icon=sidebar size=160x220 min=60x40 event=Change
+ * @wren-category Lists
+ */
 export class Sidebar extends Box {
-  constructor(
-    groups: readonly SidebarGroup[],
-    current: Signal<string> | Signal<string | null>,
-    opts: { onChange?: (value: string) => void } = {},
-  ) {
+  readonly #current: Signal<string | null> = signal<string | null>(null);
+  readonly #changeCallbacks: Array<(value: string) => void> = [];
+  readonly #contextCallbacks: Array<(context: SidebarItemContext) => void> = [];
+  /** Whether it was made with nothing to show. */
+  readonly #none = signal(false);
+  /** "No items" while it has nothing to show. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#none.get(),
+    (note) => this.relative().child(note),
+  );
+
+  #groups: readonly SidebarGroup[] = [];
+  #sections: Box[] = [];
+
+  /** Makes the rail with its groups of rows, none picked. */
+  constructor(groups: readonly SidebarGroup[] = []) {
     super();
     this.flexCol()
       .scrollY()
       .thinScrollbar()
       .padY(6)
-      .bg(accentColor(0.03))
+      .paintBackground(accentColor(0.03))
       .noSelect()
       .flexNone()
       .minW(0)
       .semantics({ role: "navigation" });
 
+    this.#build(groups);
+  }
+
+  #build(groups: readonly SidebarGroup[]): void {
+    const current = this.#current;
     const pick = (id: string): void => {
-      (current as Signal<string>).set(id);
-      opts.onChange?.(id);
+      current.set(id);
+      for (const callback of this.#changeCallbacks) callback(id);
     };
-    for (const group of groups) {
+    for (const section of this.#sections) section.dispose();
+    this.#groups = groups;
+    this.#sections = groups.map((group) => {
       const section = new Box().flexCol();
       if (group.header !== undefined) {
         section.child(new SectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
       }
       for (const item of group.items) section.child(this.#item(item, current, pick));
       if (group.extra) section.child(group.extra);
-      this.child(section);
-    }
+      return section;
+    });
+    this.#sections.forEach((section, index) => this.insert(section, index));
+    this.#none.set(groups.every((group) => !group.items.length && !group.extra));
   }
 
-  #item(
-    item: SidebarItemSpec,
-    current: Signal<string> | Signal<string | null>,
-    pick: (id: string) => void,
-  ): Box {
+  /**
+   * Replaces the rows with one per label, in one group (its id is the
+   * label).
+   *
+   * @wren-design label=Items
+   */
+  itemLabels(labels: readonly string[]): this {
+    this.#build([{ items: labels.map((label) => ({ id: label, label })) }]);
+    return this;
+  }
+
+  /** The rows' labels, in order (rows that show a widget are left out). */
+  getItemLabels(): readonly string[] {
+    return this.#groups.flatMap((group) =>
+      group.items.flatMap((item) => (typeof item.label === "string" ? [item.label] : [])),
+    );
+  }
+
+  /**
+   * The note shown while it has no rows ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no rows (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
+  /** Picks the row whose id is `value` (null: none). */
+  value(value: string | null): this {
+    this.#current.set(value);
+    return this;
+  }
+
+  /** The picked row's id, or null. */
+  getValue(): string | null {
+    return this.#current.get();
+  }
+
+  /** `value()` that follows a signal. */
+  bindValue(value: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  /**
+   * Runs when the user picks a row — the one already picked included — with its id.
+   *
+   * @wren-design
+   */
+  onChange(callback: (value: string) => void): this {
+    this.#changeCallbacks.push(callback);
+    return this;
+  }
+
+  /** Runs when a row is right-clicked, with its id and where. */
+  onItemContextMenu(callback: (context: SidebarItemContext) => void): this {
+    this.#contextCallbacks.push(callback);
+    return this;
+  }
+
+  #item(item: SidebarItemSpec, current: Signal<string | null>, pick: (id: string) => void): Box {
     const enabled = !item.disabled;
-    const row = new Box()
-      .flexRow()
-      .justify("between")
-      .gap(8)
-      .padY(3)
-      .padX(12)
-      .color(foregroundColor(0.85))
-      .size(13)
-      .semantics({
-        role: "button",
-        focusable: enabled,
-        tabIndex: enabled ? 0 : -1,
-        disabled: !enabled,
-      });
-    item.configure?.(row);
+    const row = widgetKernel(
+      new Box()
+        .flexRow()
+        .justify("between")
+        .gap(8)
+        .padY(3)
+        .padX(12)
+        .foreground(foregroundColor(0.85))
+        .size(13),
+    ).semantics({
+      role: "button",
+      focusable: enabled,
+      tabIndex: enabled ? 0 : -1,
+      disabled: !enabled,
+    });
+    if (item.stacked) row.flexCol().items("start").gap(0);
     if (enabled) {
-      row
-        .cursor("pointer")
-        .hover((style) => style.bg(accentColor(0.08)))
-        .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"))
-        .selected({ get: () => current.get() === item.id }, (style) =>
-          style.bg(accentColor(0.22)).color(foregroundColor()).weight("bold"),
-        )
-        .onClick(() => pick(item.id))
-        .onKeyEvent((event) => {
-          if (
-            event.kind !== "down" ||
-            (event.key !== "Enter" && event.key !== " ") ||
-            event.composing
-          ) {
-            return;
-          }
-          pick(item.id);
-          return { type: "consume" };
-        });
-      if (item.onContext) {
-        row.onContextPress((event) => {
-          item.onContext?.(event);
-          return { type: "prevent-default" };
-        });
-      }
+      widgetKernel(
+        row
+          .cursor("pointer")
+          .hover(new Style().background(accentColor(0.08)))
+          .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
+          .bindSelected({ get: () => current.get() === item.id })
+          .selectedStyle(
+            new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),
+          )
+          .onClick(() => pick(item.id)),
+      ).onKeyEvent((event) => {
+        if (
+          event.kind !== "down" ||
+          (event.key !== "Enter" && event.key !== " ") ||
+          event.composing
+        ) {
+          return;
+        }
+        pick(item.id);
+        return { type: "consume" };
+      });
+      widgetKernel(row).onContextPressEvent((event) => {
+        if (this.#contextCallbacks.length === 0) return;
+        const context = { id: item.id, clientX: event.clientX, clientY: event.clientY };
+        for (const callback of this.#contextCallbacks) callback(context);
+        return { type: "prevent-default" };
+      });
     } else {
       row.opacity(0.4).cursor("default").noPointer();
     }

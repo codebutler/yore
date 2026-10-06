@@ -7,6 +7,7 @@ import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -15,17 +16,14 @@ import {
   ListRow,
   Segmented,
   StatusBar,
-  bindKeyed,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   warningColor as warn,
   type PressSample,
 } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 
 import {
   getAllSync,
@@ -43,6 +41,7 @@ import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
+import { bindKeyed, bindWidget } from "../../sdk/gui/reactive.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -137,17 +136,17 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = new Date(now());
-    const menu: Array<{ label?: string; action?: () => void; separator?: boolean }> = [
-      { label: "Today", action: () => setDue(id, toDateStr(today)) },
-      { label: "Tomorrow", action: () => setDue(id, toDateStr(addDays(today, 1))) },
-      { label: "Next Week", action: () => setDue(id, toDateStr(addDays(today, 7))) },
-      { label: "Pick a Date…", action: () => void pickDate(id) },
+    const menu = new Menu().replaceItems([
+      new Menu("Today").onClick(() => setDue(id, toDateStr(today))),
+      new Menu("Tomorrow").onClick(() => setDue(id, toDateStr(addDays(today, 1)))),
+      new Menu("Next Week").onClick(() => setDue(id, toDateStr(addDays(today, 7)))),
+      new Menu("Pick a Date…").onClick(() => void pickDate(id)),
       ...(t.due
-        ? [{ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) }]
+        ? [new Menu().separator(), new Menu("Clear Due Date").onClick(() => setDue(id, null))]
         : []),
-    ];
+    ]);
     // Anchor under the due chip: its bottom-left, from the click's bounds.
-    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu }, desktopEnvironment());
+    openMenu({ menu, x: at.bounds.left, y: at.bounds.bottom }, desktopEnvironment());
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -177,27 +176,25 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .ariaLabel("Add task")
     .tooltip("Add task")
     .child(new Icon("plus").w(14).h(14))
-    .bindDisabled(computed(() => draft.get().trim() === ""))
+    .bindEnabled(computed(() => draft.get().trim() !== ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
   // Print is not a toolbar button (gui-apps.md's toolbar rule): it lives in
   // the titlebar menu and on Ctrl/⌘+P.
   cx.bindKeys({ "mod+p": "print-list" });
-  onCleanup(
-    installAuxiliaryTitleMenu(cx.window, () => [
-      {
-        label: "Print…",
-        shortcut: standardShortcut("print"),
-        disabled: visible.get().length === 0,
-        action: () => void cx.dispatch("print-list"),
-      },
-    ]),
+  cx.window.menu(
+    new Menu().add(
+      new Menu("Print…")
+        .shortcutHint(standardShortcut("print"))
+        .bindEnabled(computed(() => visible.get().length > 0))
+        .onClick(() => void cx.dispatch("print-list")),
+    ),
   );
+  onCleanup(() => cx.window.menu(null));
 
-  const filterBar = new Segmented(
-    FILTERS.map(({ id, label }) => ({ value: id, label })),
-    filter,
-  );
+  const filterBar = new Segmented<Filter>(FILTERS.map(({ id, label }) => ({ value: id, label })))
+    .bindValue(filter)
+    .onChange((value) => filter.set(value));
 
   const rows = bindKeyed(
     new Box(),
@@ -262,8 +259,9 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .size(18)
       .w(22)
       .h(22)
-      .color(t.done ? accent() : fg(0.7))
-      .semantics({ role: "checkbox", checked: !!t.done })
+      .foreground(t.done ? accent() : fg(0.7))
+      .role("checkbox")
+      .checkedState(!!t.done)
       .tooltip(t.done ? "Mark as not done" : "Mark as done")
       .child(new Icon(t.done ? "checkbox-on" : "checkbox").w(16).h(16))
       .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));
@@ -280,7 +278,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .text(t.text)
       .tooltip("Double-click to edit")
       .onDoubleClick(() => editing.set(t.id));
-    if (t.done) label.strike().color(fg(0.45));
+    if (t.done) label.strike().foreground(fg(0.45));
     return label;
   }
 
@@ -303,7 +301,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .opacity(0.55)
       .padX(4)
       .size(16)
-      .color(fg(0.5))
+      .foreground(fg(0.5))
       .ariaLabel("Delete task")
       .tooltip("Delete task")
       .child(new Icon("trash").w(14).h(14))
@@ -320,8 +318,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .padX(6)
       .padY(2)
       .size(14)
-      .bg(bgC)
-      .color(fgC);
+      .background(bgC)
+      .foreground(fgC);
     if (t.due) {
       button.nowrap().text(formatDue(t.due, today)).tooltip(`Due ${t.due} — click to change`);
     } else {
@@ -362,7 +360,7 @@ function countText(remaining: number, total: number): string {
   return `${remaining} ${remaining === 1 ? "item" : "items"} left`;
 }
 // Due-chip [background, foreground] by relative-date class.
-function dueColors(cls: string): [ThemeColor, ThemeColor] {
+function dueColors(cls: string): [Color, Color] {
   if (cls === "is-overdue") return [warn(0.16), warn()];
   if (cls === "is-today") return [accent(0.18), accent()];
   return [accent(0.12), fg(0.9)];

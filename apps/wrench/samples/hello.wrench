@@ -1,6 +1,6 @@
-version: 7
+version: 9
 project:
-  name: ""
+  name: Hello
   description: ""
   startup: f_1
 forms:
@@ -12,7 +12,7 @@ forms:
       height: 140
     controls:
       - id: c_greeting
-        type: label
+        type: Label
         name: greeting
         x: 20
         y: 20
@@ -20,36 +20,43 @@ forms:
         height: 20
         tabIndex: 0
         props:
-          text: What's your name?
+          text: What's your **name**?
+          format: markdown
       - id: c_name
-        type: textbox
+        type: Input
         name: nameText
         x: 20
         y: 50
         width: 280
         height: 26
         tabIndex: 1
-        props:
-          text: ""
+        props: {}
       - id: c_hello
-        type: button
+        type: Button
         name: helloButton
         x: 20
         y: 90
         width: 120
         height: 30
         tabIndex: 2
+        handlers:
+          Click: helloButtonClick
         props:
           text: Say Hello
     menus: []
     code: |
+      import "gui/form" for Form
       import "system/dialog" for Dialog
+      import "gui/styled-text" for StyledText
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
-        helloButton_Click() {
-          var name = nameText.text
+        helloButtonClick(e as PressSample(of Button)) {
+          var name = nameText.value
           if (name == "") name = "World"
-          greeting.text = "Hello, %(name)!"
+          // Format Markdown formats what the designer typed; text set from
+          // code is formatted by the code.
+          greeting.text = StyledText.markdown("Hello, **%(name)**!")
           Dialog.alert("Hello, %(name)!")
         }
       }

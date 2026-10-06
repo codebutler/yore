@@ -8,8 +8,10 @@ a script pause and resume. You write Wren in three places:
   **Run**, and see what it prints. The console on the right runs one line at a
   time. See [Scribe help](help://app:scribe).
 - **Wrench** — a form designer. You draw a window, then write the Wren that
-  runs when its buttons are clicked. See [Wrench help](help://app:wrench) and
-  the [Wrench Object Model](help://wren:model:wrench).
+  runs when its buttons are clicked. See [Wrench help](help://app:wrench).
+  A form is a [Form](help://ref:gui/form:Form) and its controls are the
+  toolkit's widgets ([gui/toolkit](help://ref:gui/toolkit)), the same classes
+  any script can build a window from.
 - **Droplets** — small Wren apps that live on the desktop. A Wren script
   becomes one with Scribe's **Save as Droplet**; a Wrench project becomes one
   with Wrench's **Make App**, and then opens its forms straight from the Start
@@ -58,22 +60,28 @@ topic per page: [Syntax](help://wren:guide:syntax),
 the two optional modules [Random](help://wren:core:Random) and
 [Meta](help://wren:core:Meta).
 
-**Desktop Library** — what this desktop adds, ready in every script with no
-import: files ([Files](help://wren:desktop:Files)), questions and messages
-([Dialog](help://wren:desktop:Dialog)), the
-[Clipboard](help://wren:desktop:Clipboard), the clock
-([Time](help://wren:desktop:Time)), other apps and their windows
-([Apps](help://wren:desktop:Apps), [AppWindow](help://wren:desktop:AppWindow) and the
-[App Classes](help://wren:desktop-apps)), system events
-([Bus](help://wren:desktop:Bus),
-[FolderAction](help://wren:desktop:FolderAction)), and helpers
-([JSON](help://wren:desktop:JSON), [Ensure](help://wren:desktop:Ensure),
-[Runtime](help://wren:desktop:Runtime)).
+**The desktop's library** — what this desktop adds — is in the
+[API Reference](help://ref), which documents every module in Wren and in
+TypeScript side by side (switch with **TypeScript | Wren** in the toolbar). A
+script imports what it uses, `import "system/files" for Files`: files
+([Files](help://ref:system/files)), questions and messages
+([Dialog](help://ref:system/dialog)), the
+[Clipboard](help://ref:system/clipboard), the clock
+([Time](help://ref:std/time)), other apps and their windows
+([Apps](help://ref:system/scripting/apps), [AppWindow](help://ref:system/scripting/apps:AppWindow) and the
+[App Classes](help://wren:app-classes)), system events
+([Bus](help://ref:system/scripting/bus),
+[FolderAction](help://ref:wren/stdlib/folder-action:FolderAction)), and helpers
+([JSON](help://ref:std/json), [Ensure](help://ref:wren/builtin:Ensure),
+[Runtime](help://ref:wren/builtin:Runtime)).
 
-**[Wrench Object Model](help://wren:model:wrench)** — the forms, controls and
-library classes (`Event`, `Printer`, `PrintDocument`, `Program`, `Color`, …) a
-Wrench program is written against. They exist only inside a running Wrench
-project.
+**A Wrench program** is written against the same library: its forms are
+[Form](help://ref:gui/form:Form), its controls and menus the toolkit's
+[widgets](help://ref:gui/toolkit) and [Menu](help://ref:gui/toolkit:Menu).
+What Wrench adds — methods the project file wires to a control's events
+(`button1Click(e as PressSample(of Button))`), the designer's own
+properties — is in
+[Wrench help](help://app:wrench).
 
 ## How this desktop runs Wren
 
@@ -82,14 +90,15 @@ project.
 - Calls that wait on you or on the desktop — `Dialog.prompt`, `Time.sleep`,
   `Apps.tell` — pause the script until they finish, then return a value. No
   callbacks needed.
-- The Desktop Library is already loaded. Its class names (`Files`, `Apps`,
-  `JSON`, …) are taken, and so is a class for each scriptable app (`Text`,
-  `Clock`, `Calc`, `Mail`, … — see [App Classes](help://wren:desktop-apps)).
-  Pick other names for your own classes.
+- The library is imported, never preloaded: nothing but the core classes,
+  `Ensure`, `Error` and `Runtime` is in scope until an `import` brings it in.
+  A class for each scriptable app (`Text`, `Clock`, `Calc`, `Mail`, … — see
+  [App Classes](help://wren:app-classes)) comes from `import "apps"`.
 - A script whose first line starts with `#!/` loses that line: it is read as
   a shebang, the way a Unix script's `#!/usr/bin/env wren` would be.
-- `import` reaches only the optional modules `random` and `meta`. There is no
-  way to import another script file — see
+- `import` reaches the library's modules (every one is listed in the
+  [API Reference](help://ref)) and the optional modules `random` and `meta`. There
+  is no way to import another script file — see
   [Modules and Imports](help://wren:guide:modules).
 - A script that computes for five seconds without pausing is reported as
   **Not Responding**, and you can end it or let it keep going. **Stop** in

@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
@@ -29,6 +30,8 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { activityProp } from "../../sdk/system/awareness.ts";
@@ -39,20 +42,19 @@ import {
   setScreenName,
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
-import { ensureOnline, networkState, SELF } from "../../sdk/system/yorenet.ts";
+import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
 import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
-import { screensaverActive } from "../../sdk/system/screensaver.ts";
+import { active as screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
   getLobby,
   getLobbyActions,
   rejoinLobby as netRejoinLobby,
   newMsgId,
-} from "../../sdk/net/chat.ts";
-import type { LobbyRoom, PeerTarget } from "../../sdk/net/chat.ts";
+  selfPeerId,
+  type PeerTarget,
+} from "../../sdk/net/chat/lobby.ts";
 import { ensureBuzzService, releaseBuzzService } from "../../sdk/system/chat-proxy.ts";
 import {
-  start as startPresence,
-  stop as stopPresence,
   broadcastPresence,
   beginAutoAway,
   endAutoAway,
@@ -83,11 +85,12 @@ import type {
   InvitePayload,
   InviteInner,
 } from "../../sdk/net/chat/internal/protocol.ts";
+import { sanitizeMessageBody } from "../../sdk/net/chat/message.ts";
 import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
-import { isInRoom } from "./rooms.ts";
+import { rooms as chatRooms } from "../../sdk/net/chat.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
@@ -181,15 +184,16 @@ export function create() {
       id: "buzz",
       label: trayLabel(),
       icon: "px-buzz",
-      onClick: () => toggleAppVisibility("buzz"),
-      onContextMenu: (e) =>
-        openContextMenu(
-          e.x,
-          e.y,
-          [{ label: "Quit", action: () => quitApp("buzz") }],
-          desktopEnvironment(),
-        ),
     });
+    onTrayClick("buzz", () => toggleAppVisibility("buzz"));
+    onTrayContextMenu("buzz", (e) =>
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().add(new Menu("Quit").onClick(() => void quitApp("buzz"))),
+        desktopEnvironment(),
+      ),
+    );
   }
 
   // ── sign-on window ───────────────────────────────────────────────────────
@@ -246,7 +250,7 @@ export function create() {
         (async () => {
           await ensureBuzzService("app");
           const lobby = getLobby();
-          if (lobby) onActionsReady(lobby);
+          if (lobby) onActionsReady();
         })(),
         sleep(SIGNON_PHASE_FLOOR_MS.authing),
       ]);
@@ -298,9 +302,10 @@ export function create() {
       buddyHandle = value ?? null;
       // Preferences lives in the titlebar menu, not the footer strip
       // (gui-apps.md's toolbar rule).
-      installAuxiliaryTitleMenu(win, () => [
-        { label: "Preferences…", action: () => void openPrefsDialog() },
-      ]);
+      installAuxiliaryTitleMenu(
+        win,
+        new Menu().add(new Menu("Preferences…").onClick(() => void openPrefsDialog())),
+      );
     })();
     return buddyPromise;
   }
@@ -333,19 +338,16 @@ export function create() {
       openContextMenu(
         point.x,
         point.y,
-        [
-          { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
-          { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
-          { label: "Warn", action: () => void warnAction(target.pubkey, buddyWin) },
+        new Menu().replaceItems([
+          new Menu("Send Instant Message").onClick(() => void openImWindow(target.pubkey)),
+          new Menu("Get Info").onClick(() => void openGetinfo(target.pubkey)),
+          new Menu("Warn").onClick(() => void warnAction(target.pubkey, buddyWin)),
           isBuddy
-            ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
-            : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
-          {
-            label: "Add to Address Book",
-            action: () => void addToAddressBook(target.pubkey, name),
-          },
-          { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
-        ],
+            ? new Menu("Remove Contact").onClick(() => void store.removeBuddy(target.pubkey))
+            : new Menu("Add Contact").onClick(() => void store.addBuddy(target.pubkey, name)),
+          new Menu("Add to Address Book").onClick(() => void addToAddressBook(target.pubkey, name)),
+          new Menu("Block").onClick(() => void store.blockBuddy(target.pubkey, name)),
+        ]),
         desktopEnvironment(),
       );
     },
@@ -502,7 +504,7 @@ export function create() {
     });
     if (!slug) return;
     let password: string | null = null;
-    if (!isInRoom(slug)) {
+    if (!chatRooms().includes(slug)) {
       password =
         (await promptDialog("Room password (if any):", {
           parent: from,
@@ -703,8 +705,7 @@ export function create() {
 
   // ── net recv handlers ──────────────────────────────────────────────────────
   let signedOnSetupDone = false;
-  function onActionsReady(room: LobbyRoom): void {
-    startPresence(room);
+  function onActionsReady(): void {
     wireLobbyHandlers();
     broadcastPresence();
   }
@@ -713,7 +714,7 @@ export function create() {
    * Resolve the signing identity for an inbound lobby action. One Trystero
    * peer may announce multiple pubkeys (host + IRC/OSCAR guests), so we
    * try verify against every candidate for that peerId (or the full roster
-   * on SELF loopback).
+   * for a message this desktop sent itself).
    */
   async function senderFor(
     peerId: PeerTarget,
@@ -721,13 +722,13 @@ export function create() {
     sig: string,
   ): Promise<{ pubkey: string; screenName: string } | null> {
     const candidates: { pubkey: string; screenName: string }[] =
-      peerId === SELF
+      peerId === selfPeerId()
         ? getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }))
         : recordsForPeer(peerId as string).map((r) => ({
             pubkey: r.pubkey,
             screenName: r.screenName || "?",
           }));
-    if (peerId === SELF) {
+    if (peerId === selfPeerId()) {
       const me = currentIdentity();
       if (me) {
         candidates.push({
@@ -780,7 +781,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) {
         warn("im: signature FAILED (no matching roster pubkey)");
         return;
@@ -789,17 +790,20 @@ export function create() {
       const me = currentIdentity()!;
       if (inner.toPubkey && inner.toPubkey !== me.pubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
+      // Verified above over the bytes the peer sent; only now reduce the body
+      // to the fields Buzz draws (a malformed style drops, the text shows).
+      const body = sanitizeMessageBody(inner.body);
       const { isNew } = await store.receiveIm({
         pubkey: rec.pubkey,
         screenName: rec.screenName,
         msgId: inner.msgId,
-        body: inner.body,
+        body,
         ts: inner.ts,
       });
       busEmit("buzz.private", {
         chan: "",
         nick: rec.screenName ?? "",
-        text: inner.body?.text ?? "",
+        text: body.text ?? "",
         buddy: rec.pubkey,
       });
       // Auto-ack.
@@ -816,10 +820,8 @@ export function create() {
       } else if (!(win.isActive() && !win.isMinimized())) {
         requestAttention(win);
       }
-      // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
-      // loopback (network/index.js) really does hand a recv handler the SELF
-      // symbol as peerId for a self-targeted send — hence the PeerTarget cast.
-      if ((peerId as PeerTarget) !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
+      // No away message to ourselves (an IM this desktop sent itself).
+      if (peerId !== selfPeerId()) await maybeAutoReplyAway(rec.pubkey, peerId);
     });
 
     actions.recvAck(async (payload, peerId) => {
@@ -827,7 +829,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<AckEnvelope>;
       if (!sig) return;
       const inner = rest as AckPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       await store.ackIm(rec.pubkey, inner.msgId);
@@ -838,7 +840,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<ReadEnvelope>;
       if (!sig) return;
       const inner = rest as ReadPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
@@ -847,7 +849,7 @@ export function create() {
       if (!envelope || typeof envelope !== "object") return;
       // Try each identity on this peer — invite ECDH key is per-identity.
       const candidates =
-        peerId === (SELF as unknown as string)
+        peerId === selfPeerId()
           ? getRoster()
           : recordsForPeer(peerId).length
             ? recordsForPeer(peerId)
@@ -882,7 +884,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<TypingEnvelope>;
       if (!sig) return;
       const inner = rest as TypingPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       store.typingPulse(rec.pubkey, rec.screenName);
     });
@@ -917,7 +919,7 @@ export function create() {
     signedOn = true;
     refreshTrayLabel();
     const lobby = getLobby();
-    if (lobby && !signedOnSetupDone) onActionsReady(lobby);
+    if (lobby && !signedOnSetupDone) onActionsReady();
     signedOnSetupDone = false;
     console.log("[Buzz] your signing pubkey is:", currentIdentity()?.pubkey);
     await broadcastPresence();
@@ -1082,10 +1084,8 @@ export function create() {
     reconnectInFlight = (async () => {
       try {
         await ensureOnline();
-        stopPresence();
         await netRejoinLobby({
-          onActionsReady: (room: LobbyRoom) => {
-            startPresence(room);
+          onActionsReady: () => {
             wireLobbyHandlers();
             broadcastPresence();
           },

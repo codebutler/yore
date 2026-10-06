@@ -2,7 +2,7 @@
 //
 // The toolkit is otherwise zero-CSS (see toolkit.ts's header): styling is
 // fluent methods resolved to inline `el.style`, and pseudo-states are style
-// REFINEMENTS composed in JS (`.hover(s => s.bg(...))`, toggled via
+// REFINEMENTS composed in JS (`.hover(s => s.background(...))`, toggled via
 // pointerenter/pointerleave). That model can't express things inline styles
 // fundamentally can't do: real `:hover`/`:focus-visible` (so devtools/print/
 // forced-colors see the state), CSS transitions, and `@keyframes`. This file

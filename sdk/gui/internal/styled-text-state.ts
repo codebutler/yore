@@ -128,7 +128,7 @@ export function raiseStyledText(state: StyledTextState): Run {
     let linked = run(...linkParts).link(link.href);
     if (link.hover) {
       const hover = link.hover;
-      linked = linked.hover(() => formatRun("", hover));
+      linked = linked.hover(formatRun("", hover));
     }
     parts.push(linked);
     linkParts = [];

@@ -14,6 +14,7 @@ import {
 import { createTaskbarSurface } from "./surface.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export interface TaskbarDependencies {
   desktopEnvironment: () => UiEnvironment;
   isMobile: () => boolean;
@@ -87,7 +88,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           const thickness = mobile ? 40 : upright ? 132 : 28;
           setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
         }
-        root
+        widgetKernel(root)
           .layout({
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
@@ -131,18 +132,18 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
       .flexNone()
       .items("center")
       .justify("center")
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .cursor("pointer")
       .noDrag()
       .ariaLabel("Start menu")
       .tooltip("Start menu")
-      .pressed(startMenuOpen, () => {})
+      .bindPressed(startMenuOpen)
       .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
       .onClick(() => void toggleStartMenu());
     start.own(
       effect(() => {
         const upright = vertical.get();
-        start
+        widgetKernel(start)
           .layout({
             padding: {
               top: upright ? 8 : 0,
@@ -237,7 +238,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           if (edge !== getEdge()) applyEdge(edge, { persist: false });
           return;
         }
-        root.paint({ cursor: undefined });
+        widgetKernel(root).paint({ cursor: undefined });
         if (event.phase === "end" || event.phase === "cancel") {
           if (!dragging) return;
           dragging = false;

@@ -35,14 +35,17 @@ import {
   shortPub,
   type MailItem,
   type MailEnvelope,
+  type MailFolder,
 } from "../../sdk/system/mail.ts";
+
+const MAIL_FOLDERS: readonly MailFolder[] = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 export interface MailViewOpts {
   onCompose: () => void;
   onReply: () => void;
   onForward: () => void;
   onDelete: () => void;
-  onSelectFolder: (folder: string) => void;
+  onSelectFolder: (folder: MailFolder) => void;
   onRowClick: (id: string) => void;
   onFromClick: () => void;
   onCopyAddress: () => void;
@@ -53,7 +56,7 @@ export interface MailViewHandle {
   dispose(): void;
   /** Reflect the current folder (rebuilds columns — From/To header + Outbox
    *  status column change per folder) and the rows. */
-  showFolder(folder: string, items: MailItem[], nowMs: number): void;
+  showFolder(folder: MailFolder, items: MailItem[], nowMs: number): void;
   setData(items: MailItem[]): void;
   /** The selected row id (drives the `.is-selected` rowClass) or null. */
   setSelected(id: string | null): void;
@@ -69,7 +72,6 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);
   const outboxCount = signal(0);
-  let currentFolder = "Inbox";
   let nowMs = 0;
 
   // ── toolbar ───────────────────────────────────────────────────────────────
@@ -80,24 +82,24 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const replyBtn = new ToolButton()
     .icon("undo")
     .tooltip("Reply")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onReply());
   const forwardBtn = new ToolButton()
     .icon("forward")
     .tooltip("Forward")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onForward());
   const deleteBtn = new ToolButton()
     .icon("delete")
     .tooltip("Delete")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onDelete());
   const toolbar = new Toolbar().children([composeBtn, replyBtn, forwardBtn, deleteBtn]);
 
   function setActionsEnabled(on: boolean): void {
-    replyBtn.disabled(!on);
-    forwardBtn.disabled(!on);
-    deleteBtn.disabled(!on);
+    replyBtn.enabled(on);
+    forwardBtn.enabled(on);
+    deleteBtn.enabled(on);
   }
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────
@@ -105,8 +107,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     new Badge()
       .bindText(computed(() => String(sig())))
       .bindHidden(computed(() => sig() === 0))
-      .bg(accent(0.25))
-      .color(fg(0.85));
+      .background(accent(0.25))
+      .foreground(fg(0.85));
   const folderGroups: SidebarGroup[] = [
     {
       items: [
@@ -117,78 +119,72 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       ],
     },
   ];
-  const folders = new Sidebar(folderGroups, folderSig, {
-    onChange: (v) => opts.onSelectFolder(v),
-  }).grow();
-  const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
+  const folders = new Sidebar(folderGroups)
+    .bindValue(folderSig)
+    .onChange((value) => folderSig.set(value))
+    .onChange((v) => {
+      const folder = MAIL_FOLDERS.find((f) => f === v);
+      if (folder) opts.onSelectFolder(folder);
+    })
+    .grow();
+  const foldersSlot = new Box().flexCol().minH(0).background(bgWindow());
   foldersSlot.child(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);
-  const table = new DataTable<MailItem>().persist("mail.list");
-  table.rowClass((r) => {
-    const parts: string[] = [];
-    if (r.id === selectedSig.get()) parts.push("is-selected");
-    if (currentFolder === "Inbox" && !r.envelope.readAt) parts.push("is-unread");
-    return parts.join(" ") || null;
+  const items = signal<MailItem[]>([]);
+  function subjectCell(r: MailItem, folder: string) {
+    const label = new TableCellSpan(r.envelope.subject || "(no subject)");
+    if (folder !== "Outbox") return label;
+    const attempts = r.envelope.attempts;
+    return new TableCellBox()
+      .flexRow()
+      .gap(6)
+      .items("center")
+      .children([
+        label,
+        new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
+          .size(11)
+          .foreground(fg(0.5)),
+      ]);
+  }
+  const tableRows = computed(() => {
+    const folder = MAIL_FOLDERS.find((f) => f === folderSig.get()) ?? "Inbox";
+    const selected = selectedSig.get();
+    return items.get().map((r) => ({
+      id: r.id,
+      cells: [fromText(r, folder), subjectCell(r, folder), relTime(r.envelope.sentAt, nowMs)],
+      sortKeys: [fromText(r, folder), r.envelope.subject || "", r.envelope.sentAt || 0],
+      selected: r.id === selected,
+    }));
   });
-  table.onRowClick((r) => opts.onRowClick(r.id));
+  const table = new DataTable()
+    .persist("mail.list")
+    .bindData(tableRows)
+    .rowSelection()
+    .onRowClick(({ id }) => opts.onRowClick(id));
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
   const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
   listWrap.child(listEmpty);
 
-  function applyColumns(folder: string): void {
+  function applyColumns(folder: MailFolder): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
     table.columns([
-      {
-        id: "from",
-        header: fromHeader,
-        sortable: true,
-        width: 160,
-        accessor: (r) => fromText(r, folder),
-      },
-      {
-        id: "subject",
-        header: "Subject",
-        sortable: true,
-        width: 280,
-        accessor: (r) => r.envelope.subject || "",
-        cell: (r) => {
-          const label = new TableCellSpan(r.envelope.subject || "(no subject)");
-          if (folder !== "Outbox") return label;
-          const attempts = Number(r.envelope.attempts) || 0;
-          return new TableCellBox()
-            .flexRow()
-            .gap(6)
-            .items("center")
-            .children([
-              label,
-              new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
-                .size(11)
-                .color(fg(0.5)),
-            ]);
-        },
-      },
-      {
-        id: "received",
-        header: "Received",
-        sortable: true,
-        width: 120,
-        accessor: (r) => r.envelope.sentAt || 0,
-        cell: (r) => relTime(r.envelope.sentAt, nowMs),
-      },
+      { id: "from", header: fromHeader, sortable: true, width: 160 },
+      { id: "subject", header: "Subject", sortable: true, width: 280 },
+      { id: "received", header: "Received", sortable: true, width: 120 },
     ]);
   }
 
   // ── preview pane ────────────────────────────────────────────────────────────
-  const headLabel = (t: string) => new Span().text(t).weight(700).color(fg(0.7));
+  const headLabel = (t: string) => new Span().text(t).weight(700).foreground(fg(0.7));
   const fromValue = new Span()
     .cursor("pointer")
-    .color(accent())
+    .foreground(accent())
     .onClick(() => opts.onFromClick());
   const toValue = new Span();
   const subjValue = new Span();
-  const timeValue = new Label().size(12).color(fg(0.55));
+  const timeValue = new Label().size(12).foreground(fg(0.55));
   const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()
@@ -201,7 +197,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       new Box().children([headLabel("To: "), toValue]),
       new Box().children([headLabel("Subject: "), subjValue]),
       timeValue,
-      new Box().h(1).bg(accent(0.25)).marginY(6),
+      new Box().h(1).background(accent(0.25)).marginY(6),
       previewBodyHost,
     ]);
   const previewEmpty = new EmptyState("Select a message to preview.");
@@ -233,7 +229,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()
     .cursor("pointer")
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
   const copyBtn = new ToolButton()
@@ -248,33 +244,41 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .padX(10)
     .padY(4)
     .borderTop(accent(0.3))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .size(14)
-    .color(fg(0.5))
-    .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
+    .foreground(fg(0.5))
+    .children([
+      new Span().text("Your address:").foreground(fg(0.6)),
+      idValue,
+      new Spacer(),
+      copyBtn,
+    ]);
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, main, statusbar]);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .foreground(fg())
+    .children([toolbar, main, statusbar]);
 
   applyColumns("Inbox");
 
   return {
     root,
-    showFolder: (folder, items, now) => {
-      currentFolder = folder;
+    showFolder: (folder, list, now) => {
       nowMs = now;
       folderSig.set(folder);
       applyColumns(folder);
-      table.data(items);
-      emptyShown.set(items.length === 0);
+      items.set(list);
+      emptyShown.set(list.length === 0);
     },
-    setData: (items) => {
-      table.data(items);
-      emptyShown.set(items.length === 0);
+    setData: (list) => {
+      items.set(list);
+      emptyShown.set(list.length === 0);
     },
     setSelected: (id) => {
       selectedSig.set(id);
-      table.refresh();
       setActionsEnabled(id != null);
     },
     setCounts: (inbox, outbox) => {

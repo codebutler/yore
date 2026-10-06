@@ -52,7 +52,11 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
   let failure: unknown;
   editor
     .onError((error) => {
-      failure = error;
+      try {
+        error.raise();
+      } catch (reason) {
+        failure = reason;
+      }
     })
     .onInput((sample) => void (inputType = sample.inputType))
     .onPaste((sample) => ({ insertText: sample.text.toUpperCase() }))

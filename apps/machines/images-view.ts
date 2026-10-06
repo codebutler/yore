@@ -37,7 +37,7 @@ function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle
 
   const list = each<InstalledImageRow>(rows, (row) => {
     const state = row.complete
-      ? new Span("Downloaded").color(success()).size(13)
+      ? new Span("Downloaded").foreground(success()).size(13)
       : new Span(`Partial — ${fmtMem(row.bytesPresent)} of ${fmtMem(row.size)}`)
           .opacity(0.7)
           .size(13);

@@ -18,9 +18,22 @@ import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 
+/**
+ * An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for PrintHost, Label
+ * var host = PrintHost.new()
+ * ```
+ *
+ * @wren-control icon=printer size=24x24 min=8x8
+ * @wren-category Common
+ */
 export class PrintHost extends Box {
   #content: WidgetNode | null = null;
 
+  /** Makes an empty, zero-size host. */
   constructor() {
     super();
     this.absolute().left(0).top(0).w(0).h(0).clip().inert();
@@ -43,6 +56,7 @@ export class PrintHost extends Box {
     return this;
   }
 
+  /** Disposes the host and what it last printed. */
   override dispose(): void {
     this.#release();
     super.dispose();

@@ -157,3 +157,23 @@ export const CLOCK = [
   [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
+
+/** Every sprite by name, a frame as `<name><n>`, so a picture names the
+ *  sprites it shows and the playfield worker draws them from this table. */
+export const SPRITES: Readonly<Record<string, readonly (readonly number[])[]>> = {
+  plane: PLANE,
+  vent: VENT,
+  candleBody: CANDLE_BODY,
+  candleFlame0: CANDLE_FLAME[0]!,
+  candleFlame1: CANDLE_FLAME[1]!,
+  outlet: OUTLET,
+  sparkTip: SPARK_TIP,
+  dripHead: DRIP_HEAD,
+  droplet: DROPLET,
+  splash0: SPLASH[0]!,
+  splash1: SPLASH[1]!,
+  battery: BATTERY,
+  balloon: BALLOON,
+  rubberband: RUBBERBAND,
+  clock: CLOCK,
+};

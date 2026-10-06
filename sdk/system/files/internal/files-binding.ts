@@ -1,19 +1,12 @@
-import type * as BrowserFiles from "./browser-file-operations.ts";
 import type { FileChange } from "../../files.ts";
-import type { AppVfs } from "./vfs-instance.ts";
+import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
 
-type FileOperations = {
-  [K in keyof typeof BrowserFiles as (typeof BrowserFiles)[K] extends (...args: never[]) => unknown
-    ? K
-    : never]: (typeof BrowserFiles)[K];
-};
-/** Existing app operations are required. Extended history/mount capabilities
- * remain explicit and report ENOTSUP when the host does not supply them. */
+type FileOperations = Omit<VfsInstance, "dispose">;
+/** App policy and history are shared. Mount admission belongs to the host composition. */
 export type FileSystemHost = AppVfs &
-  Partial<FileOperations> & {
-    invalidate(path: string, extra?: Omit<FileChange, "path">): void;
-  };
+  Pick<VfsInstance, "invalidate"> &
+  Partial<Pick<VfsInstance, "init" | "mount">>;
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
   if (current) throw new Error("Desktop filesystem is already bound");

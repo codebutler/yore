@@ -89,5 +89,30 @@ export function singleFaceFontAssets<Family extends string>(
   return { faces, stacks };
 }
 
+/** Font roles whose faces have no bold cut (VT323, Bitcount, Workbench,
+ *  Share Tech Mono, Instrument Serif). Bold in them is FAUX BOLD: the glyph
+ *  drawn again one pixel to the right, as bitmap-era UIs did it — a
+ *  browser's or Skia's synthesized emboldening is sub-pixel at pixel-font
+ *  sizes and barely shows. Both renderers draw it; the other roles (mono,
+ *  code, chat, prose, handwriting, classic-mono) have real bold faces. */
+export const FAUX_BOLD_ROLES: ReadonlySet<string> = new Set([
+  "ui",
+  "display",
+  "workbench",
+  "technical",
+  "serif",
+]);
+
+/** Whether bold text in font role `family` is drawn as faux bold (no role
+ *  given: the inherited UI face, VT323). */
+export function fauxBold(family: string | undefined): boolean {
+  return FAUX_BOLD_ROLES.has(family ?? "ui");
+}
+
+/** Whether a weight is bold (what a bold face, or faux bold, draws). */
+export function isBoldWeight(weight: "normal" | "medium" | "bold" | number | undefined): boolean {
+  return weight === "bold" || (typeof weight === "number" && weight >= 600);
+}
+
 /** Inherited window text defaults, matching the DOM window body. */
 export const WINDOW_TYPOGRAPHY = { family: "ui", size: 14, letterSpacing: 0.03 } as const;

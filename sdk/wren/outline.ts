@@ -190,6 +190,182 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
   return out;
 }
 
+// ── Types ─────────────────────────────────────────────────────────────────
+//
+// Wren type annotations (docs/superpowers/plans/2026-09-29-wren-type-hints.md
+// § 2.3), parsed and erased by the codebutler/wren compiler:
+//
+//     annotation = "as" type
+//     type       = primary { "or" primary }
+//     primary    = NAME [ "(" "of" type { "," type } ")" ]
+//                | "Fn" "(" [ type { "," type } ] ")" [ "as" type ]
+//                | STRING | "(" type ")"
+//
+// The outline reads where each one is and keeps its text; it does not
+// interpret it. A type is written on one line.
+
+/** A type as written: its text and offsets. */
+export interface TypeSpan {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The index after the type that starts at token `k`, or `k` when no type
+ *  starts there. Best effort on half-typed input; never throws. */
+export function typeEnd(tokens: readonly Token[], k: number): number {
+  const line = tokens[k]?.line;
+  const at = (j: number): Token | undefined =>
+    tokens[j] && tokens[j]!.line === line ? tokens[j] : undefined;
+  const isPunct = (j: number, text: string) => at(j)?.kind === "punct" && at(j)!.text === text;
+  // A comma-separated list of types up to and past its `)`.
+  const list = (j: number): number => {
+    if (isPunct(j, ")")) return j + 1;
+    let e = j;
+    for (;;) {
+      const next = union(e);
+      if (next === e) return e;
+      e = next;
+      if (!isPunct(e, ",")) break;
+      e++;
+    }
+    return isPunct(e, ")") ? e + 1 : e;
+  };
+  const primary = (j: number): number => {
+    const t = at(j);
+    if (!t) return j;
+    if (isPunct(j, "(")) {
+      const e = union(j + 1);
+      return isPunct(e, ")") ? e + 1 : e;
+    }
+    if (t.kind === "string" || t.kind === "number") return j + 1;
+    if (t.kind !== "ident" || t.text === "as" || t.text === "or") return j;
+    if (!isPunct(j + 1, "(")) return j + 1;
+    if (t.text === "Fn") {
+      const e = list(j + 2);
+      return at(e)?.text === "as" ? union(e + 1) : e;
+    }
+    return at(j + 2)?.text === "of" ? list(j + 3) : j + 1;
+  };
+  const union = (j: number): number => {
+    let e = primary(j);
+    while (e > j && at(e)?.kind === "ident" && at(e)!.text === "or") {
+      const next = primary(e + 1);
+      if (next === e + 1) break;
+      e = next;
+    }
+    return e;
+  };
+  return union(k);
+}
+
+/** The type starting at token `k` as a span, and the index after it. */
+function readType(
+  source: string,
+  tokens: readonly Token[],
+  k: number,
+): { type: TypeSpan | null; next: number } {
+  const end = typeEnd(tokens, k);
+  if (end === k) return { type: null, next: k };
+  const start = tokens[k]!.start;
+  const stop = tokens[end - 1]!.end;
+  return { type: { text: source.slice(start, stop), start, end: stop }, next: end };
+}
+
+/** A declared parameter: its name, where the name is, and its type. */
+export interface OutlineParam {
+  readonly name: string;
+  readonly start: number;
+  readonly type: TypeSpan | null;
+}
+
+/** A type parameter, `T` or `V as Widget` in `(of T, V as Widget)`. */
+export interface OutlineTypeParam {
+  readonly name: string;
+  readonly start: number;
+  readonly bound: TypeSpan | null;
+}
+
+/** A field declared in a class body: `_items as List(of Item)`. */
+export interface OutlineField {
+  readonly name: string;
+  readonly isStatic: boolean;
+  readonly type: TypeSpan | null;
+  readonly line: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A record, `record Contact { name as String, phone as String or Null }`:
+ *  a description of a Map with known string keys. It compiles to nothing. */
+export interface OutlineRecord {
+  readonly name: string;
+  readonly nameStart: number;
+  readonly typeParams: readonly OutlineTypeParam[];
+  readonly fields: readonly OutlineParam[];
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Parameters between tokens `from` and `to` (exclusive): a name each,
+ *  optionally `as` a type, separated by commas. */
+function paramsBetween(
+  source: string,
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+): OutlineParam[] {
+  const out: OutlineParam[] = [];
+  let k = from;
+  while (k < to) {
+    const name = tokens[k]!;
+    if (name.kind !== "ident") {
+      k++;
+      continue;
+    }
+    let type: TypeSpan | null = null;
+    let next = k + 1;
+    if (tokens[next]?.text === "as" && next < to) {
+      const read = readType(source, tokens, next + 1);
+      type = read.type;
+      next = Math.min(Math.max(read.next, next + 1), to);
+    }
+    out.push({ name: name.text, start: name.start, type });
+    // On to the token after the next comma.
+    while (next < to && tokens[next]!.text !== ",") next++;
+    k = next + 1;
+  }
+  return out;
+}
+
+/** Type parameters between `(of` at token `open` and its `)`: the list and
+ *  the index after the `)`. */
+function typeParamsAt(
+  source: string,
+  tokens: readonly Token[],
+  open: number,
+): { params: OutlineTypeParam[]; next: number } {
+  const close = matching(tokens, open, "(", ")");
+  const params = paramsBetween(source, tokens, open + 2, close).map((p) => ({
+    name: p.name,
+    start: p.start,
+    bound: p.type,
+  }));
+  return { params, next: close + 1 };
+}
+
+/** Whether token `k` opens `(of NAME` — type parameters or arguments. */
+function opensOf(tokens: readonly Token[], k: number): boolean {
+  return (
+    tokens[k]?.text === "(" &&
+    tokens[k + 1]?.text === "of" &&
+    tokens[k + 1]!.kind === "ident" &&
+    tokens[k + 2]?.kind === "ident"
+  );
+}
+
 // ── Outline ───────────────────────────────────────────────────────────────
 
 export type MemberKind = "method" | "getter" | "setter" | "static" | "constructor";
@@ -213,7 +389,14 @@ export interface OutlineMember {
   readonly isStatic: boolean;
   /** Written with a parameter list: a method or setter, not a getter. */
   readonly parens: boolean;
+  /** The parameters' names. */
   readonly params: readonly string[];
+  /** The parameters with where each is and its annotation. */
+  readonly parameters: readonly OutlineParam[];
+  /** A generic method's type parameters: `map(of U)(fn)`. */
+  readonly typeParams: readonly OutlineTypeParam[];
+  /** The return annotation: `find(name) as Contact or Null`. */
+  readonly returns: TypeSpan | null;
   /** `name(_,_)`-style identity: overloads by arity are distinct members. */
   readonly signature: string;
   readonly startLine: number;
@@ -233,6 +416,12 @@ export interface OutlineClass {
   /** The attributes directly above it. */
   readonly attributes: readonly OutlineAttribute[];
   readonly superclass: string | null;
+  /** The superclass as written with its type arguments: `Store(of K)`. */
+  readonly superclassType: TypeSpan | null;
+  /** A generic class's type parameters: `class Stack(of T)`. */
+  readonly typeParams: readonly OutlineTypeParam[];
+  /** Fields declared in the body (`_items as List(of Item)`). */
+  readonly fields: readonly OutlineField[];
   readonly startLine: number;
   readonly endLine: number;
   readonly start: number;
@@ -247,6 +436,7 @@ export interface OutlineClass {
 
 export interface Outline {
   readonly classes: readonly OutlineClass[];
+  readonly records: readonly OutlineRecord[];
 }
 
 const MEMBER_MODIFIERS = new Set(["foreign", "static", "construct"]);
@@ -290,10 +480,11 @@ function matching(tokens: readonly Token[], at: number, open: string, close: str
   return tokens.length;
 }
 
-function paramsBetween(tokens: readonly Token[], from: number, to: number): string[] {
-  const out: string[] = [];
-  for (let k = from; k < to; k++) if (tokens[k]!.kind === "ident") out.push(tokens[k]!.text);
-  return out;
+/** The 1-based line of an offset. */
+function lineAt(source: string, offset: number): number {
+  let line = 1;
+  for (let k = 0; k < offset && k < source.length; k++) if (source.charCodeAt(k) === 10) line++;
+  return line;
 }
 
 function lastLine(source: string): number {
@@ -329,6 +520,7 @@ function parseAttribute(
 /** Parse one member starting at token `k` (inside a class body). Returns the
  *  member and the index after it, or null + the next index to try. */
 function parseMember(
+  source: string,
   tokens: readonly Token[],
   k: number,
   bodyClose: number,
@@ -352,13 +544,14 @@ function parseMember(
   if (!nameTok || at >= bodyClose) return { member: null, next: at + 1 };
   let name: string;
   let kind: MemberKind;
-  let params: string[] = [];
+  let params: OutlineParam[] = [];
+  let typeParams: OutlineTypeParam[] = [];
   let parens = false;
   let after = at + 1;
   if (nameTok.kind === "punct" && nameTok.text === "[") {
     // Subscript operator: `[index]` or `[index]=(value)`.
     const close = matching(tokens, at, "[", "]");
-    params = paramsBetween(tokens, at + 1, close);
+    params = paramsBetween(source, tokens, at + 1, close);
     name = "[]";
     after = close + 1;
     kind = "method";
@@ -368,20 +561,33 @@ function parseMember(
   } else {
     return { member: null, next: at + 1 };
   }
+  // A generic method's type parameters come before its parameters.
+  if (nameTok.kind === "ident" && opensOf(tokens, after)) {
+    const read = typeParamsAt(source, tokens, after);
+    typeParams = read.params;
+    after = read.next;
+  }
   const t = tokens[after];
   if (t?.text === "=" && tokens[after + 1]?.text === "(") {
     const close = matching(tokens, after + 1, "(", ")");
-    params = [...params, ...paramsBetween(tokens, after + 2, close)];
+    params = [...params, ...paramsBetween(source, tokens, after + 2, close)];
     name += "=";
     kind = "setter";
     parens = true;
     after = close + 1;
   } else if (t?.text === "(") {
     const close = matching(tokens, after, "(", ")");
-    params = [...params, ...paramsBetween(tokens, after + 1, close)];
+    params = [...params, ...paramsBetween(source, tokens, after + 1, close)];
     kind = "method";
     parens = true;
     after = close + 1;
+  }
+  // The return annotation, before the body.
+  let returns: TypeSpan | null = null;
+  if (tokens[after]?.text === "as" && after < bodyClose) {
+    const read = readType(source, tokens, after + 1);
+    returns = read.type;
+    after = Math.min(Math.max(read.next, after + 1), bodyClose);
   }
   if (isConstruct) kind = "constructor";
   else if (isStatic) kind = "static";
@@ -399,7 +605,10 @@ function parseMember(
     foreign,
     isStatic,
     parens,
-    params,
+    params: params.map((p) => p.name),
+    parameters: params,
+    typeParams,
+    returns,
     signature,
     startLine: first.line,
     start: first.start,
@@ -453,6 +662,7 @@ function parseMember(
 export function outline(source: string, tokens: readonly Token[] = tokenize(source)): Outline {
   const eofLine = lastLine(source);
   const classes: OutlineClass[] = [];
+  const records: OutlineRecord[] = [];
   let k = 0;
   // Attributes since the last statement: the next class's.
   let pending: OutlineAttribute[] = [];
@@ -471,6 +681,18 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
       k = matching(tokens, k, "{", "}") + 1;
       continue;
     }
+    // `record Name` begins a statement: a record declaration.
+    if (
+      t.text === "record" &&
+      tokens[k + 1]?.kind === "ident" &&
+      (k === 0 || tokens[k - 1]!.line !== t.line)
+    ) {
+      pending = [];
+      const read = parseRecord(source, tokens, k, eofLine);
+      records.push(read.record);
+      k = read.next;
+      continue;
+    }
     const isForeign = t.text === "foreign" && tokens[k + 1]?.text === "class";
     if (t.text !== "class" && !isForeign) {
       if (t.kind !== "comment" && t.kind !== "newline") pending = [];
@@ -486,10 +708,19 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
       continue;
     }
     let at = (isForeign ? k + 2 : k + 1) + 1;
+    let typeParams: OutlineTypeParam[] = [];
+    if (opensOf(tokens, at)) {
+      const read = typeParamsAt(source, tokens, at);
+      typeParams = read.params;
+      at = read.next;
+    }
     let superclass: string | null = null;
+    let superclassType: TypeSpan | null = null;
     if (tokens[at]?.text === "is" && tokens[at + 1]?.kind === "ident") {
       superclass = tokens[at + 1]!.text;
-      at += 2;
+      const read = readType(source, tokens, at + 1);
+      superclassType = read.type;
+      at = Math.max(read.next, at + 2);
     }
     if (tokens[at]?.text !== "{") {
       k = at;
@@ -499,6 +730,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
     const closeIdx = matching(tokens, openIdx, "{", "}");
     const closed = closeIdx < tokens.length;
     const members: OutlineMember[] = [];
+    const fields: OutlineField[] = [];
     let m = openIdx + 1;
     // Attributes are not members: they belong to the member after them.
     let above: OutlineAttribute[] = [];
@@ -509,7 +741,29 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
         m = attr.next;
         continue;
       }
-      const parsed = parseMember(tokens, m, closeIdx, eofLine, source.length, above);
+      // A field declaration: `_items as List(of Item)`, `__all as Num`.
+      const fieldTok = tokens[m]!;
+      if (
+        fieldTok.kind === "ident" &&
+        fieldTok.text.startsWith("_") &&
+        tokens[m + 1]?.text === "as" &&
+        tokens[m + 1]!.line === fieldTok.line
+      ) {
+        const read = readType(source, tokens, m + 2);
+        const last = tokens[Math.max(read.next, m + 2) - 1]!;
+        fields.push({
+          name: fieldTok.text,
+          isStatic: fieldTok.text.startsWith("__"),
+          type: read.type,
+          line: fieldTok.line,
+          start: fieldTok.start,
+          end: last.end,
+        });
+        above = [];
+        m = Math.max(read.next, m + 2);
+        continue;
+      }
+      const parsed = parseMember(source, tokens, m, closeIdx, eofLine, source.length, above);
       above = [];
       if (parsed.member) members.push(parsed.member);
       m = Math.max(parsed.next, m + 1);
@@ -519,6 +773,9 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
       name: nameTok.text,
       attributes: classAttributes,
       superclass,
+      superclassType,
+      typeParams,
+      fields,
       startLine: (isForeign ? t : classTok).line,
       endLine: closeTok ? closeTok.line : eofLine,
       start: t.start,
@@ -530,7 +787,64 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
     });
     k = closed ? closeIdx + 1 : tokens.length;
   }
-  return { classes };
+  return { classes, records };
+}
+
+/** A record declaration starting at token `k` (the `record` word). Fields are
+ *  separated by commas or line breaks. */
+function parseRecord(
+  source: string,
+  tokens: readonly Token[],
+  k: number,
+  eofLine: number,
+): { record: OutlineRecord; next: number } {
+  const nameTok = tokens[k + 1]!;
+  let at = k + 2;
+  let typeParams: OutlineTypeParam[] = [];
+  if (opensOf(tokens, at)) {
+    const read = typeParamsAt(source, tokens, at);
+    typeParams = read.params;
+    at = read.next;
+  }
+  const fields: OutlineParam[] = [];
+  let close = at;
+  if (tokens[at]?.text === "{") {
+    close = matching(tokens, at, "{", "}");
+    let f = at + 1;
+    while (f < close) {
+      const name = tokens[f]!;
+      if (name.kind !== "ident") {
+        f++;
+        continue;
+      }
+      let type: TypeSpan | null = null;
+      let next = f + 1;
+      if (tokens[next]?.text === "as") {
+        const read = readType(source, tokens, next + 1);
+        type = read.type;
+        next = Math.max(read.next, next + 1);
+      }
+      fields.push({ name: name.text, start: name.start, type });
+      // The next field follows a comma or begins a new line.
+      while (next < close && tokens[next]!.text !== "," && tokens[next]!.line === name.line) next++;
+      f = tokens[next]?.text === "," ? next + 1 : next;
+    }
+  }
+  const last = tokens[Math.min(close, tokens.length - 1)] ?? nameTok;
+  const closed = close < tokens.length && tokens[close]!.text === "}";
+  return {
+    record: {
+      name: nameTok.text,
+      nameStart: nameTok.start,
+      typeParams,
+      fields,
+      startLine: tokens[k]!.line,
+      endLine: closed ? last.line : eofLine,
+      start: tokens[k]!.start,
+      end: closed ? last.end : source.length,
+    },
+    next: closed ? close + 1 : Math.max(close, at),
+  };
 }
 
 export function findClass(o: Outline, name: string): OutlineClass | null {
@@ -576,24 +890,14 @@ export function foldRegions(tree: Outline): CodeEditorFoldRange[] {
   return out;
 }
 
-/** A member as the user wrote its header: `total(bill, tip)`, a getter's
- *  bare name (`static helper`), a setter's `name=(value)`. The outline's
- *  own signature cannot tell a static getter from a method. */
-export function memberHead(source: string, m: OutlineMember): string {
-  // A getter has no parameter list after its name (`static helper { … }`);
-  // the setter's name already ends in `=`.
-  // The header's line only: splitting the rest of the source made an
-  // outline of a long module quadratic.
-  const eol = source.indexOf("\n", m.start);
-  const header = source.slice(m.start, eol < 0 ? undefined : eol);
-  const at = header.indexOf(m.name);
-  const takesList =
-    at >= 0 &&
-    header
-      .slice(at + m.name.length)
-      .trimStart()
-      .startsWith("(");
-  const getter = m.kind === "getter" || (m.kind !== "setter" && !takesList);
+/** A member as the user wrote its header, annotations left out:
+ *  `total(bill, tip)`, a getter's bare name (`static helper`), a setter's
+ *  `name=(value)`. */
+export function memberHead(_source: string, m: OutlineMember): string {
+  // A getter has no parameter list after its name (`static helper { … }`,
+  // and a generic one's `(of T)` is not one); the setter's name already ends
+  // in `=`.
+  const getter = m.kind === "getter" || (m.kind !== "setter" && !m.parens);
   const head = getter ? m.name : `${m.name}(${m.params.join(", ")})`;
   return m.kind === "static" ? `static ${head}` : head;
 }
@@ -622,7 +926,8 @@ export function codeOutline(source: string): CodeOutline {
     seen.set(key, n + 1);
     return n ? `${key}#${n}` : key;
   };
-  const nodes = outline(source).classes.map((cls): TreeNode => {
+  const tree = outline(source);
+  const classRows = tree.classes.map((cls): TreeNode => {
     const id = unique(`c:${cls.name}`);
     lines.set(id, cls.startLine);
     spans.push({ id, from: cls.startLine, to: cls.endLine });
@@ -642,6 +947,25 @@ export function codeOutline(source: string): CodeOutline {
       }),
     };
   });
+  // A record is a row too, its fields under it.
+  const recordRows = tree.records.map((r): TreeNode => {
+    const id = unique(`r:${r.name}`);
+    lines.set(id, r.startLine);
+    spans.push({ id, from: r.startLine, to: r.endLine });
+    return {
+      id,
+      label: r.name,
+      icon: "card-text",
+      children: r.fields.map((f): TreeNode => {
+        const fieldId = unique(`f:${id}:${f.name}`);
+        lines.set(fieldId, lineAt(source, f.start));
+        return { id: fieldId, label: f.name, icon: "settings-cog" };
+      }),
+    };
+  });
+  // Rows in document order; a row's spans were pushed with it.
+  const nodes = [...classRows, ...recordRows].sort((a, b) => lines.get(a.id)! - lines.get(b.id)!);
+  spans.sort((a, b) => a.from - b.from);
   return {
     nodes,
     lines,

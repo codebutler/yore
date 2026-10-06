@@ -1,4 +1,3 @@
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
 // on that complex coordinate; right-click to zoom back out. R resets to
 // the overview, ESC quits. Iteration count drives a translucent
@@ -13,23 +12,30 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 //
-// #627: DOM-free. Draws through the GUI Canvas Widget mounted as a fullscreen
-// surface, matching every other full-window canvas wallpaper.
+// #627: DOM-free. Draws through the GUI Canvas Widget on the desktop layer
+// (G5's mountDesktopLayer, kind "wallpaper": behind the windows, pointer
+// events off), the one mount every desktop visual shares.
 // Input rides onGlobalPointerStream with `family: "mouse"` + `phase:
 // "capture"`, which reproduces the classic document-capture mouse listeners
 // exactly; the viewport reads go through platform's viewport()/onWindowResize
 // seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
 // instead of matchMedia.
 
-import { getObstacleRects as getDesktopObstacleRects } from "../../sdk/system/wallpaper.ts";
+import {
+  getObstacleRects as getDesktopObstacleRects,
+  mountDesktopLayer,
+  type DesktopLayer,
+} from "../../sdk/system/wallpaper.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
-import { Canvas, Surface } from "../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
+import { canvasBlitTarget, type CanvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -69,10 +75,10 @@ export function create() {
   let active = false;
   let paused = false;
   let canvas: Canvas | null = null;
-  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let blit: CanvasBlitTarget | null = null;
   let imageData: CanvasPixels | null = null;
   let rafId: number | null = null;
-  let surface: Surface | null = null;
+  let layer: DesktopLayer | null = null;
   let unregisterKey: Dispose | null = null;
   let unregisterPointer: Dispose | null = null;
   let unregisterResize: Dispose | null = null;
@@ -112,8 +118,9 @@ export function create() {
       rafId = null;
     }
     detach();
-    surface?.close();
-    surface = null;
+    // Disposes the canvas with the layer.
+    layer?.dispose();
+    layer = null;
     canvas = null;
     blit = null;
     iterBuf = mask = cellAlpha = imageData = null;
@@ -124,15 +131,10 @@ export function create() {
   }
 
   function buildCanvas() {
-    canvas = new Canvas("blit")
-      .fixed()
-      .inset()
-      .w("100vw")
-      .h("100vh")
-      .z(10000)
-      .pointerEvents("none")
-      .willChange("transform");
-    surface = new Surface({ shadow: false }).child(canvas).open(desktopEnvironment());
+    canvas = new Canvas().widthSizing("fill").heightSizing("fill").willChange("transform");
+    // Behind the windows, pointer events off: input rides the global
+    // pointer stream (attach()), so clicks on windows still reach them.
+    layer = mountDesktopLayer(canvas, { kind: "wallpaper" });
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
@@ -148,8 +150,8 @@ export function create() {
     const box = viewport();
     cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
     rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
-    canvas.setBacking(cols, rows);
-    blit = canvas.blitTarget();
+    canvas.backing(cols, rows);
+    blit = canvasBlitTarget(canvas);
     imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
     iterBuf = new Float32Array(N);
@@ -241,7 +243,7 @@ export function create() {
 
   function render() {
     if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = prefersDark(surface!.requireEnvironment());
+    const isDark = prefersDark(environmentOf(canvas!));
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain

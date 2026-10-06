@@ -21,6 +21,6 @@ test("taskbar window views use semantic values instead of native window storage"
   expect(buttons).toContain("listSemanticWindows");
   expect(buttons).toContain("frameState()");
   const preview = readFileSync(new URL("task-preview.ts", root), "utf8");
-  expect(preview).toContain("mirrorWindow(win.frameId()");
+  expect(preview).toContain("mirrorWindowOnCanvas(thumbnail, windowSystem(win).frameId()");
   expect(preview).toContain("viewport()");
 });

@@ -100,6 +100,7 @@ document version sessions report `ENOTSUP`. This launcher is a development path,
 bundle or a claim of complete native host parity.
 
 Recorded WAV/MP3 files can now play in Amp through the shared transport and native
-AudioToolbox/SDL adapters. The bundled MIDI library still requires native
-synthesizer integration. See [audio-file playback](native-audio-files.md) for
-verified behavior, commands and limitations.
+AudioToolbox/SDL adapters. The bundled MIDI library uses the shared synthesizers
+through a Bun worker graph. See [native MIDI playback](native-midi.md) and
+[audio-file playback](native-audio-files.md) for verified behavior, commands and
+remaining limits.

@@ -1,14 +1,13 @@
 // Viewer — a PDF document viewer, ported to the sdk/gui toolkit (epic #420
 // Wave 2). Single window (singleton, like the classic): opening another PDF
 // retargets the one window. Lifecycle-only here — the reactive window is
-// view.ts, while render-engine.ts drives renderer-owned semantic PDF page and
-// thumbnail surfaces. Both app modules stay DOM-free; pdf.js canvas/text-layer
-// and observer ownership ends at sdk/platform/vendors/pdfjs.ts.
+// view.ts, and engine.ts turns what the PdfPages widget reports into it. pdf.js
+// is the widget's realization (sdk/platform/vendors/pdfjs.ts), not the app's.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";
-import { mountViewerEngine, type ViewerEngine } from "./render-engine.ts";
+import { mountViewerEngine, type ViewerEngine } from "./engine.ts";
 
 interface ViewerInstance {
   view: ViewerViewHandle;

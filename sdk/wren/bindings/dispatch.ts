@@ -10,6 +10,8 @@
 // VM, disposed with it.
 
 import { validateArgs } from "../../system/scripting/dictionary.ts";
+import { makeProgram, type Program } from "../../system/program/internal/program.ts";
+import { desktopEnvironment } from "../../system/environment.ts";
 import {
   ctorList,
   instanceClass,
@@ -57,6 +59,10 @@ export interface BindContext {
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). */
   readonly caller?: () => Partial<Caller>;
+  /** The program these bindings serve, when the per-call caller does not
+   *  name one. Default: a nameless program whose end() disposes the
+   *  bindings. */
+  readonly program?: Program;
   /** Classes to dispatch beyond those the services' types reach — a
    *  subclass only ever handed over as its parent type, say. */
   readonly classes?: readonly ClassDesc[];
@@ -78,7 +84,27 @@ export interface HostBindings {
   /** Intern a host instance and return the wire ref Wren's `Refs_.get`
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
-  ref(instance: Instance<ClassDesc>): WireRef;
+  ref(instance: object): WireRef;
+  /** Park the reply of an embedder's OWN host call (not a binding's) so it
+   *  can be answered early with blocks, as a binding's promise is: the
+   *  Wren side waits on it through `Callbacks_.resume_(Host.callJSON(…))`.
+   *  Each time the call starts waiting (first, and again after every early
+   *  answer) `onWait(run)` is called; `run(id, json)` — now, or later while
+   *  it still waits — answers it early with the block `id` (a
+   *  `Callbacks_.fire` argument list as JSON). `result` settles the call
+   *  (Wrench's modal form: its events, then null when it unloads). */
+  park(
+    result: Promise<string>,
+    onWait: (run: (id: number, json: string) => void) => void,
+  ): Promise<string>;
+  /** One event of an instance's class as a block receives it: the host
+   *  args its hook fired with (`{ e: sample }`), as the positional wire
+   *  list — so an embedder that routes the event itself (Wrench's form
+   *  handlers) hands Wren exactly what an `on<Event>` block gets. */
+  eventWire(instance: object, event: string, args: Record<string, unknown>): unknown[];
+  /** The host instance a wire ref names (one the VM sent back: a control
+   *  code made with `Button.new()` and hands to `this.add`), or undefined. */
+  resolve(ref: unknown): Instance<ClassDesc> | undefined;
   dispose(): void;
 }
 
@@ -89,9 +115,25 @@ type ErasedInstance = {
   readonly wire?: (fire: Record<string, (args: Record<string, unknown>) => void>) => unknown;
   readonly events?: Record<
     string,
-    ((fire: (args: Record<string, unknown>) => void) => void) | undefined
+    ((fire: (args: Record<string, unknown>) => void, caller: Caller) => void) | undefined
   >;
 };
+
+/** Subscribe the host side of one event of a handle instance — its
+ *  generated adapter's lazy hook, the one an `on<Event>` block subscribes —
+ *  for an embedder that routes the event itself (Wrench's form handlers).
+ *  False when the instance's class has no such event. */
+export function subscribeHostEvent(
+  instance: object,
+  event: string,
+  fire: (args: Record<string, unknown>) => void,
+  caller?: Partial<Caller>,
+): boolean {
+  const hook = (instance as unknown as ErasedInstance).events?.[event];
+  if (!hook) return false;
+  hook(fire, (caller ?? {}) as Caller);
+  return true;
+}
 
 /** Whether a value passes a type's wire check. */
 function validates(ty: WrenType, value: unknown): boolean {
@@ -110,6 +152,27 @@ export function wrenLiteral(text: string): string {
 
 const td = new TextDecoder();
 
+// Bytes inside a value or a block's args cross the JSON wire as text, one
+// character (U+0000–U+00FF) per byte; the VM turns that back into a Wren
+// String of those bytes (`Refs_.bytes`), the way a whole bytes return
+// arrives. A whole bytes param or return still rides `Host.callBin`.
+const BYTE_TEXT_CHUNK = 0x2000;
+
+/** Bytes → wire text, one character per byte. */
+export function byteText(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += BYTE_TEXT_CHUNK)
+    out += String.fromCharCode(...bytes.subarray(i, i + BYTE_TEXT_CHUNK));
+  return out;
+}
+
+/** Wire text → bytes (each character's low byte). */
+export function textBytes(text: string): Uint8Array {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
+  return out;
+}
+
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
   const binMethods: Record<string, BinMethod> = {};
@@ -117,7 +180,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
-  const caller = (): Caller => ({ window: null, signal: lifetime.signal, ...ctx.caller?.() });
+  const program = ctx.program ?? makeProgram({ title: "", path: "", end: () => lifetime.abort() });
+  const caller = (): Caller => ({
+    window: null,
+    signal: lifetime.signal,
+    program,
+    // Read only by a member that opens a floating surface.
+    get environment() {
+      return desktopEnvironment();
+    },
+    ...ctx.caller?.(),
+  });
   let nextId = 0;
   const ids = new Map<object, string>();
   const live = new Map<
@@ -146,6 +219,23 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return Object.keys(params).map((k) => wire[k] ?? null);
   }
 
+  /** An event's args with its sample's `source` filled in: the object whose
+   *  event it is (a sample that declares one — every generated event
+   *  sample does). */
+  function withSource(
+    e: EventDesc,
+    args: Record<string, unknown>,
+    instance: object,
+  ): Record<string, unknown> {
+    const sample = e.args["e"];
+    if (sample?.type !== "value" || !sample.fields?.["source"]) return args;
+    const given = args["e"];
+    // An optional sample that is null (a RichTextEditor's EmbedClick outside
+    // every embed) stays null: there is no value to name its source in.
+    if (given == null) return args;
+    return { ...args, e: { ...(given as object), source: instance } };
+  }
+
   function fireCallback(id: number, list: readonly unknown[]): void {
     if (disposed) return;
     const json = JSON.stringify(list);
@@ -153,9 +243,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     else if (waiting) {
       // The VM is parked in a host call: answer it early with the block, so
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
-      dueRuns.push([id, json]);
+      dueOf(waiting.ticket).push([id, json]);
       waiting.wake();
-    } else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+    } else if (calling !== null) heldOf(calling).push([id, json]);
+    // Answered early and not yet waiting again: it is the next wait's.
+    else if (resuming !== null) dueOf(resuming).push([id, json]);
+    else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
   }
 
   // ── Blocks while a host call is parked ─────────────────────────────────
@@ -164,42 +257,103 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // block that comes due then (a widget event while `dialog.result()` waits)
   // cannot run until the call returns. Instead the call returns early with
   // the due blocks; Wren runs them and asks to wait on it again (RESUME).
+  // Due blocks belong to the call they were sent to: a nested call parked
+  // while an outer one's blocks run never answers with the outer's.
 
-  const dueRuns: [number, string][] = [];
+  const due = new Map<number, [number, string][]>();
   let nextTicket = 0;
   const parked = new Map<number, Promise<string>>();
+  /** What an embedder's park does each time it starts waiting (`park`). */
+  const onWaits = new Map<number, (run: (id: number, json: string) => void) => void>();
   /** The one host call the VM is waiting on now. */
-  let waiting: { wake(): void } | null = null;
+  let waiting: { ticket: number; wake(): void } | null = null;
+
+  function dueOf(ticket: number): [number, string][] {
+    let list = due.get(ticket);
+    if (!list) due.set(ticket, (list = []));
+    return list;
+  }
+
+  /** Blocks a call fired before it first awaited. They wake nothing: if the
+   *  call is answered early for a later block they run first, in the order
+   *  fired; if it settles without one, they run once the script is free,
+   *  like any block (`Bus.emit`'s handler runs after the code that emitted). */
+  const held = new Map<number, [number, string][]>();
+  function heldOf(ticket: number): [number, string][] {
+    let list = held.get(ticket);
+    if (!list) held.set(ticket, (list = []));
+    return list;
+  }
+
+  /** A call answered early whose script has not asked to wait on it again
+   *  yet (RESUME): a block fired in that gap is due on its next wait. */
+  let resuming: number | null = null;
 
   function park(ticket: number): Promise<string> {
+    if (resuming === ticket) resuming = null;
     const result = parked.get(ticket)!;
     return new Promise<string>((resolve, reject) => {
+      // Once answered early, this wait is over: the call settling while its
+      // blocks run (a dialog closed by its own OK) is its answer to the NEXT
+      // wait, when Wren asks again (RESUME), so the call stays parked.
+      let answered = false;
       const early = () => {
-        waiting = null;
-        const run = dueRuns.splice(0);
+        if (waiting?.ticket === ticket) waiting = null;
+        answered = true;
+        if (parked.has(ticket)) resuming = ticket;
+        const run = [...(held.get(ticket) ?? []), ...dueOf(ticket).splice(0)];
+        held.delete(ticket);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
-      if (dueRuns.length) return early();
-      const me = { wake: early };
+      const settled = () => {
+        if (waiting === me) waiting = null;
+        if (resuming === ticket) resuming = null;
+        parked.delete(ticket);
+        due.delete(ticket);
+        onWaits.delete(ticket);
+        for (const [id, json] of held.get(ticket) ?? [])
+          queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+        held.delete(ticket);
+      };
+      const me = { ticket, wake: early };
+      if (dueOf(ticket).length) return early();
       waiting = me;
       result.then(
         (value) => {
-          if (waiting === me) waiting = null;
-          parked.delete(ticket);
+          if (answered) return;
+          settled();
           resolve(value);
         },
         (error: unknown) => {
-          if (waiting === me) waiting = null;
-          parked.delete(ticket);
+          if (answered) return;
+          settled();
           reject(error);
         },
       );
+      // The embedder hands its next block now, or later while this waits.
+      onWaits.get(ticket)?.((id, json) => {
+        dueOf(ticket).push([id, json]);
+        if (waiting === me) early();
+      });
     });
   }
 
+  /** The host call whose body is running synchronously now: a block it
+   *  fires before it first awaits is held on it (`held`), so it runs in
+   *  order with the blocks fired while the call waits. */
+  let calling: number | null = null;
+
   /** Answer a JSON host call, early if blocks come due while it waits. */
-  function parkable(result: Promise<string>): Promise<string> {
+  function parkable(body: () => Promise<string>): Promise<string> {
     const ticket = ++nextTicket;
+    const outer = calling;
+    calling = ticket;
+    let result: Promise<string>;
+    try {
+      result = body();
+    } finally {
+      calling = outer;
+    }
     parked.set(ticket, result);
     return park(ticket);
   }
@@ -244,7 +398,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const fire: Record<string, (args: Record<string, unknown>) => void> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => {
-            const list = blockArgs(e.args, args ?? {}, `${cls.name}.${name}`);
+            const list = blockArgs(
+              e.args,
+              withSource(e, args ?? {}, entry.instance),
+              `${cls.name}.${name}`,
+            );
             for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list);
           };
         }
@@ -311,7 +469,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return (value as unknown[]).map((v) => toWire(v, ty.of!));
       case "value":
       case "record":
-        if (!ty.fields) return value;
+        if (!ty.fields)
+          return ty.of
+            ? Object.fromEntries(
+                Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  toWire(v, ty.of!),
+                ]),
+              )
+            : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
             const f = ty.fields![k];
@@ -319,7 +485,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           }),
         );
       case "bytes":
-        return value instanceof Uint8Array ? td.decode(value) : value;
+        return value instanceof Uint8Array ? byteText(value) : value;
       default:
         return value;
     }
@@ -340,9 +506,19 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return callback(value as number, ty.params ?? {}, where);
       case "list":
         return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
+      case "bytes":
+        return value instanceof Uint8Array ? value : textBytes(String(value));
       case "value":
       case "record":
-        if (!ty.fields) return value;
+        if (!ty.fields)
+          return ty.of
+            ? Object.fromEntries(
+                Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  fromWire(v, ty.of!, where),
+                ]),
+              )
+            : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
             const f = ty.fields![k];
@@ -402,13 +578,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       };
     } else {
       methods[wire] = (json) =>
-        parkable(
-          (async () => {
-            const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-            const result = await run(raw ?? {}, args(params, raw, wire));
-            return reply(result, returns);
-          })(),
-        );
+        parkable(async () => {
+          const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+          const result = await run(raw ?? {}, args(params, raw, wire));
+          return reply(result, returns);
+        });
     }
   }
 
@@ -535,9 +709,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (lazy && list.length === 1) {
           const e = allEvents(entry.cls).get(name)!;
           lazy((args) => {
-            const blockList = blockArgs(e.args, args ?? {}, `${entry.cls.name}.${name}`);
+            const blockList = blockArgs(
+              e.args,
+              withSource(e, args ?? {}, entry.instance),
+              `${entry.cls.name}.${name}`,
+            );
             for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList);
-          });
+          }, caller());
         }
       });
     }
@@ -557,6 +735,23 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     methods,
     binMethods,
     ref: (instance) => intern(instance),
+    park(result, onWait) {
+      const ticket = ++nextTicket;
+      parked.set(ticket, result);
+      onWaits.set(ticket, onWait);
+      return park(ticket);
+    },
+    resolve(ref) {
+      if (typeof ref !== "object" || ref === null || !("__ref" in ref)) return undefined;
+      const id = (ref as WireRef).__ref[1];
+      return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
+    },
+    eventWire(instance, event, args) {
+      const cls = instanceClass(instance);
+      const e = cls ? allEvents(cls).get(event) : undefined;
+      if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
+      return blockArgs(e.args, withSource(e, args, instance), `${cls.name}.${event}`);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

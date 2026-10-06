@@ -199,7 +199,7 @@ describe("a scripted object (Slide's shape)", () => {
       library: () => library,
       provider: {
         units: () => [{ id: "script", source }],
-        globals: () => [{ name: "G", type: { className: "Map" }, kind: "variable" }],
+        globals: () => [{ name: "G", type: { kind: "class", name: "Map" }, kind: "variable" }],
       },
     });
     expect(s.references("script", { line: 2, col: 1 })!.references).toHaveLength(4);

@@ -3216,3 +3216,45 @@ All four standard gates pass after these resolver changes: 7,227 tests passed,
 (38.58 s). The user-requested full rerun used the standard `bun run test` command
 with unchanged timing assertions and parallelism. Previous failed runs remain
 recorded above. Gate logs: `/private/tmp/yore-wren-resolution-{lint,format,typecheck,full-test}.log`.
+
+
+### Integration after the code editor merge
+
+Text PR #1400 merged as `cc061cf6d8912bfac21c904c29c33010026b51b2`.
+The rich stack is preserved at `backup/native-rich-text-before-main-20261006`
+and reconciled with main `cf822fb75fa7020e1b0b6d14a5cc27792bda3380`.
+Current Menu, protected widget state, Wren APIs, font rendering and document
+teardown remain intact. Page retains awaited transactions and its captured
+clipboard revision. The shared Wren local index is present once; newer main
+return-type inference takes precedence over the old rich branch optimization.
+
+The intentional rich CSS line-height patch and main CanvasKit memory patch
+were combined in the existing isolated source checkout and rebuilt with the
+pinned Emscripten image. The recorded recipe and artifact hashes now describe
+both patches. Native Skia was rebuilt from the isolated rich cache with the
+current bridge. No unrelated user cache or platform/vendor CSS/DOM source was
+modified. CPU CanvasKit renders 815 painted pixels in the smoke fixture;
+24 actual native paragraph tests pass with 571 assertions. These remain
+shaping/geometry tests, not native Page or physical HID/IME acceptance.
+
+The new awaited toolkit APIs are exposed through generated Wren bindings.
+Failure notifications provide `RichTextFailure.message` and `raise()`, which
+throws the exact original rejection, including non-Error values. Promise
+rejections themselves remain unchanged. Named history records cross both
+language APIs. Page's ledger explicitly reviews its error and notification
+service dependencies against the current frozen baseline.
+
+Focused shared tests pass 272 tests / 1,973 assertions; paragraph and widget
+integration passes 40 tests / 21,436 assertions. Lint, formatting and typechecking
+pass. The first full run reports 10,057 pass / 63 conditional skips / 3 failures:
+two unchanged 100 ms Wren worker-boot checks and a sandboxed local-server bind
+failure in native audio cancellation. That run is retained; a host-permitted
+rerun follows with unchanged budgets. Mounted native rich-text capability is
+still not admitted.
+
+
+The host-permitted full rerun reports 10,058 pass / 63 conditional skips /
+2 timing failures / 211,744 assertions (70.51 s). Audio's local-server test
+passes with socket access. The remaining failures are the unchanged semantic
+edit comparison and all-module worker-boot budget; the prelude boot passes
+this time. Logs: `/private/tmp/yore-rich-main-{full-test,full-test-host,typecheck-4,native-tests,geometry-tests,shared-tests}.log`.

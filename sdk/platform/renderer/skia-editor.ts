@@ -90,7 +90,7 @@ export class SkiaEditorSurface {
   #lineCount = 1;
   #lines: { from: number; to: number; number: number }[] = [];
   #hintKey = "";
-  #hintRanges: TextRangeState[] = [];
+  #hintRanges: (TextRangeState & { hint: EditingPresentation["inlayHints"][number] })[] = [];
   #rangeSource: { syntax: readonly TextRangeState[]; projection: number } | null = null;
   #projectedRanges: TextRangeState[] = [];
   #rangeColors: ThemeColor[] = [];
@@ -705,10 +705,10 @@ export class SkiaEditorSurface {
     if (source !== this.#source || hintKey !== this.#hintKey || this.#projectionRevision === 0) {
       this.#hintKey = hintKey;
       this.#hintRanges = [];
-      const hints = new Map<number, string[]>();
+      const hints = new Map<number, EditingPresentation["inlayHints"][number][]>();
       for (const hint of view.inlayHints) {
         const labels = hints.get(hint.offset) ?? [];
-        labels.push(hint.label);
+        labels.push(hint);
         hints.set(hint.offset, labels);
       }
       this.#source = source;
@@ -764,12 +764,13 @@ export class SkiaEditorSurface {
             i = fold.to - 1;
             continue;
           }
-          for (const label of hints.get(i) ?? []) {
-            const hint = label + " ";
+          for (const inlineHint of hints.get(i) ?? []) {
+            const hint = inlineHint.label + " ";
             const start = text.length;
             original.append(i, hint.length, 0);
             text += hint;
             this.#hintRanges.push({
+              hint: inlineHint,
               start,
               end: text.length,
               format: {
@@ -1002,6 +1003,7 @@ export class SkiaEditorSurface {
         return selections.flatMap((s) => selectionRects(s.anchor, s.focus));
       },
       hit: this.#toSource(hit) ?? source.length,
+      inlineHint: this.#hintRanges.find((range) => hit >= range.start && hit < range.end)?.hint,
       atomicHit:
         this.#hintRanges.some((range) => hit >= range.start && hit < range.end) ||
         view.hiddenFolds.some((fold) => this.#toSource(hit) === fold.from),
@@ -1170,6 +1172,14 @@ export class SkiaEditorSurface {
       }
     }
     const clicks = type === "down" ? this.#clicks.press(x, y, performance.now()) : 1;
+    if (clicks === 2 && pointerLayout?.inlineHint?.insert !== undefined) {
+      this.#stopDrag();
+      return this.apply({
+        type: "accept-inlay",
+        document: pointerLayout.view.document,
+        hint: pointerLayout.inlineHint,
+      }).handled;
+    }
     if (type === "cancel") this.#clicks.reset();
     return this.apply({
       type: "pointer",

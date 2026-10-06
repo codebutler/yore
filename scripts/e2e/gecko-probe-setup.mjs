@@ -1,5 +1,15 @@
 // Browser-side provisioning for surf-gecko-probe.mjs. Never imported by the app.
-export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace, chromeTrace }) {
+export async function setup({
+  pointer,
+  isoUrl,
+  fixture,
+  reverse,
+  nojit,
+  glTrace,
+  chromeTrace,
+  env,
+  installOnly = false,
+}) {
   if (chromeTrace) localStorage["yore.gecko.chromeDebug"] = "1";
   if (glTrace) {
     // Diagnostic-only native GL tracing in engine workers. Preserve each
@@ -207,6 +217,9 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
       body: "0123456789".repeat(3277),
     }),
   );
+  // A normal-update/reload probe only seeds the old disc. Reload clears the
+  // channel override above before the real installer checks the live channel.
+  if (installOnly) return true;
   const instrument = (mod) => {
     if (!mod.Gecko || mod.Gecko.prototype.__probe) return;
     mod.Gecko.prototype.__probe = true;
@@ -223,7 +236,7 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
             return callback(...values);
           };
       }
-      this.opts.env = { ...this.opts.env };
+      this.opts.env = { ...this.opts.env, ...env };
       // The engine checks presence, so even the string "0" disables its JIT.
       if (nojit) this.opts.env.GECKO_NOWASMJIT = "1";
       else delete this.opts.env.GECKO_NOWASMJIT;

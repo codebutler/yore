@@ -40,6 +40,7 @@ import {
   warningColor as warn,
   inputColor as bgInput,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { on } from "../../sdk/system/bus.ts";
@@ -129,16 +130,16 @@ class IpInput {
     this.root = new Span()
       .flexRow()
       .border(accent(0.4))
-      .bg(bgInput())
+      .background(bgInput())
       .padY(2)
       .padX(4)
-      .focusWithin((s) => s.outline(accent(0.6), 1, -1));
+      .focusWithin(new Style().outline(accent(0.6), 1, -1));
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
         .size(16)
-        .color(fg(0.95))
-        .bg(transparent())
-        .borderNone()
+        .foreground(fg(0.95))
+        .background(transparent())
+        .noBorder()
         .outline(transparent(), 0)
         .w(30)
         .textAlign("center")
@@ -147,10 +148,11 @@ class IpInput {
         .maxLen(3)
         .inputMode("numeric")
         .ariaLabel(`octet ${i + 1}`)
-        .onKey((event) => {
+        .onKeys((event) => {
           if (event.kind === "down" && event.key === ".") {
             this.octets[i + 1]?.focus();
-            return { type: "consume" };
+            event.consume();
+            return;
           }
         })
         .onInput((v) => {
@@ -162,7 +164,9 @@ class IpInput {
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
-        this.root.child(new Span().size(16).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
+        this.root.child(
+          new Span().size(16).foreground(fg(0.6)).padY(0).padX(1).noSelect().text("."),
+        );
       }
     });
     this.setValue(initial || "");
@@ -206,27 +210,27 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const ip6Input = new Input()
     .readOnly(true)
     .size(16)
-    .color(fg(0.85))
-    .bg(bgInput())
+    .foreground(fg(0.85))
+    .background(bgInput())
     .border(accent(0.4))
     .padY(2)
     .padX(4)
     .grow()
     .ariaLabel("IPv6 address")
     .bindValue(computed(() => vstatus.get().gateway6 || ""))
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().outline(accent(0.6), 1, -1));
   const prefix6Input = new Input()
     .readOnly(true)
     .size(16)
-    .color(fg(0.85))
-    .bg(bgInput())
+    .foreground(fg(0.85))
+    .background(bgInput())
     .border(accent(0.4))
     .padY(2)
     .padX(4)
     .grow()
     .ariaLabel("IPv6 prefix")
     .bindValue(computed(() => vstatus.get().prefix6 || ""))
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().outline(accent(0.6), 1, -1));
 
   // ── helpers ──
 
@@ -240,7 +244,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Legend().size(14).color(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Legend().size(14).foreground(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */
@@ -261,7 +265,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       // Grid's implicit column-stretch (the classic layout) has no flexbox
       // equivalent by default — grow() reproduces it explicitly.
       const row = new FormRow(labelText, inputW.grow(), { labelWidth: 180, gap: 6 });
-      row.labelWidget.size(16).color(fg(0.8)).nowrap();
+      row.labelWidget.size(16).foreground(fg(0.8)).nowrap();
       grid.child(row);
     }
     return grid;
@@ -413,8 +417,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .spellcheck(false)
     .placeholder("gateway.internal=10.0.2.1")
     .size(16)
-    .color(fg(0.95))
-    .bg(accent(0.06))
+    .foreground(fg(0.95))
+    .background(accent(0.06))
     .border(accent(0.3))
     .padY(4)
     .padX(7)
@@ -422,7 +426,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .minH(52)
     // base.css textarea:focus (0-1-1) also paints its inset accent outline
     // over the classic sheet's lower-specificity outline:none — restore it.
-    .focusStyle((s) => s.border(accent(0.65)).bg(accent(0.1)).outline(accent(0.6), 1, -1));
+    .focusStyle(
+      new Style().border(accent(0.65)).background(accent(0.1)).outline(accent(0.6), 1, -1),
+    );
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(
@@ -477,33 +483,33 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     );
   }
 
-  const servicesTable = new DataTable<ServiceRow>()
+  const servicesTable = new DataTable()
     .columns([
-      {
-        id: "status",
-        header: "",
-        width: 24,
-        resizable: false,
-        accessor: (r) => (r.listening ? "listening" : "not listening"),
-        cell: (r) => new Dot(8).bg(r.listening ? success(1) : fg(0.3)),
-      },
-      { id: "label", header: "Service", width: 150, accessor: (r) => r.label },
-      { id: "ipv4", header: "IPv4", width: 145, accessor: (r) => r.ipv4 },
-      { id: "ipv6", header: "IPv6", width: 250, accessor: (r) => r.ipv6 },
-      {
-        id: "copy",
-        header: "",
-        width: 60,
-        sortable: false,
-        resizable: false,
-        accessor: () => "",
-        cell: (r) => {
-          const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
-          return btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
-        },
-      },
+      { id: "status", header: "", width: 24, resizable: false },
+      { id: "label", header: "Service", width: 150 },
+      { id: "ipv4", header: "IPv4", width: 145 },
+      { id: "ipv6", header: "IPv6", width: 250 },
+      { id: "copy", header: "", width: 60, sortable: false, resizable: false },
     ])
-    .bindData(serviceRows)
+    .bindData(
+      computed(() =>
+        serviceRows.get().map((r) => {
+          const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
+          btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
+          return {
+            id: r.label,
+            cells: [
+              new Dot(8).background(r.listening ? success(1) : fg(0.3)),
+              r.label,
+              r.ipv4,
+              r.ipv6,
+              btn,
+            ],
+            sortKeys: [r.listening ? "listening" : "not listening", r.label, r.ipv4, r.ipv6, ""],
+          };
+        }),
+      ),
+    )
     .persist("yore.settings-network.services-tcpip")
     .border(accent(0.4));
 
@@ -511,9 +517,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function onCopyText(text: string, btn: Button, restore: string): void {
     if (!text) return;
     btn.writeClipboard(text);
-    btn.text("Copied!").disabled(true);
+    btn.text("Copied!").enabled(false);
     const timer = setTimeout(() => {
-      btn.text(restore).disabled(false);
+      btn.text(restore).enabled(true);
     }, 1200);
     btn.own(() => clearTimeout(timer));
   }
@@ -540,7 +546,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padR(5)
             .padB(2)
             .padL(0)
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .borderBottom(accent(0.08))
             .text("No leases."),
         );
@@ -552,7 +558,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padR(5)
             .padB(2)
             .padL(0)
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .borderBottom(accent(0.08))
             .text(val),
         );
@@ -613,7 +619,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(
           new Span()
             .size(14)
-            .color(fg(0.55))
+            .foreground(fg(0.55))
             .mT(2)
             .text(
               "When on, guests SLAAC under this host's IPv6 prefix and install a default route via the gateway.",
@@ -759,11 +765,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(6)
             .items("center")
             .mT(2)
-            .child(new Dot(8).bindColor(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
+            .child(new Dot(8).bindLight(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
             .child(
               new Span()
                 .size(14)
-                .color(fg(0.7))
+                .foreground(fg(0.7))
                 .bindText(computed(() => udpCap.get().text)),
             ),
         )
@@ -790,7 +796,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(
           new Span()
             .size(14)
-            .color(fg(0.6))
+            .foreground(fg(0.6))
             .mT(2)
             .bindText(providerNote)
             .bindVisible(computed(() => !!providerNote.get())),
@@ -813,13 +819,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .flexRow()
             .gap(7)
             .items("center")
-            .child(new Dot(9).bindColor(wanDotColor))
-            .child(new Span().size(16).color(fg(0.85)).bindText(wanStatusText)),
+            .child(new Dot(9).bindLight(wanDotColor))
+            .child(new Span().size(16).foreground(fg(0.85)).bindText(wanStatusText)),
         )
         .child(
           new Span()
             .size(14)
-            .color(accent(0.9))
+            .foreground(accent(0.9))
             .mT(2)
             .bindText(wanError)
             .bindVisible(computed(() => !!wanError.get())),
@@ -840,7 +846,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       // Inline validation banner — Notice bakes the info tone (accent border-
       // left + tint); size/padding/grow stay per-caller layout overrides.
       new Notice("info")
-        .color(accent(1))
+        .foreground(accent(1))
         .size(14)
         .padY(2)
         .padX(6)
@@ -853,7 +859,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       new Span()
         .size(14)
         .opacity(0.75)
-        .color(accent(0.9))
+        .foreground(accent(0.9))
         .grow()
         .mR(4)
         .bindText(saveStatus)
@@ -888,7 +894,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   });
 
   const root = cx.window;
-  root.title("TCP/IP").fill().clip().size(16).color(fg(0.9));
+  root.title("TCP/IP").fill().clip().size(16).foreground(fg(0.9));
   const tabs = new TabbedPane(
     [
       { value: "general", label: "General" },
@@ -896,8 +902,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       { value: "yorenet", label: "Services" },
       { value: "internet", label: "Internet" },
     ],
-    tab,
+    { variant: "connected" },
   )
+    .bindValue(tab)
+    .onChange((value) => tab.set(value))
     .pane("general", generalPanel)
     .pane("lan", lanPanel)
     .pane("yorenet", yorenetPanel)
@@ -905,7 +913,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border.
-    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 

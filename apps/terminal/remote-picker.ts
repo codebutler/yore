@@ -102,16 +102,17 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     })),
   );
 
-  const list = new SelectList<string>(items, selected, {
-    empty: "No computers are announcing a shell.",
-    onChange: (id) => {
+  const list = new SelectList<string>()
+    .bindRows(items)
+    .bindValue(selected)
+    .empty("No computers are announcing a shell.")
+    .onChange((id) => {
       clicked.set(id);
       typed.set("");
-    },
-  })
+    })
     .h(132)
     .scrollY()
-    .bg(input())
+    .background(input())
     .border(fg(0.25));
 
   const manual = new Input()
@@ -140,7 +141,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .w(400)
     .child(new Label().text("Open a shell on:"))
     .child(list)
-    .child(new Label().text("Or connect by pubkey:").color(fg(0.6)))
+    .child(new Label().text("Or connect by pubkey:").foreground(fg(0.6)))
     .child(manual)
     .child(notice);
 

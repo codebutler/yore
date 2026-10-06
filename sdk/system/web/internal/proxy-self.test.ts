@@ -71,10 +71,12 @@ function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => s
 }
 
 let fetched: { pubkey: string; path: string }[] = [];
+let servers: { hostname: string; pubkey: string }[] = [];
 
 beforeEach(() => {
   setDocumentRendererForTests((html) => html);
   fetched = [];
+  servers = [{ hostname: "MyPC", pubkey: MY_KEY }];
   setSelfKeyForTests(MY_KEY);
   setNetWebForTests({
     ensureNetworkForBrowse() {},
@@ -90,7 +92,7 @@ beforeEach(() => {
       return { body: "" };
     },
     getServers() {
-      return [];
+      return servers;
     },
   });
 });
@@ -236,4 +238,65 @@ test("empty GET forms replace the action query with an empty query", async () =>
   );
   await handleConnection(conn);
   expect(new URL(/^location: (.+)\r$/m.exec(out())![1]!).search).toBe("");
+});
+
+describe("friendly HTTP hosts", () => {
+  test("case-insensitive friendly Host with port routes on its identity address", async () => {
+    const { conn, out } = connFor("GET /index HTTP/1.1\r\nHost: MYPC:80\r\n\r\n", MY_V6);
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe(MY_KEY);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/index" }]);
+    expect(out()).toContain("my own site");
+  });
+
+  test("a discovered friendly host also routes through the IPv4 gateway", async () => {
+    servers.push({ hostname: "Other", pubkey: OTHER_KEY });
+    const { conn } = connFor("GET /next HTTP/1.1\r\nHost: other\r\n\r\n", "10.0.2.1");
+    await handleConnection(conn);
+    expect(fetched).toEqual([{ pubkey: OTHER_KEY, path: "/next" }]);
+  });
+
+  test("friendly Host cannot select a different identity from the IPv6 destination", async () => {
+    const { conn, out } = connFor(
+      "GET / HTTP/1.1\r\nHost: mypc\r\n\r\n",
+      toIpv6(IDENTITY_YORE, OTHER_KEY),
+    );
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe("");
+    expect(fetched).toEqual([]);
+    expect(out()).toContain("Surf directory");
+  });
+
+  test("an unknown Host on our own IPv6 address still gets the directory", async () => {
+    const { conn, out } = connFor("GET / HTTP/1.1\r\nHost: unknown\r\n\r\n", MY_V6);
+    await handleConnection(conn);
+    expect(fetched).toEqual([]);
+    expect(out()).toContain("Surf directory");
+  });
+
+  test("IPv6 destination disambiguates duplicate friendly names", async () => {
+    servers.push({ hostname: "mypc", pubkey: OTHER_KEY });
+    const { conn } = connFor("GET / HTTP/1.1\r\nHost: mypc\r\n\r\n", MY_V6);
+    await handleConnection(conn);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/" }]);
+  });
+
+  test("ambiguous gateway Host does not arbitrarily choose a peer", async () => {
+    servers.push({ hostname: "mypc", pubkey: OTHER_KEY });
+    const { conn, out } = connFor("GET / HTTP/1.1\r\nHost: mypc\r\n\r\n", "10.0.2.1");
+    await handleConnection(conn);
+    expect(fetched).toEqual([]);
+    expect(out()).toContain("Surf directory");
+  });
+
+  test("a mismatched key-bearing Host cannot fall back to a matching friendly name", async () => {
+    servers.push({ hostname: MY_HOST, pubkey: OTHER_KEY });
+    const { conn, out } = connFor(
+      `GET / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+      toIpv6(IDENTITY_YORE, OTHER_KEY),
+    );
+    await handleConnection(conn);
+    expect(fetched).toEqual([]);
+    expect(out()).toContain("Surf directory");
+  });
 });

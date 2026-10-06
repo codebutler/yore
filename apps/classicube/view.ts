@@ -33,7 +33,7 @@ function classicubeView(cx: ViewCx): ClassicubeView {
   // Loading / error overlay, layered over the stage; hidden once the launcher
   // is running (state === "ready"). A spinning ClassiCube cube while it loads.
   const throbber = new Throbber("classicube")
-    .color(accent(0.85))
+    .foreground(accent(0.85))
     .bindLoading(computed(() => state.get() === "idle"));
   const overlay = new Box()
     .absolute()
@@ -44,8 +44,8 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(rgb(10, 12, 28, 0.94))
-    .color(rgb(213, 217, 236))
+    .background(rgb(10, 12, 28, 0.94))
+    .foreground(rgb(213, 217, 236))
     .bindHidden(computed(() => state.get() === "ready"))
     .children([throbber, new Label().bindText(statusText).size(18)]);
 
@@ -55,7 +55,7 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .minH(0)
     .relative()
     .clip()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .children([hostBox, overlay]);
 
   const root = cx.window;

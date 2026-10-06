@@ -1,0 +1,97 @@
+sdk/wren/generated/gui/tools/DocumentAdoptRequest.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-19
+sdk/wren/runtime/form-model.test.ts
+  s_c4b48ba8b8282d::t_3ad2fdab125e5f 758
+  s_c4b48ba8b8282d::t_450ba67faff628 495,653
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_4d0347b36d2868 423-424,712,1317
+  s_c4b48ba8b8282d::t_568cd756c8eb82 11,219-231,233-236,240,293-294
+  s_c4b48ba8b8282d::t_711c4a21237ee8 237,239
+  s_c4b48ba8b8282d::t_3ad2fdab125e5f 449-451,457-459,466-468
+  s_c4b48ba8b8282d::t_28f2648de195d3 232
+  s_c4b48ba8b8282d::t_7404fd61557cee 380,386,390-392,396
+  s_c4b48ba8b8282d::t_f261cbf87b6d2c 238
+  s_c4b48ba8b8282d::t_92c5cb5b1b98d5 154,156,158,160,166-173,249,252,254-255,358-368,372,378-379,381-385,387-389,402-404,411-422,425-428,481-483,489-491,499,504-507,605,639,644,971-984,1021
+  s_c4b48ba8b8282d::t_4360ef8d7a8154 429
+sdk/wren/generated/gui/tools/host.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 15,708-818,939-944
+sdk/wren/generated/gui/tools/DocumentLayoutCloseEvent.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-21
+sdk/wren/generated/gui/tools/DocumentLayoutPaneNeededEvent.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-21
+docs/native-desktop-inventory-review.json
+  s_c4b48ba8b8282d::t_909a80921f1732 61,117,162
+sdk/gui/internal/document-layout-model.ts
+  s_c4b48ba8b8282d::t_3aacaf4b1dab8c 38,40,42,44,46,50-65,67,71,73,77,79
+  s_c4b48ba8b8282d::t_28f2648de195d3 69-70
+  s_c4b48ba8b8282d::t_fa610517088508 32
+apps/wrench/view.ts
+  s_c4b48ba8b8282d::t_d96dba39ee0075 2181
+sdk/wren/generated/designer/DocumentLayout.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-138,155-224
+  s_c4b48ba8b8282d::t_3ad2fdab125e5f 139-154
+sdk/wren/generated/gui/tools/DocumentLayout.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-23,25-152,154-236
+  s_c4b48ba8b8282d::t_0d2544c6876469 24,153
+.claude/rules/gui-apps.md
+  s_c4b48ba8b8282d::t_04eeaa169a1869 801-802,806-809,819-822
+sdk/wren/generated/gui/tools/DocumentLayoutValue.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-12,14,16-19
+  s_c4b48ba8b8282d::t_0d2544c6876469 13,15
+sdk/wren/generated/gui/tools/DocTree.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-37
+sdk/wren/generated/designer/index.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 29,145
+apps/surf/view.ts
+  s_c4b48ba8b8282d::t_18619d8bb4c54a 322
+  s_c4b48ba8b8282d::t_d96dba39ee0075 311
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_c4b48ba8b8282d::t_d96dba39ee0075 2,152,315,420
+  s_c4b48ba8b8282d::t_18619d8bb4c54a 180,182
+  s_c4b48ba8b8282d::t_4d0347b36d2868 367,369-372
+sdk/gui/internal/widgets/document-tab-row.ts
+  s_c4b48ba8b8282d::t_d448842c33bf06 21,23-24,27-28,30-31,36
+docs/wren/SIGNATURES.md
+  s_c4b48ba8b8282d::t_40514d1217e06e 4958-4998,5107-5117,5119-5142,5251-5282
+  s_c4b48ba8b8282d::t_0d2544c6876469 5118
+  s_c4b48ba8b8282d::t_e56ce86175a2e3 5283
+sdk/gui/document-layout.ts
+  s_c4b48ba8b8282d::t_b8a1945386f965 5-7,14
+sdk/gui/tools.ts
+  s_c4b48ba8b8282d::t_75e68be6f31afa 113-130
+sdk/gui/internal/widgets/document-layout-persist.test.ts
+  s_c4b48ba8b8282d::t_d96dba39ee0075 61
+sdk/wren/generated/gui/tools/DocumentLayoutEmptyEvent.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-15
+sdk/wren/generated/gui/tools/DocumentLayoutPressEvent.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-15
+apps/terminal/view.ts
+  s_c4b48ba8b8282d::t_d96dba39ee0075 79
+docs/wren/declarations/gui/tools.wren
+  s_c4b48ba8b8282d::t_0d2544c6876469 1477-1478
+  s_c4b48ba8b8282d::t_40514d1217e06e 45-63,1120-1261,1466-1476,1479-1525,1691-1731
+sdk/wren/generated/gui/tools/DocumentLayoutActivateEvent.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-21
+sdk/wren/gen/designer.test.ts
+  s_c4b48ba8b8282d::t_0d2544c6876469 55
+sdk/wren/generated/gui/tools/DocumentLayoutGroup.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 1-19
+sdk/wren/generated/gui/tools/index.ts
+  s_c4b48ba8b8282d::t_40514d1217e06e 17,29-32,48-52,66,78-81,97-101,104,121,133-136,152-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62928918d436e4a8942aab341aabf632fff9f123",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

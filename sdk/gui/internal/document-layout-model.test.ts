@@ -4,6 +4,7 @@ import {
   activateTab,
   documentLayout,
   effectiveTarget,
+  fitWindowRect,
   findGroup,
   focusGroup,
   focusedGroup,
@@ -355,4 +356,30 @@ test("a split of a tab off its own lone group is shown as a join", () => {
   const keep = { kind: "split", group: "g1", side: "left" } as const;
   expect(effectiveTarget(v, "a", keep)).toBe(keep);
   expect(effectiveTarget(v, "c", keep)).toBe(keep);
+});
+
+test("a torn-off window's rect is pulled inside the screen when it fits", () => {
+  const area = { width: 1280, height: 800 };
+  expect(fitWindowRect({ x: 300, y: 560, width: 560, height: 360 }, area)).toEqual({
+    x: 300,
+    y: 440,
+    width: 560,
+    height: 360,
+  });
+  expect(fitWindowRect({ x: -50, y: -20, width: 560, height: 360 }, area)).toEqual({
+    x: 0,
+    y: 0,
+    width: 560,
+    height: 360,
+  });
+  // Larger than the screen: shrunk to it, at the origin.
+  expect(fitWindowRect({ x: 900, y: 700, width: 2000, height: 1000 }, area)).toEqual({
+    x: 0,
+    y: 0,
+    width: 1280,
+    height: 800,
+  });
+  // No screen known: unchanged.
+  const rect = { x: 5, y: 6, width: 7, height: 8 };
+  expect(fitWindowRect(rect, { width: 0, height: 0 })).toBe(rect);
 });

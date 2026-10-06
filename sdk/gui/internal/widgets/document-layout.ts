@@ -23,6 +23,7 @@
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { viewport } from "../../../platform/viewport.ts";
 import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import {
   computed,
@@ -39,6 +40,7 @@ import {
   documentLayout,
   effectiveTarget,
   findGroup,
+  fitWindowRect,
   insertTab,
   focusGroup,
   focusedGroup,
@@ -357,12 +359,15 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     void this.#windowHost.open({
       owner,
       tab: id,
-      rect: {
-        x: (bounds?.left ?? 80) + 40,
-        y: (bounds?.top ?? 80) + 40,
-        width: Math.max(320, Math.round(bounds?.width ?? 640)),
-        height: Math.max(240, Math.round(bounds?.height ?? 440)),
-      },
+      rect: fitWindowRect(
+        {
+          x: (bounds?.left ?? 80) + 40,
+          y: (bounds?.top ?? 80) + 40,
+          width: Math.max(320, Math.round(bounds?.width ?? 640)),
+          height: Math.max(240, Math.round(bounds?.height ?? 440)),
+        },
+        viewport(),
+      ),
     });
     return this;
   }
@@ -784,12 +789,15 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
           void this.#windowHost.open({
             owner,
             tab,
-            rect: {
-              x: Math.round(sample.x - 30),
-              y: Math.round(sample.y - 10),
-              width: Math.max(320, Math.round(size.width)),
-              height: Math.max(240, Math.round(size.height)),
-            },
+            rect: fitWindowRect(
+              {
+                x: Math.round(sample.x - 30),
+                y: Math.round(sample.y - 10),
+                width: Math.max(320, Math.round(size.width)),
+                height: Math.max(240, Math.round(size.height)),
+              },
+              viewport(),
+            ),
           });
       }
     }

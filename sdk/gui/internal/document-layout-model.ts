@@ -394,6 +394,24 @@ export function resizeAt(
   return normalize({ ...value, root });
 }
 
+/** A new window's frame pulled inside `area` (the screen, in pixels): shrunk
+ *  to it when larger, then shifted so all of it shows. An unknown area (no
+ *  screen installed) leaves `rect` alone. */
+export function fitWindowRect(
+  rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  area: { readonly width: number; readonly height: number },
+): { x: number; y: number; width: number; height: number } {
+  if (!(area.width > 0) || !(area.height > 0)) return rect;
+  const width = Math.min(rect.width, area.width);
+  const height = Math.min(rect.height, area.height);
+  return {
+    x: Math.round(Math.max(0, Math.min(rect.x, area.width - width))),
+    y: Math.round(Math.max(0, Math.min(rect.y, area.height - height))),
+    width,
+    height,
+  };
+}
+
 // ── Regions ─────────────────────────────────────────────────────────────────
 
 function contains(rect: DocRect, x: number, y: number): boolean {

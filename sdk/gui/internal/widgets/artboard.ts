@@ -111,6 +111,7 @@ function axis(value: ArtboardSize | undefined, key: "width" | "height", fallback
 export class Artboard extends Box {
   readonly #stage: Box;
   readonly #outline: Box;
+  readonly #extent: Box;
   readonly #handles: Handle[] = [];
   #size: ArtboardSize = { width: 0, height: 0 };
   #insets: ArtboardInsets = NO_INSETS;
@@ -145,7 +146,13 @@ export class Artboard extends Box {
       .pointerEvents("none")
       .z(4)
       .setHidden(true);
-    this.children([this.#stage, this.#outline]);
+    // The scroll extent: an empty box from the backdrop's corner to the
+    // surface's far edge plus the margin again, so a surface larger than the
+    // backdrop scrolls to the same gap after it as before it — with or
+    // without resize handles (absolute children's margins never extend the
+    // scrollable area; their boxes do).
+    this.#extent = new Box().absolute().top(0).left(0).pointerEvents("none").ariaHidden();
+    this.children([this.#stage, this.#outline, this.#extent]);
 
     pointerStream(this, {
       onMove: (p) => {
@@ -193,8 +200,9 @@ export class Artboard extends Box {
     return this.own(effect(() => this.surfaceSize(size.get())));
   }
 
-  /** Space between the backdrop's bevel and the surface's top-left corner.
-   *  Default 1px: Brush's canvas sits right inside the bevel. */
+  /** Space between the backdrop's bevel and the surface's top-left corner,
+   *  and the scrollable space past its bottom-right corner. Default 1px:
+   *  Brush's canvas sits right inside the bevel. */
   surfaceMargin(px: number): this {
     this.#margin = Math.max(0, px);
     this.#stage.top(this.#margin).left(this.#margin);
@@ -287,6 +295,7 @@ export class Artboard extends Box {
   #place(): void {
     const { width: w, height: h } = this.#outer(this.#size);
     this.#stage.w(w).h(h);
+    this.#extent.w(this.#margin * 2 + w).h(this.#margin * 2 + h);
     for (const { edge, widget } of this.#handles) {
       const x = edge === "bottom" ? Math.round(w / 2) : w;
       const y = edge === "right" ? Math.round(h / 2) : h;

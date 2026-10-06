@@ -28,7 +28,7 @@ export const Voice = defineClass("Voice", {
     speak: method(
       { text: t.string },
       t.bool,
-      "Speaks `text`, and returns once it has been said (true), or at once when there was nothing to say (false).",
+      "Speaks `text`, and returns once it has been said (true), or false when there was nothing to say or it was cut off.",
       { docs: "Speaking again cuts off what it was saying." },
     ),
     unlock: method(

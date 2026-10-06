@@ -608,6 +608,8 @@ export function preludeSource(
     // Each form's base class, before the project's text declares the form
     // on it (runnableFormCode).
     ...(forms.length ? ['import "gui/form" for Form'] : []),
+    // `live { … }` on a form or a UserControl is a Computed (F16 § 2.1).
+    ...(forms.length || userControls.length ? ['import "std/signal" for Signal'] : []),
     ...forms.map((f) =>
       formBaseSource({
         id: f.id,

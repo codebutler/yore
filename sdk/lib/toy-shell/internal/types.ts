@@ -1,3 +1,4 @@
+import type { DesktopObstacleKind } from "../../../system/wallpaper.ts";
 // Type-only declarations for the toy-shell frame (sdk/lib/toy-shell.ts) and
 // the shared shape of each toy game's `./game.ts` module. No runtime code —
 // every export here is an `interface`/`type` imported `type`-only from
@@ -23,7 +24,12 @@
 
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../../platform/dom.ts";
+import type {
+  KeySample,
+  PointerStreamOpts,
+  Rect,
+  Dispose,
+} from "../../../platform/renderer/dom/dom.ts";
 import type { Box, StatusBar, Toolbar, Window } from "../../../gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
@@ -67,19 +73,19 @@ export interface ToyHost {
   getWidth(): number;
   getHeight(): number;
   onResize(fn: () => void): void;
-  getObstacleRects(selectors?: string[]): ObstacleRect[];
+  getObstacleRects(kinds?: readonly DesktopObstacleKind[]): ObstacleRect[];
   /** Punch the obstacle with this id (collapse + nudge its window cluster by
    *  dx/dy) — the DOM-owning reaction to a game hitting a real desktop
    *  window. No-op on the windowed host (there are no desktop obstacles
    *  there). See sdk/system/wallpaper/internal/desktop-obstacles.ts's `punchObstacle`. */
   punchObstacle(id: string, dx: number, dy: number): void;
-  getObstacleCellSet(cell: number, selectors?: string[]): Set<string>;
+  getObstacleCellSet(cell: number, kinds?: readonly DesktopObstacleKind[]): Set<string>;
   fillObstacleMask(
     buf: Uint8Array | number[],
     cell: number,
     cols: number,
     rows: number,
-    selectors?: string[],
+    kinds?: readonly DesktopObstacleKind[],
   ): void;
   registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose;
   /** Free pointer stream on the host's own canvas — replaces the classic

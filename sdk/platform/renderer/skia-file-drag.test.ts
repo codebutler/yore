@@ -11,8 +11,8 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-function fixture(blocked = false) {
-  const surface = kit.MakeSurface(300, 100)!;
+function fixture(blocked = false, scale = 1) {
+  const surface = kit.MakeSurface(300 * scale, 100 * scale)!;
   const text = new SkiaText(kit, {});
   const trees: SkiaTree[] = [];
   const renderer = new SkiaWidgetRenderer("direct", () => [...trees].reverse());
@@ -48,7 +48,7 @@ function fixture(blocked = false) {
       kit,
       surface,
       text,
-      scale: 1,
+      scale,
       left: Math.min(index, 1) * 100,
       palette: themePalette("light"),
       environment: {
@@ -577,6 +577,123 @@ test("drag leave during source unmount cannot retire its replacement root", () =
     expect(replacement!.stopped).toBe(false);
   } finally {
     if (replacement) app.renderer.unmount(replacement);
+    app.dispose();
+  }
+});
+
+test("external host files reach the topmost target once with exact bytes and point", () => {
+  const app = fixture();
+  try {
+    const received: unknown[] = [];
+    app.target.fileDropTarget({
+      onDrop: () => {
+        throw new Error("internal drop must not run");
+      },
+      onExternalDrop: (files, point) => {
+        received.push({ files, point });
+      },
+    });
+    const accept = app.renderer.acceptExternalFileDrop(150, 20);
+    expect(accept).not.toBeNull();
+    const files = [
+      { name: "é.bin", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 1]) },
+    ];
+    expect(accept!(files)).toBe(true);
+    expect(accept!(files)).toBe(false);
+    expect(received).toEqual([{ files, point: { x: 150, y: 20 } }]);
+  } finally {
+    app.dispose();
+  }
+});
+
+for (const invalidate of ["replacement", "unmount", "cancel", "next-drag"] as const)
+  test(`pending external file read cannot deliver after ${invalidate}`, () => {
+    const app = fixture();
+    try {
+      let drops = 0;
+      const target = {
+        onDrop() {},
+        onExternalDrop() {
+          drops++;
+        },
+      };
+      app.target.fileDropTarget(target);
+      const accept = app.renderer.acceptExternalFileDrop(150, 20)!;
+      expect(accept).not.toBeNull();
+      if (invalidate === "replacement") app.target.fileDropTarget({ ...target });
+      if (invalidate === "unmount") app.mounts[1].dispose();
+      if (invalidate === "cancel") app.renderer.cancelExternalFileDrag();
+      if (invalidate === "next-drag") app.renderer.externalFileOver(150, 20);
+      expect(accept([{ name: "a", mime: "text/plain", bytes: new Uint8Array() }])).toBe(false);
+      expect(drops).toBe(0);
+    } finally {
+      app.dispose();
+    }
+  });
+
+test("opaque roots and targets without external admission reject OS drops", () => {
+  for (const blocked of [false, true]) {
+    const app = fixture(blocked);
+    try {
+      if (blocked) app.target.fileDropTarget({ onDrop() {}, onExternalDrop() {} });
+      expect(app.renderer.acceptExternalFileDrop(150, 20)).toBeNull();
+    } finally {
+      app.dispose();
+    }
+  }
+});
+
+test("external drop coordinates stay logical at doubled display scale", () => {
+  const app = fixture(false, 2);
+  try {
+    let point: unknown;
+    app.target.fileDropTarget({
+      onDrop() {},
+      onExternalDrop(_files, at) {
+        point = at;
+      },
+    });
+    const accept = app.renderer.acceptExternalFileDrop(150, 35);
+    expect(accept).not.toBeNull();
+    expect(
+      accept!([{ name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() }]),
+    ).toBe(true);
+    expect(point).toEqual({ x: 150, y: 35 });
+  } finally {
+    app.dispose();
+  }
+});
+
+test("only leaving the desktop exports the prepared snapshot, retiring the internal gesture once", async () => {
+  const app = fixture();
+  try {
+    const file = { name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() };
+    let exported = 0;
+    let ended = 0;
+    app.source.fileDragSource({
+      paths: () => ["/Home/empty"],
+      prepareExport: async () => file,
+      onEnd() {
+        ended++;
+      },
+    });
+    app.trees[0].events({ type: "file-drag-prepare", id: app.source.id });
+    await Promise.resolve();
+    app.renderer.exportFile = (value) => {
+      expect(value).toBe(file);
+      exported++;
+      return true;
+    };
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    expect(exported).toBe(0);
+    app.pointer("move", 310);
+    expect(exported).toBe(1);
+    expect(ended).toBe(1);
+    app.pointer("up", 310);
+    expect(exported).toBe(1);
+    expect(ended).toBe(1);
+  } finally {
     app.dispose();
   }
 });

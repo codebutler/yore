@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../sdk/system/database.ts";
+
 // Minimal IDB wrapper for Wire's partial-download state. One database
 // (`wire`), one object store (`wire_partials`), keyed by `reqId`. Each
 // row stores enough state to resume an interrupted download from its
@@ -9,23 +11,20 @@ const DB_NAME = "wire";
 const DB_VERSION = 1;
 const STORE = "wire_partials";
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        db.createObjectStore(STORE, { keyPath: "reqId" });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return dbPromise;
-}
+const openDb = createBrowserDatabaseCache(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE, { keyPath: "reqId" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }),
+);
 
 function tx(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return openDb().then((db) => db.transaction(STORE, mode).objectStore(STORE));

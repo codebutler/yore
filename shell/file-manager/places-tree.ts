@@ -25,7 +25,8 @@ import {
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
-import { glyphForEntry } from "../../sdk/system/icons.ts";
+import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
+import type { TreeNodeGlyph } from "../../sdk/gui/lists.ts";
 import {
   supportsHostMounts,
   mountHostFolder,
@@ -38,6 +39,7 @@ export interface TreeNodeData {
   id: string;
   label: string;
   icon?: string;
+  glyph?: TreeNodeGlyph;
   children?: TreeNodeData[];
 }
 
@@ -64,9 +66,15 @@ function pathLeaf(path: string): string {
   return i < 0 ? path : path.slice(i + 1) || path;
 }
 
-function folderIcon(entry: Parameters<typeof glyphForEntry>[0]): string {
-  const g = glyphForEntry(entry);
-  return typeof g === "string" ? g : "px-folder";
+function folderIcon(entry: Parameters<typeof glyphForEntry>[0]): GlyphSpec {
+  return glyphForEntry(entry) ?? "px-folder";
+}
+
+// A Tree node takes a plain glyph name or a composed glyph.
+function iconFields(spec: GlyphSpec): Pick<TreeNodeData, "icon" | "glyph"> {
+  if (typeof spec === "string") return { icon: spec };
+  const { base, inside, overlay, img } = spec;
+  return { glyph: { base, inside, overlay, img } };
 }
 
 // ── Mount classification ──────────────────────────────────────────────────
@@ -176,7 +184,7 @@ export function createTreeStore(opts: {
         const node: TreeNodeData = {
           id: e.path as string,
           label: e.name || pathLeaf(e.path as string),
-          icon: folderIcon(e),
+          ...iconFields(folderIcon(e)),
         };
         let hasSub = false;
         try {
@@ -193,15 +201,14 @@ export function createTreeStore(opts: {
   // Build a top-level node for a mounted volume (icon from its root xattrs;
   // children lazily loaded on expand like any node).
   async function buildMountRoot(path: string, label: string): Promise<TreeNodeData> {
-    let icon = "px-folder";
+    let icon: GlyphSpec = "px-folder";
     try {
       const s = await vfsStat(path);
-      const g = glyphForEntry(s);
-      if (typeof g === "string") icon = g;
+      icon = folderIcon(s);
     } catch {
       /* ignore */
     }
-    const node: TreeNodeData = { id: path, label, icon };
+    const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
     if (path === NEIGHBORS_MOUNT) {
       // Don't probe the netFS root for children just to draw a disclosure
       // triangle: listing /Neighbors is a "browse" and lazily dials the

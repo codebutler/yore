@@ -55,6 +55,24 @@ interface WidgetRecipeDefaults {
   readonly nonFirstSibling?: PaintState;
 }
 
+export const TOOLBAR_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    align: "center",
+    minWidth: { unit: "px", value: 0 },
+    minHeight: { unit: "px", value: 30 },
+    gap: 4,
+    padding: { top: 4, right: 6, bottom: 4, left: 6 },
+    overflowX: "hidden",
+    overflowY: "hidden",
+  },
+  paint: {
+    borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    background: { token: "accent", opacity: 0.04 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
 export const TOOL_BUTTON_DEFAULTS = {
   layout: {
     boxSizing: "border-box",
@@ -513,43 +531,45 @@ export function resolveWidgetStyle(
   base?: { readonly layout?: LayoutState; readonly paint?: PaintState },
 ): { layout: LayoutState; paint: PaintState } {
   const defaults: WidgetRecipeDefaults | undefined =
-    paint.recipe === "button"
-      ? BUTTON_DEFAULTS
-      : paint.recipe === "tool-button"
-        ? TOOL_BUTTON_DEFAULTS
-        : paint.recipe === "tint-button"
-          ? TINT_BUTTON_DEFAULTS
-          : paint.recipe === "ghost-button"
-            ? GHOST_BUTTON_DEFAULTS
-            : paint.recipe === "status-bar"
-              ? STATUS_BAR_DEFAULTS
-              : paint.recipe === "data-table-header"
-                ? DATA_TABLE_HEADER_DEFAULTS
-                : paint.recipe === "data-table-header-sortable"
-                  ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
-                  : paint.recipe === "segmented-bar"
-                    ? SEGMENTED_BAR_DEFAULTS
-                    : paint.recipe === "segmented-item"
-                      ? SEGMENTED_ITEM_DEFAULTS
-                      : paint.recipe === "segmented-pill-bar"
-                        ? SEGMENTED_PILL_BAR_DEFAULTS
-                        : paint.recipe === "segmented-pill-item"
-                          ? SEGMENTED_PILL_ITEM_DEFAULTS
-                          : paint.recipe === "tabs"
-                            ? TABS_DEFAULTS
-                            : paint.recipe === "tab"
-                              ? TAB_DEFAULTS
-                              : paint.recipe === "tabs-subtle"
-                                ? TABS_SUBTLE_DEFAULTS
-                                : paint.recipe === "tab-subtle"
-                                  ? TAB_SUBTLE_DEFAULTS
-                                  : paint.recipe === "tabs-connected"
-                                    ? TABS_CONNECTED_DEFAULTS
-                                    : paint.recipe === "tab-connected"
-                                      ? TAB_CONNECTED_DEFAULTS
-                                      : paint.recipe === "tab-panel"
-                                        ? TAB_PANEL_DEFAULTS
-                                        : undefined;
+    paint.recipe === "toolbar"
+      ? TOOLBAR_DEFAULTS
+      : paint.recipe === "button"
+        ? BUTTON_DEFAULTS
+        : paint.recipe === "tool-button"
+          ? TOOL_BUTTON_DEFAULTS
+          : paint.recipe === "tint-button"
+            ? TINT_BUTTON_DEFAULTS
+            : paint.recipe === "ghost-button"
+              ? GHOST_BUTTON_DEFAULTS
+              : paint.recipe === "status-bar"
+                ? STATUS_BAR_DEFAULTS
+                : paint.recipe === "data-table-header"
+                  ? DATA_TABLE_HEADER_DEFAULTS
+                  : paint.recipe === "data-table-header-sortable"
+                    ? DATA_TABLE_HEADER_SORTABLE_DEFAULTS
+                    : paint.recipe === "segmented-bar"
+                      ? SEGMENTED_BAR_DEFAULTS
+                      : paint.recipe === "segmented-item"
+                        ? SEGMENTED_ITEM_DEFAULTS
+                        : paint.recipe === "segmented-pill-bar"
+                          ? SEGMENTED_PILL_BAR_DEFAULTS
+                          : paint.recipe === "segmented-pill-item"
+                            ? SEGMENTED_PILL_ITEM_DEFAULTS
+                            : paint.recipe === "tabs"
+                              ? TABS_DEFAULTS
+                              : paint.recipe === "tab"
+                                ? TAB_DEFAULTS
+                                : paint.recipe === "tabs-subtle"
+                                  ? TABS_SUBTLE_DEFAULTS
+                                  : paint.recipe === "tab-subtle"
+                                    ? TAB_SUBTLE_DEFAULTS
+                                    : paint.recipe === "tabs-connected"
+                                      ? TABS_CONNECTED_DEFAULTS
+                                      : paint.recipe === "tab-connected"
+                                        ? TAB_CONNECTED_DEFAULTS
+                                        : paint.recipe === "tab-panel"
+                                          ? TAB_PANEL_DEFAULTS
+                                          : undefined;
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,
@@ -611,5 +631,17 @@ export function resolveWidgetStyle(
     resolvedPaint = { ...resolvedPaint, ...defaults.disabledDirectIcon };
   }
   if (context.selected) apply(states.selected);
+  // Ellipsis clips descendants as well as the node's own text. DOM realizes
+  // this contract with overflow:hidden; retain it for composed table cells too.
+  if (resolvedPaint.typography?.ellipsis) {
+    return {
+      layout: {
+        ...resolvedLayout,
+        overflowX: resolvedLayout.overflowX ?? "hidden",
+        overflowY: resolvedLayout.overflowY ?? "hidden",
+      },
+      paint: resolvedPaint,
+    };
+  }
   return { layout: resolvedLayout, paint: resolvedPaint };
 }

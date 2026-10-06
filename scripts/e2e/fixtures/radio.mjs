@@ -4,8 +4,8 @@ import { Button } from "/sdk/gui/internal/widgets/button.ts";
 import { Column } from "/sdk/gui/internal/widgets/column.ts";
 import { Radio } from "/sdk/gui/internal/widgets/radio.ts";
 import { createSemanticGroupScope } from "/sdk/gui/internal/semantic-group-scope.ts";
-import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+import { DomWidgetRenderer } from "/sdk/platform/renderer/dom/dom-renderer.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export function mountRadioFixture(multipleChecked = false) {
   const host = document.createElement("div");

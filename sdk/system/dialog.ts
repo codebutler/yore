@@ -42,10 +42,11 @@
  * @wren-service
  */
 
+import { calculatedLength, environmentLength, px } from "../gui/toolkit.ts";
 import { semanticWindowHandle, requireSemanticWindow } from "./windows/internal/semantic-window.ts";
 
 import { Color } from "../std/color.ts";
-import type { WindowHandle } from "../platform/window.ts";
+import type { WindowHandle } from "../platform/renderer/dom/window.ts";
 import type { ColorChange } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
 import { Font } from "../std/font.ts";
@@ -53,7 +54,14 @@ import { Font } from "../std/font.ts";
 // The file pickers are part of the dialog service (tree-reorg plan § 2.3):
 // Dialog.openFile / Dialog.openFolder / Dialog.saveFile in Wren. The general
 // pickPath engine under them stays internal.
-export { openFileDialog, openFolderDialog, saveFileDialog } from "./dialog/internal/file-picker.ts";
+import { dateTimeDialog } from "./dialog/internal/date-picker.ts";
+export { dateTimeDialog, type DateTimeDialogOptions } from "./dialog/internal/date-picker.ts";
+export {
+  openFileDialog,
+  openFilesDialog,
+  openFolderDialog,
+  saveFileDialog,
+} from "./dialog/internal/file-picker.ts";
 export type {
   FileKind,
   OpenFileOptions,
@@ -223,6 +231,12 @@ export interface PickerDialogOptions {
   signal?: AbortSignal;
 }
 
+/** Color chooser options, including formats which can only store fixed RGB. */
+export interface ColorDialogOptions extends PickerDialogOptions {
+  /** Return a fixed RGB color; hide controls for different light/dark colors. */
+  fixed?: boolean;
+}
+
 /**
  * A colour picker starting at color; returns the Color chosen, or null.
  *
@@ -242,9 +256,9 @@ export interface PickerDialogOptions {
  */
 export async function colorDialog(
   color?: Color | null,
-  opts: PickerDialogOptions = {},
+  opts: ColorDialogOptions = {},
 ): Promise<Color | null> {
-  const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
+  const [{ Box, ColorPickerPanel, resolveColorHex }, { desktopEnvironment }] = await Promise.all([
     loadToolkit(),
     import("./environment/internal/ui-environment.ts"),
   ]);
@@ -254,8 +268,8 @@ export async function colorDialog(
     parent && "requireEnvironment" in parent
       ? widgetKernel(parent).requireEnvironment()
       : desktopEnvironment();
-  let current = start;
-  const panel = new ColorPickerPanel({ value: start, environment }).onChange(
+  let current = opts.fixed ? Color.hex(resolveColorHex(start, environment)) : start;
+  const panel = new ColorPickerPanel({ value: current, environment, fixed: opts.fixed }).onChange(
     (change: ColorChange) => {
       if (change.phase !== "cancel") current = change.value;
     },
@@ -504,7 +518,11 @@ export function progressDialog(
 
       const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
-        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+        btnsBox
+          .padT(12)
+          .padX(16)
+          .padB(calculatedLength(px(12), "add", environmentLength("safe-area-inset-bottom")))
+          .gap(10);
       }
       const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
@@ -516,7 +534,7 @@ export function progressDialog(
         // .yore-dialog gives the dialog frame; `center` lands it centered
         // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
         // nothing dims and the desktop stays interactive.
-        classNames: "yore-dialog",
+        dialog: "alert",
         center: true,
         noMinimize: true,
         noMaximize: true,
@@ -625,15 +643,6 @@ export async function promptDialog(
   return value;
 }
 
-// promptDate — single native <input type="date"> in a system dialog.
-// Resolves to the picked 'YYYY-MM-DD' string on OK (empty string if the
-// field was cleared), or null on Cancel/Escape. The native date control is
-// a documented primitive gap (CLAUDE.md); keeping its DOM here lets toolkit
-// apps request a date without touching the DOM themselves.
-//
-//   const due = await promptDate({ title: 'Due Date', defaultValue: '2003-06-30' });
-//   if (due == null) return; // cancelled
-//
 /**
  * Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
  *
@@ -645,28 +654,5 @@ export async function promptDialog(
  * ```
  */
 export async function promptDate(opts: DatePromptOptions = {}): Promise<string | null> {
-  const { Box, Input, fg, accent } = await loadToolkit();
-  const body = new Box().flexRow().justify("center").padY(4);
-  const input = new Input({ bare: true })
-    .font("'VT323', monospace")
-    .size(16)
-    .padX(8)
-    .padY(4)
-    .bg("var(--bg-input)")
-    .color(fg(1))
-    .border(accent(0.5));
-  input.type("date");
-  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
-  body.child(input);
-  // openDialog focuses the first input field once the dialog is mounted.
-  const ok = await customDialog({
-    title: opts.title,
-    body,
-    okLabel: opts.okLabel,
-    cancelLabel: opts.cancelLabel,
-    parent: opts.parent,
-    signal: opts.signal,
-  }).result();
-  if (!ok) return null;
-  return input.getValue();
+  return dateTimeDialog({ ...opts, type: "date", value: opts.defaultValue });
 }

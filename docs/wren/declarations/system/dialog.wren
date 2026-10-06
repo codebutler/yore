@@ -3,6 +3,11 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record ColorDialogOptions {
+  fixed as Bool or Null
+  title as String or Null
+}
+
 record CustomDialogOptions {
   title as String or Null
   body as WidgetNode or Null
@@ -10,7 +15,6 @@ record CustomDialogOptions {
   cancelLabel as String or Null
   extraButtons as List(of DialogExtraButton) or Null
   cancel as Bool or Null
-  windowClass as String or Null
   growBody as Bool or Null
   primaryEnabled as Bool or Null
   resize as DialogResize or Null
@@ -22,6 +26,18 @@ record DatePromptOptions {
   defaultValue as String or Null
   okLabel as String or Null
   cancelLabel as String or Null
+}
+
+record DateTimeDialogOptions {
+  value as String or Null
+  title as String or Null
+  okLabel as String or Null
+  cancelLabel as String or Null
+  type as "date" or "time" or "datetime-local"
+  min as String or Null
+  max as String or Null
+  step as String or Null
+  stepBase as String or Null
 }
 
 record DialogExtraButton {
@@ -53,6 +69,7 @@ record OpenFileOptions {
   title as String or Null
   folder as String or Null
   kinds as List(of "note" or "image" or "music" or "movie" or "file") or Null
+  fileAccept as String or Null
   okLabel as String or Null
 }
 
@@ -117,7 +134,7 @@ class Dialog {
   static pickColor(color as Color) as Color or Null
 
   // A colour picker starting at color; returns the Color chosen, or null.
-  static pickColor(color as Color, opts as PickerDialogOptions) as Color or Null
+  static pickColor(color as Color, opts as ColorDialogOptions) as Color or Null
 
   // A font picker starting at font; returns the Font chosen, or null.
   static pickFont() as Font or Null
@@ -154,11 +171,20 @@ class Dialog {
   // cleared), or null on Cancel.
   static promptDate(opts as DatePromptOptions) as String or Null
 
+  // A themed calendar and editable date/time field. null cancels; "" clears.
+  static pickDateTime(options as DateTimeDialogOptions) as String or Null
+
   // The desktop's file picker; returns the chosen file's path, or null.
   static openFile() as String or Null
 
   // The desktop's file picker; returns the chosen file's path, or null.
   static openFile(opts as OpenFileOptions) as String or Null
+
+  // Choose several files; returns only the paths explicitly selected.
+  static openFiles() as List(of String) or Null
+
+  // Choose several files; returns only the paths explicitly selected.
+  static openFiles(opts as OpenFileOptions) as List(of String) or Null
 
   // The desktop's folder picker; returns the chosen folder's path, or null.
   static openFolder() as String or Null

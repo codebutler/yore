@@ -2,15 +2,15 @@
 import { inspectImportGraph } from "./renderer/import-graph.mjs";
 
 const browserModules = new Set([
-  "sdk/platform/dom.ts",
+  "sdk/platform/renderer/dom/dom.ts",
   "sdk/platform/events.ts",
-  "sdk/platform/window.ts",
-  "sdk/platform/theme.ts",
+  "sdk/platform/renderer/dom/window.ts",
+  "sdk/platform/renderer/dom/theme.ts",
   "sdk/platform/fonts.ts",
   "sdk/platform/storage.ts",
-  "sdk/platform/renderer/window-frame-renderer.ts",
-  "sdk/platform/renderer/app-styles.ts",
-  "sdk/platform/renderer/toolkit-styles.ts",
+  "sdk/platform/renderer/dom/window-frame-renderer.ts",
+  "sdk/platform/renderer/dom/app-styles.ts",
+  "sdk/platform/renderer/dom/toolkit-styles.ts",
 ]);
 const vendorRoots = [
   "vendor/yoga/",
@@ -36,6 +36,7 @@ const result = inspectImportGraph({
   ],
   forbidden: (name, dependency) =>
     name.startsWith("sdk/platform/renderer/dom-") ||
+    name.startsWith("sdk/platform/renderer/dom/") ||
     browserModules.has(name) ||
     name.startsWith("../") ||
     ((name.startsWith("node_modules/") || name.startsWith("vendor/")) &&

@@ -771,7 +771,7 @@ assert.equal(
   "the shares add up to the total",
 );
 await click("Save…");
-await until("the Save As picker", () => !!document.querySelector(".yore-file-picker-dialog"));
+await until("the Save As picker", () => !!document.querySelector(".yore-dialog-resizable"));
 await sleep(600);
 ab("press", "Enter");
 await until("saved", () => /Saved \/Home\/Documents\/Bill\.json/.test(window.__smokeRunText()));
@@ -780,10 +780,10 @@ await until("the New sheet", () => /Start a new bill/.test(window.__smokeDialogT
 ab("press", "Enter"); // New Bill, the first button
 await until("an empty bill", () => /Add the people who are paying/.test(window.__smokeRunText()));
 await click("Open…");
-await until("the Open picker", () => !!document.querySelector(".yore-file-picker-dialog"));
+await until("the Open picker", () => !!document.querySelector(".yore-dialog-resizable"));
 await sleep(800);
 const picked = evaluate(() => {
-  const picker = document.querySelector(".yore-file-picker-dialog");
+  const picker = document.querySelector(".yore-dialog-resizable");
   const all = [];
   const walk = (node) => {
     for (const child of node.children ?? []) {

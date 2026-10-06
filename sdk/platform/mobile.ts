@@ -1,3 +1,4 @@
+import { markMobileDocument } from "./renderer/dom/document-state.ts";
 // Browser realization of the shell's mobile-mode policy.
 
 let zoomGuardsInstalled = false;
@@ -69,6 +70,6 @@ export function initializeMobileShell(): boolean {
   if (typeof document === "undefined") return mobile;
   // Page pinch-zoom breaks the desktop on ANY touch screen, tablets included.
   if (mobile || coarsePointer()) installZoomGuards();
-  if (mobile) document.documentElement.classList.add("mobile");
+  if (mobile) markMobileDocument();
   return mobile;
 }

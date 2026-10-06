@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="230" viewBox="0 0 760 230" role="img" aria-labelledby="title description">
+  <title id="title">One pixel, two answers</title>
+  <desc id="description">The shipped Gecko disc returned orange RGBA 255, 64, 0, 255 from WebGL readPixels. The corresponding Surf screenshot pixel was blue RGBA 0, 64, 255, 255.</desc>
+  <rect width="760" height="230" rx="12" fill="#102035"/>
+  <g font-family="system-ui, sans-serif" fill="#ffffff">
+    <text x="28" y="36" font-size="20" font-weight="700">One pixel, two answers</text>
+    <text x="28" y="59" font-size="13" fill="#b8c9dc">Measured on the shipped Gecko disc 8</text>
+    <rect x="28" y="82" width="280" height="66" rx="4" fill="#ff4000"/>
+    <rect x="452" y="82" width="280" height="66" rx="4" fill="#0040ff"/>
+    <path d="M330 115h92m-11-9 12 9-12 9" fill="none" stroke="#b8c9dc" stroke-width="3" stroke-linejoin="round"/>
+    <text x="168" y="178" text-anchor="middle" font-size="16">Gecko readPixels</text>
+    <text x="592" y="178" text-anchor="middle" font-size="16">Surf screenshot pixel</text>
+    <g font-family="ui-monospace, monospace" font-size="14" fill="#b8c9dc" text-anchor="middle">
+      <text x="168" y="202">[255, 64, 0, 255]</text>
+      <text x="592" y="202">[0, 64, 255, 255]</text>
+    </g>
+  </g>
+</svg>

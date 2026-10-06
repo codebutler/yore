@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { installWindowStack } from "../../platform/window-stack.ts";
 import { documentDrag, type LayoutPeer, type PaneHandoff } from "./document-drag.ts";
-import type { DocRect } from "./document-layout-model.ts";
+import { documentLayout, type DocRect } from "./document-layout-model.ts";
 import { Box } from "./widgets/box.ts";
 
 let cleanups: (() => void)[] = [];
@@ -34,6 +34,7 @@ function peer(
       return handoff;
     },
     adopt: (tab) => adopted.push(tab),
+    arrangement: () => documentLayout(),
   };
 }
 
@@ -122,4 +123,16 @@ test("one coordinator per owner", () => {
   expect(documentDrag(owner)).toBe(documentDrag(owner));
   expect(documentDrag(owner)).not.toBe(documentDrag({}));
   expect(documentDrag(null)).toBe(documentDrag(null));
+});
+
+test("changed(key) reaches that key's listeners until they unsubscribe", () => {
+  const drag = documentDrag({});
+  const heard: string[] = [];
+  const off = drag.onChange("t", () => heard.push("t"));
+  drag.onChange("other", () => heard.push("other"));
+  drag.changed("t");
+  expect(heard).toEqual(["t"]);
+  off();
+  drag.changed("t");
+  expect(heard).toEqual(["t"]);
 });

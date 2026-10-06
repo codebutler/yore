@@ -997,6 +997,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
           this.#fireActivate(tab);
         }
       },
+      arrangement: () => this.value(),
     };
   }
 

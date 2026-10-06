@@ -18,7 +18,12 @@
 
 import { flagLog } from "../../platform/perf-debug.ts";
 import { frontmostWindowAt } from "../../platform/window-stack.ts";
-import type { DocDropTarget, DocGroupRects, DocRect } from "./document-layout-model.ts";
+import type {
+  DocDropTarget,
+  DocGroupRects,
+  DocRect,
+  DocumentLayoutValue,
+} from "./document-layout-model.ts";
 import type { Widget } from "./widgets/widget.ts";
 import type { Window } from "./widgets/window.ts";
 
@@ -50,6 +55,8 @@ export interface LayoutPeer {
   release(tab: string): PaneHandoff | null;
   /** Ask this layout's app to move `tab`'s record here from `from`. */
   adopt(tab: string, from: LayoutPeer): void;
+  /** The layout's current arrangement (a persisting layout stores it). */
+  arrangement(): DocumentLayoutValue;
 }
 
 export interface DocumentDragCoordinator {
@@ -60,6 +67,9 @@ export interface DocumentDragCoordinator {
   expectArrival(key: string, tab: string, at: LayoutPeer, target: DocDropTarget): void;
   takeArrival(key: string, tab: string, at: LayoutPeer): DocDropTarget | null;
   peerAt(key: string, x: number, y: number): LayoutPeer | null;
+  /** A peer's arrangement or window geometry changed. */
+  changed(key: string): void;
+  onChange(key: string, fn: () => void): () => void;
 }
 
 function inside(rect: DocRect, x: number, y: number): boolean {
@@ -79,6 +89,7 @@ function createCoordinator(): DocumentDragCoordinator {
   const parked = new Map<string, PaneHandoff>();
   const arrivals = new Map<string, { at: LayoutPeer; target: DocDropTarget }>();
   const slot = (key: string, tab: string) => `${key}\u0000${tab}`;
+  const listeners = new Map<string, Set<() => void>>();
 
   return {
     register(peer) {
@@ -125,6 +136,17 @@ function createCoordinator(): DocumentDragCoordinator {
       if (!arrival || arrival.at !== at) return null;
       arrivals.delete(id);
       return arrival.target;
+    },
+    changed(key) {
+      for (const fn of [...(listeners.get(key) ?? [])]) fn();
+    },
+    onChange(key, fn) {
+      let set = listeners.get(key);
+      if (!set) listeners.set(key, (set = new Set()));
+      set.add(fn);
+      return () => {
+        set.delete(fn);
+      };
     },
     peerAt(key, x, y) {
       const front = frontmostWindowAt(x, y);

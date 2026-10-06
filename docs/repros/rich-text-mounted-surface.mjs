@@ -224,6 +224,8 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return {receipt:receipt === result.current.source,rendered,oneUndo,exactUndo,redo,rejected,unchanged:recovered.current.source === current.current.source,noFailures:failures.length === 0};
       }
       if (inputJourney === "toolbar") {
+        const notifications=[];
+        surface.onInput(sample=>notifications.push({type:sample.inputType,source:surface.getHtml()}));
         const source = "<p>abc</p>";
         await surface.loadHtml(source);
         surface.select({from:0,to:3}); await surface.flushSharedInput();
@@ -246,7 +248,9 @@ export async function probeMountedRichSurface(inputJourney = false) {
         const before = surface.getHtml();
         surface.format("bold");
         const rejected = await surface.flushSharedInput().then(()=>false,error=>String(error).includes("read only"));
-        return {bold,active,undone,redone,color,typed,rejected,unchanged:surface.getHtml() === before,oneFailure:failures.length === 1};
+        const notified = notifications.map(value=>value.type).join() === "formatBold,historyUndo,historyRedo,formatFontColor,formatItalic,insertText";
+        const presentedBeforeNotify = notifications[0].source === "<p><b>abc</b></p>" && notifications[1].source === source && notifications.at(-1).source === before;
+        return {bold,active,undone,redone,color,typed,rejected,notified,presentedBeforeNotify,unchanged:surface.getHtml() === before,oneFailure:failures.length === 1};
       }
       if (inputJourney === "reads") {
         const source = "<P style='text-align:center'><B>abc</B></P>";

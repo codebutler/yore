@@ -2576,3 +2576,13 @@ across undo/redo and branch replacement; the `history` browser probe exercises P
 adapter against the worker, exact-source undo, timeline jumps and notifications.
 The default browser Page undo/redo journey also matches the known-good Text revision.
 Production shared-owner attachment and embed editing remain outstanding.
+
+### Formatting persistence notifications
+
+Shared retained formatting, color and text insertion now notify application input
+subscribers after accepted worker presentation. Rejected operations do not notify;
+subscriber failures remain part of the receiver's awaited work. Page refreshes its
+toolbar state from acknowledged input as well as selection changes. The mounted
+`toolbar` probe checks notification order, presented source at callback time,
+undo/redo and read-only rejection. This closes the formatting save-notification gap
+without changing browser-owned formatting or enabling the production cutover.

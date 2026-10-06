@@ -1443,3 +1443,10 @@ that stack directly instead of taking a second set of document snapshots. Its
 shared history actions await presentation before notifying the save funnel. The
 legacy browser path remains intact until ownership cutover; both that path and the
 new adapter were exercised, including undo back to exact original source bytes.
+
+Formatting painted correctly in the staged adapter but missed the application's
+input notification. That would leave a bold or color change out of the ordinary
+save funnel. Retained commands now notify after their worker receipt and host
+presentation succeed; read-only rejection produces no save signal. Page refreshes
+its toolbar from that receipt too, so it reads the accepted formatting rather than
+the state from before the asynchronous command.

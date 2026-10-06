@@ -463,6 +463,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     markDocumentEdited(entry.win);
     scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
     updateStatus();
+    refreshActiveState();
     publishAwareness();
   });
   surface.onBlur(saveInBackground);

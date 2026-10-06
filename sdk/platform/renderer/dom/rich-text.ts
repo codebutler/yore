@@ -963,7 +963,29 @@ export class RichTextSurface {
         cmd === "insertText"
           ? this.sharedOwner!.input({ type: "insert-text", text: value ?? "" })
           : this.sharedOwner!.format(cmd as RichTextFormatCommand, value);
-      this.sharedInput!.observeCommand(work);
+      const inputType =
+        cmd === "insertText"
+          ? "insertText"
+          : cmd === "undo"
+            ? "historyUndo"
+            : cmd === "redo"
+              ? "historyRedo"
+              : cmd === "insertOrderedList" ||
+                  cmd === "insertUnorderedList" ||
+                  cmd === "formatBlock"
+                ? cmd
+                : `format${cmd.charAt(0).toUpperCase()}${cmd.slice(1)}`;
+      this.sharedInput!.observeCommand(
+        work.then(() => {
+          if (this.disposed) throw this.retiredError;
+          for (const handler of this.sharedInputHandlers)
+            handler({
+              inputType,
+              data: cmd === "insertText" ? (value ?? "") : null,
+              composing: false,
+            });
+        }),
+      );
       return;
     }
     this.assertBrowserOwner();
@@ -980,7 +1002,13 @@ export class RichTextSurface {
   textColor(color: ThemeColor): void {
     if (this.sharedOwned) {
       this.sharedSnapshot();
-      this.sharedInput!.observeCommand(this.sharedOwner!.input({ type: "text-color", color }));
+      this.sharedInput!.observeCommand(
+        this.sharedOwner!.input({ type: "text-color", color }).then(() => {
+          if (this.disposed) throw this.retiredError;
+          for (const handler of this.sharedInputHandlers)
+            handler({ inputType: "formatFontColor", data: null, composing: false });
+        }),
+      );
       return;
     }
     this.assertBrowserOwner();

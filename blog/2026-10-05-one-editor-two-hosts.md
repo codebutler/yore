@@ -1578,3 +1578,10 @@ whose inline style says `revert`: it returns to the browser heading size, while
 passes 150 comparisons, and native shaping of a compiled heading matches an
 independent size/weight reference. This is the font portion of the document
 compiler; block boxes, paint and embedded objects still need their own lowering.
+
+Typography now follows the admitted document tree into paragraph runs. Each run
+keeps its original source path and offset span, so a smaller nested word is shaped
+at its inherited size without changing the editing model's coordinates. Breaks
+and artwork remain separate run kinds, and list/table ancestry survives for the
+layout stage. The native heading test now starts from HTML and includes a SMALL
+child, checking the compiled result against independent mixed-size geometry.

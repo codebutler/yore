@@ -2888,3 +2888,20 @@ module; reloading the isolated session loaded the updated resolver and passed.
 Sixteen focused tests pass (86 assertions). An actual native heading test passes
 nine assertions against independently specified 25.2 px/700-weight serif shaping,
 including wrapping and caret geometry. No native Page acceptance is claimed.
+
+### Typography over admitted source runs
+
+`richTypographyFlow` now walks the structural block flow and computes inherited
+font context for each block and inline run. Run spans use the existing paragraph
+source relation; paths continue to address the original worker tree. Text,
+explicit breaks and embeds remain distinct. Lists and table ancestry are retained,
+and empty paragraphs retain their base typography. This is still an eager font
+compiler, not complete block/paint admission or large-document virtualization.
+
+Two focused flow tests pass (14 assertions), covering anonymous paragraphs,
+nested sizes/weights/families, source paths, unmodified trees, embeds, breaks and
+list/table ancestry. The actual native heading test now starts with admitted HTML
+and shapes the compiled runs, including a SMALL child; it passes nine assertions
+against an independently specified mixed-size paragraph. The first embed fixture
+used a PNG data URL rejected by the existing Page import policy; it was corrected
+to an admitted clipart path, without changing policy.

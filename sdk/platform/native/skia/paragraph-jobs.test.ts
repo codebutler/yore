@@ -9,7 +9,7 @@ import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
 import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";
-import { resolveRichElementTypography } from "../../renderer/rich-text-typography.ts";
+import { richTypographyFlow } from "../../renderer/rich-typography-flow.ts";
 import { parseRichStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
@@ -799,9 +799,12 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
   const text = new SkiaParagraphText(owner.kit, fonts);
   try {
     const families = parseRichFontFamilies('"Times New Roman",serif');
-    const compiled = resolveRichElementTypography(
+    const flow = richTypographyFlow(
+      parseRichHtml(
+        "<h1>Heading <small>words</small> wrap</h1>",
+        wordProcessorPolicy(() => false),
+      ).root,
       { families, size: 14, lineHeight: 1.5, weight: 400, style: "normal" },
-      { namespace: "http://www.w3.org/1999/xhtml", tagName: "H1", attributes: {} },
       {
         initialFamilies: parseRichFontFamilies("Times"),
         monoFamilies: parseRichFontFamilies("monospace"),
@@ -819,7 +822,16 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
           },
         }),
       },
+      () => false,
     );
+    if (
+      flow.kind !== "block" ||
+      flow.children[0].kind !== "block" ||
+      flow.children[0].children[0].kind !== "paragraph"
+    )
+      throw new Error("Expected heading paragraph");
+    const paragraph = flow.children[0].children[0];
+    const compiled = paragraph.typography;
     const serif = fonts.resolveSystemFamily("Times New Roman")!;
     const stack = resolveRichFontStack(compiled.families, {
       named: (name) => fonts.resolveSystemFamily(name),
@@ -829,7 +841,7 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
     expect(compiled.style).toBe("normal");
     const rich = await SkiaRichParagraph.prepare(
       text,
-      "Heading words wrap",
+      paragraph.source.text,
       {
         size: compiled.size,
         lineHeight: compiled.lineHeight,
@@ -838,7 +850,11 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
       },
       150,
       owner.kit.BLACK,
-      [],
+      paragraph.runs.map((run) => ({
+        start: run.start,
+        end: run.end,
+        format: { scale: run.typography.size / compiled.size, weight: run.typography.weight! },
+      })),
       null,
       new AbortController().signal,
     );
@@ -846,6 +862,14 @@ nativeTest("native rich heading typography shapes inherited profile values", asy
       "Heading words wrap",
       { size: 25.2, lineHeight: 1.5, weight: 700, fontFamilies: serif },
       150,
+      owner.kit.BLACK,
+      {
+        state: {
+          text: "Heading words wrap\u200b",
+          links: [],
+          ranges: [{ start: 8, end: 13, format: { scale: 1 / 1.2, weight: 700 } }],
+        },
+      },
     );
     try {
       expect(rich.width).toBe(reference.width);

@@ -508,3 +508,108 @@ export function violations(value: DocumentLayoutValue): string[] {
     problems.push(`focused group ${value.focusedGroup} is not in the tree`);
   return problems;
 }
+
+// ── Stored layouts (persistence) ────────────────────────────────────────────
+
+/** A torn-off editor window: its frame, in desktop pixels, and arrangement. */
+export interface StoredDocumentWindow {
+  readonly rect: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly value: DocumentLayoutValue;
+}
+
+/** What a persisting layout stores: its own arrangement and its windows'. */
+export interface StoredDocumentLayout {
+  readonly version: 1;
+  readonly main: DocumentLayoutValue;
+  readonly windows: readonly StoredDocumentWindow[];
+}
+
+export function serializeStoredLayout(stored: StoredDocumentLayout): string {
+  return JSON.stringify(stored);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseTree(raw: unknown, depth: number): DocTree | null {
+  if (!isRecord(raw) || depth > 32) return null;
+  if (raw.kind === "group") {
+    if (typeof raw.id !== "string" || !Array.isArray(raw.tabs)) return null;
+    if (!raw.tabs.every((tab) => typeof tab === "string")) return null;
+    if (raw.active !== null && typeof raw.active !== "string") return null;
+    return { kind: "group", id: raw.id, tabs: raw.tabs as string[], active: raw.active };
+  }
+  if (raw.kind !== "split" || (raw.axis !== "x" && raw.axis !== "y")) return null;
+  if (!Array.isArray(raw.children) || !Array.isArray(raw.sizes)) return null;
+  if (raw.children.length !== raw.sizes.length) return null;
+  if (!raw.sizes.every((size) => typeof size === "number" && Number.isFinite(size) && size > 0))
+    return null;
+  const children: DocTree[] = [];
+  for (const child of raw.children) {
+    const parsed = parseTree(child, depth + 1);
+    if (!parsed) return null;
+    children.push(parsed);
+  }
+  return { kind: "split", axis: raw.axis, children, sizes: raw.sizes as number[] };
+}
+
+/** A stored arrangement, or null when it is not one that holds. */
+function parseValue(raw: unknown): DocumentLayoutValue | null {
+  if (!isRecord(raw) || raw.version !== 1 || typeof raw.focusedGroup !== "string") return null;
+  const root = parseTree(raw.root, 0);
+  if (!root) return null;
+  const value = normalize({ version: 1, root, focusedGroup: raw.focusedGroup });
+  return violations(value).length ? null : value;
+}
+
+function parseRect(raw: unknown): StoredDocumentWindow["rect"] | null {
+  if (!isRecord(raw)) return null;
+  const { x, y, width, height } = raw;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  if (!finite(x) || !finite(y) || !finite(width) || !finite(height)) return null;
+  if (width <= 0 || height <= 0) return null;
+  return { x, y, width, height };
+}
+
+/** Parse what `serializeStoredLayout` wrote. Never throws: unreadable text is
+ *  null (nothing stored); a broken window is dropped; a tab stored in two
+ *  places stays in the first (main, then the windows in order), and a window
+ *  left with no tabs is dropped. */
+export function parseStoredLayout(text: string | null | undefined): StoredDocumentLayout | null {
+  if (!text) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || raw.version !== 1) return null;
+  const main = parseValue(raw.main);
+  if (!main) return null;
+  const seen = new Set(tabsIn(main));
+  const windows: StoredDocumentWindow[] = [];
+  for (const entry of Array.isArray(raw.windows) ? raw.windows : []) {
+    if (!isRecord(entry)) continue;
+    const rect = parseRect(entry.rect);
+    let value = parseValue(entry.value);
+    if (!rect || !value) continue;
+    for (const tab of tabsIn(value)) if (seen.has(tab)) value = removeTab(value, tab);
+    const tabs = tabsIn(value);
+    if (!tabs.length) continue;
+    for (const tab of tabs) seen.add(tab);
+    windows.push({ rect, value });
+  }
+  return { version: 1, main, windows };
+}
+
+/** Every tab id a stored layout holds: main's, then each window's. */
+export function storedTabs(stored: StoredDocumentLayout): string[] {
+  const ids = [...tabsIn(stored.main), ...stored.windows.flatMap((w) => tabsIn(w.value))];
+  return ids.filter((id, index) => ids.indexOf(id) === index);
+}

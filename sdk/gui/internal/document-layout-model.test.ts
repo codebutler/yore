@@ -14,12 +14,15 @@ import {
   moveTab,
   neighbourGroup,
   normalize,
+  parseStoredLayout,
   previewRect,
   reconcile,
   regionAt,
   removeTab,
   resizeAt,
+  serializeStoredLayout,
   splitTab,
+  storedTabs,
   tabsIn,
   violations,
   type DocGroupRects,
@@ -382,4 +385,76 @@ test("a torn-off window's rect is pulled inside the screen when it fits", () => 
   // No screen known: unchanged.
   const rect = { x: 5, y: 6, width: 7, height: 8 };
   expect(fitWindowRect(rect, { width: 0, height: 0 })).toBe(rect);
+});
+
+describe("stored layouts", () => {
+  const split = splitTab(documentLayout(["a", "b", "c"]), "b", "right");
+  const win = documentLayout(["d", "e"]);
+  const stored = {
+    version: 1 as const,
+    main: split,
+    windows: [{ rect: { x: 10, y: 20, width: 640, height: 480 }, value: win }],
+  };
+
+  test("round-trip a split main and an editor window", () => {
+    const back = parseStoredLayout(serializeStoredLayout(stored))!;
+    expect(shape(back.main.root)).toEqual(shape(split.root));
+    expect(back.main.focusedGroup).toBe(split.focusedGroup);
+    expect(back.windows).toHaveLength(1);
+    expect(back.windows[0]!.rect).toEqual({ x: 10, y: 20, width: 640, height: 480 });
+    expect(shape(back.windows[0]!.value.root)).toEqual(shape(win.root));
+    ok(back.main);
+    ok(back.windows[0]!.value);
+  });
+
+  test("unreadable text is nothing stored, never a throw", () => {
+    for (const text of [null, undefined, "", "{", "[]", "42", JSON.stringify({ version: 2 })])
+      expect(parseStoredLayout(text)).toBeNull();
+    const bad = (root: unknown) =>
+      JSON.stringify({ version: 1, main: { version: 1, root, focusedGroup: "g1" }, windows: [] });
+    expect(parseStoredLayout(bad({ kind: "pane", id: "g1" }))).toBeNull();
+    const group = { kind: "group", id: "g1", tabs: ["a"], active: "a" };
+    const other = { kind: "group", id: "g2", tabs: ["b"], active: "b" };
+    expect(
+      parseStoredLayout(bad({ kind: "split", axis: "x", children: [group, other], sizes: [1] })),
+    ).toBeNull();
+    expect(
+      parseStoredLayout(bad({ kind: "split", axis: "x", children: [group, other], sizes: [1, 0] })),
+    ).toBeNull();
+    expect(parseStoredLayout(bad({ kind: "group", id: "g1", tabs: [7], active: null }))).toBeNull();
+  });
+
+  test("a broken window is dropped and the rest kept", () => {
+    const text = JSON.stringify({
+      version: 1,
+      main: split,
+      windows: [
+        { rect: { x: "oops", y: 0, width: 10, height: 10 }, value: win },
+        { rect: { x: 0, y: 0, width: 10, height: 10 }, value: { version: 1, root: 5 } },
+        { rect: { x: 1, y: 2, width: 300, height: 200 }, value: win },
+        "not a window",
+      ],
+    });
+    expect(parseStoredLayout(text)!.windows.map((w) => w.rect.x)).toEqual([1]);
+  });
+
+  test("a tab stored twice stays in the first place; an emptied window goes", () => {
+    const text = serializeStoredLayout({
+      version: 1,
+      main: documentLayout(["a", "b"]),
+      windows: [
+        { rect: { x: 0, y: 0, width: 400, height: 300 }, value: documentLayout(["b"]) },
+        { rect: { x: 5, y: 5, width: 400, height: 300 }, value: documentLayout(["b", "c"]) },
+      ],
+    });
+    const back = parseStoredLayout(text)!;
+    expect(tabsIn(back.main)).toEqual(["a", "b"]);
+    expect(back.windows).toHaveLength(1);
+    expect(tabsIn(back.windows[0]!.value)).toEqual(["c"]);
+    ok(back.windows[0]!.value);
+  });
+
+  test("storedTabs lists main's tabs, then each window's, once each", () => {
+    expect(storedTabs(stored)).toEqual([...tabsIn(split), "d", "e"]);
+  });
 });

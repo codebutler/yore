@@ -1,0 +1,64 @@
+sdk/wren/runtime/made-app.ts
+  s_03cc592746b2a9::t_f30064341c93ee 285
+sdk/wren/generated/system/screen/Screen.ts
+  s_03cc592746b2a9::t_ed3a2056d7b62a 8,35-37,39,41-43,45,47,49
+  s_03cc592746b2a9::t_cffba8bc4593ae 6,34,38,40,44,46,48
+sdk/wren/generated/system/screen/ScreenPointerEvent.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 1-37
+docs/wren/declarations/system/screen.wren
+  s_03cc592746b2a9::t_cffba8bc4593ae 22-26,46-66,88-99
+  s_03cc592746b2a9::t_ed3a2056d7b62a 27-29,67-87,100
+sdk/system/screen.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 19-21,101-126,145-152,155,157-160,162-169,194,196
+  s_03cc592746b2a9::t_ed3a2056d7b62a 18,127-144,153-154,156,161,170-193,195,197
+sdk/wren/generated/system/screen/host.ts
+  s_03cc592746b2a9::t_ed3a2056d7b62a 23-31,33
+  s_03cc592746b2a9::t_cffba8bc4593ae 18-22,32
+sdk/system/screen/internal/pointer.test.ts
+  s_03cc592746b2a9::t_a69961be98d534 1-77
+sdk/platform/desktop-pointer.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 1-4,8-28,30-58,91,94
+  s_03cc592746b2a9::t_ed3a2056d7b62a 5-7,29,59-90,92-93
+sdk/wren/runtime/project-model.test.ts
+  s_03cc592746b2a9::t_a69961be98d534 207-217
+sdk/wren/generated/system/screen/index.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 7
+  s_03cc592746b2a9::t_ed3a2056d7b62a 8-9,11,15-20
+docs/native-desktop-inventory.json
+  s_03cc592746b2a9::t_c00d8a85e91e24 107-2472,2475-2567,2840
+sdk/wren/generated/system/screen/ScreenRightClickEvent.ts
+  s_03cc592746b2a9::t_ed3a2056d7b62a 1-21
+apps/wrench/project-properties-view.ts
+  s_03cc592746b2a9::t_97d291891fc34c 206-222,461
+sdk/wren/runtime/runtime.ts
+  s_03cc592746b2a9::t_f30064341c93ee 398-403,1298-1301,1305-1306
+sdk/system/screen/internal/pointer.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 1-61
+sdk/platform/input.ts
+  s_03cc592746b2a9::t_cffba8bc4593ae 141
+sdk/wren/runtime/project-model.ts
+  s_03cc592746b2a9::t_f30064341c93ee 150-153,248,332,449-451,467
+docs/wren/SIGNATURES.md
+  s_03cc592746b2a9::t_cffba8bc4593ae 6915,6927-6936,6948-6951
+  s_03cc592746b2a9::t_ed3a2056d7b62a 6916,6937-6947
+  s_03cc592746b2a9::t_0f24d59ee4d3f0 6952
+sdk/wren/runtime/made-app.test.ts
+  s_03cc592746b2a9::t_a69961be98d534 22,63-67,227-235
+  s_03cc592746b2a9::t_d2d69b997931eb 236-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c0a8034add311111909abaefd2c544be2b6def9",
+  "prompts": {},
+  "sessions": {
+    "s_03cc592746b2a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "607b2513-1ccf-4954-a2f1-76a38da15612",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

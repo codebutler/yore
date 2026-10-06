@@ -4330,8 +4330,10 @@ function richTextCommand(
       return { type: "rich-text", result: { type: "nullable-string", value } };
     }
     case "remove-embed":
-      surface.removeEmbed(action.embedId);
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: { type: "string-task", value: surface.removeEmbed(action.embedId) },
+      };
     case "select-embed":
       surface.setEmbedSelected(action.embedId);
       return { type: "none" };

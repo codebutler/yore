@@ -2600,3 +2600,21 @@ was checked with a held insertion callback and persisted bytes. The picker tile
 layout currently overflows the viewport on both this branch and the known-good
 Text revision; its hidden OK button remains an acceptance gap, not a passed UI
 journey. Embed replacement/removal/layout and production ownership cutover remain.
+
+### Revision-bound object deletion
+
+Object removal now returns a receipt and uses the shared replacement transaction.
+The host resolves only a still-mounted object ID to its current document span;
+worker revision validation rejects any intervening input. Old IDs cannot target
+newly projected objects after undo. Page's deletion handler awaits admission before
+marking dirty, saving, updating status and dismissing the float popover. The mounted
+`remove-object` probe verifies exact undo, one transaction, reminted IDs and stale
+revision rejection. Its host now uses the production FancyText/Clipart embed rules;
+inline insertion was rechecked under those rules too.
+
+The real Page Backspace handler was reached with explicit editor focus, and its
+successful deletion persisted. The probe also found legacy selection chrome leaking
+`class="selected"` into browser-owned HTML reads; exact raw-byte comparison while
+an object is selected is therefore not a valid passing assertion yet. This remains
+a browser ownership cleanup requirement. Shared source reads use worker snapshots
+and the shared removal/undo probe preserves exact original source.

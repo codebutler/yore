@@ -1458,3 +1458,9 @@ before saving and guards ranges captured by a picker. The actual FancyText test
 also exposed a pre-existing picker overflow in the known-good revision: Enter
 works, but the OK button is offscreen. That remains a visible acceptance gap while
 the transaction, continuation, and exact-source undo checks pass.
+
+Deleting an embedded object now follows the same awaited transaction path. The
+view's object ID is resolved only while its node is still mounted, and the worker
+checks the corresponding revision before replacing its span. Undo recreates the
+object with a new view identity, so an old dialog or queued action cannot silently
+target that replacement. Page schedules persistence only after removal succeeds.

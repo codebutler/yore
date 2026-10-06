@@ -504,10 +504,20 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (k.key === "Backspace" || k.key === "Delete") {
       const selected = surface.selectedEmbed();
       if (selected) {
-        surface.removeEmbed(selected.id);
-        scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
-        updateStatus();
-        void import("./float.ts").then((m) => m.hideFloatPopover(entry));
+        void surface
+          .removeEmbed(selected.id)
+          .then(async () => {
+            if (!active()) return;
+            markDocumentEdited(entry.win);
+            scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
+            updateStatus();
+            const floats = await import("./float.ts");
+            if (active()) floats.hideFloatPopover(entry);
+          })
+          .catch((error: unknown) => {
+            console.error("[page] object deletion failed:", error);
+            notify("Could not delete the object.", { title: "Page", timeout: 5000 });
+          });
         return { type: "prevent-default" };
       }
     }

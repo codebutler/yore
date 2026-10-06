@@ -20,7 +20,7 @@ export async function probeMountedRichSurface(inputJourney = false) {
   // This bare DOM fixture is not registered in the desktop renderer's widget
   // tree. Isolate it from the desktop's background drag capture during OS input.
   host.addEventListener("pointerdown", event => event.stopPropagation());
-  const surface = new RichTextSurface(host, { className: "yore-selectable", contentCss: "", policy: wordProcessorPolicy(() => false) });
+  const surface = new RichTextSurface(host, { className: "yore-selectable", contentCss: "", policy: wordProcessorPolicy(() => false), embeds: [{selector:"svg.fancytext",kind:"fancytext"},{selector:"img.clipart",kind:"clipart"}] });
   surface.setHtml("<p>previous</p>");
   surface.attachSharedOwner();
   let release, entered;
@@ -65,6 +65,26 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "remove-object") {
+        const source='<P>a<svg class="fancytext"><text>Art</text></svg>b</P>';
+        await surface.loadHtml(source);
+        const embed=surface.embedAt(1);
+        surface.setEmbedSelected(embed.id);
+        const receipt=await surface.removeEmbed(embed.id);
+        const removed=receipt === "<p>ab</p>" && !content.querySelector("svg");
+        const oneStep=surface.history().undo.length === 1;
+        const stale=await surface.removeEmbed(embed.id).then(()=>false,error=>String(error).includes("stale"));
+        await surface.historyAction("undo");
+        const undoExact=surface.getHtml() === source;
+        const fresh=surface.embedAt(1);
+        const reminted=fresh.id !== embed.id;
+        const pending=port.input({type:"insert-text",text:"X"});
+        const late=surface.removeEmbed(fresh.id).then(()=>false,error=>String(error).includes("stale base revision"));
+        await pending;
+        const rejected=await late;
+        const preserved=!!content.querySelector("svg");
+        return {removed,oneStep,stale,undoExact,reminted,rejected,preserved,noFailures:failures.length===0};
+      }
       if (inputJourney === "inline") {
         const source="<P>ab</P>";
         await surface.loadHtml(source);

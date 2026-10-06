@@ -1493,14 +1493,34 @@ export class RichTextSurface {
     return this.idFor(replacement);
   }
 
-  removeEmbed(id: string): void {
-    this.assertBrowserOwner();
+  async removeEmbed(id: string): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
     const el = this.embedById.get(id);
-    if (!el) return;
+    if (!el || !this.editor.contains(el)) throw new Error("Rich object identity is stale");
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      const span = this.map().spanOf(asOffsetNode(el));
+      if (!span) throw new Error("Rich object has no document span");
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: {
+          type: "replace",
+          label: "Delete object",
+          range: { from: span.start, to: span.end },
+          content: { type: "text", text: "" },
+        },
+      });
+      if (this.disposed) throw this.retiredError;
+      return result.current.source;
+    }
+    this.assertBrowserOwner();
     el.remove();
     this.embedById.delete(id);
     if (this.selectedEmbedId === id) this.selectedEmbedId = null;
     this.reportGeometry();
+    return this.getHtml();
   }
 
   /** One-shot re-read of an embed's viewport box. */

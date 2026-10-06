@@ -294,8 +294,11 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  removeEmbed(embedId: string): this {
-    return this.#write({ type: "remove-embed", embedId });
+  async removeEmbed(embedId: string): Promise<string> {
+    const result = this.#result({ type: "remove-embed", embedId });
+    if (result.type !== "string-task")
+      throw new Error("renderer returned no object deletion receipt");
+    return result.value;
   }
 
   setEmbedSelected(embedId: string | null): this {

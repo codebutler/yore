@@ -65,7 +65,7 @@ if (import.meta.main && process.argv[2] === "early-close") {
   try {
     if (loggedOut) {
       // Real retained login, driven through the shared pointer router. This
-      // proves routed input, not physical HID or the separate editing milestone.
+      // proves routed pointer/text input, not physical HID or OS IME acceptance.
       const router = new DesktopInputRouter(
         desktop.renderer.host.inputRoots,
         desktop.owner.windows,
@@ -81,6 +81,39 @@ if (import.meta.main && process.argv[2] === "early-close") {
         assert.ok(win, "logout must gate desktop startup on Log On");
         assert.equal(desktop.owner.runtime.listRunningProcesses().length, 0);
         const tree = desktop.renderer.host.renderer.tree(win.frameId());
+        await win.whenReady();
+        for (
+          let attempt = 0;
+          attempt < 100 && !desktop.renderer.host.renderer.editingTarget();
+          attempt++
+        )
+          await Bun.sleep(10);
+        assert.equal(desktop.renderer.host.environment.services.textInput, true);
+        assert.ok(tree.focus, "Log On must focus its editable name field");
+        assert.equal(tree.scene.get(tree.focus).kind, "text-field");
+        assert.ok(
+          desktop.renderer.host.renderer.editingTarget(),
+          JSON.stringify({
+            stopped: tree.stopped,
+            visible: tree.visible,
+            active: tree.active,
+            focus: tree.focus,
+            projection: tree.frameProjectionState,
+          }),
+        );
+        const selected = tree.editor(tree.focus).apply({ type: "read" });
+        assert.deepEqual(selected.state.selection, { anchor: 0, focus: selected.document.length });
+        assert.equal(
+          desktop.renderer.host.renderer.textInput({
+            type: "text",
+            text: `Edited Session ${phase}`,
+          }),
+          true,
+        );
+        assert.equal(
+          tree.editor(tree.focus).apply({ type: "read" }).document,
+          `Edited Session ${phase}`,
+        );
         let point: { x: number; y: number } | null = null;
         tree.scene.walk((node) => {
           if (node.state.content.text !== "OK") return;
@@ -111,6 +144,8 @@ if (import.meta.main && process.argv[2] === "early-close") {
     const files = await import("../../sdk/system/files.ts");
     const { loadOrCreate } = await import("../../sdk/system/identity/internal/keys.ts");
     const identity = await loadOrCreate();
+    if (loggedOut) assert.equal(identity.screenName, `Edited Session ${phase}`);
+    else if (phase === 2) assert.equal(identity.screenName, "Edited Session 1");
     const path = "/Home/Documents/Session lifecycle";
     if (phase === 0) {
       const record = await files.write(path, {

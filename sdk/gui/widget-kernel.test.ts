@@ -20,6 +20,7 @@ import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
+import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
@@ -2197,13 +2198,103 @@ describe("widget kernel", () => {
   };
 
   test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
-    const { renderer, mounted, press } = tabKeyFixture();
+    const { renderer, editor, mounted, press } = tabKeyFixture();
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
-    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: true, nativeDefault: "allow" });
+    expect(
+      renderer.keyDefaults.map(({ id, sample }) => ({ id, key: sample.key, shift: sample.shift })),
+    ).toEqual([
+      { id: editor.id, key: "Tab", shift: false },
+      { id: editor.id, key: "Tab", shift: true },
+    ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
+  });
+
+  test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const next = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(next);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: editor.id, focused: true });
+    inputs.editing(editor.id, {
+      input: {
+        type: "key",
+        key: "m",
+        platform: "other",
+        modifiers: { ctrl: true, meta: false, alt: false, shift: false },
+      },
+    });
+    const sample = {
+      kind: "down" as const,
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    expect(inputs.key(sample)).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.filter((c) => c.type === "focus").at(-1)).toMatchObject({
+      id: next.id,
+    });
+    expect(editor.state.control.tabKey).toBe("input");
+    mounted.dispose();
+  });
+
+  test("Tab selects a single-line value only after current focus confirmation", () => {
+    for (const outcome of ["confirmed", "pending", "rejected", "detached"] as const) {
+      const renderer = new RecordingRenderer();
+      const first = new WidgetNode("button");
+      const field = new WidgetNode("text-field").control({ value: "suggested", focusStop: true });
+      const root = new WidgetNode("column").append(first).append(field);
+      const mounted = root.mount(renderer, "desktop");
+      mounted.selectInputLead(true);
+      const inputs = renderer.mounts[0].inputs;
+      inputs.observeFocus({ id: first.id, focused: true });
+      renderer.focusOutcome = outcome === "detached" ? "pending" : outcome;
+      inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+      const selections = () => renderer.commands.filter((c) => c.type === "set-text-selection");
+      if (outcome !== "confirmed") expect(selections()).toEqual([]);
+      if (outcome === "pending" || outcome === "detached") {
+        const token = renderer.focusRequests.at(-1)!.token;
+        if (outcome === "detached") root.remove(field);
+        inputs.resolveFocus(token, true);
+      }
+      expect(selections()).toEqual(
+        outcome === "confirmed" || outcome === "pending"
+          ? [{ type: "set-text-selection", id: field.id, selection: { start: 0, end: 9 } }]
+          : [],
+      );
+      mounted.dispose();
+    }
   });
 
   test("Escape then Tab is the escape route out of a tabKey input control", () => {
@@ -2226,7 +2317,7 @@ describe("widget kernel", () => {
     const spent = renderer.commands.length;
     // Focus never actually left, so the control still owns the key — and the
     // window closed with the Tab that used it.
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2236,7 +2327,7 @@ describe("widget kernel", () => {
     press("Escape");
     press("a");
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });
@@ -2262,7 +2353,7 @@ describe("widget kernel", () => {
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
     const before = renderer.commands.length;
-    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
     mounted.dispose();
   });

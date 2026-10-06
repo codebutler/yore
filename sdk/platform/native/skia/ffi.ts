@@ -1,18 +1,30 @@
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
+import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
+// All owners share the native library's four outstanding paragraph-job slots.
+const paragraphLayouts = new ParagraphLayoutQueue(4);
 // Browser typechecking intentionally omits Bun ambient declarations, like the
 // existing native SQLite leaf. This private boundary describes only the actual
 // bun:ffi dlopen surface used here.
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
-import { dlopen as runtimeDlopen } from "bun:ffi";
+import * as runtimeFFI from "bun:ffi";
 import type * as API from "../../renderer/skia-api.ts";
 import type {
   SkiaDesktopGeometry,
   SkiaDesktopAcquiredFrame,
 } from "../../renderer/skia-desktop-environment.ts";
+const {
+  dlopen: runtimeDlopen,
+  JSCallback: RuntimeCallback,
+  toArrayBuffer: runtimeArrayBuffer,
+} = runtimeFFI;
 
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
 const symbols = {
+  ys_builder_async_prepare: { args: ["u32"], returns: "i32" },
+  ys_builder_layout_job: { args: ["u32", "f32", "i32"], returns: "u32" },
+  ys_paragraph_job_ready: { args: ["u32"], returns: "i32" },
+  ys_paragraph_job_take: { args: ["u32"], returns: "u32" },
   ys_effect_program: { args: ["cstring", "cstring"], returns: "u32" },
   ys_effect_buffer: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
   ys_effect_draw: {
@@ -180,6 +192,7 @@ const symbols = {
     returns: "u32",
   },
   ys_fonts_create: { args: [], returns: "u32" },
+  ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
   ys_fonts_count: { args: ["u32"], returns: "i32" },
   ys_builder_create: {
@@ -198,9 +211,14 @@ const symbols = {
   ys_builder_push: { args: ["u32", "u32"], returns: "i32" },
   ys_builder_pop: { args: ["u32"], returns: "i32" },
   ys_builder_placeholder: { args: ["u32", "f32", "f32", "i32", "i32", "f32"], returns: "i32" },
+  ys_paragraph_lines: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_metrics: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_missing: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_glyph: { args: ["u32", "f32", "f32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_glyph_info: {
+    args: ["u32", "f32", "f32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_paragraph_rects: {
     args: ["u32", "i32", "u32", "u32", "i32", "i32", "buffer", "buffer_length"],
     returns: "i32",
@@ -213,6 +231,10 @@ const symbols = {
     returns: "i32",
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
+  ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
+  ys_host_text_input_active: { args: ["u32"], returns: "i32" },
+  ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
@@ -230,7 +252,9 @@ type Argument<T> = T extends "buffer" | "buffer_length"
   ? ArrayBufferView
   : T extends "cstring"
     ? string
-    : number;
+    : T extends "ptr"
+      ? number | null
+      : number;
 type Arguments<T extends readonly string[]> = { -readonly [K in keyof T]: Argument<T[K]> };
 type NativeSymbols = {
   [K in keyof typeof symbols]: (
@@ -301,13 +325,55 @@ export interface NativeSkiaEvent {
 export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
 }
+export interface NativeTextAccessibility {
+  readonly lines: readonly (readonly [number, number])[] | null;
+  readonly selections: readonly (readonly [number, number])[];
+  readonly multiline: boolean;
+  readonly token: number;
+  readonly revision: number;
+  readonly label: string;
+  readonly text: string;
+  readonly anchor: number;
+  readonly focus: number;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly readOnly: boolean;
+  readonly protected: boolean;
+  readonly composing: boolean;
+}
 export interface NativeSkiaWindow {
+  textAccessibilityGeometry(
+    query:
+      | ((
+          token: number,
+          revision: number,
+          start: number,
+          end: number,
+        ) => { left: number; top: number; width: number; height: number } | null)
+      | null,
+    hit?:
+      | ((
+          token: number,
+          revision: number,
+          x: number,
+          y: number,
+        ) => { start: number; end: number } | null)
+      | null,
+  ): void;
   poll(): NativeSkiaStatus;
   events(): NativeSkiaEvent[];
   acquireFrame(geometry: SkiaDesktopGeometry): NativeSkiaAcquiredFrame;
   resize(width: number, height: number): void;
   capture(value: boolean): void;
   windowInfo(): { id: number; left: number; top: number };
+  textInput(
+    rect: { left: number; top: number; width: number; height: number } | null,
+    active?: boolean,
+  ): void;
+  textInputActive(): boolean;
+  textAccessibility(snapshot: NativeTextAccessibility | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
@@ -320,6 +386,7 @@ export interface NativeSkiaWindow {
 export function createNativeSkia(
   path: string,
   diagnostic?: (operation: string, duration: number) => void,
+  options: { readonly systemFontFallback?: boolean } = {},
 ) {
   let library = libraries.get(path);
   if (!library) {
@@ -744,7 +811,9 @@ export function createNativeSkia(
   }
   class Fonts extends Resource implements API.SkiaTypefaceFontProvider {
     constructor() {
-      super(s.ys_fonts_create());
+      // Desktop hosts may use OS fonts only after the registered asset stack.
+      // Deterministic/test clients retain the strict asset-only default.
+      super(options.systemFontFallback ? s.ys_fonts_create_system() : s.ys_fonts_create());
     }
     registerFont(input: ArrayBuffer | Uint8Array, family: string) {
       if (family.includes("\0")) throw new Error("Invalid font family");
@@ -757,12 +826,15 @@ export function createNativeSkia(
   }
   class Paragraph extends Resource implements API.SkiaParagraph {
     #metrics = new Float64Array(7);
+    refreshMetrics() {
+      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
+    }
     layout(width: number) {
       const scratch = new Float64Array(5);
       timed("paragraph.layout", () =>
         status(s.ys_paragraph_layout(this.handle, width, scratch, scratch)),
       );
-      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
+      this.refreshMetrics();
     }
     getHeight() {
       this.assertLive();
@@ -784,6 +856,28 @@ export function createNativeSkia(
       this.assertLive();
       return this.#metrics[4];
     }
+    getLineMetrics(): API.SkiaLineMetrics[] {
+      const count = status(s.ys_paragraph_lines(this.handle, empty, empty));
+      const values = new Float64Array(count * 12);
+      if (count) status(s.ys_paragraph_lines(this.handle, values, values));
+      return Array.from({ length: count }, (_, index) => {
+        const at = index * 12;
+        return {
+          startIndex: values[at],
+          endIndex: values[at + 1],
+          endExcludingWhitespaces: values[at + 2],
+          endIncludingNewline: values[at + 3],
+          isHardBreak: values[at + 4] !== 0,
+          ascent: values[at + 5],
+          descent: values[at + 6],
+          height: values[at + 7],
+          width: values[at + 8],
+          left: values[at + 9],
+          baseline: values[at + 10],
+          lineNumber: values[at + 11],
+        };
+      });
+    }
     getNumberOfLines() {
       this.assertLive();
       return this.#metrics[5];
@@ -798,6 +892,16 @@ export function createNativeSkia(
       const result = new Uint32Array(2);
       status(s.ys_paragraph_glyph(this.handle, x, y, result, result));
       return { pos: result[0], affinity: enumeration(result[1]) };
+    }
+    getClosestGlyphInfoAtCoordinate(x: number, y: number): API.SkiaGlyphInfo | null {
+      const result = new Float64Array(8);
+      if (!status(s.ys_paragraph_glyph_info(this.handle, x, y, result, result))) return null;
+      return {
+        graphemeClusterTextRange: { start: result[0], end: result[1] },
+        graphemeLayoutBounds: Array.from(result.subarray(2, 6)),
+        dir: enumeration(result[6]),
+        isEllipsis: result[7] !== 0,
+      };
     }
     #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
       const count = status(
@@ -826,6 +930,40 @@ export function createNativeSkia(
     }
   }
   class Builder extends Resource implements API.SkiaParagraphBuilder {
+    prepareAsync() {
+      status(s.ys_builder_async_prepare(this.handle));
+    }
+    async buildAsync(layout: { width: number; mode: "fixed" | "intrinsic" | "at-least" }) {
+      const modes = { fixed: 0, intrinsic: 1, "at-least": 2 } as const;
+      const job = new Resource(
+        s.ys_builder_layout_job(this.handle, layout.width, modes[layout.mode]),
+      );
+      let paragraph: Paragraph | undefined;
+      const errors: unknown[] = [];
+      try {
+        while (!status(s.ys_paragraph_job_ready(job.handle)))
+          await new Promise<void>((resolve) => setTimeout(resolve, 1));
+        paragraph = new Paragraph(s.ys_paragraph_job_take(job.handle));
+        paragraph.refreshMetrics();
+      } catch (error) {
+        errors.push(error);
+      }
+      try {
+        job.delete();
+      } catch (error) {
+        errors.push(error);
+      }
+      if (errors.length) {
+        try {
+          paragraph?.delete();
+        } catch (error) {
+          errors.push(error);
+        }
+        if (errors.length === 1) throw errors[0];
+        throw new AggregateError(errors, "Native paragraph job failed");
+      }
+      return paragraph!;
+    }
     addText(text: string) {
       const bytes = encoder.encode(text);
       status(s.ys_builder_text(this.handle, bytes, bytes));
@@ -1046,6 +1184,12 @@ export function createNativeSkia(
     },
     TypefaceFontProvider: { Make: () => new Fonts() },
     ParagraphBuilder: {
+      runAsync(operation, signal) {
+        return paragraphLayouts.run(() => {
+          live();
+          return operation();
+        }, signal);
+      },
       MakeFromFontProvider(input, fonts) {
         if (!(input instanceof ParagraphStyle)) throw new Error("Foreign paragraph style");
         const value = input.value,
@@ -1090,9 +1234,18 @@ export function createNativeSkia(
     live();
     let h = allocated(s.ys_host_create(width, height, failureStage));
     let latest: NativeSkiaStatus;
+    let geometryCallback: { ptr: number | null; close(): void } | null = null;
+    const geometryFailures: unknown[] = [];
+    function checkGeometryFailure() {
+      if (!geometryFailures.length) return;
+      const errors = geometryFailures.splice(0);
+      if (errors.length === 1) throw errors[0];
+      throw new AggregateError(errors, "Native text geometry queries failed");
+    }
     function assertWindow() {
       live();
       if (!h) throw new Error("Native window disposed");
+      checkGeometryFailure();
     }
     const window: NativeSkiaWindow = {
       exportFile(name, bytes) {
@@ -1108,6 +1261,7 @@ export function createNativeSkia(
         assertWindow();
         const v = new Float64Array(15);
         status(s.ys_host_poll(h, v, v));
+        checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
         latest = {
           geometry: {
@@ -1182,6 +1336,80 @@ export function createNativeSkia(
         status(s.ys_host_window_info(h, result, result));
         return { id: result[0], left: result[1], top: result[2] };
       },
+      textInput(rect, active = rect !== null) {
+        assertWindow();
+        const values = new Float64Array(rect ? [rect.left, rect.top, rect.width, rect.height] : []);
+        status(s.ys_host_text_input(h, active ? 1 : 0, values, values));
+      },
+      textInputActive() {
+        assertWindow();
+        return status(s.ys_host_text_input_active(h)) !== 0;
+      },
+      textAccessibility(snapshot) {
+        assertWindow();
+        const bytes = encoder.encode(snapshot ? JSON.stringify(snapshot) : "");
+        status(s.ys_host_text_accessibility(h, bytes, bytes));
+        checkGeometryFailure();
+      },
+      textAccessibilityGeometry(query, hit) {
+        assertWindow();
+        const next =
+          query || hit
+            ? new RuntimeCallback(
+                (
+                  kind: number,
+                  token: number,
+                  revision: number,
+                  start: number,
+                  end: number,
+                  pointer: number,
+                ) => {
+                  try {
+                    if (kind === 1) {
+                      const range = hit?.(token, revision, start, end);
+                      if (!range) return 0;
+                      if (
+                        !Number.isSafeInteger(range.start) ||
+                        !Number.isSafeInteger(range.end) ||
+                        range.start < 0 ||
+                        range.end < range.start
+                      )
+                        throw new Error("Invalid native text hit range");
+                      new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set([
+                        range.start,
+                        range.end,
+                        0,
+                        0,
+                      ]);
+                      return 1;
+                    }
+                    if (kind !== 0) return 0;
+                    const rect = query?.(token, revision, start, end);
+                    if (!rect) return 0;
+                    const values = [rect.left, rect.top, rect.width, rect.height];
+                    if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
+                      throw new Error("Invalid native text geometry");
+                    new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+                    return 1;
+                  } catch (error) {
+                    // Exceptions cannot unwind through AppKit. Surface the exact
+                    // failure on the next host boundary, including thrown undefined.
+                    geometryFailures.push(error);
+                    return -1;
+                  }
+                },
+                { args: ["f64", "f64", "f64", "f64", "f64", "ptr"], returns: "i32" },
+              )
+            : null;
+        try {
+          status(s.ys_host_text_geometry(h, next?.ptr ?? null));
+        } catch (error) {
+          next?.close();
+          throw error;
+        }
+        geometryCallback?.close();
+        geometryCallback = next;
+      },
       readClipboardText() {
         assertWindow();
         const dataHandle = s.ys_host_clipboard_read(h);
@@ -1210,6 +1438,9 @@ export function createNativeSkia(
         status(s.ys_host_close(h));
         h = 0;
         windows.delete(window);
+        geometryCallback?.close();
+        geometryCallback = null;
+        checkGeometryFailure();
       },
     };
     windows.add(window);

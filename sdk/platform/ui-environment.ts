@@ -2,6 +2,7 @@ import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kern
 import type { KeyboardRegistrationPort } from "./keyboard.ts";
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
+import { AsyncRetirement } from "./async-retirement.ts";
 
 export interface UiScheduler {
   now(): number;
@@ -47,6 +48,7 @@ export interface UiEnvironmentServices {
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */
 export class UiEnvironment {
+  readonly retirement = new AsyncRetirement();
   readonly #mounts = new Set<UiMount>();
   #disposed = false;
   readonly #cleanups: Dispose[] = [];

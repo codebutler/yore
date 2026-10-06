@@ -428,6 +428,31 @@ export class Menu {
     return this;
   }
 
+  /** Keep asynchronous command completion available to the host action. */
+  #invoke(): void | Promise<void> {
+    const pending: unknown[] = [];
+    for (const fn of this.#clicks.slice()) {
+      try {
+        const result: unknown = fn();
+        if (result !== undefined) pending.push(result);
+      } catch (error) {
+        // Retain work already admitted before a later synchronous failure.
+        pending.push(Promise.reject(error));
+        break;
+      }
+    }
+    if (pending.length) {
+      const completion = Promise.allSettled(pending).then((results) => {
+        const failure = results.find((result) => result.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
+      });
+      // A menu click may have no awaiting caller. Observe failure as main's
+      // fluent click() does, while returning the original completion to owners.
+      void completion.catch((error) => console.error("[menu] action rejected:", error));
+      return completion;
+    }
+  }
+
   /** The item, as text: what it shows. */
   toString(): string {
     return this.#text;
@@ -519,7 +544,7 @@ export class Menu {
           ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           // An item nothing listens to runs nothing (a palette leaves it out).
-          ...(item.#clicks.length ? { action: () => void item.click() } : {}),
+          ...(item.#clicks.length ? { action: () => item.#invoke() } : {}),
         });
     }
     while (out.length && out[out.length - 1]!.separator) out.pop();

@@ -49,6 +49,7 @@ template <class R, class F> R boundary(R failed, F fn) noexcept {
   return failed;
 }
 struct Object {
+  virtual void validateRelease() {}
   virtual ~Object() = default;
 };
 extern std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
@@ -118,6 +119,7 @@ struct Image : Object {
   sk_sp<SkImage> image;
 };
 struct Fonts : Object {
+  bool systemFallback = false;
   sk_sp<TypefaceFontProvider> provider = sk_make_sp<TypefaceFontProvider>();
   sk_sp<FontCollection> collection = sk_make_sp<FontCollection>();
   Fonts() {
@@ -125,8 +127,15 @@ struct Fonts : Object {
     collection->disableFontFallback();
   }
 };
+sk_sp<FontCollection> isolatedFonts(const Fonts &fonts);
 struct Builder : Object {
   std::unique_ptr<ParagraphBuilder> builder;
+  std::shared_ptr<Fonts> fonts;
+  bool pristine = true, isolated = false;
+  ParagraphBuilder &active() {
+    require(bool(builder), "paragraph builder was transferred to a layout job");
+    return *builder;
+  }
 };
 struct Text : Object {
   std::unique_ptr<Paragraph> paragraph;
@@ -181,6 +190,10 @@ YORE_EXPORT int ys_canvas_image(uint32_t h, uint32_t image, float x,
 YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
                                 size_t length) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_builder_build(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_async_prepare(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_builder_layout_job(uint32_t h, float width, int mode) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_job_ready(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_paragraph_job_take(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
                                     size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
@@ -291,6 +304,7 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
                                    const double *variations,
                                    size_t an) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_fonts_create_system(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
                                   const char *family) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_count(uint32_t h) YORE_NOEXCEPT;
@@ -309,7 +323,9 @@ YORE_EXPORT int ys_paragraph_metrics(uint32_t h, double *v,
 YORE_EXPORT int ys_paragraph_missing(uint32_t h, uint32_t *values,
                                      size_t n) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_glyph(uint32_t h, float x, float y,
-                                   uint32_t *values, size_t n) YORE_NOEXCEPT;
+                                 uint32_t *values, size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_glyph_info(uint32_t h, float x, float y,
+                                      double *values, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
                                    uint32_t end, int heightStyle,
                                    int widthStyle, float *values,
@@ -355,3 +371,12 @@ YORE_EXPORT uint32_t ys_effect_buffer(uint32_t canvas, const float *vertices, si
 YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffer,
                                 const float *parameters, size_t n, uint32_t image,
                                 uint32_t noise, int additive) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_host_text_input_active(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
+typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);
+YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) YORE_NOEXCEPT;

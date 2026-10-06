@@ -76,6 +76,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       {
         completions: t.record(
           {
+            sourceDocument: t.optional(t.string),
             symbols: t.list(
               t.record(
                 {

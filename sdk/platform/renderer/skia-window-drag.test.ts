@@ -213,3 +213,35 @@ test("a semantic no-drag affordance owns its pointer stream inside a titleless f
     f.dispose();
   }
 });
+
+test("pointer press counts preserve double clicks and reset after cancellation or movement", () => {
+  const f = fixture();
+  const counts: number[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => counts.push(event.clickCount));
+    f.root.flush();
+    const click = () => {
+      f.pointer();
+      f.pointer({ type: "up", buttons: 0 });
+    };
+    click();
+    click();
+    expect(counts).toEqual([1, 2]);
+    f.pointer();
+    f.pointer({ type: "cancel", buttons: 0 });
+    click();
+    expect(counts).toEqual([1, 2, 1]);
+    // Moving away and returning between clicks breaks the sequence too.
+    f.pointer({ type: "move", x: 30, buttons: 0 });
+    f.pointer({ type: "move", x: 10, buttons: 0 });
+    click();
+    expect(counts).toEqual([1, 2, 1, 1]);
+    // A different pointer must not inherit the first pointer's count.
+    f.pointer({ pointerId: 2 });
+    f.pointer({ pointerId: 2, type: "up", buttons: 0 });
+    expect(counts).toEqual([1, 2, 1, 1, 1]);
+  } finally {
+    f.dispose();
+  }
+});

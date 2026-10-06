@@ -13,6 +13,7 @@ record CodeEditorCompletionMember {
 }
 
 record CodeEditorCompletionScope {
+  sourceDocument as String or Null
   symbols as List(of CodeEditorCompletionSymbol)
   types as List(of CodeEditorCompletionType) or Null
 }

@@ -83,14 +83,12 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0];
-    return new Menu(`Export to ${FORMAT_META[id].label}…`).onClick(
-      () => void runExport(win, documentCfg, id),
+    return new Menu(`Export to ${FORMAT_META[id].label}…`).onClick(() =>
+      runExport(win, documentCfg, id),
     );
   }
   return new Menu("Export").replaceItems(
-    ids.map((id) =>
-      new Menu(FORMAT_META[id].label).onClick(() => void runExport(win, documentCfg, id)),
-    ),
+    ids.map((id) => new Menu(FORMAT_META[id].label).onClick(() => runExport(win, documentCfg, id))),
   );
 }
 
@@ -114,6 +112,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   // Ask for the destination first so the dialog opens instantly; the
   // (possibly slow) rasterization happens only after the user commits.
   const target = await pickPath({
+    parent: win,
     mode: "save",
     defaultName,
     startPath,

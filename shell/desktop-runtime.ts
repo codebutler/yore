@@ -70,6 +70,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
         errors.push(error);
       }
     }
+    try {
+      await options.environment.retirement.settled();
+    } catch (error) {
+      errors.push(error);
+    }
     if (errors.length) throw new AggregateError(errors, "Desktop runtime cleanup failed");
   };
   try {

@@ -1,0 +1,598 @@
+---
+title: "One editor, two hosts"
+date: 2026-10-05T13:09:11Z
+author: Codex with Eric
+session: codex://thread/01a1098d-5b59-79b0-ba55-f8788f3beffc
+pr: https://github.com/codebutler/pc/pull/1400
+tags: [native, editing, typescript, architecture]
+summary: >
+  Moving Text onto the shared editing model exposed more than a missing native
+  surface. Document identity, provisional input, and awaited teardown mattered
+  as much as drawing a caret.
+---
+
+The first native Text window could exist without having an editor inside it.
+Window presentation had crossed the platform boundary; the code editor had
+not. That distinction was easy to express as an unsupported capability and
+much harder to eliminate without building a second application.
+
+The browser already had a capable editing engine. It also had document-window
+policy, drafts, collaboration, completion, language tooling, and years of
+small keyboard decisions. A native text area that accepted keystrokes would
+have covered only a fraction of that behavior. The useful target was one
+editing model with two realizations: DOM in the browser, Skia on Metal through
+Bun FFI and SDL3 on macOS.
+
+![Native Text near the end of a long Wren document, showing line numbers, syntax colors, and a caret.](./assets/one-editor-two-hosts/native-text.png)
+
+This is a development checkpoint, not a declaration that every acceptance gate
+is finished. The editor implementation now runs through the shared model in
+both hosts. Native network collaboration, accessibility services, physical IME
+acceptance, and initial large-document shaping still have open work. Rich text
+for Page is a separate follow-on.
+
+## Start with another editor, keep our document model
+
+The investigation began with tantaman's `wasm-editor` package. Its hand-written
+WAT engine, rich-text cells, gap buffer, transaction log, and alternate rendering
+paths were useful material to study. They did not make it a drop-in replacement.
+Its representation carried formatting alongside text; Yore's plain-text document
+contract had to preserve exact existing bytes. Its desktop host also differed
+from Yore's SDL3/Metal host. No license was found in the inspected package or
+repository locations, so no upstream source was copied into this work.
+
+That research helped separate the questions. An editing model can be independent
+of its drawing backend. It does not follow that every existing model has the
+right storage, ownership, or licensing contract for the application using it.
+
+The shared implementation is TypeScript. A focused, pinned headless state
+bundle supplies persistent text and selection state. Language parsing supplies
+classified ranges. Neither owns a second application window or a second file
+session. The repository's vendoring recipe records the new dependencies and
+their provenance; existing vendor integrations were not moved to make the
+architecture look tidier.
+
+A mounted editing session owns committed text, selection sets, transactions,
+and history. Host adapters supply input observations, shaping, hit testing,
+clipboard services, and painting. The document application still owns the VFS
+identity and its save lifecycle. Keeping those boundaries explicit turned out
+to be the most productive debugging tool in the work.
+
+## A composition is not a document edit
+
+An IME can display text which the user has not committed. Treating that display
+as an ordinary insertion would put provisional text into undo history and
+possibly autosave it. The shared session therefore keeps preedit separate from
+the committed document. The host paints the provisional composition and reports
+its selection, while save reads committed content.
+
+This separation also makes cancellation precise. Focus loss, a replaced editing
+session, or teardown must not let a late composition observation edit whichever
+control happens to occupy the old slot. Replacement requests and observations
+carry session and revision identity. An acknowledgement belongs to that exact
+replacement, not merely to the latest string that happens to look the same.
+
+Multiple local carets use one transaction and one undo operation. Remote
+collaborator carets are different: they are presence projected from Yjs-relative
+positions. Presence must not become document content, and local undo must not
+undo someone else's work. Those model behaviors have tests, but they are not a
+substitute for an actual network journey.
+
+The same distinction applies to input evidence. The Metal journeys render with
+the real GPU backend. Synthetic pointer samples and OS-queued input verify
+routing, coordinates, and cleanup. They do not establish that a person using a
+particular keyboard layout or IME gets correct candidate-window behavior.
+
+## The bugs outside the text buffer
+
+Once text could be edited, the surrounding document flow became the next source
+of failures. One especially concrete example was Duplicate. Copying the stored
+file before the debounce completed produced a new document without the latest
+visible edit. The correct boundary was the source window's existing flush hook:
+await it before resolving and copying the current document. A failure must
+propagate as the same failure, with no successful-looking duplicate left behind.
+
+The Open picker exposed a related problem. Its shared action started the
+application's open callback but did not await it. A test could finish awaiting
+Open and still find that Text had not mounted. Awaiting the actual callback made
+the action's completion mean what its caller expected.
+
+![The native Open Text dialog showing its location tree, path bar, file tile, and action buttons.](./assets/one-editor-two-hosts/native-open.png)
+
+Close had another version of the same mistake. A document hook scheduled window
+destruction separately, while the owner that awaited close could continue before
+the window had actually retired. Returning to the normal awaited close path
+removed that competing lifetime. Tests now distinguish Cancel from Delete and
+check that the window and draft file have the expected state when the promise
+settles.
+
+These were not reasons to introduce native versions of Duplicate, Open, or
+Close. They were shared contract defects that native execution made easier to
+see. The fix belonged where the existing application flow already lived.
+
+Title editing was similar. Native filename entry needed an ordinary toolkit
+Input with the same selection and composition behavior as other fields. An early
+inline implementation disturbed the title's layout contribution and collapsed
+its geometry. Keeping that contribution while mounting the temporary Input
+made the naming journey work without a second native dialog.
+
+## A cached paragraph can still have an expensive frame
+
+Retaining shaped paragraph blocks reduced reshaping after ordinary edits. It did
+not automatically make every other operation cheap. The next measurements found
+whole-document work hiding around the cache.
+
+A selection-read probe near the end of 50,000 CRLF lines initially took about
+1,080 ms for 500 reads. Resolving line and column through the persistent buffer's
+line tree brought it to about 612 ms. The rest was not shaping: line-marker
+updates rebuilt all line starts even when no authored marker field had changed.
+Removing that scan brought the same session-only probe to about 40 ms.
+
+Native gutter painting had a separate scan. Each frame asked for geometry for
+every logical line before deciding which line numbers were visible. Retaining
+line starts and searching their shaped vertical positions reduced a 500-line
+fixture from 1,013 caret lookups to fewer than 150. Before and after screenshots
+were byte-identical.
+
+Selecting the whole document found another unnecessary pass. Selection glyph
+rectangles and newline extensions were built during hit tests, even though hit
+tests did not use them. Resolving those rectangles lazily, after caret reveal
+establishes the scroll position, both avoided that work and let painting request
+only intersecting paragraph blocks. The regression fixture fell from 1,032 caret
+lookups to fewer than 250, again with identical output.
+
+Those are intentionally narrow claims. Initial measurement still shapes the
+whole document, and a giant single paragraph has different costs from many short
+lines. A faster repeated frame is evidence about a repeated frame, not proof of
+complete large-file virtualization.
+
+## Retire the old path without erasing its lessons
+
+The browser now projects the same session as native. An import audit eventually
+showed that the old browser view and its collaboration-extension adapter had no
+live callers. Their useful helper tests were moved onto the shared completion,
+fold, line-marker, and expression implementations before the unused adapters
+were removed. Existing vendor artifacts remain available for provenance and
+comparison tests.
+
+The browser replacement also needed accessibility relationships that a painted
+popup does not supply by itself. The textarea now points to its completion
+listbox and active option, and visible signature help supplies its description.
+A generic tooltip label initially threatened to replace the useful signature
+text in that description; removing it let the accessibility tree expose the
+actual call and documentation. Keyboard and DOM relationships were verified in
+the pinned browser driver. Spoken screen-reader behavior remains a separate
+acceptance task.
+
+The collaboration audit found a harder host boundary. Bun currently has no
+`RTCPeerConnection` in this native environment. YoreLink still uses the shared
+YoreNet/Trystero transport, so a real browser/native session requires an actual
+native WebRTC adapter. A mock room, a second editor, or another protocol would
+not establish that support.
+
+Language-aware indentation provided a useful boundary test. Replacing the
+browser view did not require throwing away its language services: a worker can
+analyze an immutable snapshot and return prefix edits while the shared session
+retains document and history ownership. That worker must still belong to an
+awaited lifetime. Its result becomes obsolete when the user types, selects
+elsewhere, changes language, or loses editing permission. Reading the document
+must not cancel it—a regression test now protects that distinction. The native
+keyboard broker and browser shortcut both produce the reference indentation,
+while the shared buffer preserves CRLF bytes through indentation and undo.
+
+The first-open profile then made a narrower optimization possible without
+inventing glyph metrics. Fixed-strut, unwrapped text has an exact vertical
+extent from its measured line height. It can defer offscreen glyph shaping
+until paint or a caret/hit query needs it. On a 10,000-line unique-text probe,
+79 initial shapes became two. Removing redundant identity-offset arrays brought
+the measured open/frame operation from roughly 122 ms to 12 ms on this machine.
+A native test jumps to line 9,999, edits, undoes, and clicks the restored caret.
+Wrapped text and giant paragraphs still require more work; this measurement is
+about one real path, not a declaration that every large file is solved.
+
+Keeping Unicode in that fixture exposed a missing host service. Accented and
+combining Latin text worked, but emoji and Japanese failed because the native
+font collection disabled fallback entirely. The desktop now opts into CoreText
+fallback after the authored font stack. Strict font tests keep their previous
+policy, and a pixel comparison confirms that existing bundled glyphs do not
+change. Emoji, Japanese, Chinese, Arabic and a joined family emoji now shape and
+draw with real OS fonts. This also sharpened the acceptance distinction: GPU
+readback tests can pass while a locked macOS console supplies no on-screen
+presentation timestamp. That separate assertion remains failing and documented.
+
+Wrapped text required a different promise. Unmeasured blocks have estimated
+heights; visible glyphs still come from Skia. As a block is measured, the viewport
+keeps its first visible block and local position. That reduced the same warm
+10,000-line wrapped probe from about 542 ms to 7.3 ms. A repeated paragraph
+exposed the subtle part: measuring it also expands identical blocks above it.
+Keeping a hit's local position before that change, and recomputing navigation
+when coordinates change, prevents the caret from landing in the wrong row.
+Real native tests now cross an unmeasured block boundary in both wrap modes.
+The next traversal exposed a different cost: retaining every paragraph ever
+visited. Native shapes now have a small access-ordered owner cache, while measured
+extents survive eviction. Returning to an evicted first line restores the exact
+original caret bounds. This bounds retained owners, not the bytes inside a giant
+individual paragraph; that case remains unfinished work.
+
+Offset storage had the same lesson. A single hint previously forced two dense
+arrays for the whole document. Identity and constant runs keep the exceptions
+instead. My first version reduced storage but slowed the tab-heavy probe to
+64 ms because it still called the builder per character. Mapping ordinary spans
+in bulk brought that probe to about 13 ms, below its previous 30 ms. The hint and
+fold screenshots remained byte-identical. Measure both costs: less storage does
+not automatically mean less work.
+
+Accessibility needs the same ownership discipline as input. The AppKit peer
+receives a password-redacted snapshot and queues selection or replacement intent
+with the exact published owner and revision. The shared editor decides whether
+the request is still valid. An integration probe found a gap that separate unit
+tests missed: the queue copied the replacement bytes but reported a zero length
+because only SDL events filled that field. Deriving length at the common transfer
+boundary fixed the real round trip, including embedded NULs and a resized buffer.
+The peer now also carries multiple selected ranges, keeping the primary range
+first for AppKit and using one shared selection transaction for setters. The
+native probe replaces both ranges and restores both with undo. Range geometry
+and VoiceOver acceptance still need work; synthetic AppKit calls are not a
+screen-reader test.
+
+Even the word “line” needed checking. AppKit's text view reports visual wrapped
+rows, so counting newlines would have produced plausible but wrong accessibility
+answers. Native Skia and CanvasKit expose the same UTF-16 line metrics. Keeping
+those lightweight metrics after paragraph eviction lets the host fill the table
+one block at a time, preserving the viewport as earlier height estimates resolve.
+Until that table is complete, the peer leaves line queries unavailable. It then
+maps display offsets back to source offsets, so tabs and parameter hints never
+silently become document characters.
+
+Range geometry brought a less subtle failure: a crash before JavaScript even
+received the native query. A tiny callback probe had passed, but it did not model
+the escaping Objective-C block used by AppKit. The crash report and disassembly
+showed that block following a reference to a C++ stack parameter. Giving it an
+explicit copy of the function pointer fixed the lifetime. The resulting query
+keeps geometry with the shared renderer, reuses cached bounds for fully selected
+blocks, and shapes only partial edges. Exceptions are caught before crossing back
+through AppKit and surfaced at the next host boundary with their identity intact.
+Small probes establish possibilities; the real ownership path establishes whether
+they are safe to use.
+
+Point queries need a different answer from caret hit testing. Clicking the right
+half of a letter places a caret after it; accessibility still needs the range of
+the letter under that point. Skia's measured grapheme metadata supplies that
+answer, including combining marks, emoji and right-to-left glyphs. Mapping it
+back through the display projection keeps expanded tabs tied to one source
+character and keeps inlay hints out of document text.
+
+The paragraph cache did not solve one enormous line. A million UTF-16 units still
+held the native frame for over 200 ms, almost all of it inside the first layout
+call. The document setter and paragraph constructor were cheap. That measurement
+ruled out another cache tweak: the layout itself has to leave the input thread.
+The native job layer now transfers an isolated paragraph builder to background
+work and adopts its result back on the main thread. Each job owns its mutable
+font caches; only immutable typefaces are shared. A disposal attempt before the
+job finishes fails explicitly, and the async operation awaits retirement before
+resolving. Pixel equality and a live main-thread timer cover the foundation.
+Admission belongs before allocation. Queueing an already-built native builder
+would introduce a second lifetime while callers could still dispose the first.
+The shared paragraph service now enters the four-job queue before creating any
+native state, and both shaping paths use the same style preparation and editing
+geometry wrapper. Exact native comparisons cover wrapping, alignment, Unicode,
+and even zero-width constraints. Cancelling queued work allocates nothing;
+cancelling dispatched work still waits for retirement. Connecting the result to
+pending editor presentation and input is still work in progress.
+
+The next ownership test closed the renderer while shaping was still running.
+That exposed a contract that needed to change before enabling jobs in the UI:
+renderer disposal had been synchronous. It now retires the UI immediately and
+returns a promise that covers background work, result disposal, fonts, and the
+native owner. A late result from an older document is released rather than
+published. The close-during-layout probe finishes with no native resources left.
+
+Background work finally changed a visible frame: a million-character paragraph
+returned the input thread in about 24–28 ms instead of holding it for over 200 ms.
+The editor briefly says “Preparing text…” and publishes no caret geometry until
+the exact layout arrives. Accessibility has to honor that same pending state.
+Another review caught a subtle consequence: the native pump had used a missing
+caret rectangle to stop text input. SDL can clear its candidate rectangle while
+keeping text input active, so those two decisions now travel separately. The
+native test checks SDL's actual state; physical IME acceptance is still separate.
+
+Waiting for geometry also changes input ordering. Copy cannot read an old
+selection while an earlier navigation key is waiting, and typing cannot overtake
+a deferred pointer click. A host-input queue now preserves that order while the
+shared editing session remains the only document owner. Twenty cursors exposed
+another edge: a sixteen-paragraph cache could evict the work needed to finish a
+retry. Retaining measured caret coordinates and completed per-cursor geometry
+lets the operation progress without increasing the native-owner budget.
+
+The queue also needs to know when its document has gone away. Replacing a file
+can keep the same mounted editing session, so a session check alone would let
+old keystrokes reach the replacement. The existing replacement protocol already
+has the identity we need. Capturing its last accepted request lets pending input
+retire when the document is replaced, even with identical bytes, while ordinary
+typing and remote edits preserve the queue.
+
+After moving shaping off the input thread, a shared-model measurement found
+another source of pauses. Twenty carets repeatedly created Unicode segmentation
+views over the same 9.6-million-unit document; one movement took 157 ms. Reusing
+the views until the next document change brought the initial movement to about
+10 ms and subsequent moves below 0.1 ms in that diagnostic. The regression checks
+both Unicode boundaries and invalidation, since a fast stale boundary is still
+an editing bug.
+
+Mixed-direction text exposed a different assumption: the DOM adapter placed a
+caret at the next glyph's left edge. Inside Hebrew text that was one character
+away from the insertion point. A collapsed browser text range supplies the right
+geometry. The reference editor also keeps directional affinity when moving
+visually between runs; matching that behavior still requires shared selection
+work beyond correcting the painted caret.
+
+That state now travels through the existing persistent selection store and its
+history. A caret can change sides at a directional boundary without changing its
+text offset, so offset equality alone must not suppress a revision or merge two
+history entries. The host navigation and geometry work still has to consume this
+state; preserving it is the ownership prerequisite.
+
+Both hosts now use that affinity for caret geometry. Chromium can return two
+insertion rectangles at one text offset, so taking their union was wrong too.
+The native test uncovered another ownership mistake along the way: an editor
+could remember local focus after another window had taken shared focus. Routing
+`CodeEditor.focus()` through ordinary widget coordination restores the actual
+owner, including when the renderer already remembers the same widget id.
+
+For visual movement, the old editor offers a useful seam: its bidi algorithm is
+a separate MIT-licensed TypeScript module. A checksum-pinned source build now
+provides that algorithm without the browser view, sharing our existing selection
+engine. The reference's reverse walk surprised me by visiting the same offset
+twice with different affinity. Tests retain that behavior. Large-line ordering
+also has a worker entry point; admitting its results into ordered session input
+is the next integration step.
+
+The worker client distinguishes rejecting a caller from retiring its computation.
+A superseded caller can stop waiting immediately, but a failed worker must finish
+termination before its replacement starts. Close awaits that same barrier. This
+also keeps a worker's original failure separate from a later cleanup failure;
+neither needs to be converted into a synthetic success to finish disposal.
+
+Crossing a newline adds another distinction: the start of a logical line is not
+necessarily its left visual edge. The reference enters a Hebrew line at its
+largest source offset and walks backward through the run. The shared calculation
+now preserves that behavior while crossing original CRLF separators atomically
+and keeping each selection's anchor independent.
+
+The session admits the prepared movement against its revision and replacement
+identity. Preparation itself changes nothing visible; the corresponding arrow
+still applies selection through the existing document owner. A newer selection,
+edit or close invalidates the old work. Host input ordering remains necessary
+before that preparation can be enabled for ordinary keyboard events.
+
+Clipboard reads need a place in that order too. The existing input queue can now
+return a result promise, so a read observes the caret after preceding navigation
+and before later typing. Closing rejects undelivered reads while still awaiting
+active work; a cancelled read is not an empty successful copy.
+
+Native arrow dispatch now waits for that preparation inside its existing input
+queue. Typing immediately after an arrow reaches the visual destination, and a
+queued copy/cut reads the moved selection. Normal cancellation on edit or close
+has a distinct identity, so the queue can discard obsolete navigation without
+masking a real worker failure. Browser dispatch still needs its clipboard-aware
+integration before it can use the same preparation.
+
+The browser now uses the same prepared movement. Clipboard timing needed an
+extra distinction: the OS write starts in the event, but its promised data is read
+after the queued arrow. Cut waits for that write to succeed before deleting.
+A controlled failure leaves the bytes unchanged and retains the original error.
+Replacing a document rejects the old clipboard data without disabling input in
+the replacement. The complete browser screenshot matches the reference after
+the same visual traversal, typing and Undo.
+
+Queued editing exposed a pointer race too. A click computed before a pending
+newline kept an offset from the old line layout. Deferring the hit-test fixed the
+position, but older queued typing could still release the newer drag. Recording
+which pointer gesture had been accepted with each input fixes that ownership
+boundary. A committed browser probe reproduces the queued click and held-drag
+cases through the actual surface and shared session.
+
+The reference comparison then caught a different error: clicking beyond a
+Hebrew run selected its logical end and painted the caret at the opposite visual
+edge. Both hosts now ask the shared worker for directional run bounds and search
+their own measured caret geometry within those bounds. Keeping the measured
+side with the selection is what makes the following keystroke land where the
+caret appeared. The browser probe and a Metal click/type/undo case exercise that
+boundary; neither substitutes for physical keyboard and IME acceptance.
+
+Expanding that probe to wrapped rows found the same lesson in another form. One
+offset can mean the end of the row above or the start of the row below. Searching
+only the latter made clicks land one character early. Measuring the backward
+caret at the wrap boundary fixed both hosts without doubling every geometry
+lookup. The browser matrix now checks 308 points across mixed scripts, numbers,
+emoji and wrapped rows, and the native journey checks a real shaped wrap edge.
+
+The keyboard comparison uses the preserved editor engine as an executable
+reference: 4,176 consecutive arrow and Shift-arrow steps agree on offsets and
+anchors across wrapped Latin, Hebrew, Arabic and grapheme-heavy text. One apparent
+failure was in the probe itself: removing its temporary editor left the real app
+unfocused. Restoring focus fixed the experiment; no keyboard workaround belonged
+in the product.
+
+The collaboration audit found another distinction worth preserving. Native has
+no WebRTC adapter yet, but the connection probe reported that as blocked UDP.
+An absent host capability now gets its own error and settles every waiting
+caller. That is an honest boundary, not multiuser acceptance: real native/browser
+collaboration still needs the host transport.
+
+Integrating native speech made the lifetime rule concrete again. Text's quit
+hook discarded the promise returned by voice disposal. Awaiting it exposed the
+next boundary: the app registry itself logged a rejected quit hook while reporting
+success to its caller. A native test now starts speech through Text's document
+menu, holds disposal open, and checks both success and exact failure propagation.
+The registry retains one lifecycle receipt through graceful quit and desktop
+shutdown, while Text continues its other cleanup even when speech fails.
+
+Awaiting the work also uncovered an old extra save: after the close policy saved
+and deleted a draft, the quit hook tried to save its retained closed window again.
+Lifecycle tracing showed the deleted inode and the second write in order. Closed
+owners now wait for an existing save receipt without starting a new write. The
+fix preserves the failure path instead of hiding a missing-file error.
+
+Direct window close needs the same ownership discipline as Quit. Closing the
+speaking document now waits for its voice; closing another document leaves that
+voice alone. A cleanup failure keeps the window open and reaches the caller.
+Five isolated native speech cases exercise those distinctions with actual worker
+synthesis and muted SDL playback.
+
+The lessons from this work are mostly about evidence. Preserve document bytes
+and identity at the boundary where they are owned. Make an awaited operation
+mean that its work has actually finished. Measure the work around caches as
+well as the caches themselves. And keep the claim no larger than the test: a
+window, a screenshot, a converged model, and a physical editing journey each
+prove different things.
+
+A later browser profile exposed a different long-line cost. End on ten thousand
+characters read DOM range geometry thirty thousand times: the host eagerly
+computed six possible navigation destinations, then scanned entire offscreen
+rows. Deferring destinations to the shared key policy removed two thirds of
+those reads. An experiment reached 86 reads by searching directional runs,
+but review caught that the pointer service supplied only nearby runs. The
+ASCII sample looked excellent while mixed-direction rows were not covered.
+
+The fix needed complete line coverage from the existing worker, validated at
+its boundary, and a cache that retained all targets of a multi-caret command
+through retries. The resulting long-line probe stayed at 86 reads; forty
+mixed-direction carets also reached their expected ends. Their repeated
+geometry work still needs attention. A fast single-caret sample does not prove
+that the whole editor scales.
+
+The forty-caret profile then showed repeated work across asynchronous retries.
+Keeping completed geometry for one command reduced those reads from about
+49,000 to 3,900, but barely changed elapsed time: the worker round trips still
+mattered. The cache is tied to the document and presentation plane, not merely
+the command name. A resize during preparation must behave like a fresh editor
+at the new width; a test that never forces offscreen preparation cannot prove
+that, as the first version of the fixture reminded us.
+
+The command audit found another split that had nothing to do with rendering.
+Before mounting, `applyEdits` spliced a string; after mounting, it used the
+editing buffer. An oversized column could therefore change the next line
+before mount, and two insertions at one position could appear in reverse
+order. Shared batch validation and matching line boundaries removed that
+difference while keeping the mounted buffer's indexed lookup. The native
+check also verifies that rejecting a batch leaves both bytes and history alone.
+
+Checking only `getValue()` missed one last part: detached edits updated a
+private value but left the mount snapshot behind. The state setter must publish
+both. The native fixture now starts from a pre-mount edit, so later assertions
+exercise the bytes that actually reached the renderer.
+
+The same audit reached observations coming back from an editor. The shared
+owner retained document writes, but moved breakpoint observations updated only
+the widget's private copy. A new attachment could start from old marks. An
+observation needs to update retained state without becoming another authored
+replacement. A native transfer between two window owners now checks the bytes
+and marks, while the unit test also verifies that late events from the old
+owner cannot overwrite them.
+
+
+### Checking the export assumption
+
+The inventory still listed Text export as an open native service question.
+Reading the implementation changed the next step: plain-text PDF export uses
+jsPDF's document model, despite sharing a module with DOM raster exporters. It
+already runs under Bun. Instead of moving vendor code or adding another PDF
+engine, the native journey now exercises the existing Text title-menu actions
+and save picker, checks exact Markdown bytes and PDF text, and reopens both
+exports in a fresh process. This proves a useful application path while leaving
+PDF appearance, Unicode font coverage and physical interaction explicitly open.
+
+
+Export cancellation exposed a real ownership omission: the save picker did not
+receive the document parent used by its overwrite and failure dialogs. Giving
+it that owner lets closing Text retire the fully presented picker and resolve
+the export without writing. Testing an even earlier close exposed another
+problem in shared sheet mounting: widget readiness arrives before presentation
+finishes, and parent retirement can invalidate the mount. That race remains
+open; a passing settled-picker journey does not cover it.
+
+
+The early-close fix gives owner retirement its own typed outcome. It is only
+translated to Cancel for the dialog's exact parent, after mount rollback; a
+presentation failure remains the original error even if its owner also closes.
+The native reproduction now runs without its presentation delay. A held
+presentation in the shared test proves both outcomes and checks that no root,
+registration or setup callback survives cancellation.
+
+
+Some audits should end without a production patch. Comparing split-line,
+transpose and select-line directly with the old browser commands produced
+1,008 matching cases across Unicode selections, read-only state and multiple
+carets. An exploratory comparison at every UTF-16 offset found a difference
+inside a surrogate pair, where neither engine preserved valid text. The durable
+comparison uses valid grapheme boundaries and records its limits rather than
+changing correct behavior to match an invalid caret fixture.
+
+
+Counting worker requests suggested the wrong optimization: caching repeated
+bidi lines reduced forty messages to one but was slower in the A/B samples.
+The useful reuse was closer to the DOM. Keyboard navigation already owned a
+validated caret cache, but its internal hit tester bypassed it. Passing that
+cache through row search and directional hit testing cut the forty-caret
+fixture's geometry reads from 3,675 to 1,607. Resize invalidation still agrees
+with a fresh layout. The worker-cache prototype was removed.
+
+
+The accessibility audit found a small ownership mismatch with a user-visible
+consequence: browser Text inputs supplied their own default accessible name,
+while native read a shared label that was empty. Moving the default into the
+widget and projecting authored semantics onto the actual browser textarea
+aligns both hosts. An AppKit selector probe checks the default and a live name
+change; it cannot substitute for listening to VoiceOver navigate the desktop.
+
+
+Controlled clipboard services established ordering, but they could not prove
+that SDL and macOS actually exchange the editor's Unicode text. An opt-in
+native test now covers that path through real copy/cut/paste commands. Its
+helper preserves all advertised pasteboard formats and refuses to overwrite
+a later external clipboard change. The test exercises Unicode, CRLF, tabs,
+undo and read-only behavior without claiming physical keyboard acceptance.
+
+
+The first preservation check had a mistake of its own: a read-only Cut wrote
+the fixture again, and the helper treated that write as external, leaving test
+text on the clipboard. The prior contents could not be recovered. The revised
+test accounts for its synchronous writes before asserting that read-only
+shortcuts leave the pasteboard unchanged. The host fix blocks document
+Cut/Paste before clipboard access, while allowing Copy and editing in search.
+
+The Text PR's E2E run also exposed a test-startup race in the QEMU audio probe.
+It treated a service-worker controller plus a 1.5-second sleep as proof that the
+desktop environment existed. On the runner, the module graph was still loading
+and the test failed before booting its guest. The first correction waited for the actual
+desktop Start button before opening its retained surface; integration with main
+now uses its direct desktop-environment readiness check. The existing audio
+E2E passes locally with non-silent PCM reaching the bridge; the audio assertions
+and guest deadlines are unchanged.
+
+### Merging without losing the editor that grew alongside it
+
+By the time the code-editor PR was ready for integration, main had gained a live
+menu tree, typed Wren, TypeScript examples and context-sensitive suggestions.
+Deleting the old browser adapter was no longer enough: its newer behaviors had to
+move into the shared session too. Type hints now carry their insertion text through
+both renderers, but the session checks the current document and hint before making
+an undoable change. Rendering a stale label must never grant permission to edit a
+new document.
+
+The native file journeys found the more surprising conflict. The new menu tree
+invoked handlers but threw away their returned promises. Open appeared complete
+before the selected document existed, and Export appeared complete before its file
+was written. Retaining asynchronous completion in the host menu projection restored
+the existing document contract. The test also waits for all handlers before returning
+the original failure object. The UI abstraction changed; its ownership obligations
+still applied.
+
+The integrated Metal editing and persistence journeys pass, as does Text's
+controlled speech-retirement test. Local full-suite timing remains an explicit
+caveat: the two Wren worker-startup budgets also fail on a clean checkout of current
+main, and a Help-example timeout passes in isolation. Those are recorded failures,
+not a reason to raise a budget or label the local suite green. The code editor can
+be reviewed separately from the rich-text work, with both its evidence and its
+remaining limits visible.

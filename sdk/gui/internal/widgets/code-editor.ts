@@ -1,5 +1,5 @@
-// Retained source-code editor capability. CodeMirror and its native lifetime
-// are renderer-private; this widget retains only document-shaped state.
+// Retained source-code editor capability. A shared editing session owns behavior;
+// DOM and native projections consume its document-shaped state.
 
 import type { Bounds } from "../floating-layer.ts";
 import type {
@@ -86,6 +86,7 @@ export class CodeEditor extends Widget {
   /** An empty editor, in plain text. */
   constructor() {
     super("code-editor");
+    this.ariaLabel("Text editor");
     this.content({ codeEditor: this.#state });
     this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
     // Tab is editing input here, not focus traversal: it indents, Shift+Tab
@@ -96,14 +97,21 @@ export class CodeEditor extends Widget {
     // to the renderer, which forwards traversal focus there.
     this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
-      this.#state = { ...this.#state, document: event.document };
+      this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();
     });
     // The renderer already moved its marks; keep the retained copy in step so
     // the next state push does not move them back.
     this.onCodeEditorBreakpointsMovedEvent((event) => {
-      this.#state = { ...this.#state, breakpoints: event.lines };
+      this.#observeState({ breakpoints: event.lines });
     });
+  }
+
+  #observeState(changes: Partial<CodeEditorState>): void {
+    this.#state = { ...this.#state, ...changes };
+    // The editing owner has already committed this observation. Retain it for
+    // future attachments without issuing a replacement to the current owner.
+    this.updateContentFromRenderer({ codeEditor: this.#state });
   }
 
   #setState(changes: Partial<CodeEditorState>): this {
@@ -353,7 +361,7 @@ export class CodeEditor extends Widget {
     if (this.lifecycle !== "mounted") return this.#state.document;
     const result = this.#result({ type: "read-document" });
     if (result.type !== "string") throw new Error("renderer returned no code-editor document");
-    this.#state = { ...this.#state, document: result.value };
+    this.#observeState({ document: result.value });
     return result.value;
   }
 
@@ -411,8 +419,7 @@ export class CodeEditor extends Widget {
   applyEdits(edits: readonly CodeEditorTextEdit[], label?: string): this {
     if (edits.length === 0) return this;
     if (this.lifecycle !== "mounted") {
-      this.#state = { ...this.#state, document: applyCodeEditorEdits(this.#state.document, edits) };
-      return this;
+      return this.#setState({ document: applyCodeEditorEdits(this.#state.document, edits) });
     }
     return this.#write({ type: "apply-edits", edits, label: label ?? null });
   }
@@ -490,7 +497,10 @@ export class CodeEditor extends Widget {
   }
 
   override focus(): this {
-    return this.#write({ type: "focus" });
+    if (this.lifecycle !== "mounted") return this;
+    // Reacquiring an editor already remembered by its renderer still needs a
+    // shared focus request after another window took semantic ownership.
+    return super.focus();
   }
 
   /** Move the caret to a 1-based line/column and scroll it into view. */

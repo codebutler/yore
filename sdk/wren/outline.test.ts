@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { codeOutline, foldRegions, memberHead, outline, separatorLines } from "./outline.ts";
+import {
+  tokenize,
+  codeOutline,
+  foldRegions,
+  memberHead,
+  outline,
+  separatorLines,
+} from "./outline.ts";
 
 const SOURCE = `class Greeter {
   construct new(name) {
@@ -88,6 +95,15 @@ test("outline rows keep their ids when lines are added above them", () => {
   const before = codeOutline(SOURCE).nodes;
   const after = codeOutline(`\n\n${SOURCE}`).nodes;
   expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+});
+
+test("outlining reuses an immutable token stream without changing source offsets", () => {
+  const tokens = Object.freeze(tokenize(SOURCE).map((token) => Object.freeze(token)));
+  expect(outline(SOURCE, tokens)).toEqual(outline(SOURCE));
+  const operators = "... .. . == = != ! <= << < >= >> > && & || | { } + ? # @";
+  expect(tokenize(operators).map((token) => token.text)).toEqual(operators.split(" "));
+  for (const token of tokenize(operators))
+    expect(operators.slice(token.start, token.end)).toBe(token.text);
 });
 
 // ── Type annotations (docs/superpowers/plans/2026-09-29-wren-type-hints.md) ──

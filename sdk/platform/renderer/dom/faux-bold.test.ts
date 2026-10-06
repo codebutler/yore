@@ -3,7 +3,7 @@
 // The Skia half is drawn and measured in skia-styled-text.test.ts.
 
 import { expect, test } from "bun:test";
-import { fauxBold, isBoldWeight } from "../font-assets.ts";
+import { fauxBold, isBoldWeight } from "../../font-assets.ts";
 import { fauxBoldFaceCss } from "./dom-fonts.ts";
 import { rangeCss } from "./dom-styled-text.ts";
 

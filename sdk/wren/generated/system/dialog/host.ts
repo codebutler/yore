@@ -120,7 +120,7 @@ export const bindings: readonly ServiceBinding[] = [
       });
       return nul(r);
     },
-    dateTimeDialog: async (a, c) => {
+    pickDateTime: async (a, c) => {
       const r = await M.dateTimeDialog({
         ...((r) => ({ ...compact(r) }))(a.options),
         parent: c.window,
@@ -136,13 +136,13 @@ export const bindings: readonly ServiceBinding[] = [
       });
       return nul(r);
     },
-    openFilesDialog: async (a, c) => {
+    openFiles: async (a, c) => {
       const r = await M.openFilesDialog({
         ...((r) => ({ ...compact(r) }))(a.opts),
         parent: c.window,
         signal: c.signal,
       });
-      return r == null ? null : r;
+      return r == null ? null : [...r];
     },
     openFolder: async (a, c) => {
       const r = await M.openFolderDialog({

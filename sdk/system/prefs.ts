@@ -14,6 +14,13 @@
  * System.print(Prefs.keys("counter")) //> [runs]
  * ```
  *
+ * @example
+ * ```ts
+ * import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+ * const runs = getAppValue("counter", "runs");
+ * setAppValue("counter", "runs", typeof runs === "number" ? runs + 1 : 1);
+ * ```
+ *
  * @wren-service
  */
 
@@ -24,6 +31,7 @@ import {
   writeLocalStorage,
 } from "../platform/storage.ts";
 import type { JsonValue } from "../std/json-value.ts";
+import { parse, stringify } from "../std/json.ts";
 
 function safeGet(k: string) {
   try {
@@ -60,13 +68,19 @@ const appKey = (app: string, key: string) => `yore.app.${app}.${key}`;
  * System.print(Prefs.get("demo", "missing")) //> null
  * ```
  *
+ * @example
+ * ```ts
+ * import { getAppValue } from "../../sdk/system/prefs.ts";
+ * const theme = getAppValue("demo", "theme") ?? "classic";
+ * ```
+ *
  * @wren-name get
  */
 export function getAppValue(app: string, key: string): JsonValue | null {
   const raw = safeGet(appKey(app, key));
   if (raw === null) return null;
   try {
-    return JSON.parse(raw) as JsonValue;
+    return parse(raw);
   } catch {
     return null;
   }
@@ -82,10 +96,16 @@ export function getAppValue(app: string, key: string): JsonValue | null {
  * System.print(Prefs.get("demo", "best")["score"]) //> 42
  * ```
  *
+ * @example
+ * ```ts
+ * import { setAppValue } from "../../sdk/system/prefs.ts";
+ * setAppValue("demo", "best", { score: 42, name: "Ada" });
+ * ```
+ *
  * @wren-name set
  */
 export function setAppValue(app: string, key: string, value: JsonValue): void {
-  safeSet(appKey(app, key), JSON.stringify(value));
+  safeSet(appKey(app, key), stringify(value));
 }
 
 /**
@@ -106,6 +126,12 @@ export function removeAppValue(app: string, key: string): void {
  * Prefs.set("demo2", "b", 1)
  * Prefs.set("demo2", "a", 2)
  * System.print(Prefs.keys("demo2")) //> [a, b]
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { appValueKeys, removeAppValue } from "../../sdk/system/prefs.ts";
+ * for (const key of appValueKeys("demo")) removeAppValue("demo", key);
  * ```
  *
  * @wren-name keys

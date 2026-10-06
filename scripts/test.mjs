@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// `bun run test`: `bun test --parallel` over the given paths, and a second
-// pass when a worker process crashes.
+// `bun run test`: `bun test --parallel` over the given paths, then a second
+// look at two kinds of failure that say nothing about the code under test.
 //
 // A crashed --parallel worker takes every file queued behind it down with it:
 // Bun marks them "aborted" and the run fails with hundreds of tests that never
@@ -8,14 +8,34 @@
 // scripts/test-preload.js). This wrapper names the file the worker died in,
 // with Bun's crash-report link, then runs the crashed and aborted files again
 // in one fresh isolated worker, so a real failure among them still fails the
-// run and a crash cannot hide one. The exit status is the first pass's when
-// nothing crashed; otherwise it fails if any test that ran failed in either
-// pass.
+// run and a crash cannot hide one.
 //
-// Usage: bun scripts/test.mjs [bun test flags and paths…]
+// A test that fails ONLY by running past its timeout is run again too. CI's
+// `check (checks, xs)` job runs on the self-hosted lima runners that share a
+// Mac with every local agent, and under that load tests time out that take a
+// fraction of their budget on an idle machine (#1180, #1182: the formatter
+// 40 s, Step Into, Minesweeper 12 s, the generator fixtures 5–7 s). Their
+// files are run again once, serially (no --parallel), and the run passes only
+// if they pass then. Every retry is printed and annotated, so the flakiness
+// stays visible. Any other failure — an assertion, an error outside a test, a
+// failure this script cannot attribute — fails the run at once, unretried.
+//
+// Every `bun test` in the workflows goes through here, so both apply
+// everywhere: `bun run test` (the unit tests, --parallel=4) and
+// `bun run test:renderer` (scripts/renderer/, whose canvas hosts have always
+// run in one process: `--serial` keeps that, and without workers there is no
+// worker to crash, so only the timeout retry applies).
+//
+// Usage: bun scripts/test.mjs [--serial] [bun test flags and paths…]
 
-import { appendFileSync } from "node:fs";
-import { filesToRerun, parseWorkerCrashes } from "./test-crash-report.mjs";
+import { appendFileSync, existsSync } from "node:fs";
+import {
+  classifyFailures,
+  filesOf,
+  filesToRerun,
+  parseTestFailures,
+  parseWorkerCrashes,
+} from "./test-crash-report.mjs";
 
 const PARALLEL = "--parallel=4";
 
@@ -34,43 +54,104 @@ async function bunTest(args) {
   return { code: await proc.exited, output };
 }
 
-function report(lines) {
+/** A GitHub workflow-command property/message, escaped. */
+const escapeCommand = (text) =>
+  text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+function report(title, lines) {
   const text = lines.join("\n");
   console.error(`\n${"=".repeat(72)}\n${text}\n${"=".repeat(72)}\n`);
   if (process.env.GITHUB_ACTIONS) {
-    // An annotation, so a crash that the second pass recovered is still seen.
-    console.error(`::warning title=bun test worker crashed::${lines.join("%0A")}`);
+    // An annotation, so what a second pass recovered is still seen.
+    console.error(`::warning title=${escapeCommand(title)}::${escapeCommand(text)}`);
     if (process.env.GITHUB_STEP_SUMMARY) {
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### bun test worker crash\n\n${text}\n\n`);
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${title}\n\n${text}\n\n`);
     }
   }
 }
 
-const args = process.argv.slice(2);
-const first = await bunTest([PARALLEL, ...args]);
-const crashes = parseWorkerCrashes(first.output);
-if (crashes.crashed.length === 0 && crashes.aborted.length === 0) process.exit(first.code);
+/**
+ * Runs `bun test` again over exactly `files`. A file this script cannot find,
+ * or a rerun Bun says matched nothing, is a bug in how the first pass's output
+ * was read, never a flaky test: it stops the run with that said, instead of
+ * reporting a rerun that "failed" without running anything.
+ */
+async function rerun(extra, files) {
+  const missing = files.filter((f) => !existsSync(f));
+  const noMatches = (output) => /Test filter .* had no matches|No tests found/.test(output);
+  if (missing.length === 0) {
+    const result = await bunTest([...extra, ...files.map((f) => `./${f}`)]);
+    if (!noMatches(result.output)) return result;
+  }
+  console.error(
+    `\nscripts/test.mjs misread Bun's output: it tried to rerun ${files.join(", ")}, ` +
+      `but ${missing.length ? `${missing.join(", ")} does not exist` : "Bun matched no test file"}. ` +
+      "This is a bug in scripts/test-crash-report.mjs, not a flaky test; the run fails.",
+  );
+  process.exit(1);
+}
 
-const rerun = filesToRerun(crashes);
-report([
-  ...crashes.crashed.map((c) => `A test worker crashed (${c.signal}) while running ${c.file}.`),
-  ...crashes.reports.map((url) => `Crash report: ${url}`),
-  `${crashes.aborted.length} file(s) queued on the dead worker never ran.`,
-  `Running the ${rerun.length} crashed and aborted file(s) again in one isolated worker.`,
-]);
-
-// The flags stay (write them as --flag=value); the paths become exactly the
-// files to rerun.
+// `--serial` is ours, not Bun's: the first pass runs without --parallel.
+const serial = process.argv.includes("--serial");
+const args = process.argv.slice(2).filter((a) => a !== "--serial");
+// The flags stay (write them as --flag=value); the paths of a later pass are
+// exactly the files it reruns.
 const flags = args.filter((a) => a.startsWith("-"));
-const second = await bunTest(["--parallel=1", ...flags, ...rerun.map((f) => `./${f}`)]);
-const again = parseWorkerCrashes(second.output);
-const ok = !crashes.ranFailures && second.code === 0;
-report([
-  `Second pass over ${rerun.length} file(s): ${second.code === 0 ? "passed" : "FAILED"}.`,
-  ...(again.crashed.length ? again.crashed.map((c) => `It crashed again in ${c.file}.`) : []),
-  crashes.ranFailures
-    ? "The first pass also had failing tests; see its (fail) lines above."
-    : "The first pass had no failing tests outside the crash.",
-  `Result: ${ok ? "PASS (the crash is reported above)" : "FAIL"}.`,
-]);
+
+const first = await bunTest(serial ? args : [PARALLEL, ...args]);
+// Bun's own verdict wins when it passed: a test that prints `(fail)`-shaped
+// text must not fail a green run.
+if (first.code === 0) process.exit(0);
+const crashes = parseWorkerCrashes(first.output);
+const crashed = crashes.crashed.length > 0 || crashes.aborted.length > 0;
+const { timedOut, hard } = classifyFailures(parseTestFailures(first.output), { crashed });
+if (!crashed && timedOut.length === 0) process.exit(first.code);
+
+const crashFiles = filesToRerun(crashes);
+if (crashed) {
+  report("bun test worker crashed", [
+    ...crashes.crashed.map((c) => `A test worker crashed (${c.signal}) while running ${c.file}.`),
+    ...crashes.reports.map((url) => `Crash report: ${url}`),
+    `${crashes.aborted.length} file(s) queued on the dead worker never ran.`,
+  ]);
+}
+if (hard.length > 0) {
+  // A real failure is not retried: a rerun could only hide it.
+  console.error(
+    `\nNot rerunning anything: ${hard.length} failure(s) other than a timeout:\n` +
+      hard.map((h) => `  ${h}`).join("\n"),
+  );
+  process.exit(1);
+}
+
+let ok = true;
+if (crashed) {
+  console.error(`Running the ${crashFiles.length} crashed and aborted file(s) in one worker.`);
+  const second = await rerun(["--parallel=1", ...flags], crashFiles);
+  const again = parseWorkerCrashes(second.output);
+  ok &&= second.code === 0;
+  report("bun test worker crash: second pass", [
+    `Second pass over ${crashFiles.length} file(s): ${second.code === 0 ? "passed" : "FAILED"}.`,
+    ...again.crashed.map((c) => `It crashed again in ${c.file}.`),
+  ]);
+}
+
+// A timed-out file the crash pass already ran again is not run a third time.
+const slow = timedOut.filter((f) => !crashFiles.includes(f.file));
+if (slow.length > 0) {
+  const files = filesOf(slow);
+  console.error(`\nRunning the ${files.length} file(s) with timed-out tests again, serially.`);
+  const retry = await rerun(flags, files);
+  ok &&= retry.code === 0;
+  report("bun test retried after timeout under load", [
+    `Retried after timeout under load: ${slow.length} test(s) in ${files.length} file(s).`,
+    ...slow.map(
+      (f) =>
+        `  ${f.file}: ${f.title}` +
+        (f.ms !== null && f.timeoutMs !== null ? ` (${f.ms} ms, limit ${f.timeoutMs} ms)` : ""),
+    ),
+    `Serial rerun: ${retry.code === 0 ? "passed" : "FAILED"}.`,
+  ]);
+}
+console.error(`Result: ${ok ? "PASS (the retries are reported above)" : "FAIL"}.`);
 process.exit(ok ? 0 : 1);

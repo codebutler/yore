@@ -3,6 +3,7 @@ import { RecordingRenderer } from "../../../gui/widget-kernel.ts";
 import { effect } from "../../../std/signal.ts";
 import { Window } from "../../../gui/toolkit.ts";
 import { drainPendingWindowReveals, type PendingWindowReveal } from "./deferred-window-reveals.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 function pending(reveal: (sheet: boolean) => boolean, sheet = false): PendingWindowReveal {
   return { reveal: { reveal }, sheet };
@@ -17,16 +18,16 @@ describe("deferred Window reveal draining", () => {
     const secondMount = second.mount(renderer, "second");
     const sentinel = new Error("first visibility publication");
     const stop = effect(() => {
-      if (first.visible.get()) throw sentinel;
+      if (first.isShowing()) throw sentinel;
     });
     const entries = new Map([
-      [first, { reveal: first.deferReveal(), sheet: false }],
-      [second, { reveal: second.deferReveal(), sheet: false }],
+      [first, { reveal: windowSystem(first).deferReveal(), sheet: false }],
+      [second, { reveal: windowSystem(second).deferReveal(), sheet: false }],
     ]);
 
     expect(() => drainPendingWindowReveals(entries)).toThrow(sentinel);
-    expect(first.frameState().visible).toBe(true);
-    expect(second.frameState().visible).toBe(true);
+    expect(windowSystem(first).frameState().visible).toBe(true);
+    expect(windowSystem(second).frameState().visible).toBe(true);
     expect(renderer.windowFrameProjections.at(-1)).toMatchObject({
       state: { visible: true },
     });

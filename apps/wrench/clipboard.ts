@@ -7,7 +7,6 @@
 // clipboard for all its windows). A container is copied with everything
 // inside it; a paste lands in the selected container, or on the form.
 
-import { controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   GRID,
   applyRects,
@@ -104,14 +103,9 @@ export function pasteControls(
   grid = GRID,
   into: string | null = null,
 ): { doc: FormDoc; ids: string[] } {
-  const sources = payload.controls.filter((c) => {
-    try {
-      controlType(c.type);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  // A type this project lacks (a UserControl of another project) is kept:
+  // the designer shows it as a placeholder, as a file naming one does.
+  const sources = payload.controls;
   if (!sources.length) return { doc, ids: [] };
   const step = grid > 0 ? grid : 1;
   const copied = new Set(sources.map((c) => c.id));

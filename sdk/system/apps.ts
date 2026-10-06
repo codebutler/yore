@@ -34,6 +34,7 @@ export type {
   AppManifest,
   AppModule,
   AppProcessScope,
+  BuiltInAppManifest,
   CreatableFile,
 } from "./apps/internal/app-registry-types.ts";
 
@@ -48,6 +49,15 @@ export const registerWindow: AppRuntime["registerWindow"] = (...args) =>
   currentRuntime().registerWindow(...args);
 export const unregisterWindow: AppRuntime["unregisterWindow"] = (...args) =>
   currentRuntime().unregisterWindow(...args);
+/**
+ * The app's open windows (none when it is not running).
+ *
+ * @example
+ * ```ts
+ * import { appWindows } from "../../sdk/system/apps.ts";
+ * for (const w of appWindows("text")) console.log(w.getTitle());
+ * ```
+ */
 export const appWindows: AppRuntime["appWindows"] = (...args) =>
   currentRuntime().appWindows(...args);
 export const isAppWindowVisible: AppRuntime["isAppWindowVisible"] = (...args) =>
@@ -56,6 +66,17 @@ export const registerTrayIcon: AppRuntime["registerTrayIcon"] = (...args) =>
   currentRuntime().registerTrayIcon(...args);
 export const unregisterTrayIcon: AppRuntime["unregisterTrayIcon"] = (...args) =>
   currentRuntime().unregisterTrayIcon(...args);
+/**
+ * Quits the app as its Quit menu would: each window may ask to save first,
+ * and cancelling one keeps the app running. Resolves once the app is gone
+ * (or the user cancelled).
+ *
+ * @example
+ * ```ts
+ * import { quitApp } from "../../sdk/system/apps.ts";
+ * await quitApp("calc");
+ * ```
+ */
 export const quitApp: AppRuntime["quitApp"] = (...args) => currentRuntime().quitApp(...args);
 export const maybeQuit: AppRuntime["maybeQuit"] = (...args) => currentRuntime().maybeQuit(...args);
 export const killApp: AppRuntime["killApp"] = (...args) => currentRuntime().killApp(...args);
@@ -70,8 +91,31 @@ export const listActiveServices: AppRuntime["listActiveServices"] = (...args) =>
   currentRuntime().listActiveServices(...args);
 export const notifyServicesChanged: AppRuntime["notifyServicesChanged"] = (...args) =>
   currentRuntime().notifyServicesChanged(...args);
+/**
+ * The app's running instance, created (but not shown) if it is not running
+ * yet. It is how one app hands off to another: call a method the other app
+ * publishes on its instance, never import its modules.
+ *
+ * @example
+ * ```ts
+ * import { loadAppModule } from "../../sdk/system/apps.ts";
+ * const help = await loadAppModule("help");
+ * help.show?.({ topic: "ref:system/files" });
+ * ```
+ */
 export const loadAppModule: AppRuntime["loadAppModule"] = (...args) =>
   currentRuntime().loadAppModule(...args);
+/**
+ * Opens the app: shows its window, launching it first if it is not running,
+ * or starts a wallpaper, screensaver or game. It never hides what is already
+ * showing.
+ *
+ * @example
+ * ```ts
+ * import { openApp } from "../../sdk/system/apps.ts";
+ * await openApp("calc");
+ * ```
+ */
 export const openApp: AppRuntime["openApp"] = (...args) => currentRuntime().openApp(...args);
 export const toggleAppVisibility: AppRuntime["toggleAppVisibility"] = (...args) =>
   currentRuntime().toggleAppVisibility(...args);

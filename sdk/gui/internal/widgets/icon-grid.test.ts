@@ -3,7 +3,8 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
-import type { Widget } from "./widget.ts";
+import { type Widget, accentColor, transparentColor } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -36,15 +37,12 @@ function measured(rect: Rect) {
   return { type: "rect" as const, rect };
 }
 
-test("IconGrid configures and exposes stable semantic tile widgets", () => {
-  let configured: Widget | undefined;
+test("IconGrid exposes stable semantic tile widgets", () => {
   const source = { paths: () => ["/Home/readme.txt"] };
-  const grid = new IconGrid().tile(new Box(), {
-    id: "/Home/readme.txt",
-    configure: (tile) => {
-      configured = tile.fileDragSource(source);
-    },
-  });
+  const grid = new IconGrid().tile(new Box(), { id: "/Home/readme.txt" });
+  const configured: Widget | undefined = grid
+    .tileWidget("/Home/readme.txt")
+    ?.fileDragSource(source);
 
   expect(grid.tileWidget("/Home/readme.txt")).toBe(configured);
   expect(grid.tileWidget("/Home/missing.txt")).toBeUndefined();
@@ -89,9 +87,40 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
     width: { unit: "px", value: 300 },
     height: { unit: "px", value: 120 },
   });
-  expect(grid.selectedIds()).toEqual(new Set(["inside"]));
+  expect(grid.selectedIds()).toEqual(["inside"]);
 
   expect(renderer.emit(drag(grid.id, "end", { x: 607, y: 451 }))).toEqual({ type: "consume" });
   expect(grid.state.paint.cursor).toBeUndefined();
   expect(marquee.lifecycle).toBe("disposed");
+});
+
+test("IconGrid is one Tab stop with one focus ring: its own, or the selected tile's", () => {
+  const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.outline;
+  const own = { color: colorPaint(accentColor(0.55)), width: 1, offset: -1, pattern: "dashed" };
+  const handedOff = {
+    color: colorPaint(transparentColor()),
+    width: 1,
+    offset: -1,
+    pattern: "dashed",
+  };
+
+  const empty = new IconGrid();
+  expect(empty.state.control.focusStop).toBe(true);
+  // Never the browser's own outline: the grid always declares a focus ring.
+  expect(ring(empty)).toEqual(own);
+
+  const grid = new IconGrid()
+    .tile(new Box(), { id: "a" })
+    .tile(new Box(), { id: "b", selected: true });
+  expect(ring(grid)).toEqual(handedOff);
+  grid.mount(new RecordingRenderer(), "root");
+
+  grid.value([]);
+  expect(ring(grid)).toEqual(own);
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect(grid.selectedIds()).toEqual(["a"]);
+  expect(ring(grid)).toEqual(handedOff);
+
+  grid.clear();
+  expect(ring(grid)).toEqual(own);
 });

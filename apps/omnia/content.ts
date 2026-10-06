@@ -1,8 +1,8 @@
 // omnia/content.ts — the reading pane (issue #438). Articles render as a
 // StyledDocument in a MarkdownView (article-document.ts converts the disc's
-// HTML); the Home splash, which is art rather than an article, stays trusted
-// HTML in an HtmlView with its own small stylesheet. The Images-disc notice
-// is an ordinary toolkit widget the document embeds.
+// HTML); the Home splash, which is art rather than an article, is composed
+// from toolkit widgets over the link model store.ts builds. The Images-disc
+// notice is an ordinary toolkit widget the document embeds.
 //
 // Figure/nation-media hydration and dictionary lookup stay value-only in
 // reader-host.ts.
@@ -11,23 +11,26 @@ import {
   Box,
   Button,
   EmptyState,
-  HtmlView,
+  Icon,
   Label,
   MarkdownView,
+  each,
   signal,
   computed,
+  autoLength,
   ch,
+  percent,
+  px,
   accentColor,
   foregroundColor,
   type DocumentLook,
   type DocumentResource,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
-import { homeSplashHtml } from "./store.ts";
+import type { HomeAction, HomeLink } from "./store.ts";
 import { xrefTitle, type OmniaArticle, type ReaderResource } from "./article-document.ts";
-
-export { homeSplashHtml };
 
 /** The reader's look: the desktop face at the pane's size, a 62-character
  *  measure, a ruled title. */
@@ -55,102 +58,6 @@ const READER_LOOK: Partial<DocumentLook> = {
   calloutPad: [10, 14, 10, 30],
 };
 
-// Content-driven styling the fluent methods can't express: the rendered
-// corpus markup (article/figure/quote/definition/ingredients/chronicle),
-// the Home splash, and the definition popover. A straight carry of the
-// classic sheet's content rules, now adopted into the HtmlView's own nested
-// shadow root instead of the whole app's — so it can no longer leak onto (or
-// be leaked onto by) anything outside the reading pane's rendered content.
-const CONTENT_CSS = `
-.omnia-article,
-.omnia-article * {
-  -webkit-user-select: text;
-  user-select: text;
-}
-.omnia-splash {
-  position: relative;
-  height: 100%;
-  padding: 40px 44px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.omnia-splash-art {
-  position: absolute;
-  right: -40px;
-  bottom: -30px;
-  width: min(58%, 420px);
-  height: auto;
-  color: rgb(var(--c-fg) / 1);
-  opacity: 0.1;
-  pointer-events: none;
-}
-.omnia-splash-head {
-  position: relative;
-  z-index: 1;
-  margin-bottom: 34px;
-}
-.omnia-wordmark {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 64px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 4px;
-  color: rgb(var(--c-fg) / 0.92);
-}
-.omnia-edition {
-  font-size: 64px;
-  letter-spacing: 0;
-  margin-left: 10px;
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-subtitle {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  font-size: 26px;
-  letter-spacing: 6px;
-  color: rgb(var(--c-fg) / 0.6);
-  margin-top: 2px;
-}
-.omnia-contents {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 60ch;
-}
-.omnia-link {
-  display: block;
-  padding-left: 12px;
-  border-left: 3px solid rgb(var(--c-fg) / 0.35);
-  cursor: var(--cursor-pointer);
-  text-decoration: none;
-  color: inherit;
-}
-.omnia-link:hover {
-  border-left-color: rgb(var(--c-accent) / 1);
-}
-.omnia-link strong {
-  display: block;
-  font-size: 19px;
-  font-weight: 700;
-  color: rgb(var(--c-fg) / 0.92);
-}
-.omnia-link:hover strong {
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-link em {
-  font-style: italic;
-  font-size: 15px;
-  color: rgb(var(--c-fg) / 0.65);
-}
-:host([mobile]) .omnia-wordmark,
-:host([mobile]) .omnia-edition {
-  font-size: 44px;
-}
-`;
-
 export interface OmniaContentHooks {
   onSection(key: string): void;
   onRandom(): void;
@@ -169,33 +76,142 @@ export interface OmniaContent {
   loadEntry(article: OmniaArticle): void;
   /** Resource states changed: figures, maps, the Images-disc notice. */
   setResources(state: ReadonlyMap<string, ReaderResource>): void;
-  /** Render the Home splash. */
-  loadHome(html: string): void;
+  /** Render the Home splash with these Contents links. */
+  loadHome(links: readonly HomeLink[]): void;
   /** Hide the content, showing the "Select an entry to read." placeholder. */
   showEmpty(): void;
 }
 
 /** The image states among the reader's resources (the notice is not one). */
-function images(state: ReadonlyMap<string, ReaderResource>): Map<string, DocumentResource> {
-  const out = new Map<string, DocumentResource>();
+function images(state: ReadonlyMap<string, ReaderResource>): DocumentResource[] {
+  const out: DocumentResource[] = [];
   for (const [key, value] of state)
-    if (value.state !== "ready" || "source" in value) out.set(key, value as DocumentResource);
+    if (value.state === "ready") {
+      if (value.source !== undefined) out.push({ key, state: "ready", source: value.source });
+    } else out.push({ key, state: value.state });
   return out;
+}
+
+/** One Contents link: a rule at the left, a bold label over an italic
+ *  descriptor; hovering anywhere on it turns the rule and label accent. */
+function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
+  return (
+    new Box()
+      .relative()
+      .flexCol()
+      .items("stretch")
+      // The 3px rule plus 12px of air before the text.
+      .padL(15)
+      .cursor("pointer")
+      .role("link")
+      .ariaLabel(`${link.title}: ${link.detail}`)
+      .onClick(() => onAction(link.action))
+      // The rule and the label are direct children, so parentHover fires
+      // wherever the pointer is on the link.
+      .child(
+        new Box()
+          .absolute()
+          .left(0)
+          .top(0)
+          .bottom(0)
+          .w(3)
+          .background(foregroundColor(0.35))
+          .parentHover(new Style().background(accentColor())),
+      )
+      .child(
+        new Label(link.title)
+          .size(19)
+          .weight("bold")
+          .foreground(foregroundColor(0.92))
+          .parentHover(new Style().foreground(accentColor())),
+      )
+      .child(new Label(link.detail).size(15).italic().foreground(foregroundColor(0.65)))
+  );
+}
+
+/** The Home "Contents" splash: an Encarta-style serif wordmark and edition
+ *  mark over a faint line engraving, then the Contents links. The engraving
+ *  is a foreground-tinted glyph, so it follows light/dark and the accent. */
+function homeSplash(
+  links: ReadSignal<readonly HomeLink[]>,
+  onAction: (action: HomeAction) => void,
+): Box {
+  const markSize = isMobile() ? 44 : 64;
+  const art = new Icon("omnia-engraving")
+    .absolute()
+    .right(-40)
+    .bottom(-30)
+    .w(percent(58))
+    .maxW(420)
+    // A square the width sets (an Icon's default height is one line).
+    .h(autoLength())
+    .aspectRatio(1)
+    .foreground(foregroundColor())
+    .opacity(0.1)
+    .noPointer()
+    .ariaHidden();
+  const wordmark = new Box()
+    .flexRow()
+    .items("baseline")
+    .child(
+      new Label("OMNIA")
+        .serif()
+        .size(markSize)
+        .lineHeight(1)
+        .letterSpacing(4 / markSize)
+        .foreground(foregroundColor(0.92)),
+    )
+    .child(
+      new Label("1911")
+        .serif()
+        .size(markSize)
+        .lineHeight(1)
+        .letterSpacing(0)
+        .mL(10)
+        .foreground(accentColor()),
+    );
+  const head = new Box()
+    .relative()
+    .mB(34)
+    .child(wordmark)
+    .child(
+      new Label("encyclopedia")
+        .serif()
+        .italic()
+        .size(26)
+        // The line box the splash was laid out for (Instrument Serif's
+        // normal line height is taller), so the links sit where they did.
+        .lineHeight(px(30))
+        .letterSpacing(6 / 26)
+        .mT(2)
+        .foreground(foregroundColor(0.6)),
+    );
+  const contents = each(
+    links,
+    (link) => homeLink(link, onAction),
+    new Box().relative().flexCol().gap(16).maxW(ch(60)).role("navigation").ariaLabel("Contents"),
+  );
+  return new Box()
+    .relative()
+    .flexCol()
+    .padY(40)
+    .padX(44)
+    .clip()
+    .child(art)
+    .child(head)
+    .child(contents);
 }
 
 export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   const mode = signal<"empty" | "article" | "home">("empty");
   const shown = computed(() => mode.get() !== "empty");
 
-  const webview = new HtmlView()
-    .css(CONTENT_CSS)
-    .when(isMobile(), (w) => w.mobileLayout())
-    .bindHidden(computed(() => mode.get() !== "home"))
-    .onIntent(({ name, value }) => {
-      if (name === "section") hooks.onSection(value);
-      else if (name === "random") hooks.onRandom();
-      else if (name === "xref") hooks.onXref(value);
-    });
+  const homeLinks = signal<readonly HomeLink[]>([]);
+  const splash = homeSplash(homeLinks, (action) => {
+    if (action.type === "section") hooks.onSection(action.key);
+    else if (action.type === "xref") hooks.onXref(action.title);
+    else hooks.onRandom();
+  }).bindHidden(computed(() => mode.get() !== "home"));
 
   // The Images-disc notice: hidden until the reader knows the disc is
   // missing; its button follows the install.
@@ -211,7 +227,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
             : "Install figures",
       ),
     )
-    .bindDisabled(computed(() => notice.get().state !== "ready"))
+    .bindEnabled(computed(() => notice.get().state === "ready"))
     .onClick(() => hooks.onInstallFigures());
   const noticeBox = new Box()
     .flexRow()
@@ -226,10 +242,10 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .maxW(ch(62))
     .alignSelf("start")
     .border(accentColor(0.4))
-    .bg(accentColor(0.08))
+    .background(accentColor(0.08))
     .bindHidden(computed(() => notice.get().state === "hidden"))
     .child(
-      new Label().color(foregroundColor(0.8)).bindText(
+      new Label().foreground(foregroundColor(0.8)).bindText(
         computed(() => {
           const count = figureCount.get();
           return `${count} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;
@@ -242,7 +258,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .look(READER_LOOK)
     .selectable()
     .bindHidden(computed(() => mode.get() !== "article"))
-    .embed((key) => (key === "figure-notice" ? noticeBox : null))
+    .embed("figure-notice", noticeBox)
     .onLink((href) => {
       const title = xrefTitle(href);
       if (title !== null) hooks.onXref(title);
@@ -260,7 +276,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .padX(24)
     .child(empty)
     .child(article)
-    .child(webview);
+    .child(splash);
 
   return {
     pane,
@@ -277,8 +293,8 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
       notice.set(state.get("figure-notice") ?? { state: "hidden" });
       article.resources(images(state));
     },
-    loadHome(html) {
-      webview.loadHtml(`<article class="omnia-article">${html}</article>`);
+    loadHome(links) {
+      homeLinks.set(links);
       mode.set("home");
     },
     showEmpty() {

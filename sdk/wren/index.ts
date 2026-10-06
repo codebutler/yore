@@ -1,7 +1,7 @@
 // Persistent Wren VMs. Host methods and stdlib services stay on the caller's
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
-import { hostSource } from "./host-source.ts";
+import { FLUSH, hostSource } from "./host-source.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {
@@ -11,7 +11,15 @@ import {
   lineCount,
   withoutShebang,
 } from "./source-lines.ts";
-import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import {
+  errorMessage,
+  type VMOptions,
+  type VMHost,
+  type WrenDebugPause,
+  type WrenVM,
+} from "./types.ts";
+import type { DrawingThread } from "../platform/drawing/thread.ts";
+import { flagLog } from "../platform/perf-debug.ts";
 import {
   renameClassDeclaration,
   swapCompileError,
@@ -67,9 +75,13 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const vmRef: {
     interpretLibrary: ((source: string) => Promise<number>) | null;
     disposers: Array<() => void>;
+    end: (() => void) | null;
+    drawing: DrawingThread | null;
   } = {
     interpretLibrary: null,
     disposers: [],
+    end: null,
+    drawing: null,
   };
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
@@ -77,6 +89,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const generated = await stdlib?.stdlibBindings({
     vmRef,
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
+    ...(opts.program ? { program: opts.program } : {}),
   });
   const methods: NonNullable<VMOptions["methods"]> = {
     ...generated?.methods,
@@ -92,7 +105,30 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const onError = opts.onError ?? (() => {});
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
+  // `@wren-thread vm` modules, answered in the VM's own thread: here for a
+  // main-thread VM (a worker VM binds its own, vm-worker.ts).
+  // Each loads on its first call (local-loader.ts).
+  const local =
+    opts.stdlib && opts.thread !== "worker"
+      ? await (async () => {
+          const { GENERATED_LOCAL_MODULES } = await import("./generated/local.ts");
+          const { localLoader } = await import("./local-loader.ts");
+          const loader = localLoader(GENERATED_LOCAL_MODULES, opts.localBindings ?? [], (text) =>
+            flagLog("yore.wren.localDebug", "wren-local", text),
+          );
+          await loader.ready();
+          return loader;
+        })()
+      : null;
   const host: VMHost = {
+    ...(local
+      ? {
+          local: (args) => local.call(args),
+          localBinary: (wire) => local.binary(wire),
+          releaseLocal: (id) => local.release(id),
+          loadLocal: (module) => local.load(module),
+        }
+      : {}),
     write: opts.write ?? (() => {}),
     onError(type, module, line, message) {
       const at = attributeLine(module, line, offset);
@@ -110,7 +146,47 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       if (result instanceof ArrayBuffer) return new Uint8Array(result);
       return new TextEncoder().encode(String(result));
     },
+    // A one-way call (Host.post). Between a reactive flush's begin and end
+    // the posts are held and applied together, so every property a flush
+    // pushed changes in one turn of the page; a failure (no reply carries
+    // it) is a runtime error naming the member.
+    post(name, arg) {
+      // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
+      // waited call starts before any microtask runs, and must see the post.
+      const apply = (member: string, json: string) => {
+        const method = methods[member];
+        const failed = (error: unknown) =>
+          host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+        if (!method) {
+          failed(new Error("no host method answers this call."));
+          return;
+        }
+        try {
+          const result = method(json);
+          if (result instanceof Promise) result.catch(failed);
+        } catch (error) {
+          failed(error);
+        }
+      };
+      if (name === FLUSH) {
+        if (arg === '"begin"') {
+          flushDepth++;
+          held ??= [];
+          return;
+        }
+        if (flushDepth > 0 && --flushDepth === 0) {
+          const posts = held ?? [];
+          held = null;
+          for (const [member, json] of posts) apply(member, json);
+        }
+        return;
+      }
+      if (held) held.push([name, arg]);
+      else apply(name, arg);
+    },
   };
+  let flushDepth = 0;
+  let held: Array<[string, string]> | null = null;
   const cleanup = () => {
     for (const fn of vmRef.disposers.splice(0)) {
       try {
@@ -147,11 +223,22 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             },
             opts.watchdog,
             modules,
+            opts.mainPath,
+            opts.checkAnnotations === true,
           )
         : await (
             await import("./main.ts")
-          ).createMainVM(host, bootstrap, undefined, undefined, modules);
+          ).createMainVM(
+            host,
+            bootstrap,
+            undefined,
+            undefined,
+            modules,
+            opts.mainPath,
+            opts.checkAnnotations === true,
+          );
     offset = bootstrapLines;
+    vmRef.drawing = engine.drawing ?? null;
     // Each caller interpret takes the next free line range above everything
     // already compiled into "main". See source-lines.ts.
     let nextPad = bootstrapLines;
@@ -164,6 +251,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     let swapSerial = 0;
     const vm: WrenVM = {
       id: engine.id,
+      ...(engine.drawing ? { drawing: engine.drawing } : {}),
       interpret: (source, interpretOpts) => {
         const text = withoutShebang(String(source ?? ""));
         if (interpretOpts?.library) {
@@ -235,8 +323,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       },
       alive: () => engine.alive(),
       dispose() {
-        engine.dispose();
+        const exited = engine.dispose();
         cleanup();
+        return exited;
       },
       ...(engine.debugger ? { debugger: engine.debugger } : {}),
       ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
@@ -245,6 +334,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // its frames stay in the bootstrap and are never blamed on the user's
     // source. It runs after Run/REPL have flushed, so settle releases a
     // library-only error now instead of on the next Run.
+    vmRef.end = () => vm.dispose();
     vmRef.interpretLibrary = (source) =>
       interpretLibrarySource(
         (text) => track(engine.interpret(text)),

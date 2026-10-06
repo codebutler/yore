@@ -122,7 +122,10 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     });
 
   function syncTree() {
-    tree.nodes(treeStore.roots()).expanded(treeStore.expanded()).value(currentPath);
+    tree
+      .nodes(treeStore.roots())
+      .expanded([...treeStore.expanded()])
+      .value(currentPath);
   }
 
   // The sidebar carries its own default 168px basis (a SplitView with no
@@ -134,7 +137,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     .minH(0)
     .padY(4)
     .border(accentColor(0.35))
-    .bg(accentColor(0.06))
+    .background(accentColor(0.06))
     .clip()
     .child(tree);
 
@@ -159,20 +162,17 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // disposal like every other child.
   topbar.child(pathBar);
 
-  const viewToggle = new ViewToggle(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-      { value: "columns", icon: "view-columns", label: "Column view" },
-    ],
-    viewModeSig,
-    {
-      onChange: (v) => {
-        saveView(v);
-        view.setViewMode(v);
-      },
-    },
-  );
+  const viewToggle = new ViewToggle<FolderViewMode>([
+    { value: "list", icon: "bulletlist", label: "List view" },
+    { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    { value: "columns", icon: "view-columns", label: "Column view" },
+  ])
+    .bindValue(viewModeSig)
+    .onChange((value) => viewModeSig.set(value))
+    .onChange((v) => {
+      saveView(v);
+      view.setViewMode(v);
+    });
   topbar.child(viewToggle);
 
   const view = createFolderView({

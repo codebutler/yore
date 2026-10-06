@@ -67,17 +67,41 @@ Machines' v86 — and all three were dead on production for two weeks.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
 
+- `canvasPainterWorker(canvas, url)` (`sdk/gui/canvas-surface.ts`; the
+  worker side is `sdk/gui/drawing-worker.ts`) — a TypeScript
+  app's drawing: its Update/Paint and `Painter` run in its own module worker
+  on CanvasKit, paced by the canvas (Clock's face is the reference). Reach for
+  this before hand-rolling a canvas worker.
+
+- The desktop's **picture worker** (`sdk/platform/drawing/picture-worker.ts`,
+  page side `sdk/gui/internal/picture-thread.ts`) — ONE painter worker for the
+  whole page that draws every retained picture (`PictureCommand[]`: a Shape,
+  a Line, a PictureBox's pen drawing) whose canvas has no program thread of
+  its own (design time in Wrench, a main-thread VM). `CanvasPainting.picture`
+  uses it automatically; it starts on the first such canvas and ends 30 s
+  after the last one goes. Never start a worker per small surface for this.
+
+**A picture-only surface is drawn in software.** Each WebGL context is a
+real GPU resource and Chrome keeps only so many alive: past the cap it
+silently loses the OLDEST, and that surface draws "successfully" forever
+without showing a pixel (a designer with four Lines lost its first; the run
+window did too). `CanvasPainting` attaches a canvas that only shows a
+retained picture with `{ software: true }` (`DrawingSurfaceOptions`), and
+the thread makes a CanvasKit raster surface for it. Animated Paint surfaces
+keep WebGL.
+
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
 
 A worker's draws into a transferred canvas are invisible to the main thread.
 Under the html-in-canvas compositor nothing resamples the window host unless
 it is told, so an uncommitted worker canvas shows stale pixels (measured on
-Teapot: 60 frames/s drawn, 0.2 shown). The `Canvas` widget carries the
+Teapot: 60 frames/s drawn, 0.2 shown). A transferred `Canvas`
+(`transferCanvasToWorker`, `sdk/gui/canvas-surface.ts`) carries the
 Wayland-shaped pair:
 
-- `canvas.workerFrameCommitted()` — the commit. The worker posts a message
+- `commitCanvasWorkerFrame(canvas)` — the commit. The worker posts a message
   after each draw; the app forwards it. The renderer invalidates the host.
-- `canvas.onWorkerFrameDue(fn)` — the frame callback. Fires once per display
+- `onCanvasWorkerFrameDue(canvas, fn)` — the frame callback. Fires once per display
   frame that follows a commit; forward it to the worker as its cue to draw.
   The worker runs NO `requestAnimationFrame` of its own: a worker on its own
   clock commits twice in some display frames and never in others (13-window
@@ -92,7 +116,7 @@ thread — which is the reason the work is in a worker at all. Forward
 
 Callbacks follow **presentation**. A window is presented when the desktop
 draws it or a live consumer shows it (a taskbar preview, via
-`Canvas.mirrorWindow(win.frameId())`). A minimized window nobody previews gets
+`mirrorWindowOnCanvas(canvas, windowSystem(win).frameId(), …)`). A minimized window nobody previews gets
 no callback, so its worker parks: zero draws, zero host paints, zero desktop
 composites. The withheld callback is owed and delivered when the window is
 presented again, so restore needs no app code. Do not add a pause-on-minimize
@@ -161,7 +185,7 @@ Gate the reporting on `transfer.displayPaced` so nothing is posted when the
 browser presents the canvas itself.
 
 A self-paced worker (compositor off) is not paused by missing callbacks. Pause
-it from `Window.suspended`, the toolkit's version of xdg-toplevel `suspended`.
+it from `Window.isSuspended()` (`onSuspendedChange`), the toolkit's version of xdg-toplevel `suspended`.
 
 ## When main-thread is acceptable
 

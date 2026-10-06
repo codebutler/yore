@@ -3,9 +3,12 @@
 // stdlib sources and binding descriptors) and the scriptable apps' classes
 // (Calc). Member LISTS come from source exactly as Help's reference builds
 // them (sdk/wren/reference.ts); DESCRIPTIONS from the same authored pages
-// under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
+// under docs/wren/; TYPES from annotations — the core's from its declaration
+// file, sdk/wren/typing/core.wren, a library module's from its own source. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
+import { classDeclOf, followsType, fromWrenType } from "../typing/binding.ts";
+import { union } from "../typing/model.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -27,7 +30,8 @@ import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
 import { listDictionaries } from "../../system/scripting/dictionary.ts";
-import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
+import type { LangClass, LangMember, LangMemberKind, LangParam, Type } from "./types.ts";
+import { declaredTypes, type DeclaredClass } from "./declared.ts";
 
 /** The module the scriptable apps' classes are imported from
  *  (`import "apps" for Calc`), assembled at boot (sdk/wren/stdlib.ts). */
@@ -36,6 +40,58 @@ export const APPS_MODULE = "apps";
 export interface WrenLibrary {
   /** Every library class by name. */
   readonly classes: ReadonlyMap<string, LangClass>;
+  /** Every record the bindings take or give, by name (T9): a program
+   *  writes one in an annotation with no import (`opts as NavGroupOptions`). */
+  readonly records: ReadonlyMap<string, Type>;
+  /** The apps' own modules (`import "buzz" for Chat`), each module's classes
+   *  by name. Kept apart from `classes`: a name here may also be a library
+   *  class (Buzz's `Chat` and net/chat's), and it means this one only in a
+   *  program that imports it from this module. */
+  readonly modules: ReadonlyMap<string, ReadonlyMap<string, LangClass>>;
+}
+
+/** Every named record inside `type`, into `into`. */
+function collectRecords(type: Type | null | undefined, into: Map<string, Type>): void {
+  if (!type) return;
+  switch (type.kind) {
+    case "record":
+      if (type.name) {
+        if (into.has(type.name)) return;
+        into.set(type.name, type);
+      }
+      for (const f of Object.values(type.fields)) collectRecords(f.type, into);
+      return;
+    case "union":
+      for (const t of type.of) collectRecords(t, into);
+      return;
+    case "class":
+      for (const t of type.args ?? []) collectRecords(t, into);
+      return;
+    case "fn":
+      for (const t of type.params) collectRecords(t, into);
+      collectRecords(type.returns, into);
+      return;
+    default:
+      return;
+  }
+}
+
+/** Every named record a class's members take or give, into `into`. */
+export function classRecords(cls: LangClass, into: Map<string, Type>): void {
+  for (const m of cls.members) {
+    collectRecords(m.returns, into);
+    for (const p of m.params ?? []) {
+      collectRecords(p.type, into);
+      for (const b of p.blockParams ?? []) collectRecords(b, into);
+    }
+  }
+}
+
+/** The records a library's generated classes name. */
+function libraryRecords(classes: Iterable<LangClass>): Map<string, Type> {
+  const into = new Map<string, Type>();
+  for (const cls of classes) classRecords(cls, into);
+  return into;
 }
 
 /** A registry entry as far as the library reads it: a scriptable app. */
@@ -43,6 +99,7 @@ export interface LibraryApp {
   readonly label?: string;
   readonly verbs?: Record<string, unknown>;
   readonly events?: Record<string, unknown>;
+  readonly wrenModule?: () => Promise<string>;
 }
 
 export interface LibrarySources {
@@ -50,10 +107,15 @@ export interface LibrarySources {
   readonly core: CoreSources;
   /** sdk/wren/stdlib/*.wren, in STDLIB_FILES order. */
   readonly stdlib: readonly string[];
+  /** sdk/wren/typing/core.wren: the core's types. */
+  readonly coreTypes?: string;
   /** Authored pages by class name: docs/wren/core/*.md, docs/wren/desktop/*.md. */
   readonly docs: ReadonlyMap<string, string>;
   /** The app registry: every app with `verbs` has a class. */
   readonly apps?: Record<string, LibraryApp>;
+  /** The apps' own modules' sources, by app id (LibraryApp.wrenModule,
+   *  resolved by loadWrenLibrary). */
+  readonly appModules?: Readonly<Record<string, string>>;
 }
 
 /** The first paragraph of an authored description, as plain text: links
@@ -84,14 +146,19 @@ export function memberName(display: string): string {
 /** The parameter names a display spells: `insert(index, item)` → index,
  *  item; a getter has none. */
 export function displayParams(display: string): string[] {
-  const open = display.indexOf("(");
-  const close = display.lastIndexOf(")");
-  if (open < 0 || close < open) return [];
-  return display
-    .slice(open + 1, close)
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const list = (inner: string) =>
+    inner
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+  // A subscript's index comes first: `[index]`, `[index]=(value)`.
+  const bare = display.replace(/^static /, "");
+  const index = bare.startsWith("[") ? list(bare.slice(1, bare.indexOf("]"))) : [];
+  const rest = bare.startsWith("[") ? bare.slice(bare.indexOf("]") + 1) : bare;
+  const open = rest.indexOf("(");
+  const close = rest.lastIndexOf(")");
+  if (open < 0 || close < open) return index;
+  return [...index, ...list(rest.slice(open + 1, close))];
 }
 
 function wrenMemberKind(m: WrenMember): LangMemberKind {
@@ -107,82 +174,17 @@ function wrenMemberKind(m: WrenMember): LangMemberKind {
   }
 }
 
-/** What the core's members return, where it is always one class — the VM's
- *  source declares no types, so this is the one table of them. A chain like
- *  `text.trim().split(",")` walks through it. */
-const CORE_RETURNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  Object: { toString: "String", type: "Class", is: "Bool" },
-  Class: { name: "String", supertype: "Class" },
-  Bool: { toString: "String" },
-  Num: {
-    toString: "String",
-    abs: "Num",
-    ceil: "Num",
-    floor: "Num",
-    round: "Num",
-    truncate: "Num",
-    sqrt: "Num",
-    min: "Num",
-    max: "Num",
-    clamp: "Num",
-    fraction: "Num",
-    sign: "Num",
-    isInteger: "Bool",
-    isNan: "Bool",
-    isInfinity: "Bool",
-    fromString: "Num",
-  },
-  String: {
-    count: "Num",
-    trim: "String",
-    trimStart: "String",
-    trimEnd: "String",
-    replace: "String",
-    split: "List",
-    indexOf: "Num",
-    contains: "Bool",
-    startsWith: "Bool",
-    endsWith: "Bool",
-    toString: "String",
-    bytes: "Sequence",
-    codePoints: "Sequence",
-    fromCodePoint: "String",
-    fromByte: "String",
-    isEmpty: "Bool",
-  },
-  Sequence: {
-    count: "Num",
-    isEmpty: "Bool",
-    contains: "Bool",
-    all: "Bool",
-    any: "Bool",
-    join: "String",
-    map: "Sequence",
-    where: "Sequence",
-    skip: "Sequence",
-    take: "Sequence",
-    toList: "List",
-  },
-  List: {
-    count: "Num",
-    indexOf: "Num",
-    filled: "List",
-    sort: "List",
-    swap: "List",
-  },
-  Map: { count: "Num", containsKey: "Bool", keys: "Sequence", values: "Sequence" },
-  Range: { from: "Num", to: "Num", min: "Num", max: "Num", isInclusive: "Bool" },
-  Fiber: { isDone: "Bool", current: "Fiber" },
-  Fn: { arity: "Num" },
-};
-
 function fromWrenClass(
   cls: WrenClass,
   origin: LangClass["origin"],
   doc: ClassDoc | null,
   library: string,
+  declared?: DeclaredClass,
 ): LangClass {
   const members = cls.members.map((m): LangMember => {
+    // What its annotations say (the core's from core.wren), matched by
+    // Wren's signature so each overload gets its own.
+    const typed = declared?.members.get(m.signature);
     const name = memberName(m.display);
     const authored = doc?.members.get(m.signature);
     const description = docSummary(authored?.body);
@@ -199,12 +201,16 @@ function fromWrenClass(
       isStatic: m.isStatic,
       display: m.display,
       ...(description ? { description } : {}),
-      params: params.map((n) => ({ name: n })),
+      params: params.map((n, i) => {
+        const type = typed?.params[i];
+        return type ? { name: n, type } : { name: n };
+      }),
       ...(constructs
-        ? { returns: { className: cls.name } }
-        : CORE_RETURNS[cls.name]?.[name] && origin === "core"
-          ? { returns: { className: CORE_RETURNS[cls.name]![name]! } }
+        ? { returns: typed?.returns ?? { kind: "class", name: cls.name } }
+        : typed?.returns
+          ? { returns: typed.returns }
           : {}),
+      ...(typed?.typeParams ? { typeParams: typed.typeParams } : {}),
       definition: { kind: "declaration", className: cls.name, member: name, isStatic: m.isStatic },
     };
   });
@@ -213,6 +219,8 @@ function fromWrenClass(
     name: cls.name,
     origin,
     superclass: cls.superclass ?? (cls.name === "Object" ? null : "Object"),
+    ...(declared?.typeParams.length ? { typeParams: declared.typeParams } : {}),
+    ...(declared?.superclassType ? { superclassType: declared.superclassType } : {}),
     ...(description ? { description } : {}),
     members,
     help: { wrenClass: cls.name },
@@ -221,60 +229,54 @@ function fromWrenClass(
   };
 }
 
-/** The class a binding type returns, when it is one: `t.string` → String,
- *  `t.handle(TimerHandle)` → TimerHandle. */
-function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
-  if (!type) return undefined;
-  switch (type.type) {
-    case "string":
-    case "text":
-    case "path":
-    case "enum":
-      return { className: "String" };
-    case "int":
-    case "num":
-      return { className: "Num" };
-    case "bool":
-      return { className: "Bool" };
-    case "list": {
-      const element = bindingReturn(type.of);
-      return { className: "List", ...(element ? { element } : {}) };
-    }
-    case "record":
-      return { className: "Map" };
-    case "handle":
-    case "value":
-      return type.cls ? { className: type.cls.name } : undefined;
-    case "fn":
-      return { className: "Fn" };
-    default:
-      return undefined;
+/** What a binding gives back, as a type (sdk/wren/typing/binding.ts): a
+ *  `t.text` reads back as a String (the host gets any value's text, and
+ *  returns it), and a `void` result is nothing to type. */
+function bindingReturn(type: WrenType | undefined): Type | undefined {
+  if (!type || type.type === "void") return undefined;
+  if (type.type === "text") {
+    const text: Type = { kind: "class", name: "String" };
+    return type.optional ? { kind: "union", of: [text, { kind: "class", name: "Null" }] } : text;
   }
+  return fromWrenType(type);
 }
 
 type ClassyDesc = Exclude<AnyDesc, { kind: "topic" }>;
 
 function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDesc | undefined {
-  if (desc.kind === "value" && isStatic) return desc.statics[name];
-  return desc.methods[name];
+  if (desc.kind === "value" && isStatic)
+    return Object.hasOwn(desc.statics, name) ? desc.statics[name] : undefined;
+  return Object.hasOwn(desc.methods, name) ? desc.methods[name] : undefined;
 }
 
 function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
-  if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
-  if (desc.kind === "value" && desc.staticProps[name]) return desc.staticProps[name].type;
-  return desc.props[name]?.type;
+  // Own keys only: `toString` must not find Object.prototype's.
+  if (desc.kind === "value" && Object.hasOwn(desc.fields, name)) return desc.fields[name];
+  if (desc.kind === "value" && Object.hasOwn(desc.staticProps, name))
+    return desc.staticProps[name]!.type;
+  return Object.hasOwn(desc.props, name) ? desc.props[name]!.type : undefined;
 }
 
 /** A binding type's own class, looking through `optional`/`default`. */
 function paramOf(name: string, type: WrenType | undefined): LangParam {
   if (!type) return { name };
-  const cls = bindingReturn(type);
+  // A block parameter is given what the host passes it: a result.
   const block =
     type.type === "fn" && type.params ? Object.values(type.params).map(bindingReturn) : null;
   return {
     name,
-    ...(cls ? { type: cls } : {}),
+    type: fromWrenType(type),
     ...(block ? { blockParams: block.map((b) => b ?? null) } : {}),
+  };
+}
+
+/** A generic method's own type parameters (`each(of T)`). */
+function methodTypeParams(m: MethodDesc | undefined): { typeParams?: LangMember["typeParams"] } {
+  if (!m?.typeParams?.length) return {};
+  return {
+    typeParams: m.typeParams.map((p) =>
+      p.bound ? { name: p.name, bound: { kind: "class", name: p.bound } } : { name: p.name },
+    ),
   };
 }
 
@@ -299,7 +301,17 @@ function bindingParams(
       if (event) return [paramOf("fn", { type: "fn", params: event[1].args })];
     }
   } else if (s.kind === "setter") {
-    params = { value: bindingPropType(desc, name.replace(/=$/, ""))! };
+    const prop = name.replace(/=$/, "");
+    const type = bindingPropType(desc, prop)!;
+    // A bindable property's setter also takes a reactive value: assigning
+    // a Signal, Computed or Fn binds it (F16 § 2.1).
+    const bindable =
+      desc.kind !== "value" && Object.hasOwn(desc.props, prop) && desc.props[prop]!.bind;
+    if (bindable) {
+      const value = fromWrenType(type);
+      return [{ name: names[0] ?? "value", type: union(value, followsType(value)) }];
+    }
+    params = { value: type };
   }
   return names.map((n) => paramOf(n, params?.[n]));
 }
@@ -313,8 +325,9 @@ export function bindingLangClass(
   origin: LangClass["origin"] = "desktop",
 ): LangClass {
   // A property with a fluent setter of the same name (`text`, `text(v)`):
-  // the chain walk does not tell `w.text` from `w.text("x")`, so neither is
-  // typed — a wrong guess would report a member that is there.
+  // every entry of that name reads as the property and carries what a call
+  // gives back (`callReturns`) — the chain walk knows which one it is on,
+  // and member lookup keeps only the first entry of a name.
   const signatures = bindingSignatures(desc);
   const both = new Set(
     signatures
@@ -324,14 +337,19 @@ export function bindingLangClass(
   );
   const members = signatures.map((s): LangMember => {
     const name = memberName(s.display);
-    const returns: TypeRef | undefined = both.has(name)
-      ? undefined
+    const fluent = methodDesc(desc, name, s.isStatic)?.fluent === true;
+    const callReturns: Type | undefined =
+      both.has(name) && !fluent
+        ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
+        : undefined;
+    const returns: Type | undefined = both.has(name)
+      ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
-        ? { className: desc.name }
+        ? { kind: "class", name: desc.name }
         : s.kind === "method"
           ? // A fluent method returns its receiver: a chain keeps its class.
             methodDesc(desc, name, s.isStatic)?.fluent
-            ? { className: desc.name }
+            ? { kind: "class", name: desc.name }
             : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
           : s.kind === "getter"
             ? bindingReturn(bindingPropType(desc, name))
@@ -345,15 +363,21 @@ export function bindingLangClass(
       typed: s.typed,
       ...(description ? { description } : {}),
       ...(returns ? { returns } : {}),
+      ...(callReturns ? { callReturns } : {}),
+      ...(fluent && !s.isStatic && s.kind !== "constructor" ? { fluent } : {}),
+      ...methodTypeParams(methodDesc(desc, name, s.isStatic)),
       params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };
   });
   const superclass = desc.kind !== "service" && desc.extends ? desc.extends.name : "Object";
+  // A generated class's type parameters (an event sample's `T as Widget`).
+  const typeParams = desc.kind === "value" ? (classDeclOf(desc).params ?? []) : [];
   return {
     name: desc.name,
     origin,
     superclass,
+    ...(typeParams.length ? { typeParams } : {}),
     description: desc.description,
     members,
     help: { wrenClass: desc.name },
@@ -406,19 +430,30 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     const md = src.docs.get(name);
     return md ? parseClassDoc(md) : null;
   };
+  const coreTypes = src.coreTypes ? declaredTypes(src.coreTypes) : new Map();
   for (const [name, cls] of coreClasses(src.core)) {
     const optional = (OPTIONAL_CLASSES as readonly string[]).includes(name);
-    const lang = fromWrenClass(cls, "core", doc(name), "Wren core library");
+    const lang = fromWrenClass(cls, "core", doc(name), "Wren core library", coreTypes.get(name));
     classes.set(name, optional ? { ...lang, module: name.toLowerCase() } : lang);
   }
   const desktop = new Map(DESKTOP_CLASSES.map((c) => [c.name, c]));
-  for (const source of src.stdlib)
+  for (const source of src.stdlib) {
+    // Its own annotations type it (std/signal's `Signal(of T)`).
+    let declared: Map<string, DeclaredClass> | undefined;
     for (const cls of parseWrenClasses(source)) {
       const entry = desktop.get(cls.name);
       if (!entry) continue;
-      const lang = fromWrenClass(cls, "desktop", doc(cls.name), "Desktop library");
+      declared ??= declaredTypes(source);
+      const lang = fromWrenClass(
+        cls,
+        "desktop",
+        doc(cls.name),
+        "Desktop library",
+        declared.get(cls.name),
+      );
       classes.set(cls.name, entry.module ? { ...lang, module: entry.module } : lang);
     }
+  }
   // Every class generated from the TypeScript source: its members, docs
   // and module from its descriptor.
   for (const m of GENERATED_MODULES)
@@ -431,12 +466,32 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     }
   for (const app of appLangClasses(src.apps ?? {}))
     if (!classes.has(app.name)) classes.set(app.name, { ...app, module: APPS_MODULE });
-  return { classes };
+  // A record twinned with a value class is written as the class.
+  const records = libraryRecords(classes.values());
+  for (const name of records.keys()) if (classes.has(name)) records.delete(name);
+  // An app's own module: its classes typed by their annotations, like a
+  // library module written in Wren.
+  const modules = new Map<string, Map<string, LangClass>>();
+  for (const [id, source] of Object.entries(src.appModules ?? {})) {
+    const declared = declaredTypes(source);
+    const label = src.apps?.[id]?.label ?? id;
+    const own = new Map<string, LangClass>();
+    for (const cls of parseWrenClasses(source)) {
+      if (cls.name.endsWith("_")) continue;
+      own.set(cls.name, {
+        ...fromWrenClass(cls, "desktop", null, `${label} app`, declared.get(cls.name)),
+        module: id,
+      });
+    }
+    modules.set(id, own);
+  }
+  return { classes, records, modules };
 }
 
 /** Every file `loadWrenLibrary` reads, relative to the site root. */
 export function librarySourcePaths(): {
   core: { c: string; wren: string; optional: string[] };
+  coreTypes: string;
   stdlib: string[];
   docs: Map<string, string>;
 } {
@@ -455,6 +510,7 @@ export function librarySourcePaths(): {
         "vendor/wren-docs/src/wren_opt_meta.wren",
       ],
     },
+    coreTypes: "sdk/wren/typing/core.wren",
     stdlib: [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)],
     docs,
   };
@@ -467,10 +523,11 @@ export async function loadWrenLibrary(
   apps: Record<string, LibraryApp> = {},
 ): Promise<WrenLibrary> {
   const paths = librarySourcePaths();
-  const [c, wren, optional, stdlib, docs] = await Promise.all([
+  const [c, wren, optional, coreTypes, stdlib, docs] = await Promise.all([
     fetchText(paths.core.c),
     fetchText(paths.core.wren),
     Promise.all(paths.core.optional.map(fetchText)),
+    fetchText(paths.coreTypes),
     Promise.all(paths.stdlib.map(fetchText)),
     Promise.all(
       [...paths.docs].map(async ([name, path]) => {
@@ -484,8 +541,16 @@ export async function loadWrenLibrary(
   ]);
   return buildWrenLibrary({
     core: { c, wren, optional },
+    coreTypes,
     stdlib,
     docs: new Map(docs.filter((d): d is readonly [string, string] => d !== null)),
     apps,
+    appModules: Object.fromEntries(
+      await Promise.all(
+        Object.entries(apps).flatMap(([id, app]) =>
+          app.wrenModule ? [app.wrenModule().then((source) => [id, source] as const)] : [],
+        ),
+      ),
+    ),
   });
 }

@@ -1,11 +1,11 @@
-// Trystero transport for Wire. Owns the yore-wire room lifecycle, action
-// wiring, presence broadcast (hello), search broadcast + result
+// YoreNet transport for Wire (sdk/net/rooms.ts). Owns the yore-wire room
+// lifecycle, channel wiring, presence announce (hello), search broadcast + result
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().
 
-import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
-import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
+import { join, type Announcement, type Room } from "../../sdk/net/rooms.ts";
 import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
@@ -112,8 +112,8 @@ interface XfReqRecv {
   length: number | undefined;
 }
 
-// Framing for an xfChunk send — rides in Trystero's metadata channel
-// alongside the binary chunk bytes (see the ACT_XF_CHK wiring below).
+// Framing for an xfChunk send — rides as the byte channel's `meta`
+// alongside the chunk bytes (see the ACT_XF_CHK wiring below).
 interface XfChunkMeta {
   v: number;
   reqId: string;
@@ -148,29 +148,8 @@ interface PingPongPayload {
   ts: number;
 }
 
-// A Trystero action pair — [sender, registerReceiver]. Loose structural
-// shape of the Trystero room + its action pairs, same reasoning as
-// apps/beacon/service/net.ts's BeaconRoom / apps/chirp/service/net.ts's ChirpAction: this
-// module only ever calls these members, so a narrow local interface
-// (rather than importing Trystero's full generic Room type) is the
-// right level of typing here.
-type WireAction<T = unknown> = [
-  (data: T, peerId?: string, metadata?: unknown) => void,
-  (fn: (data: T, peerId: string, metadata?: unknown) => void) => void,
-];
-interface TrysteroRoom {
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-  makeAction: <T = unknown>(name: string) => WireAction<T>;
-  leave: () => void;
-}
-
-interface WirePresenceHandle {
-  announce: (targetPeerId?: string) => void;
-  stop: () => void;
-}
-
-let room: TrysteroRoom | null = null;
-let presence: WirePresenceHandle | null = null;
+let room: Room | null = null;
+let presence: Announcement | null = null;
 let started = false;
 
 interface WireSenders {
@@ -215,7 +194,7 @@ const pendingLs = new Map<
 
 interface WireHandlers {
   onXfReq?: (payload: XfReqRecv, peerId: string) => void;
-  onXfChunk?: (payload: ArrayBuffer, peerId: string, meta: XfChunkMeta) => void;
+  onXfChunk?: (payload: Uint8Array, peerId: string, meta: XfChunkMeta) => void;
   onXfErr?: (payload: XfErrPayload, peerId: string) => void;
   onXfQueued?: (payload: XfQueuedPayload, peerId: string) => void;
   onLsReq?: (payload: LsReqPayload, peerId: string) => void;
@@ -223,7 +202,7 @@ interface WireHandlers {
 }
 
 let onXfReq: (payload: XfReqRecv, peerId: string) => void = () => {};
-let onXfChunk: (payload: ArrayBuffer, peerId: string, meta: XfChunkMeta) => void = () => {};
+let onXfChunk: (payload: Uint8Array, peerId: string, meta: XfChunkMeta) => void = () => {};
 let onXfErr: (payload: XfErrPayload, peerId: string) => void = () => {};
 let onXfQueued: (payload: XfQueuedPayload, peerId: string) => void = () => {};
 let onLsReq: (payload: LsReqPayload, peerId: string) => void = () => {};
@@ -238,46 +217,34 @@ export async function start(handlers: WireHandlers = {}) {
   onLsReq = handlers.onLsReq || (() => {});
   onChat = handlers.onChat || (() => {});
 
-  await ensureOnline();
   await loadIdentity();
+  room = await join(ROOM, { app: APP_ID });
 
-  const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as TrysteroRoom;
-
-  const [,] = makeAction(ACT_HELLO); // owned by presence; placeholder
-  const [sndSrch] = makeAction<SearchQueryPayload>(ACT_SEARCH, handleSearchQuery);
-  const [sndHit] = makeAction<HitPayload>(ACT_HIT, handleHit);
-  const [sndXfReq] = makeAction<XfReqPayload>(ACT_XF_REQ, (p, peerId) =>
+  const sndSrch = channel<SearchQueryPayload>(ACT_SEARCH, handleSearchQuery);
+  const sndHit = channel<HitPayload>(ACT_HIT, handleHit);
+  const sndXfReq = channel<XfReqPayload>(ACT_XF_REQ, (p, peerId) =>
     onXfReq(p as XfReqRecv, peerId),
   );
-  // xfChunk is wire-binary: the chunk bytes are the payload, framing
-  // (reqId/seq/total/done/v) rides in Trystero's metadata channel.
-  // We can't pack a Uint8Array inside a JSON object — Trystero
-  // would stringify it into {"0":1,…} and the receiver could no longer
-  // reconstruct the bytes.
-  //
-  // Trystero reassembles a sent Uint8Array into an ArrayBuffer on the
-  // receiving end (transfer.ts's handleIncomingChunk is typed — and
-  // defensively instanceof-checks — for exactly that), so the receive
-  // side is typed/cast to ArrayBuffer while the send side stays
-  // Uint8Array (what's actually handed to Trystero).
-  const [sndXfChunk] = makeAction<Uint8Array>(ACT_XF_CHK, (bytes, peerId, meta) =>
-    onXfChunk(bytes as unknown as ArrayBuffer, peerId as string, meta as XfChunkMeta),
+  // xfChunk is binary: the chunk bytes are the message, and the framing
+  // (reqId/seq/total/done/v) rides alongside as its `meta`.
+  const chunks = room.byteChannel(ACT_XF_CHK);
+  chunks.onMessage(({ from, bytes, meta }) =>
+    onXfChunk(bytes, from, meta as unknown as XfChunkMeta),
   );
-  const [sndXfErr] = makeAction<XfErrPayload>(ACT_XF_ERR, (p, peerId) => onXfErr(p, peerId));
-  const [sndXfQueued] = makeAction<XfQueuedPayload>(ACT_XF_Q, (p, peerId) => onXfQueued(p, peerId));
-  const [sndLsReq] = makeAction<LsReqPayload>(ACT_LS_REQ, handleLsReq);
-  const [sndLsResp] = makeAction<LsRespPayload>(ACT_LS_RESP, handleLsResp);
-  const [sndChat] = makeAction<ChatPayload>(ACT_CHAT, (p, peerId) => onChat(p, peerId));
-  const [sndPing] = makeAction<PingPongPayload>(ACT_PING, handlePing);
-  const [sndPong] = makeAction<PingPongPayload>(ACT_PONG, handlePong);
+  const sndXfErr = channel<XfErrPayload>(ACT_XF_ERR, (p, peerId) => onXfErr(p, peerId));
+  const sndXfQueued = channel<XfQueuedPayload>(ACT_XF_Q, (p, peerId) => onXfQueued(p, peerId));
+  const sndLsReq = channel<LsReqPayload>(ACT_LS_REQ, handleLsReq);
+  const sndLsResp = channel<LsRespPayload>(ACT_LS_RESP, handleLsResp);
+  const sndChat = channel<ChatPayload>(ACT_CHAT, (p, peerId) => onChat(p, peerId));
+  const sndPing = channel<PingPongPayload>(ACT_PING, handlePing);
+  const sndPong = channel<PingPongPayload>(ACT_PONG, handlePong);
 
   Object.assign(send, {
     srch: (p: SearchQueryPayload) => sndSrch(p),
     hit: (p: HitPayload, peerId: string) => sndHit(p, peerId),
     xfReq: (p: XfReqPayload, peerId: string) => sndXfReq(p, peerId),
     xfChunk: (bytes: Uint8Array, meta: XfChunkMeta, peerId: string) =>
-      sndXfChunk(bytes, peerId, meta),
+      chunks.send(bytes, peerId, meta as unknown as JsonValue),
     xfErr: (p: XfErrPayload, peerId: string) => sndXfErr(p, peerId),
     xfQueued: (p: XfQueuedPayload, peerId: string) => sndXfQueued(p, peerId),
     lsReq: (p: LsReqPayload, peerId: string) => sndLsReq(p, peerId),
@@ -287,45 +254,47 @@ export async function start(handlers: WireHandlers = {}) {
     pong: (p: PingPongPayload, peerId: string) => sndPong(p, peerId),
   });
 
-  presence = installPresenceProtocol(
-    room as unknown as Parameters<typeof installPresenceProtocol>[0],
-    {
-      action: ACT_HELLO,
-      heartbeatMs: HEARTBEAT_MS,
-      build: () => {
-        const id = currentIdentity();
-        if (!id) return null;
-        return {
-          v: PROTOCOL_VERSION,
-          pubkey: id.pubkey,
-          screenName: id.screenName || "anon",
-          libCount: library.size(),
-          ts: Date.now(),
-        };
-      },
-      recv: (payload: unknown, peerId: string) => peerState.upsert(peerId, payload as HelloPayload),
-    },
-  );
+  // Hello: announced to each peer as it comes in and on a heartbeat;
+  // every side hears the others' on the same channel.
+  const hello = room.channel(ACT_HELLO);
+  hello.onMessage(({ from, data }) => peerState.upsert(from, data as unknown as HelloPayload));
+  presence = hello.announce(helloValue(), { heartbeatMs: HEARTBEAT_MS });
 
-  room?.onPeerLeave?.((peerId: string) => peerState.drop(peerId));
+  room.onLeave((peerId) => peerState.drop(peerId));
 
   started = true;
 }
 
-function makeAction<T = unknown>(
+/** This peer's hello (null until the identity loads). */
+function helloValue(): JsonValue {
+  const id = currentIdentity();
+  if (!id) return null;
+  const hello: HelloPayload = {
+    v: PROTOCOL_VERSION,
+    pubkey: id.pubkey,
+    screenName: id.screenName || "anon",
+    libCount: library.size(),
+    ts: Date.now(),
+  };
+  return hello as unknown as JsonValue;
+}
+
+/** A JSON channel of the room as Wire's send function; `recv` hears it.
+ *  The payload shapes above are Wire's protocol, all plain JSON. */
+function channel<T>(
   name: string,
-  recv?: (data: T, peerId: string, metadata?: unknown) => void,
-): WireAction<T> {
-  if (!room) throw new Error("[wire/net] makeAction called before room is ready");
-  const pair = room.makeAction<T>(name);
-  if (recv) pair[1](recv);
-  return pair;
+  recv?: (data: T, peerId: string) => void,
+): (data: T, peerId?: string) => void {
+  if (!room) throw new Error("[wire/net] channel opened before room is ready");
+  const ch = room.channel(name);
+  if (recv) ch.onMessage(({ from, data }) => recv(data as unknown as T, from));
+  return (data, peerId) => ch.send(data as unknown as JsonValue, peerId);
 }
 
 // Force a presence re-broadcast — call this after the local library
 // catalog count changes so peers see the new libCount immediately.
 export function announceLibrary() {
-  presence?.announce();
+  presence?.update(helloValue());
 }
 
 export function isStarted() {
@@ -333,14 +302,10 @@ export function isStarted() {
 }
 
 export function stop() {
-  presence?.stop?.();
+  presence?.stop();
   presence = null;
-  if (room) {
-    try {
-      room.leave();
-    } catch {}
-    room = null;
-  }
+  room?.leave();
+  room = null;
   for (const { timer } of pendingSearches.values()) clearTimeout(timer);
   for (const { timer } of pendingPings.values()) clearTimeout(timer);
   for (const { timer } of pendingLs.values()) clearTimeout(timer);

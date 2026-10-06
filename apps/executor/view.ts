@@ -12,9 +12,9 @@ export interface ExecutorView {
 }
 
 function executorView(cx: ViewCx): ExecutorView {
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
+  const host = new Box().grow().minW(0).minH(0).relative().clip().background(hex("#000"));
   const root = cx.window;
-  root.fill().bg(hex("#000")).child(host);
+  root.fill().background(hex("#000")).child(host);
   return {
     root,
     host,

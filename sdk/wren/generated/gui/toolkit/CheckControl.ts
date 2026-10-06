@@ -18,38 +18,33 @@ export const CheckControl = defineClass("CheckControl", {
         get: 'Signal.live_(this, "checked") {|fn| this.onChange(fn) }\nreturn this.isChecked()',
         set: "this.checked(value)",
       },
+      bind: "bindChecked",
     }),
-    disabled: prop(
-      t.bool,
-      "Greys it out so the user cannot change it (or, given false, enables it again).",
-      { wren: { get: "return this.isDisabled()", set: "this.disabled(value)" } },
-    ),
   },
   methods: {
     checked: method({ value: t.bool }, t.void, "Turns it on (true) or off (false).", {
       fluent: true,
+      nowait: true,
     }),
     isChecked: method({}, t.bool, "Whether it is on."),
-    bindChecked: method({ signal: t.any }, t.void, "Follows a signal with whether it is on.", {
-      wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this",
-      fluent: true,
-    }),
-    bindDisabled: method(
-      { signal: t.any },
+    bindChecked: method(
+      { signal: t.follows(t.bool) },
       t.void,
-      "Follows a signal with whether it is greyed out.",
-      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
+      "Follows a signal with whether it is on.",
+      { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
     ),
-    isDisabled: method({}, t.bool, "Whether the user can no longer change it."),
-    disabled: method(
-      { value: t.optional(t.bool) },
+    linkChecked: method(
+      { cell: t.cell(t.bool) },
       t.void,
-      "Greys it out so the user cannot change it (or, given false, enables it again).",
-      { fluent: true },
+      "Links checked both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: "Signal.link_(this, cell, Fn.new {|v| this.checked(v) }, Fn.new { this.isChecked() }) {|fn| this.onChange(fn) }\nreturn this",
+        fluent: true,
+      },
     ),
   },
   events: {
     Change: event({ e: t.value(CheckControlChangeEvent) }, "The user turned it on or off."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

@@ -12,7 +12,10 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "walls", profile: "scene" });
+    host = makeWallpaperHost({
+      id: "walls",
+      painter: new URL("./walls-worker.ts", import.meta.url),
+    });
     host.requestQuit = stop;
     game = createGame(host);
   }

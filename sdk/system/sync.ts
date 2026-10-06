@@ -1,123 +1,157 @@
-// Public API for folder-sync. Settings / URL scheme / tray call into here.
+// Folder sync, as a program sees it: the folders this desktop keeps in step
+// with other desktops, starting or joining one, pausing and leaving. A
+// share's invite is its capability (whoever holds it can join and read the
+// folder), so a program never reads one without asking. The operations over
+// full records (secrets included) are sync/internal/shares.ts; the engine
+// and its status are sync/internal/. Settings ▸ Sync is the panel over the
+// same calls; Wren's Sync is generated from this file. A per-path status
+// watch for TypeScript views is sync/watch.ts.
 
-import { loadOrCreate } from "./identity/internal/keys.ts";
-import { ensureOnline } from "./yorenet.ts";
-import { DEFAULT_SYNC_ROOT, newShareId } from "./sync/internal/protocol.ts";
-import { mintInvite, parseJoinParams, roomIdForSecret } from "./sync/invite.ts";
+/**
+ * Folder sync: folders this desktop keeps in step with other desktops over YoreNet.
+ *
+ * A share is a folder under `/Home` that one desktop starts and others join
+ * with its invite; each change made on one reaches the rest. The invite is
+ * the key: anyone who holds it can join and read the folder. So starting,
+ * joining, leaving and reading an invite ask the user once per program;
+ * listing shares and pausing are free.
+ *
+ * @example
+ * ```wren
+ * import "system/sync" for Sync
+ * for (share in Sync.shares()) System.print("%(share.name) → %(share.localRoot)")
+ * //> Recipes → /Home/Sync/Recipes
+ * ```
+ *
+ * @wren-service
+ */
+
+import type { Program } from "./program/internal/program.ts";
+import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { current as currentKeys } from "./identity/internal/keys.ts";
+import { parseJoinParams } from "./sync/invite.ts";
+import { getSyncStatus } from "./sync/internal/status.ts";
 import {
-  listShares,
-  loadShare,
-  saveShare,
-  deleteShare,
-  ensureLocalRoot,
-  type ShareRecord,
-} from "./sync/internal/store.ts";
-import * as engine from "./sync/internal/engine.ts";
-import * as status from "./sync/internal/status.ts";
-import { syncTray } from "../../shell/tray/sync.ts";
-
-export {
+  createShare as createRecord,
+  joinShare as joinRecord,
+  leaveShare as leaveRecord,
   listShares,
   loadShare,
   inviteUrlFor,
-  getSyncStatus,
-  subscribeSyncStatus,
-  getSnapshot,
-  statusProp,
-} from "./sync/internal/reexports.ts";
+  setSharePaused as pauseRecord,
+  type ShareRecord,
+} from "./sync/internal/shares.ts";
 
-export type { ShareRecord };
+/** A folder this desktop syncs. */
+export interface SyncShare {
+  /** Its id (what `invite`, `leaveShare` and `setSharePaused` take). */
+  readonly id: string;
+  /** Its name. */
+  readonly name: string;
+  /** The folder kept in step. */
+  readonly localRoot: string;
+  /** Whether syncing is paused here. */
+  readonly paused: boolean;
+  /** When it last synced, in milliseconds since 1970, or null. */
+  readonly lastSyncAt: number | null;
+  /** Whether this desktop started it. */
+  readonly isOwner: boolean;
+}
 
-export async function createShare(opts: {
-  name: string;
-  localRoot?: string;
-}): Promise<ShareRecord> {
-  const id = await loadOrCreate();
-  const name = (opts.name || "Sync").trim() || "Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
-  await ensureLocalRoot(localRoot, name);
-  const invite = await mintInvite(id.signingPubkey);
-  const rec: ShareRecord = {
-    id: newShareId(),
-    name,
-    secret: invite.secret,
-    roomId: invite.roomId,
-    creatorPubkey: id.signingPubkey,
-    localRoot,
-    createdAt: Date.now(),
-    vectorClock: { [id.signingPubkey]: 0 },
-    localSeq: 0,
-    synced: {},
-    lastSyncAt: null,
+/** Who is asking, and where a new share's folder goes. */
+export interface SyncOptions {
+  /** The folder to keep in step (default `/Home/Sync/<name>`). */
+  readonly localRoot?: string;
+  /** The program asking (the caller supplies it). */
+  readonly program?: Program;
+}
+
+/** Who is asking (the caller supplies it). */
+export interface SyncCaller {
+  /** The program asking. */
+  readonly program?: Program;
+}
+
+function share(rec: ShareRecord): SyncShare {
+  const me = currentKeys()?.signingPubkey;
+  return {
+    id: rec.id,
+    name: rec.name,
+    localRoot: rec.localRoot,
+    paused: rec.paused === true,
+    lastSyncAt: rec.lastSyncAt,
+    isOwner: !!me && rec.creatorPubkey === me,
   };
-  await saveShare(rec);
-  await ensureOnline().catch(() => {});
-  await engine.reloadShare(rec.id);
-  syncTray.refresh();
-  return rec;
 }
 
-export async function joinShare(opts: {
-  secret: string;
-  hostPubkey: string;
-  name?: string;
-  localRoot?: string;
-}): Promise<ShareRecord> {
-  const id = await loadOrCreate();
-  const roomId = await roomIdForSecret(opts.secret);
-  // Idempotent: same room → return existing.
-  for (const s of await listShares()) {
-    if (s.roomId === roomId) return s;
+/** The folders this desktop syncs. */
+export async function shares(): Promise<SyncShare[]> {
+  return (await listShares()).map(share);
+}
+
+/**
+ * Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function createShare(name: string, options: SyncOptions = {}): Promise<SyncShare> {
+  await checkProgramMay(options.program, "sync");
+  return share(
+    await createRecord({ name, ...(options.localRoot ? { localRoot: options.localRoot } : {}) }),
+  );
+}
+
+/**
+ * Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function joinShare(invite: string, options: SyncOptions = {}): Promise<SyncShare> {
+  let params: { secret: string; hostPubkey: string } | null = null;
+  try {
+    params = parseJoinParams(new URL(invite.trim()));
+  } catch {
+    params = null;
   }
-  const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
-  const localRoot = opts.localRoot || `${DEFAULT_SYNC_ROOT}/${name}`;
-  await ensureLocalRoot(localRoot, name);
-  const rec: ShareRecord = {
-    id: newShareId(),
-    name,
-    secret: opts.secret,
-    roomId,
-    creatorPubkey: opts.hostPubkey,
-    localRoot,
-    createdAt: Date.now(),
-    vectorClock: { [id.signingPubkey]: 0 },
-    localSeq: 0,
-    synced: {},
-    lastSyncAt: null,
-  };
-  await saveShare(rec);
-  await ensureOnline().catch(() => {});
-  await engine.reloadShare(rec.id);
-  syncTray.refresh();
-  return rec;
+  if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
+  await checkProgramMay(options.program, "sync");
+  return share(
+    await joinRecord({
+      secret: params.secret,
+      hostPubkey: params.hostPubkey,
+      ...(options.localRoot ? { localRoot: options.localRoot } : {}),
+    }),
+  );
 }
 
-export async function joinFromUrl(url: URL): Promise<ShareRecord | null> {
-  const params = parseJoinParams(url);
-  if (!params) return null;
-  return joinShare({ secret: params.secret, hostPubkey: params.hostPubkey });
+/**
+ * The invite that joins the share `id`: whoever holds it can join and read the folder.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function invite(id: string, options: SyncCaller = {}): Promise<string> {
+  await checkProgramMay(options.program, "sync");
+  const rec = await loadShare(id);
+  if (!rec) throw new Error(`Sync.invite: no share "${id}".`);
+  return inviteUrlFor(rec);
 }
 
-export async function leaveShare(shareId: string): Promise<void> {
-  await engine.stopSession(shareId);
-  await deleteShare(shareId);
-  syncTray.refresh();
-  const left = await listShares();
-  status.setEnabled(left.length > 0);
-  if (!left.length) {
-    status.setShares([]);
-    status.setTransfers([]);
-  }
+/**
+ * Stops syncing the share `id` here (the folder's files stay).
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function leaveShare(id: string, options: SyncCaller = {}): Promise<void> {
+  await checkProgramMay(options.program, "sync");
+  await leaveRecord(id);
 }
 
-export async function setSharePaused(shareId: string, paused: boolean): Promise<void> {
-  const rec = await loadShare(shareId);
-  if (!rec) return;
-  rec.paused = paused;
-  await saveShare(rec);
-  if (paused) await engine.stopSession(shareId);
-  else await engine.reloadShare(shareId);
-  syncTray.refresh();
+/** Pauses or resumes syncing the share `id` on this desktop. */
+export async function setSharePaused(id: string, paused: boolean): Promise<void> {
+  await pauseRecord(id, paused);
 }
 
-export { engine, status };
+/** Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down". */
+export function pathState(path: string): string {
+  return getSyncStatus(path);
+}

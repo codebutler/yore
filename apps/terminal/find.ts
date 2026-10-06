@@ -9,18 +9,19 @@ import {
   windowColor,
   type TerminalSurface,
 } from "../../sdk/gui/toolkit.ts";
-import { signal } from "../../sdk/std/signal.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 
 export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
   const hidden = signal(true);
   const unavailable = signal(true);
+  const available = computed(() => !unavailable.get());
   const input = new Input()
     .ariaLabel("Find in terminal")
     .placeholder("Find in scrollback")
     .spellcheck(false)
     .minW(40)
     .grow();
-  const count = new Label("").size(12).minW(66).semantics({ live: "polite" });
+  const count = new Label("").size(12).minW(66).statusRegion();
   const step = (direction: -1 | 1) => {
     terminal.search(input.getValue(), direction);
     input.focus();
@@ -53,7 +54,7 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
     .items("center")
     .gap(4)
     .padX(6)
-    .bg(windowColor())
+    .background(windowColor())
     .borderBottom(foregroundColor(0.15))
     .z(3)
     .searchRegion()
@@ -62,26 +63,23 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
     .children([
       input,
       count,
-      button("chevron-up", "Previous match", () => step(-1)).bindDisabled(unavailable),
-      button("chevron-down", "Next match", () => step(1)).bindDisabled(unavailable),
+      button("chevron-up", "Previous match", () => step(-1)).bindEnabled(available),
+      button("chevron-down", "Next match", () => step(1)).bindEnabled(available),
       button("close", "Close search", close),
     ]);
   input
     .onInput((query) => terminal.search(query))
-    .onKey((key) => {
+    .onKeyStroke((key) => {
       if (key.kind !== "down" || key.composing) return;
       if (key.key === "Enter" || key.key === "F3") {
-        step(key.modifiers.shift ? -1 : 1);
+        step(key.shift ? -1 : 1);
         return { type: "consume" };
       }
       if (key.key === "Escape") {
         close();
         return { type: "consume" };
       }
-      if (
-        (key.modifiers.meta || (key.modifiers.ctrl && key.modifiers.shift)) &&
-        key.code === "KeyF"
-      ) {
+      if ((key.meta || (key.ctrl && key.shift)) && key.code === "KeyF") {
         input.selectAll();
         return { type: "consume" };
       }

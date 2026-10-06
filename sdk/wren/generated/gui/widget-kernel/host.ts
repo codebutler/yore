@@ -2,13 +2,23 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { handleClass, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/widget-kernel.ts";
 import * as D from "./index.ts";
 
 export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNode> => {
   return {
-    props: {},
+    props: {
+      id: { get: () => o.id },
+      childNodes: { get: () => o.childNodes.map((x) => wrapWidgetNode.wrap(x)) },
+      parent: {
+        get: () => (o.parent == null ? null : wrapWidgetNode.wrap(o.parent)),
+        set: (v) => {
+          o.parent = v == null ? null : wrapWidgetNode.unwrap(v);
+        },
+      },
+      lifecycle: { get: () => o.lifecycle },
+    },
     methods: {
       append: (a, _c) => {
         o.append(wrapWidgetNode.unwrap(a.child));
@@ -24,15 +34,53 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
         o.clearChildren();
       },
       contains: (a, _c) => o.contains(wrapWidgetNode.unwrap(a.candidate)),
+      own: (a, _c) => {
+        o.own(() => {
+          a.dispose({});
+        });
+      },
+      flush: (_a, _c) => {
+        o.flush();
+      },
       focus: (a, _c) => {
         o.focus(opt(a.preventScroll));
       },
       blur: (_a, _c) => {
         o.blur();
       },
+      activate: (_a, _c) => {
+        o.activate();
+      },
+      pressAccessKey: (a, _c) => o.pressAccessKey(a.key),
       measure: (_a, _c) => o.measure(),
+      measureLayout: (_a, _c) => o.measureLayout(),
       scrollIntoView: (a, _c) => {
         o.scrollIntoView(opt(a.block));
+      },
+      scrollTo: (a, _c) => {
+        o.scrollTo(a.left, a.top);
+      },
+      scrollToEnd: (_a, _c) => {
+        o.scrollToEnd();
+      },
+      textSelection: (_a, _c) => {
+        const r = o.textSelection();
+        return nul(r);
+      },
+      setTextSelection: (a, _c) => {
+        o.setTextSelection(((r) => ({ ...compact(r) }))(a.selection));
+      },
+      capturePointer: (a, _c) => {
+        o.capturePointer(a.pointerId);
+      },
+      releasePointer: (a, _c) => {
+        o.releasePointer(a.pointerId);
+      },
+      writeClipboard: (a, _c) => {
+        o.writeClipboard(a.text);
+      },
+      print: (a, _c) => {
+        o.print(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       dispose: (_a, _c) => {
         o.dispose();

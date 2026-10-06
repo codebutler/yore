@@ -9,7 +9,7 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < dialog < saver < lock < menu
+//   < modal < taskbar < vignette < game < curtain < dialog < saver < lock < menu
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -30,6 +30,9 @@ export const Z_LAYERS = Object.freeze({
   modal: 800,
   taskbar: 1000,
   vignette: 1800,
+  /** A game's full-desktop takeover (the desktop layer, G5): over the
+   *  windows and the taskbar, under the boot curtain and dialogs. */
+  game: 10000,
   /** The boot curtain (shell/boot-session.ts). */
   curtain: 100000,
   // Above the boot curtain; below menus opened from a modal dialog.

@@ -64,7 +64,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .relative()
     .clip()
     .fill()
-    .bg(hex("#1a1c2c"))
+    .background(hex("#1a1c2c"))
     .flexRow()
     .items("center")
     .justify("center");
@@ -77,8 +77,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg(hex("#1a1c2c"))
-    .color(hex("#94b0c2"))
+    .background(hex("#1a1c2c"))
+    .foreground(hex("#94b0c2"))
     .children([
       new Icon("tic80").w(44).h(44).opacity(0.85),
       new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
@@ -87,7 +87,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color(hex("#b13e53"));
+    .foreground(hex("#b13e53"));
   const errorOverlay = new Box()
     .absolute()
     .inset(0)
@@ -97,8 +97,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg(hex("#1a1c2c"))
-    .color(hex("#94b0c2"))
+    .background(hex("#1a1c2c"))
+    .foreground(hex("#94b0c2"))
     .display("none")
     .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
   stage.children([idleOverlay, errorOverlay]);
@@ -233,7 +233,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
           engineCanvas.dispose();
           engineCanvas = null;
         }
-        const canvas = new Canvas("worker")
+        const canvas = new Canvas()
           // The console framebuffer has no alpha (measured: min alpha 255).
           .opaque()
           .display("block")
@@ -241,7 +241,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
           .capturesInput()
           .keepFocused()
           .imageRendering("pixelated")
-          .bg(hex("#1a1c2c"))
+          .background(hex("#1a1c2c"))
           .noOutline()
           .opacity(0)
           .onRightClick(() => {});

@@ -8,7 +8,7 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
-import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -26,18 +26,11 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
-  loadPackageRows,
-  type Pkg,
-  type DiscRec,
-  type Row,
-} from "../../sdk/system/packages/internal/status.ts";
-import {
-  ownerLabel,
-  runningOwner,
-  stopRunningOwner,
-  installPackage,
-  performUninstall,
-} from "./store.ts";
+  install as installPackage,
+  packages as loadPackages,
+  remove as removePackage,
+  type PackageInfo,
+} from "../../sdk/system/packages.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 
 function fmtSize(bytes?: number): string {
@@ -61,12 +54,12 @@ export interface PackagesView {
 
 function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispose"> {
   // Remove-package confirms belong to this control panel's window.
-  const rows = signal<Row[]>([]);
+  const rows = signal<PackageInfo[]>([]);
   const busy = signal(false);
   const status = signal("");
 
   async function refresh(): Promise<void> {
-    const loaded = await loadPackageRows();
+    const loaded = await loadPackages();
     rows.set(loaded);
     const installed = loaded.filter((r) => r.state !== "missing").length;
     status.set(
@@ -74,11 +67,11 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     );
   }
 
-  async function doInstall(pkg: Pkg): Promise<void> {
+  async function doInstall(pkg: PackageInfo): Promise<void> {
     if (busy.get()) return;
     busy.set(true);
     try {
-      await installPackage(pkg); // a user cancel resolves quietly
+      await installPackage(pkg.id); // a user cancel resolves quietly (false)
     } catch (err) {
       status.set(`Couldn't install ${pkg.title}: ${(err as Error).message}`);
     } finally {
@@ -87,13 +80,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     }
   }
 
-  async function doUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
+  async function doUninstall(pkg: PackageInfo): Promise<void> {
     if (busy.get()) return;
     // Remove-while-running guard (#401): removing a package out from under
     // its running owner (linux's resident kernel) is surprising — offer to
     // shut the app down as part of the removal instead of silently yanking it.
-    const owner = runningOwner(pkg.pkgId);
-    const label = owner ? ownerLabel(pkg.pkgId) : "";
+    const owner = pkg.running;
+    const label = pkg.ownerTitle;
     const ok = await confirmDialog(
       owner
         ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
@@ -110,13 +103,12 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     if (!ok) return;
     busy.set(true);
     try {
-      // Shut the owner down first if needed; if it won't stop (a vetoed close
-      // prompt), abort without touching the files.
-      if (owner && !(await stopRunningOwner(pkg.pkgId))) {
+      // remove() shuts the owner down first; if it won't stop (a vetoed close
+      // prompt), nothing is touched.
+      if (!(await removePackage(pkg.id))) {
         status.set(`${label} is still running — ${pkg.title} was not removed.`);
         return;
       }
-      await performUninstall(pkg, rec);
       status.set(`${pkg.title} removed.`);
     } catch (err) {
       status.set(`Couldn't remove ${pkg.title}: ${(err as Error).message}`);
@@ -128,27 +120,26 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   // Standard Button face; danger rows tint the label accent.
   function actionBtn(label: string, onClick: () => void, danger = false): Button {
-    return new Button()
+    const button = new Button()
       .text(label)
-      .when(danger, (b) => b.color(accent(1)))
-      .bindDisabled(busy as ReadSignal<boolean>)
+      .bindEnabled(computed(() => !busy.get()))
       .onClick(onClick);
+    return danger ? button.foreground(accent(1)) : button;
   }
 
-  function buildRow(r: Row): Box {
-    const { pkg, state, rec } = r;
+  function buildRow(pkg: PackageInfo): Box {
+    const { state } = pkg;
     const statusText =
       state === "current" ? "Installed" : state === "stale" ? "Update available" : "Not installed";
     // Show the INSTALLED version when present (the recorded pkgVersion) so the
     // currently-downloaded build is visible — the linux channel especially.
-    const installedVer =
-      state !== "missing" && rec?.pkgVersion ? ` · v${fmtVersion(rec.pkgVersion)}` : "";
+    const installedVer = pkg.installedVersion ? ` · v${fmtVersion(pkg.installedVersion)}` : "";
     const actions = new Box().flexNone().flexRow().gap(6);
     if (state === "missing") {
       actions.child(actionBtn("Install", () => void doInstall(pkg)));
     } else {
       if (state === "stale") actions.child(actionBtn("Update", () => void doInstall(pkg)));
-      actions.child(actionBtn("Remove", () => void doUninstall(pkg, rec), true));
+      actions.child(actionBtn("Remove", () => void doUninstall(pkg), true));
     }
     // ListRow (sdk/gui/toolkit.ts) bakes the canonical selectable-row recipe:
     // flexRow + centered items, 8px gap, 6px/10px padding, pointer cursor,
@@ -173,7 +164,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
       trailing: actions,
     })
       .border(fg(0.18))
-      .bg(bgInput())
+      .background(bgInput())
       .child(
         new Box()
           .grow()
@@ -182,10 +173,8 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           .child(new Label().weight("bold").text(pkg.title))
           .child(
             new Label()
-              .color(fg(0.65))
-              .text(
-                `${ownerLabel(pkg.pkgId)} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`,
-              ),
+              .foreground(fg(0.65))
+              .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`),
           ),
       );
   }
@@ -193,13 +182,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   void refresh();
 
   const root = cx.window;
-  root.title("Add/Remove Programs").fill().bg(bgWindow());
+  root.title("Add/Remove Programs").fill().background(bgWindow());
   root
     .child(
       new Label()
         .padY(10)
         .padX(12)
-        .color(fg(0.75))
+        .foreground(fg(0.75))
         .borderBottom(fg(0.2))
         .text(
           "Currently available packages. Install a package to download and mount it; remove one to free its storage.",

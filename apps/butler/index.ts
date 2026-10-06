@@ -45,7 +45,7 @@ import { TOOLS } from "./tools.ts";
 import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
+import { DEFAULT_VOICE, voiceGroups } from "../../sdk/system/speech.ts";
 import { now } from "../../sdk/std/time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
@@ -56,7 +56,7 @@ import { presentProactiveTip } from "./proactive-present.ts";
 import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import { onUnhandledRejection } from "../../sdk/platform/lifecycle.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 const TRAY_ID = "butler";
@@ -303,10 +303,10 @@ export function create(context: AppFactoryContext) {
       id: TRAY_ID,
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
-      onClick: () => toggleAppVisibility("butler"),
-      onContextMenu: (e) => {
-        openSettingsMenu(e.x, e.y);
-      },
+    });
+    tray.onClick(TRAY_ID, () => toggleAppVisibility("butler"));
+    tray.onContextMenu(TRAY_ID, (e) => {
+      openSettingsMenu(e.x, e.y);
     });
   }
 
@@ -347,36 +347,34 @@ export function create(context: AppFactoryContext) {
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
     const pendingTip = proactive?.pending() ?? null;
+    const items: Menu[] = [
+      new Menu("Voice").indicator("check").checked(store.voiceOn()).onClick(toggleVoice),
+    ];
+    if (pendingTip) {
+      items.push(new Menu().separator());
+      for (const c of pendingTip.choices)
+        items.push(new Menu(c.label).onClick(() => void onTipChoice(pendingTip, c.id, false)));
+      items.push(
+        new Menu("Don't show this tip again").onClick(() => {
+          proactive?.dismissPending(true);
+          tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+          driver?.clearReply();
+          driver?.setTipExpanded(false);
+        }),
+      );
+    }
+    items.push(
+      new Menu().separator(),
+      new Menu("Reset").onClick(resetChat),
+      new Menu("Settings…").onClick(() => void openSettings()),
+      new Menu().separator(),
+      new Menu("Quit").onClick(() => void quitApp("butler")),
+    );
     openMenu(
       {
+        menu: new Menu().replaceItems(items),
         x,
         y,
-        items: [
-          { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
-          ...(pendingTip
-            ? [
-                { separator: true as const },
-                ...pendingTip.choices.map((c) => ({
-                  label: c.label,
-                  action: () => void onTipChoice(pendingTip, c.id, false),
-                })),
-                {
-                  label: "Don't show this tip again",
-                  action: () => {
-                    proactive?.dismissPending(true);
-                    tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-                    driver?.clearReply();
-                    driver?.setTipExpanded(false);
-                  },
-                },
-              ]
-            : []),
-          { separator: true },
-          { label: "Reset", action: resetChat },
-          { label: "Settings…", action: () => void openSettings() },
-          { separator: true },
-          { label: "Quit", action: () => quitApp("butler") },
-        ],
       },
       desktopEnvironment(),
     );
@@ -415,12 +413,12 @@ export function create(context: AppFactoryContext) {
     }));
   }
   function engineSelectOptions() {
-    return groupedEngines().flatMap(({ group, engines }) => [
+    return voiceGroups().flatMap(({ group, voices }) => [
       { header: group },
-      ...(engines as { id: string; label: string; short: string }[]).map((e) => ({
+      ...voices.map((e) => ({
         value: e.id,
         label: e.short,
-        trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+        trailingIcon: e.id === DEFAULT_VOICE ? "px-star-solid" : undefined,
       })),
     ]);
   }
@@ -479,7 +477,7 @@ export function create(context: AppFactoryContext) {
     settingsHandle?.refresh({
       model: store.model(),
       tools: store.toolsOn(),
-      engine: driver?.currentEngineId() ?? DEFAULT_ENGINE,
+      engine: driver?.currentEngineId() ?? DEFAULT_VOICE,
       voice: store.voiceOn(),
       proactive: readProactiveMode(),
       proactiveVoice: prefs.proactiveVoice !== false,

@@ -283,12 +283,12 @@ export class Run {
   link(href: string): Run {
     return make(this.#text, this.#segments, this.#format, { href, hover: this.#link?.hover });
   }
-  /** How the run's link looks while the pointer is over it:
-   *  `.link(url).hover((s) => s.underline())`. */
-  hover(refine: (style: Run) => Run): Run {
+  /** How the run's link looks while the pointer is over it: the style of
+   *  another run, `.link(url).hover(run().underline())` (its text, if any,
+   *  is not used). */
+  hover(style: Run): Run {
     if (!this.#link) throw new Error("Run: hover() styles a link; call link(href) first.");
-    const hover = refine(make("", [], {}, null)).#format;
-    return make(this.#text, this.#segments, this.#format, { ...this.#link, hover });
+    return make(this.#text, this.#segments, this.#format, { ...this.#link, hover: style.#format });
   }
 
   /** The run resolved to its text and styled pieces: this run's own style

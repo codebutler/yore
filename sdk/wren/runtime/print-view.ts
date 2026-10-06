@@ -7,9 +7,6 @@
 //                  controls, without grid, handles or overlays), the code and
 //                  the form as text (monospace listings that wrap at the page
 //                  edge).
-//   printerPages   the run-time Printer's document: one block per page, one
-//                  line per `Printer.print`, each in the font it was printed
-//                  with (the controls' own Font mapping, controls/appearance).
 //
 // A page break is a fragmentation hint on a child in BLOCK flow, so every
 // section and page is a plain (block) Box; only the form image's own row is
@@ -19,21 +16,20 @@ import {
   Box,
   CodeBlock,
   Heading,
-  Label,
   WindowFramePreview,
   foregroundColor as fg,
   signal,
-  transparentColor,
   windowColor as bgWindow,
   type Widget,
 } from "../../gui/toolkit.ts";
-import { appearance, colorPaintOf } from "./controls/appearance.ts";
-import { controlType } from "./controls/registry.ts";
+import { colorOf } from "./controls/appearance.ts";
+import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
+import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { flowOfControl, parentMap, type FormDoc } from "./form-model.ts";
-import { flowHost, flowLayer, placedHost } from "./flow-host.ts";
+import { flowOfControl, parentMap, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
+import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
-import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
+import { formAsText, type PrintWhat } from "./print-model.ts";
 
 function heading(text: string): Heading {
   return new Heading(2, text).size(16).weight(700).m(0).mB(8);
@@ -41,45 +37,65 @@ function heading(text: string): Heading {
 
 /** The form as the designer draws it: its window frame, its colour, and
  *  every control at its place in z-order. */
-function formImage(doc: FormDoc): Widget {
-  const form = new Box()
-    .relative()
-    .w(doc.form.width)
-    .h(doc.form.height)
-    .clip()
-    .bg(colorPaintOf(doc.form.backColor) ?? bgWindow())
-    .color(fg());
+function formImage(types: ControlRegistry, doc: FormDoc): Widget {
+  const form = surfaceImage(types, doc)
+    .background(colorOf(doc.form.backColor) ?? bgWindow())
+    .foreground(fg());
+  const frame = new WindowFramePreview(form)
+    .bindLook(signal(formFrameLook(doc.form)))
+    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
+  return new Box().flexRow().items("start").child(frame);
+}
+
+/** A form's (or a UserControl's, F15) surface as the designer draws it:
+ *  every control at its place in z-order, built in design mode, in a box of
+ *  the surface's size. Disposing the box disposes them. */
+export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
+  return surfaceImageParts(types, doc).box;
+}
+
+/** `surfaceImage`, with each control's built instance by id (a placed
+ *  UserControl previews its forwarded properties on them, F15.3). */
+export function surfaceImageParts(
+  types: ControlRegistry,
+  doc: FormDoc,
+): { box: Box; instances: Map<string, AnyControlInstance> } {
+  const instances = new Map<string, AnyControlInstance>();
+  const form = new Box().relative().w(doc.form.width).h(doc.form.height).clip();
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
-  const boxes = new Map<string, Box>();
-  const layers = new Map<string, Box>();
+  const boxes = new Map<string, Widget>();
+  const built: { spec: ControlSpec; instance: AnyControlInstance }[] = [];
+  const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
-    const kind = controlType(control.type);
+    const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
+    built.push({ spec: control, instance });
+    instances.set(control.id, instance);
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
-    const box = new Box().z(z).child(instance.widget);
+    const box = instance.widget.z(z);
     const modes = realizedModes(modesOf(control.props), kind.container === true && !kind.flow);
     if (flow) flowHost(box, control, modes);
     else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
-    if (own) {
-      const layer = flowLayer(own);
-      layers.set(control.id, layer);
-      box.flexCol().child(layer);
-    }
+    if (own) layers.set(control.id, kind.ownFlow ? box : applyFlow(box, own));
     boxes.set(control.id, box);
   });
+  // A Label's access key shows underlined, as on the running form.
+  pointLabels(types, built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
-    (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
+    const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);
+    const slot = slotOf(container, control.slot);
+    const slotBox = parent === null || slot === null ? null : instances.get(parent)?.slot?.(slot);
+    (parent ? (slotBox ?? layers.get(parent) ?? boxes.get(parent)!) : form).child(
+      boxes.get(control.id)!,
+    );
   }
-  const frame = new WindowFramePreview(form)
-    .bindLook(signal(formFrameLook(doc.form)))
-    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
-  return new Box().flexRow().items("start").child(frame);
+  return { box: form, instances };
 }
 
 function listing(text: string): CodeBlock {
@@ -95,13 +111,14 @@ export interface PrintModule {
 /** Print…: the sections `what` asks for, in VB6's order — for one form, or
  *  (Range: Project) every form, then every module's code. */
 export function printJob(
+  types: ControlRegistry,
   doc: FormDoc | readonly FormDoc[],
   what: PrintWhat,
   projectName: string,
   modules: readonly PrintModule[] = [],
 ): Widget {
   const docs: readonly FormDoc[] = Array.isArray(doc) ? doc : [doc as FormDoc];
-  const sections = docs.flatMap((d) => formSections(d, what, projectName));
+  const sections = docs.flatMap((d) => formSections(types, d, what, projectName));
   if (what.code)
     for (const m of modules)
       sections.push(
@@ -110,14 +127,19 @@ export function printJob(
   sections.forEach((section, index) => {
     if (index) section.pageBreakBefore();
   });
-  return new Box().color(fg()).children(sections);
+  return new Box().foreground(fg()).children(sections);
 }
 
-function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widget[] {
+function formSections(
+  types: ControlRegistry,
+  doc: FormDoc,
+  what: PrintWhat,
+  projectName: string,
+): Widget[] {
   const name = doc.form.name;
   const sections: Widget[] = [];
   if (what.formImage)
-    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(doc)]));
+    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(types, doc)]));
   if (what.code)
     sections.push(
       new Box().children([heading(`${projectName} — ${name} (Code)`), listing(doc.code)]),
@@ -127,19 +149,4 @@ function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widge
       new Box().children([heading(`${projectName} — ${name} (Text)`), listing(formAsText(doc))]),
     );
   return sections;
-}
-
-/** The Printer's document, page by page. An empty line keeps its height. */
-export function printerPages(doc: PrinterDoc): Widget {
-  const pages = doc.pages.map((lines, index) => {
-    const page = new Box();
-    if (index) page.pageBreakBefore();
-    for (const line of lines) {
-      const row = new Label(line.text === "" ? " " : line.text).preWrap();
-      appearance(row, { foreground: fg(), background: transparentColor() })({ ...line.font });
-      page.child(row);
-    }
-    return page;
-  });
-  return new Box().color(fg()).children(pages);
 }

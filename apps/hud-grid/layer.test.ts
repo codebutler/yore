@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bracketPaths, edgeTicks, makeDrift, stepDrift } from "./layer.ts";
+import { bracketPaths, edgeTicks, insideAny, makeDrift, stepDrift } from "./layer.ts";
 
 test("ticks every 5 cells, major every 20, on all four edges", () => {
   const ticks = edgeTicks(200, 100, 10);
@@ -24,4 +24,12 @@ test("drift rises and wraps", () => {
   expect(up[0]!.y).toBe(g[0]!.y - 6);
   const wrapped = stepDrift([{ x: 0, y: -1, text: "0A" }], 1, 100, () => 0.5);
   expect(wrapped[0]!.y).toBe(100 + 12);
+});
+
+test("the readout hides over an obstacle, edges half-open", () => {
+  const rects = [[10, 10, 50, 40]] as const;
+  expect(insideAny(rects, 10, 10)).toBe(true);
+  expect(insideAny(rects, 49, 39)).toBe(true);
+  expect(insideAny(rects, 50, 20)).toBe(false);
+  expect(insideAny([], 20, 20)).toBe(false);
 });

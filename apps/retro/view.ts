@@ -8,6 +8,7 @@
 import {
   Box,
   Toolbar,
+  type Menu,
   MenuButton,
   StatusBar,
   signal,
@@ -17,12 +18,11 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 
 export interface RetroViewOpts {
-  fileMenuItems(): MenuItem[];
-  emulationMenuItems(): MenuItem[];
-  helpMenuItems(): MenuItem[];
+  readonly file: Menu;
+  readonly emulation: Menu;
+  readonly help: Menu;
 }
 
 export interface RetroView {
@@ -39,18 +39,25 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
   const status = signal("No game loaded");
 
   const menubar = new Toolbar()
-    .child(new MenuButton("File").menu(() => opts.fileMenuItems()))
-    .child(new MenuButton("Emulation").menu(() => opts.emulationMenuItems()))
-    .child(new MenuButton("Help").menu(() => opts.helpMenuItems()));
+    .child(new MenuButton("File").menu(opts.file))
+    .child(new MenuButton("Emulation").menu(opts.emulation))
+    .child(new MenuButton("Help").menu(opts.help));
 
   // The game stage host — relative + black, filled by the driver's launch view /
   // iframe. grow + minH 0 so the window can resize into it (classic flex:1).
-  const stageHost = new Box().grow().minW(0).minH(0).relative().bg(hex("#000"));
+  const stageHost = new Box().grow().minW(0).minH(0).relative().background(hex("#000"));
 
   const statusbar = new StatusBar().bindText(status);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menubar).child(stageHost).child(statusbar);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .foreground(fg())
+    .child(menubar)
+    .child(stageHost)
+    .child(statusbar);
 
   return {
     root,

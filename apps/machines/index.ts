@@ -900,7 +900,7 @@ export function createMachines(context: AppFactoryContext) {
         const { getPackage } = await import("../../sdk/system/packages/internal/registry.ts");
         const title = getPackage(pkgId).title;
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
-        const { ensurePackageBlob } = await import("../../sdk/system/packages.ts");
+        const { ensurePackageBlob } = await import("../../sdk/system/packages/blob.ts");
         const blob = await ensurePackageBlob(pkgId);
         await insertCdBuffer(await blob.arrayBuffer(), title, "guest: run its installer");
       } catch (err) {

@@ -4,6 +4,9 @@ import { Box } from "./box.ts";
 
 /**
  * Empty space that grows to push its neighbours apart in a row or column.
+ *
+ * @wren-control icon=expand size=40x20 min=4x4
+ * @wren-category Layout
  */
 export class Spacer extends Box {
   /** Makes a spacer. */

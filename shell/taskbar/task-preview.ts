@@ -9,6 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // replays the retained source in the normal desktop frame. Releasing the mirror
 // on hide lets a minimized window go idle again.
 
+import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 import {
   Canvas,
   Span,
@@ -22,6 +23,7 @@ import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -87,7 +89,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     previewWindow = null;
     stopPlacement?.();
     stopPlacement = undefined;
-    thumbnail?.stopMirror();
+    if (thumbnail) stopCanvasMirror(thumbnail);
     if (!popover) return;
     popover.opacity(0).translate(0, 4).ariaHidden();
   };
@@ -97,17 +99,17 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     const titleWidget = new Span()
       .size(13)
       .lineHeight(1.1)
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .maxW(MAX_W)
       .clip()
       .ellipsis();
     title = titleWidget;
-    thumbnail = new Canvas("mirror").border(foregroundColor(0.15)).bg(windowColor());
+    thumbnail = new Canvas().border(foregroundColor(0.15)).background(windowColor());
     popover = new PreviewSurface()
       .flexCol()
       .gap(6)
       .p(8)
-      .bg(windowColor())
+      .background(windowColor())
       .border(foregroundColor(0.25))
       .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
       .noPointer()
@@ -140,12 +142,12 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       showTimer = undefined;
       const win = getWindow();
       if (!win || win.lifecycle !== "mounted") return;
-      const state = win.frameState();
+      const state = windowSystem(win).frameState();
       if (state.closed || state.offDesktop || state.pinned || state.taskButtonHidden) return;
       previewWindow = win;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
-      if (!thumbnail.mirrorWindow(win.frameId(), MAX_W, MAX_H)) return;
+      if (!mirrorWindowOnCanvas(thumbnail, windowSystem(win).frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       stopPlacement?.();
@@ -176,7 +178,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     on(TOPIC_WINDOWS_CHANGED, () => {
       const win = previewWindow;
       if (!win) return;
-      const state = win.frameState();
+      const state = windowSystem(win).frameState();
       // Acquiring a DOM mirror itself changes host visibility. Only semantic
       // removal from this task should retire it, not that presentation update.
       if (
@@ -196,7 +198,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     // Explicit, though disposing the thumbnail would release it too: a held
     // mirror keeps a minimized window laid out and drawing.
-    thumbnail?.stopMirror();
+    if (thumbnail) stopCanvasMirror(thumbnail);
     popover?.dispose();
     popover = null;
   });

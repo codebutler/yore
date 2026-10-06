@@ -1,0 +1,371 @@
+// A Canvas that paints: its surface handed to a drawing thread (a Wren
+// program's VM worker), where the Paint event's Painter draws immediate-mode
+// with no trip back to the page. This is the page's half — when to ask for a
+// frame, the Update/Paint split, pacing — and it never sees a pixel.
+//
+// Frames follow .claude/rules/workers.md:
+//   - display-paced (a compositor shows the surface): each frame the thread
+//     draws is committed (`workerFrameCommitted`), and the next animated
+//     frame waits for the frame callback that follows the commit — so a
+//     window nobody presents draws nothing, and is owed a Paint when it is
+//     presented again;
+//   - self-paced (the browser presents the surface itself): the page's frame
+//     clock drives animation, paused while the window is suspended.
+// A frame asked for while the previous one is still being handled is
+// skipped, not queued: at most one more is remembered.
+//
+// `localStorage["yore.wrench.frameDebug"]="1"` traces every frame
+// (`[wrench-frame]`).
+
+import type { Painter } from "../../drawing.ts";
+// Loaded for its side effect: it hands Painter's maker to painters.ts.
+import "../../drawing.ts";
+import { makePainter } from "../painters.ts";
+import { effect } from "../../../std/signal.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
+import type {
+  DrawingAppearance,
+  DrawingSurfaceSize,
+  DrawingThread,
+} from "../../../platform/drawing/thread.ts";
+import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
+import { canvasModes, type Canvas } from "./canvas.ts";
+import { mountedEnvironmentOf } from "../../environment.ts";
+
+import { Window } from "./window.ts";
+import { windowDrawing } from "../window-drawing.ts";
+import { pictureThread } from "../picture-thread.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+
+/** What a Canvas's Paint event carries. */
+export interface CanvasPaintEvent {
+  /** Draws this frame of the canvas's picture (only during this event). */
+  readonly painter: Painter;
+}
+
+/** What a Canvas's Update event carries. */
+export interface CanvasUpdateEvent {
+  /** Seconds since the last Update (0 the first time). */
+  readonly elapsed: number;
+  /** When this frame started, in milliseconds on the desktop's clock. */
+  readonly now: number;
+}
+
+type Want = "none" | "paint" | "update";
+
+let fixedBackingOf: (canvas: Canvas) => { width: number; height: number } | null = () => null;
+
+/** Canvas tells this module the backing an app fixed (Canvas.backing). */
+export function provideFixedBacking(
+  read: (canvas: Canvas) => { width: number; height: number } | null,
+): void {
+  fixedBackingOf = read;
+}
+
+/** The backing an app fixed for a canvas (`Canvas.backing`), if any: the
+ *  pixels its painter draws in, at density 1 (a test run's painter). */
+export function fixedBacking(canvas: Canvas): { width: number; height: number } | null {
+  return fixedBackingOf(canvas);
+}
+
+const dbg = (...values: unknown[]) => flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
+
+export class CanvasPainting {
+  readonly #canvas: Canvas;
+  readonly #paints: ((e: CanvasPaintEvent) => void)[] = [];
+  readonly #updates: ((e: CanvasUpdateEvent) => void)[] = [];
+  #thread: DrawingThread | null = null;
+  #surface: number | null = null;
+  #size: DrawingSurfaceSize | null = null;
+  #displayPaced = false;
+  #animate = false;
+  #frame = 0;
+  /** Where the current frame is: nothing running, Update running, Paint running. */
+  #phase: "idle" | "update" | "paint" = "idle";
+  #committed = false;
+  #pending: Want = "none";
+  #lastUpdate: number | null = null;
+  #tick: (() => void) | null = null;
+  #window: Window | null = null;
+  #cleanups: (() => void)[] = [];
+  #warned = false;
+  /** A retained picture drawn whole in the thread instead of Paint events
+   *  (a PictureBox's pen drawing), when set. */
+  #picture: readonly PictureCommand[] | null = null;
+  /** The thread runs the Update and Paint handlers itself (a TypeScript
+   *  app's painter worker): frames are asked of it, not fired here. */
+  #remote = false;
+  /** The backing the app fixed before the surface was handed over
+   *  (`Canvas.backing`): the surface keeps that pixel size, and the painter
+   *  draws in those pixels at density 1, whatever the box's size. */
+  #fixed: { readonly width: number; readonly height: number } | null = null;
+  #owned: (() => void) | null = null;
+
+  constructor(canvas: Canvas) {
+    this.#canvas = canvas;
+  }
+
+  get animating(): boolean {
+    return this.#animate;
+  }
+
+  onPaint(handler: (e: CanvasPaintEvent) => void, thread: DrawingThread | undefined): void {
+    this.#paints.push(handler);
+    if (thread && !this.#thread) this.#thread = thread;
+    this.#claim();
+  }
+
+  onUpdate(handler: (e: CanvasUpdateEvent) => void): void {
+    this.#updates.push(handler);
+  }
+
+  /** Hand the surface, and the Update and Paint handlers with it, to a
+   *  thread that runs them (a painter worker). `release` ends that thread
+   *  when the canvas goes. */
+  remote(thread: DrawingThread, release: () => void): void {
+    if (this.#thread || this.#paints.length) throw new Error("Canvas: it already paints");
+    this.#thread = thread;
+    this.#remote = true;
+    this.#owned = release;
+    this.#claim();
+  }
+
+  animate(on: boolean): void {
+    if (this.#animate === on) return;
+    this.#animate = on;
+    this.#lastUpdate = null;
+    if (on) this.#request("update");
+  }
+
+  refresh(): void {
+    this.#request("paint");
+  }
+
+  /** Show a whole retained picture, drawn in the thread (and again after a
+   *  resize or a theme change, which resolve its colours anew). With no
+   *  thread of its own or its window's program's (design time, a
+   *  main-thread VM), the desktop's shared picture worker draws it. */
+  picture(commands: readonly PictureCommand[]): void {
+    this.#picture = commands;
+    if (!this.#claim()) this.#sendPicture();
+  }
+
+  /** The retained picture shown (or about to be), if any (test harnesses). */
+  shownPicture(): readonly PictureCommand[] | null {
+    return this.#picture;
+  }
+
+  #sendPicture(): void {
+    if (this.#surface === null || !this.#picture) return;
+    const frame = ++this.#frame;
+    this.#thread!.picture(this.#surface, frame, this.#picture);
+    dbg(`picture frame=${frame} (${this.#picture.length} steps)`);
+  }
+
+  /** The canvas's box changed (CSS pixels). */
+  resized(width: number, height: number): void {
+    if (!(width > 0 && height > 0)) return;
+    if (this.#surface === null) this.#fixed = fixedBackingOf(this.#canvas);
+    if (this.#fixed) {
+      // The pixels are the app's; the box only scales them.
+      this.#size ??= { ...this.#fixed, density: 1 };
+      this.#claim();
+      return;
+    }
+    const density = this.#density();
+    const next = { width, height, density };
+    const same =
+      this.#size &&
+      this.#size.width === width &&
+      this.#size.height === height &&
+      this.#size.density === density;
+    this.#size = next;
+    if (!this.#claim() && this.#surface !== null && !same) {
+      this.#thread!.resize(this.#surface, next);
+      this.#request("paint");
+    }
+  }
+
+  /** The display is ready for the next frame (display-paced surfaces). */
+  frameDue(): void {
+    if (this.#animate) this.#request("update");
+  }
+
+  dispose(): void {
+    for (const fn of this.#cleanups.splice(0)) fn();
+    this.#tick?.();
+    this.#tick = null;
+    if (this.#surface !== null) this.#thread?.detach(this.#surface);
+    this.#surface = null;
+    this.#owned?.();
+    this.#owned = null;
+  }
+
+  #density(): number {
+    return mountedEnvironmentOf(this.#canvas)?.services.geometry.read().scale || 1;
+  }
+
+  /** Hand the surface over once there is a thread, a painter and a size.
+   *  True when it did so now. */
+  #claim(): boolean {
+    if (this.#surface !== null || (!this.#paints.length && !this.#picture && !this.#remote))
+      return false;
+    const size = this.#size;
+    if (!size || this.#canvas.lifecycle !== "mounted") return false;
+    // The thread the handler came with, else the window's program's; a
+    // picture with neither is drawn by the desktop's shared picture worker.
+    this.#thread ??=
+      windowDrawing(this.#canvas) ??
+      (this.#picture && !this.#paints.length ? pictureThread() : null);
+    if (!this.#thread) {
+      // A program with no thread of its own (a main-thread VM) cannot draw:
+      // say so once, where a developer looks, and leave the canvas blank.
+      if (!this.#warned)
+        console.warn("[canvas] this program has no drawing thread; its Paint never runs.");
+      this.#warned = true;
+      return false;
+    }
+    const transfer = canvasModes(this.#canvas).transferToWorker(
+      Math.max(1, Math.round(size.width * size.density)),
+      Math.max(1, Math.round(size.height * size.density)),
+    );
+    this.#displayPaced = transfer.displayPaced;
+    // A canvas that only shows a retained picture is drawn in software: no
+    // WebGL context of its own (thread.ts's DrawingSurfaceOptions).
+    const software = !!this.#picture && !this.#paints.length && !this.#remote;
+    this.#surface = this.#thread.attach(
+      transfer,
+      size,
+      this.#appearance(),
+      {
+        committed: () => {
+          this.#committed = true;
+          // The browser presents a self-paced surface itself: nothing to report.
+          if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
+        },
+        idle: () => this.#idle(),
+      },
+      { software },
+    );
+    const prefs = widgetKernel(this.#canvas).environment?.services.preferences;
+    if (prefs)
+      this.#cleanups.push(
+        prefs.subscribe(() => {
+          if (this.#surface === null) return;
+          this.#thread!.appearance(this.#surface, this.#appearance());
+          // A theme colour now paints differently: the same state, redrawn.
+          this.#request("paint");
+        }),
+      );
+    this.#window = this.#findWindow();
+    if (this.#window && !this.#displayPaced) {
+      const win = this.#window;
+      const stop = effect(() => {
+        if (!win.isSuspended() && this.#animate && this.#phase === "idle") this.#schedule();
+      });
+      this.#cleanups.push(stop);
+    }
+    dbg(
+      `attach surface=${this.#surface} ${size.width}x${size.height}@${size.density} displayPaced=${this.#displayPaced}`,
+    );
+    this.#request(this.#animate ? "update" : "paint");
+    return true;
+  }
+
+  #findWindow(): Window | null {
+    for (let n = this.#canvas.parent; n; n = n.parent) if (n instanceof Window) return n;
+    return null;
+  }
+
+  #appearance(): DrawingAppearance {
+    const prefs = widgetKernel(this.#canvas).environment?.services.preferences.read();
+    if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
+    return { colorScheme: prefs.colorScheme, palette: prefs.palette };
+  }
+
+  #now(): number {
+    return widgetKernel(this.#canvas).environment?.services.scheduler.now() ?? Date.now();
+  }
+
+  #request(want: Want): void {
+    if (this.#surface === null) return;
+    if (this.#picture) {
+      this.#sendPicture();
+      return;
+    }
+    if (this.#phase !== "idle") {
+      if (want === "update" || this.#pending === "none") this.#pending = want;
+      dbg(`skip ${want} (frame ${this.#frame} running)`);
+      return;
+    }
+    this.#committed = false;
+    ++this.#frame;
+    if (want === "update" && (this.#updates.length || this.#remote)) {
+      const now = this.#now();
+      const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
+      this.#lastUpdate = now;
+      // Paint follows once the thread has run Update (`#idle`), so state
+      // changes land before the frame is drawn and one frame is in flight.
+      this.#phase = "update";
+      const e: CanvasUpdateEvent = { elapsed, now };
+      if (this.#remote) this.#thread!.frame!(this.#surface, { kind: "update", ...e });
+      else for (const fn of this.#updates) fn(e);
+      dbg(`update frame=${this.#frame}`);
+      return;
+    }
+    this.#paint();
+  }
+
+  #paint(): void {
+    this.#phase = "paint";
+    const size = this.#size!;
+    if (this.#remote) {
+      this.#thread!.frame!(this.#surface!, { kind: "paint", frame: this.#frame, size });
+    } else {
+      const painter = makePainter(
+        this.#surface!,
+        this.#frame,
+        size.width,
+        size.height,
+        size.density,
+      );
+      const e: CanvasPaintEvent = { painter };
+      for (const fn of this.#paints) fn(e);
+    }
+    dbg(`paint frame=${this.#frame}`);
+  }
+
+  /** The thread finished a piece of work: Update's (paint next) or Paint's
+   *  (the frame is done, drawn or not). */
+  #idle(): void {
+    if (this.#phase === "idle") return;
+    if (this.#phase === "update") {
+      if (this.#surface !== null) this.#paint();
+      return;
+    }
+    this.#phase = "idle";
+    dbg(`done frame=${this.#frame} committed=${this.#committed}`);
+    if (this.#pending !== "none") {
+      const want = this.#pending;
+      this.#pending = "none";
+      this.#request(want);
+      return;
+    }
+    // A display-paced frame that reached the surface is followed by a frame
+    // callback (`frameDue`); anything else waits on the page's clock.
+    if (this.#animate && !(this.#displayPaced && this.#committed)) this.#schedule();
+  }
+
+  #schedule(): void {
+    if (this.#tick || !this.#animate) return;
+    if (!this.#displayPaced && this.#window?.isSuspended()) return;
+    const scheduler = widgetKernel(this.#canvas).environment?.services.scheduler;
+    if (!scheduler) return;
+    const cancel = scheduler.frame(() => {
+      this.#tick = null;
+      if (!this.#displayPaced && this.#window?.isSuspended()) return;
+      this.#request("update");
+    });
+    this.#tick = cancel;
+  }
+}

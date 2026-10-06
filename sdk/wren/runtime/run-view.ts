@@ -1,17 +1,18 @@
 // Wrench run window body — one running form. UI only: the same
-// `controlType(type).build("run", props)` widgets the designer shows, placed
-// absolutely at their stored rectangles on a form-sized box. The content is
+// `types.type(type).build("run", props)` widgets the designer shows, each
+// placed itself (Widget.move and its per-axis sizing) at its stored
+// rectangle on a form-sized box. The content is
 // built when the form LOADS and lives until it unloads; a window is attached
 // only while the form shows (runtime.ts mounts one with contentWidth/
 // contentHeight equal to the form's client size, so the box fills the body
 // exactly). Hiding detaches the content and drops the window, so the next
 // show — modal or not — gets a fresh window around the same live controls.
 //
-// Order: hosts are added in TabIndex order, so Tab walks the controls the way
-// the designer numbered them, and each host's z-index carries the z-order
+// Order: controls are added in TabIndex order, so Tab walks them the way
+// the designer numbered them, and each one's z-index carries the z-order
 // (the document's control order) — the two no longer fight over DOM order.
 // A control inside a container (GroupBox, PictureBox) is placed in
-// that container's host, in its frame: it moves, hides and clips with it,
+// that container's widget, from its top-left: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
 // RadioButtons of one container are one native group. A Row or Column lays
 // its controls out in a flow box (the toolkit's row/column layout); every
@@ -22,21 +23,26 @@
 
 import {
   Box,
-  PrintHost,
-  accentColor,
+  type Widget,
   foregroundColor as fg,
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
-  type PrintOptions,
-  type Window,
+  Window,
+  Style,
 } from "../../gui/toolkit.ts";
-import { colorPaintOf } from "./controls/appearance.ts";
-import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
+import { colorOf } from "./controls/appearance.ts";
+import {
+  controlShape,
+  type AnyControlInstance,
+  type ControlRegistry,
+  type PropValue,
+} from "./controls/registry.ts";
 import {
   controlById,
   flowOfControl,
   parentMap,
+  slotNames,
   type ControlSpec,
   type FormDoc,
   type Rect,
@@ -51,9 +57,8 @@ import {
   type ControlModes,
   type FlowProps,
 } from "./layout.ts";
-import { applyFlow, flowHost, flowLayer, placedHost } from "./flow-host.ts";
-import type { PrinterDoc } from "./print-model.ts";
-import { printerPages } from "./print-view.ts";
+import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
+import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
   /** The control as it was when Run began (or as code made it with new());
@@ -61,14 +66,14 @@ export interface RunControl {
    *  name. */
   readonly spec: ControlSpec;
   readonly instance: AnyControlInstance;
-  /** Live geometry (Left/Top/Width/Height set from code move the host). */
+  /** Live geometry: where the run view last placed it. Code that moves the
+   *  widget itself is seen when the form next re-anchors. */
   rect: Rect;
-  visible: boolean;
 }
 
 /** One input on a control or the form, as values. `x`/`y` are relative to
  *  the control (or form) it landed on; `clientX`/`clientY` are the same
- *  point in the page's coordinates (what `pointChain` and `localPoint` take). */
+ *  point in the page's coordinates. */
 export type RunInput =
   | { readonly type: "key"; readonly sample: KeyStrokeSample }
   | { readonly type: "focus"; readonly focused: boolean }
@@ -86,33 +91,18 @@ export type RunInput =
       readonly clientX: number;
       readonly clientY: number;
     }
-  /** Files from Filer dropped on a control (or the form) that accepts them. */
-  | {
-      readonly type: "files";
-      readonly paths: readonly string[];
-      readonly clientX: number;
-      readonly clientY: number;
-    }
   | { readonly type: "click" }
   | { readonly type: "dblclick" };
-
-/** The outline that follows the pointer while a control is dragged, in page
- *  coordinates. `over` says what it is over: something that takes it
- *  (accent), nothing, or a target that refused it (dim). */
-export interface DragGhost {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-  readonly over: "target" | "none";
-}
 
 export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
   /** The form-sized box the controls sit on (the body's only child). */
   readonly form: Box;
-  /** Put the content in a window (a show). */
-  attach(window: Window): void;
+  /** Put the content in a window (a show), or in another host: a made
+   *  visual's full-desktop layer (G5), which the form fills. `seeThrough`:
+   *  a form with no BackColor of its own lets what is behind it show (a
+   *  wallpaper's desktop) instead of the window colour. */
+  attach(window: Window | Widget, options?: { readonly seeThrough?: boolean }): void;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -123,7 +113,6 @@ export interface RunView {
   syncFlow(id?: string): void;
   /** WidthSizing or HeightSizing changed: the control's host follows. */
   setSizing(id: string): void;
-  setVisible(id: string, visible: boolean): void;
   /** Enabled changed: a container's contents follow it (inert when off). */
   setEnabled(id: string, enabled: boolean): void;
   /** The container a control sits in (null = the form). */
@@ -135,30 +124,13 @@ export interface RunView {
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
-  addControl(control: RunControl, parent: string | null): void;
+  addControl(control: RunControl, parent: string | null, slot?: string): void;
   /** `b.remove()`: take a control off the form. Its instance lives on (code
    *  still holds it); only its place here goes. */
   removeControl(id: string): RunControl | null;
-  /** What is under this page point, innermost first: the visible controls
-   *  (topmost among siblings, then the container around it…) and "" for the
-   *  form. Empty outside the form. */
-  pointChain(clientX: number, clientY: number): string[];
-  /** A page point relative to a control's (or, for "", the form's) top-left. */
-  localPoint(id: string, clientX: number, clientY: number): { x: number; y: number };
-  /** Where a control (or the form, "") is on the page, when it is on screen. */
-  bounds(id: string): { left: number; top: number; width: number; height: number } | null;
-  /** Show the drag ghost there, or hide it. */
-  setDragGhost(ghost: DragGhost | null): void;
-  /** AllowDrop: files from Filer can be dropped on the control ("" = the form). */
-  setFileDrop(id: string, on: boolean): void;
   /** bringToFront (0: in front of every control) / sendToBack (1: behind them all). */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
-  setFormBackColor(color: string | null): void;
-  /** this.printForm(): the client area as it looks now. */
-  printForm(options: PrintOptions): void;
-  /** Printer.endDoc(): print a finished Printer document. */
-  printDocument(doc: PrinterDoc, options: PrintOptions): void;
   /** The form's client area changed size (its window was resized, or code
    *  set Width/Height): the form's anchored controls have followed. */
   onFormResize(fn: (width: number, height: number) => void): void;
@@ -173,13 +145,13 @@ export interface RunView {
 /** A control's sizing modes as the running control has them now (code may
  *  have changed them). */
 function liveModes(control: RunControl): ControlModes {
-  const kind = controlType(control.spec.type);
+  const kind = controlShape(control.spec.type);
   return realizedModes(
     modesOf({
       widthSizing: control.instance.get("widthSizing"),
       heightSizing: control.instance.get("heightSizing"),
     }),
-    kind.container === true && !kind.flow,
+    kind.container && !kind.flow,
   );
 }
 
@@ -195,19 +167,46 @@ function liveAnchors(control: RunControl) {
 /** A Row's or Column's flow props as the running control has them now. */
 function liveFlowProps(control: RunControl): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of ["spacing", "padding", "justify", "align"])
-    out[key] = control.instance.get(key);
+  for (const key of ["gap", "padding", "justify", "items"]) out[key] = control.instance.get(key);
   return out;
 }
 
 function formPaint(color: string | null) {
-  return colorPaintOf(color) ?? bgWindow();
+  return colorOf(color) ?? bgWindow();
 }
 
-export function buildRunView(doc: FormDoc): RunView {
-  let window: Window | null = null;
+type PointerSample = Parameters<Parameters<Widget["onPointer"]>[0]>[0];
+
+/** Where a placed control's input goes: the view it is on now. */
+interface InputRoute {
+  key(sample: KeyStrokeSample): void;
+  focus(focused: boolean): void;
+  pointer(event: PointerSample): void;
+  resize(width: number, height: number): void;
+}
+
+// A control's widget outlives its place on a form (code takes it off one
+// form and adds it to another), and a widget's handlers cannot be taken
+// back: they are wired once and follow this.
+const routes = new WeakMap<Widget, InputRoute>();
+
+function route(widget: Widget, to: InputRoute): void {
+  if (!routes.has(widget)) {
+    widget.onKeyStroke((sample) => routes.get(widget)?.key(sample));
+    widget.onFocusChange((focused) => routes.get(widget)?.focus(focused));
+    widget.onPointer((event) => routes.get(widget)?.pointer(event));
+    // Resize bubbles: only the control's own size is its resize.
+    widget.onResize(({ id, width, height }) => {
+      if (id === widget.id) routes.get(widget)?.resize(width, height);
+    });
+  }
+  routes.set(widget, to);
+}
+
+export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
+  let window: Window | Widget | null = null;
   // The form itself can hold the focus (never by Tab): when no control can,
-  // the keys still reach Form_KeyDown, as a VB6 form with no enabled
+  // the keys still reach the form's KeyDown, as a VB6 form with no enabled
   // control gets them.
   const form = new Box()
     .relative()
@@ -219,9 +218,11 @@ export function buildRunView(doc: FormDoc): RunView {
     // which must stay above the form's background.
     .z(0)
     .tabIndex(-1)
-    .focusStyle((style) => style.outline(transparentColor(), 0));
-  form.bg(formPaint(doc.form.backColor));
-  const hosts = new Map<string, Box>();
+    .focusStyle(new Style().outline(transparentColor(), 0));
+  // The form's BackColor is its window's background (the Form's own, which
+  // code sets with `this.background = …`): the form box is transparent.
+  /** Each placed control's widget. */
+  const hosts = new Map<string, Widget>();
   const controls = new Map<string, RunControl>();
   const inputs: ((id: string, input: RunInput) => void)[] = [];
   const keys: ((sample: KeyStrokeSample) => boolean)[] = [];
@@ -246,40 +247,24 @@ export function buildRunView(doc: FormDoc): RunView {
     return true;
   }
 
-  function wire(target: Box, id: string, own: (targetId: unknown) => boolean): void {
-    target.onPointer((event) => {
-      if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
-      if (!own(event.id)) return;
-      if (id && !claim(`p:${event.phase}:${event.pointerId}`)) return;
-      const bounds = target.measure();
-      emit(id, {
-        type: "pointer",
-        phase: event.phase,
-        button: event.button,
-        buttons: event.buttons,
-        shift: event.modifiers.shift,
-        ctrl: event.modifiers.ctrl,
-        alt: event.modifiers.alt,
-        meta: event.modifiers.meta,
-        x: Math.round(event.clientX - bounds.left),
-        y: Math.round(event.clientY - bounds.top),
-        clientX: event.clientX,
-        clientY: event.clientY,
-      });
+  function pointerInput(target: Widget, id: string, event: PointerSample): void {
+    if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
+    if (id && !claim(`p:${event.phase}:${event.pointerId}`)) return;
+    const bounds = target.measure();
+    emit(id, {
+      type: "pointer",
+      phase: event.phase,
+      button: event.button,
+      buttons: event.buttons,
+      shift: event.modifiers.shift,
+      ctrl: event.modifiers.ctrl,
+      alt: event.modifiers.alt,
+      meta: event.modifiers.meta,
+      x: Math.round(event.clientX - bounds.left),
+      y: Math.round(event.clientY - bounds.top),
+      clientX: event.clientX,
+      clientY: event.clientY,
     });
-  }
-
-  /** Files from Filer land on `target` (a control's host, or the form). */
-  function dropTarget(target: Box, id: string, on: boolean): void {
-    target.fileDropTarget(
-      on
-        ? {
-            dropEffect: "copy",
-            onDrop: (paths, point) =>
-              emit(id, { type: "files", paths, clientX: point.x, clientY: point.y }),
-          }
-        : null,
-    );
   }
 
   // TabIndex order for the tree; z-order (document order) for paint.
@@ -287,9 +272,49 @@ export function buildRunView(doc: FormDoc): RunView {
     .map((spec, z) => ({ spec, z }))
     .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex || a.z - b.z);
   const parents = parentMap(doc.controls);
-  const placed: [Box, string | null][] = [];
+  const specOf = (id: string): ControlSpec | undefined =>
+    controls.get(id)?.spec ?? controlById(doc, id) ?? undefined;
+  /** A container's slots: its own, or — a UserControl's, which only the
+   *  project knows (F15.6) — its registry type's. */
+  const slotsOf = (spec: ControlSpec): string[] => {
+    const own = slotNames(spec);
+    return own.length ? own : (types.type(spec.type).slots ?? []).map((x) => x.name);
+  };
+  /** The slot code put a control in (`this.add(c, split, "b")`). */
+  const slotGiven = new Map<string, string>();
+  /** A container's slots now: a TabbedPane's are its live tabs (code may
+   *  have built it, or changed them). */
+  const liveSlots = (id: string): string[] => {
+    const spec = specOf(id);
+    if (!spec) return [];
+    const list = controlShape(spec.type).slotList;
+    const instance = controls.get(id)?.instance;
+    if (!list || !instance) return slotsOf(spec);
+    const value = instance.get(list);
+    return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
+  };
+  /** The slot of its container control `id` sits in (null: none). */
+  const slotIn = (id: string): string | null => {
+    const up = parents.get(id) ?? null;
+    if (up === null) return null;
+    const names = liveSlots(up);
+    const wanted = slotGiven.get(id) ?? specOf(id)?.slot;
+    return names.length
+      ? wanted !== undefined && names.includes(wanted)
+        ? wanted
+        : names[0]!
+      : null;
+  };
+  /** The frame control `id` is placed in: the form (null), its container,
+   *  or its container's slot. */
+  const frameKey = (id: string): string | null => {
+    const up = parents.get(id) ?? null;
+    const slot = slotIn(id);
+    return up === null ? null : slot === null ? up : `${up}\u0000${slot}`;
+  };
+  const placed: [Box, string][] = [];
   // Each Row/Column's flow box, over its own face.
-  const layers = new Map<string, Box>();
+  const layers = new Map<string, Widget>();
   const flows = new Map<string, FlowProps>();
   for (const spec of doc.controls) {
     const flow = flowOfControl(spec);
@@ -297,7 +322,10 @@ export function buildRunView(doc: FormDoc): RunView {
   }
   // Anchors: where each placed control was, and how big its container was
   // then. Code that moves a control makes that its new resting place.
-  const bases = new Map<string, { rect: Rect; parent: Size }>();
+  // A control in a slot (a SplitView's pane) anchors to the slot, whose
+  // size only its layout knows: `parent` is null until the slot reports it.
+  const bases = new Map<string, { rect: Rect; parent: Size | null }>();
+  // By frame: the form (null), a container's id, or a container's slot.
   const sizes = new Map<string | null, Size>([
     [null, { width: doc.form.width, height: doc.form.height }],
   ]);
@@ -306,80 +334,105 @@ export function buildRunView(doc: FormDoc): RunView {
     const parent = up === null ? doc.form : controlById(doc, up)!;
     bases.set(spec.id, {
       rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
-      parent: { width: parent.width, height: parent.height },
+      parent: slotIn(spec.id) === null ? { width: parent.width, height: parent.height } : null,
     });
-    if (controlType(spec.type).container)
+    if (controlShape(spec.type).container)
       sizes.set(spec.id, { width: spec.width, height: spec.height });
   }
   const formResized: ((width: number, height: number) => void)[] = [];
 
-  /** A control's host box (not yet in its container): placed at its rect,
+  /** Place a control's widget (not yet in its container): at its rect,
    *  wired for input, clipping what a container holds. */
-  function hostFor(control: RunControl, z: number, parent: string | null): Box {
+  function hostFor(control: RunControl, z: number, parent: string | null): Widget {
     const { spec, instance } = control;
-    const kind = controlType(spec.type);
+    const kind = controlShape(spec.type);
     const flow = parent === null ? undefined : flows.get(parent);
-    const host = new Box().z(z).child(instance.widget);
+    const host = instance.widget.z(z);
     zs.set(spec.id, z);
     if (flow) flowHost(host, control.rect, liveModes(control));
     else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
-      // The Row's face stays behind; its controls flow in a box that fills
-      // the host, or sizes it when the Row Hugs.
-      const layer = flowLayer(own);
-      layers.set(spec.id, layer);
-      host.flexCol().child(layer);
+      // A Row or Column is the flow box its controls go in; a Toolbar
+      // lays them out itself.
+      if (!kind.ownFlow) applyFlow(host, own);
+      layers.set(spec.id, host);
     }
-    host.hidden(!control.visible);
-    host.onKeyStroke((sample) => {
-      if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
+    // Each slot (a SplitView's pane) carries its anchored controls as its
+    // layout resizes it.
+    for (const name of liveSlots(spec.id)) {
+      const box = instance.slot?.(name);
+      box?.onResize(({ id, width, height }) => {
+        if (id === box.id && width > 0 && height > 0)
+          reanchor(`${spec.id}\u0000${name}`, {
+            width: Math.round(width),
+            height: Math.round(height),
+          });
+      });
+    }
+    route(host, {
+      key: (sample) => {
+        if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
+      },
+      focus: (focused) => {
+        if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
+      },
+      pointer: (event) => pointerInput(host, spec.id, event),
+      resize: (width, height) => resized(spec.id, width, height),
     });
-    host.onFocusChange((focused) => {
-      if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
-    });
-    wire(host, spec.id, () => true);
-    if (spec.props.allowDrop === true) dropTarget(host, spec.id, true);
     // A container clips what is drawn into it.
     if (kind.container) host.overflow("hidden");
     hosts.set(spec.id, host);
     return host;
   }
-  /** The box a control's host goes in: its Row's/Column's flow box, its
-   *  container's host, or the form. */
-  const frameOf = (parent: string | null): Box =>
-    parent ? (layers.get(parent) ?? hosts.get(parent)!) : form;
+  /** The widget control `id` goes in: its container's slot, its
+   *  Row's/Column's flow box, its container, or the form. */
+  const frameOf = (id: string): Widget => {
+    const parent = parents.get(id) ?? null;
+    if (parent === null) return form;
+    const slot = slotIn(id);
+    const box = slot === null ? null : controls.get(parent)?.instance.slot?.(slot);
+    return box ?? layers.get(parent) ?? hosts.get(parent)!;
+  };
 
   for (const { spec, z } of byTab) {
-    const kind = controlType(spec.type);
+    const kind = types.type(spec.type);
     const parent = parents.get(spec.id) ?? null;
     const instance = kind.build("run", spec.props, {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
-      name: spec.name || kind.label,
+      controlId: spec.id,
     });
     const control: RunControl = {
       spec,
       instance,
       rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
-      visible: spec.props.visible !== false,
     };
     controls.set(spec.id, control);
-    placed.push([hostFor(control, z, parent), parent]);
+    placed.push([hostFor(control, z, parent), spec.id]);
   }
   // Every host exists before any goes into its container's (a Row's or
   // Column's flow box, for their controls).
-  for (const [host, parent] of placed) frameOf(parent).child(host);
+  for (const [host, id] of placed) frameOf(id).child(host);
+  // Each Label's access key focuses the control after it in Tab order.
+  pointLabels(types, controls.values());
   /** A container (null = the form) is now `now` big: its anchored controls
    *  follow. Their own containers then report their new size in turn. */
   function reanchor(container: string | null, now: Size): void {
     const was = sizes.get(container);
     sizes.set(container, now);
-    if (!was || (was.width === now.width && was.height === now.height)) return;
+    if (!was) {
+      // A slot's first size: what its controls were placed against.
+      for (const [id, base] of bases)
+        if (base.parent === null && frameKey(id) === container) base.parent = now;
+      return;
+    }
+    if (was.width === now.width && was.height === now.height) return;
     if (container !== null && flows.has(container)) return;
     for (const [id, control] of controls) {
-      if ((parents.get(id) ?? null) !== container || !hosts.has(id)) continue;
+      if (frameKey(id) !== container || !hosts.has(id)) continue;
       const base = bases.get(id)!;
-      const min = controlType(control.spec.type).minSize;
+      if (base.parent === null) continue;
+      const min = controlShape(control.spec.type).minSize;
       const rect = anchoredRect(base.rect, liveAnchors(control), base.parent, now, min);
       control.rect = rect;
       placedHost(hosts.get(id)!, rect, liveModes(control));
@@ -387,14 +440,10 @@ export function buildRunView(doc: FormDoc): RunView {
   }
   // A GroupBox/PictureBox that changes size (anchored, or grown by a Row)
   // carries its anchored controls.
-  function followSize(id: string, host: Box): void {
-    if (sizes.has(id) && !flows.has(id))
-      host.onResize(({ width, height }) => {
-        if (width > 0 && height > 0)
-          reanchor(id, { width: Math.round(width), height: Math.round(height) });
-      });
+  function resized(id: string, width: number, height: number): void {
+    if (sizes.has(id) && !flows.has(id) && width > 0 && height > 0)
+      reanchor(id, { width: Math.round(width), height: Math.round(height) });
   }
-  for (const [id, host] of hosts) followSize(id, host);
   const childHosts = (id: string) =>
     [...hosts].filter(([other]) => parents.get(other) === id).map(([, host]) => host);
   for (const spec of doc.controls)
@@ -402,51 +451,33 @@ export function buildRunView(doc: FormDoc): RunView {
   // The form's own Click/DblClick/Mouse* land only on its background: a press
   // on a control bubbles through the form box too, and is the control's.
   const own = (targetId: unknown) => targetId === form.id;
-  wire(form, "", own);
+  form.onPointer((event) => {
+    if (own(event.id)) pointerInput(form, "", event);
+  });
   form.onClick((event) => {
     if (own(event.id)) emit("", { type: "click" });
   });
   form.onDoubleClick((event) => {
     if (own(event.id)) emit("", { type: "dblclick" });
   });
-  if (doc.form.allowDrop) dropTarget(form, "", true);
-  // What follows the pointer while a control is dragged: over every control,
-  // never in the pointer's way (the drop is hit-tested under it).
-  const ghost = new Box().absolute().z(1_000_000).noPointer().hidden(true).boxBorder();
-  form.child(ghost);
-  function measured(
-    widget: Box,
-  ): { left: number; top: number; width: number; height: number } | null {
-    if (widget.lifecycle !== "mounted") return null;
-    try {
-      return widget.measure();
-    } catch {
-      return null;
-    }
-  }
-  const inside = (
-    r: { left: number; top: number; width: number; height: number } | null,
-    x: number,
-    y: number,
-  ) => r !== null && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
-  // PrintForm prints `sheet`, not the form: a printed subtree's root flows to
-  // its content's height, and the form's content is all absolutely placed —
-  // printed itself it would collapse to nothing. The sheet wraps the
-  // fixed-size form, so the page gets the form at its own size.
+  // A printed subtree's root flows to its content's height, and the form's
+  // content is all absolutely placed — printed itself it would collapse to
+  // nothing. The sheet wraps the fixed-size form, so this.print() gets the
+  // form at its own size.
   const sheet = new Box().flexNone().child(form);
-  // The Printer's pages print from here and never show.
-  const printHost = new PrintHost();
   // What a window holds while the form shows: moved as one between windows.
-  const content = new Box().flexCol().fill().children([sheet, printHost]);
+  const content = new Box().flexCol().fill().children([sheet]);
   // The window's client area is the form's: when the user resizes a sizable
   // form's window, the form box follows and its anchored controls with it.
-  content.onResize(({ width, height }) => {
+  content.onResize(({ id, width, height }) => {
+    // Resize bubbles: a control's own resize is not the client area's.
+    if (id !== content.id) return;
     const w = Math.round(width),
       h = Math.round(height);
     if (w <= 0 || h <= 0) return;
     form.w(w).h(h);
     reanchor(null, { width: w, height: h });
-    // The flow boxes have the new size once this flushes; Form_Resize reads
+    // The flow boxes have the new size once this flushes; the form's Resize reads
     // the rectangles the toolkit just laid out, not the design-time ones.
     adoptFlow();
     for (const fn of formResized) fn(w, h);
@@ -486,13 +517,22 @@ export function buildRunView(doc: FormDoc): RunView {
   return {
     controls,
     form,
-    attach(next) {
+    attach(next, options) {
       window = next;
       next.onKeyStroke((sample) => {
         if (window !== next) return;
         for (const fn of keys) if (fn(sample)) return { type: "consume" };
       });
-      next.flexCol().fill().bg(bgWindow()).color(fg()).child(content);
+      next
+        .flexCol()
+        .fill()
+        .background(
+          options?.seeThrough
+            ? (colorOf(doc.form.backColor) ?? transparentColor())
+            : formPaint(doc.form.backColor),
+        )
+        .foreground(fg())
+        .child(content);
     },
     detach() {
       window?.remove(content);
@@ -511,18 +551,18 @@ export function buildRunView(doc: FormDoc): RunView {
         adoptFlow(id);
       } else if (host) placedHost(host, rect, liveModes(control));
       // Moved by code: its new resting place, for its anchors.
-      bases.set(id, { rect, parent: sizes.get(up) ?? bases.get(id)!.parent });
+      bases.set(id, { rect, parent: sizes.get(frameKey(id)) ?? bases.get(id)!.parent });
     },
     setFlow(id) {
       const control = controls.get(id);
       const layer = layers.get(id);
-      const direction = control ? controlType(control.spec.type).flow : undefined;
+      const direction = control ? controlShape(control.spec.type).flow : undefined;
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
-        spacing: control.instance.get("spacing"),
+        gap: control.instance.get("gap"),
         padding: control.instance.get("padding"),
         justify: control.instance.get("justify"),
-        align: control.instance.get("align"),
+        items: control.instance.get("items"),
       });
       flows.set(id, flow);
       applyFlow(layer, flow);
@@ -542,7 +582,7 @@ export function buildRunView(doc: FormDoc): RunView {
       else {
         // A Fill axis stretches from where the control is now, keeping the
         // margins it has in its container at this size.
-        const now = sizes.get(up);
+        const now = sizes.get(frameKey(id));
         if (now) bases.set(id, { rect: control.rect, parent: now });
         placedHost(host, control.rect, liveModes(control));
       }
@@ -550,12 +590,6 @@ export function buildRunView(doc: FormDoc): RunView {
     },
     syncFlow(id) {
       adoptFlow(id);
-    },
-    setVisible(id, visible) {
-      const control = controls.get(id);
-      if (!control) return;
-      control.visible = visible;
-      hosts.get(id)?.hidden(!visible);
     },
     setEnabled(id, enabled) {
       for (const host of childHosts(id)) host.inert(!enabled);
@@ -566,30 +600,34 @@ export function buildRunView(doc: FormDoc): RunView {
     reachable(id) {
       for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
         const c = controls.get(up);
-        if (!c || !c.visible || c.instance.get("enabled") === false) return false;
+        if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
       }
       return true;
     },
     focusForm() {
       form.focus();
     },
-    addControl(control, parent) {
+    addControl(control, parent, slot) {
       const { spec } = control;
-      const kind = controlType(spec.type);
+      if (slot !== undefined) slotGiven.set(spec.id, slot);
+      else slotGiven.delete(spec.id);
+      const kind = types.type(spec.type);
       controls.set(spec.id, control);
       parents.set(spec.id, parent);
       const frame = parent === null ? null : controls.get(parent);
-      const size = frame
-        ? { width: frame.rect.width, height: frame.rect.height }
-        : sizes.get(null)!;
-      bases.set(spec.id, { rect: control.rect, parent: sizes.get(parent) ?? size });
+      const size =
+        slotIn(spec.id) !== null
+          ? null
+          : frame
+            ? { width: frame.rect.width, height: frame.rect.height }
+            : sizes.get(null)!;
+      bases.set(spec.id, { rect: control.rect, parent: sizes.get(frameKey(spec.id)) ?? size });
       if (kind.container)
         sizes.set(spec.id, { width: control.rect.width, height: control.rect.height });
       const flow = flowOfControl({ ...spec, props: { ...spec.props, ...liveFlowProps(control) } });
       if (flow) flows.set(spec.id, flow);
       const host = hostFor(control, ++front, parent);
-      frameOf(parent).child(host);
-      followSize(spec.id, host);
+      frameOf(spec.id).child(host);
       // Inside a disabled container it is as inert as the rest.
       if (frame && frame.instance.get("enabled") === false) host.inert(true);
       if (parent !== null && flows.has(parent)) adoptFlow(spec.id);
@@ -597,11 +635,13 @@ export function buildRunView(doc: FormDoc): RunView {
     removeControl(id) {
       const control = controls.get(id);
       if (!control) return null;
-      controls.delete(id);
       const host = hosts.get(id);
-      // The widget is the code's control, not the host's: keep it alive.
-      host?.remove(control.instance.widget);
-      host?.dispose();
+      // The widget is the code's control: it leaves this form alive.
+      if (host) {
+        frameOf(id).remove(host);
+        routes.delete(host);
+      }
+      controls.delete(id);
       hosts.delete(id);
       layers.delete(id);
       flows.delete(id);
@@ -611,56 +651,6 @@ export function buildRunView(doc: FormDoc): RunView {
       zs.delete(id);
       return control;
     },
-    pointChain(clientX, clientY) {
-      if (!inside(measured(form), clientX, clientY)) return [];
-      // Down from the form: the topmost sibling under the point, then into it
-      // when it is a container.
-      const chain = [""];
-      let within: string | null = null;
-      for (;;) {
-        let best: string | null = null;
-        for (const id of controls.keys()) {
-          if ((parents.get(id) ?? null) !== within || !hosts.has(id)) continue;
-          if (!controls.get(id)!.visible) continue;
-          if (!inside(measured(hosts.get(id)!), clientX, clientY)) continue;
-          if (best === null || zs.get(id)! > zs.get(best)!) best = id;
-        }
-        if (best === null) return chain;
-        chain.unshift(best);
-        if (!controlType(controls.get(best)!.spec.type).container) return chain;
-        within = best;
-      }
-    },
-    localPoint(id, clientX, clientY) {
-      const r = measured(id === "" ? form : (hosts.get(id) ?? form));
-      return {
-        x: Math.round(clientX - (r?.left ?? 0)),
-        y: Math.round(clientY - (r?.top ?? 0)),
-      };
-    },
-    bounds(id) {
-      const target = id === "" ? form : hosts.get(id);
-      return target ? measured(target) : null;
-    },
-    setDragGhost(next) {
-      const at = measured(form);
-      if (!next || !at) {
-        ghost.hidden(true);
-        return;
-      }
-      ghost
-        .left(Math.round(next.left - at.left))
-        .top(Math.round(next.top - at.top))
-        .w(next.width)
-        .h(next.height)
-        // Accent over something that takes it; dim otherwise.
-        .border(next.over === "target" ? accentColor(0.9) : fg(0.45), 2, "dashed")
-        .hidden(false);
-    },
-    setFileDrop(id, on) {
-      const target = id === "" ? form : hosts.get(id);
-      if (target) dropTarget(target, id, on);
-    },
     setZ(id, position) {
       const z = position === 0 ? ++front : --back;
       if (hosts.has(id)) zs.set(id, z);
@@ -668,20 +658,8 @@ export function buildRunView(doc: FormDoc): RunView {
     },
     setFormSize(width, height) {
       form.w(width).h(height);
-      window?.setBodySize(width, height);
-    },
-    setFormBackColor(color) {
-      form.bg(formPaint(color));
-    },
-    printForm(options) {
-      sheet.print(options);
-    },
-    printDocument(doc, options) {
-      printHost.printContent(printerPages(doc), {
-        ...options,
-        orientation: doc.orientation,
-        margin: doc.margin,
-      });
+      // A window's body follows; a full-desktop host sets the size itself.
+      if (window instanceof Window) window.setBodySize(width, height);
     },
     onFormResize(fn) {
       formResized.push(fn);

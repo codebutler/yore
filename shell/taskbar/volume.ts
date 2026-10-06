@@ -8,19 +8,19 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from "../../sdk/system/tray.ts";
-import type { TrayClickSample } from "../../sdk/system/tray.ts";
 import {
-  getMasterVolume,
-  setMasterVolume,
-  isMuted,
-  setMuted,
-  audioProp,
-} from "../../sdk/system/audio.ts";
+  add as addTray,
+  update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
+} from "../../sdk/system/tray.ts";
+import type { TrayClickSample } from "../../sdk/system/tray.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
+import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
 
 import { getEdge } from "./edge.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
+  Menu,
   Box,
   Surface,
   accentColor,
@@ -33,9 +33,11 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 let flyout: Surface | null = null;
@@ -53,13 +55,19 @@ function refreshIcon() {
 }
 
 function makeSlider() {
-  const fill = new Box().absolute().left(0).right(0).bottom(0).bg(accentColor(0.45)).noPointer();
+  const fill = new Box()
+    .absolute()
+    .left(0)
+    .right(0)
+    .bottom(0)
+    .background(accentColor(0.45))
+    .noPointer();
   const thumb = new Box()
     .absolute()
     .left(-3)
     .right(-3)
     .h(4)
-    .bg(accentColor(0.95))
+    .background(accentColor(0.95))
     .border(foregroundColor(0.6))
     .boxContent()
     .noPointer()
@@ -68,7 +76,7 @@ function makeSlider() {
     .relative()
     .w(12)
     .h(120)
-    .bg(accentColor(0.06))
+    .background(accentColor(0.06))
     .border(accentColor(0.55))
     .cursor("pointer")
     .touchAction("none")
@@ -92,7 +100,7 @@ function makeSlider() {
   }
 
   let dragging = false;
-  track.onPointerStream({
+  pointerStream(track, {
     capture: true,
     onDown: (e) => {
       e.preventDefault();
@@ -120,23 +128,26 @@ function openFlyout(
   >,
 ) {
   closeFlyout({ instant: true });
-  const widget = new Surface({ shadow: false })
-    .fixed()
-    .z(1000)
-    .padY(10)
-    .padX(14)
-    .bg(windowColor())
-    .border(accentColor(0.6))
-    .shadow(accentColor(0.2), 2, 2, 0)
-    .repeatingLinearGradient(0, [
-      { color: transparentColor(), position: px(0) },
-      { color: transparentColor(), position: px(1) },
-      { color: accentColor(0.03), position: px(1) },
-      { color: accentColor(0.03), position: px(2) },
-    ])
-    .transformOrigin("center", "bottom")
-    .interactions({ outsidePress: true })
-    .onOutsidePress((event) => {
+  const widget = widgetKernel(
+    widgetKernel(
+      new Surface({ shadow: false })
+        .fixed()
+        .z(1000)
+        .padY(10)
+        .padX(14)
+        .background(windowColor())
+        .border(accentColor(0.6))
+        .shadow(accentColor(0.2), 2, 2, 0)
+        .repeatingLinearGradient(0, [
+          { color: transparentColor(), position: px(0) },
+          { color: transparentColor(), position: px(1) },
+          { color: accentColor(0.03), position: px(1) },
+          { color: accentColor(0.03), position: px(2) },
+        ])
+        .transformOrigin("center", "bottom"),
+    ).interactions({ outsidePress: true }),
+  )
+    .onOutsidePressEvent((event) => {
       if (event.targetWidgets.includes(anchor.source)) return;
       closeFlyout();
     })
@@ -199,16 +210,18 @@ export function initVolume(): Dispose {
     id: "volume",
     label: "Volume",
     icon: iconClass(),
-    onClick: (e: TrayClickSample) => {
-      if (flyout) closeFlyout();
-      else openFlyout(e);
-    },
-    onContextMenu: (e) => {
-      closeFlyout();
-      openContextMenu(e.x, e.y, [
-        { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },
-      ]);
-    },
+  });
+  onTrayClick("volume", (e: TrayClickSample) => {
+    if (flyout) closeFlyout();
+    else openFlyout(e);
+  });
+  onTrayContextMenu("volume", (e) => {
+    closeFlyout();
+    openContextMenu(
+      e.x,
+      e.y,
+      new Menu().add(new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => setMuted(!isMuted()))),
+    );
   });
   const offAudio = audioProp.on(refreshIcon);
   return () => {

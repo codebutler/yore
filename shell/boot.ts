@@ -10,7 +10,16 @@ import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
-import { initScreensaver } from "../sdk/system/screensaver.ts";
+import { initScreensaver } from "../sdk/system/screensaver/internal/policy.ts";
+import { runSaver, isSaverActive, disposeScreensaverRunner } from "./screensaver-runner.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
+import { providePainterWorkers } from "../sdk/gui/internal/painter-workers.ts";
+import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.ts";
+import {
+  provideEngineBusyNotice,
+  provideGeckoServices,
+} from "../sdk/gui/internal/engine-services.ts";
+import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
 import {
   installScriptingBridges,
@@ -92,6 +101,25 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     // VFS is already open; the first phase report starts the readout's clock.
     reportBootPhase("vfs");
 
+    // Canvas.painterWorker(url): a TypeScript app's drawing worker.
+    providePainterWorkers(spawnPainterWorker);
+    own(() => providePainterWorkers(null));
+    // A Gecko EngineSurface's disc, network and prompts (a program supplies
+    // none of them). Each loads the first time a surface asks.
+    provideGeckoServices(createGeckoController);
+    own(() => provideGeckoServices(null));
+    // An EngineSurface that cannot start because another classic-glue engine
+    // holds the emscripten slot: a centred alert, gone with the surface.
+    provideEngineBusyNotice(({ engine, holder, signal }) => {
+      void import("../sdk/system/dialog.ts").then(({ alertDialog }) =>
+        alertDialog(`Only one game engine can run at a time. Quit ${holder} first.`, {
+          title: `Can't start ${engine}`,
+          parent: null,
+          signal,
+        }),
+      );
+    });
+    own(() => provideEngineBusyNotice(null));
     // The file picker (a system dialog) shows the file manager's browse view,
     // which is shell chrome; hand it over here instead of the picker importing
     // it. Loaded the first time a picker opens.
@@ -183,7 +211,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     desktopSession.finishBootstrap();
 
     // Auto-set window title from inner card-title text for any grid-highlight
-    // element that doesn't already have one. Used by the canvas-grid hover label.
+    // element that doesn't already have one.
     prepareGridHighlightTitles();
 
     reportBootPhase("desktop");
@@ -195,7 +223,16 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     own(initWindowShortcuts());
     own(initVirtualDesktops());
     own(initRunDialog());
-    own(initScreensaver());
+    own(
+      initScreensaver({
+        run: (id, options) =>
+          void runSaver(id, { keyboard: pushHandler, ...options }).catch((error) => {
+            console.error("[screensaver] takeover failed", error);
+          }),
+        isActive: isSaverActive,
+        dispose: disposeScreensaverRunner,
+      }),
+    );
     own(initClipboard());
     installScriptingBridges();
     own(_uninstallScriptingBridges);

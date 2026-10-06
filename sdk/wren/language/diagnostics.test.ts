@@ -8,14 +8,16 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import {
-  wrenchLanguageProvider,
-  wrenchLangClasses,
-} from "../../../apps/wrench/language-provider.ts";
+import { formRunMembers, wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
-import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
+import {
+  buzzSeeds,
+  helpExamples,
+  ROOT,
+  wrenchSampleLibraries,
+  wrenchSamples,
+} from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
-import { PRELUDE } from "../../../apps/buzz/scripts/prelude.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
@@ -38,8 +40,14 @@ function script(
     library: () => library,
     provider: {
       units: () => [{ id: "s", source }, ...lib],
-      // Wrench's Help snippets are form code: its object model is in scope.
-      ...(wrench ? { classes: () => wrenchLangClasses() } : {}),
+      // Wrench's Help snippets are form code: a form class has what every
+      // form's run class adds.
+      ...(wrench
+        ? {
+            classMembers: (name: string) =>
+              new RegExp(`class ${name} is Form\\b`).test(source) ? formRunMembers() : [],
+          }
+        : {}),
     },
   }).diagnostics("s");
 }
@@ -56,18 +64,27 @@ const MEANT: Readonly<Record<string, readonly string[]>> = {
   "docs/wren/core/fiber.md:184": ["2:7-16 unknown-member Num has no member named badMethod."],
   "docs/wren/core/fiber.md:287": ["2:7-16 unknown-member Num has no member named badMethod."],
   "docs/wren/guide/values.md:102": ["2:7-13 unused-variable unused is never used."],
+  // Ensure's argument check, shown failing: the checker sees it first (T8).
+  "docs/wren/guide/errors.md:103": [
+    "3:40-42 type-mismatch A Num does not fit readText's path, which is a String.",
+  ],
 };
 
 describe("the shipped texts are clean", () => {
-  test("every Wrench sample, every unit", () => {
+  test("every Wrench sample, every unit", async () => {
     const files = wrenchSamples();
     expect(files.length).toBeGreaterThan(10);
     const found: string[] = [];
     let units = 0;
     for (const { file, project } of files) {
+      // With the libraries it imports, as Wrench resolves them.
+      const libraries = await wrenchSampleLibraries(file, project);
       const svc = createWrenLanguageService({
         library: () => library,
-        provider: wrenchLanguageProvider(() => project),
+        provider: wrenchLanguageProvider(
+          () => project,
+          () => libraries,
+        ),
       });
       for (const [unit, list] of svc.problems()) {
         units++;
@@ -111,10 +128,9 @@ describe("the shipped texts are clean", () => {
   });
 
   test("Buzz's seed scripts", () => {
-    // A seed runs in the same module as Buzz's prelude (its Chat, Storage).
-    const prelude = [{ id: "buzz-prelude", source: PRELUDE }];
+    // A seed imports Buzz's module (its Chat, not net/chat's).
     for (const { name, source } of buzzSeeds())
-      expect([name, brief(script(source, prelude))]).toEqual([name, []]);
+      expect([name, brief(script(source))]).toEqual([name, []]);
   });
 });
 
@@ -311,6 +327,12 @@ import "meta" for Meta
       '2:29-35 missing-import Module "random" has no Shufle; it defines Random.',
     ]);
   });
+  test("another project (a .wrench library) is not a module the VM links", () => {
+    const src = `import "/Home/Lib/Contacts.wrench" for Contacts
+import "Util.wrench" for Names
+`;
+    expect(brief(script(src))).toEqual([]);
+  });
 });
 
 describe("a runtime-added member hides the class's own", () => {
@@ -330,7 +352,7 @@ describe("a runtime-added member hides the class's own", () => {
                 kind: "getter",
                 isStatic: false,
                 display: "button1",
-                returns: { className: "Button" },
+                returns: { kind: "class", name: "Button" },
                 definition: { kind: "provider", ref: "control:f:c1" },
               },
             ]

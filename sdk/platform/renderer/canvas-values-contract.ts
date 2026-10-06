@@ -8,7 +8,7 @@
 
 import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type { DrawableFrame } from "./camera-source-contract.ts";
-import type { CanvasPrimitive, ThemeColor } from "./types.ts";
+import type { ThemeColor } from "./types.ts";
 
 export interface CanvasPixels {
   readonly width: number;
@@ -39,6 +39,27 @@ export interface CanvasImage {
    * must not retain or mutate a caller-owned view without copying it. */
   readonly encoded?: Uint8Array;
   readonly mime?: "image/png" | "image/jpeg" | "image/webp";
+}
+
+/** Renderer-owned Paint capability. Operations are editor-domain values,
+ * rather than a method-for-method drawing context. The native bitmap remains
+ * private to the renderer. */
+export interface CanvasPixelEditor {
+  readonly width: number;
+  readonly height: number;
+  resize(width: number, height: number): void;
+  clear(): void;
+  fill(color: string): void;
+  stampLine(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  strokeRect(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  strokeEllipse(x0: number, y0: number, x1: number, y1: number, color: string, size: number): void;
+  floodFill(x: number, y: number, color: string): void;
+  pickColor(x: number, y: number): string;
+  readPixels(): CanvasPixels;
+  writePixels(pixels: CanvasPixels): void;
+  overlayPixels(pixels: CanvasPixels): void;
+  blitImage(image: CanvasImage, x: number, y: number): void;
+  snapshot(): CanvasImage;
 }
 
 /**
@@ -73,13 +94,19 @@ export interface CanvasCameraSurface {
   writePixels(pixels: CanvasPixels): void;
   snapshot(): CanvasImage;
   applyMask(mask: DrawableFrame): void;
-  scene(primitives: readonly CanvasPrimitive[], width: number, height: number): void;
+  /** Shows lines of monospace text over a solid background, one
+   *  `cellWidth`×`cellHeight` cell per character (Cam's ASCII filter); the
+   *  surface takes the grid's size. */
+  textGrid(grid: CanvasTextGrid): void;
 }
 
-/** Closed ordered-dither value used by pixel-oriented scene producers. */
-export interface CanvasDither {
-  readonly type: "dither";
-  readonly color: string;
-  readonly density: number;
-  readonly surface: string;
+/** Lines of monospace text, a cell per character, for `textGrid`. */
+export interface CanvasTextGrid {
+  readonly lines: readonly string[];
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  /** The text's size, in pixels. */
+  readonly size: number;
+  readonly color: ThemeColor;
+  readonly background: ThemeColor;
 }

@@ -3,7 +3,8 @@
 // the prefs and drives renderer-owned realizations.
 import { setScreenAmbience } from "../../sdk/platform/renderer/dom/screen-ambience.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
-import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { cyberFx, TOPIC_FX_CHANGED } from "../../sdk/system/appearance/internal/window-effects.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import { installCyberSounds } from "./sounds.ts";
 
 /** Re-apply the overlay from the current prefs (panel toggles call this). */
@@ -12,9 +13,13 @@ export function applyCyberFx(): void {
   setScreenAmbience({ scanlines: on, sweep: on && !prefersReducedMotion() });
 }
 
-/** Overlay on as early as the taskbar exists. */
+/** Overlay on as early as the taskbar exists; it follows the Cyber FX
+ *  setting from then on, whoever changes it (the panel or a program). */
 export function installCyberFx(): void {
   applyCyberFx();
+  busOn<{ name: string }>(TOPIC_FX_CHANGED, ({ name }) => {
+    if (name === "cyber") applyCyberFx();
+  });
 }
 
 let soundsInstalled = false;

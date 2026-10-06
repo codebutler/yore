@@ -13,38 +13,48 @@
 //     (Widget.reorderItem(id)).
 //   - Nested click targets that must NOT start a drag (a tab's close
 //     button) opt out with data-no-drag (Widget.noDrag()).
-//   - onReorder receives (srcId, targetId, after); the caller mutates its
+//   - onItemReorder receives { item, target, after }; the caller mutates its
 //     signal array (applyReorder is the pure helper). each() re-asserts
 //     DOM order from the new array — identities stay retained.
 //   - Strips that pass the SAME `mime` can hand items to each other: a drop
-//     whose drag started in another strip calls onAdopt(srcId, targetId|null,
-//     after) instead of onReorder (targetId null = dropped on empty space →
-//     append). Terminal's per-window tab strips use this to move a live tab
+//     whose drag started in another strip reports onItemAdopt({ item,
+//     target, after }) instead (target null = dropped on empty space →
+//     append). A strip with no onItemAdopt handler refuses foreign drags. Terminal's per-window tab strips use this to move a live tab
 //     between two Terminal windows.
 //
 // The DOM wiring lives privately beside Widget.reorderable in toolkit.ts.
 // This module contains only the public value contract, stable selector names,
 // and pure list transformation.
 
-export interface ReorderableOpts {
-  /** Called when the user drops — mutate the backing list (see applyReorder). */
-  onReorder(srcId: string, targetId: string, after: boolean): void;
-  /**
-   * Called when an item dragged from a DIFFERENT strip (one sharing this
-   * strip's `mime`) is dropped here — the cross-window/cross-strip move.
-   * `targetId` is the item the drop landed on, or null when it landed on the
-   * strip's empty space (append at the end). Omit to reject foreign drags,
-   * which is the default (and what a per-strip auto-minted mime enforces
-   * anyway). Terminal's tab strips share one mime so a tab can be dragged
-   * from one Terminal window into another.
-   */
-  onAdopt?(srcId: string, targetId: string | null, after: boolean): void;
-  /** Half-of-target axis. Default "x" (horizontal strips / tab bars). */
+/** How a reorderable strip runs: the axis its halves split on, and the drag kind it shares. */
+export interface ReorderableOptions {
+  /** Which half of an item a drop lands in: "x" (left/right, a tab bar; the default) or "y" (a list). */
   axis?: "x" | "y";
-  /** Private drag MIME so strips don't collide with each other or VFS drops.
-   *  Auto-minted per wire call if omitted; pass a SHARED value to let sibling
-   *  strips adopt each other's items (with `onAdopt`). */
+  /**
+   * The kind of drag the strip takes (made up per strip when absent). Strips
+   * given the SAME kind can hand items to each other through `onItemAdopt`.
+   */
   mime?: string;
+}
+
+/** An item dropped at another place in its own strip: move `item` before `target` (after it when `after`). */
+export interface ItemReorder {
+  /** The id of the item that moved. */
+  readonly item: string;
+  /** The id of the item it was dropped on. */
+  readonly target: string;
+  /** Whether it goes after the target (it landed on the target's trailing half). */
+  readonly after: boolean;
+}
+
+/** An item from ANOTHER strip of the same kind dropped here: before `target` (after it when `after`; null: at the end). */
+export interface ItemAdopt {
+  /** The id of the item, in the strip it came from. */
+  readonly item: string;
+  /** The id of the item it was dropped on, or null when it landed past the last one. */
+  readonly target: string | null;
+  /** Whether it goes after the target. */
+  readonly after: boolean;
 }
 
 /** Pure list reorder — move the item with `srcId` before/after `targetId`.

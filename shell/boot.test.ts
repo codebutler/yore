@@ -32,7 +32,19 @@ module("shell/run-dialog.ts", { initRunDialog: install("run") });
 module("sdk/system/dialog/internal/file-picker-browse.ts", { providePickerBrowseView: install("picker") });
 module("shell/startup.ts", { runStartupItems: async () => {} });
 module("sdk/system/apps.ts", { startAppProviders: async () => {} });
-module("sdk/system/screensaver.ts", { initScreensaver: install("saver") });
+module("sdk/system/screensaver/internal/policy.ts", { initScreensaver: install("saver") });
+module("shell/screensaver-runner.ts", {
+  runSaver: () => {},
+  isSaverActive: () => false,
+  disposeScreensaverRunner: () => {},
+});
+module("sdk/system/keyboard.ts", { pushHandler: () => () => {} });
+module("sdk/gui/internal/painter-workers.ts", { providePainterWorkers: () => {} });
+module("sdk/platform/drawing/painter-worker-host.ts", { spawnPainterWorker: () => {} });
+module("sdk/gui/internal/engine-services.ts", {
+  provideEngineBusyNotice: () => {}, provideGeckoServices: () => {},
+});
+module("sdk/lib/gecko/controller.ts", { createGeckoController: () => {} });
 module("sdk/system/clipboard/internal/clipboard.ts", { initClipboard: install("clipboard") });
 module("sdk/system/scripting/internal/system-events.ts", {
   installScriptingBridges: () => {}, _uninstallScriptingBridges: install("scripting")(),

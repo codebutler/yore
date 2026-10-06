@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -18,6 +19,7 @@ import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -30,7 +32,7 @@ test("WindowBody scroll commands use authored content while its public viewport 
   root
     .boxContent()
     .p(5)
-    .border({ rgb: [0, 0, 0], opacity: 1 }, 2)
+    .border(Color.rgb(0, 0, 0), 2)
     .overflow("auto");
   const child = new Box().w(60).h(250).flexNone();
   root.child(child);
@@ -58,9 +60,9 @@ test("WindowBody scroll commands use authored content while its public viewport 
       },
     },
   });
-  const tree = renderer.tree(root.frameId());
+  const tree = renderer.tree(windowSystem(root).frameId());
   try {
-    root.reveal(false);
+    windowSystem(root).reveal(false);
     mounted.flush();
     const viewport = root.measureLayout();
     const initialChildTop = tree.rect(child.id).top;
@@ -84,9 +86,9 @@ test("WindowBody scroll commands use authored content while its public viewport 
 test("scroll commands clamp offsets, translate hit geometry and reclamp after content shrink", () => {
   const root = new ScrollView().w(20).h(10);
   const rows = [0, 1, 2].map(() => new Box().w(20).h(10).flexNone());
-  rows[0].bg({ rgb: [255, 0, 0], opacity: 1 });
-  rows[1].bg({ rgb: [0, 255, 0], opacity: 1 });
-  rows[2].bg({ rgb: [0, 0, 255], opacity: 1 });
+  rows[0].background(Color.rgb(255, 0, 0));
+  rows[1].background(Color.rgb(0, 255, 0));
+  rows[2].background(Color.rgb(0, 0, 255));
   root.children(rows);
   let pressed = 0;
   rows[2].onClick(() => {

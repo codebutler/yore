@@ -372,14 +372,6 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? null,
-      {
-        read: (source, signal) =>
-          target.assets?.read(source, signal) ??
-          Promise.reject(new Error("Skia target has no scene asset service")),
-        invalidate: () => {
-          if (!this.stopped) this.target.invalidate?.();
-        },
-      },
     );
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
@@ -456,7 +448,6 @@ export class SkiaTree {
   }
 
   syncCanvasSurfaces(): void {
-    this.painter.reconcileCanvasScenes(this.scene);
     const attached = new Set<WidgetId>();
     this.scene.walk((node) => attached.add(node.id));
     for (const id of this.windowMirrors.keys()) {
@@ -525,8 +516,8 @@ export class SkiaTree {
       frameGeometry: this.effectGeometry ?? undefined,
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
-      measureText: (value, style, width, styled) =>
-        this.target.text.measure(value, style, width, styled ? { state: styled } : null),
+      measureText: (value, style, width, styled, wrap) =>
+        this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       intrinsicText: (value, style, styled) =>
         this.target.text.intrinsic(value, style, styled ? { state: styled } : null),
       interaction: (id) => {
@@ -1102,7 +1093,7 @@ export class SkiaWidgetRenderer
       if (
         patch.type === "content" &&
         tree.scene.has(patch.id) &&
-        ("canvasSurface" in patch.changes || "canvasScene" in patch.changes)
+        "canvasSurface" in patch.changes
       ) {
         const node = tree.scene.get(patch.id);
         if (node.kind === "canvas")
@@ -1760,30 +1751,6 @@ export class SkiaWidgetRenderer
             height: Math.max(1, Math.round(rect.height * scale)),
           };
         }
-        if (command.action.type === "client-box" || command.action.type === "fit-backing") {
-          tree.flush();
-          const box = tree.layout.get(command.id).contentRect;
-          return {
-            type: "canvas-client-box",
-            box: { width: box.width, height: box.height, dpr: tree.target.scale },
-          };
-        }
-        if (command.action.type === "measure-text") {
-          const action = command.action;
-          tree.flush();
-          const typography = tree.layout.get(command.id).paint.typography;
-          const metrics = tree.target.text.measureCanvas(action.text, {
-            size: action.size,
-            letterSpacing:
-              typeof typography?.letterSpacing === "number" && typeof typography.size === "number"
-                ? (typography.letterSpacing * typography.size) / action.size
-                : 0,
-            family: action.family ?? "ui",
-            weight: action.weight ?? "normal",
-            nowrap: true,
-          });
-          return { type: "canvas-text-width", width: metrics.width };
-        }
         if (command.action.type === "set-backing") {
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };
@@ -2242,6 +2209,7 @@ export class SkiaWidgetRenderer
         { state: styled },
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       return link === null ? null : { id, link, href: styled.links[link].href };
     }
@@ -2273,6 +2241,7 @@ export class SkiaWidgetRenderer
         styled ? { state: styled } : null,
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       if (word) tree.events({ type: "word", id: owner, word, x, y });
       return;

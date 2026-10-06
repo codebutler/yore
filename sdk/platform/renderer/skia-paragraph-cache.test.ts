@@ -157,7 +157,7 @@ test("repeated plain paint retains exact metrics and pixels without reshaping", 
   expect(f.text.resourceCount).toBe(0);
 });
 
-test("width, authored style, text, paint color and Canvas whitespace select independent paragraphs", () => {
+test("width, authored style, text and paint color select independent paragraphs", () => {
   const f = fixture();
   try {
     const initial = f.draw();
@@ -170,15 +170,14 @@ test("width, authored style, text, paint color and Canvas whitespace select inde
     f.draw();
     f.paint.setColor(kit.WHITE);
     f.draw("one  two");
-    f.text.drawCanvas(f.canvas, "one  two", style, 2, 3, 200, f.paint);
-    expect(f.counts.builds).toBe(9);
+    expect(f.counts.builds).toBe(8);
     expect(f.draw()).toEqual(initial);
-    expect(f.counts.builds).toBe(9);
+    expect(f.counts.builds).toBe(8);
     for (const width of [NaN, Infinity, -1])
       expect(() => f.draw("one two", style, width)).toThrow("width");
     expect(() => f.draw("one two", { ...style, size: NaN })).toThrow("size");
     expect(() => f.draw("one two", { ...style, lineHeight: NaN })).toThrow("line height");
-    expect(f.counts.builds).toBe(9);
+    expect(f.counts.builds).toBe(8);
   } finally {
     f.dispose();
   }

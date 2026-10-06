@@ -64,6 +64,7 @@ export function matchesSome(path, rules) {
 const MUST_MATCH = [
   "apps/machines/store.ts",
   "sdk/system/yorenet.ts",
+  "sdk/system/yorenet/internal/fabric.ts",
   "sdk/system/presence/internal/protocol.ts",
   "sdk/system/vnet.ts",
   "sdk/system/neighbors/identity.ts",

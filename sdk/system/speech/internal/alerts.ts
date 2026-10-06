@@ -9,7 +9,7 @@
 // Mail's preview renderers), and only one alert announcement plays at a
 // time (a new alert supersedes the previous announcement).
 
-import { createVoice, preferredEngine, preferredRate } from "../../speech.ts";
+import { createVoice, preferredRate, preferredVoice } from "../../speech.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const PREFS_KEY = "yore.tts.alerts";
@@ -17,11 +17,29 @@ const PREFS_KEY = "yore.tts.alerts";
 // The classic phrase list; "random" picks one per alert.
 export const ALERT_PHRASES = ["Alert!", "Attention!", "Excuse me!", "Pardon me!"];
 
+/** How alert dialogs are announced aloud (Settings ▸ Speech ▸ Alerts). */
 export interface AlertPrefs {
+  /** Whether a phrase is spoken ("Alert!") before the alert. */
   phraseOn: boolean;
-  phrase: string; // "random" | one of ALERT_PHRASES
+  /** The phrase: "random" or one of `alertPhrases()`. */
+  phrase: string;
+  /** Whether the alert's own text is spoken. */
   textOn: boolean;
+  /** Seconds to wait after the alert opens before speaking (none if it is closed by then). */
   delaySeconds: number;
+}
+
+/** Part of the alert settings to change; what it leaves out stays. */
+export interface AlertPrefsPatch {
+  readonly phraseOn?: boolean;
+  readonly phrase?: string;
+  readonly textOn?: boolean;
+  readonly delaySeconds?: number;
+}
+
+/** The phrases an alert may begin with ("random" picks one each time). */
+export function alertPhrases(): string[] {
+  return [...ALERT_PHRASES];
 }
 
 export const DEFAULT_ALERT_PREFS: Readonly<AlertPrefs> = Object.freeze({
@@ -31,6 +49,7 @@ export const DEFAULT_ALERT_PREFS: Readonly<AlertPrefs> = Object.freeze({
   delaySeconds: 0,
 });
 
+/** How alert dialogs are announced aloud now. */
 export function alertPrefs(): AlertPrefs {
   try {
     const raw = readLocalStorage(PREFS_KEY);
@@ -39,7 +58,8 @@ export function alertPrefs(): AlertPrefs {
   return { ...DEFAULT_ALERT_PREFS };
 }
 
-export function setAlertPrefs(patch: Partial<AlertPrefs>) {
+/** Changes how alert dialogs are announced (remembered); it answers the settings now. */
+export function setAlertPrefs(patch: AlertPrefsPatch): AlertPrefs {
   const next = { ...alertPrefs(), ...patch };
   try {
     writeLocalStorage(PREFS_KEY, JSON.stringify(next));
@@ -86,8 +106,8 @@ export function announceAlert(message: string, until: Promise<unknown>, signal?:
     delayTimer = 0;
     if (token !== announceToken) return;
     if (!voice) voice = createVoice();
-    voice.setEngine(preferredEngine());
-    voice.setRate(preferredRate());
+    voice.voice = preferredVoice();
+    voice.rate = preferredRate();
     voice.speak(text).catch(() => {});
   };
   const delayMs = Math.max(0, Number(prefs.delaySeconds) || 0) * 1000;

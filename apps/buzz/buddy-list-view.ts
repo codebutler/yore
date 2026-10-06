@@ -17,6 +17,7 @@ import {
   buttonColor as bgButton,
   each,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -110,7 +111,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   // ── self header ──────────────────────────────────────────────────────────
   const selfName = new Span()
     .size(14)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .letterSpacing(0.03)
     .bindText(
       computed(() => {
@@ -123,7 +124,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     ["available", "away", "idle", "invisible"].map((v) => ({ value: v, label: STATUS_LABEL[v] })),
   )
     .size(12)
-    .bg(bgButton())
+    .background(bgButton())
     .bindValue(store.selfStatus)
     .onChange((v) => {
       if (v === "away") {
@@ -147,18 +148,18 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .items("center")
       .gap(4)
       .size(12)
-      .color(fg(0.7))
+      .foreground(fg(0.7))
       .bindVisible(computed(() => !!sharing.get().music))
-      .child(new Icon("music").size(10).color(accent(0.7)))
+      .child(new Icon("music").size(10).foreground(accent(0.7)))
       .child(new Span().bindText(computed(() => sharing.get().music)));
     const gameRow = new Box()
       .flexRow()
       .items("center")
       .gap(4)
       .size(12)
-      .color(fg(0.7))
+      .foreground(fg(0.7))
       .bindVisible(computed(() => !!sharing.get().game))
-      .child(new Icon("gamepad").size(10).color(accent(0.7)))
+      .child(new Icon("gamepad").size(10).foreground(accent(0.7)))
       .child(new Span().bindText(computed(() => sharing.get().game)));
     sharingLine.child(musicRow).child(gameRow);
   }
@@ -176,7 +177,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .padX(8)
     .padY(6)
     .borderBottom(accent(0.3))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .flexNone()
     .child(selfIcon.flexNone())
     .child(
@@ -197,9 +198,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .items("center")
           .gap(4)
           .size(11)
-          .color(fg(0.55))
+          .foreground(fg(0.55))
           .ellipsis()
-          .child(new Icon("music").size(10).color(accent(0.7)))
+          .child(new Icon("music").size(10).foreground(accent(0.7)))
           .child(new Span().text(target.nowPlaying)),
       );
     }
@@ -210,9 +211,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .items("center")
           .gap(4)
           .size(11)
-          .color(fg(0.55))
+          .foreground(fg(0.55))
           .ellipsis()
-          .child(new Icon("gamepad").size(10).color(accent(0.7)))
+          .child(new Icon("gamepad").size(10).foreground(accent(0.7)))
           .child(new Span().text(target.playingGame)),
       );
     }
@@ -224,12 +225,13 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .padX(8)
       .padY(2)
       .size(14)
-      .color(fg(greyed ? 0.6 : 0.85))
+      .foreground(fg(greyed ? 0.6 : 0.85))
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)))
-      .selected(isSel, (s) => s.bg(accent(0.22)).color(fg(1)))
+      .hover(new Style().background(accent(0.1)))
+      .bindSelected(isSel)
+      .selectedStyle(new Style().background(accent(0.22)).foreground(fg(1)))
       .child(avatar(target.pubkey, 16))
-      .child(new Dot(7).bg(DOT_BG[dotBucket]))
+      .child(new Dot(7).background(DOT_BG[dotBucket]))
       .child(textCol);
     if (greyed) row.opacity(0.65);
 
@@ -239,8 +241,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     row.child(
       new Label()
         .size(11)
-        .bg(accent(0.2))
-        .color(fg(0.85))
+        .background(accent(0.2))
+        .foreground(fg(0.85))
         .border(accent(0.4))
         .padX(4)
         .letterSpacing(0.05)
@@ -249,8 +251,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     );
 
     row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
-    row.onContextPress((e) => {
-      cb.onBuddyContext(target, { x: e.clientX, y: e.clientY });
+    row.onRightClick((e) => {
+      cb.onBuddyContext(target, { x: e.x, y: e.y });
     });
     row.onClick(() => selected.set(target.pubkey));
     return row;
@@ -264,15 +266,15 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .padX(8)
       .padY(2)
       .size(14)
-      .color(fg(0.85))
+      .foreground(fg(0.85))
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)))
-      .child(new Icon(item.isPrivate ? "lock" : "hash").color(accent(0.8)).w(14))
+      .hover(new Style().background(accent(0.1)))
+      .child(new Icon(item.isPrivate ? "lock" : "hash").foreground(accent(0.8)).w(14))
       .child(new Span().text(item.label))
       .child(
         new Span()
           .size(11)
-          .color(fg(0.5))
+          .foreground(fg(0.5))
           .text(item.count ? "(" + item.count + ")" : ""),
       );
     row.onDoubleClick(() => cb.onOpenRoom(item.slug));
@@ -287,7 +289,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     countLabel: (n: number) => string = (n) => (n ? `(${n})` : ""),
   ): Box {
     const collapsed = signal(false);
-    const collapseIcon = new Icon("chevron-down").color(accent(0.7));
+    const collapseIcon = new Icon("chevron-down").foreground(accent(0.7));
     effect(() => collapseIcon.rotate(collapsed.get() ? -90 : 0));
     const header = new Box()
       .flexRow()
@@ -298,8 +300,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .size(12)
       .uppercase()
       .letterSpacing(0.08)
-      .color(fg(0.7))
-      .bg(accent(0.05))
+      .foreground(fg(0.7))
+      .background(accent(0.05))
       .borderBottom(accent(0.2))
       .cursor("pointer")
       .onClick(() => collapsed.set(!collapsed.get()))
@@ -308,7 +310,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .child(
         new Span()
           .size(11)
-          .color(fg(0.45))
+          .foreground(fg(0.45))
           .bindText(computed(() => countLabel(itemsSig.get().length))),
       );
     const list = each(itemsSig, render, new Box().flexCol().padY(2)).bindVisible(
@@ -360,12 +362,12 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   // ── banner ────────────────────────────────────────────────────────────────
   const banner = new Box()
     .flexNone()
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
     .padX(8)
     .padY(4)
     .size(12)
-    .color(fg(0.7))
+    .foreground(fg(0.7))
     .bindVisible(computed(() => !!bannerText.get()))
     .child(new Span().bindText(bannerText));
 
@@ -389,7 +391,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .p(6)
     .flexNone()
     .borderTop(accent(0.3))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(
       footBtn("message", "Send Instant Message", () => {
         const pk = selected.get();

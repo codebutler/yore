@@ -8,26 +8,13 @@
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "../../vnet.ts";
-import type * as Sockets from "../../../net/socket.ts";
+import type * as Services from "./services.ts";
 
-// The vendored-bundle node-loader dodge (identical to pool-exhaustion.test.ts /
-// tap-pool.test.ts): index.ts statically imports vendor/tcpip/tcpip.mjs, which
-// picks its Node-vs-browser code path off `process.versions.node`. Under bun
-// that's set, so a naked import loads tcpip in NODE mode — and because the
-// bundle is a module singleton, that poisons the browser-mode real-stack tests
-// (services/tap-pool/wan0) that run later in the same process. Deleting the key
-// before the (dynamic, never top-level) import keeps tcpip in browser mode.
 let vnet: typeof Vnet;
-let sockets: typeof Sockets;
+let sockets: typeof Vnet & typeof Services;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete (process.versions as { node?: string }).node;
-  try {
-    vnet = await import("../../vnet.ts");
-    sockets = await import("../../../net/socket.ts");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  vnet = await import("../../vnet.ts");
+  sockets = { ...(await import("../../vnet.ts")), ...(await import("./services.ts")) };
 });
 
 afterEach(async () => {

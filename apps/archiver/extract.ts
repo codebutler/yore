@@ -22,18 +22,15 @@ import {
 import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../shell/file-manager/external-drop.ts";
-import { openArchive } from "./engine.ts";
+import { open as openArchive, type ArchiveReader } from "../../sdk/lib/archive.ts";
 import { segs, topLevelNames, baseNameNoExt, isRealOsType, type ArchiveEntry } from "./tree.ts";
 
-// The handle surface both StuffIt and libarchive expose (see engine.ts).
-export interface ArchiveHandle {
-  list(): Promise<ArchiveEntry[]>;
-  extractFile(entry: ArchiveEntry): Promise<File>;
-  hasEncryptedData(): Promise<boolean>;
-  usePassword(pw: string): Promise<void>;
-  close(): void;
-  // StuffIt only: the entry's raw resource-fork bytes (null when none).
-  extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
+// An open archive (sdk/lib/archive.ts: libarchive or StuffIt behind it).
+export type ArchiveHandle = ArchiveReader;
+
+/** One entry's data fork as a File named after it. */
+export async function extractFile(handle: ArchiveHandle, entry: ArchiveEntry): Promise<File> {
+  return new File([new Uint8Array(await handle.read(entry.path))], entry.name || "file");
 }
 
 export function joinPath(base: string, name: string): string {
@@ -73,8 +70,8 @@ export async function buildExtractRecord(
   file: File,
 ): Promise<object> {
   const mac = e.mac;
-  if (mac?.rsrcLen && handle.extractResourceFork) {
-    const rsrc = await handle.extractResourceFork(e);
+  if (mac?.rsrcLen) {
+    const rsrc = await handle.resourceFork(e.path);
     if (rsrc && rsrc.length) {
       const record: Record<string, unknown> = {
         type: "file",
@@ -84,7 +81,7 @@ export async function buildExtractRecord(
         size: file.size,
         origName: e.name,
         creator: "executor",
-        forks: { rsrc: new Blob([rsrc]) },
+        forks: { rsrc: new Blob([new Uint8Array(rsrc)]) },
       };
       if (isRealOsType(mac.type)) record.macType = mac.type;
       if (isRealOsType(mac.creator)) record.macCreator = mac.creator;
@@ -110,10 +107,10 @@ export async function listWithPassword(
   parent: Window | null,
 ): Promise<ArchiveEntry[]> {
   try {
-    return await handle.list();
+    return await handle.entries();
   } catch (err) {
-    if (await handle.hasEncryptedData()) {
-      if (await promptForPassword(handle, parent)) return handle.list();
+    if (await handle.isEncrypted()) {
+      if (await promptForPassword(handle, parent)) return handle.entries();
     }
     throw err;
   }
@@ -135,8 +132,8 @@ export async function promptForPassword(
     });
     if (pw == null) return false;
     try {
-      await handle.usePassword(pw);
-      await handle.list();
+      await handle.unlock(pw);
+      await handle.entries();
       return true;
     } catch {
       await alertDialog("Wrong password — try again.", {
@@ -155,10 +152,10 @@ export async function unlockedExtract(
   parent: Window | null,
 ): Promise<File> {
   try {
-    return await handle.extractFile(entry);
+    return await extractFile(handle, entry);
   } catch (err) {
-    if (await handle.hasEncryptedData()) {
-      if (await promptForPassword(handle, parent)) return handle.extractFile(entry);
+    if (await handle.isEncrypted()) {
+      if (await promptForPassword(handle, parent)) return extractFile(handle, entry);
     }
     throw err;
   }
@@ -220,7 +217,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
   let handle: ArchiveHandle;
   let entries: ArchiveEntry[];
   try {
-    handle = (await openArchive(blob)) as unknown as ArchiveHandle;
+    handle = await openArchive(blob);
   } catch (err) {
     console.warn("[archiver] extract: open failed", err);
     await alertDialog(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {

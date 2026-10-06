@@ -46,6 +46,9 @@ export interface SkiaTextStyle {
   heightMultiplier?: number;
   halfLeading?: boolean;
   letterSpacing?: number;
+  /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
+   *  cut). CanvasKit draws them; the native binding ignores them for now. */
+  shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
 }
 export interface SkiaStrutStyle {
   strutEnabled?: boolean;
@@ -289,6 +292,12 @@ export interface SkiaImage {
   delete(): void;
 }
 
+export interface SkiaLineMetrics {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly height: number;
+}
+
 export interface SkiaParagraph {
   getAlphabeticBaseline(): number;
   getGlyphPositionAtCoordinate(dx: number, dy: number): PositionWithAffinity;
@@ -297,6 +306,9 @@ export interface SkiaParagraph {
   getMaxIntrinsicWidth(): number;
   getMinIntrinsicWidth(): number;
   getNumberOfLines(): number;
+  /** Per-line metrics (float-wrap segmenting). CanvasKit has it; the native
+   *  binding does not yet, and callers fall back to one line. */
+  getLineMetrics?(): readonly SkiaLineMetrics[];
   getRectsForPlaceholders(): RectWithDirection[];
   getRectsForRange(
     start: number,

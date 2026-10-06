@@ -2,7 +2,8 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // Screensaver runner — the full-screen takeover RUNTIME for a saver visual.
 //
 // This owns HOW a saver runs full-screen: it takes over the screen (a
-// #saver-backdrop element + canvas-grid saver mode + body.saver-active),
+// #saver-backdrop element + body.saver-active; the saver's own desktop layer
+// paints black under it),
 // starts the saver visual, captures ALL input to dismiss it (key / pointer /
 // wheel / touch), saves & restores focus, and keeps a brief post-dismiss
 // "input shield" so the keystroke/click that woke the saver can't also fire a
@@ -15,13 +16,8 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // saver's full-screen visual IS the content.
 
 import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
-import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { screensaverActive } from "../sdk/system/environment/internal/screensaver-state.ts";
-export {
-  screensaverActive,
-  TOPIC_SCREENSAVER_ACTIVE,
-} from "../sdk/system/environment/internal/screensaver-state.ts";
-import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
+import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
 import { captureFocus, restoreFocus, type FocusRestoreToken } from "../sdk/platform/focus.ts";
@@ -36,10 +32,7 @@ async function closeAllMenus() {
   m.closeAllMenus(desktopEnvironment());
 }
 
-// Bus property mirroring the active flag. Subscribers fire with (next, prev) —
-// initial call carries (false, undefined). meta-tracker.js mirrors this topic
-// by STRING (to avoid importing this module's keyboard dependency), so the
-// topic name is load-bearing — don't rename it.
+// The active flag is the system's (screensaver/internal/active.ts); this runner sets it.
 
 const POINTERMOVE_THRESHOLD = 5; // px cumulative before "real" input
 // After a dismiss, keep the input shield up for this long so the keystroke or
@@ -51,7 +44,6 @@ interface SaverRun {
   active: boolean;
   activeOwner: object | null;
   setup: object | null;
-  saverModeOwner: object | null;
   shellStateOwner: object | null;
   activePropertyOwner: object | null;
   activeId: string | null;
@@ -71,7 +63,6 @@ let run: SaverRun = {
   active: false,
   activeOwner: null,
   setup: null,
-  saverModeOwner: null,
   shellStateOwner: null,
   activePropertyOwner: null,
   activeId: null,
@@ -225,9 +216,6 @@ export async function runSaver(
     run.movedSincePicked = 0;
     run.onDismiss = onDismiss;
 
-    run.saverModeOwner = setup;
-    enterSaverMode();
-    if (run.activeOwner !== setup) throw setup;
     run.shellStateOwner = setup;
     setSaverShellState(true);
     if (run.activeOwner !== setup) throw setup;
@@ -282,14 +270,6 @@ export async function runSaver(
       run.shellStateOwner = null;
       try {
         setSaverShellState(false);
-      } catch (error) {
-        cleanupFailures.push(error);
-      }
-    }
-    if (run.saverModeOwner === setup) {
-      run.saverModeOwner = null;
-      try {
-        exitSaverMode();
       } catch (error) {
         cleanupFailures.push(error);
       }
@@ -395,10 +375,6 @@ export function stopSaver() {
   if (run.shellStateOwner === owner) {
     run.shellStateOwner = null;
     attempt(() => setSaverShellState(false));
-  }
-  if (run.saverModeOwner === owner) {
-    run.saverModeOwner = null;
-    attempt(exitSaverMode);
   }
   attempt(() => pointer?.());
   if (run.activePropertyOwner === owner) {

@@ -1,148 +1,235 @@
-// System tray model: the icons running programs and services keep in the
-// tray, as a signal list. `add`/`update`/`remove` edit it; the taskbar
-// (shell/taskbar/tray.ts) only draws it, so the taskbar can be rebuilt without
-// losing an icon and nothing here knows about widgets.
-//
-// An icon is owned by the app whose id (or manifest `trayIds`) matches the
-// icon's id: while it is in the tray the app counts as running, and when the
-// app is torn down its icons leave the tray.
-//
-// Tree reorganization: this file becomes sdk/system/tray.ts (plan § 4.1 (4)).
+/**
+ * Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.
+ *
+ * An icon keeps its program running: a program whose last window closes
+ * stays alive while its icon is in the tray, so a tray icon is how a
+ * program lives in the background. The icon goes when the program ends.
+ *
+ * Give an icon a `menu` and a right-click opens it (so does a click, unless
+ * `Tray.onClick` handles clicks). Set `attention` to draw the eye to it,
+ * and `flashActivity` to pulse it once.
+ *
+ * A program's icon ids are its own: two programs may each have a "main".
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * import "gui/toolkit" for Menu
+ * var menu = Menu.new().add(Menu.new("Hello").onClick {|e| System.print("hi") })
+ * Tray.add({"id": "main", "icon": "px-heart", "label": "Hello", "menu": menu})
+ * Tray.onClick("main") {|e| System.print("clicked") }
+ * System.print(Tray.has("main")) //> true
+ * Tray.remove("main")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { add, onClick, update } from "../../sdk/system/tray.ts";
+ * add({ id: "demo", icon: "px-heart", label: "Demo" });
+ * onClick("demo", () => update("demo", { attention: false }));
+ * ```
+ *
+ * @wren-service
+ */
 
-import { registerTrayIcon, unregisterTrayIcon } from "./apps.ts";
-import { signal, untrack, type ReadSignal, type Signal } from "../std/signal.ts";
-import type { CanvasPixels, ThemeColor } from "../gui/toolkit.ts";
-import type { WidgetId } from "../gui/widget-kernel.ts";
+import {
+  iconById,
+  patchIcon,
+  pulseIcon,
+  putIcon,
+  removeIcon,
+  setHandler,
+  type TrayClickSample,
+  type TrayContextSample,
+} from "./tray/internal/model.ts";
+import { programSpec, type Program } from "./program/internal/program.ts";
+import type { Color, Menu } from "../gui/toolkit.ts";
 
-/** Value-only samples delivered to tray owners; native events never cross the
- * taskbar/app boundary. */
-export interface TrayRect {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly width: number;
-  readonly height: number;
-}
-export interface TrayClickSample extends TrayRect {
-  /** The retained tray control that owns the action, independent of its glyph. */
-  readonly source: WidgetId;
-  readonly x: number;
-  readonly y: number;
-  readonly button: number;
-  readonly clickCount: number;
-  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
-  readonly bounds: TrayRect;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly alt: boolean;
-  readonly shift: boolean;
-}
-export interface TrayContextSample {
-  readonly x: number;
-  readonly y: number;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly modifiers: {
-    readonly shift: boolean;
-    readonly alt: boolean;
-    readonly ctrl: boolean;
-    readonly meta: boolean;
-  };
-  readonly bounds: TrayRect;
-}
+export type {
+  TrayClickSample,
+  TrayContextSample,
+  TrayModifiers,
+  TrayRect,
+} from "./tray/internal/model.ts";
 
+/** An icon: what the tray shows for it. */
 export interface TrayIconSpec {
+  /** Its id, the program's own name for it. */
   id: string;
+  /** Its tooltip. */
   label?: string;
-  /** Pixelarticon class string used as the glyph. */
+  /** Its glyph: a pixel icon's class (`px-heart`). */
   icon?: string | null;
-  /** A raster glyph instead of a pixelarticon — a guest program's own
-   * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
-   * size; `icon` is ignored while it is set. */
-  pixels?: CanvasPixels | null;
-  /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
-  color?: ThemeColor;
-  attention?: unknown;
-  playing?: unknown;
-  /** Invoked with a renderer-owned, value-only pointer sample. */
-  onClick?: (sample: TrayClickSample) => void;
-  onContextMenu?: (sample: TrayContextSample) => void;
-  /** Three normalized equalizer levels used by playing tray icons. */
-  equalizer?: readonly [number, number, number];
+  /** A tint for its glyph (a theme colour, so it follows the accent). */
+  color?: Color;
+  /** Draws the eye: the icon is held down and pulses a dot. */
+  attention?: boolean;
+  /** Shows a small equalizer instead of the glyph (something is playing). */
+  playing?: boolean;
+  /** The equalizer's three bar levels, 0 to 1. */
+  equalizer?: readonly number[];
+  /** Opened by a right-click (and by a click, with no click handler). */
+  menu?: Menu | null;
 }
 
-/** One icon in the tray. Its identity is stable from `add` to `remove`;
- * `update` changes its spec in place. */
-export interface TrayIcon {
-  readonly id: string;
-  readonly spec: ReadSignal<TrayIconSpec>;
-  /** Counts `flashActivity` calls; the tray pulses the glyph on each one. */
-  readonly activity: ReadSignal<number>;
+/** What changes on an icon: any of its fields but its id. */
+export type TrayIconPatch = Partial<Omit<TrayIconSpec, "id">>;
+
+/** Whose icon it is, and how long it stays. */
+export interface TrayOptions {
+  /** The calling program: its icons' ids are its own (supplied for a script). */
+  readonly program?: Program;
+  /** The icon, or the handler, goes when this is aborted (supplied for a script). */
+  readonly signal?: AbortSignal;
 }
 
-type TrayRecord = TrayIcon & {
-  readonly spec: Signal<TrayIconSpec>;
-  readonly activity: Signal<number>;
-  /** The registry's ownership token for this icon. */
-  readonly token: object;
-};
-
-const records = new Map<string, TrayRecord>();
-const icons = signal<readonly TrayIcon[]>([]);
-
-/** The icons in the tray, in the order they were added. */
-export const trayIcons: ReadSignal<readonly TrayIcon[]> = icons;
-
-function drop(record: TrayRecord): void {
-  if (records.get(record.id) !== record) return;
-  records.delete(record.id);
-  unregisterTrayIcon(record.id, record.token);
-  icons.set(icons.get().filter((icon) => icon !== record));
+/** The tray's id for a program's icon: an app's program names its icons
+ *  under its app id, so they are owned by it and never collide with another
+ *  program's. */
+function trayId(id: string, options: TrayOptions): string {
+  const app = options.program ? programSpec(options.program).app : "";
+  return app && id !== app ? `${app}:${id}` : id;
 }
 
-/** Put an icon in the tray, or replace the spec of the one with this id. */
-export function add(spec: TrayIconSpec): void {
+/**
+ * Puts an icon in the tray, or changes the one with this id (its handlers stay).
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "clock", "icon": "px-clock", "label": "Clock"})
+ * Tray.add({"id": "clock", "icon": "px-clock", "label": "12:00"})
+ * Tray.remove("clock")
+ * ```
+ */
+export function add(spec: TrayIconSpec, options: TrayOptions = {}): void {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
-  const existing = records.get(spec.id);
-  if (existing) {
-    existing.spec.set({ ...spec });
-    return;
-  }
-  const record: TrayRecord = {
-    id: spec.id,
-    spec: signal({ ...spec }),
-    activity: signal(0),
-    token: {},
-  };
-  records.set(spec.id, record);
-  icons.set([...icons.get().filter((icon) => icon.id !== spec.id), record]);
-  registerTrayIcon(record.id, record.token, () => drop(record));
+  const id = trayId(spec.id, options);
+  const icon = putIcon({ ...spec, id });
+  options.signal?.addEventListener(
+    "abort",
+    () => {
+      if (iconById(id) === icon) removeIcon(id);
+    },
+    { once: true },
+  );
 }
 
-/** True while an icon with this id is in the tray. */
-export function has(id: string): boolean {
-  return records.has(id);
+/** Whether an icon with this id is in the tray. */
+export function has(id: string, options: TrayOptions = {}): boolean {
+  return iconById(trayId(id, options)) !== null;
 }
 
-/** Merge `patch` into the spec of the icon with this id, if it is in the tray. */
-export function update(id: string, patch: Partial<TrayIconSpec>): void {
-  const record = records.get(id);
-  if (!record) return;
-  record.spec.set({ ...untrack(() => record.spec.get()), ...patch });
+/**
+ * Changes some of the icon's fields, if it is in the tray.
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "mail", "icon": "px-mail"})
+ * Tray.update("mail", {"attention": true, "label": "3 new"})
+ * Tray.remove("mail")
+ * ```
+ */
+export function update(id: string, patch: TrayIconPatch, options: TrayOptions = {}): void {
+  patchIcon(trayId(id, options), patch);
 }
 
-/** Pulse the icon once to show activity (network traffic, a sync). */
-export function flashActivity(id: string): void {
-  const record = records.get(id);
-  if (!record) return;
-  record.activity.set(untrack(() => record.activity.get()) + 1);
+/** Pulses the icon once (network traffic, a sync). */
+export function flashActivity(id: string, options: TrayOptions = {}): void {
+  pulseIcon(trayId(id, options));
 }
 
-/** Take the icon with this id out of the tray. */
-export function remove(id: string): void {
-  const record = records.get(id);
-  if (record) drop(record);
+/** Takes the icon out of the tray. */
+export function remove(id: string, options: TrayOptions = {}): void {
+  removeIcon(trayId(id, options));
+}
+
+/**
+ * Draws the icon from pixels instead of its glyph: `rgba` is width × height × 4 bytes; empty goes back to the glyph.
+ *
+ * In Wren the bytes are a String (one byte per character).
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "dot"})
+ * var red = [255, 0, 0, 255].map {|b| String.fromByte(b) }.join()
+ * Tray.setPixels("dot", 1, 1, red)
+ * Tray.remove("dot")
+ * ```
+ */
+export function setPixels(
+  id: string,
+  width: number,
+  height: number,
+  rgba: Uint8Array,
+  options: TrayOptions = {},
+): void {
+  const pixels =
+    rgba.length && width > 0 && height > 0
+      ? { width, height, data: new Uint8ClampedArray(rgba) }
+      : null;
+  patchIcon(trayId(id, options), { pixels });
+}
+
+/**
+ * Calls handler when the icon is clicked (replacing its click handler).
+ *
+ * `e.clickCount` is 2 for a double-click; `e.x` and `e.y` say where.
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "main", "icon": "px-heart"})
+ * Tray.onClick("main") {|e| System.print("clicked %(e.clickCount)") }
+ * Tray.remove("main")
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onClick(
+  id: string,
+  handler: (e: TrayClickSample) => void,
+  options: TrayOptions = {},
+): void {
+  const key = trayId(id, options);
+  setHandler(key, "click", handler);
+  options.signal?.addEventListener(
+    "abort",
+    () => {
+      if (iconById(key)?.handlers.get().click === handler) setHandler(key, "click", null);
+    },
+    { once: true },
+  );
+}
+
+/**
+ * Calls handler when the icon is right-clicked (replacing its menu, if it has one).
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "main", "icon": "px-heart"})
+ * Tray.onContextMenu("main") {|e| System.print("at %(e.x), %(e.y)") }
+ * Tray.remove("main")
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onContextMenu(
+  id: string,
+  handler: (e: TrayContextSample) => void,
+  options: TrayOptions = {},
+): void {
+  const key = trayId(id, options);
+  setHandler(key, "contextMenu", handler);
+  options.signal?.addEventListener(
+    "abort",
+    () => {
+      if (iconById(key)?.handlers.get().contextMenu === handler)
+        setHandler(key, "contextMenu", null);
+    },
+    { once: true },
+  );
 }

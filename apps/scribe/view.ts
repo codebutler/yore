@@ -6,6 +6,7 @@
 // file's point of view) — no app-local DOM driver needed.
 
 import {
+  Menu,
   SectionHeader,
   Box,
   Span,
@@ -34,10 +35,11 @@ import {
   percent,
   type CodeEditorDiagnostic,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   DICT_MIN_PX,
@@ -48,8 +50,6 @@ import {
   stackRows,
   variableRows,
   type ScribeDebugState,
-  type StackRow,
-  type VariableRow,
 } from "./store.ts";
 import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
 import {
@@ -59,8 +59,8 @@ import {
   type Snippet,
 } from "../../sdk/system/scripting.ts";
 import { APPS } from "../../sdk/system/apps.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wrenEditorPrefs } from "../../sdk/wren/language/editor-prefs.ts";
 import {
   FIND_REFERENCES_CHORD,
   NEXT_PROBLEM_CHORD,
@@ -117,8 +117,8 @@ function dictRowView(
     .items("stretch")
     .wFull()
     .align("left")
-    .bg(transparent())
-    .color(fg(1))
+    .background(transparent())
+    .foreground(fg(1))
     .noBorder()
     .rounded(0)
     .minW(0)
@@ -127,13 +127,13 @@ function dictRowView(
     .padB(4)
     .padL(28)
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.12)))
-    .focusStyle((s) => s.bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
+    .hover(new Style().background(accent(0.12)))
+    .active(new Style().background(accent(0.12)))
+    .focusStyle(new Style().background(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).codeFont().size(12).color(accent(1)).ellipsis());
+    .child(new Span(item.sig).codeFont().size(12).foreground(accent(1)).ellipsis());
   if (item.desc) {
-    btn.child(new Span(item.desc).size(11).color(fg(0.6)).ellipsis()).tooltip(item.desc);
+    btn.child(new Span(item.desc).size(11).foreground(fg(0.6)).ellipsis()).tooltip(item.desc);
   }
   return btn;
 }
@@ -145,7 +145,7 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .padR(10)
       .padB(4)
       .padL(28)
-      .color(fg(0.6))
+      .foreground(fg(0.6))
       .size(12)
       .italic()
       .text(item.text);
@@ -158,7 +158,7 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .padL(18)
       .size(11)
       .letterSpacing(0.04)
-      .color(fg(0.45));
+      .foreground(fg(0.45));
   }
   return dictRowView(item, onInsert);
 }
@@ -173,12 +173,14 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .padY(6)
     .cursor("pointer")
     .noSelect()
-    .hover((s) => s.bg(fg(0.04)))
+    .hover(new Style().background(fg(0.04)))
     .onClick(() => open.set(!open.get()))
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
   if (group.idLabel) {
-    head.child(new Spacer()).child(new Span(group.idLabel).color(fg(0.45)).size(12).codeFont());
+    head
+      .child(new Spacer())
+      .child(new Span(group.idLabel).foreground(fg(0.45)).size(12).codeFont());
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -199,7 +201,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
     .w(DICT_DEFAULT_PX)
     .minW(DICT_MIN_PX)
     .maxW(percent(60))
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderLeft(fg(0.15))
     .clip()
     .child(header)
@@ -220,9 +222,10 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
   return new ToolButton()
     .child(new Icon("book"))
     .child(new Span("Dictionary"))
-    .bg(transparent())
+    .background(transparent())
     .tooltip("Toggle the Dictionary panel")
-    .selected(open, (s) => s.bg(accent(0.15)).color(accent(1)))
+    .bindSelected(open)
+    .selectedStyle(new Style().background(accent(0.15)).foreground(accent(1)))
     .onClick(() => onClick());
 }
 
@@ -230,7 +233,7 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
   return new ToolButton()
     .child(new Icon(icon))
     .tooltip(tip)
-    .semantics({ label: tip })
+    .ariaLabel(tip)
     .onClick(() => onClick());
 }
 
@@ -250,43 +253,46 @@ function debugPaneView(
   selectedFrame: Signal<number>,
   running: () => boolean,
 ): Widget {
-  const stack = new DataTable<StackRow>()
+  const stack = new DataTable()
     .columns([
-      { id: "function", header: "Function", accessor: (row) => row.label, width: 230 },
-      {
-        id: "line",
-        header: "Line",
-        accessor: (row) => row.line ?? "",
-        width: 56,
-        align: "right",
-      },
-    ])
-    .bindData(computed(() => (pause.get() ? stackRows(pause.get()!) : [])))
-    .rowClass((row) => (row.frame === selectedFrame.get() ? "is-selected" : null))
-    .configureRow((row, _index, widget) => {
-      if (row.frame < 0) widget.opacity(0.55);
-    })
-    .onRowClick((row) => {
-      if (row.frame >= 0) selectedFrame.set(row.frame);
-    });
-  const locals = new DataTable<VariableRow>()
-    .columns([
-      { id: "name", header: "Name", accessor: (row) => row.name, width: 72 },
-      { id: "value", header: "Value", accessor: (row) => row.value, width: 110 },
-      { id: "type", header: "Type", accessor: (row) => row.type, width: 60 },
-      { id: "scope", header: "Scope", accessor: (row) => row.scope, width: 52 },
+      { id: "function", header: "Function", width: 230 },
+      { id: "line", header: "Line", width: 56, align: "right" },
     ])
     .bindData(
       computed(() => {
         const current = pause.get();
-        return current ? variableRows(current, selectedFrame.get()) : [];
+        const frame = selectedFrame.get();
+        return (current ? stackRows(current) : []).map((row, i) => ({
+          id: String(i),
+          cells: [row.label, row.line ?? ""],
+          selected: row.frame === frame,
+          // A frame the debugger cannot show (a native one) is dimmed.
+          muted: row.frame < 0,
+        }));
+      }),
+    )
+    .rowSelection()
+    .onRowClick(({ id }) => {
+      const current = pause.get();
+      const row = current ? stackRows(current)[Number(id)] : undefined;
+      if (row && row.frame >= 0) selectedFrame.set(row.frame);
+    });
+  const locals = new DataTable()
+    .columns([
+      { id: "name", header: "Name", width: 72 },
+      { id: "value", header: "Value", width: 110 },
+      { id: "type", header: "Type", width: 60 },
+      { id: "scope", header: "Scope", width: 52 },
+    ])
+    .bindData(
+      computed(() => {
+        const current = pause.get();
+        return (current ? variableRows(current, selectedFrame.get()) : []).map((row, i) => ({
+          id: String(i),
+          cells: [row.name, row.value, row.type, row.scope],
+        }));
       }),
     );
-  // rowClass is read at render time: repaint the highlight on a new selection.
-  effect(() => {
-    selectedFrame.get();
-    stack.refresh();
-  });
   const section = (title: string, table: Widget) =>
     new Box()
       .flexCol()
@@ -312,7 +318,7 @@ function debugPaneView(
     .w(DEBUG_DEFAULT_PX)
     .minW(DEBUG_MIN_PX)
     .maxW(percent(60))
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderLeft(fg(0.15))
     .clip()
     .bindOpacity(computed(() => (running() ? 0.55 : 1)))
@@ -373,6 +379,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // language effects (the prompt asks the service itself).
   let replSource = "";
   const language = createWrenLanguageService({
+    // Code ▸ Type Checking, the desktop's setting for scripts.
+    typing: () => wrenEditorPrefs().typing.get(),
     library: () => wrenLibrary().get(),
     provider: {
       units: () => [
@@ -391,11 +399,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
   };
   // The editor has already moved the caret to the pressed place.
-  const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
-    label: c.label,
-    iconName: c.icon,
-    action: () => c.run(),
-  });
+  const commandItem = (c: { icon: string; label: string; run(): void }): Menu =>
+    new Menu(c.label).icon(c.icon).onClick(() => c.run());
   // Find All References lists into the References tab under the editor (the
   // Console's neighbour); a rename is one step in this script's history.
   const bottomTab = signal<"console" | "references" | "problems">("console");
@@ -443,18 +448,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     formatOnSave: opts.formatOnSave,
     save: () => opts.onSave(),
     moreMenuItems: () => [
-      { separator: true },
-      {
-        label: "Toggle Breakpoint",
-        iconName: "circle",
-        shortcut: "F9",
-        action: () => opts.onToggleBreakpoint(caretLine.get()),
-      },
-      { separator: true },
+      new Menu().separator(),
+      new Menu("Toggle Breakpoint")
+        .icon("circle")
+        .shortcutHint("F9")
+        .onClick(() => opts.onToggleBreakpoint(caretLine.get())),
+      new Menu().separator(),
       ...bookmarkCommands(editor).map(commandItem),
-      { separator: true },
+      new Menu().separator(),
       ...foldCommands(editor).map(commandItem),
-      { separator: true },
+      new Menu().separator(),
       ...findMenuItems(() => editor),
     ],
   });
@@ -510,48 +513,36 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     return { type: "consume" };
   });
   /** The titlebar menu's Code submenu. */
-  function codeMenuItems(): MenuItem[] {
+  function codeMenuItems(): Menu[] {
     return [
-      {
-        label: "Go to Definition",
-        iconName: "arrow-right",
-        shortcut: "F12",
-        action: () => void code.goToDefinition(),
-      },
-      {
-        label: "Find All References",
-        iconName: "bulletlist",
-        shortcut: formatShortcut(FIND_REFERENCES_CHORD),
-        action: () => void code.findReferences(),
-      },
-      {
-        label: "Rename Symbol…",
-        iconName: "pencil",
-        shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
-        action: () => code.renameSymbol(),
-      },
-      { separator: true },
-      {
-        label: "Next Problem",
-        iconName: "arrow-down",
-        shortcut: formatShortcut(NEXT_PROBLEM_CHORD),
-        action: () => void code.goToProblem(true),
-      },
-      {
-        label: "Previous Problem",
-        iconName: "arrow-up",
-        shortcut: formatShortcut(PREVIOUS_PROBLEM_CHORD),
-        action: () => void code.goToProblem(false),
-      },
-      { label: "Problems", iconName: "warning-diamond", action: showProblems },
-      { separator: true },
+      new Menu("Go to Definition")
+        .icon("arrow-right")
+        .shortcutHint("F12")
+        .onClick(() => void code.goToDefinition()),
+      new Menu("Find All References")
+        .icon("bulletlist")
+        .shortcutHint(formatShortcut(FIND_REFERENCES_CHORD))
+        .onClick(() => void code.findReferences()),
+      new Menu("Rename Symbol…")
+        .icon("pencil")
+        .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
+        .onClick(() => code.renameSymbol()),
+      new Menu().separator(),
+      new Menu("Next Problem")
+        .icon("arrow-down")
+        .shortcutHint(formatShortcut(NEXT_PROBLEM_CHORD))
+        .onClick(() => void code.goToProblem(true)),
+      new Menu("Previous Problem")
+        .icon("arrow-up")
+        .shortcutHint(formatShortcut(PREVIOUS_PROBLEM_CHORD))
+        .onClick(() => void code.goToProblem(false)),
+      new Menu("Problems").icon("warning-diamond").onClick(showProblems),
+      new Menu().separator(),
       ...code.commandMenuItems(),
-      {
-        label: "Format on Save",
-        indicator: "check",
-        current: opts.formatOnSave.get(),
-        action: () => opts.setFormatOnSave(!opts.formatOnSave.get()),
-      },
+      new Menu("Format on Save")
+        .indicator("check")
+        .checked(!!opts.formatOnSave.get())
+        .onClick(() => opts.setFormatOnSave(!opts.formatOnSave.get())),
     ];
   }
 
@@ -578,42 +569,44 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const notPaused = computed(() => debugState.get() !== "paused");
   const toolbar = new Toolbar()
     .child(
-      toolButton("play", "Run", "Run editor source (Ctrl-R)", () =>
-        cx.dispatch("run"),
-      ).bindDisabled(busy),
+      toolButton("play", "Run", "Run editor source (Ctrl-R)", () => cx.dispatch("run")).bindEnabled(
+        computed(() => !busy.get()),
+      ),
     )
     .child(
       toolButton("stop", "Stop", "Stop the script and reset its VM", () =>
         cx.dispatch("stop"),
-      ).bindDisabled(computed(() => !busy.get())),
+      ).bindEnabled(computed(() => busy.get())),
     )
     .child(
       toolButton("reload", "Reset VM", "Reset the VM (clears all defined vars and classes)", () =>
         cx.dispatch("reset-vm"),
-      ).bindDisabled(busy),
+      ).bindEnabled(computed(() => !busy.get())),
     )
     .child(new ToolbarSeparator())
     .child(
-      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindDisabled(notPaused),
-    )
-    .child(
-      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindDisabled(
-        computed(() => debugState.get() !== "running"),
+      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(
-      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindDisabled(
-        notPaused,
+      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindEnabled(
+        computed(() => debugState.get() === "running"),
       ),
     )
     .child(
-      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindDisabled(
-        notPaused,
+      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(
-      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindDisabled(
-        notPaused,
+      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindEnabled(
+        computed(() => !notPaused.get()),
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(new ToolbarSeparator())
@@ -629,7 +622,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // The code Outline: the script's classes and members, left of the text.
   const outlinePane = new Box()
     .flexCol()
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderRight(fg(0.15))
     .clip()
     .child(
@@ -679,14 +672,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     min: OUTLINE_MIN_PX,
     defaultPx: OUTLINE_DEFAULT_PX,
     persistKey: "scribe.outlineWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
   })
     .grow()
     .minW(0)
-    .minH(60)
-    .bindShowA(outlineOpen, { persist: true });
+    .minH(60);
+  outlineOpen.set(codePane.storedShown("a") ?? outlineOpen.get());
+  codePane.bindShowA(outlineOpen);
   const editorArea = new SplitView(
     codePane,
     debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
@@ -739,22 +734,21 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   // The Console alone until Find All References or the Problems list is
   // first asked for; then a Console | References | Problems strip.
-  const bottomTabs = new TabbedPane(
+  const bottomTabs = new TabbedPane<"console" | "references" | "problems">(
     [
       { value: "console", label: "Console" },
       { value: "references", label: "References" },
       { value: "problems", label: "Problems" },
     ],
-    bottomTab,
     { variant: "subtle" },
   )
-    .flexNone()
-    .borderTop(fg(0.15))
-    .bindVisible(referencesUsed)
+    .bindValue(bottomTab)
+    .onChange((value) => bottomTab.set(value))
     .pane("console", replPane.grow().minH(0))
-    .pane("references", references.root.bg(bgInput()))
-    .pane("problems", problemsView.root.bg(bgInput()));
-  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
+    .pane("references", references.root.background(bgInput()))
+    .pane("problems", problemsView.root.background(bgInput()));
+  bottomTabs.strip.borderTop(fg(0.15)).bindVisible(referencesUsed);
+  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs);
 
   const verticalSplit = new SplitView(editorArea, bottomPane, {
     axis: "y",
@@ -766,7 +760,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bg(bgInput());
+  }).background(bgInput());
 
   const dictPane = dictionaryPaneView((snippet) => {
     editor.insertAtEnd(snippet.text, snippet.cursorOffset);
@@ -778,16 +772,22 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     fixedPane: "b",
     min: DICT_MIN_PX,
     persistKey: "scribe.dictionaryWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bindShowB(dictOpen, { persist: true });
+  });
+  dictOpen.set(mainSplit.storedShown("b") ?? dictOpen.get());
+  mainSplit.bindShowB(dictOpen);
 
-  const outlineToggle = new StatusToggle(outlineOpen, {
+  const outlineToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide the Outline",
     tipOff: "Show the Outline",
-  }).mR(6);
+  })
+    .bindPressed(outlineOpen)
+    .onToggle((on) => outlineOpen.set(on))
+    .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
@@ -871,7 +871,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   };
 }
 
-function statusColor(state: "running" | "error" | null): ThemeColor {
+function statusColor(state: "running" | "error" | null): Color {
   if (state === "running") return accent(1);
   if (state === "error") return warn(1);
   return fg(0.5);

@@ -1,5 +1,5 @@
 // Arkanoid wallpaper entry. Fullscreen takeover; visible windows act as
-// bricks and get nudged/collapsed on hit. Game logic in ./game.js.
+// bricks and get nudged/collapsed on hit. Game logic in ./game.ts; its picture is drawn in ./arkanoid-worker.ts.
 
 import * as ToyShellRaw from "../../sdk/lib/toy-shell.ts";
 import type {
@@ -17,7 +17,10 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "arkanoid", profile: "scene" });
+    host = ToyShell.makeWallpaperHost({
+      id: "arkanoid",
+      painter: new URL("./arkanoid-worker.ts", import.meta.url),
+    });
     host.requestQuit = stop;
     game = createGame(host);
   }

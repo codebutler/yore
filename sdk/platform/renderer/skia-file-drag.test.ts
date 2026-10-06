@@ -5,6 +5,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree, type SkiaPointerSample } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -348,8 +349,8 @@ test("a recognized drag suppresses ordinary click activation", () => {
   const app = fixture();
   let presses = 0;
   try {
-    app.source
-      .onPress(() => {
+    widgetKernel(app.source)
+      .onPressEvent(() => {
         presses++;
       })
       .flush();
@@ -371,8 +372,8 @@ for (const completion of ["drop", "end", "session"] as const)
     let presses = 0;
     let replacement = false;
     try {
-      app.source
-        .onPress(() => {
+      widgetKernel(app.source)
+        .onPressEvent(() => {
           presses++;
         })
         .flush();
@@ -401,8 +402,8 @@ test("invalidated drag start cancels its original click acquisition", () => {
   const app = fixture();
   let presses = 0;
   try {
-    app.source
-      .onPress(() => {
+    widgetKernel(app.source)
+      .onPressEvent(() => {
         presses++;
       })
       .fileDragSource({

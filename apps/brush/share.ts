@@ -18,7 +18,12 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
-import { hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import {
+  hexColor,
+  type VectorCanvas,
+  type VectorCanvasNode,
+  type VectorCanvasState,
+} from "../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
@@ -123,7 +128,18 @@ export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): v
   });
 }
 
-export function startCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
+// The artwork's size: the cursor layer's scene matches it.
+function artSize(entry: BrushShareEntry): { width: number; height: number } {
+  const art = entry.baseSurface;
+  if (!art?.current()) return { width: 1, height: 1 };
+  return { width: art.surface.width(), height: art.surface.height() };
+}
+
+function emptyCursorsScene(entry: BrushShareEntry): VectorCanvasState {
+  return { ...artSize(entry), content: [], overlay: [] };
+}
+
+export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): void {
   const share = shareState(entry);
   if (!share || share.rafId) return;
   const tick = () => {
@@ -140,18 +156,18 @@ export function startCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
   share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
+export function stopCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): void {
   const share = shareState(entry);
   if (share?.rafId) cancelAnimationFrame(share.rafId);
   if (share) share.rafId = null;
-  cursors.scene([]);
+  cursors.scene(emptyCursorsScene(entry));
 }
 
-function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
-  const primitives: CanvasPrimitive[] = [];
+function renderCursors(entry: BrushShareEntry, cursors: VectorCanvas): void {
+  const nodes: VectorCanvasNode[] = [];
   const share = shareState(entry);
   if (!share) {
-    cursors.scene([]);
+    cursors.scene(emptyCursorsScene(entry));
     return;
   }
   const awareness = share.awareness;
@@ -162,37 +178,34 @@ function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
     const user = st?.user;
     if (!cursor || !user) continue;
     const color = cursorColorForPubkey(user.pubkey || String(clientId));
-    primitives.push({
-      type: "path",
-      commands: [
-        { type: "move", to: [cursor.x, cursor.y] },
-        { type: "line", to: [cursor.x + 10, cursor.y + 4] },
-        { type: "line", to: [cursor.x + 4, cursor.y + 10] },
-        { type: "close" },
+    const paint = { type: "solid" as const, color: hexColor(color) };
+    nodes.push({
+      kind: "path",
+      rings: [
+        [
+          { x: cursor.x, y: cursor.y },
+          { x: cursor.x + 10, y: cursor.y + 4 },
+          { x: cursor.x + 4, y: cursor.y + 10 },
+        ],
       ],
-      fill: hexColor(color),
+      paint,
     });
     const name = user.name || "";
     if (name) {
       const w = name.length * 7 + 6;
-      primitives.push(
+      nodes.push(
+        { kind: "rectangle", x: cursor.x + 10, y: cursor.y + 10, width: w, height: 14, paint },
         {
-          type: "rectangle",
-          origin: [cursor.x + 10, cursor.y + 10],
-          size: [w, 14],
-          fill: hexColor(color),
-        },
-        {
-          type: "text",
-          at: [cursor.x + 13, cursor.y + 12],
-          text: name,
-          color: hexColor("#ffffff"),
-          size: 11,
-          family: "display",
-          baseline: "top",
+          kind: "text",
+          x: cursor.x + 13,
+          y: cursor.y + 20,
+          value: name,
+          fontFamily: "'VT323', monospace",
+          fontSize: 11,
+          paint: { type: "solid", color: hexColor("#ffffff") },
         },
       );
     }
   }
-  cursors.scene(primitives);
+  cursors.scene({ ...artSize(entry), content: [], overlay: nodes });
 }

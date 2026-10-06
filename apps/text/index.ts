@@ -9,6 +9,7 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   readById,
@@ -29,7 +30,6 @@ import {
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   markDocumentEdited,
   noteDocumentParticipants,
@@ -41,12 +41,14 @@ import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.t
 import * as share from "./share.ts";
 import {
   createVoice,
-  preferredEngine,
+  DEFAULT_VOICE,
   preferredRate,
-  setPreferredEngine,
+  preferredVoice,
+  setPreferredVoice,
+  splitIntoChunks,
+  voiceGroups,
+  type Voice,
 } from "../../sdk/system/speech.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
-import { splitSpeechChunks } from "../../sdk/system/speech/internal/chunk.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
@@ -125,19 +127,6 @@ function isWinVisible(win: WinHandle): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-// sdk/system/speech/internal/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
-// Map-based grouping infers to `any[]`) — annotate its actual runtime shape
-// here rather than letting `any` leak into this file's callbacks.
-interface VoiceEngineOption {
-  id: string;
-  label: string;
-  short: string;
-}
-interface VoiceEngineGroup {
-  group: string;
-  engines: VoiceEngineOption[];
-}
-
 export function create() {
   // Word Wrap: one setting for every Text window, persisted.
   let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
@@ -164,57 +153,51 @@ export function create() {
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle): MenuItem[] => {
+    extraMenuItems: (win: WinHandle): Menu[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: "Word Wrap",
-          indicator: "check",
-          current: wordWrap,
-          action: () => setWordWrap(!wordWrap),
-        },
-        { separator: true },
-        {
-          label: speakingEntry === entry ? "Stop Speaking" : "Speak",
-          action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
-        },
-        {
-          label: "Voice",
-          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
-            { header: group },
-            ...engines.map(
-              (e: VoiceEngineOption): MenuItem => ({
-                label: e.short,
-                indicator: "radio",
-                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-                current: e.id === preferredEngine(),
-                action: () => setPreferredEngine(e.id),
-              }),
+        new Menu().separator(),
+        new Menu("Word Wrap")
+          .indicator("check")
+          .checked(wordWrap)
+          .onClick(() => void setWordWrap(!wordWrap)),
+        new Menu().separator(),
+        new Menu(speakingEntry === entry ? "Stop Speaking" : "Speak").onClick(() => {
+          if (speakingEntry === entry) stopSpeaking();
+          else if (entry) void speakDocument(entry);
+        }),
+        new Menu("Voice").replaceItems(
+          voiceGroups().flatMap(({ group, voices }) => [
+            new Menu(group).header(),
+            ...voices.map((e) =>
+              new Menu(e.short)
+                .indicator("radio")
+                .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
+                .checked(e.id === preferredVoice())
+                .onClick(() => void setPreferredVoice(e.id)),
             ),
           ]),
-        },
-        { separator: true },
-        {
-          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        ),
+        new Menu().separator(),
+        new Menu(entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
-  let voice: ReturnType<typeof createVoice> | null = null;
+  let voice: Voice | null = null;
   let speakingEntry: TextEntry | null = null;
   let speakToken = 0;
 
   async function speakDocument(entry: TextEntry): Promise<void> {
     stopSpeaking();
-    const chunks = splitSpeechChunks(entry.view.editor.getValue());
+    const chunks = splitIntoChunks(entry.view.editor.getValue());
     if (!chunks.length) return;
     if (!voice) voice = createVoice();
-    voice.setEngine(preferredEngine());
-    voice.setRate(preferredRate());
+    voice.voice = preferredVoice();
+    voice.rate = preferredRate();
     voice.unlock();
     const token = ++speakToken;
     speakingEntry = entry;
@@ -558,7 +541,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
+  // Status payload forwarded from sdk/net/yorelink/doc.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather

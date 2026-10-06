@@ -15,7 +15,6 @@ import {
   SectionHeader,
   Spacer,
   signal,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -26,6 +25,7 @@ import {
 import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export interface CalendarViewOpts {
   miniMonth: Widget;
@@ -58,15 +58,17 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   // signal on click and mirrors that into the app action via onChange.
   const tabs = new Segmented<string>(
     VIEW_NAMES.map((v) => ({ value: v, label: VIEW_LABELS[v] })),
-    viewSig,
-    { variant: "pill", onChange: (value) => opts.onSelectView(value as ViewName) },
+    { variant: "pill" },
   )
+    .bindValue(viewSig)
+    .onChange((value) => viewSig.set(value))
+    .onChange((value) => opts.onSelectView(value as ViewName))
     // Fixed width so the four pill segments render equal (they `.grow()`),
     // and a hair of left margin so the strip isn't flush against the frame.
     .w(300)
     .flexNone()
     .mL(2);
-  const title = new Span().weight(700).size(16).color(fg(0.9)).align("center");
+  const title = new Span().weight(700).size(16).foreground(fg(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")
     .tooltip("Jump to today")
@@ -87,7 +89,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
       else activeCategories.delete(cat.key);
       opts.onFilterChange(new Set(activeCategories));
     });
-    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(hex(cat.color));
+    const swatch = new Box().w(10).h(10).rounded(2).flexNone().background(hex(cat.color));
     const name = new Span().text(cat.label);
     return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
   });
@@ -103,7 +105,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .minH(0)
     .scroll()
     .thinScrollbar()
-    .bg(accent(0.03))
+    .background(accent(0.03))
     .children([opts.miniMonth, catSection]);
 
   // ── view host (the grid) ─────────────────────────────────────────────────
@@ -130,7 +132,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   });
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, split]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([toolbar, split]);
 
   return {
     root,

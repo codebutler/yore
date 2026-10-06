@@ -13,6 +13,7 @@ import {
   accentColor as accent,
   autoLength,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
@@ -23,7 +24,7 @@ import {
   removeShare,
   pauseShare,
   linkFor,
-  type ShareRecord,
+  type SyncShare,
 } from "./store.ts";
 import { parseJoinParams } from "../../sdk/system/sync/invite.ts";
 
@@ -49,7 +50,7 @@ async function copyText(text: string): Promise<boolean> {
 
 function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "dispose"> {
   // The new-folder prompt belongs to this control panel's window.
-  const shares = signal<ShareRecord[]>([]);
+  const shares = signal<SyncShare[]>([]);
   const status = signal("");
   const joinDraft = signal("");
 
@@ -117,7 +118,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       return;
     }
     try {
-      const rec = await joinWithLink(params.secret, params.hostPubkey);
+      const rec = await joinWithLink(url.href);
       joinInput.value("");
       joinDraft.set("");
       shares.set(await loadShares());
@@ -132,14 +133,14 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     computed(() => (shares.get().length ? shares.get() : [null])),
     (item) => {
       if (!item) return new EmptyState("No synced folders yet.");
-      const s = item as ShareRecord;
+      const s = item as SyncShare;
       return new Box()
         .flexCol()
         .gap(4)
         .padY(6)
         .padX(4)
-        .hover((st) => st.bg(accent(0.08)))
-        .child(new Span().color(fg(0.95)).text(s.paused ? `${s.name} (paused)` : s.name))
+        .hover(new Style().background(accent(0.08)))
+        .child(new Span().foreground(fg(0.95)).text(s.paused ? `${s.name} (paused)` : s.name))
         .child(new Span().opacity(0.7).size(13).ellipsis().text(s.localRoot))
         .child(
           new Box()
@@ -147,7 +148,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
             .gap(6)
             .child(
               tintBtn("Copy invite").onClick(async () => {
-                const ok = await copyText(linkFor(s));
+                const ok = await copyText(await linkFor(s));
                 status.set(ok ? "Invite link copied." : "Clipboard unavailable.");
               }),
             )

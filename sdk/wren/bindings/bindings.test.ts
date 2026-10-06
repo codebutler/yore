@@ -9,7 +9,6 @@ import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
 import { Files } from "../generated/system/files/Files.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
-import { WRENCH_DESCRIPTORS } from "../runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
 import { emitWrenModule } from "./emit-wren.ts";
@@ -18,7 +17,7 @@ import { bindingClass } from "./model.ts";
 
 const GENERATED = GENERATED_MODULES.flatMap((m) => m.descriptors);
 /** Every descriptor that ships: the generated ones, then Wrench's. */
-const REGISTERED = [...GENERATED, ...WRENCH_DESCRIPTORS];
+const REGISTERED = [...GENERATED];
 
 /** A program that imports every class of every generated module. */
 const IMPORT_ALL = GENERATED_MODULES.map(
@@ -68,9 +67,19 @@ describe("compile gate", () => {
   // under `bun test --parallel=4`) measured this boot at 153 ms and then 430 ms
   // for a ~35 ms local boot, so no fixed CI budget is honest; the line budget
   // test is the deterministic regression guard there, and the timings print.
+  //
+  // The line budget was one number for "the bootstrap plus every module",
+  // which G1 outgrew by adding the toolkit (6291 lines; a worker importing
+  // everything still booted in 80 ms at load average 76). A program pays the
+  // bootstrap always and a module only when it imports it, so the budget is
+  // now per part: the bootstrap, and any one module. A module past it is
+  // split, not the budget raised: gui/toolkit reached 6034 lines in G1.6
+  // (an import cost a worker +45-80 ms median at load ~7), and the Toolbox's
+  // Bars, Status and Lists groups became modules of their own.
   const BOOT_BUDGET_MS = 100;
   const ASSERT_BOOT_TIME = !process.env.CI;
-  const LINE_BUDGET = 6000;
+  const BOOTSTRAP_LINE_BUDGET = 1500;
+  const MODULE_LINE_BUDGET = 6000;
 
   test("the bootstrap and every generated module compile with zero errors", async () => {
     const errors: string[] = [];
@@ -85,15 +94,45 @@ describe("compile gate", () => {
     vm.dispose();
   });
 
-  test(`bootstrap within ${LINE_BUDGET} lines`, async () => {
+  // A module imports only the modules it names classes from (a superclass, a
+  // VM member's library class); everything else loads on its first use. So
+  // each one is a program's first import on its own: gui/widget-kernel's
+  // former import of gui/toolkit ran toolkit before WidgetNode existed.
+  test("every generated module imports first, on its own", async () => {
+    const failed: string[] = [];
+    for (const m of GENERATED_MODULES) {
+      const errors: string[] = [];
+      const vm = await createVM({
+        stdlib: true,
+        onError: (type, module, line, message) => errors.push(`${module}:${line} ${message}`),
+      });
+      if ((await vm.interpret(`import "${m.path}"`)) !== 0)
+        failed.push(`${m.path}: ${errors.join("; ")}`);
+      vm.dispose();
+    }
+    expect(failed).toEqual([]);
+  });
+
+  test("no module imports one it names nothing from", async () => {
+    const modules = await loadStdlibModules();
+    const bare = Object.entries(modules).flatMap(([name, source]) =>
+      [...source.matchAll(/^import ("[^"]+")$/gm)].map((line) => `${name}: import ${line[1]}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
+  test(`bootstrap within ${BOOTSTRAP_LINE_BUDGET} lines, each module within ${MODULE_LINE_BUDGET}`, async () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();
-    // The budget holds even for a program that imports everything.
     const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
+    const [largest, largestLines] = Object.entries(modules)
+      .map(([name, m]) => [name, lineCount(m)] as const)
+      .sort((a, b) => b[1] - a[1])[0]!;
     console.log(
-      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules`,
+      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules (largest ${largest}: ${largestLines})`,
     );
-    expect(lineCount(source) + moduleLines).toBeLessThan(LINE_BUDGET);
+    expect(lineCount(source)).toBeLessThan(BOOTSTRAP_LINE_BUDGET);
+    expect(largestLines).toBeLessThan(MODULE_LINE_BUDGET);
   });
 
   // Eighteen VM boots (a warm-up and five samples of three kinds, twelve of
@@ -112,17 +151,21 @@ describe("compile gate", () => {
     const emitMs = (performance.now() - started) / emitRuns;
 
     /** Median of the samples: a VM, and (`all`) a first interpret that
-     *  imports every generated module. */
+     *  imports every generated module. Each sample starts once the last
+     *  one's worker has exited: Bun tears a terminated worker down on its
+     *  own thread, and a boot beside that teardown measured 148–190 ms
+     *  against 66–72 ms after it (2026-09-30). A page boots a program's
+     *  worker long after the last run's is gone. */
     const boot = async (thread: "main" | "worker", all: boolean) => {
       const times: number[] = [];
       // One warm-up: the first VM in the process pays wasm instantiation.
-      if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread })).dispose();
+      if (ASSERT_BOOT_TIME) await (await createVM({ stdlib: true, thread })).dispose();
       for (let i = 0; i < SAMPLES; i++) {
         const t0 = performance.now();
         const vm = await createVM({ stdlib: true, thread });
         if (all) expect(await vm.interpret(IMPORT_ALL)).toBe(0);
         times.push(performance.now() - t0);
-        vm.dispose();
+        await vm.dispose();
       }
       return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
     };
@@ -158,6 +201,55 @@ describe("readers", () => {
     });
   });
 
+  test("blocks a host call fires before and while it waits run in the order fired", async () => {
+    // YoreNet.ensureOnline fires "connecting" synchronously, before its call
+    // parks, and "online" later: the first used to queue behind the whole
+    // script and run after the second.
+    const { YoreNet } = await import("../generated/system/yorenet/YoreNet.ts");
+    const { createTestVM, tick } = await import("../test-vm.ts");
+    let state = "offline";
+    const watchers: ((a: { e: { value: string; previous: string | null } }) => void)[] = [];
+    const set = (next: string) => {
+      const previous = state;
+      state = next;
+      for (const fire of watchers) fire({ e: { value: next, previous } });
+    };
+    const vm = await createTestVM({
+      stdlib: true,
+      hosts: {
+        bindings: [
+          stub(YoreNet, {
+            props: {
+              networkState: { get: () => state as "offline" },
+              peerStats: {
+                get: () => ({
+                  peerCount: 0,
+                  roomCount: 0,
+                  txBytes: 0,
+                  rxBytes: 0,
+                  txMsgs: 0,
+                  rxMsgs: 0,
+                }),
+              },
+            },
+            onNetworkStateChange: ({ fn }) => void watchers.push(fn),
+            ensureOnline: async () => {
+              set("connecting");
+              await new Promise((r) => setTimeout(r, 5));
+              set("online");
+            },
+          }),
+        ],
+      },
+    });
+    await vm.interpret(
+      'import "system/yorenet" for YoreNet\nYoreNet.onNetworkStateChange {|e| System.print(e.value) }\nYoreNet.ensureOnline()\nSystem.print("done")',
+    );
+    await tick();
+    expect(vm.output().trim().split("\n")).toEqual(["connecting", "online", "done"]);
+    vm.dispose();
+  });
+
   test("a stub overrides only the members it names", async () => {
     const out: string[] = [];
     const vm = await createVM({
@@ -171,4 +263,16 @@ describe("readers", () => {
     expect(out.join("")).toBe("stubbed\ntrue\n");
     vm.dispose();
   });
+});
+
+test("an optional event sample that is null stays null (RichTextEditor's EmbedClick)", async () => {
+  // A click in a rich-text page on no embed sends a null sample; naming its
+  // source must not turn it into a half-made value that fails validation.
+  const { GENERATED_BINDINGS } = await import("../generated/host.ts");
+  const { wrapWidget } = await import("../generated/gui/toolkit/host.ts");
+  const { RichTextEditor } = await import("../../gui/internal/widgets/rich-text-editor.ts");
+  const bindings = bindHost(GENERATED_BINDINGS);
+  const page = new RichTextEditor();
+  expect(bindings.eventWire(wrapWidget.wrap(page), "EmbedClick", { e: null })).toEqual([null]);
+  bindings.dispose();
 });

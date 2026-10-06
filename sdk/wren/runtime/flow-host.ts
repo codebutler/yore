@@ -1,13 +1,14 @@
-// A Row's or Column's flow box, and how a control's host is sized — the
+// A Row's or Column's flow box, and how a placed control is sized — the
 // toolkit's row/column layout and per-axis sizing (layout.ts decides the
 // modes). Shared by the run window (run-view.ts) and the printed form image
 // (print-view.ts); the designer gets the same layout from DesignSurface.
 
-import { Box } from "../../gui/toolkit.ts";
+import { Box, type Widget } from "../../gui/toolkit.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */
-export function applyFlow(layer: Box, flow: FlowProps): Box {
+export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
   return (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
     .items(flow.align)
     .justify(flow.justify)
@@ -15,29 +16,33 @@ export function applyFlow(layer: Box, flow: FlowProps): Box {
     .p(flow.padding);
 }
 
-/** The box a Row's or Column's controls flow in. It is in flow inside the
- *  container's host (a column), filling it — or, when the container Hugs,
- *  sizing it to the controls (the toolkit turns Fill into Hug there). The
- *  container's own face is drawn behind it. */
-export function flowLayer(flow: FlowProps): Box {
-  return applyFlow(new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill"), flow);
+/** The box a Row's or Column's controls flow in (the control's `content`).
+ *  It is in flow inside the control (a column), filling it — or, when the
+ *  control Hugs, sizing it to the controls (the toolkit turns Fill into Hug
+ *  there). The control's own face is drawn behind it. */
+export function flowLayer(): Box {
+  return new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
 }
 
-/** A flowed control's host: in the flow, sized per axis. */
+/** A control in a Row or Column: in the flow, sized per axis. */
 export function flowHost(
-  host: Box,
+  widget: Widget,
   size: { readonly width: number; readonly height: number },
   modes: ControlModes,
-): Box {
-  return host.relative().left("auto").top("auto").sizing(hostSizing(modes, size));
+): Widget {
+  return widgetKernel(
+    widget.relative().left("auto").top("auto").right("auto").bottom("auto"),
+  ).sizing(hostSizing(modes, size));
 }
 
-/** A placed control's host at its rectangle: Fixed and Fill axes at the
+/** A placed control at its rectangle: Fixed and Fill axes at the
  *  rectangle's size (anchors stretch a Fill one), Hug to its content. */
 export function placedHost(
-  host: Box,
+  widget: Widget,
   rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
   modes: ControlModes,
-): Box {
-  return host.absolute().left(rect.x).top(rect.y).sizing(placedSizing(modes, rect));
+): Widget {
+  return widgetKernel(widget.absolute().right("auto").bottom("auto").move(rect.x, rect.y)).sizing(
+    placedSizing(modes, rect),
+  );
 }

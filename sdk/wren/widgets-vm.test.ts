@@ -9,6 +9,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../gui/widget-kernel.ts";
 import { defineService, implement, method } from "./bindings/define.ts";
+import type { HostBindings } from "./bindings/dispatch.ts";
 import { t } from "./bindings/types.ts";
 import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
 import { wrapWidget } from "./generated/gui/toolkit/host.ts";
@@ -65,13 +66,14 @@ const run = async (source: string) => {
 test("construct, chain, read and write a widget's properties", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Button, Checkbox, Slider, Label
-var b = Button.new("Go").tooltip("Starts it").disabled(true)
+import "gui/toolkit" for Button, Checkbox, Label
+import "gui/values" for Slider
+var b = Button.new("Go").tooltip("Starts it").enabled(false).tag("go")
 System.print(b.text)
-System.print(b.disabled)
+System.print(b.enabled)
 b.text = "Stop"
-b.disabled = false
-System.print("%(b.text) %(b.disabled)")
+b.enabled = true
+System.print("%(b.text) %(b.enabled) %(b.tag)")
 var c = Checkbox.new("Tick me", true)
 System.print(c.checked)
 c.checked = false
@@ -82,7 +84,7 @@ System.print(s.value)
 System.print(Label.new("hi").text)
 `);
   expect(r.errors).toEqual([]);
-  expect(r.out).toBe("Go\ntrue\nStop false\ntrue\nfalse\n7\nhi\n");
+  expect(r.out).toBe("Go\nfalse\nStop true go\ntrue\nfalse\n7\nhi\n");
 });
 
 test("children build a tree; one host object is one Wren object", async () => {
@@ -133,6 +135,72 @@ b.onClick {|e| System.print("clicked at %(e.x),%(e.y) shift=%(e.shift)") }
   expect(vm!.output()).toContain("clicked at 15,25 shift=true");
 });
 
+test("a property given a reactive value binds it; link writes a cell back; a flush is one batch", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Label, Checkbox
+import "std/signal" for Signal
+var n = Signal.new(1)
+var label = Label.new()
+label.text = Signal.computed { "%(n.value) left" }
+var done = Signal.new(false)
+var box = Checkbox.new("Done").linkChecked(done)
+Probe.keep(label)
+Probe.keep(box)
+n.value = 3
+done.value = true
+System.print(label.text)
+System.print(box.checked)
+var f = Fiber.new { Checkbox.new("x").linkChecked(Signal.computed { true }) }
+f.try()
+System.print(f.error)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe(
+    "3 left\ntrue\nlink takes a Signal (a cell that can be set); a Computed or a Fn cannot be written back.\n",
+  );
+  const [label, box] = kept;
+  expect((label as { getText(): string }).getText()).toBe("3 left");
+  // The user clicks the box: its activation unticks it and fires Change,
+  // and the cell hears the new value through the link.
+  const renderer = new RecordingRenderer();
+  box!.mount(renderer, "root");
+  const inputs = renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginCheckOperation(box!.id, "pointer");
+  const sample = {
+    pointerId: 1,
+    pointerType: "mouse" as const,
+    button: 0,
+    buttons: 1,
+    clientX: 1,
+    clientY: 1,
+    pressure: 0.5,
+    width: 1,
+    height: 1,
+    tiltX: 0,
+    tiltY: 0,
+    twist: 0,
+    movementX: 0,
+    movementY: 0,
+    primary: true,
+    bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  };
+  for (const phase of ["down", "up"] as const)
+    inputs.check({
+      type: "check-pointer",
+      id: box!.id,
+      operation,
+      phase,
+      inside: true,
+      sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
+    });
+  for (let i = 0; i < 8; i++) await tick();
+  expect((box as unknown as { isChecked(): boolean }).isChecked()).toBe(false);
+  const after = await run(`System.print(done.value)`);
+  expect(after.out).toBe("false\n");
+});
+
 test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
   await boot();
   const r = await run(`
@@ -142,7 +210,7 @@ var todos = Signal.new(["milk"])
 var left = Signal.computed { "%(todos.value.count) left" }
 var status = Label.new().bindText(left)
 var list = Column.new().each(todos) {|t| Label.new(t) }
-var go = Button.new("Go").bindDisabled(Signal.computed { todos.value.count > 2 })
+var go = Button.new("Go").bindEnabled(Signal.computed { todos.value.count <= 2 })
 Probe.keep(status)
 Probe.keep(list)
 Probe.keep(go)
@@ -158,7 +226,7 @@ System.print(status.text)
     "eggs",
     "bread",
   ]);
-  expect((go as unknown as { isDisabled(): boolean }).isDisabled()).toBe(true);
+  expect((go as unknown as { isEnabled(): boolean }).isEnabled()).toBe(false);
   const first = list!.childNodes[0];
   await run(`todos.value = todos.value[1..-1]`);
   expect(list!.childNodes.length).toBe(2);
@@ -168,7 +236,8 @@ System.print(status.text)
 test("a computed that reads a widget's property follows the user's input", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Slider, Label
+import "gui/toolkit" for Label
+import "gui/values" for Slider
 import "std/signal" for Signal
 var s = Slider.new(5, 0, 10, 1)
 var shown = Label.new().bindText(Signal.computed { "at %(s.value)" })
@@ -230,4 +299,104 @@ System.print("answer: %(Probe.wait())")
   await done;
   expect(v.errors()).toEqual([]);
   expect(v.output()).toBe("clicked while waiting\nanswer: yes\n");
+});
+
+test("an embedder's parked call answers early with its blocks, one per wait, never into a nested call", async () => {
+  // Wrench's showDialog shape: a raw host method parked with the bindings'
+  // `park`, fed one block per wait from the embedder's own queue.
+  const queue = ["nest", "b"];
+  answer = null;
+  let block = 0;
+  let outerRun: ((id: number, json: string) => void) | null = null;
+  let settle!: (value: string) => void;
+  let bindings: HostBindings | null = null;
+  vm = await createTestVM({
+    stdlib: true,
+    library: "",
+    methods: {
+      "park.register": (arg: string) => {
+        block = JSON.parse(arg) as number;
+        return "null";
+      },
+      "park.wait": () => {
+        const finished = new Promise<string>((resolve) => (settle = resolve));
+        return bindings!.park(finished, (run) => {
+          outerRun = run;
+          const next = queue.shift();
+          if (next) run(block, JSON.stringify([next]));
+        });
+      },
+      // A block settles the call it runs in (a dialog closed by its own OK).
+      "park.finish": () => {
+        settle('"done"');
+        return "null";
+      },
+    },
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: () => {},
+          wait: () => new Promise<string>((resolve) => (answer = resolve)),
+        }),
+      ],
+      classes: [],
+      onBindings: (made) => (bindings = made),
+    },
+  });
+  await vm.interpret(`class Probe {
+  static wait() { Host.callJSON("probe.wait", {}) }
+}`);
+  const v = vm;
+  v.reset();
+  const done = v.interpret(`
+var id = Callbacks_.add(Fn.new {|x|
+  System.print("ran %(x)")
+  if (x == "nest") System.print("inner %(Probe.wait())")
+  if (x == "b") Host.callJSON("park.finish", null)
+}, null)
+Host.callJSON("park.register", id)
+System.print("result %(Callbacks_.resume_(Host.callJSON("park.wait", null)))")
+`);
+  for (let i = 0; i < 40 && !answer; i++) await tick();
+  expect(v.output()).toBe("ran nest\n");
+  // The outer call is not waiting now (a block of it runs, parked in a
+  // nested call): a late block for it waits for it, not the nested call.
+  outerRun!(block, JSON.stringify(["late"]));
+  for (let i = 0; i < 10; i++) await tick();
+  expect(v.output()).toBe("ran nest\n");
+  answer!("x");
+  expect(await done).toBe(0);
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("ran nest\ninner x\nran late\nran b\nresult done\n");
+});
+
+test("an event's preventDefault() from Wren is recorded on the sample", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Box
+var box = Box.new()
+Probe.keep(box)
+box.onKeyDown {|e|
+  System.print("%(e.key) ctrl=%(e.ctrl) before=%(e.preventDefaultCalled_)")
+  e.preventDefault()
+  System.print("after=%(e.preventDefaultCalled_) consumed=%(e.consumeCalled_)")
+}
+`);
+  expect(r.errors).toEqual([]);
+  const box = kept[0]!;
+  const renderer = new RecordingRenderer();
+  box.mount(renderer, "root");
+  renderer.emit({
+    type: "key",
+    id: box.id,
+    kind: "down",
+    key: "s",
+    code: "KeyS",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: true, meta: false },
+  });
+  for (let i = 0; i < 10 && !vm!.output().includes("after"); i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toContain("s ctrl=true before=false\nafter=true consumed=false");
 });

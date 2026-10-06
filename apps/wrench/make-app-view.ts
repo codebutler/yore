@@ -95,13 +95,10 @@ export function makeAppBody(
 
   const nameField = new Input().w(240).value(initial.name).ariaLabel("App name");
   nameField.onInput((raw) => name.set(raw));
-  const icons = new ToolPalette({
-    label: "App icon",
-    columns: 10,
-    groups: [MADE_APP_ICONS.map((i) => ({ id: i.id, icon: i.id, label: i.label }))],
-    value: icon,
-    onPick: (id) => icon.set(id),
-  });
+  const icons = new ToolPalette({ label: "App icon", columns: 10 })
+    .groups([{ items: MADE_APP_ICONS.map((i) => ({ id: i.id, icon: i.id, label: i.label })) }])
+    .bindValue(icon)
+    .onPick((id) => icon.set(id));
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 90, labelAlign: "left", gap: 8, align: "start" });
   const where = new Box()
@@ -117,12 +114,12 @@ export function makeAppBody(
       : "Makes the project a launchable app. It runs with no IDE; open it in Wrench to change it.",
   )
     .size(12)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .maxW(440)
     .preWrap();
   const error = new Label("")
     .size(12)
-    .color(dangerColor())
+    .foreground(dangerColor())
     .bindText(computed(() => problem.get() ?? ""))
     .bindVisible(computed(() => problem.get() !== null));
   const body = new Box()

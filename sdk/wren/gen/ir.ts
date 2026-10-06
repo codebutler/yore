@@ -8,28 +8,62 @@ export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
   readonly nullable?: boolean;
+  /** The class's type parameter this is (a sample's `source` is its `T`);
+   *  the rest of the type is its bound, what crosses the wire. */
+  readonly param?: string;
 } & (
   | {
       readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "path";
       /** The only values TypeScript takes (`"inherit"`, `1 | 2 | … | 6`):
        *  the adapter narrows to them, failing with the list. */
       readonly literals?: readonly (string | number)[];
+      /** A template-literal string (`px-${string}`): the text it must start
+       *  with; the adapter checks it. */
+      readonly prefix?: string;
+      /** `any` on the wire that follows changes to this (a VM rule's
+       *  `bind`/`each` argument): `t.follows`, for the editor's types. */
+      readonly follows?: TypeIR;
+      /** `any` on the wire that must be a std/signal Signal holding this (a
+       *  `link` argument: a cell that can be written back): `t.cell`. */
+      readonly cell?: TypeIR;
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
   | { readonly k: "enum"; readonly options: readonly string[] }
   | { readonly k: "list"; readonly of: TypeIR }
-  | { readonly k: "record"; readonly fields: readonly FieldIR[] }
+  | {
+      readonly k: "record";
+      readonly fields: readonly FieldIR[];
+      /** Its TypeScript name (an interface or type alias): the record's
+       *  name in Wren's notation (T9, `record NavGroupOptions { … }`). */
+      readonly name?: string;
+      /** A named union of object types a member takes (`PropertySpec`): the
+       *  variants' fields merged; the adapter hands TypeScript the union
+       *  type `ts` from `file`. */
+      readonly union?: { readonly ts: string; readonly file: string };
+    }
+  /** A Map from String keys to one scalar type (`Record<string, string>`). */
+  | { readonly k: "map"; readonly of: TypeIR }
   /** A generated class: `value` crosses as its fields, `handle` as an id. */
-  | { readonly k: "value" | "handle"; readonly cls: string }
+  | {
+      readonly k: "value" | "handle";
+      readonly cls: string;
+      /** Named, not imported (`classRef`): a sample's `source`, whose
+       *  class imports the sample. */
+      readonly byName?: true;
+    }
   | { readonly k: "fn"; readonly params: readonly ParamIR[] }
+  /** The record a field is in, again (`TreeNode.children`): a Map checked
+   *  at its top level only, and revived by the adapter as the TypeScript
+   *  type `ts` from `file` (plain data: its nulls dropped, all the way down). */
+  | { readonly k: "self"; readonly ts: string; readonly file: string }
   /** Alternatives of different Wren classes (`number | Length`). */
   | { readonly k: "oneOf"; readonly of: readonly TypeIR[] }
 );
 
 /** What the embedder supplies for a parameter or field the script never
  *  passes (sdk/wren/bindings/define.ts `Caller`). */
-export type ContextIR = "window" | "signal";
+export type ContextIR = "window" | "signal" | "program" | "environment" | "drawing";
 
 export interface FieldIR {
   /** The Wren (and wire) name. */
@@ -78,6 +112,9 @@ export interface FunctionIR extends DocIR {
   /** A module function merged into its module's class as a static: the host
    *  calls it as `M.fn`, not `M.Class.fn`. */
   readonly moduleFunction?: boolean;
+  /** No TypeScript function: `on<Name>Change` over the bus property `M.<busChange>`
+   *  (subscribed until the caller's signal ends; the bootstrap call skipped). */
+  readonly busChange?: string;
 }
 
 export interface MethodIR extends FunctionIR {
@@ -89,7 +126,19 @@ export interface MethodIR extends FunctionIR {
    *  container's children one per item of a list. */
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
-    | { readonly kind: "each" };
+    | { readonly kind: "each" }
+    | {
+        readonly kind: "link";
+        readonly setter: string;
+        readonly getter: string;
+        readonly live: string;
+      };
+  /** The page is told, never asked: the call is a one-way post (a property
+   *  setter, a `@wren-nowait` member), so the fiber does not park on it. */
+  readonly nowait?: boolean;
+  /** Its own type parameters (`each(of T)`), named by `param` in its
+   *  params' types. */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
 }
 
 export interface PropIR extends DocIR {
@@ -104,10 +153,22 @@ export interface PropIR extends DocIR {
    *  one-parameter fluent method `set` (`text(value)`). Nothing extra
    *  crosses the wire. `live` names the event that reports the value
    *  changing (a slider's Input): a computed that reads it follows it. */
+  /** `@wren-design` / `@wren-default` on the setter: a designer's
+   *  Properties row (the tag's text refines it), and the value a new control
+   *  starts with when the probe cannot read one (`NAME`: the control's name). */
+  readonly design?: {
+    /** `@wren-design` is present: a row wherever the property is inherited. */
+    readonly row: boolean;
+    readonly tag: string;
+    readonly default?: string;
+  };
   readonly sugar?: {
     readonly get: string;
     readonly set: string | null;
     readonly live?: string;
+    /** The class's `bind<Stem>` for this property: a Signal, Computed or
+     *  Fn assigned to it binds instead of setting (F16 § 2.1). */
+    readonly bind?: string;
   };
 }
 
@@ -124,12 +185,38 @@ export interface EventIR extends DocIR {
    *  is the sample itself (`spread: false`), scalars are its fields. */
   readonly params: readonly { readonly name: string; readonly type: TypeIR }[];
   readonly spread: boolean;
+  /** The hook's parameters after the handler that the caller supplies
+   *  (`onPaint(handler, drawing?)`): passed from the subscribing program,
+   *  in order; null for one left out (undefined). */
+  readonly context?: readonly (ContextIR | null)[];
+  /** `@wren-design` on the hook: a designer's Events row. */
+  readonly design?: boolean;
 }
 
 export interface ConstantIR extends DocIR {
   readonly name: string;
   readonly tsName: string;
   readonly value: string | number | boolean;
+}
+
+/** A `@wren-slot`: a Widget parameter of the constructor (its index) or of a
+ *  one-widget fluent setter (its name) a designer fills with a container. */
+export interface SlotIR {
+  readonly name: string;
+  readonly label: string;
+  readonly via:
+    /** `param`: the argument's name — also the public field a made widget
+     *  keeps it in (SplitView's `paneA`), how a widget built in code finds it. */
+    | { readonly kind: "constructor"; readonly index: number; readonly param: string }
+    | { readonly kind: "setter"; readonly member: string }
+    | {
+        readonly kind: "keyed";
+        readonly member: string;
+        readonly keyIndex: number;
+        readonly widgetIndex: number;
+        /** The list property whose values name the slots. */
+        readonly list: string;
+      };
 }
 
 export interface ClassIR extends DocIR {
@@ -146,6 +233,35 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** Type parameters (`PressSample(of T as Widget)`): the editor's, never
+   *  the wire's. */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
+  /** `@wren-control`: a widget a designer places (Wrench's Toolbox). */
+  readonly control?: {
+    /** The tag's text: `icon=<glyph> size=WxH min=WxH`. */
+    readonly spec: string;
+    /** `@wren-category`: the Toolbox group. */
+    readonly category: string;
+    /** `@wren-container`: other controls are placed in it; `flow` lays them out. */
+    readonly container?: "place" | "flow";
+    /** `@wren-container flow row|column [own]`: the direction, and whether
+     *  the widget lays its children out itself (a Toolbar) rather than by
+     *  Row/Column properties the designer edits. */
+    readonly flow?: { readonly direction: "row" | "column"; readonly own: boolean };
+    /** `@wren-slot`s: named child containers, in declaration order. */
+    readonly slots?: readonly SlotIR[];
+  };
+  /** An override the superclass generates (`Radio.checked`) whose own
+   *  `@wren-design`/`@wren-default` refine that row for this class, by
+   *  member name. */
+  readonly designOverrides?: ReadonlyMap<
+    string,
+    { readonly tag: string; readonly default?: string; readonly description: string }
+  >;
+  /** A value's `@wren-local` methods (`preventDefault()`): calling one
+   *  records it in the VM, and the embedder reads `<name>Called_` after
+   *  the handler ran (a worker VM cannot answer an event synchronously). */
+  readonly flags?: readonly { readonly name: string; readonly description: string }[];
   readonly props: readonly PropIR[];
   readonly methods: readonly MethodIR[];
   readonly statics: readonly FunctionIR[];
@@ -171,6 +287,17 @@ export interface ServiceIR extends DocIR {
   readonly name: string;
   readonly functions: readonly FunctionIR[];
   readonly constants: readonly ConstantIR[];
+  /** Exported bus properties (`BusProperty<T>`, sdk/system/bus.ts): each a
+   *  read-only static property, with an `on<Name>Change` function among
+   *  `functions` (its `busChange`). */
+  readonly props: readonly ServicePropIR[];
+}
+
+/** A service's bus property: read through the TypeScript property's `get()`. */
+export interface ServicePropIR extends DocIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly type: TypeIR;
 }
 
 /** One tagged TypeScript module and what it generates. */
@@ -181,6 +308,8 @@ export interface ModuleIR {
   /** The static class its functions and constants form (`@wren-service X`),
    *  or null when it exports only classes. */
   readonly service: ServiceIR | null;
+  /** `@wren-thread vm`: the host side runs in the VM's own thread. */
+  readonly thread?: "vm";
   /** Classes declared in this module (exported, or reached through a type). */
   readonly classes: readonly ClassIR[];
 }

@@ -21,7 +21,7 @@ Greeter.greet("Ada", 2)
 ```
 
 Every check returns `null` when the value is fine. When it isn't, it aborts
-the current fiber with an [ArgumentError](help://wren:desktop:ArgumentError)
+the current fiber with an [ArgumentError](help://ref:wren/builtin:ArgumentError)
 message. The `name` you pass is only used in that message, so use the
 parameter's name. Catch the abort with a fiber like any other error (see
 [Errors](help://wren:guide:errors)):

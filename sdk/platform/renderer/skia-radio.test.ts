@@ -150,7 +150,7 @@ test("radio group selection synchronizes peers without extra change events", () 
 test("radio arrows wrap and skip disabled peers, and Tab leaves the group", () => {
   const host = fixture();
   try {
-    host.radios[1].disabled().flush();
+    host.radios[1].enabled(false).flush();
     host.radios[0].focus();
     host.renderer.key(host.tree, "ArrowRight");
     expect(host.tree.focus).toBe(host.radios[2].id);
@@ -167,7 +167,7 @@ test("radio arrows wrap and skip disabled peers, and Tab leaves the group", () =
 test("radio arrow activation publishes pre-action press before one selection change", () => {
   const host = fixture();
   const pressState: Array<[boolean, boolean]> = [];
-  host.radios[1].disabled();
+  host.radios[1].enabled(false);
   host.radios[2].onClick(() => {
     pressState.push([host.radios[0].isChecked(), host.radios[2].isChecked()]);
   });
@@ -184,7 +184,7 @@ test("radio arrow activation publishes pre-action press before one selection cha
 
 test("prevented radio arrow activation moves focus without selection", () => {
   const host = fixture();
-  host.radios[1].disabled();
+  host.radios[1].enabled(false);
   host.radios[2].onClick(() => ({ type: "prevent-default" }));
   try {
     host.radios[0].focus();
@@ -200,7 +200,7 @@ test("prevented radio arrow activation moves focus without selection", () => {
 
 test("radio arrow press authoring the selected peer emits no duplicate change", () => {
   const host = fixture();
-  host.radios[1].disabled();
+  host.radios[1].enabled(false);
   host.radios[2].onClick(() => {
     host.radios[0].checked(true);
   });
@@ -218,7 +218,7 @@ test("radio arrow press authoring the selected peer emits no duplicate change", 
 
 test("radio arrow press clearing its peer still activates the target once", () => {
   const host = fixture();
-  host.radios[1].disabled();
+  host.radios[1].enabled(false);
   host.radios[2].onClick(() => {
     host.radios[0].checked(false);
   });
@@ -235,7 +235,7 @@ test("radio arrow press clearing its peer still activates the target once", () =
 
 test("radio arrow press authoring an unrelated group does not cancel activation", () => {
   const host = fixture();
-  host.radios[1].disabled();
+  host.radios[1].enabled(false);
   host.radios[2].onClick(() => {
     host.radios[3].checked(false);
   });
@@ -485,7 +485,7 @@ test("radio marks repaint with selection and remain visible when checked and dis
     host.click(1);
     expect(host.pixel(0)).toEqual([...themePalette("light").input.rgb, 255]);
     expect(host.pixel(1)).toEqual([...themePalette("light").accent.rgb, 255]);
-    host.radios[1].disabled().flush();
+    host.radios[1].enabled(false).flush();
     expect(host.pixel(1)).toEqual([...themePalette("light").accent.rgb, 255]);
   } finally {
     host.dispose();

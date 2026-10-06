@@ -1,4 +1,15 @@
-import { createModuleWorker } from "../platform/make-worker.ts";
+import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
+import { postCanvasToWorker } from "../platform/canvas.ts";
+import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
+
+import { readLocalStorage } from "../platform/storage.ts";
+
+/** `localStorage["yore.wrench.frameDebug"]="1"`: the worker traces its
+ *  drawing too (CanvasKit's load, each frame's flush) as `[wrench-frame]`. */
+const FRAME_DEBUG = "yore.wrench.frameDebug";
+
+/** The site's root, where a worker fetches CanvasKit and fonts from. */
+const SITE_ROOT = new URL("../../", import.meta.url).href;
 import {
   ABORT,
   COMMAND,
@@ -24,7 +35,15 @@ import {
   type WrenWatchdogOptions,
 } from "./types.ts";
 import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
+import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
+import { kitModule } from "../platform/drawing/kit-module.ts";
+
+/** The page's compiled CanvasKit for an attach, once it has one. */
+const withKit = () => {
+  const module = kitModule(SITE_ROOT);
+  return module ? { kitModule: module } : {};
+};
 
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
@@ -45,6 +64,8 @@ export async function createWorkerVM(
   debug?: ClientDebug,
   watchdogOpts?: WrenWatchdogOptions,
   modules: Readonly<Record<string, string>> = {},
+  mainPath?: string,
+  checkAnnotations = false,
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
@@ -67,22 +88,27 @@ export async function createWorkerVM(
   // Interprets whose clock runs (not init: the bootstrap is ours, not the
   // caller's). Library dispatch counts: a Bus handler can spin too.
   const timed = new Set<number>();
+  // When each timed interpret was sent (yore.wren.watchdogDebug only).
+  const sent = new Map<number, number>();
   const clock =
     watchdogOpts && words
       ? createWatchdog({
           budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
           onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
           onResponding: () => watchdogOpts.onResponding?.(),
+          ...(watchdogOpts.timers ? { timers: watchdogOpts.timers } : {}),
         })
       : null;
 
+  /** Settles when the terminated worker's thread has exited. */
+  let exited = Promise.resolve();
   function die(error: Error) {
     if (!worker) return;
     alive = false;
     paused = false;
     clock?.dispose();
     death = error;
-    worker.terminate();
+    exited = terminateWorker(worker);
     worker = null;
     for (const job of pending.values()) job.reject(error);
     pending.clear();
@@ -90,11 +116,13 @@ export async function createWorkerVM(
     onDeath();
   }
 
-  function request(message: Request): Promise<number> {
+  type Settling = Exclude<Request, { type: "surface" }>;
+
+  function request(message: Settling): Promise<number> {
     return settle(message).then((settled) => settled.result);
   }
 
-  function settle(message: Request): Promise<Settled> {
+  function settle(message: Settling): Promise<Settled> {
     if (!worker) return Promise.reject(death!);
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
@@ -139,12 +167,24 @@ export async function createWorkerVM(
         case "write":
           host.write(data.text);
           break;
+        case "pictureDrawn":
+          surfaceEvents.get(data.surface)?.committed();
+          break;
+        case "drawTrace":
+          console.log("[wrench-frame] worker", data.text);
+          break;
+        case "localTrace":
+          console.log("[wren-local] worker", data.text);
+          break;
         case "error":
           host.onError(data.kind, data.module, data.line, data.message);
           break;
         case "call":
         case "callBin":
           void call(data);
+          break;
+        case "post":
+          host.post?.(data.name, data.arg);
           break;
         case "paused":
           paused = true;
@@ -164,7 +204,19 @@ export async function createWorkerVM(
         case "result": {
           const job = pending.get(data.id);
           pending.delete(data.id);
+          if (timed.has(data.id) && watchdogDebugEnabled()) {
+            const now = wallMs();
+            const ran = "ran" in data && data.ran;
+            wdbg(
+              `result #${data.id}`,
+              ran
+                ? `worker ran ${(ran[1] - ran[0]).toFixed(1)} ms, started ${(ran[0] - (sent.get(data.id) ?? ran[0])).toFixed(1)} ms after send, read ${(now - ran[1]).toFixed(1)} ms after it finished`
+                : "",
+            );
+          }
+          sent.delete(data.id);
           if (timed.delete(data.id)) clock?.interpretSettled();
+          settled(data.committed);
           if ("error" in data) job?.reject(new Error(data.error));
           else job?.resolve({ result: data.result, detail: data.detail });
           break;
@@ -293,8 +345,55 @@ export async function createWorkerVM(
         }
       : undefined;
 
+  // Drawing: a Canvas hands its surface to this worker, where the program's
+  // Painter draws on it (sdk/platform/drawing/canvaskit-surface.ts).
+  const surfaceEvents = new Map<number, DrawingSurfaceEvents>();
+  let nextSurface = 0;
+  const post = (message: Request) => {
+    try {
+      worker?.postMessage(message);
+    } catch (error) {
+      die(new Error(errorMessage(error)));
+    }
+  };
+  const drawing: DrawingThread = {
+    attach(transfer, size, appearance, events, options) {
+      const surface = ++nextSurface;
+      surfaceEvents.set(surface, events);
+      if (worker)
+        postCanvasToWorker(worker, transfer, {
+          type: "surface",
+          op: "attach",
+          surface,
+          size,
+          appearance,
+          root: SITE_ROOT,
+          ...withKit(),
+          trace: readLocalStorage(FRAME_DEBUG) === "1",
+          ...(options?.software ? { software: true } : {}),
+        });
+      return surface;
+    },
+    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
+    picture: (surface, frame, picture) =>
+      post({ type: "surface", op: "picture", surface, frame, picture }),
+    appearance: (surface, appearance) =>
+      post({ type: "surface", op: "appearance", surface, appearance }),
+    detach(surface) {
+      surfaceEvents.delete(surface);
+      post({ type: "surface", op: "detach", surface });
+    },
+  };
+  /** A request finished: its frames reached their surfaces, and every
+   *  canvas waiting on a frame hears that the worker is free again. */
+  const settled = (committed: readonly number[] | undefined) => {
+    for (const id of committed ?? []) surfaceEvents.get(id)?.committed();
+    for (const events of surfaceEvents.values()) events.idle();
+  };
+
   const vm: WrenEngine = {
     id: nextVMId--,
+    drawing,
     interpret: (source, opts) => {
       if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
       const id = nextRequest++;
@@ -308,6 +407,10 @@ export async function createWorkerVM(
       });
       if (clock && worker) {
         timed.add(id);
+        if (watchdogDebugEnabled()) {
+          sent.set(id, wallMs());
+          wdbg(`interpret #${id} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
+        }
         clock.interpretStarted();
       }
       return done;
@@ -318,7 +421,10 @@ export async function createWorkerVM(
         detail: settled.detail ?? "",
       })),
     alive: () => alive,
-    dispose: () => die(new Error("wren: VM disposed")),
+    dispose: () => {
+      die(new Error("wren: VM disposed"));
+      return exited;
+    },
     ...(debuggerControl ? { debugger: debuggerControl } : {}),
     ...(watchdogControl ? { watchdog: watchdogControl } : {}),
   };
@@ -328,6 +434,10 @@ export async function createWorkerVM(
       id: nextRequest++,
       bootstrap,
       modules: { ...modules },
+      ...(mainPath ? { mainPath } : {}),
+      ...(checkAnnotations ? { checkAnnotations: true } : {}),
+      local: true,
+      ...(readLocalStorage("yore.wren.localDebug") === "1" ? { localTrace: true } : {}),
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
       ...(debug
@@ -340,6 +450,7 @@ export async function createWorkerVM(
           }
         : {}),
       ...(watchdogOpts ? { watchdog: true } : {}),
+      ...(watchdogOpts && watchdogDebugEnabled() ? { watchdogTrace: true } : {}),
     });
     return vm;
   } catch (error) {

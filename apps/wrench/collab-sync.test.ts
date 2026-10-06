@@ -77,9 +77,9 @@ describe("Wrench collaboration — sync", () => {
   test("the peer receives the host's project and its edits, and the host the peer's", () => {
     const { host, peer } = session();
     expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1"]);
-    place(form(host), "button");
+    place(form(host), "Button");
     expect(names(form(peer))).toEqual(["button1"]);
-    place(form(peer), "label", 100, 60);
+    place(form(peer), "Label", 100, 60);
     expect(names(form(host))).toEqual(["button1", "label1"]);
     const mod = host.addModule();
     expect(peer.modules.get().map((m) => m.id)).toEqual([mod]);
@@ -88,8 +88,8 @@ describe("Wrench collaboration — sync", () => {
 
   test("a remote edit keeps the peer's unchanged objects (retained designer items)", () => {
     const { host, peer } = session();
-    place(form(host), "button");
-    place(form(host), "label", 100, 60);
+    place(form(host), "Button");
+    place(form(host), "Label", 100, 60);
     const items = form(peer).items.get();
     const label = control(form(peer), "label1");
     const button = form(host).doc.get().controls[0]!;
@@ -104,7 +104,7 @@ describe("Wrench collaboration — sync", () => {
 
   test("a Properties preview stays local; only its commit is shared", () => {
     const { host, peer } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     form(host).selection.set([button.id]);
     form(host).editProperty({ key: "text", value: "Dra", phase: "preview" });
     form(host).editProperty({ key: "text", value: "Draft", phase: "preview" });
@@ -115,13 +115,13 @@ describe("Wrench collaboration — sync", () => {
 
   test("a prop set back to its default leaves the Y.Doc and the file on both peers", () => {
     const { host, peer, hostDoc, peerDoc } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     const key = (doc: Y.Doc, k: string) => formTypes(doc, "f_1")!.controls.get(button.id)!.has(k);
     // A fresh control stores no props at all.
     expect(key(hostDoc, "props:text")).toBe(false);
     form(host).selection.set([button.id]);
     form(host).editProperty({ key: "text", value: "OK", phase: "commit" });
-    form(host).editProperty({ key: "toolTip", value: "Press me", phase: "commit" });
+    form(host).editProperty({ key: "tooltip", value: "Press me", phase: "commit" });
     for (const doc of [hostDoc, peerDoc]) expect(key(doc, "props:text")).toBe(true);
     expect(control(form(peer), "button1").props.text).toBe("OK");
     // The PEER resets Text to its default (the name): the key is deleted,
@@ -130,17 +130,17 @@ describe("Wrench collaboration — sync", () => {
     form(peer).editProperty({ key: "text", value: "button1", phase: "commit" });
     for (const doc of [hostDoc, peerDoc]) {
       expect(key(doc, "props:text")).toBe(false);
-      expect(key(doc, "props:toolTip")).toBe(true);
+      expect(key(doc, "props:tooltip")).toBe(true);
     }
     expect(control(form(host), "button1").props.text).toBe("button1");
     const file = readFile(host.serialize()).forms[0].controls[0];
-    expect(file.props).toEqual({ toolTip: "Press me" });
+    expect(file.props).toEqual({ tooltip: "Press me" });
     converged(host, peer);
   });
 
   test("an omitted prop and an explicit default read the same from the Y.Doc", () => {
     const { host } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     const sparse = new Y.Doc();
     writeProject(sparse, null, host.snapshot());
     // A Y.Doc that spells the default out (as a hand-edited file would).
@@ -155,12 +155,12 @@ describe("Wrench collaboration — sync", () => {
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
     const { host, peer } = session();
-    const list = place(form(host), "listbox");
+    const list = place(form(host), "ListBox");
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "list1").props.draggable).toBe(true);
-    expect(control(form(peer), "list1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "listBox1").props.draggable).toBe(true);
+    expect(control(form(peer), "listBox1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);
@@ -169,12 +169,12 @@ describe("Wrench collaboration — sync", () => {
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
     const { host, peer } = session();
-    const list = place(form(host), "listbox");
+    const list = place(form(host), "ListBox");
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "list1").props.draggable).toBe(true);
-    expect(control(form(peer), "list1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "listBox1").props.draggable).toBe(true);
+    expect(control(form(peer), "listBox1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);
@@ -183,7 +183,7 @@ describe("Wrench collaboration — sync", () => {
 
   test("a remote code edit does not cancel a local Properties preview", () => {
     const { host, peer } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     form(peer).selection.set([button.id]);
     form(peer).editProperty({ key: "text", value: "Draft", phase: "preview" });
     form(host).setCode(form(host).code.get() + "// host\n");
@@ -197,13 +197,13 @@ describe("Wrench collaboration — sync", () => {
   test("a peer with no verified host is read only, code included", () => {
     const { host, peer } = session();
     peer.readOnly.set(true);
-    place(form(peer), "button");
+    place(form(peer), "Button");
     form(peer).setCode("nope");
     expect(peer.addModule()).toBe("");
     expect(names(form(host))).toEqual([]);
     expect(form(host).code.get()).not.toBe("nope");
     // The host's edits still arrive.
-    place(form(host), "label");
+    place(form(host), "Label");
     expect(names(form(peer))).toEqual(["label1"]);
   });
 
@@ -243,8 +243,8 @@ describe("Wrench collaboration — sync", () => {
 describe("Wrench collaboration — undo is per peer", () => {
   test("undo reverts this peer's step and leaves the other peer's", () => {
     const { host, peer } = session();
-    place(form(host), "button");
-    place(form(peer), "label", 100, 60);
+    place(form(host), "Button");
+    place(form(peer), "Label", 100, 60);
     expect(form(host).history.canUndo()).toBe(true);
     form(host).history.undo();
     expect(names(form(host))).toEqual(["label1"]);
@@ -253,23 +253,23 @@ describe("Wrench collaboration — undo is per peer", () => {
     expect(names(form(peer)).sort()).toEqual(["button1", "label1"]);
   });
 
-  test("undoing a rename takes its handler renames back with it", () => {
+  test("a new handler's wiring and method reach the peer; a rename leaves the method alone", () => {
     const { host, peer } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     form(host).ensureHandler("button1", "Click");
-    expect(form(peer).code.get()).toContain("button1_Click");
+    expect(control(form(peer), "button1").handlers).toEqual({ Click: "button1Click" });
+    expect(form(peer).code.get()).toContain("button1Click(e as PressSample(of Button))");
     expect(form(host).renameObject(button.id, "ok")).toBeNull();
-    expect(form(peer).code.get()).toContain("ok_Click");
+    expect(control(form(peer), "ok").handlers).toEqual({ Click: "button1Click" });
+    expect(form(peer).code.get()).toContain("button1Click(e as PressSample(of Button))");
     form(host).history.undo();
     expect(control(form(peer), "button1")).toBeDefined();
-    expect(form(peer).code.get()).toContain("button1_Click");
-    expect(form(peer).code.get()).not.toContain("ok_Click");
   });
 
   test("steps carry names across undo and redo (the History panel's contract)", () => {
     const { host, hostSync } = session();
-    place(form(host), "button");
-    place(form(host), "label");
+    place(form(host), "Button");
+    place(form(host), "Label");
     const history = hostSync.history("f_1")!;
     const before = history.timeline().steps.map((s) => s.id);
     expect(before).toHaveLength(2);
@@ -282,7 +282,7 @@ describe("Wrench collaboration — undo is per peer", () => {
 describe("Wrench collaboration — conflicts", () => {
   test("different properties of one control, changed at once, both stick", () => {
     const { host, peer, net } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     net.offline();
     form(host).applyChange({ type: "move", ids: [button.id], dx: 30, dy: 0 });
     form(peer).selection.set([button.id]);
@@ -295,7 +295,7 @@ describe("Wrench collaboration — conflicts", () => {
 
   test("the same property changed at once: one value wins, on both", () => {
     const { host, peer, net } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     net.offline();
     form(host).selection.set([button.id]);
     form(host).editProperty({ key: "text", value: "Host", phase: "commit" });
@@ -306,11 +306,11 @@ describe("Wrench collaboration — conflicts", () => {
     converged(host, peer);
   });
 
-  test("two peers rename the same control at once: one name wins and its handlers are clean", () => {
+  test("two peers rename the same control at once: one name wins; its wiring is intact", () => {
     const { host, peer, net } = session();
-    const button = place(form(host), "button");
+    const button = place(form(host), "Button");
     form(host).ensureHandler("button1", "Click");
-    form(host).ensureHandler("button1", "GotFocus");
+    form(host).ensureHandler("button1", "Focus");
     net.offline();
     expect(form(host).renameObject(button.id, "ok")).toBeNull();
     expect(form(peer).renameObject(button.id, "cancel")).toBeNull();
@@ -318,10 +318,11 @@ describe("Wrench collaboration — conflicts", () => {
     const won = form(host).doc.get().controls[0]!.name;
     expect(["ok", "cancel"]).toContain(won);
     for (const side of [host, peer]) {
-      const code = form(side).code.get();
-      expect(code).toContain(`${won}_Click()`);
-      expect(code).toContain(`${won}_GotFocus()`);
-      expect(code).not.toMatch(/ok_\w*cancel|cancel_\w*ok/);
+      expect(control(form(side), won).handlers).toEqual({
+        Click: "button1Click",
+        Focus: "button1Focus",
+      });
+      expect(form(side).code.get()).toContain("button1Focus(e as WidgetFocusEvent(of Button))");
     }
     converged(host, peer);
   });
@@ -339,7 +340,7 @@ describe("Wrench collaboration — conflicts", () => {
 
   test("deleting a container another peer is filling: delete wins, the newcomer lands on the form where it was", () => {
     const { host, peer, net } = session();
-    const box = place(form(host), "groupbox", 40, 40);
+    const box = place(form(host), "GroupBox", 40, 40);
     host.storeOf("f_1")!.applyChange({
       type: "resize",
       id: box.id,
@@ -349,7 +350,7 @@ describe("Wrench collaboration — conflicts", () => {
       width: 200,
       height: 150,
     });
-    const inside = place(form(host), "label", 60, 70, box.id);
+    const inside = place(form(host), "Label", 60, 70, box.id);
     expect(inside.parent).toBe(box.id);
     net.offline();
     // The host deletes the GroupBox (and the label it knows is in it)…
@@ -357,7 +358,7 @@ describe("Wrench collaboration — conflicts", () => {
     form(host).deleteSelection();
     // …while the peer moves the label and draws a button into the box.
     form(peer).applyChange({ type: "move", ids: [inside.id], dx: 5, dy: 0 });
-    const newcomer = place(form(peer), "button", 50, 60, box.id);
+    const newcomer = place(form(peer), "Button", 50, 60, box.id);
     const at = { x: 40 + newcomer.x, y: 40 + newcomer.y };
     net.online();
     for (const side of [host, peer]) {
@@ -371,7 +372,7 @@ describe("Wrench collaboration — conflicts", () => {
 
   test("concurrent code edits on the same handler both land, character by character", () => {
     const { host, peer, net } = session();
-    place(form(host), "button");
+    place(form(host), "Button");
     form(host).ensureHandler("button1", "Click");
     const code = form(host).code.get();
     const body = code.indexOf("button1_Click() {") + "button1_Click() {".length;
@@ -388,8 +389,8 @@ describe("Wrench collaboration — conflicts", () => {
   test("two peers each add a control at once: the host keeps names unique", () => {
     const { host, peer, net } = session();
     net.offline();
-    place(form(host), "button");
-    place(form(peer), "button", 200, 100);
+    place(form(host), "Button");
+    place(form(peer), "Button", 200, 100);
     net.online();
     const got = names(form(host)).sort();
     expect(got).toEqual(["button1", "button2"]);
@@ -402,8 +403,8 @@ describe("Wrench collaboration — conflicts", () => {
   test("two peers add button1 to different forms at once: both keep it (names are per form)", () => {
     const { host, peer, net } = session(addForm(blankProject(), "f_2").project);
     net.offline();
-    place(form(host, "f_1"), "button");
-    place(form(peer, "f_2"), "button", 200, 100);
+    place(form(host, "f_1"), "Button");
+    place(form(peer, "f_2"), "Button", 200, 100);
     net.online();
     expect(names(form(host, "f_1"))).toEqual(["button1"]);
     expect(names(form(host, "f_2"))).toEqual(["button1"]);
@@ -412,14 +413,14 @@ describe("Wrench collaboration — conflicts", () => {
 
   test("a concurrent add and reorder keep every control exactly once", () => {
     const { host, peer, net } = session();
-    const a = place(form(host), "button");
-    place(form(host), "label", 100, 10);
+    const a = place(form(host), "Button");
+    place(form(host), "Label", 100, 10);
     net.offline();
     form(host).selection.set([a.id]);
     form(host).bringToFront();
     form(peer).selection.set([a.id]);
     form(peer).bringToFront();
-    place(form(peer), "textbox", 10, 100);
+    place(form(peer), "Input", 10, 100);
     net.online();
     const ids = form(host)
       .doc.get()
@@ -433,9 +434,9 @@ describe("Wrench collaboration — conflicts", () => {
 describe("Wrench collaboration — the model", () => {
   test("a project round-trips through the Y.Doc", () => {
     const store = createProjectStore(blankProject());
-    place(form(store), "button");
-    const box = place(form(store), "groupbox", 100, 100);
-    place(form(store), "label", 110, 120, box.id);
+    place(form(store), "Button");
+    const box = place(form(store), "GroupBox", 100, 100);
+    place(form(store), "Label", 110, 120, box.id);
     store.addModule();
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, store.snapshot());
@@ -447,7 +448,7 @@ describe("Wrench collaboration — the model", () => {
     // format. Nothing here lists fields: what the file record holds syncs as
     // it is; two peers setting different handlers of one control both stick.
     const store = createProjectStore(blankProject());
-    const button = place(form(store), "button");
+    const button = place(form(store), "Button");
     const base = store.snapshot();
     const withFields = (handlers: Record<string, string>): ProjectDoc => ({
       ...base,

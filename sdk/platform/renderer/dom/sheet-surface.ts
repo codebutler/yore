@@ -646,7 +646,7 @@ export class DomSheetSurface {
         const s = this.#selection;
         if (s && (s.start.col !== s.end.col || s.start.row !== s.end.row))
           this.#callbacks.onFill?.({
-            source: { col, row },
+            origin: { col, row },
             selection: { start: { ...s.start }, end: { ...s.end } },
           });
       },
@@ -698,7 +698,7 @@ export class DomSheetSurface {
         event.key.toLowerCase() === "y" || (event.key.toLowerCase() === "z" && event.shiftKey)
           ? "redo"
           : "undo";
-      if (this.#callbacks.onHistory?.({ type })) {
+      if (this.#callbacks.onHistory?.(type)) {
         event.preventDefault();
         return;
       }

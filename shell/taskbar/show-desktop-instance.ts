@@ -1,7 +1,15 @@
 // Show Desktop button — float visible windows toward their nearest edge and
 // restore them to the exact authored frame on the next click.
 
-import { Box, Icon, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Icon,
+  accentColor as accent,
+  foregroundColor as fg,
+  Style,
+} from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -13,7 +21,7 @@ function isDesktopWidget(win: Window) {
 }
 
 function isVisible(win: Window) {
-  const state = win.frameState();
+  const state = windowSystem(win).frameState();
   return !state.minimized && !state.closed && !isDesktopWidget(win);
 }
 
@@ -57,7 +65,7 @@ export function createShowDesktop({
   const armRestoreGuard = (win: Window) => {
     if (guarded.has(win)) return;
     guarded.add(win);
-    win.onFramePointerEvent((event) => {
+    windowSystem(win).onFramePointerEvent((event) => {
       if (event.phase !== "down" || !snapshot) return;
       restoreSnapshot();
       return { type: "consume" };
@@ -95,27 +103,30 @@ export function createShowDesktop({
     else floatToEdges();
   };
 
-  const button = new Box()
-    .inlineFlex()
-    .flexNone()
-    .items("center")
-    .justify("center")
-    .padX(8)
-    .borderLeft(accent(0.35))
-    .color(fg(0.85))
-    .cursor("pointer")
-    .hover((style) => style.bg(accent(0.08)))
-    .active((style) => style.bg(accent(0.18)))
-    .semantics({ role: "button", focusable: true, tabIndex: 0 })
-    .ariaLabel("Show desktop")
-    .tooltip("Show desktop")
-    .child(new Icon("grid-2x2").w(16).h(16))
-    .onClick(toggle)
-    .onKeyEvent((event) => {
-      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-      toggle();
-      return { type: "consume" };
-    });
+  const button = widgetKernel(
+    widgetKernel(
+      new Box()
+        .inlineFlex()
+        .flexNone()
+        .items("center")
+        .justify("center")
+        .padX(8)
+        .borderLeft(accent(0.35))
+        .foreground(fg(0.85))
+        .cursor("pointer")
+        .hover(new Style().background(accent(0.08)))
+        .active(new Style().background(accent(0.18))),
+    )
+      .semantics({ role: "button", focusable: true, tabIndex: 0 })
+      .ariaLabel("Show desktop")
+      .tooltip("Show desktop")
+      .child(new Icon("grid-2x2").w(16).h(16))
+      .onClick(toggle),
+  ).onKeyEvent((event) => {
+    if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+    toggle();
+    return { type: "consume" };
+  });
 
   button.own(() => {
     restoreSnapshot(true);

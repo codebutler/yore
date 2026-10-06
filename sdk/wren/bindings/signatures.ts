@@ -19,6 +19,9 @@ import {
 } from "./define.ts";
 import { eventMethodName } from "./emit-wren.ts";
 import { typeLabel, type Params, type WrenType } from "./types.ts";
+import { fromWrenType } from "../typing/binding.ts";
+import { nonNull, type Type } from "../typing/model.ts";
+import { printType } from "../typing/print.ts";
 
 export type SignatureKind =
   | "constructor"
@@ -59,12 +62,35 @@ function arities(params: Params): string[][] {
   return out;
 }
 
+/** A binding type in the annotation notation (T7), the one spelling hover,
+ *  Help and SIGNATURES.md share. A parameter prints without its `or Null`:
+ *  a trailing optional is the shorter arity, which is its own signature. A
+ *  descriptor the type model cannot place keeps its wire label. */
+function notation(w: WrenType, param = false): string {
+  // A `t.text` takes any value's text and gives back the text.
+  if (!param && w.type === "text") return w.optional ? "String or Null" : "String";
+  let type: Type;
+  try {
+    type = fromWrenType(w);
+  } catch {
+    return typeLabel(w);
+  }
+  return printType(param ? (nonNull(type) ?? type) : type);
+}
+
 function typedParams(params: Params, names: readonly string[]): string {
-  return names.map((n) => `${n}: ${typeLabel(params[n]!)}`).join(", ");
+  return names.map((n) => `${n} as ${notation(params[n]!, true)}`).join(", ");
 }
 
 function returns(type: WrenType): string {
-  return type.type === "void" ? "" : ` → ${typeLabel(type)}`;
+  return type.type === "void" ? "" : ` as ${notation(type)}`;
+}
+
+/** A generic method's own parameters: `(of T)`. */
+function ofParams(m: MethodDesc): string {
+  return m.typeParams?.length
+    ? `(of ${m.typeParams.map((p) => (p.bound ? `${p.name} as ${p.bound}` : p.name)).join(", ")})`
+    : "";
 }
 
 function methodSignatures(
@@ -81,7 +107,7 @@ function methodSignatures(
     kind: operator ? "operator" : "method",
     isStatic,
     wire: m.where === "host" ? wire : null,
-    typed: `${name}(${typedParams(m.params, names)})${returns(m.returns)}`,
+    typed: `${name}${ofParams(m)}(${typedParams(m.params, names)})${returns(m.returns)}`,
     description: m.description,
     ...(m.docs ? { docs: m.docs } : {}),
   }));
@@ -103,7 +129,7 @@ function propSignatures(
       kind: "getter",
       isStatic,
       wire: host ? wire : null,
-      typed: `${name}: ${typeLabel(p.type)}${p.readOnly ? " (read-only)" : ""}`,
+      typed: `${name} as ${notation(p.type)}${p.readOnly ? " (read-only)" : ""}`,
       description: p.description,
       ...(p.docs ? { docs: p.docs } : {}),
       ...(p.readOnly ? { readOnly: true } : {}),
@@ -116,7 +142,8 @@ function propSignatures(
       kind: "setter",
       isStatic,
       wire: host ? `${wire}=` : null,
-      typed: `${name}=(value: ${typeLabel(p.type)})`,
+      // A bindable property's setter also takes what binds it (F16 § 2.1).
+      typed: `${name}=(value as ${notation(p.type, true)}${p.bind ? ` or ${notation({ type: "any", follows: p.type })}` : ""})`,
       description: p.description,
     });
   return out;
@@ -187,7 +214,9 @@ export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
           kind: "method",
           isStatic: false,
           wire: desc.listeners === "host" ? `${desc.wire}.${method}` : null,
-          typed: `${method}(fn: Fn(${Object.keys(e.args).join(", ")}))`,
+          typed: `${method}(fn as Fn(${Object.values(e.args)
+            .map((a) => notation(a))
+            .join(", ")}))`,
           description: e.description,
         });
       }
@@ -224,7 +253,7 @@ function fieldSignatures(desc: ValueDesc): BindingSignature[] {
     kind: "getter" as const,
     isStatic: false,
     wire: null,
-    typed: `${name}: ${typeLabel(f)}`,
+    typed: `${name} as ${notation(f)}`,
     description: desc.fieldDocs[name] ?? "",
     readOnly: true,
   }));
@@ -264,7 +293,7 @@ export function signaturesMarkdown(descs: readonly AnyDesc[]): string {
     lines.push(heading(desc), "", desc.description, "");
     if (desc.kind === "topic") {
       for (const [k, ty] of Object.entries(desc.payload))
-        lines.push(`- \`${k}: ${typeLabel(ty)}\``);
+        lines.push(`- \`${k} as ${notation(ty)}\``);
       lines.push("");
       continue;
     }

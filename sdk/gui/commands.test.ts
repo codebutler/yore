@@ -1,32 +1,29 @@
 import { expect, test } from "bun:test";
 import { commandItems, menuCommands, mergeCommands, type Command } from "./commands.ts";
-import type { MenuItem } from "./menu.ts";
+import { Menu } from "./internal/menu-tree.ts";
 
 test("a menu's runnable rows become commands, submenus walked with their path", async () => {
   const log: string[] = [];
-  const menu: MenuItem[] = [
-    { label: "New…", action: () => log.push("new") },
-    { separator: true },
-    { header: "Recent" },
-    { label: "Undo", shortcut: "Ctrl+Z", disabled: true, action: () => log.push("undo") },
-    {
-      label: "Debug",
-      items: () => [
-        {
-          label: "Step Into",
-          shortcut: "F8",
-          iconName: "arrow-bar-down",
-          run: () => log.push("step"),
-        },
-        {
-          label: "View",
-          items: async () => [{ label: "Locals", action: () => log.push("locals") }],
-        },
-      ],
-    },
-    { label: "No action" },
-    { label: "Recents", noPalette: true, items: [{ label: "a.txt", action: () => {} }] },
-  ];
+  const view = new Menu("View");
+  view.onOpen(() => view.replaceItems([new Menu("Locals").onClick(() => void log.push("locals"))]));
+  const menu = new Menu().replaceItems([
+    new Menu("New…").onClick(() => void log.push("new")),
+    new Menu().separator(),
+    new Menu("Recent").header(),
+    new Menu("Undo")
+      .shortcutHint("Ctrl+Z")
+      .enabled(false)
+      .onClick(() => void log.push("undo")),
+    new Menu("Debug").replaceItems([
+      new Menu("Step Into")
+        .shortcutHint("F8")
+        .icon("arrow-bar-down")
+        .onClick(() => void log.push("step")),
+      view,
+    ]),
+    new Menu("No action"),
+    new Menu("Recents").inCommandPalette(false).replaceItems([new Menu("a.txt").onClick(() => {})]),
+  ]);
   const commands = await menuCommands(menu);
   expect(commands.map((c) => [c.label, c.path, c.shortcut ?? null])).toEqual([
     ["New…", "", null],
@@ -53,6 +50,6 @@ test("palette rows carry the path as detail and the key hint; a pick runs it", (
     { label: "Start", path: "Debug", shortcut: "F5", icon: "play", run: () => log.push("start") },
   ]);
   expect(row).toMatchObject({ label: "Start", detail: "Debug", shortcut: "F5", icon: "play" });
-  row!.id();
+  row!.run();
   expect(log).toEqual(["start"]);
 });

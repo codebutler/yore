@@ -50,7 +50,7 @@ export type TypeSpec = {
   type?: string;
   optional?: boolean;
   default?: unknown;
-  /** `list`: the element type. */
+  /** `list`: the element type; a `record` with no fields: every value's. */
   of?: TypeSpec;
   /** `record`/`value`: the declared fields (absent = any record). */
   fields?: Readonly<Record<string, TypeSpec>>;
@@ -80,6 +80,8 @@ export type EventDecl = {
 // The slice of a registry app entry this module reads. app-registry's
 // AppManifest is assignable to this (verbs/events ride as unknown there).
 type DictionaryApp = {
+  /** Registered at runtime (a made app), not shipped with the desktop. */
+  _dynamic?: boolean;
   label?: string;
   icon?: string | null;
   description?: string | null;
@@ -228,7 +230,7 @@ function typeMatches(spec: TypeSpec, value: unknown): boolean {
 // present-or-optional and matching (undeclared extra keys are allowed).
 function fieldsMatch(spec: TypeSpec, value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  if (!spec.fields) return true;
+  if (!spec.fields) return !spec.of || Object.values(value).every((v) => typeMatches(spec.of!, v));
   const rec = value as Record<string, unknown>;
   return Object.entries(spec.fields).every(([k, f]) => typeMatches(f, rec[k]));
 }
@@ -372,7 +374,25 @@ const STANDARD_SUITE_PROXIES = [
  * declared set per app.
  */
 export function synthesizeAppClasses(apps: AppsMap) {
-  assertNoClassCollisions(apps);
+  // A runtime app (a made app) whose class name another app already has
+  // gets no class: it can still be told through Apps.tell. The manifests
+  // shipped with the desktop must never collide (a loud boot failure).
+  const fixed = Object.fromEntries(Object.entries(apps).filter(([, a]) => !a._dynamic));
+  assertNoClassCollisions(fixed);
+  const taken = new Set(
+    Object.keys(fixed)
+      .filter((id) => fixed[id]!.verbs)
+      .map((id) => scriptClassFor(fixed, id)),
+  );
+  apps = Object.fromEntries(
+    Object.entries(apps).filter(([id, a]) => {
+      if (!a._dynamic || !a.verbs) return true;
+      const name = scriptClassFor(apps, id);
+      if (!name || taken.has(name)) return false;
+      taken.add(name);
+      return true;
+    }),
+  );
   const parts = [
     "// Auto-generated per-app classes from each manifest's verbs: block.",
     "// See sdk/system/scripting/dictionary.js#synthesizeAppClasses.",

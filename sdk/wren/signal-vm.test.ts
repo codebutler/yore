@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript-api";
-import { parseWrenClasses } from "./reference.ts";
+import { HAND_WRITTEN_TWINS, parseWrenClasses } from "./reference.ts";
 import { createTestVM, type TestVM } from "./test-vm.ts";
 
 let vm: TestVM | null = null;
@@ -86,6 +86,83 @@ System.print(made)
   ).toBe("[row 1]\n[row 2, row 1]\ngone 1\n[row 2]\n2\n");
 });
 
+test("two-phase set: the diamond runs an effect once, against consistent computeds", async () => {
+  expect(
+    await run(`
+var a = Signal.new(1)
+var b = Signal.computed { a.value * 2 }
+var c = Signal.computed { a.value + 1 }
+var runs = 0
+Signal.effect {
+  runs = runs + 1
+  System.print("%(b.value) %(c.value)")
+}
+a.set(5)
+System.print(runs)
+`),
+  ).toBe("2 2\n10 6\n2\n");
+});
+
+test("an effect that reads a signal and a computed of it runs once per set", async () => {
+  expect(
+    await run(`
+var a = Signal.new(1)
+var double = Signal.computed { a.value * 2 }
+var seen = []
+Signal.effect { seen.add("%(a.value):%(double.value)") }
+a.set(2)
+a.set(3)
+System.print(seen)
+`),
+  ).toBe("[1:2, 2:4, 3:6]\n");
+});
+
+test("batch: many sets, one flush; a set inside an effect joins the flush", async () => {
+  expect(
+    await run(`
+var first = Signal.new("Ada")
+var last = Signal.new("Lovelace")
+var runs = 0
+Signal.effect {
+  runs = runs + 1
+  System.print("%(first.value) %(last.value)")
+}
+Signal.batch {
+  first.value = "Grace"
+  last.value = "Hopper"
+}
+var n = Signal.new(0)
+var echo = Signal.new(0)
+Signal.effect { echo.set(n.value * 10) }
+Signal.effect { System.print("echo %(echo.value)") }
+n.set(2)
+System.print(runs)
+`),
+  ).toBe("Ada Lovelace\nGrace Hopper\necho 0\necho 20\n2\n");
+});
+
+test("a formula may not change a cell; a formula that reaches itself is a CycleError", async () => {
+  vm = await createTestVM({ stdlib: true });
+  await vm.interpret(`import "std/signal" for Signal
+var a = Signal.new(1)
+var bad = Signal.computed(Fn.new { a.set(2) }, "bad")
+var f = Fiber.new { bad.value }
+f.try()
+System.print(f.error)
+var x = null
+var y = null
+x = Signal.computed(Fn.new { y.value + 1 }, "x")
+y = Signal.computed(Fn.new { x.value + 1 }, "y")
+var g = Fiber.new { x.value }
+g.try()
+System.print(g.error)
+`);
+  expect(vm.errors()).toEqual([]);
+  expect(vm.output()).toBe(
+    "bad is a formula: it may not change a cell. Set it from a handler or an effect.\nCycleError: x → y → x\n",
+  );
+});
+
 test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
   const root = join(import.meta.dir, "../..");
   const file = join(root, "sdk/std/signal.ts");
@@ -98,25 +175,21 @@ test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
     if (ts.isInterfaceDeclaration(st))
       for (const m of st.members) if (m.name) exported.push(`${st.name.text}.${m.name.getText()}`);
   }
-  // TypeScript → Wren. A new TS export fails here until its Wren spelling
-  // exists and is listed.
-  const WREN: Record<string, string> = {
-    signal: "static new(_)",
-    computed: "static computed(_)",
-    effect: "static effect(_)",
-    root: "static root(_)",
-    onCleanup: "static onCleanup(_)",
-    untrack: "static untrack(_)",
-    mapArray: "static mapArray(_,_)",
-    "ReadSignal.get": "get",
-    "Signal.set": "set(_)",
-  };
-  expect(exported.filter((e) => !(e in WREN))).toEqual([]);
+  // TypeScript → Wren (HAND_WRITTEN_TWINS, which Help's reference joins
+  // by). A new TS export fails here until its Wren spelling exists and is
+  // listed.
+  const twin = HAND_WRITTEN_TWINS.find((t) => t.file === "sdk/std/signal.ts")!;
+  const listed = new Set(twin.members.map((m) => m.ts));
+  expect(exported.filter((e) => !listed.has(e))).toEqual([]);
   const classes = parseWrenClasses(readFileSync(join(root, "sdk/std/signal.wren"), "utf8"));
-  const signal = classes.find((c) => c.name === "Signal")!;
+  const missing = twin.members.filter(
+    (m) =>
+      !classes
+        .find((c) => c.name === m.wrenClass)
+        ?.members.some((x) => x.signature === m.signature),
+  );
+  expect(missing).toEqual([]);
   const computed = classes.find((c) => c.name === "Computed")!;
-  const have = new Set(signal.members.map((m) => m.signature));
-  expect(Object.values(WREN).filter((sig) => !have.has(sig))).toEqual([]);
   // A computed reads like a signal.
   expect(computed.members.map((m) => m.signature)).toContain("get");
 });

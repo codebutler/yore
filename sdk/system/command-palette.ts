@@ -8,11 +8,12 @@
 import { mergeCommands, menuCommands, type Command } from "../gui/commands.ts";
 import type { ViewCx } from "../gui/view.ts";
 import type { Window } from "../gui/toolkit.ts";
-import { titleMenuItems } from "./documents.ts";
+import { titleMenu } from "./documents.ts";
 
 /** The palette's commands for `win`: the menu's first (their rows name the
  *  menu they live in), then the view's labeled actions no menu row carries. */
 export async function windowCommands(win: Window, cx?: ViewCx): Promise<Command[]> {
-  const menu = await menuCommands(await titleMenuItems(win));
+  const title = await titleMenu(win);
+  const menu = title ? await menuCommands(title) : [];
   return mergeCommands(menu, cx?.commands() ?? []);
 }

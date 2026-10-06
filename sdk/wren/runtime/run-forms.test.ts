@@ -12,10 +12,15 @@ import {
   setProjectInfo,
   type ProjectDoc,
 } from "./project-model.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 function withButton(doc: FormDoc, id: string): FormDoc {
-  return addControl(doc, "button", { rect: { x: 10, y: 10 }, id }).doc;
+  return addControl(doc, "Button", { rect: { x: 10, y: 10 }, id }).doc;
 }
 
 /** Form1 and Form2, each with a control named button1 (names belong to
@@ -24,7 +29,7 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
   p = replaceForm(p, "f_1", setCode(withButton(p.forms[0]!.doc, "c_1"), code1));
-  const two = addControl(p.forms[1]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   if (module) p = setModuleCode(addModule(p, "m_1").project, "m_1", module);
   return p;
@@ -34,12 +39,14 @@ describe("forms in one run", () => {
   test("show / hide / close: Form_Load once per load, Form_Unload on close", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   Form_Load() { System.print("load 1") }
   button1_Click() { Forms.Form2.show() }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load() { System.print("load 2") }
   Form_Unload() { System.print("unload 2") }
   button1_Click() { this.hide() }
@@ -66,16 +73,18 @@ describe("forms in one run", () => {
   test("this is the form; a nested load runs as the loading form and gives it back", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
-    System.print([this.name, WrenchHost_.current_])
+    System.print([this.toString, WrenchHost_.current_])
     Forms.Form2.show()
-    System.print([name, WrenchHost_.current_])
+    System.print([toString, WrenchHost_.current_])
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Load() { System.print(["in " + this.name, WrenchHost_.current_]) }
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { System.print(["in " + this.toString, WrenchHost_.current_]) }
 }
 `,
       ),
@@ -88,14 +97,16 @@ describe("forms in one run", () => {
   test("touching an unloaded form's control loads it (Form_Load runs first)", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     Forms.Form2.button1.text = "set from Form1"
     System.print(Forms.Form2.visible)
   }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load() { button1.text = "loaded" }
 }
 `,
@@ -110,10 +121,11 @@ describe("forms in one run", () => {
     run.vm.dispose();
   });
 
-  test("showDialog(arg) waits: Form_Load(arg), the dialog's events run inside the caller, close(result) returns", async () => {
+  test("showDialog(arg) waits: its Load gets e.arg, the dialog's events run inside the caller, close(result) returns", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     System.print("before")
     var answer = Forms.Form2.showDialog("hello")
@@ -121,8 +133,9 @@ describe("forms in one run", () => {
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Load(arg) { button1.text = arg }
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load(e) { button1.text = e.arg }
   button1_Click() {
     System.print("in dialog: " + button1.text)
     close(button1.text + "!")
@@ -144,21 +157,23 @@ describe("forms in one run", () => {
   test("a dialog's close button (or close()) returns null; hide() cannot end it", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     System.print(Forms.Form2.showDialog())
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Unload(e) { System.print("unload " + e.type) }
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Unload() { System.print("unload %(this)") }
 }
 `,
       ),
     );
     run.modalClose("Form2");
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("unload Unload\nnull\n");
+    expect(run.vm.output()).toBe("unload Form2\nnull\n");
     expect(run.loaded()).toEqual(["Form1"]);
     run.vm.dispose();
   });
@@ -166,7 +181,8 @@ describe("forms in one run", () => {
   test("showDialog refuses a form already loaded; a dialog that closes in Form_Load never shows", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     Forms.Form2.load()
     Forms.Form2.showDialog()
@@ -177,9 +193,10 @@ describe("forms in one run", () => {
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Load(arg) {
-    if (arg == 42) close("early")
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load(e) {
+    if (e.arg == 42) close("early")
   }
 }
 `,
@@ -201,19 +218,21 @@ describe("forms in one run", () => {
 
   test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
     let p = project(
-      `class Form1 is Form {
+      `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
-    Forms.Form2.text1.text = "x"
-    System.print("back in " + name)
+    Forms.Form2.input1.value = "x"
+    System.print("back in %(this)")
   }
 }
 `,
-      `class Form2 is Form {
-  text1_Change() { System.print("change on " + name) }
+      `import "gui/form" for Form
+class Form2 is Form {
+  input1_Input() { System.print("change on %(this)") }
 }
 `,
     );
-    const two = addControl(p.forms[1]!.doc, "textbox", { rect: { x: 10, y: 50 }, id: "c_t" });
+    const two = addControl(p.forms[1]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_t" });
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     await run.fire("button1", "Click");
@@ -224,11 +243,13 @@ describe("forms in one run", () => {
 
   test("Main.run() starts the program from a module; modules and forms see each other", async () => {
     let p = project(
-      `class Form1 is Form {
+      `import "gui/form" for Form
+class Form1 is Form {
   Form_Load() { System.print("greeting: " + Store.greeting) }
 }
 `,
-      `class Form2 is Form {
+      `import "gui/form" for Form
+class Form2 is Form {
 }
 `,
       `class Main {
@@ -238,7 +259,7 @@ describe("forms in one run", () => {
   }
 }
 class Store {
-  static greeting { "hi from " + Forms.Form1.name }
+  static greeting { "hi from %(Forms.Form1)" }
 }
 `,
     );
@@ -247,5 +268,119 @@ class Store {
     expect(run.vm.output()).toBe("main\ngreeting: hi from Form1\n");
     expect(run.shown()).toEqual(["Form1"]);
     run.vm.dispose();
+  });
+});
+
+describe("copies of a form (G3.3)", () => {
+  /** Form1 (a button) opens notes; Note is a form with a label, made once
+   *  per path by its own constructor. */
+  function notes(noteCode: string): ProjectDoc {
+    let p = blankProject();
+    p = replaceForm(
+      p,
+      "f_1",
+      setCode(
+        withButton(p.forms[0]!.doc, "c_1"),
+        `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    Note.open("/a")
+    Note.open("/b")
+    Note.open("/a")
+  }
+}
+`,
+      ),
+    );
+    p = addForm(p, "f_2").project;
+    const base = p.forms[1]!.doc;
+    const labelled = addControl(
+      { ...base, form: { ...base.form, name: "Note", text: "Note" } },
+      "Label",
+      { rect: { x: 10, y: 10 }, id: "c_note" },
+    ).doc;
+    return replaceForm(p, "f_2", setCode(labelled, noteCode));
+  }
+  const NOTE = `import "gui/form" for Form
+class Note is Form {
+  construct new(path) {
+    _path = path
+    this.key = path
+    label1.text = path
+  }
+  static open(path) {
+    var note = Forms.find(Note, path)
+    if (note == null) note = Note.new(path)
+    note.show()
+  }
+  Form_Load(e) { System.print("load %(_path)") }
+  label1_Click(e) { System.print("clicked %(_path)") }
+}
+`;
+
+  test("Note.new(path) makes a copy with its own controls, events and key", async () => {
+    const run = await startTestRun(notes(NOTE));
+    expect(await run.fire("button1", "Click")).toBe(0);
+    // One copy per path: the second /a found the first by its key.
+    expect(run.copies()).toEqual([
+      { id: "f_2~1", name: "Note", key: "/a", loaded: true, shown: true },
+      { id: "f_2~2", name: "Note", key: "/b", loaded: true, shown: true },
+    ]);
+    expect(run.vm.output()).toBe("load /a\nload /b\n");
+    // Each copy has its own label, and its events run on that copy.
+    expect(run.controlOf("f_2~1", "label1")).toBe("/a");
+    expect(run.controlOf("f_2~2", "label1")).toBe("/b");
+    expect(await run.fire("c_note~2", "Click")).toBe(0);
+    expect(run.vm.output()).toContain("clicked /b\n");
+    // The default copy is untouched.
+    expect(run.loaded()).toEqual(["Form1"]);
+  });
+
+  test("a closed copy is not found again: opening its path makes a new one", async () => {
+    const run = await startTestRun(notes(NOTE));
+    await run.fire("button1", "Click");
+    expect(await run.vm.interpret('Forms.find(Note, "/a").close()')).toBe(0);
+    expect(run.copies()[0]).toMatchObject({ key: "/a", loaded: false, shown: false });
+    expect(await run.vm.interpret('Note.open("/a")')).toBe(0);
+    expect(run.copies().map((c) => [c.id, c.key, c.loaded])).toEqual([
+      ["f_2~1", "/a", false],
+      ["f_2~2", "/b", true],
+      ["f_2~3", "/a", true],
+    ]);
+  });
+});
+
+describe("verbs (G3.4)", () => {
+  test("Apps.tell reaches Verbs.<verb>(args) in the program, and answers what it returns", async () => {
+    let p = project(
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {}
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+      `class Verbs {
+  static addNote(args) {
+    Notes.all.add(args["text"])
+    return Notes.all.count
+  }
+  static count() { Notes.all.count }
+}
+class Notes {
+  static all {
+    if (__all == null) __all = []
+    return __all
+  }
+}
+`,
+    );
+    p = setProjectInfo(p, {});
+    const run = await startTestRun(p);
+    expect(await run.tell("addNote", { text: "milk" })).toBe(1);
+    expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
+    expect(await run.tell("count")).toBe(2);
+    await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
   });
 });

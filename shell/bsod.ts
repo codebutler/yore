@@ -11,6 +11,7 @@ import {
   pageOrigin,
   reloadPage,
 } from "../sdk/platform/lifecycle.ts";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 
 let shown = false;
 let activeSurface: Surface | null = null;
@@ -71,10 +72,9 @@ function showBlueScreen({
   }
   inner.child(prompt);
 
-  const surface = new Surface({ shadow: false })
-    .controlId("bsod")
-    .tabIndex(-1)
-    .child(inner)
+  const surface = widgetKernel(
+    new Surface({ shadow: false }).controlId("bsod").tabIndex(-1).child(inner),
+  )
     .onKeyEvent((event) => {
       if (event.kind !== "down" || event.key !== "Escape") return;
       if (promptResetTimer) clearTimeout(promptResetTimer);

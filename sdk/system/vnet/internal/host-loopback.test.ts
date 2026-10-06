@@ -7,13 +7,7 @@ import { WAN_ROUTER_IP } from "../wan/config.ts";
 
 let createStack;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 async function connectTimed(stack, host, port, ms = 2500) {

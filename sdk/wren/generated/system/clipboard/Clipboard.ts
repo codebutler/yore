@@ -9,7 +9,7 @@ export const Clipboard = defineService("Clipboard", {
   wire: "system/clipboard.Clipboard",
   description:
     "Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.",
-  docs: 'Both calls wait for the browser, so the script pauses until the clipboard\nanswers. The browser may ask the user for permission the first time a page\nreads the clipboard. Only text is supported: pictures and files on the\nclipboard read as nothing.\n\n```wren\nimport "system/clipboard" for Clipboard\nClipboard.write("\\"quoted\\"")\nSystem.print(Clipboard.read()) //> "quoted"\n```',
+  docs: 'Every call waits for the browser, so the script pauses until the clipboard\nanswers. The browser may ask the user for permission the first time a page\nreads the clipboard. Text and PNG images are supported; anything else on\nthe clipboard (a file from the OS, another image format) reads as nothing —\nthe browser\'s own Clipboard API has no generic file access.\n\n```wren\nimport "system/clipboard" for Clipboard\nClipboard.write("\\"quoted\\"")\nSystem.print(Clipboard.read()) //> "quoted"\n```',
   methods: {
     lastCopied: method(
       {},
@@ -38,5 +38,21 @@ export const Clipboard = defineService("Clipboard", {
     write: method({ text: t.string }, t.void, "Replaces the clipboard's contents with text.", {
       docs: 'A bare desktop address (`help://wren`) is copied as its web link, so it\npastes into other programs as something they can open; pasting it back\nhere gives the desktop address again.\n\n```wren\nimport "system/clipboard" for Clipboard\nClipboard.write((6 * 7).toString)\nSystem.print(Clipboard.read()) //> 42\n```',
     }),
+    writeImage: method(
+      { png: t.bytes },
+      t.void,
+      "Replaces the clipboard's contents with a PNG image.",
+      {
+        docs: '```wren\nimport "system/clipboard" for Clipboard\nimport "system/files" for Files\nClipboard.writeImage(Files.readBlob("/Home/Pictures/dot.png"))\n```',
+      },
+    ),
+    readImage: method(
+      {},
+      t.optional(t.bytes),
+      "A PNG image on the system clipboard, or null when there isn't one.",
+      {
+        docs: 'Permission-gated and best-effort, like `read`: a refused permission, an\nunfocused page, or a clipboard holding text (or another image format) all\nread as null.\n\n```wren\nimport "system/clipboard" for Clipboard\nvar png = Clipboard.readImage()\nif (png == null) System.print("No picture to paste.")\n```',
+      },
+    ),
   },
 });

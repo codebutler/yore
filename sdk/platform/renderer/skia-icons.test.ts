@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { glyphBadge } from "./glyph-layout.ts";
 import {
@@ -240,7 +241,7 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
   const root = new Column()
     .w(48)
     .h(48)
-    .color({ rgb: [255, 0, 0], opacity: 1 })
+    .foreground(Color.rgb(255, 0, 0))
     .child(icon);
   const mounted = root.mount(renderer, target);
   const tree = renderer.tree(root.id);

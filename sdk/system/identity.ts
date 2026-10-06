@@ -1,6 +1,9 @@
 // Identity: who this desktop's user is. The x-only public key (64-hex) is
 // the stable user identity; the private half and everything that uses it
 // live in identity/internal/keys.ts, out of reach of programs and Wren.
+// Programs sign as the user through `sign`, which never hands out the key
+// and asks the user before a program the user runs (a script, a droplet, a
+// Wrench project or made app) signs for the first time.
 
 /**
  * Who this desktop's user is: the public key that signs what they send, their screen name and profile.
@@ -18,7 +21,16 @@
  * @wren-service
  */
 
-import { current, loadOrCreate, saveIdentityFields } from "./identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../std/hex.ts";
+import {
+  current,
+  loadOrCreate,
+  saveIdentityFields,
+  signBytes,
+  verifyBytes,
+} from "./identity/internal/keys.ts";
+import type { Program } from "./program/internal/program.ts";
+import { checkProgramMay } from "./scripting/internal/permissions.ts";
 
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
@@ -80,4 +92,59 @@ export async function setScreenName(name: string): Promise<void> {
 /** Changes the user's profile text (Buzz's Get Info shows it). */
 export async function setProfile(text: string): Promise<void> {
   await saveIdentityFields({ profile: text });
+}
+
+/** Who asks to sign: the caller supplies it (a script never passes one). */
+export interface SignOptions {
+  /** The program asking. A Wren program's call supplies its own; the
+   *  desktop's own code passes none and is not asked about. */
+  program?: Program;
+}
+
+/**
+ * Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
+ *
+ * Anyone with the user's public key can check it with `verify`. The key
+ * itself never leaves the desktop. The first time a program signs, the user
+ * is asked whether it may (Always, Once or Never; Security settings keeps
+ * the answer, by the program's name and folder; one with no file yet is
+ * asked each run). A refusal is a
+ * `PERMISSION_DENIED` error, and so is a program with no name at all.
+ *
+ * @example
+ * ```wren
+ * import "system/identity" for Identity
+ * var me = Identity.me()
+ * var sig = Identity.sign("hello")
+ * System.print(sig.count) //> 128
+ * System.print(Identity.verify(me.pubkey, "hello", sig)) //> true
+ * ```
+ */
+export async function sign(message: Uint8Array, options: SignOptions = {}): Promise<string> {
+  const id = await loadOrCreate();
+  await checkProgramMay(options.program, "sign");
+  return bytesToHex(await signBytes(id.nostrPrivKey, message));
+}
+
+/**
+ * Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.
+ *
+ * A malformed key or signature is simply not a match.
+ *
+ * @example
+ * ```wren
+ * import "system/identity" for Identity
+ * System.print(Identity.verify("00" * 32, "hello", "00" * 64)) //> false
+ * ```
+ */
+export async function verify(
+  pubkey: string,
+  message: Uint8Array,
+  signature: string,
+): Promise<boolean> {
+  try {
+    return await verifyBytes(pubkey, message, hexToBytes(signature));
+  } catch {
+    return false;
+  }
 }

@@ -813,7 +813,7 @@ export async function startNativeDesktop(options: {
       }),
     );
 
-    const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
+    const { restoreAudioPreferences } = await import("../../sdk/system/audio/internal/volume.ts");
     restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
       await Promise.all([

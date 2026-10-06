@@ -20,6 +20,7 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   each,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -82,7 +83,10 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   const count = computed(() => filtered.get().length);
   const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
 
-  const searchField = new SearchField(query, { placeholder: "Search systems…" }).grow();
+  const searchField = new SearchField({ placeholder: "Search systems…" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
+    .grow();
   const countLabel = new Label().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
   const head = new Toolbar();
@@ -98,11 +102,12 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
       .padY(10)
       .border(fg(0.15))
       .rounded(3)
-      .bg(bgButton())
+      .background(bgButton())
       .cursor("pointer")
       .align("center")
-      .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selected(isSelected, (s) => s.bg(accent(0.85)).color(bgWindow()).border(accent(1)))
+      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
+      .bindSelected(isSelected)
+      .selectedStyle(new Style().background(accent(0.85)).foreground(bgWindow()).border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.onDoubleClick(() => {
       selected.set(entry);
@@ -133,7 +138,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .minW(76)
     .padX(14)
     .padY(3)
-    .bindDisabled(computed(() => !selected.get()))
+    .bindEnabled(computed(() => selected.get() !== null))
     .onClick(() => {
       const s = selected.get();
       if (s) opts.onOk();

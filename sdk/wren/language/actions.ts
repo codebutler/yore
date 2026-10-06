@@ -6,7 +6,8 @@
 // path, or a command only it can carry out. Nothing here touches an editor.
 //
 // Fixes by rule:
-//   unknown-member / unknown-name   Change to <suggestion>
+//   unknown-member / unknown-name /
+//   unknown-type                    Change to <suggestion>
 //   missing-import                  Change to <module or name>
 //   wrong-arity                     Remove the parentheses (a property called
 //                                   as a method); Call name(…) (a method read
@@ -14,14 +15,18 @@
 //   unused-variable                 Remove it (a pure value), or keep its
 //                                   value as a statement
 //   hidden-member                   Rename… (the Rename prompt)
-//   unreachable-handler             the provider's (Wrench: rename it to a
-//                                   control's handler, or add the control)
+//   missing-handler                 Write <method>(e as <event's class>)
+//   handler-mismatch                Change to <event's class>
 //
 // `localStorage["yore.wren.langDebug"]="1"` traces each request (`[wren-lang]
 // codeActions`).
 
+import { printType } from "../typing/print.ts";
+import { widenLiterals } from "../typing/ops.ts";
+import type { Type } from "../typing/model.ts";
 import { importedNames, importInsertion } from "./imports.ts";
-import { ensureMember } from "../members.ts";
+import { ensureImports, typeClassNames } from "./type-imports.ts";
+import { ensureMember, handlerParams } from "../members.ts";
 import { findClass, tokenize, type Token } from "../outline.ts";
 import { offsetOf, type LocalName, type UnitScopes } from "./scopes.ts";
 import { interpolations, WREN_KEYWORDS } from "./symbols.ts";
@@ -46,6 +51,12 @@ export interface ActionsHost {
   analyze(source: string): UnitScopes;
   diagnostics(unit: string): readonly LangDiagnostic[];
   handlers(unit: string): readonly LangHandler[];
+  /** The certain type of the name declared by the token at an offset (a
+   *  `var`, a loop variable, a parameter typed by what it overrides), or
+   *  undefined. */
+  declaredTypeAt(unit: SourceUnit, offset: number): Type | undefined;
+  /** The certain type of the expression that is exactly tokens [from, to). */
+  valueIn(unit: SourceUnit, from: number, to: number): Type | undefined;
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────
@@ -119,14 +130,21 @@ function wholeLines(source: string, start: number, end: number): { start: number
 
 // ── Quick fixes ───────────────────────────────────────────────────────────
 
-function quickFixes(unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
+/** The command an app runs to wire an object's event to a new method and
+ *  write the method (Generate Event Handler): args `unit`, `object`,
+ *  `event`. Only the app can edit its wiring. */
+export const NEW_HANDLER_COMMAND = "language.newHandler";
+
+function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
   const name = unit.source.slice(d.start, d.end);
   const out: CodeAction[] = [];
   const fix = (title: string, label: string, spans: readonly Span[], preferred = false) =>
     out.push(editAction(unit, title, label, spans, { diagnostic: d, preferred }));
   switch (d.code) {
     case "unknown-member":
+    case "unknown-key":
     case "unknown-name":
+    case "unknown-type":
     case "missing-import": {
       const list = d.suggestions ?? [];
       for (const s of list)
@@ -199,8 +217,41 @@ function quickFixes(unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
       fix(title, title, [span], true);
       break;
     }
-    case "unreachable-handler":
+    case "missing-handler": {
+      const r = d.repair;
+      const className = host.provider.handlerClass?.(unit.id) ?? null;
+      if (r?.kind !== "handler-stub" || !className) break;
+      const params = handlerParams(r.sample);
+      const withImports = ensureImports(unit.source, r.sample ? typeClassNames(r.sample) : []);
+      const edit = ensureMember(withImports, className, "method", r.method, params);
+      if (edit.source === unit.source) break;
+      out.push(
+        editAction(
+          unit,
+          `Write ${r.method}(${params.join(", ")})`,
+          `Add ${r.method}`,
+          [diffSpan(unit.source, edit.source)],
+          { diagnostic: d, preferred: true, reveal: { unit: unit.id, at: edit.caret } },
+        ),
+      );
       break;
+    }
+    case "possibly-null":
+    case "type-mismatch":
+    case "not-callable":
+    case "untyped":
+    case "missing-key": {
+      const r = d.repair;
+      if (r?.kind !== "edits") break;
+      r.fixes.forEach((f, i) => fix(f.title, f.title, f.spans, i === 0));
+      break;
+    }
+    case "handler-mismatch": {
+      const list = d.suggestions ?? [];
+      for (const s of list)
+        fix(`Change to ${s.text}`, `Change ${name} to ${s.text}`, [{ ...d, text: s.text }], true);
+      break;
+    }
   }
   return out;
 }
@@ -250,9 +301,119 @@ function addImport(
   ];
 }
 
+/** Add annotation: on a variable or parameter with none, whose type the
+ *  service is sure of, write it (` as Contact`). An untyped name offers
+ *  nothing: there is nothing certain to write (T8's untyped rule will). */
+function addAnnotation(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
+  const local = scopes.locals.find((l) => at >= l.at.start && at <= l.at.end);
+  if (!local || local.annotation) return [];
+  const type = host.declaredTypeAt(unit, local.at.start);
+  if (!type || (type.kind === "class" && type.static)) return [];
+  const written = printType(type);
+  const title = `Add annotation: as ${written}`;
+  return [
+    {
+      title,
+      kind: "refactor",
+      edit: {
+        label: title,
+        units: [
+          unitEdit(unit, [{ start: local.at.end, end: local.at.end, text: ` as ${written}` }]),
+        ],
+      },
+    },
+  ];
+}
+
+/** Convert map to record (T9, § 3.5): a `var` whose value is a map literal
+ *  with string keys becomes a record declaration — each key with its
+ *  value's certain type (literals widened: `"Ada"` is a String; unknown is
+ *  Any) — and the var is annotated with it. The record goes above the
+ *  statement, or above the class the statement is in (a record is a
+ *  module's). Named after the var (`contact` → `Contact`); not offered when
+ *  that name is taken. */
+function convertMapToRecord(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
+  const tokens = scopes.tokens;
+  const local = scopes.locals.find(
+    (l) =>
+      !l.annotation &&
+      l.init &&
+      at >= l.at.start &&
+      at <= (tokens[l.init[1] - 1]?.end ?? l.at.end) &&
+      tokens[l.init[0]]?.text === "{",
+  );
+  if (!local?.init) return [];
+  const [from, to] = local.init;
+  const entries: [number, number][] = [];
+  let start = from + 1;
+  for (let k = from + 1, depth = 0; k < to - 1; k++) {
+    const x = tokens[k]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") depth--;
+    else if (x === "," && depth === 0) {
+      entries.push([start, k]);
+      start = k + 1;
+    }
+  }
+  if (start < to - 1) entries.push([start, to - 1]);
+  if (!entries.length || tokens[to - 1]?.text !== "}") return [];
+  const fields: string[] = [];
+  for (const [a, b] of entries) {
+    const key = tokens[a];
+    if (key?.kind !== "string" || tokens[a + 1]?.text !== ":" || key.text.includes("%(")) return [];
+    const name = key.text.slice(1, -1);
+    if (!/^[a-z_]\w*$/i.test(name)) return [];
+    const value = a + 2 < b ? host.valueIn(unit, a + 2, b) : undefined;
+    fields.push(`${name} as ${value ? printType(widenLiterals(value)) : "Any"}`);
+  }
+  const recordName = local.name.charAt(0).toUpperCase() + local.name.slice(1);
+  const taken =
+    scopes.outline.classes.some((c) => c.name === recordName) ||
+    scopes.outline.records.some((r) => r.name === recordName) ||
+    host.classModule(recordName) !== null;
+  if (taken || !/^[A-Z]\w*$/.test(recordName)) return [];
+  const cls = scopes.outline.classes.find(
+    (c) => local.at.start >= c.start && local.at.start <= c.end,
+  );
+  const anchor = cls ? cls.start : local.at.start;
+  const lineStart = unit.source.lastIndexOf("\n", anchor - 1) + 1;
+  const title = `Convert map to record ${recordName}`;
+  return [
+    {
+      title,
+      kind: "refactor",
+      edit: {
+        label: title,
+        units: [
+          unitEdit(unit, [
+            {
+              start: lineStart,
+              end: lineStart,
+              text: `record ${recordName} { ${fields.join(", ")} }\n`,
+            },
+            { start: local.at.end, end: local.at.end, text: ` as ${recordName}` },
+          ]),
+        ],
+      },
+    },
+  ];
+}
+
 /** Generate Event Handler: on an object the runtime raises events on (a
- *  control's name), or on the class that handles the unit's own events, a
- *  stub for each event it has no handler for yet. */
+ *  control's name), or on the class that handles the unit's own events,
+ *  each event with no method written yet. An event nothing is wired to is
+ *  the app's to wire (NEW_HANDLER_COMMAND: it writes the method and the
+ *  wiring); one wired to a method not written yet gets the method. */
 function generateHandlers(
   host: ActionsHost,
   unit: SourceUnit,
@@ -271,26 +432,39 @@ function generateHandlers(
   const dotted = tokens[k - 1]?.text === ".";
   // `this.names` is the object as surely as `names` is.
   const ownObject = !dotted || tokens[k - 2]?.text === "this";
-  const handlers = host
+  const slots = host
     .handlers(unit.id)
     .filter((h) =>
-      h.object === undefined
+      h.own
         ? t.start === cls.nameStart
         : ownObject && h.object === t.text && t.start !== cls.nameStart,
     );
   const declared = new Set(cls.members.map((m) => m.name));
   const out: CodeAction[] = [];
-  for (const h of handlers) {
-    if (declared.has(h.name)) continue;
-    const edit = ensureMember(unit.source, className, "method", h.name, h.params);
+  for (const h of slots) {
+    if (h.method === null) {
+      out.push({
+        title: `${h.event}…`,
+        kind: "refactor",
+        group: "Generate Event Handler",
+        command: {
+          id: NEW_HANDLER_COMMAND,
+          args: { unit: unit.id, object: h.object, event: h.event },
+        },
+      });
+      continue;
+    }
+    if (declared.has(h.method)) continue;
+    const params = handlerParams(h.sample);
+    const withImports = ensureImports(unit.source, h.sample ? typeClassNames(h.sample) : []);
+    const edit = ensureMember(withImports, className, "method", h.method, params);
     if (edit.source === unit.source) continue;
     const span = diffSpan(unit.source, edit.source);
-    const head = `${h.name}(${h.params.join(", ")})`;
     out.push({
-      title: head,
+      title: `${h.event}: ${h.method}(${params.join(", ")})`,
       kind: "refactor",
       group: "Generate Event Handler",
-      edit: { label: `Add ${h.name}`, units: [unitEdit(unit, [span])] },
+      edit: { label: `Add ${h.method}`, units: [unitEdit(unit, [span])] },
       reveal: { unit: unit.id, at: edit.caret },
     });
   }
@@ -486,6 +660,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   const inside = new Set<LocalName>();
   for (const t of idents) {
     if (WREN_KEYWORDS.has(t.text) || prevText(t) === ".") continue;
+    if (scopes.typeWords.has(t.start)) continue;
     const l = resolve(t);
     if (!l) continue;
     if (l.at.start >= from && l.at.start < to) {
@@ -612,12 +787,14 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   const fixes: CodeAction[] = [];
   for (const d of host.diagnostics(unitId)) {
     if (d.line < range.from.line || d.line > range.to.line) continue;
-    fixes.push(...quickFixes(unit, d), ...(host.provider.codeActions?.(unitId, d) ?? []));
+    fixes.push(...quickFixes(host, unit, d), ...(host.provider.codeActions?.(unitId, d) ?? []));
   }
   fixes.sort((a, b) => Number(b.preferred ?? false) - Number(a.preferred ?? false));
   const at = offsetOf(scopes, range.from.line, range.from.col);
   const refactors: CodeAction[] = [
     ...addImport(host, unit, scopes, at),
+    ...addAnnotation(host, unit, scopes, at),
+    ...convertMapToRecord(host, unit, scopes, at),
     ...generateHandlers(host, unit, scopes, at),
   ];
   const extract = extractMethod(unit, scopes, range);
@@ -638,7 +815,7 @@ export function fixableLines(
   if (!unit) return [];
   const lines = new Set<number>();
   for (const d of diagnostics)
-    if (quickFixes(unit, d).length || (host.provider.codeActions?.(unitId, d) ?? []).length)
+    if (quickFixes(host, unit, d).length || (host.provider.codeActions?.(unitId, d) ?? []).length)
       lines.add(d.line);
   return [...lines].sort((a, b) => a - b);
 }

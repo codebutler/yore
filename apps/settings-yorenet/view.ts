@@ -40,7 +40,7 @@ interface Hooks {
 // label (mirrors settings-sharing's `led()` recipe).
 function tabLed(on: ReadSignal<boolean>): Dot {
   return new Dot(8)
-    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>
         on.get()
@@ -104,20 +104,21 @@ function yoreNetSettingsView(
       { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
       { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
     ],
-    current,
+    { variant: "connected" },
   )
-    .flexNone()
+    .bindValue(current)
+    .onChange((value) => current.set(value))
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)
     .pane("web", serverTab.widget)
     .pane("shell", sharingTabs.remoteShellWidget);
 
   const root = cx.window;
-  root.fill().clip().size(16).color(fg(0.9));
+  root.fill().clip().size(16).foreground(fg(0.9));
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border (a classic property sheet).
-    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(
       new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );

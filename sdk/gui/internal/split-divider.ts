@@ -5,21 +5,20 @@
 // size means. The owner supplies that through callbacks, so SplitView keeps its
 // px/ratio arithmetic and DockLayout its N-way one without forking this.
 
-import type {
-  ThemeColor,
-  WidgetEvent,
-  WidgetEventResponse,
-} from "../../platform/renderer/types.ts";
+import type { Color } from "../../std/color.ts";
+import { Style } from "./style.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./widgets/box.ts";
 import type { DragSample } from "./widgets/widget.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 export type SplitDividerKey = "lower" | "upper" | "home" | "end";
 
 export interface SplitDividerOptions {
   readonly axis: "x" | "y";
   readonly dividerPx?: number;
-  readonly color: ThemeColor;
-  readonly hoverColor: ThemeColor;
+  readonly color: Color;
+  readonly hoverColor: Color;
   readonly label?: string;
   /** The press landed; capture whatever the drag measures against. */
   onDragStart(): void;
@@ -47,24 +46,24 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
   const line = new Box()
     .absolute()
     .noPointer()
-    .bg(color)
-    .parentHover((style) => style.bg(hoverColor));
+    .background(color)
+    .parentHover(new Style().background(hoverColor));
 
   const onDrag = (event: DragSample): WidgetEventResponse => {
     if (event.phase === "start") {
       options.onDragStart();
-      line.bg(hoverColor);
+      line.background(hoverColor);
       return { type: "prevent-default" };
     }
     if (event.phase === "cancel") {
-      line.bg(color);
+      line.background(color);
       options.onDragCancel?.();
       return { type: "consume" };
     }
     const final = event.phase !== "move";
     options.onDragMove(axis === "x" ? event.deltaX : event.deltaY, final);
     if (!final) return { type: "prevent-default" };
-    line.bg(color);
+    line.background(color);
     options.onCommit();
     return { type: "consume" };
   };
@@ -89,23 +88,26 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
     return { type: "prevent-default" };
   };
 
-  const handle = new Box()
-    .flexNone()
-    .relative()
-    .z(1)
-    .touchAction("none")
-    .noSelect()
-    .cursor(axis === "x" ? "col-resize" : "row-resize")
-    .semantics({
-      role: "separator",
-      label: options.label ?? "Resize panes",
-      focusable: true,
-      tabIndex: 0,
-      orientation: axis === "x" ? "vertical" : "horizontal",
-    })
-    .child(line)
-    .onDrag(onDrag)
-    .onKeyEvent(onKey);
+  const handle = widgetKernel(
+    widgetKernel(
+      new Box()
+        .flexNone()
+        .relative()
+        .z(1)
+        .touchAction("none")
+        .noSelect()
+        .cursor(axis === "x" ? "col-resize" : "row-resize"),
+    )
+      .semantics({
+        role: "separator",
+        label: options.label ?? "Resize panes",
+        focusable: true,
+        tabIndex: 0,
+        orientation: axis === "x" ? "vertical" : "horizontal",
+      })
+      .child(line)
+      .onDrag(onDrag),
+  ).onKeyEvent(onKey);
   if (axis === "x") {
     handle.w(dividerPx + 8).marginX(-4);
     line.top(0).bottom(0).left(4).w(dividerPx);
@@ -116,6 +118,7 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
 
   return {
     handle,
-    value: (now, min, max) => handle.semantics({ valueNow: now, valueMin: min, valueMax: max }),
+    value: (now, min, max) =>
+      widgetKernel(handle).semantics({ valueNow: now, valueMin: min, valueMax: max }),
   };
 }

@@ -10,12 +10,10 @@ import {
   menuTree,
   moveMenuItem,
   namedMenus,
-  parseShortcut,
   setMenuProp,
   shortcutsOf,
   stepMenuItem,
   stepTarget,
-  strokeShortcut,
   suggestedMenuName,
 } from "./menu-model.ts";
 import {
@@ -73,7 +71,7 @@ describe("naming", () => {
   });
 
   test("a taken name gets a number — the form's controls, items and code members count", () => {
-    let doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
+    let doc = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     doc = { ...doc, code: "class Form1 is Form {\n  help() {}\n}\n" };
     doc = addMenuItem(doc, { parent: null, index: 0, text: "button1" }).doc;
     doc = addMenuItem(doc, { parent: null, index: 1, text: "Help" }).doc;
@@ -179,38 +177,6 @@ describe("tree edits", () => {
   });
 });
 
-describe("shortcuts", () => {
-  test("normalized", () => {
-    expect(parseShortcut("ctrl+s")).toBe("Ctrl+S");
-    expect(parseShortcut("Shift + Ctrl + z")).toBe("Ctrl+Shift+Z");
-    expect(parseShortcut("Cmd+O")).toBe("Ctrl+O");
-    expect(parseShortcut("f5")).toBe("F5");
-    expect(parseShortcut("Alt+Del")).toBe("Alt+Delete");
-    expect(parseShortcut("Ctrl+1")).toBe("Ctrl+1");
-  });
-
-  test("refused, with a reason", () => {
-    expect(() => parseShortcut("Q")).toThrow(/Ctrl or Alt/);
-    expect(() => parseShortcut("Shift+Q")).toThrow(/Ctrl or Alt/);
-    expect(() => parseShortcut("Ctrl")).toThrow(/no key/);
-    expect(() => parseShortcut("Ctrl+A+B")).toThrow(/two keys/);
-    expect(() => parseShortcut("Ctrl+Banana")).toThrow(/not a key/);
-    expect(() => parseShortcut("F25")).toThrow(/not a key/);
-  });
-
-  test("a stroke as a shortcut", () => {
-    const stroke = { key: "s", code: "KeyS", ctrl: true, meta: false, alt: false, shift: false };
-    expect(strokeShortcut(stroke)).toBe("Ctrl+S");
-    expect(strokeShortcut({ ...stroke, ctrl: false, meta: true })).toBe("Ctrl+S");
-    // Alt+Shift characters still come from the physical key.
-    expect(strokeShortcut({ ...stroke, key: "Í", alt: true, shift: true })).toBe(
-      "Ctrl+Alt+Shift+S",
-    );
-    expect(strokeShortcut({ ...stroke, key: "F5", code: "F5", ctrl: false })).toBe("F5");
-    expect(strokeShortcut({ ...stroke, key: "Shift", code: "ShiftLeft" })).toBeNull();
-  });
-});
-
 describe("file format", () => {
   test("menus round-trip, optional fields only when set", () => {
     let doc = setMenuProp(fileMenu(), "m_status", "checked", true);
@@ -231,7 +197,7 @@ describe("file format", () => {
   });
 
   test("a menu name used twice on a form is refused", () => {
-    const doc = addControl(fileMenu(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
+    const doc = addControl(fileMenu(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", doc)));
     json.forms[0].menus[1].name = "button1";
     expect(() => parseProject(writeYaml(json))).toThrow(/named "button1"/);

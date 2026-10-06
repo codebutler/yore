@@ -84,7 +84,11 @@ function mouse(selector, button = "left") {
   command(["mouse", "up", button]);
 }
 const snapshot = () => command(["snapshot"]);
-const shot = (name) => command(["screenshot", join(out, `${name}.png`)]);
+const shot = (name) => {
+  // Parent-owned sheets animate into place; capture their settled geometry.
+  command(["wait", "400"]);
+  return command(["screenshot", join(out, `${name}.png`)]);
+};
 const click = (name) =>
   hostAction(command, ["find", "role", "button", "click", "--name", name, "--exact"], report);
 // Menu rows appear as StaticText in AX and agent-browser's role/text finders

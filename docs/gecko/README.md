@@ -14,19 +14,19 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
-published the verified IPv6 image on 2026-10-06 UTC. The live ISO is
-`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
-(70,516,736 bytes), with wrapper `0d638b2c2b142c86a2e3955f70abf0575f80d1ef`
+[Promotion run 37483001663](https://github.com/codebutler/pc/actions/runs/37483001663)
+published the verified redraw image on 2026-10-06 UTC. The live ISO is
+`36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6`
+(70,516,736 bytes), with wrapper `dbc43e562af8726e578cba75caeea043dc8a64d8`
 and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1426) includes the exact
-[pointer](./candidate-0d638b2.json), local and independent-publisher IPv6 checks,
-and all 148 passing browser regressions. A fresh profile downloaded the exact
-image through the normal installer and rendered a literal-IPv6 page with its
-heading, paragraph, table, and themed form input.
+[Release evidence](https://github.com/codebutler/pc/pull/1450) includes the exact
+[pointer](./candidate-dbc43e5.json), composited repaint comparisons and broader
+browser regressions. After promotion, a normal update and six reloads installed
+that exact image; a fresh production profile also rendered typed text and
+selection without a resize.
 
-The previous native-picker/font image remains available for rollback at
-`history/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.json`.
+The previous IPv6 image remains available for rollback at
+`history/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.json`.
 The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
 [installer report](./candidate-616ead7-installers.json) retain their historical
 results, including the separate discovery and startup investigations.
@@ -34,6 +34,57 @@ results, including the separate discovery and startup investigations.
 Surf uses Gecko as its only browser engine; the start and connection screens
 are native YoreUI widgets. The package installs on first navigation.
 Earlier candidate sections below retain their pre-promotion state as history.
+
+## Native save bridge
+
+Surf's Save Page, Save Link, Save Image and Save Media actions use the privileged
+engine `save()` command. Ordinary attachment responses and `download` links use
+Gecko's helper-app launcher and transfer observer, retaining the original
+response rather than fetching it again from the host. The minimal GRE supplies
+these components in `EmbedSaves.sys.mjs`; it does not load Firefox's download UI.
+
+The generic `onSave(request, { signal })` callback asks shared YoreUI to choose
+a YoreFS destination. The selected path remains in a host-owned closure. Gecko
+receives only its basename and writes to a unique temporary guest directory.
+On completion, bounded binary chunks cross the bridge and a worker assembles
+the Blob before the host writes it. Errors reach a Save Failed dialog. Existing
+files require replacement confirmation; folders cannot be replaced by a save.
+A path changed during the download requires fresh confirmation.
+
+Save Page is explicitly **HTML only**: it serializes the loaded document with
+absolute links, without bundling its external resources. Resource saves retain
+the current document's principal, referrer and cookie settings. Navigation or
+owner disposal withdraws pending UI and rejects late destination replies.
+This is buffered saving, without a background download manager or streaming API.
+
+The save probe uses actual guest pointer input, the shared destination picker,
+read-only disc errors and VFS byte readback:
+
+```sh
+node scripts/e2e/surf-gecko-saves-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-saves
+```
+
+`GECKO_PROBE_ISO_URL` selects an exact local image. Append `baseline` against the
+shipped host/engine to record its former no-op Save Page action. The probe
+enables compositing, keeps launch flags stable and explicitly shows scrollbars.
+Set `yore.gecko.saveDebug=1` for chooser, destination and write-stage diagnostics.
+This bridge requires its rebuilt engine disc; it is not in the live image above.
+
+The [optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37495531080)
+is wrapper `ab76c8440ecff675131b94688dc86837290c3c8d`, still on Puter
+`f08e4aa189eb02015568aea1085dab77a187c330`. Its locally packaged ISO is
+`e5c56e1553dc43f0e9d3830584e31d80993fe8450cff458f49e0a0df9b66f4a9`
+(70,451,200 bytes). This hash identifies local packaging, not a published disc.
+
+Local browser validation passed [23 save checks](candidate-ab76c84-local-saves.json),
+[33 picker/font checks](candidate-ab76c84-local-inputs.json), and
+[13 composited redraw checks](candidate-ab76c84-local-repaint.json). The save
+checks include Unicode filenames, empty and binary payloads, an 8 MiB SHA-256
+comparison, reopening saved HTML, overwrites, read-only and folder errors,
+content-driven navigation and independent window lifetimes. The first candidate
+`c1bce58` failed helper-app downloads because it read the final target instead
+of the completed `.part` file; it is superseded by `ab76c84`.
 
 ## IPv6 socket release
 
@@ -48,7 +99,7 @@ and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
 produce [candidate `0d638b2`](./candidate-0d638b2.json),
 `374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
 (70,516,736 bytes). Puter remains pinned to `f08e4aa`.
-This image is now the live channel described above.
+This historical image has been superseded by the redraw release described above.
 
 The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
 and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).

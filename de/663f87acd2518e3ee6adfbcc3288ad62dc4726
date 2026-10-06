@@ -1,0 +1,24 @@
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_6244f63a0e2b98 26,43,362-370,792-800
+sdk/gui/internal/document-layout-model.test.ts
+  s_c4b48ba8b8282d::t_727f7b8669daeb 7,360-384
+  s_c4b48ba8b8282d::t_04e84ba95f57cf 385
+sdk/gui/internal/document-layout-model.ts
+  s_c4b48ba8b8282d::t_6244f63a0e2b98 397-414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de663f87acd2518e3ee6adfbcc3288ad62dc4726",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

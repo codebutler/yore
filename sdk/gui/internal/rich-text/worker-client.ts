@@ -1,0 +1,180 @@
+import { createModuleWorker } from "../../../platform/make-worker.ts";
+import {
+  beginEditingProtocol,
+  createEditingSessionId,
+  createMountedLifetime,
+} from "../editing-session-contract.ts";
+import type { RichEditingRequest } from "./session.ts";
+import type { RichWorkerReply, RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
+
+interface Pending {
+  readonly resolve: (snapshot: RichWorkerSnapshot) => void;
+  readonly reject: (error: unknown) => void;
+  readonly reply: Int32Array<SharedArrayBuffer>;
+  policyFailed: boolean;
+  policyError?: unknown;
+}
+
+/** One worker owns one rich document/history. Callback policy stays at its
+ * original owner; only the worker waits for the synchronous policy decision.
+ * A failed worker never respawns with silently discarded document state. */
+export class RichEditingWorker {
+  readonly session = createEditingSessionId(createMountedLifetime());
+  readonly #pending = new Map<number, Pending>();
+  #worker: Worker | null = null;
+  #id = 0;
+  #ended = false;
+  #failed = false;
+  #failure: unknown;
+  #disposal: Promise<void> | null = null;
+  #retirement: Promise<void> | null = null;
+  #opened = false;
+  readonly #disposedError = new DOMException("Rich editing worker disposed", "AbortError");
+
+  constructor(
+    private readonly allowCustomLink: (href: string) => boolean,
+    private readonly spawn = () => createModuleWorker(new URL("./worker.ts", import.meta.url)),
+  ) {}
+
+  open(source: string): Promise<RichWorkerSnapshot> {
+    if (this.#opened) return Promise.reject(new Error("Rich worker open already requested"));
+    this.#opened = true;
+    return this.#send({ type: "open", source });
+  }
+
+  apply(request: RichEditingRequest, readOnly = false): Promise<RichWorkerSnapshot> {
+    if (request.session !== this.session)
+      return Promise.reject(new Error("Editing input targets an inactive mounted session"));
+    if (!this.#opened) return Promise.reject(new Error("Rich worker has not been opened"));
+    return this.#send({
+      type: "apply",
+      baseRevision: request.baseRevision,
+      command: request.command,
+      readOnly,
+    });
+  }
+
+  #send(operation: RichWorkerRequest["operation"]): Promise<RichWorkerSnapshot> {
+    if (this.#ended) return Promise.reject(this.#disposedError);
+    if (this.#failed) return Promise.reject(this.#failure);
+    return new Promise((resolve, reject) => {
+      try {
+        if (typeof SharedArrayBuffer === "undefined")
+          throw new Error("Rich editing worker requires shared memory");
+        const reply = new Int32Array(new SharedArrayBuffer(4));
+        const id = ++this.#id;
+        this.#pending.set(id, { resolve, reject, reply, policyFailed: false });
+        if (!this.#worker) {
+          const worker = (this.#worker = this.spawn());
+          worker.onmessage = ({ data }: MessageEvent<RichWorkerReply>) => {
+            if (this.#worker !== worker || this.#ended) return;
+            if (!data || typeof data !== "object") {
+              this.#fail(new Error("Invalid rich worker reply"));
+              return;
+            }
+            const pending = this.#pending.get(data.id);
+            if (!pending) return;
+            if (data.type === "policy") {
+              let verdict = 3;
+              try {
+                verdict = this.allowCustomLink(data.href) ? 2 : 1;
+              } catch (error) {
+                pending.policyFailed = true;
+                pending.policyError = error;
+              }
+              Atomics.store(pending.reply, 0, verdict);
+              Atomics.notify(pending.reply, 0);
+              return;
+            }
+            this.#pending.delete(data.id);
+            if (pending.policyFailed) pending.reject(pending.policyError);
+            else if (data.type === "result" && data.ok === false) pending.reject(data.error);
+            else if (data.type === "result" && data.ok === true) {
+              try {
+                const value = data.snapshot;
+                beginEditingProtocol(this.session, value.state);
+                for (const document of [value.current, value.presentation]) {
+                  if (
+                    !document ||
+                    typeof document.html !== "string" ||
+                    typeof document.source !== "string" ||
+                    document.root?.nodeType !== 11 ||
+                    !Array.isArray(document.root.childNodes)
+                  )
+                    throw new Error("Invalid rich worker document");
+                }
+                if (
+                  !Array.isArray(value.undo) ||
+                  !Array.isArray(value.redo) ||
+                  value.undo.length > 100 ||
+                  value.redo.length > 100 ||
+                  [...value.undo, ...value.redo].some((label) => typeof label !== "string")
+                )
+                  throw new Error("Invalid rich worker history");
+                pending.resolve(value);
+              } catch (error) {
+                pending.reject(error);
+                this.#fail(error);
+              }
+            } else pending.reject(new Error("Invalid rich worker result"));
+          };
+          worker.onerror = (event) => {
+            if (this.#worker === worker) this.#fail(event.error ?? new Error(event.message));
+          };
+          worker.onmessageerror = () => {
+            if (this.#worker === worker)
+              this.#fail(new Error("Rich worker reply could not be decoded"));
+          };
+        }
+        this.#worker.postMessage({
+          id,
+          policyReply: reply.buffer,
+          operation,
+        } satisfies RichWorkerRequest);
+      } catch (error) {
+        reject(error);
+        this.#fail(error);
+      }
+    });
+  }
+
+  #rejectPending(error: unknown): void {
+    for (const pending of this.#pending.values()) {
+      Atomics.store(pending.reply, 0, 3);
+      Atomics.notify(pending.reply, 0);
+      pending.reject(error);
+    }
+    this.#pending.clear();
+  }
+
+  #fail(error: unknown): void {
+    if (!this.#failed) {
+      this.#failed = true;
+      this.#failure = error;
+    }
+    this.#rejectPending(error);
+    this.#retire();
+  }
+
+  #retire(): void {
+    const worker = this.#worker;
+    if (!worker) return;
+    this.#worker = null;
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    try {
+      this.#retirement = Promise.resolve(worker.terminate());
+    } catch (error) {
+      this.#retirement = Promise.reject(error);
+    }
+    // Observe now; dispose still awaits and propagates the original failure.
+    void this.#retirement.catch(() => {});
+  }
+
+  dispose(): Promise<void> {
+    if (this.#disposal) return this.#disposal;
+    this.#ended = true;
+    this.#rejectPending(this.#disposedError);
+    this.#retire();
+    return (this.#disposal = this.#retirement ?? Promise.resolve());
+  }
+}

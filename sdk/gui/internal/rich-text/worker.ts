@@ -1,0 +1,70 @@
+import { RichEditingSession } from "./session.ts";
+import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
+import type { RichHtmlNode } from "./html.ts";
+import type { RichWorkerReply, RichWorkerRequest } from "./worker-contract.ts";
+
+const scope = self as unknown as {
+  onmessage: ((event: MessageEvent<RichWorkerRequest>) => void) | null;
+  postMessage(reply: RichWorkerReply): void;
+};
+let owner: RichEditingSession | null = null;
+let active: RichWorkerRequest | null = null;
+const policy = wordProcessorPolicy((href) => {
+  if (!active) throw new Error("Rich worker policy has no active request");
+  const reply = new Int32Array(active.policyReply);
+  Atomics.store(reply, 0, 0);
+  scope.postMessage({ type: "policy", id: active.id, href });
+  while (Atomics.load(reply, 0) === 0) Atomics.wait(reply, 0, 0);
+  const verdict = Atomics.load(reply, 0);
+  if (verdict === 3) throw new Error("Rich worker link policy failed");
+  if (verdict !== 1 && verdict !== 2) throw new Error("Rich worker policy reply is invalid");
+  return verdict === 2;
+});
+scope.onmessage = ({ data }) => {
+  active = data;
+  try {
+    if (data.operation.type === "open") {
+      if (owner) throw new Error("Rich worker already owns a document");
+      owner = new RichEditingSession(data.operation.source, {
+        policy,
+        offsets: {
+          isEmbed: (node) => {
+            const rich = node as RichHtmlNode;
+            const classes = (rich.attributes.class ?? "").split(/\s+/u);
+            return (
+              (rich.tagName === "svg" && classes.includes("fancytext")) ||
+              (rich.tagName === "IMG" && classes.includes("clipart"))
+            );
+          },
+        },
+      });
+    } else {
+      if (!owner) throw new Error("Rich worker has no document");
+      owner.apply(
+        {
+          session: owner.snapshot().session,
+          baseRevision: data.operation.baseRevision,
+          command: data.operation.command,
+        },
+        data.operation.readOnly,
+      );
+    }
+    const value = owner!.snapshot();
+    scope.postMessage({
+      type: "result",
+      id: data.id,
+      ok: true,
+      snapshot: {
+        state: value.state,
+        current: value.document.current,
+        presentation: value.presentation,
+        undo: value.document.undo.map((entry) => entry.label),
+        redo: value.document.redo.map((entry) => entry.label),
+      },
+    });
+  } catch (error) {
+    scope.postMessage({ type: "result", id: data.id, ok: false, error });
+  } finally {
+    active = null;
+  }
+};

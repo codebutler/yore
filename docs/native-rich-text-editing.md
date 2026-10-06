@@ -484,3 +484,42 @@ the full suite passes with 6,973 tests, 45 conditional skips, 0 failures and
 151,734 assertions across 822 files. Lint, format and configured typecheck pass.
 The fresh-browser Range/transaction/owner matrix still passes all 1,224 cases.
 This confirms replacement compatibility, not physical composition acceptance.
+
+## Worker-owned rich document
+
+`RichEditingWorker` uses the existing module-worker factory and keeps parsing,
+transactions, history and composition inside one `RichEditingSession` in the
+worker. Replies expose the committed snapshot, provisional presentation and
+bounded history labels, not the full undo snapshot stack. The client keeps its
+mounted identity local; the worker's session identity never depends on object
+identity surviving structured clone. Base revisions still validate inside the
+authoritative owner. A crashed worker rejects pending work and never silently
+respawns an empty document. Disposal rejects pending requests, wakes policy
+waiters and returns the exact awaited termination result; repeated disposal
+returns the same promise. Invalid success payloads reject and retire the owner.
+
+The existing custom-link callback remains on its original thread. The worker
+posts each policy request and waits on a four-byte SharedArrayBuffer while the
+client calls the synchronous policy and replies via Atomics. This preserves
+callback ordering and keeps callback exceptions on the client, so its original
+error object rejects the operation. The worker does not publish a failed
+transaction. Shared memory is an explicit requirement; there is no synchronous
+main-thread parsing fallback. Browser verification uses the existing isolated,
+service-worker-controlled desktop; Bun verification uses actual module workers.
+
+Five tests cover real composition/history and policy bridging, fake delayed
+termination and exact termination failure, no restart after crash, and malformed
+reply rejection. A pending worker rejection passed directly to Bun's rejection
+matcher timed out; awaiting the rejection before asserting its message completes
+without a timeout change. The abandoned diagnostic runner was interrupted by
+its verified PID; corrected tests await normal worker retirement. The browser
+probe `docs/repros/rich-text-worker.mjs` verifies six corresponding semantic
+checks, including exact client callback failure identity. This is real worker
+evidence, not native host-input or physical IME acceptance. Retained command
+routing and host realization remain the next integration work.
+
+Final worker validation passes all six browser checks after reload and all four
+gates: 6,978 tests, 45 conditional skips, 0 failures, 151,756 assertions across
+823 files. The five focused worker tests contain 22 assertions. No UI-thread
+parsing fallback, process exit shortcut or native capability advertisement was
+added; this worker still needs the retained editor command/host integration.

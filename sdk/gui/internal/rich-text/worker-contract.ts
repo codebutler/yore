@@ -1,0 +1,32 @@
+import type { RichEditingCommand } from "./session.ts";
+import type { EditingState } from "../editing-session-contract.ts";
+import type { RichDocumentSnapshot } from "./document.ts";
+
+export interface RichWorkerSnapshot {
+  readonly state: EditingState;
+  readonly current: RichDocumentSnapshot;
+  readonly presentation: RichDocumentSnapshot;
+  readonly undo: readonly string[];
+  readonly redo: readonly string[];
+}
+export type RichWorkerRequest = {
+  readonly id: number;
+  readonly policyReply: SharedArrayBuffer;
+  readonly operation:
+    | { readonly type: "open"; readonly source: string }
+    | {
+        readonly type: "apply";
+        readonly baseRevision: number;
+        readonly command: RichEditingCommand;
+        readonly readOnly: boolean;
+      };
+};
+export type RichWorkerReply =
+  | { readonly type: "policy"; readonly id: number; readonly href: string }
+  | {
+      readonly type: "result";
+      readonly id: number;
+      readonly ok: true;
+      readonly snapshot: RichWorkerSnapshot;
+    }
+  | { readonly type: "result"; readonly id: number; readonly ok: false; readonly error: unknown };

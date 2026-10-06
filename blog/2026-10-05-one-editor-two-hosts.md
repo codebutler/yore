@@ -687,3 +687,13 @@ difference: the Range collapse position can include a synthetic block newline,
 while the IME underline must cover only inserted text. Tracking the inserted
 span solves that without changing the existing programmatic Range caret. Host
 IME adapters and real candidate-window acceptance are still separate work.
+
+Moving the rich owner into a worker exposed a boundary that ordinary message
+passing cannot copy: Page's custom-link policy is a synchronous callback. The
+worker now sends each policy question to that callback's existing owner and
+waits on a small shared-memory reply. Only the worker waits; parsing and editing
+stay off the UI thread. A thrown callback is retained on the client and rejects
+with the exact original object after the worker abandons the transaction. Bun
+and Chromium both exercise composition/history through this path, while delayed
+termination and crash tests ensure disposal is awaited and lost state is never
+hidden by respawning a new editor.

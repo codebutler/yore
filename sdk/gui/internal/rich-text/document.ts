@@ -1,3 +1,5 @@
+import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
+export type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
 import type {
   RichTextTreeSelection,
   RichTextTreePoint,
@@ -38,16 +40,6 @@ export type RichTreeEdit =
       readonly children: readonly RichHtmlNode[];
     };
 
-export interface RichDocumentSnapshot {
-  /** Persistence source. On initial load and undo to it this remains exactly
-   * the input string. Hosts render root/html, never this unsanitized source. */
-  readonly source: string;
-  readonly html: string;
-  readonly root: RichHtmlNode;
-  readonly selection: EditingSelection;
-  /** Exact host boundaries when flat offsets cannot distinguish empty containers. */
-  readonly treeSelection?: RichTextTreeSelection;
-}
 interface HistoryEntry {
   readonly label: string;
   readonly before: RichDocumentSnapshot;

@@ -1,7 +1,6 @@
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
-import { richFontChoiceValue } from "../../../platform/renderer/rich-text-style.ts";
-import type { RichEditingInput } from "./session.ts";
-import type { RichParagraphTag } from "./block-format.ts";
+import type { RichEditingInput } from "../../../platform/renderer/rich-editing-contract.ts";
+import type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";
 
 /** Translate the existing retained toolbar vocabulary once in the shared owner.
  * Clipboard and color have dedicated typed operations with host/lifetime rules. */
@@ -43,7 +42,6 @@ export function richFormatInput(command: RichTextFormatCommand, value?: string):
     }
     case "fontName": {
       const choice = { family: value ?? "" };
-      richFontChoiceValue(choice);
       return { type: "font-choice", choice };
     }
     case "fontSize": {

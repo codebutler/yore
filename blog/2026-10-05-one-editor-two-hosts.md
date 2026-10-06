@@ -1210,3 +1210,11 @@ check initially mistook uppercase heading presentation for changed selection:
 the document still contained `abc` and the backward range still covered it, while
 Selection.toString returned the painted `ABC`. The probe now checks structural
 selection separately from presentation.
+
+The rich worker now has a home in the mounted widget lifetime. A host attaches a
+projection, but the shared kernel owns the controller, editability and retirement.
+An old port cannot edit a remounted widget, and close waits for an already accepted
+presentation preparation to retire. The import gate caught the first type contract
+reaching parser implementations; separating plain editing data from implementation
+fixed that without moving vendors or weakening the boundary. Existing Page
+load/save/close journeys still pass while its input adapter awaits the cutover.

@@ -5,7 +5,10 @@ import {
   createEditingSessionId,
   createMountedLifetime,
 } from "../editing-session-contract.ts";
-import type { RichEditingInput, RichEditingRequest } from "./session.ts";
+import type {
+  RichEditingInput,
+  RichEditingRequest,
+} from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichWorkerReply, RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
 
 interface Pending {

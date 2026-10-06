@@ -1,27 +1,22 @@
 import { richScriptFormatState } from "./script-state.ts";
 import { richDecorationFormatState } from "./decoration-state.ts";
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
   normalizeRichTextColor,
   richTextColorValue,
 } from "../../../platform/renderer/rich-text-color-value.ts";
 import { formatRichTextColor } from "./text-color.ts";
 import { formatRichFontChoice } from "./font-choice.ts";
-import {
-  richFontChoiceValue,
-  type RichFontChoice,
-} from "../../../platform/renderer/rich-text-style.ts";
+import { richFontChoiceValue } from "../../../platform/renderer/rich-text-style.ts";
 import { setRichLink } from "./links.ts";
 import { outdentRichList } from "./list-outdent.ts";
 import { indentRichList } from "./list-indent.ts";
 import { createRichList, removeRichList, toggleRichList } from "./list-format.ts";
-import { alignRichBlock, formatRichBlock, type RichParagraphTag } from "./block-format.ts";
+import { alignRichBlock, formatRichBlock } from "./block-format.ts";
 import { cloneRichInlineContext, type RichSelectionFragment } from "./clipboard.ts";
 import { richFontFormatState } from "./font-state.ts";
 import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
-import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import { richSelectionPoints, richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
@@ -34,8 +29,6 @@ import {
   sameEditingSelection,
   type EditingProtocolState,
   type EditingState,
-  type EditingSelection,
-  type EditingSessionId,
 } from "../editing-session-contract.ts";
 import {
   createRichDocument,
@@ -50,95 +43,15 @@ import {
   type RichDocumentState,
 } from "./document.ts";
 
-type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
-type MarkCommand = Parameters<typeof markRichDocument>[1];
-export type RichEditingCommand =
-  | { readonly type: "read" }
-  | {
-      readonly type: "format-script";
-      readonly mark: "subscript" | "superscript";
-      readonly enabled?: boolean;
-    }
-  | {
-      readonly type: "format-decoration";
-      readonly mark: "underline" | "strikeThrough";
-      readonly enabled?: boolean;
-    }
-  | { readonly type: "text-color"; readonly color: ThemeColor }
-  | {
-      readonly type: "typing-mark";
-      readonly mark: "underline" | "strikeThrough" | "subscript" | "superscript";
-      readonly enabled: boolean;
-    }
-  | { readonly type: "font-choice"; readonly choice: RichFontChoice }
-  | ({ readonly type: "set-link" } & Parameters<typeof setRichLink>[1])
-  | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
-  | { readonly type: "outdent-list" }
-  | { readonly type: "indent-list" }
-  | { readonly type: "remove-list" }
-  | { readonly type: "create-list"; readonly kind: "UL" | "OL" }
-  | { readonly type: "align-block"; readonly alignment: "left" | "center" | "right" | "justify" }
-  | { readonly type: "format-block"; readonly tag: RichParagraphTag }
-  | { readonly type: "receive-document"; readonly source: string }
-  | { readonly type: "read-selection-fragment" }
-  | { readonly type: "cut-selection" }
-  | { readonly type: "paste"; readonly content: ReplaceCommand["content"] }
-  | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
-  | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
-  | { readonly type: "insert-text"; readonly text: string }
-  | { readonly type: "delete"; readonly direction: -1 | 1 }
-  | { readonly type: "break"; readonly kind: "paragraph" | "line" }
-  | {
-      readonly type: "preedit";
-      readonly text: string;
-      readonly start: number;
-      readonly length: number;
-    }
-  | { readonly type: "commit-composition"; readonly text?: string }
-  | { readonly type: "cancel-composition" }
-  | { readonly type: "select"; readonly selection: EditingSelection }
-  | { readonly type: "select-tree"; readonly selection: RichTextTreeSelection }
-  | ({ readonly type: "replace" } & Omit<ReplaceCommand, "baseRevision">)
-  | ({ readonly type: "mark" } & Omit<MarkCommand, "baseRevision">)
-  | { readonly type: "undo" | "redo" };
-
-/** Immediate host intentions, interpreted at the caret left by preceding input.
- * Positions and results of asynchronous work must use RichEditingRequest. */
-export type RichEditingInput = Extract<
+import type {
+  RichEditingInput,
+  RichEditingRequest,
+} from "../../../platform/renderer/rich-editing-contract.ts";
+export type {
   RichEditingCommand,
-  {
-    type:
-      | "toggle-list"
-      | "outdent-list"
-      | "indent-list"
-      | "remove-list"
-      | "create-list"
-      | "align-block"
-      | "format-block"
-      | "format-script"
-      | "format-decoration"
-      | "typing-mark"
-      | "text-color"
-      | "font-choice"
-      | "format-font"
-      | "break"
-      | "delete"
-      | "insert-text"
-      | "preedit"
-      | "commit-composition"
-      | "cancel-composition"
-      | "undo"
-      | "redo";
-  }
->;
-
-/** Commands carry the exact mounted owner and document revision that produced
- * them. Async clipboard/geometry work must retain both through its await. */
-export interface RichEditingRequest {
-  readonly session: EditingSessionId;
-  readonly baseRevision: number;
-  readonly command: RichEditingCommand;
-}
+  RichEditingInput,
+  RichEditingRequest,
+} from "../../../platform/renderer/rich-editing-contract.ts";
 
 /** The rich tree is authoritative. Offset text is a derived protocol projection,
  * never an independently editable flat buffer. This owner is not yet the host

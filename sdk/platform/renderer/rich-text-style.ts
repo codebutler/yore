@@ -1,4 +1,5 @@
-import type { ThemeColor } from "./types.ts";
+import type { RichFontChoice, RichTypingFont } from "./rich-editing-contract.ts";
+export type { RichFontChoice, RichTypingFont } from "./rich-editing-contract.ts";
 import { richTextColorAttribute, richTextColorValue } from "./rich-text-color-value.ts";
 // Parsing persisted rich-document style attributes, not toolkit presentation CSS.
 // Keep declarations ordered: shorthand expansion and inherited/computed values
@@ -286,7 +287,6 @@ export function resolveRichElementFontEmphasis(
   );
 }
 
-export type RichFontChoice = { readonly family: string } | { readonly size: number };
 export const richFontSizeKeywords: readonly string[] = Object.freeze([
   "x-small",
   "small",
@@ -343,17 +343,6 @@ export function richFontChoiceAttributes(choice: RichFontChoice): Readonly<Recor
 
 /** Explicit caret overrides are semantic commands; CSS serialization stays in
  * the renderer boundary. Omitted properties continue inheriting document style. */
-export interface RichTypingFont {
-  readonly bold?: boolean;
-  readonly italic?: boolean;
-  readonly underline?: boolean;
-  readonly strikeThrough?: boolean;
-  readonly subscript?: boolean;
-  readonly superscript?: boolean;
-  readonly family?: string;
-  readonly size?: number;
-  readonly color?: ThemeColor;
-}
 export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<string, string>> {
   const declarations: string[] = [];
   if (font.bold !== undefined) declarations.push(`font-weight: ${font.bold ? "bold" : "normal"}`);

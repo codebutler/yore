@@ -1,9 +1,13 @@
 import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
-import type { RichSelectionFragment } from "./clipboard.ts";
+import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichTextTreePresentation } from "../../../platform/renderer/rich-text-contract.ts";
 import { RichEditingWorker } from "./worker-client.ts";
-import type { RichEditingCommand, RichEditingInput, RichEditingRequest } from "./session.ts";
+import type {
+  RichEditingCommand,
+  RichEditingInput,
+  RichEditingRequest,
+} from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichWorkerSnapshot } from "./worker-contract.ts";
 
 /** Host preparation must not mutate the mounted surface. Its returned commit

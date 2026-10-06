@@ -264,6 +264,7 @@ export class RichTextEditor extends Widget {
   }
 
   setEditable(editable: boolean): this {
+    this.control({ readOnly: !editable });
     return this.#write({ type: "set-editable", editable });
   }
 

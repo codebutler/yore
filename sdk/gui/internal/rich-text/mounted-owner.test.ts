@@ -1,0 +1,163 @@
+import { expect, test } from "bun:test";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
+import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
+import { RichTextEditor } from "../widgets/rich-text-editor.ts";
+function setup() {
+  const renderer = new RecordingRenderer();
+  const keyboard = new UiKeyboard(),
+    scheduler = new ManualUiScheduler();
+  const environment = new UiEnvironment(
+    {
+      geometry: { read: () => ({ width: 320, height: 240, scale: 1 }), subscribe: () => () => {} },
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      keyboard,
+      scheduler,
+      assets: { read: async () => new Uint8Array() },
+      fonts: { ready: async () => {} },
+      links: { open: () => {} },
+    },
+    (root, owner, options) => root.mount(renderer, "rich-owner", owner, options),
+    () => {
+      keyboard.dispose();
+      scheduler.dispose();
+    },
+  );
+  const editor = new RichTextEditor("word-processor");
+  const mount = environment.mount(editor);
+  return { renderer, environment, editor, mount };
+}
+
+test("mounted rich ownership enforces shared editability and retires stale host ports", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  try {
+    const input = renderer.mounts[0].inputs;
+    const port = input.attachRichEditing!(editor.id, async () => () => {});
+    expect(() => input.attachRichEditing!(editor.id, async () => () => {})).toThrow(
+      "already attached",
+    );
+    await port.open("abc");
+    editor.setEditable(false);
+    expect(
+      String(await port.input({ type: "insert-text", text: "X" }).catch((error) => error)),
+    ).toContain("read only");
+    editor.setEditable(true);
+    expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
+    mount.unmount();
+    const retired = await port.flush().catch((error) => error);
+    expect(String(retired)).toContain("retired");
+    expect(await port.input({ type: "insert-text", text: "late" }).catch((error) => error)).toBe(
+      retired,
+    );
+    environment.mount(editor);
+    const replacement = renderer.mounts.at(-1)!.inputs.attachRichEditing!(
+      editor.id,
+      async () => () => {},
+    );
+    expect(replacement.session).not.toBe(port.session);
+    expect((await replacement.open("replacement")).current.source).toBe("replacement");
+    expect(await port.format("bold").catch((error) => error)).toBe(retired);
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
+
+test("unmount cancels prepared rich presentation and retirement awaits the host work", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const preparing = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let signal!: AbortSignal,
+    commits = 0;
+  const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async (_value, lifetime) => {
+    signal = lifetime;
+    entered();
+    await held;
+    return () => {
+      commits++;
+    };
+  });
+  const opening = port.open("original");
+  const result = opening.catch((error) => error);
+  try {
+    await preparing;
+    mount.unmount();
+    expect(signal.aborted).toBe(true);
+    let finished = false;
+    const retirement = environment.retirement.settled().then(() => {
+      finished = true;
+    });
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    release();
+    await result;
+    await retirement;
+    expect(commits).toBe(0);
+    expect(finished).toBe(true);
+  } finally {
+    release();
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
+
+test("removing a rich child retires its owner before the root is unmounted", async () => {
+  const { renderer, environment, editor, mount } = setup();
+  mount.unmount();
+  const root = new WidgetNode("box");
+  root.append(editor);
+  const parentMount = environment.mount(root);
+  try {
+    const port = renderer.mounts.at(-1)!.inputs.attachRichEditing!(editor.id, async () => () => {});
+    await port.open("child");
+    expect(root.remove(editor)).toBe(true);
+    expect(String(await port.flush().catch((error) => error))).toContain("retired");
+    await environment.retirement.settled();
+    expect(root.lifecycle).toBe("mounted");
+    root.append(editor);
+    parentMount.flush();
+    const next = renderer.mounts.at(-1)!.inputs.attachRichEditing!(editor.id, async () => () => {});
+    expect(next.session).not.toBe(port.session);
+    expect((await next.open("next")).current.source).toBe("next");
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});
+
+test("mounted URL admission preserves the application policy failure identity", async () => {
+  const { renderer, environment, editor } = setup();
+  const failure = { kind: "application URL policy failed" };
+  editor.onCustomLinkPolicy(() => {
+    throw failure;
+  });
+  try {
+    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const initial = await port.open("abc");
+    const request = port.apply({
+      session: port.session,
+      baseRevision: initial.state.revision,
+      command: {
+        type: "replace",
+        label: "Paste",
+        range: { from: 0, to: 0 },
+        content: { type: "html", html: '<a href="custom:item">x</a>' },
+      },
+    });
+    expect(await request.catch((error) => error)).toBe(failure);
+    expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

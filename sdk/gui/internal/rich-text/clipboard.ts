@@ -1,3 +1,4 @@
+export type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
 import { BLOCK_TAGS, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
@@ -113,11 +114,4 @@ export function cloneRichInlineContext(
     children = [{ ...ancestor, childNodes: children }];
   }
   return { ...fragment, childNodes: children };
-}
-
-export interface RichSelectionFragment {
-  readonly root: RichHtmlNode;
-  /** Text in the editing protocol's UTF-16 offset space, not rendered TSV. */
-  readonly offsetText: string;
-  readonly revision: number;
 }

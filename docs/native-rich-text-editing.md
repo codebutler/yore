@@ -1911,3 +1911,35 @@ rerun unchanged, with no CI flag or relaxed budget. Its result is recorded below
 
 The unchanged full rerun passes: 7,160 tests, 45 conditional skips, zero failures,
 153,305 assertions across 842 files. Lint, formatting and typechecking also pass.
+
+### Mounted shared rich-editor ownership
+
+The widget kernel now exposes a host attachment port for one rich editing owner
+per mounted widget generation. The kernel creates the existing controller,
+forwards URL policy to the application's existing callback, enforces shared
+read-only state, and checks lifetime before preparation and synchronous commit.
+Removing the child or root retires that controller through the UI environment's
+awaited retirement barrier. Old ports reject with their original retirement
+failure after detach/remount, while the new generation has a fresh session.
+Hosts provide detached presentation preparation and input services; they do not
+own a second document. RichTextEditor.setEditable now retains read-only state in
+the shared widget as well as updating the current host.
+
+The initial host type graph reached parser implementations and failed the
+calculator/native import check. Rich editing requests, inputs and worker snapshots
+now have a pure data contract; implementation modules re-export their prior type
+names where needed. The controller/transport import that contract, and font-family
+validation stays with worker admission. No vendor code, import budget or gate
+exception changed. The corrected import graph check passes.
+
+Four real-worker mounted tests cover duplicate attachment, read-only enforcement,
+root and child retirement, remount, stale-port identity, cancellation during host
+preparation, awaited host retirement and exact URL-policy failure identity.
+The focused rich suite passes 227 tests/1,701 assertions. Production browser Page
+load and save/close/reopen probes retain all fourteen passing checks.
+
+This establishes the mounted ownership seam; production DOM rich input/commands
+still need to attach to it. Native rich rendering remains unsupported. The tests
+are synthetic scheduling/worker evidence, not physical HID/IME acceptance.
+All four configured gates pass: 7,164 tests, 45 conditional skips, zero failures,
+153,324 assertions across 843 files.

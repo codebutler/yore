@@ -364,3 +364,109 @@ test("copy publication remains ordered across a failed intervening capture", asy
     await controller.dispose();
   }
 });
+
+test("cut publishes before deleting and creates one exact undo entry", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("<P><B>abcd</B></P>");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    const failure = { kind: "write rejected" };
+    expect(
+      await controller
+        .cutSelection(
+          selected.state.revision,
+          async () => {
+            throw failure;
+          },
+          () => true,
+        )
+        .catch((error) => error),
+    ).toBe(failure);
+    expect(controller.committed!.current.source).toBe(initial.current.source);
+    let copied = "";
+    await controller.cutSelection(
+      selected.state.revision,
+      async (fragment) => {
+        expect(controller.committed!.current.source).toBe(initial.current.source);
+        copied = fragment.offsetText;
+      },
+      () => true,
+    );
+    expect(copied).toBe("bc");
+    expect(controller.committed!.state.text).toBe("ad\n");
+    expect(controller.committed!.undo).toEqual(["Cut"]);
+    expect((await controller.input({ type: "undo" })).current.source).toBe(initial.current.source);
+  } finally {
+    await controller.dispose();
+  }
+});
+test("cut cannot delete newer input or a selection that became read-only during publication", async () => {
+  for (const change of ["typing", "readonly"] as const) {
+    const started = deferred<void>(),
+      release = deferred<void>();
+    const controller = new RichEditingController(
+      () => false,
+      async () => () => {},
+    );
+    let editable = true;
+    try {
+      const initial = await controller.open("abcd");
+      const selected = await controller.apply({
+        session: controller.session,
+        baseRevision: initial.state.revision,
+        command: { type: "select", selection: { anchor: 1, focus: 3 } },
+      });
+      const cut = controller
+        .cutSelection(
+          selected.state.revision,
+          async () => {
+            started.resolve();
+            await release.promise;
+          },
+          () => editable,
+        )
+        .catch((error: Error) => error);
+      await started.promise;
+      if (change === "typing") await controller.input({ type: "insert-text", text: "X" });
+      else editable = false;
+      release.resolve();
+      expect((await cut)?.message).toContain(
+        change === "typing" ? "stale base revision" : "read only",
+      );
+      expect(controller.committed!.state.text).toBe(change === "typing" ? "aXd" : "abcd");
+      expect(controller.committed!.undo).toEqual(change === "typing" ? ["Typing"] : []);
+    } finally {
+      release.resolve();
+      await controller.dispose();
+    }
+  }
+});
+test("cut at a collapsed caret neither writes clipboard data nor deletes a character", async () => {
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abc");
+    let wrote = false;
+    await controller.cutSelection(
+      initial.state.revision,
+      async () => {
+        wrote = true;
+      },
+      () => true,
+    );
+    expect(wrote).toBe(false);
+    expect(controller.committed!.state.text).toBe("abc");
+    expect(controller.committed!.undo).toEqual([]);
+  } finally {
+    await controller.dispose();
+  }
+});

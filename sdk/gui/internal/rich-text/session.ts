@@ -35,6 +35,7 @@ type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "read-selection-fragment" }
+  | { readonly type: "cut-selection" }
   | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "format-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }
@@ -267,6 +268,16 @@ export class RichEditingSession {
         break;
       case "break":
         next = breakRichDocument(before, command.kind, this.#options);
+        break;
+      case "cut-selection":
+        if (before.current.selection.anchor === before.current.selection.focus) {
+          const tree = before.current.treeSelection;
+          if (tree && !sameRichTreeSelection(tree, { anchor: tree.anchor, focus: tree.anchor }))
+            throw new Error("Cut requires a supported nonempty text selection");
+          break;
+        }
+        next = deleteRichDocument(before, 1, this.#options, "Cut");
+        typingFont = Object.freeze({});
         break;
       case "delete":
         next = deleteRichDocument(before, command.direction, this.#options);

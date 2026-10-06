@@ -1147,3 +1147,21 @@ stale capture, disposal identity and exact waiting. Six real-browser checks use
 an injected writer to verify capture and retirement (no OS clipboard access).
 The rich suite passes 117 tests/1,307 assertions. Actual clipboard encoding,
 platform writer wiring and cut/paste integration remain outstanding.
+
+### Cut after successful publication
+
+`cutSelection` uses the controller's ordered transfer lifetime. It checks current
+host editability, captures the requested revision, awaits publication, checks
+editability again and submits a revision-bound `cut-selection`. The worker uses
+shared structural deletion with a single Cut history entry. Intervening typing
+or selection movement causes stale rejection instead of deleting newer content.
+Writer failure preserves the original failure and leaves the document unchanged;
+a collapsed caret does not write or delete. Unsupported nonempty structural cuts
+remain explicit, and an already successful clipboard write is not rolled back
+if a subsequent cut is rejected.
+
+Three controller tests cover publication-before-delete, exact source undo,
+writer failure, intervening typing, read-only changes and collapsed carets. Six
+browser projection checks pass using an injected writer; no OS clipboard was
+accessed. The rich suite passes 120 tests/1,323 assertions. Platform clipboard
+encoding/wiring and production rich editor ownership are still outstanding.

@@ -927,3 +927,10 @@ user can keep typing. Writes publish in order so an earlier slow copy cannot
 overwrite a newer one. Closing aborts the signal and waits for the host operation
 to finish. Tests and the browser probe use injected writers, leaving the system
 clipboard untouched.
+
+Cut now follows copy publication with a version-bound deletion. If the writer
+fails, the document stays intact. If the user types or the editor becomes
+read-only while publication is pending, the deletion is rejected rather than
+retargeted. A successful cut is one undo step that restores the original source.
+The browser probe uses an injected writer and checks visible deletion and undo;
+actual platform clipboard wiring is still separate.

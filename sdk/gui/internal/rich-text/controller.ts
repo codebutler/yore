@@ -91,6 +91,25 @@ export class RichEditingController {
     baseRevision: number,
     write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
   ): Promise<void> {
+    return this.#transferSelection(baseRevision, write);
+  }
+
+  /** Cut only the captured revision after publication succeeds. The host's
+   * current editability is checked again after its asynchronous write. */
+  async cutSelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+    canEdit: () => boolean,
+  ): Promise<void> {
+    if (!canEdit()) throw new Error("Rich editing document is read only");
+    return this.#transferSelection(baseRevision, write, canEdit);
+  }
+
+  #transferSelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+    canEdit?: () => boolean,
+  ): Promise<void> {
     if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
     const captured = this.selectionFragment(baseRevision);
     void captured.catch(() => {});
@@ -101,8 +120,18 @@ export class RichEditingController {
       .then(async () => {
         const fragment = await captured;
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (canEdit && !canEdit()) throw new Error("Rich editing document is read only");
+        if (canEdit && !fragment.root.childNodes.length) return;
         await write(fragment, this.#lifetime.signal);
         if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (canEdit) {
+          if (!canEdit()) throw new Error("Rich editing document is read only");
+          await this.apply({
+            session: this.session,
+            baseRevision: fragment.revision,
+            command: { type: "cut-selection" },
+          });
+        }
       });
     this.#copyTail = transfer;
     this.#transfers.add(transfer);

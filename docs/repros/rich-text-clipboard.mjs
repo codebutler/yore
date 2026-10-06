@@ -118,3 +118,29 @@ export async function probeRichCopyLifetime() {
       exactCancellation: result === signal.reason, retired };
   } finally { release?.(); await controller.dispose(); }
 }
+
+export async function probeRichCut() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => projection.install(host);
+  });
+  try {
+    const initial = await controller.open("<P><B>abcd</B></P>");
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } } });
+    const failure = { kind: "injected clipboard failure" };
+    const rejected = await controller.cutSelection(selected.state.revision, async () => { throw failure; }, () => true).catch(error => error);
+    const preserved = host.textContent === "abcd";
+    let copied, beforeWrite;
+    await controller.cutSelection(selected.state.revision, async fragment => {
+      beforeWrite = host.textContent; copied = fragment.offsetText;
+    }, () => true);
+    const cut = host.textContent === "ad" && controller.committed.undo.join() === "Cut";
+    const restored = await controller.input({ type: "undo" });
+    return { exactFailure: rejected === failure, preserved, beforeWrite: beforeWrite === "abcd",
+      copied: copied === "bc", cut, undo: restored.current.source === initial.current.source && host.textContent === "abcd" };
+  } finally { await controller.dispose(); host.remove(); }
+}

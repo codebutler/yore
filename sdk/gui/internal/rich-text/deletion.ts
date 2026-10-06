@@ -19,6 +19,7 @@ export function deleteRichDocument(
   state: RichDocumentState,
   direction: -1 | 1,
   options: RichDocumentOptions,
+  label: "Delete" | "Cut" = "Delete",
 ): RichDocumentState {
   if (direction !== -1 && direction !== 1) throw new Error("Invalid rich deletion direction");
   const root = state.current.root;
@@ -228,7 +229,7 @@ export function deleteRichDocument(
     state,
     {
       baseRevision: state.revision,
-      label: "Delete",
+      label,
       edits: [
         {
           type: "children",

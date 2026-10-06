@@ -1314,3 +1314,26 @@ worker/projection checks pass for rendered heading changes, directional
 selection, one undo, exact-source restoration and no-op redo retention. The
 retained owner integration audit still requires migrating all remaining toolbar
 commands before replacing the browser formatting/undo owner.
+
+### Selected paragraph normalization
+
+Paragraph formatting now wraps selected root inline runs, bare list-item text,
+cell text and mixed-container inline runs before retagging. It preserves list
+and table containers and maps both selection endpoints through new wrappers,
+including empty documents/cells and container-boundary carets. Normalization and
+formatting remain one undo step with exact original-source restoration.
+Root BR separators delimit runs: formatting `one<br>two` on its first line now
+produces `<h2>one</h2>two`, matching the measured browser behavior; a container
+caret after the BR formats only the following line. Inline wrappers containing
+nested line breaks/block boundaries still explicitly require splitting.
+
+The browser comparison also exposed an outstanding parity decision: Chromium
+formats bare `<ul><li>one</li></ul>` by wrapping the list in H2, while the shared
+model currently creates H2 inside the LI to retain list structure. Production
+still uses its existing behavior; this difference must be reconciled during
+cutover, not claimed as already compatible.
+
+The rich suite passes 136 tests/1,383 assertions. Nine browser worker/projection
+checks cover root lines, mixed root text and list-item content, one undo and
+exact-source restoration. Additional tests cover empty cells, nested list
+preservation, remapped directional offsets and the after-BR caret.

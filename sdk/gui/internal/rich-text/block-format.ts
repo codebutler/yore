@@ -1,6 +1,7 @@
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { richCaretPoint } from "./selection.ts";
+import { richCaretPoint, richSelectionPoints, richSelectionOffsets } from "./selection.ts";
+import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
 import {
   transactRichDocument,
   type RichDocumentOptions,
@@ -19,6 +20,25 @@ export function formatRichBlock(
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (!paragraphs.has(tag)) throw new Error("Unsupported rich paragraph tag");
+  const original = state;
+  const normalized = normalizeRichParagraphs(
+    state.current.root,
+    state.current.treeSelection ??
+      richSelectionPoints(state.current.root, state.current.selection, options.offsets),
+    Math.min(state.current.selection.anchor, state.current.selection.focus),
+    Math.max(state.current.selection.anchor, state.current.selection.focus),
+    options.offsets,
+  );
+  if (normalized.root !== state.current.root)
+    state = {
+      ...state,
+      current: {
+        ...state.current,
+        root: normalized.root,
+        treeSelection: normalized.selection,
+        selection: richSelectionOffsets(normalized.root, normalized.selection, options.offsets),
+      },
+    };
   const root = state.current.root;
   const map = buildOffsetMap(root, options.offsets);
   const { anchor, focus } = state.current.selection;
@@ -76,7 +96,7 @@ export function formatRichBlock(
     check(root, false);
   }
   if (!selected.size) throw new Error("Rich paragraph formatting requires paragraph normalization");
-  if ([...selected].every((node) => node.tagName === tag)) return state;
+  if (state === original && [...selected].every((node) => node.tagName === tag)) return state;
   const change = (node: RichHtmlNode): RichHtmlNode => ({
     ...node,
     ...(selected.has(node) ? { tagName: tag } : {}),
@@ -84,7 +104,7 @@ export function formatRichBlock(
   });
   const changed = change(root);
   return transactRichDocument(
-    state,
+    original,
     {
       baseRevision: state.revision,
       label: "Paragraph format",
@@ -93,7 +113,7 @@ export function formatRichBlock(
           type: "children",
           path: [],
           from: 0,
-          to: root.childNodes.length,
+          to: original.current.root.childNodes.length,
           children: changed.childNodes,
         },
       ],

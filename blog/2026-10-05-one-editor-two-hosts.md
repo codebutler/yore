@@ -987,3 +987,13 @@ paragraph here. Root inline text and bare list items still require normalization
 the command rejects those cases rather than quietly formatting only the part
 it already understands. That remaining behavior is part of the production
 migration, not a reason to leave browser formatting as a second owner.
+
+Adding paragraph wrappers made offset preservation concrete: a new block can
+introduce a newline in the editor's flat offset space even though none of the
+selected characters changed. Normalization now maps the structural endpoints
+through the rewrite, then derives the new offsets. Browser comparison caught
+another detail: a root BR separates formatting runs, so selecting the first
+line must not format the following one. It also exposed a behavior we still
+need to reconcile: Chromium wraps a bare list in a heading, while the shared
+implementation currently keeps the list and inserts the heading inside its
+item. Production has not switched, and that difference remains explicit.

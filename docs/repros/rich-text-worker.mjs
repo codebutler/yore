@@ -288,3 +288,31 @@ export async function probeRichBlockFormat() {
       noOpKeepsRedo: redone.current.html === formatted.current.html };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichParagraphNormalization() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const cases = [
+    { source: "one<br>two", selection: { anchor: 1, focus: 2 }, html: "<h2>one</h2>two" },
+    { source: "root<p>paragraph</p>", selection: { anchor: 10, focus: 0 }, html: "<h2>root</h2><h2>paragraph</h2>" },
+    { source: '<ul><li id="item">one</li></ul>', selection: { anchor: 1, focus: 2 }, html: '<ul><li id="item"><h2>one</h2></li></ul>' },
+  ];
+  const results = [];
+  for (const fixture of cases) {
+    const host = document.createElement("div"); document.body.append(host);
+    const controller = new RichEditingController(() => false, async (value, signal) => {
+      const projection = await buildRichTextProjection(document, value.root, { signal });
+      return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+    });
+    try {
+      const opened = await controller.open(fixture.source);
+      await controller.apply({ session: controller.session, baseRevision: opened.state.revision,
+        command: { type: "select", selection: fixture.selection } });
+      const formatted = await controller.input({ type: "format-block", tag: "H2" });
+      const rendered = host.innerHTML === fixture.html;
+      const undo = await controller.input({ type: "undo" });
+      results.push({ rendered, oneUndo: formatted.undo.length === 1, exactSource: undo.current.source === fixture.source });
+    } finally { await controller.dispose(); host.remove(); }
+  }
+  return results;
+}

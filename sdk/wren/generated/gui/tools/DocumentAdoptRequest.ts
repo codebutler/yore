@@ -15,5 +15,8 @@ export const DocumentAdoptRequest = defineValue("DocumentAdoptRequest", {
     tab: t.string,
     source: t.typeParam("T", t.optional(t.handle(classRef("DocumentLayout")))),
   },
-  fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
+  fieldDocs: {
+    tab: "The dropped tab's id.",
+    source: "The object the event happened to: the one whose handler or block it is.",
+  },
 });

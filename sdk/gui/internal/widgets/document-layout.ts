@@ -116,7 +116,9 @@ export interface DocumentLayoutOptions {
 /** A tab dropped here from another layout with the same key: the app moves
  *  its record from `from`'s list to this window's (its pane follows). */
 export interface DocumentAdoptRequest {
+  /** The dropped tab's id. */
   readonly tab: string;
+  /** The window it came from. */
   readonly from: Window | null;
 }
 

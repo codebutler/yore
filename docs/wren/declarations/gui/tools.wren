@@ -1466,6 +1466,7 @@ class DocumentTab {
 // A tab dropped here from another layout with the same key: the app moves its
 // record from `from`'s list to this window's (its pane follows).
 class DocumentAdoptRequest(of T as DocumentLayout) {
+  // The dropped tab's id.
   tab as String
 
   // The object the event happened to: the one whose handler or block it is.

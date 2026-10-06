@@ -5108,7 +5108,7 @@ One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a chan
 
 A tab dropped here from another layout with the same key: the app moves its record from `from`'s list to this window's (its pane follows).
 
-- `tab` — `tab as String`.
+- `tab` — `tab as String`. The dropped tab's id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutValue (value, import "gui/tools")

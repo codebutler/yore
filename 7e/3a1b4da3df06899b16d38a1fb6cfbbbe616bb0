@@ -1,0 +1,35 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_140a4d0a8d98a3 1588-1596
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_a945936c04325f 2908-2927
+docs/repros/rich-css-color.mjs
+  s_a6fa0e0a38c9d4::t_415e4a8c555386 1-20
+sdk/platform/native/skia/abi.h
+  s_a6fa0e0a38c9d4::t_88e43abb7d0ef1 169
+sdk/platform/native/skia/bindings.cc
+  s_a6fa0e0a38c9d4::t_675e7b3e8e68c0 2-3,1151-1161
+sdk/platform/native/skia/ffi.test.ts
+  s_a6fa0e0a38c9d4::t_9fefe72de95ec1 463-483
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_2543ddc8d1bb0a 1,195,1064-1072
+sdk/platform/renderer/rich-css-color.test.ts
+  s_a6fa0e0a38c9d4::t_ab97bb27a5100e 1-24
+sdk/platform/renderer/rich-css-color.ts
+  s_a6fa0e0a38c9d4::t_8f8303cd2a8b10 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e3a1b4da3df06899b16d38a1fb6cfbbbe616bb0",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

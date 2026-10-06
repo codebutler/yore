@@ -10,7 +10,17 @@ test("semantic obstacles retain their exact host across release and reacquisitio
   const host = {
     read(kinds: readonly string[]) {
       calls.push(kinds);
-      return [{ id: "window:1", left: 3, top: 4, right: 10, bottom: 20 }];
+      return [
+        {
+          id: "window:1",
+          kind: "window" as const,
+          frame: null,
+          left: 3,
+          top: 4,
+          right: 10,
+          bottom: 20,
+        },
+      ];
     },
     punch(id: string, dx: number, dy: number) {
       calls.push([id, dx, dy]);

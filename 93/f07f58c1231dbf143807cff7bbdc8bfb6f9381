@@ -1,0 +1,62 @@
+docs/wren/desktop/store.md
+  s_a86c290019038f::t_2b584f589a0bd0 1-155
+docs/wren/desktop/query.md
+  s_a86c290019038f::t_dc6fdaab7b4447 1-45
+sdk/lib/store.wren
+  s_a86c290019038f::t_c96d8bfe15b235 1-592
+  s_a86c290019038f::t_6b7694651be7cd 593-606
+docs/wren/desktop/storehistory.md
+  s_a86c290019038f::t_745105affe8707 1-57
+sdk/std/signal.wren
+  s_a86c290019038f::t_16f7c1a190da64 232-236,238-252,256-266
+sdk/wren/gen/emit-ts.ts
+  s_a86c290019038f::t_d5c6bf9d450ab3 176
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_a86c290019038f::t_324fa09472b463 83
+sdk/wren/generated/gui/bars/Tabs.ts
+  s_a86c290019038f::t_dfa52012b9d767 95
+sdk/wren/generated/gui/bars/ViewToggle.ts
+  s_a86c290019038f::t_ddb0d84fdcf738 53
+sdk/wren/generated/gui/lists/Repeater.ts
+  s_a86c290019038f::t_29266a128e3c9f 113
+sdk/wren/generated/gui/lists/Select.ts
+  s_a86c290019038f::t_55c18b4f6bbeb4 133
+sdk/wren/generated/gui/lists/Sidebar.ts
+  s_a86c290019038f::t_5cbb0f0aac14a3 109
+sdk/wren/generated/gui/toolkit/CheckControl.ts
+  s_a86c290019038f::t_16aa00a4e6283e 41
+sdk/wren/generated/gui/toolkit/SearchField.ts
+  s_a86c290019038f::t_586579d105b3c2 62
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_a86c290019038f::t_ae7e03b0b79b42 113
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_a86c290019038f::t_ca3da25c924675 135
+sdk/wren/generated/gui/values/Slider.ts
+  s_a86c290019038f::t_05767a10558647 117
+sdk/wren/reference.ts
+  s_a86c290019038f::t_9b53d1d7bd3d7b 440,723-725
+sdk/wren/runtime/record-model.ts
+  s_a86c290019038f::t_26d375d8a76a37 164-168
+sdk/wren/stdlib-files.ts
+  s_a86c290019038f::t_f9ddfb9e85a9fe 21
+sdk/wren/stdlib.ts
+  s_a86c290019038f::t_b99ccb34da0a90 46,92
+sdk/wren/store-vm.test.ts
+  s_a86c290019038f::t_3ec4a128f13050 1-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93f07f58c1231dbf143807cff7bbdc8bfb6f9381",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

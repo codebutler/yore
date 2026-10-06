@@ -8,6 +8,7 @@ import { desktopWindowSystem } from "./internal/desktop-window-binding.ts";
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
+  closeWindow,
   destroyWindowGroup,
   hideSingleWindow,
   showSingleWindow,
@@ -17,7 +18,14 @@ import { on as busOn, emit as busEmit } from "../bus.ts";
 import { captureProcessScope } from "../apps.ts";
 import { setWindowCloseAction } from "./internal/window-policy-state.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
-import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
+import type {
+  DockFloatHost,
+  DocumentLayout,
+  DocumentTab,
+  DocumentWindowHost,
+  DocumentWindowRequest,
+  Window,
+} from "../../gui/toolkit.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
@@ -401,3 +409,83 @@ export const floatDockPanel: DockFloatHost = {
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };
+
+// ── Editor windows (DocumentLayout tear-off) ──
+//
+// A DocumentLayout tears a tab off into a new window by asking its app's
+// window host; `sdk/gui` cannot mount one itself. This is the default host: a
+// bare document window — a normal titlebar and a task button, holding only
+// the app's DocumentLayout — OWNED by the window the tab came from, so it
+// stacks above it, hides while it is minimized, hidden or on another desktop,
+// and closes with it. The app fills the window (`build`, a layout with the
+// source's drag key) and moves the tab's record in (`adopt`); the live pane
+// follows on its own. An emptied editor window closes, and `closed` hands any
+// tabs still in it back to the app. Wrench's editor windows are the consumer.
+
+export interface EditorWindowSpec<T extends DocumentTab> {
+  /** The window's visible title. */
+  readonly label?: string;
+  /** Fill the new window; return its DocumentLayout (same key as the source). */
+  build(editor: Window, request: DocumentWindowRequest): DocumentLayout<T>;
+  /** Move the dragged tab's record into the new window. */
+  adopt(editor: Window, request: DocumentWindowRequest): void;
+  /** The window is closing; any tabs still in it are the app's to rehome. */
+  closed?(editor: Window): void;
+}
+
+let editorSerial = 0;
+
+export function editorWindowHost<T extends DocumentTab>(
+  spec: EditorWindowSpec<T>,
+): DocumentWindowHost {
+  return {
+    async open(request) {
+      const { owner, rect } = request;
+      let layout: DocumentLayout<T> | null = null;
+      const { win } = await mountToolkitWindow(
+        {
+          app: owner.app() ?? "editor",
+          // The frame name must be unique per app; the visible label is the app's.
+          title: `editor-window:${++editorSerial}`,
+          label: spec.label,
+          minimized: true,
+          isolated: true,
+          width: rect.width,
+          height: rect.height,
+          minWidth: 320,
+          minHeight: 200,
+        },
+        (editor) => {
+          layout = spec.build(editor, request);
+          return layout;
+        },
+      );
+      desktopWindowSystem().setOwner(win, owner);
+      win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+
+      let first = true;
+      const stopFollowing = effect(() => {
+        const away = owner.suspended.get();
+        untrack(() => {
+          if (win.lifecycle !== "mounted") return;
+          const action = floatOwnerFollow(first, away, true);
+          if (action === "hide") hideSingleWindow(win);
+          else if (action === "show" || action === "show-and-restore-owner") showSingleWindow(win);
+          first = false;
+        });
+      });
+      const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+        if (closing === owner && win.lifecycle === "mounted") closeWindow(win);
+      });
+      onWindowClose(win, () => {
+        stopFollowing();
+        stopOwnerClose();
+        spec.closed?.(win);
+      });
+      (layout as DocumentLayout<T> | null)?.onEmpty(() => {
+        if (win.lifecycle === "mounted") closeWindow(win);
+      });
+      spec.adopt(win, request);
+    },
+  };
+}

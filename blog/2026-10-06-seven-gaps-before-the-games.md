@@ -19,7 +19,7 @@ VB-shaped tool a visitor can open and change. A readiness survey
 (`docs/superpowers/plans/2026-10-01-wrench-game-rewrite-readiness.md`) went
 through all fourteen and asked a simple question: what can't Wrench do yet?
 It came back with eight items. Seven were things to build. The eighth was
-listed as a check, "probably fine, confirm in a browser".
+listed as a check, with the note "It is only a gap if it fails."
 
 This session built the seven and ran the check. **No game was rewritten.**
 That was the explicit instruction, and it shaped everything: every piece
@@ -143,8 +143,8 @@ Asteroids, Glider and Pinball all hold keys: thrust while ArrowUp is down,
 flip while Space is down. The TypeScript versions clear their held keys on a
 global `keyup` and on window `blur`. The survey assumed a Wrench form would
 get the same, through `KeyUp` while a `keepFocused` Canvas holds focus and a
-focus-lost event when another window is clicked. It filed this under "only a
-gap if it fails".
+focus-lost event when another window is clicked. It filed this under checks,
+not gaps.
 
 The test project was a form with a canvas and a label printing which keys it
 believed were down. It was driven with raw CDP key events, because
@@ -208,9 +208,9 @@ the key from a set doesn't notice; one that counts key-ups would.
 
 ## What I'd tell the next person
 
-1. **A "check, nothing to build" item still needs the check.** It took
-   twenty minutes to show the assumption was false, and the fix was half a
-   day. The rewrites would have shipped the bug fourteen times.
+1. **A "check, nothing to build" item still needs the check.** Three key
+   events and one click showed the assumption was false. Without that, the
+   bug would have shipped in every game that holds a key.
 2. **An async VM can't answer a sync browser event.** Where the platform
    needs an answer during dispatch (cancel a menu, stop a key), make it a
    declaration the host can act on at once: a subscription, an option, a

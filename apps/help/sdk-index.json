@@ -850,7 +850,7 @@
           "path": "shell/bootstrap-storage.ts",
           "title": "bootstrap-storage",
           "blurb": "Host binding precedes browser module evaluation that reads saved preferences.",
-          "exports": ["releaseBrowserStorage"]
+          "exports": ["releaseBrowserStorage", "releaseBrowserServiceStorage"]
         },
         {
           "path": "shell/bootstrap-ui.ts",
@@ -2185,12 +2185,6 @@
             "post",
             "head"
           ]
-        },
-        {
-          "path": "sdk/system/web/internal/db.ts",
-          "title": "db",
-          "blurb": "",
-          "exports": ["openDB", "idbGet", "idbPut", "idbEntries", "idbDelete", "idbClear"]
         },
         {
           "path": "sdk/system/web/internal/directory-page.ts",
@@ -4165,8 +4159,7 @@
             "listUploads",
             "getUpload",
             "markUploadDeleted",
-            "removeUploadRow",
-            "_resetAuditDbForTests"
+            "removeUploadRow"
           ]
         },
         {
@@ -5161,7 +5154,7 @@
         {
           "path": "sdk/system/web/storage.ts",
           "title": "storage",
-          "blurb": "Sandboxed key/value storage for page scripts.",
+          "blurb": "Sandboxed page-script storage.",
           "exports": [
             "TOPIC_KV_CHANGED",
             "kvGet",

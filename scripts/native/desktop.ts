@@ -18,6 +18,12 @@ import type { IdentityRecord } from "../../sdk/system/identity/internal/identity
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
+import type {
+  ServiceDatabaseName,
+  ServiceStorageHost,
+  ServiceStorageTransaction,
+  ServiceStoreName,
+} from "../../sdk/platform/service-storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
@@ -267,6 +273,114 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
       listeners.clear();
       sessionValues.clear();
       database.close();
+    },
+  };
+}
+
+/** One profile-owned database for service records. The contract keeps the
+ * Nostr and YoreWeb policies above this adapter; SQLite only supplies atomic
+ * transactions and structured values. */
+export function createNativeServiceStorage(
+  directory: string,
+): ServiceStorageHost & { dispose(): Promise<void> } {
+  const database = new Database(resolve(directory, "yore-service-storage.sqlite3"), {
+    create: true,
+  });
+  try {
+    database.exec(
+      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS service_records (database_name TEXT NOT NULL, store_name TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY(database_name, store_name, key))",
+    );
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+  const allowed: Record<ServiceDatabaseName, readonly ServiceStoreName[]> = {
+    nostr: ["uploads"],
+    web: ["kv", "kv-versions"],
+  };
+  const get = database.query<{ value: Uint8Array }, [string, string, string]>(
+    "SELECT value FROM service_records WHERE database_name=? AND store_name=? AND key=?",
+  );
+  const put = database.query(
+    "INSERT INTO service_records(database_name, store_name, key, value) VALUES(?,?,?,?) ON CONFLICT(database_name,store_name,key) DO UPDATE SET value=excluded.value",
+  );
+  const remove = database.query(
+    "DELETE FROM service_records WHERE database_name=? AND store_name=? AND key=?",
+  );
+  const clear = database.query(
+    "DELETE FROM service_records WHERE database_name=? AND store_name=?",
+  );
+  const entries = database.query<{ key: string; value: Uint8Array }, [string, string]>(
+    "SELECT key,value FROM service_records WHERE database_name=? AND store_name=? ORDER BY key",
+  );
+  let disposed = false;
+  let queue: Promise<unknown> = Promise.resolve();
+  let closing: Promise<void> | null = null;
+  return {
+    transaction<T>(
+      name: ServiceDatabaseName,
+      stores: readonly ServiceStoreName[],
+      mode: "readonly" | "readwrite",
+      operation: (transaction: ServiceStorageTransaction) => Promise<T>,
+    ): Promise<T> {
+      if (disposed) return Promise.reject(new Error("Native service storage disposed"));
+      if (!stores.length || stores.some((store) => !allowed[name].includes(store)))
+        return Promise.reject(new TypeError(`Invalid ${name} service store`));
+      const work = queue.then(async () => {
+        database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
+        const access = (store: ServiceStoreName, write = false) => {
+          if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
+          if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
+        };
+        const api: ServiceStorageTransaction = {
+          async get(store, key) {
+            access(store);
+            const row = get.get(name, store, key);
+            if (!row) return null;
+            const value = deserialize(row.value);
+            return value === undefined ? null : value;
+          },
+          async put(store, key, value) {
+            access(store, true);
+            put.run(name, store, key, serialize(value));
+          },
+          async delete(store, key) {
+            access(store, true);
+            remove.run(name, store, key);
+          },
+          async clear(store) {
+            access(store, true);
+            clear.run(name, store);
+          },
+          async entries(store) {
+            access(store);
+            return entries.all(name, store).map((row) => [row.key, deserialize(row.value)]);
+          },
+        };
+        try {
+          const result = await operation(api);
+          database.exec("COMMIT");
+          return result;
+        } catch (error) {
+          try {
+            database.exec("ROLLBACK");
+          } catch (rollbackError) {
+            throw new AggregateError(
+              [error, rollbackError],
+              "Service transaction and rollback failed",
+            );
+          }
+          throw error;
+        }
+      });
+      queue = work.catch(() => {});
+      return work;
+    },
+    dispose(): Promise<void> {
+      if (closing) return closing;
+      disposed = true;
+      closing = queue.then(() => database.close());
+      return closing;
     },
   };
 }
@@ -590,6 +704,10 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => storage.dispose());
     const { bindStorageHost } = await import("../../sdk/platform/storage-host.ts");
     cleanups.push(bindStorageHost(storage));
+    const serviceStorage = createNativeServiceStorage(options.profile);
+    cleanups.push(() => serviceStorage.dispose());
+    const { bindServiceStorageHost } = await import("../../sdk/platform/service-storage-host.ts");
+    cleanups.push(bindServiceStorageHost(serviceStorage));
     const identity = createNativeIdentity(options.profile);
     cleanups.push(() => identity.dispose());
     const { bindIdentityPersistence } =

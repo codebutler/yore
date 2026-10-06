@@ -1,0 +1,76 @@
+apps/wrench/view.ts
+  s_a3e416f5011688::t_caf45ff272af9a 521-524,561-584,588-618,1709-1713,2342,2435-2449,2491-2495,2499-2506,2515,2560,2565-2571,2590-2593,2634-2635,2651-2653
+  s_a3e416f5011688::t_a4df6389c30bee 82-87,585-587
+sdk/wren/runtime/prelude.ts
+  s_a3e416f5011688::t_0d9b252405d7b6 73,496,500-507
+sdk/wren/runtime/project-model.test.ts
+  s_a3e416f5011688::t_d8d483e5220e96 463-509
+  s_a3e416f5011688::t_9c8d5cc7be9ad2 1
+apps/wrench/collab-model.ts
+  s_a3e416f5011688::t_dbe3bd4e42c73b 25-29,57,118-119,130-131,464-484,573-593,609
+apps/wrench/language-provider.test.ts
+  s_a3e416f5011688::t_444b129e32111b 873
+  s_a3e416f5011688::t_87092c6510250f 882,885
+  s_a3e416f5011688::t_55c06e0aa6df7c 884
+  s_a3e416f5011688::t_c5f994d194e5df 861-872,874-881,883,886-902
+apps/wrench/index.ts
+  s_a3e416f5011688::t_0d9b252405d7b6 671
+  s_a3e416f5011688::t_caf45ff272af9a 1211-1219
+apps/wrench/project-store.ts
+  s_a3e416f5011688::t_444b129e32111b 20
+  s_a3e416f5011688::t_dbe3bd4e42c73b 40,42-45,118-119,161-166,247,292,447,469,479,579-604
+  s_a3e416f5011688::t_a4df6389c30bee 167
+sdk/wren/runtime/names.ts
+  s_a3e416f5011688::t_c9c61137e676e4 11-15
+  s_a3e416f5011688::t_5d2f9465d26a15 1-10,16-20
+sdk/wren/runtime/test-run.ts
+  s_a3e416f5011688::t_0d9b252405d7b6 699
+docs/native-desktop-inventory.json
+  s_a3e416f5011688::t_5815b43fd5e7be 83,107-2476,2479-2571,2816,2822,2824,2833,2839
+scripts/check-public-imports.mjs
+  s_a3e416f5011688::t_48a65550c9ada4 56
+sdk/wren/runtime/record-model.test.ts
+  s_a3e416f5011688::t_a4df6389c30bee 48-50
+  s_a3e416f5011688::t_c5f994d194e5df 103,122,130
+  s_a3e416f5011688::t_b2363791843224 1-47,51-102,104-121,123-129,131-153
+apps/wrench/collab-sync.test.ts
+  s_a3e416f5011688::t_e8891ccac6d418 566-585,592-593,599-602
+  s_a3e416f5011688::t_a4df6389c30bee 586-591,594-598
+sdk/wren/runtime/record-model.ts
+  s_a3e416f5011688::t_48a65550c9ada4 9,176-275
+  s_a3e416f5011688::t_5d2f9465d26a15 11
+  s_a3e416f5011688::t_57411d26fbe45c 134
+  s_a3e416f5011688::t_a4df6389c30bee 79-80,84-85,87-88,107-108,327-330
+  s_a3e416f5011688::t_c5f994d194e5df 171-172
+  s_a3e416f5011688::t_241f396ecbfb75 1-8,10,12-78,81-83,86,89-106,109-133,135-170,173-175,276-326,331-333
+apps/wrench/language-provider.ts
+  s_a3e416f5011688::t_48a65550c9ada4 40,513
+apps/wrench/samples/todo-code.wrench
+  s_a3e416f5011688::t_e828d4409a2d79 15-16,67-75
+  s_a3e416f5011688::t_9c8d5cc7be9ad2 40-42
+apps/wrench/project-store.test.ts
+  s_a3e416f5011688::t_d8d483e5220e96 216-250
+sdk/wren/runtime/runtime.ts
+  s_a3e416f5011688::t_0d9b252405d7b6 3133-3137
+sdk/wren/runtime/form-model.ts
+  s_a3e416f5011688::t_5d2f9465d26a15 39,55-56
+sdk/wren/runtime/project-model.ts
+  s_a3e416f5011688::t_0d9b252405d7b6 54-61,494-496,505,571,609,636-640,739-798,959,1005-1011,1063-1067,1082,1149-1157,1162-1163,1166
+  s_a3e416f5011688::t_74279f699271bf 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0736513048f1de3a7f9efc460a7d640b88f6463d",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

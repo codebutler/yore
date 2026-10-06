@@ -313,7 +313,7 @@ export class RichTextSurface {
       this.editor,
       owner,
       failure,
-      (right, extend) =>
+      (direction, extend, granularity) =>
         owner.selectFromHost(async (value, signal) => {
           if (this.disposed) throw this.retiredError;
           if (signal.aborted) throw signal.reason;
@@ -322,7 +322,7 @@ export class RichTextSurface {
           const selection = rootSelection(this.root);
           if (!selection) throw new Error("Rich text host has no selection service");
           this.sharedView.projection.select(selection, value.selection);
-          selection.modify(extend ? "extend" : "move", right ? "right" : "left", "character");
+          selection.modify(extend ? "extend" : "move", direction, granularity);
           this.sharedView.projection.releaseSelectionEcho();
           const observed = this.sharedView.projection.readSelection(selection);
           if (observed.type !== "selection") throw new Error("Rich navigation left its surface");

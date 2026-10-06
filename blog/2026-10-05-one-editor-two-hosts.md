@@ -1307,3 +1307,11 @@ bytes now enter the ordinary worker input queue, preserving paste-then-type orde
 The asynchronous read path keeps its revision guard. Tests mutate the event payload
 after dispatch, then check rich HTML admission, plain-text line breaks and undo,
 without touching the OS clipboard. Copy/cut publication is still separate work.
+
+The transient input exposed another ordinary-looking trap: modified arrows and
+Home/End were navigating an empty textarea instead of the document. Those keys
+now use the same queued selection resolver as character movement. Chromium still
+supplies visual word and line boundaries, while the worker owns the resulting
+selection and subsequent edit. A browser-driven word selection followed by typing
+replaced exactly the selected word; reference comparisons also cover emoji and
+bidirectional runs. Vertical navigation remains a separate unfinished part.

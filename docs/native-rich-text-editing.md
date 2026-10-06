@@ -2219,3 +2219,22 @@ read or written, and physical paste acceptance is not claimed.
 
 Browser copy/cut still need deferred OS publication and rich fragment serialization;
 native rich clipboard realization and production Page activation remain unfinished.
+
+### Modified horizontal navigation
+
+The browser receiver now routes word movement/extension, line boundaries and
+Home/End through the same ordered host-selection resolver as character movement.
+Mac Option-arrow moves by word, Command-arrow reaches a visual line boundary,
+Home/End reach document boundaries, and Control-A/E use the existing shared key
+alias interpretation for line boundaries. Other platforms use Control-arrow for
+words and Control-Home/End for document boundaries. Shift retains the anchor.
+The browser supplies visual selection geometry; the shared owner admits the
+result before following input. No document mutation is delegated to contenteditable.
+
+Fourteen macOS Chromium comparisons against a native contenteditable reference
+pass (character, emoji, bidi, word and boundary cases). Browser-generated
+Option-Shift-Right selects offsets 4–7 in `one two three`; following typing produces
+`<p>one replaced three</p>` without a reported failure. The complete screenshot at
+`/private/tmp/yore-rich-word-selection.png` was inspected and shows only `two`
+selected. This is automated browser input, not physical HID acceptance. The
+non-Mac mappings and vertical/sticky-column navigation still need browser acceptance.

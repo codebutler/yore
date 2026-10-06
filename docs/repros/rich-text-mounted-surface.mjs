@@ -219,6 +219,19 @@ export async function probeMountedRichSurface(inputJourney = false) {
           { text: "abc אבג def", at: 5, right: true, extend: false },
           { text: "abc אבג def", at: 5, right: false, extend: true },
         ];
+        const mac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+        cases.push(
+          { text: "one two three", at: 5, key: "ArrowLeft", modifiers: mac ? { altKey: true } : { ctrlKey: true }, direction: "left", granularity: "word", extend: false },
+          { text: "one two three", at: 5, key: "ArrowRight", modifiers: mac ? { altKey: true } : { ctrlKey: true }, direction: "right", granularity: "word", extend: true },
+          { text: "one two three", at: 5, key: "Home", direction: "backward", granularity: mac ? "documentboundary" : "lineboundary", extend: true },
+          { text: "one two three", at: 5, key: "End", direction: "forward", granularity: mac ? "documentboundary" : "lineboundary", extend: false },
+        );
+        if (mac) cases.push(
+          { text: "one two three", at: 5, key: "a", modifiers: { ctrlKey: true }, direction: "backward", granularity: "lineboundary", extend: false },
+          { text: "one two three", at: 5, key: "e", modifiers: { ctrlKey: true }, direction: "forward", granularity: "lineboundary", extend: true },
+          { text: "one two three", at: 5, key: "ArrowLeft", modifiers: { metaKey: true }, direction: "left", granularity: "lineboundary", extend: false },
+          { text: "one two three", at: 5, key: "ArrowRight", modifiers: { metaKey: true }, direction: "right", granularity: "lineboundary", extend: true },
+        );
         const comparisons = [];
         for (const c of cases) {
           let value = await port.flush();
@@ -229,11 +242,12 @@ export async function probeMountedRichSurface(inputJourney = false) {
           try {
             reference.focus(); const text = reference.firstChild.firstChild;
             getSelection().setBaseAndExtent(text, c.at, text, c.at);
-            getSelection().modify(c.extend ? "extend" : "move", c.right ? "right" : "left", "character");
-            expected = { anchor: getSelection().anchorOffset, focus: getSelection().focusOffset };
+            getSelection().modify(c.extend ? "extend" : "move", c.direction ?? (c.right ? "right" : "left"), c.granularity ?? "character");
+            const offset = (node, at) => { const range = document.createRange(); range.selectNodeContents(reference); range.setEnd(node, at); return range.toString().length; };
+            expected = { anchor: offset(getSelection().anchorNode, getSelection().anchorOffset), focus: offset(getSelection().focusNode, getSelection().focusOffset) };
           } finally { reference.remove(); }
           surface.focus();
-          receiver.dispatchEvent(new KeyboardEvent("keydown", { key: c.right ? "ArrowRight" : "ArrowLeft", shiftKey: c.extend, bubbles: true, cancelable: true }));
+          receiver.dispatchEvent(new KeyboardEvent("keydown", { key: c.key ?? (c.right ? "ArrowRight" : "ArrowLeft"), ...c.modifiers, shiftKey: c.extend, bubbles: true, cancelable: true }));
           await surface.flushSharedInput();
           const actual = (await port.flush()).state.selection;
           comparisons.push({ expected, actual, same: actual.anchor === expected.anchor && actual.focus === expected.focus });

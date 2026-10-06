@@ -1,5 +1,5 @@
 import { projectiveCoordinates } from "./projective-coordinates.ts";
-import { editorPrimaryModifier } from "../editor-key.ts";
+import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import type { RichEditingInput } from "../rich-editing-contract.ts";
 
@@ -30,7 +30,11 @@ export class RichTextInputReceiver {
     private readonly viewport: HTMLElement,
     private readonly owner: RichEditingHost,
     private readonly failure: (error: unknown) => void,
-    private readonly move: (right: boolean, extend: boolean) => Promise<unknown>,
+    private readonly move: (
+      direction: "left" | "right" | "backward" | "forward",
+      extend: boolean,
+      granularity: "character" | "word" | "lineboundary" | "documentboundary",
+    ) => Promise<unknown>,
   ) {
     const input = host.ownerDocument.createElement("textarea");
     this.#input = input;
@@ -87,14 +91,44 @@ export class RichTextInputReceiver {
       (event) => {
         this.#shiftHeld = event.shiftKey;
         if (event.defaultPrevented || this.#composing || event.isComposing) return;
+        const navigation = editorKey(
+          event.key,
+          {
+            meta: event.metaKey,
+            ctrl: event.ctrlKey,
+            alt: event.altKey,
+            shift: event.shiftKey,
+          },
+          platform,
+        );
+        const { key, modifiers } = navigation;
         if (
-          (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.altKey
+          (key === "ArrowLeft" || key === "ArrowRight") &&
+          !(modifiers.ctrl && platform === "mac") &&
+          !(modifiers.meta && platform === "other") &&
+          !(modifiers.alt && platform === "other") &&
+          !(modifiers.meta && modifiers.alt)
         ) {
           event.preventDefault();
-          this.#observe(this.move(event.key === "ArrowRight", event.shiftKey));
+          const granularity = modifiers.meta
+            ? "lineboundary"
+            : modifiers.alt || modifiers.ctrl
+              ? "word"
+              : "character";
+          this.#observe(
+            this.move(key === "ArrowRight" ? "right" : "left", event.shiftKey, granularity),
+          );
+          return;
+        }
+        if ((key === "Home" || key === "End") && !modifiers.alt && !modifiers.meta) {
+          event.preventDefault();
+          const granularity =
+            !navigation.logicalLine && (platform === "mac" || modifiers.ctrl)
+              ? "documentboundary"
+              : "lineboundary";
+          this.#observe(
+            this.move(key === "End" ? "forward" : "backward", event.shiftKey, granularity),
+          );
           return;
         }
         if (

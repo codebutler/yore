@@ -1,0 +1,23 @@
+apps/wrench/formula-units.test.ts
+  s_ea4ddc08714bed::t_d3b8cef0cbe28d 154-217
+apps/wrench/view.ts
+  s_ea4ddc08714bed::t_6af026d5716528 204-209,1576-1615,1671-1676
+scripts/e2e/wrench-samples-smoke.mjs
+  s_ea4ddc08714bed::t_f3f38fb4f1c643 339-371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77978c339c783b47f263d3d56ebe45505a68170b",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

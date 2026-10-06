@@ -34,6 +34,7 @@ export type {
   AppManifest,
   AppModule,
   AppProcessScope,
+  BuiltInAppManifest,
   CreatableFile,
 } from "./apps/internal/app-registry-types.ts";
 

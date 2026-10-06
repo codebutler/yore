@@ -77,6 +77,18 @@ export const Audio = defineService("Audio", {
               type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle", "noise"])),
               decay: t.optional(t.num),
               at: t.optional(t.num),
+              noise: t.optional(t.enum(["white", "pink"])),
+              filter: t.optional(
+                t.record(
+                  {
+                    type: t.enum(["lowpass", "highpass", "bandpass"]),
+                    freq: t.num,
+                    endFreq: t.optional(t.num),
+                    q: t.optional(t.num),
+                  },
+                  "ToneFilter",
+                ),
+              ),
             },
             "ToneOptions",
           ),
@@ -85,7 +97,7 @@ export const Audio = defineService("Audio", {
       t.void,
       "Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.",
       {
-        docs: 'A step sequencer schedules each step a little ahead with `at`; a kick drum\nis a sine that glides down (`endFreq`) and decays, a hi-hat is short\n`noise` with a high cutoff.\n\n```wren\nimport "system/audio" for Audio\nvar t = Audio.now()\nAudio.tone({"freq": 140, "endFreq": 45, "decay": 0.3, "type": "sine", "volume": 0.8, "at": t})\nAudio.tone({"freq": 7000, "decay": 0.05, "type": "noise", "at": t + 0.25})\n```',
+        docs: 'A step sequencer schedules each step a little ahead with `at`; a kick drum\nis a sine that glides down (`endFreq`) and decays, a hi-hat is short\n`noise` with a high cutoff.\n\n```wren\nimport "system/audio" for Audio\nvar t = Audio.now()\nAudio.tone({"freq": 140, "endFreq": 45, "decay": 0.3, "type": "sine", "volume": 0.8, "at": t})\nAudio.tone({"freq": 7000, "decay": 0.05, "type": "noise", "at": t + 0.25})\n// A card flipping: pink noise through a band-pass.\nAudio.tone({"type": "noise", "noise": "pink", "decay": 0.14, "volume": 0.4,\n  "filter": {"type": "bandpass", "freq": 3500, "q": 1.2}})\n```',
       },
     ),
     spectrum: method(

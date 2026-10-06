@@ -1,3 +1,4 @@
+import { calculatedLength, percent, px } from "../../sdk/gui/toolkit.ts";
 // scummvm-window.ts — the retained driver for ScummVM. The toolkit view
 // (view.ts) builds the black stage host and hands it here as a Box; this file
 // owns the Canvas + loading/error overlays and the boot/teardown lifecycle.
@@ -52,7 +53,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     // The frame's bottom edge occupies the final body pixel. The former
     // fitToCanvas path subtracted the 22 px chrome from the 502 px frame,
     // yielding the same 640×480 stage inside a 640×481 body.
-    .h("calc(100% - 1px)")
+    .h(calculatedLength(percent(100), "subtract", px(1)))
     .flexRow()
     .items("center")
     .justify("center");

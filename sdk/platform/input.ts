@@ -1,3 +1,6 @@
+import { isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
+export { DESKTOP_BACKGROUND_CHROME, isDesktopBackgroundTarget } from "./renderer/dom/chrome-hit.ts";
+import { overInteractiveChrome } from "./renderer/dom/chrome-hit.ts";
 // Renderer-neutral browser input capabilities.
 //
 // Applications receive value-shaped samples and flow controls. Native event
@@ -45,6 +48,8 @@ export interface KeySample {
 
 /** Observations of actual host input, before focused-control routing. */
 export interface InputObservers {
+  onScreensaverPointerActivity?(handlers: ScreensaverPointerActivity): Dispose;
+  onContextMenuShield?(shouldBlock: () => boolean): Dispose;
   onUserActivity(callback: () => void): Dispose;
   onIdleResetActivity(callback: () => void): Dispose;
   onAwarenessActivity(callback: () => void): Dispose;
@@ -54,6 +59,36 @@ export interface InputObservers {
     callback: (position: { readonly x: number; readonly y: number }) => void,
   ): Dispose;
   isAppInputCaptured(): boolean;
+  onDesktopPointer?(callback: (sample: DesktopPointerSample) => void): Dispose;
+  onDesktopRightClick?(callback: (sample: DesktopRightClickSample) => void): Dispose;
+}
+
+/** One pointer press, release or move anywhere on the desktop. */
+export interface DesktopPointerSample {
+  readonly phase: "down" | "move" | "up";
+  /** The button that went down or up (0 left, 1 middle, 2 right); -1 for a move. */
+  readonly button: number;
+  /** The buttons held, as bits (1 left, 2 right, 4 middle). */
+  readonly buttons: number;
+  readonly x: number;
+  readonly y: number;
+  /** Over a window, the taskbar, an icon or a control, not the bare desktop. */
+  readonly overChrome: boolean;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
+
+/** A right click on the bare desktop (not over a window, the taskbar, an
+ *  icon, a menu, a popup or a dialog). */
+export interface DesktopRightClickSample {
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
 }
 let inputObservers: InputObservers | null = null;
 export function bindInputObservers(host: InputObservers): Dispose {
@@ -136,24 +171,6 @@ export function keySampleWithContextFrom(
 export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
   const path = event.composedPath();
   return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
-}
-
-export function overInteractiveChrome(event: Event): boolean {
-  return event.composedPath().some((node) => {
-    if (!(node instanceof Element)) return false;
-    const tag = node.tagName.toLowerCase();
-    return (
-      node.classList.contains("yore-window") ||
-      node.id === "yore-taskbar" ||
-      node.classList.contains("yore-desktop-icon") ||
-      tag === "a" ||
-      tag === "button" ||
-      tag === "input" ||
-      tag === "textarea" ||
-      tag === "select" ||
-      tag === "label"
-    );
-  });
 }
 
 export function pointerSampleFrom(event: MouseEvent): PointerSample {
@@ -309,6 +326,8 @@ export interface ScreensaverPointerActivity {
 
 /** Capture the pointer activity that wakes the full-screen saver. */
 export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivity): Dispose {
+  if (inputObservers?.onScreensaverPointerActivity)
+    return inputObservers.onScreensaverPointerActivity(handlers);
   if (typeof window === "undefined") return () => {};
   const options: AddEventListenerOptions = { capture: true, passive: true };
   const onMove = (event: PointerEvent) =>
@@ -328,6 +347,7 @@ export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivit
 
 /** Suppress context menus while a full-screen takeover owns input. */
 export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
+  if (inputObservers?.onContextMenuShield) return inputObservers.onContextMenuShield(shouldBlock);
   if (typeof window === "undefined") return () => {};
   const guard = (event: Event) => {
     if (!shouldBlock()) return;
@@ -336,6 +356,69 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
   };
   window.addEventListener("contextmenu", guard, true);
   return () => window.removeEventListener("contextmenu", guard, true);
+}
+
+/** Observe the pointer anywhere on the desktop: what a game playing over
+ *  the desktop with its layer pointer-transparent watches (B4 of the
+ *  game-rewrite readiness plan; sdk/system/screen.ts's onPointer). Passive
+ *  capture listeners: nothing is taken from the windows, icons and taskbar
+ *  beneath. */
+export function onDesktopPointer(fn: (sample: DesktopPointerSample) => void): Dispose {
+  if (inputObservers?.onDesktopPointer) return inputObservers.onDesktopPointer(fn);
+  // No page (a headless test): nothing moves.
+  if (typeof window === "undefined") return () => {};
+  const options: AddEventListenerOptions = { capture: true, passive: true };
+  const listen = (type: string, phase: DesktopPointerSample["phase"]): Dispose => {
+    const listener = (event: Event) => {
+      const e = event as PointerEvent;
+      fn({
+        phase,
+        button: phase === "move" ? -1 : e.button,
+        buttons: e.buttons,
+        x: e.clientX,
+        y: e.clientY,
+        overChrome: overInteractiveChrome(e),
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        meta: e.metaKey,
+      });
+    };
+    window.addEventListener(type, listener, options);
+    return () => window.removeEventListener(type, listener, options);
+  };
+  const disposers = [
+    listen("pointerdown", "down"),
+    listen("pointermove", "move"),
+    listen("pointerup", "up"),
+  ];
+  return () => {
+    for (const dispose of disposers) dispose();
+  };
+}
+
+/** Take right clicks on the bare desktop: fn hears each, and the desktop's
+ *  menu (`onDesktopContextRequest`) does not open for it. "Bare" is the
+ *  desktop's own definition (`isDesktopBackgroundTarget`), so right clicks
+ *  on windows, the taskbar, icons, menus, popups and dialogs are left alone. */
+export function onDesktopRightClick(fn: (sample: DesktopRightClickSample) => void): Dispose {
+  if (inputObservers?.onDesktopRightClick) return inputObservers.onDesktopRightClick(fn);
+  if (typeof document === "undefined") return () => {};
+  const listener = (event: MouseEvent): void => {
+    if (!isDesktopBackgroundTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    fn({
+      x: event.clientX,
+      y: event.clientY,
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+    });
+  };
+  document.addEventListener("contextmenu", listener, true);
+  return () => document.removeEventListener("contextmenu", listener, true);
 }
 
 /** Whether a renderer-owned application surface currently owns keyboard input. */
@@ -406,21 +489,6 @@ export function installLongPressContextMenu(holdMs = 500, moveTolerancePx = 8): 
     document.removeEventListener("pointercancel", cancel, true);
     document.removeEventListener("contextmenu", cancel, true);
   };
-}
-
-/** Chrome that owns its own pointer stream. Empty-desktop gestures (context
- *  menu, rubber-band) listen on `document` because permanent html-canvas
- *  hosts punch `pointer-events: none` through `.yore-desktop` so window hosts
- *  stay clickable — the wallpaper canvas or screen host is the actual target. */
-export const DESKTOP_BACKGROUND_CHROME =
-  ".yore-window, #yore-taskbar, #yore-start-menu, .yore-desktop-icon, .yore-surface, " +
-  ".yore-context-menu, .yore-popup, a, button, input, textarea, select, label, " +
-  "dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
-
-export function isDesktopBackgroundTarget(target: EventTarget | null): boolean {
-  if (target == null || typeof target !== "object" || !("closest" in target)) return true;
-  const closest = (target as { closest: (selector: string) => unknown }).closest;
-  return typeof closest !== "function" || !closest.call(target, DESKTOP_BACKGROUND_CHROME);
 }
 
 /** Observe context-menu requests that land on the desktop background itself. */

@@ -22,16 +22,10 @@
  * @wren-service
  */
 
-import { marked } from "../../vendor/marked/marked.mjs";
-import { SCROLLBAR_CSS } from "../platform/renderer/base-styles.ts";
-
-const HTML_ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
+// The HTML and stylesheet generation is the DOM renderer's
+// (sdk/platform/renderer/dom/markdown-source.ts); this module is its public,
+// documented face.
+import * as source from "../platform/renderer/dom/markdown-source.ts";
 
 /**
  * `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
@@ -43,7 +37,7 @@ const HTML_ESCAPES: Record<string, string> = {
  * ```
  */
 export function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c: string) => HTML_ESCAPES[c] ?? c);
+  return source.escapeHtml(s);
 }
 
 /**
@@ -62,8 +56,7 @@ export function escapeHtml(s: string): string {
  * @wren-name toHtml
  */
 export function mdToHtml(md: string): string {
-  // Synchronous by default (no `async` option); GFM is on by default.
-  return marked.parse(md ?? "") as string;
+  return source.mdToHtml(md);
 }
 
 // The markdown content stylesheet for the sandboxed-iframe document
@@ -73,75 +66,7 @@ export function mdToHtml(md: string): string {
 // `DOCUMENT_LOOK` (sdk/gui/internal/widgets/markdown-view.ts) carries these
 // same metrics as typed values — keep the two in step.
 /** The stylesheet of a Markdown page: the `.md-doc` document look `page` applies. */
-export const MARKDOWN_CSS = `
-  .md-doc {
-    font-family: 'Cairo', sans-serif;
-    font-size: 16px;
-    /* Pinned so the look never picks up an inherited chrome tracking. */
-    letter-spacing: normal;
-    line-height: 1.55;
-    padding: 32px 40px;
-    max-width: 680px;
-    color: rgb(var(--c-fg));
-    background: var(--bg-window, #f2f6fa);
-  }
-  h1, h2, h3 {
-    font-family: 'Workbench', monospace;
-    color: rgb(var(--c-accent));
-    margin: 0 0 16px;
-    letter-spacing: 0.04em;
-  }
-  h1 { font-size: 28px; }
-  h2 { font-size: 22px; }
-  h3 { font-size: 18px; }
-  p { margin: 0 0 14px; }
-  ul, ol { margin: 0 0 14px; padding-left: 28px; }
-  li { margin: 0 0 4px; }
-  a { color: rgb(var(--c-accent)); }
-  strong { color: rgb(var(--c-fg)); font-weight: 600; }
-  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }
-  img[src$=".png"], img[src$=".webp"] { border-radius: 2px; }
-  code {
-    font-family: var(--font-mono);
-    letter-spacing: 0;
-    background: rgb(var(--c-accent) / 0.08);
-    padding: 1px 6px;
-    border-radius: 2px;
-    font-size: 0.92em;
-  }
-  h4, h5, h6 {
-    font-family: 'Workbench', monospace;
-    color: rgb(var(--c-accent));
-    margin: 0 0 12px;
-    letter-spacing: 0.04em;
-  }
-  h4 { font-size: 16px; }
-  h5 { font-size: 14px; }
-  h6 { font-size: 13px; opacity: 0.8; }
-  li > ul, li > ol { margin: 4px 0 0; }
-  blockquote {
-    margin: 0 0 14px;
-    padding: 2px 16px;
-    border-left: 3px solid rgb(var(--c-accent) / 0.5);
-    color: rgb(var(--c-fg) / 0.8);
-  }
-  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }
-  pre {
-    margin: 0 0 14px;
-    padding: 12px 14px;
-    background: rgb(var(--c-accent) / 0.08);
-    border-radius: 4px;
-    overflow-x: auto;
-  }
-  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner
-     <code> drops the inline pill styling. */
-  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }
-  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }
-  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }
-  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }
-  del { opacity: 0.6; }
-  li > input[type="checkbox"] { margin-right: 6px; vertical-align: middle; }
-`;
+export const MARKDOWN_CSS = source.MARKDOWN_CSS;
 
 // Long-form ARTICLE chrome, layered on top of MARKDOWN_CSS by readers that
 // display whole posts rather than inline documentation (Beacon). Two things
@@ -154,47 +79,7 @@ export const MARKDOWN_CSS = `
 // the same rules. A feed only has to emit semantic markup (`.blog-meta`,
 // `.blog-tags`/`.blog-tag`); it must not inline its own look.
 /** Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`. */
-export const ARTICLE_CSS = `
-  .md-doc img {
-    height: auto;
-    max-width: 100%;
-    width: auto;
-    display: block;
-    margin: 14px 0;
-    vertical-align: middle;
-    border: 1px solid rgb(var(--c-fg) / 0.2);
-    border-radius: 2px;
-    background: rgb(var(--c-fg) / 0.04);
-  }
-  .md-doc audio,
-  .md-doc video {
-    display: block;
-    max-width: 100%;
-    margin: 14px 0;
-  }
-  .md-doc .blog-meta {
-    font-family: 'VT323', monospace;
-    font-size: 14px;
-    letter-spacing: normal;
-    color: rgb(var(--c-fg) / 0.7);
-    margin: -8px 0 18px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);
-  }
-  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }
-  .md-doc .blog-tags { margin: 0 0 14px; }
-  .md-doc .blog-tag {
-    display: inline-block;
-    font-family: 'VT323', monospace;
-    font-size: 13px;
-    letter-spacing: normal;
-    padding: 1px 8px;
-    margin: 0 6px 4px 0;
-    border-radius: 2px;
-    background: rgb(var(--c-accent) / 0.12);
-    color: rgb(var(--c-accent));
-  }
-`;
+export const ARTICLE_CSS = source.ARTICLE_CSS;
 
 /**
  * A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
@@ -209,23 +94,7 @@ export const ARTICLE_CSS = `
  * @wren-name page
  */
 export function wrapMarkdownHtml(bodyHtml: string, extraCss = ""): string {
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/tokens.css">
-<style>${SCROLLBAR_CSS}</style>
-<style>
-  html, body { margin: 0; padding: 0; }
-${MARKDOWN_CSS}
-${extraCss}
-</style>
-</head>
-<body class="md-doc">
-${bodyHtml}
-</body>
-</html>`;
+  return source.wrapMarkdownHtml(bodyHtml, extraCss);
 }
 
 /** Whether a page body is HTML already (else it is Markdown). */
@@ -247,7 +116,7 @@ export interface PageDocOptions {
  * ```
  */
 export function isHtmlPath(path: string): boolean {
-  return /\.html?$/i.test(String(path || ""));
+  return source.isHtmlPath(path);
 }
 
 /**

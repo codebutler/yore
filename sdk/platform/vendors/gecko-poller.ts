@@ -1,8 +1,7 @@
 // gecko/poller.ts — location/title polling heuristics for the MVP.
 //
-// Until the fork grows real onLocationChange / onTitleChange events, Surf
-// polls via evalChrome("location.href") / document.title. Pure classification
-// lives here so bun can test it without the engine.
+// Native location callbacks and fallback polls share this state. Poll results
+// must not overwrite a newer callback while their asynchronous eval was pending.
 //
 // Contract (ticket #875):
 //   • location change *during* a host-issued load (before it settles) → redirect
@@ -19,15 +18,17 @@ export interface PollState {
   /** Last seen absolute href (engine URL). */
   href: string | null;
   title: string | null;
+  revision: number;
 }
 
 export function createPollState(): PollState {
-  return { loading: false, href: null, title: null };
+  return { loading: false, href: null, title: null, revision: 0 };
 }
 
 /** Call when the host issues engine.load(url). */
 export function noteLoadStarted(state: PollState): void {
   state.loading = true;
+  state.revision++;
   // Drop the prior href so the first sample of this load is a seed, not a
   // false redirect against the previous page.
   state.href = null;
@@ -46,12 +47,22 @@ export function classifyLocationChange(state: PollState, href: string): Location
   const next = String(href || "");
   if (!next) return "same";
   if (state.href === next) return "same";
+  state.revision++;
   if (state.href == null) {
     state.href = next;
     return "seed";
   }
   state.href = next;
   return state.loading ? "redirect" : "navigate";
+}
+
+/** A delayed poll is valid only if no location change/load began since it started. */
+export function classifyLocationSample(
+  state: PollState,
+  href: string,
+  revision: number,
+): LocationChangeKind | null {
+  return revision === state.revision ? classifyLocationChange(state, href) : null;
 }
 
 /** Update title; returns true when it changed. */

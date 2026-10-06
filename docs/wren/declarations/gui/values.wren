@@ -4,6 +4,7 @@
 // body-less annotated Wren, for reading. The VM never compiles it.
 
 record ColorPickerPanelOptions {
+  fixed as Bool or Null
   value as Color or Null
   transaction as "once" or "repeat" or Null
 }
@@ -24,7 +25,7 @@ class Progress is Widget {
   value as Num or Null
 
   // Sets how much is done, between min and max (null: unknown, animated).
-  value=(value as Num)
+  value=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Sets the value that means none done (0 by default).
   min as Num
@@ -128,7 +129,7 @@ class Slider is Widget {
   value as Num
 
   // Moves the thumb to a value.
-  value=(value as Num)
+  value=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
 
   // Stand the slider up: the track runs bottom (min) to top (max). The
   // declared axis is shared state — renderers realize genuinely vertical
@@ -186,6 +187,10 @@ class Slider is Widget {
   // Follows a signal with the slider's value.
   bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Slider
 
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Input writes the cell.
+  linkValue(cell as Signal(of Num)) as Slider
+
   // The user moved the thumb: the new value.
   onInput(fn as Fn(SliderInputEvent))
 }
@@ -203,7 +208,7 @@ class ColorPicker is Button {
   value as Color
 
   // Set the colour the swatch shows. Reports nothing.
-  value=(value as Color)
+  value=(value as Color or Signal(of Color) or Computed(of Color) or (Fn() as Color))
 
   // Set the colour the swatch shows. Reports nothing.
   value(color as Color) as ColorPicker

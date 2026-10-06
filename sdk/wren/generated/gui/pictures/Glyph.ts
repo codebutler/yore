@@ -84,7 +84,7 @@ export const Glyph = defineClass("Glyph", {
       { name: t.string },
       t.void,
       'Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getIconName: method(
       {},

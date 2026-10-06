@@ -56,7 +56,7 @@ export const Shape = defineClass("Shape", {
       },
       t.void,
       "Sets the figure drawn.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFigure: method(
       {},
@@ -67,7 +67,7 @@ export const Shape = defineClass("Shape", {
       { value: t.optional(t.value(Color)) },
       t.void,
       "Fills the inside with a colour (null: the inside stays transparent).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getFillColor: method(
       {},
@@ -78,7 +78,7 @@ export const Shape = defineClass("Shape", {
       { value: t.optional(t.value(Color)) },
       t.void,
       "Sets the outline's colour (null: no outline).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getStrokeColor: method(
       {},
@@ -89,7 +89,7 @@ export const Shape = defineClass("Shape", {
       { value: t.num },
       t.void,
       "Sets the outline's width, in pixels (at least 1).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getStrokeWidth: method({}, t.num, "The outline's width, in pixels."),
   },

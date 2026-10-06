@@ -24,15 +24,19 @@ export const StatTile = defineClass("StatTile", {
     valueWidget: prop(t.handle(Label), "The figure's label, for styling it.", { readOnly: true }),
     value: prop(t.string, "Shows `text` as the figure.", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
+      bind: "bindValue",
     }),
   },
   methods: {
-    value: method({ text: t.string }, t.void, "Shows `text` as the figure.", { fluent: true }),
+    value: method({ text: t.string }, t.void, "Shows `text` as the figure.", {
+      fluent: true,
+      nowait: true,
+    }),
     getValue: method({}, t.string, "The figure's text."),
     bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

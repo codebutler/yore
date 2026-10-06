@@ -2110,6 +2110,11 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
           fire({ e: { suspended: p0 } });
         });
       },
+      ActiveChange: (fire) => {
+        o.onActiveChange((p0) => {
+          fire({ e: { active: p0 } });
+        });
+      },
       Key: (fire) => {
         o.onKey((p0) => {
           fire({
@@ -2504,6 +2509,13 @@ export const bindings: readonly ServiceBinding[] = [
       );
       return wrapPopover.wrap(r);
     },
+    calculatedLength: (a, _c) =>
+      M.calculatedLength(
+        variant<U_Length>(compact(a.left)),
+        a.operator,
+        variant<U_Length>(compact(a.right)),
+      ),
+    environmentLength: (a, _c) => M.environmentLength(a.name),
     autoLength: (_a, _c) => M.autoLength(),
     contentLength: (_a, _c) => M.contentLength(),
     em: (a, _c) => M.em(a.value),

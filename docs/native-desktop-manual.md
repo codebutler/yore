@@ -1,7 +1,7 @@
 # Try the native desktop on macOS
 
 The native development launcher uses Bun FFI, compiled Skia Ganesh Metal and an
-SDL3 window in one process. Browser and native use the same desktop startup,
+SDL3 window in each supervised desktop process. Browser and native use the same desktop startup,
 shell, apps and drawing calls. Native frames stay on the GPU through presentation;
 CPU readback occurs only for an explicitly requested screenshot/export.
 
@@ -53,6 +53,13 @@ is restart-based. The earlier CPU helper/package probes are not the launcher.
 
 ## Use and quit
 
+First-run launch shows the shared Log On panel. Accept the saved/generated name
+or choose another with Shuffle; ordinary native text editing is tracked separately.
+Start → **Log Off…** now supports awaited Log Off, Restart and confirmed Factory
+Reset. The launcher waits for natural exit before starting the next session or
+erasing the selected profile. See [session lifetimes](native-session-lifecycle.md)
+for reset scope, profile locking and verification.
+
 Click Start, hover a category, then select an app. The same desktop startup
 provides icons, wallpaper, taskbar, tray, startup items and window policy on both
 hosts. Unsupported native host services fail explicitly; inclusion in the app
@@ -74,10 +81,10 @@ bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native 
 ```
 
 `bun run native:brush` boots the same desktop and requests Brush using its
-separate `brush-profile`. Its document presentation is currently rejected by the
-native host; see the [Brush status](native-brush-manual.md). Byte-level integration
-tests preserve straight RGBA document/history data, but do not prove a working
-Brush GUI or document mount.
+separate `brush-profile`. Brush now mounts through the shared document-window
+transaction. Real Metal tests cover pointer drawing, save/quit and fresh-process
+reopen with exact file identity and PNG bytes; see the [Brush status](native-brush-manual.md)
+and [presentation evidence](native-window-presentation.md).
 
 ## Diagnostics and limits
 
@@ -86,7 +93,14 @@ Metal presentation diagnostics at shutdown. Tracing does not capture pixels or
 perform per-frame readback. A GPU submission timestamp alone is not display
 latency; measurements pair actual input timestamps with Metal presented times.
 
-IME and native text-selection clipboard integration remain unfinished. Modal,
-sheet and document presentation services that require browser realization can
-still reject. This launcher is a development path, not a distributable app
+Native editing/IME and selection-aware clipboard integration remain unfinished.
+Modal, sheet, document and grouped-window presentation use shared policy.
+Text still explicitly rejects its unsupported code-editor surface; native
+document version sessions report `ENOTSUP`. This launcher is a development path, not a distributable app
 bundle or a claim of complete native host parity.
+
+Recorded WAV/MP3 files can now play in Amp through the shared transport and native
+AudioToolbox/SDL adapters. The bundled MIDI library uses the shared synthesizers
+through a Bun worker graph. See [native MIDI playback](native-midi.md) and
+[audio-file playback](native-audio-files.md) for verified behavior, commands and
+remaining limits.

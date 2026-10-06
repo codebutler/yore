@@ -26,11 +26,15 @@ export const PropertyGrid = defineClass("PropertyGrid", {
   props: {
     empty: prop(t.string, 'The note shown while it has no properties ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
     selectedKey: prop(
       t.optional(t.string),
       'Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.',
-      { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
+      {
+        wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" },
+        bind: "bindSelectedKey",
+      },
     ),
   },
   methods: {
@@ -132,7 +136,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { text: t.string },
       t.void,
       'The note shown while it has no properties ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no properties."),
     bindEmpty: method(
@@ -278,7 +282,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { key: t.optional(t.string) },
       t.void,
       'Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getSelectedKey: method({}, t.optional(t.string), "The key of the selected row, or null."),
     bindSelectedKey: method(
@@ -321,5 +325,5 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "The user moved to another row (or a rebuild dropped the selected one: null).",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

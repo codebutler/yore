@@ -43,10 +43,11 @@ export const SelectList = defineClass("SelectList", {
     value: prop(
       t.optional(t.oneOf(t.string, t.num)),
       "Shows the row with that id as selected (null: none).",
-      { wren: { get: "return this.getValue()", set: "this.value(value)" } },
+      { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
     ),
     empty: prop(t.string, "Sets the text shown when there are no rows.", {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -98,7 +99,7 @@ export const SelectList = defineClass("SelectList", {
       { id: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
       "Shows the row with that id as selected (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getValue: method(
       {},
@@ -113,6 +114,7 @@ export const SelectList = defineClass("SelectList", {
     ),
     empty: method({ text: t.string }, t.void, "Sets the text shown when there are no rows.", {
       fluent: true,
+      nowait: true,
     }),
     getEmpty: method({}, t.string, "The text shown when there are no rows."),
     bindEmpty: method(
@@ -138,5 +140,5 @@ export const SelectList = defineClass("SelectList", {
       "The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

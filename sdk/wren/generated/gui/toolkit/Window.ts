@@ -8,6 +8,7 @@ import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
+import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { WindowContextSample } from "./WindowContextSample.ts";
 import { WindowFrameRect } from "./WindowFrameRect.ts";
@@ -35,6 +36,7 @@ export const Window = defineClass("Window", {
                   labelSuffix: t.optional(t.string),
                   group: t.optional(t.string),
                   groupLead: t.optional(t.bool),
+                  mobileGroupStack: t.optional(t.bool),
                   independentClose: t.optional(t.bool),
                   mobileClusterSeparator: t.optional(t.enum(["subtle", "strong"])),
                   minId: t.optional(t.string),
@@ -43,6 +45,8 @@ export const Window = defineClass("Window", {
                   dockAlign: t.optional(t.enum(["start", "center", "end"])),
                   dockFitHeight: t.optional(t.oneOf(t.string, t.bool)),
                   dockFitWidth: t.optional(t.bool),
+                  dialog: t.optional(t.enum(["alert", "resizable", "floating"])),
+                  sheet: t.optional(t.bool),
                   noResize: t.optional(t.bool),
                   resizeY: t.optional(t.bool),
                   noClose: t.optional(t.bool),
@@ -122,7 +126,7 @@ export const Window = defineClass("Window", {
       { value: t.optional(t.string) },
       t.void,
       "Sets the title in the window's titlebar (null: its name).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getTitle: method({}, t.string, "The title in the window's titlebar."),
     pageSetup: method(
@@ -139,6 +143,7 @@ export const Window = defineClass("Window", {
       "Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
       },
     ),
@@ -183,6 +188,7 @@ export const Window = defineClass("Window", {
       "Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
       },
     ),
@@ -410,6 +416,13 @@ export const Window = defineClass("Window", {
     SuspendedChange: event(
       { e: t.value(WindowSuspendedChangeEvent) },
       "Nobody can see the window any more (true), or somebody can again (false).",
+    ),
+    ActiveChange: event(
+      { e: t.value(WindowActiveChangeEvent) },
+      "The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.",
+      {
+        docs: "A game that tracks held keys forgets them here: their releases go to\nwhichever window is active by then.",
+      },
     ),
     Key: event(
       { e: t.value(WindowKeySample) },

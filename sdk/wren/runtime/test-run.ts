@@ -11,6 +11,7 @@
 
 import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
+import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
@@ -20,7 +21,7 @@ import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
-import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
+import { Timer } from "../generated/std/timers/Timer.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
@@ -90,7 +91,11 @@ import {
 import { controlById, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { Box, Canvas, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
-import type { PictureCommand } from "../../platform/drawing/surfaces.ts";
+import { registerSurface, type PictureCommand } from "../../platform/drawing/surfaces.ts";
+import { RecordingSurface, type PainterCommand } from "../../platform/drawing/recording-surface.ts";
+import type { DrawingSurfaceSize } from "../../platform/drawing/thread.ts";
+import { fixedBacking } from "../../gui/internal/widgets/canvas-painting.ts";
+import { makePainter } from "../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../gui/widget-kernel.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { wrapMenu, wrapWidget } from "../generated/gui/toolkit/host.ts";
@@ -103,6 +108,11 @@ import type { Window } from "../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../platform/renderer/types.ts";
 import type { RichTextEmbedClick } from "../../platform/renderer/rich-text-contract.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+
+/** Recording surfaces' ids (`TestRun.paint`): far from any real surface's,
+ *  and never reused while the process runs, since the registry is the
+ *  thread's. */
+let nextRecordingSurface = 1_000_000;
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -143,6 +153,9 @@ export interface TestRunOptions {
   readonly shelf?: TestShelf;
   /** What the desktop shares with its neighbors (default: a record of its own). */
   readonly sharing?: TestSharing;
+  /** The files beside the project Program.resource reads, by name (absent:
+   *  the program has no project folder, NO_RESOURCES). */
+  readonly resources?: ReadonlyMap<string, Uint8Array>;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -206,6 +219,23 @@ export interface TestRun {
    *  its canvas shows), by control name: its drawing is committed a moment
    *  after the last draw call, so this waits for it. */
   picture(name: string): Promise<readonly PictureCommand[]>;
+  /** One frame of a Canvas, by control name: its form's Paint handler runs
+   *  with a Painter that records instead of drawing, and what it drew comes
+   *  back, one value per Painter call. The painter's size is the canvas's
+   *  backing when the program fixed one (density 1), else its laid-out or
+   *  placed size, unless `size` says otherwise. Frames come only when a test
+   *  asks: `animate` and `refresh()` ask for none here. Only the form's
+   *  handler runs (an `onPaint {|e| … }` block of the program's does not).
+   *  Rejects with the VM's errors when the handler fails. */
+  paint(name: string, size?: Partial<DrawingSurfaceSize>): Promise<readonly PainterCommand[]>;
+  /** `paint`, after the canvas's Update handler has run with `elapsed`
+   *  seconds (and `now` advanced by as much on the run's own clock), as an
+   *  animated canvas's frame is. */
+  frame(
+    name: string,
+    elapsed: number,
+    size?: Partial<DrawingSurfaceSize>,
+  ): Promise<readonly PainterCommand[]>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does: the form's method for it (the designer's pick, else the
@@ -561,7 +591,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     kind: "every" | "after",
     ms: number,
     fn: WrenCallback<Record<string, never>>,
-  ): Instance<typeof TimerHandle> => {
+  ): Instance<typeof Timer> => {
     const t: FakeTimer = {
       id: ++timerSerial,
       kind,
@@ -572,12 +602,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       fn,
     };
     userTimers.push(t);
-    return instanceOf(TimerHandle, {
+    return instanceOf(Timer, {
       props: {
         interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
         enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
       methods: { cancel: () => void (t.live = false) },
+      events: {},
     });
   };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
@@ -682,6 +713,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
+    ...(opts.resources
+      ? {
+          async resource(name: string) {
+            const bytes = opts.resources!.get(name);
+            if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+            return bytes;
+          },
+        }
+      : {}),
   });
   let debug: WrenDebugger | undefined;
   const vm = await createTestVM({
@@ -1195,6 +1235,45 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return false;
     }
   }
+  // Canvas frames (`paint` / `frame`): each canvas's recording surface, on
+  // this thread's drawing registry, which its painter's calls look up.
+  const recorded = new Map<string, { id: number; surface: RecordingSurface; frame: number }>();
+  let clockMs = 0;
+  const errorText = () =>
+    vm
+      .errors()
+      .map((e) => e.message)
+      .join("; ");
+  function canvasControl(name: string): TestControl {
+    const c = all.get(idOf(name));
+    if (!c || !(c.instance.widget instanceof Canvas)) throw new Error(`${name} is not a Canvas`);
+    if (c.formId === null) throw new Error(`${name} is on no form`);
+    return c;
+  }
+  async function paintFrame(
+    name: string,
+    size: Partial<DrawingSurfaceSize> = {},
+  ): Promise<readonly PainterCommand[]> {
+    const c = canvasControl(name);
+    if (!routeOf(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
+    let rec = recorded.get(c.spec.id);
+    if (!rec) {
+      rec = { id: nextRecordingSurface++, surface: new RecordingSurface(), frame: 0 };
+      registerSurface(rec.id, rec.surface);
+      recorded.set(c.spec.id, rec);
+    }
+    const canvas = c.instance.widget as Canvas;
+    const fixed = fixedBacking(canvas);
+    const width = size.width ?? fixed?.width ?? (canvas.getWidth() || c.spec.width || 0);
+    const height = size.height ?? fixed?.height ?? (canvas.getHeight() || c.spec.height || 0);
+    const density = size.density ?? 1;
+    const frame = ++rec.frame;
+    route(c, "Paint", { e: { painter: makePainter(rec.id, frame, width, height, density) } });
+    const rc = await settled();
+    const drawn = rec.surface.end(frame);
+    if (rc !== 0) throw new Error(`${name}'s Paint failed: ${errorText()}`);
+    return drawn;
+  }
   async function settled(): Promise<number> {
     let rc = 0;
     while (runs.length) {
@@ -1330,6 +1409,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         last = now;
       }
       return last ?? [];
+    },
+    paint: (name, size) => paintFrame(name, size),
+    async frame(name, elapsed, size) {
+      const c = canvasControl(name);
+      clockMs += elapsed * 1000;
+      if (!routeOf(c.formId!, c.spec.id, "Update"))
+        throw new Error(`${name} has no Update handler`);
+      route(c, "Update", { e: { elapsed, now: clockMs } });
+      const rc = await settled();
+      if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
+      return paintFrame(name, size);
     },
     prevented,
     windows,

@@ -22,7 +22,10 @@ export const Artboard = defineClass("Artboard", {
     surfaceSize: prop(
       t.record({ width: t.num, height: t.num }, "ArtboardSize"),
       "The surface's size: its inner box, without a `surfaceInsets` decoration.",
-      { wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" } },
+      {
+        wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" },
+        bind: "bindSurfaceSize",
+      },
     ),
   },
   methods: {
@@ -36,7 +39,7 @@ export const Artboard = defineClass("Artboard", {
       { size: t.record({ width: t.num, height: t.num }, "ArtboardSize") },
       t.void,
       "The surface's size: its inner box, without a `surfaceInsets` decoration.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getSurfaceSize: method({}, t.value(ArtboardSize), "The surface's size (`surfaceSize`)."),
     bindSurfaceSize: method(
@@ -48,7 +51,7 @@ export const Artboard = defineClass("Artboard", {
     surfaceMargin: method(
       { px: t.num },
       t.void,
-      "Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.",
+      "Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.",
       { fluent: true },
     ),
     surfaceInsets: method(
@@ -103,5 +106,5 @@ export const Artboard = defineClass("Artboard", {
       "A handle proposed a size (`preview`), let go (`commit`) or was lost (`cancel`, with the starting size).",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

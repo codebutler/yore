@@ -34,6 +34,9 @@ const PATTERNS = [
 /** True when a source line would reintroduce a native colour input. */
 export function matchesNativeColorInput(line) {
   if (/^\s*(\/\/|\*|\/\*)/.test(line)) return false;
+  // A CSS attribute selector styles existing content; it creates no desktop
+  // control. Gecko's UA theme styles third-party page inputs this way.
+  line = line.replace(/\[\s*type\s*=\s*["']color["']\s*\]/g, "");
   return PATTERNS.some((pattern) => pattern.test(line));
 }
 

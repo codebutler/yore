@@ -499,6 +499,8 @@ export function preludeSource(
     // Each form's base class, before the project's text declares the form
     // on it (runnableFormCode).
     ...(forms.length ? ['import "gui/form" for Form'] : []),
+    // `live { … }` on a form or a UserControl is a Computed (F16 § 2.1).
+    ...(forms.length || userControls.length ? ['import "std/signal" for Signal'] : []),
     ...forms.map((f) =>
       formBaseSource({
         id: f.id,
@@ -688,6 +690,8 @@ export function userControlBaseSource(
     // One of the events it declares, to the form that placed it.
     `  raise(event, fields) { WrenchParts_.raise_(fid_, event, fields) }`,
     `  raise(event) { WrenchParts_.raise_(fid_, event, {}) }`,
+    // A live formula, as on a form (F16 § 2.1).
+    `  live(fn) { Signal.computed(fn) }`,
     // The form's stored values for its code properties, through its setters.
     "  applyProps_(m) {",
     ...codeProps.map(
@@ -1013,6 +1017,9 @@ const FORM_RUN_MEMBERS = [
   "add(control, container) { WrenchHost_.place_(control, fid_, container) }",
   "add(control, container, slot) { WrenchHost_.place_(control, fid_, container, slot) }",
   "remove(control) { WrenchHost_.place_(control, null, null) }",
+  // A live formula: `status.text = live { "%(left.value) left" }` (F16 § 2.1).
+  // A property given a Computed binds to it (the generated setter rule).
+  "live(fn) { Signal.computed(fn) }",
 ];
 
 /** What every form answers on `this`: Form's members and Object's. A

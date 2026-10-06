@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "patchedDependencies": {
+    "web-audio-api@1.5.6": "patches/web-audio-api@1.5.6.patch"
+  },
+  "devDependencies": {
+    "web-audio-api": "1.5.6"
+  }
+}

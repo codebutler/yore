@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { DesktopPointerSample } from "../../../platform/desktop-pointer.ts";
+import type { DesktopPointerSample } from "../../../platform/input.ts";
 import type { ScreenPointerEvent } from "../../screen.ts";
 import { screenPointerAdapter } from "./pointer.ts";
 

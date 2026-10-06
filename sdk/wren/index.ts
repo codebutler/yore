@@ -1,7 +1,7 @@
 // Persistent Wren VMs. Host methods and stdlib services stay on the caller's
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
-import { hostSource } from "./host-source.ts";
+import { FLUSH, hostSource } from "./host-source.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {
@@ -11,7 +11,13 @@ import {
   lineCount,
   withoutShebang,
 } from "./source-lines.ts";
-import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import {
+  errorMessage,
+  type VMOptions,
+  type VMHost,
+  type WrenDebugPause,
+  type WrenVM,
+} from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { flagLog } from "../platform/perf-debug.ts";
 import {
@@ -140,7 +146,47 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       if (result instanceof ArrayBuffer) return new Uint8Array(result);
       return new TextEncoder().encode(String(result));
     },
+    // A one-way call (Host.post). Between a reactive flush's begin and end
+    // the posts are held and applied together, so every property a flush
+    // pushed changes in one turn of the page; a failure (no reply carries
+    // it) is a runtime error naming the member.
+    post(name, arg) {
+      // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
+      // waited call starts before any microtask runs, and must see the post.
+      const apply = (member: string, json: string) => {
+        const method = methods[member];
+        const failed = (error: unknown) =>
+          host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+        if (!method) {
+          failed(new Error("no host method answers this call."));
+          return;
+        }
+        try {
+          const result = method(json);
+          if (result instanceof Promise) result.catch(failed);
+        } catch (error) {
+          failed(error);
+        }
+      };
+      if (name === FLUSH) {
+        if (arg === '"begin"') {
+          flushDepth++;
+          held ??= [];
+          return;
+        }
+        if (flushDepth > 0 && --flushDepth === 0) {
+          const posts = held ?? [];
+          held = null;
+          for (const [member, json] of posts) apply(member, json);
+        }
+        return;
+      }
+      if (held) held.push([name, arg]);
+      else apply(name, arg);
+    },
   };
+  let flushDepth = 0;
+  let held: Array<[string, string]> | null = null;
   const cleanup = () => {
     for (const fn of vmRef.disposers.splice(0)) {
       try {

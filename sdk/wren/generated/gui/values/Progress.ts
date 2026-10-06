@@ -23,7 +23,7 @@ export const Progress = defineClass("Progress", {
     value: prop(
       t.optional(t.num),
       "Sets how much is done, between min and max (null: unknown, animated).",
-      { wren: { get: "return this.getValue()", set: "this.value(value)" } },
+      { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
     ),
     min: prop(t.num, "Sets the value that means none done (0 by default).", {
       wren: { get: "return this.getMin()", set: "this.min(value)" },
@@ -37,13 +37,17 @@ export const Progress = defineClass("Progress", {
       { value: t.optional(t.num) },
       t.void,
       "Sets how much is done, between min and max (null: unknown, animated).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     min: method({ value: t.num }, t.void, "Sets the value that means none done (0 by default).", {
       fluent: true,
+      nowait: true,
     }),
     getMin: method({}, t.num, "The value that means none done."),
-    max: method({ value: t.num }, t.void, "Sets the value that means all done.", { fluent: true }),
+    max: method({ value: t.num }, t.void, "Sets the value that means all done.", {
+      fluent: true,
+      nowait: true,
+    }),
     getMax: method({}, t.num, "The value that means all done."),
     bindValue: method(
       { signal: t.follows(t.num) },
@@ -61,5 +65,5 @@ export const Progress = defineClass("Progress", {
     isIndeterminate: method({}, t.bool, "Whether how much is done is unknown."),
     getValue: method({}, t.num, "How much is done, between min and max (min while unknown)."),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

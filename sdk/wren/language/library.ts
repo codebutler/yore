@@ -7,7 +7,8 @@
 // file, sdk/wren/typing/core.wren, a library module's from its own source. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
-import { classDeclOf, fromWrenType } from "../typing/binding.ts";
+import { classDeclOf, followsType, fromWrenType } from "../typing/binding.ts";
+import { union } from "../typing/model.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -300,7 +301,17 @@ function bindingParams(
       if (event) return [paramOf("fn", { type: "fn", params: event[1].args })];
     }
   } else if (s.kind === "setter") {
-    params = { value: bindingPropType(desc, name.replace(/=$/, ""))! };
+    const prop = name.replace(/=$/, "");
+    const type = bindingPropType(desc, prop)!;
+    // A bindable property's setter also takes a reactive value: assigning
+    // a Signal, Computed or Fn binds it (F16 § 2.1).
+    const bindable =
+      desc.kind !== "value" && Object.hasOwn(desc.props, prop) && desc.props[prop]!.bind;
+    if (bindable) {
+      const value = fromWrenType(type);
+      return [{ name: names[0] ?? "value", type: union(value, followsType(value)) }];
+    }
+    params = { value: type };
   }
   return names.map((n) => paramOf(n, params?.[n]));
 }

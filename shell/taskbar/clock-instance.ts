@@ -10,8 +10,8 @@ export interface ClockDependencies {
   isMobile: () => boolean;
   isPageHidden: () => boolean;
   onVisibilityChange: (callback: (hidden: boolean) => void) => Dispose;
-  mediaConditionMatches: (query: string) => boolean;
-  onMediaConditionChange: (query: string, callback: (matches: boolean) => void) => Dispose;
+  isNarrowViewport: () => boolean;
+  onNarrowViewportChange: (callback: (matches: boolean) => void) => Dispose;
   scheduler: UiScheduler;
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -35,15 +35,13 @@ export function createClock({
   isMobile,
   isPageHidden,
   onVisibilityChange,
-  mediaConditionMatches,
-  onMediaConditionChange,
+  isNarrowViewport,
+  onNarrowViewportChange,
   scheduler,
 }: ClockDependencies): Box {
   const mobile = isMobile();
-  const narrowViewport = signal(mediaConditionMatches("(max-width: 640px)"));
-  const stopNarrowViewport = onMediaConditionChange("(max-width: 640px)", (matches) =>
-    narrowViewport.set(matches),
-  );
+  const narrowViewport = signal(isNarrowViewport());
+  const stopNarrowViewport = onNarrowViewportChange((matches) => narrowViewport.set(matches));
   const time = new Span().nowrap().weight(500);
   if (mobile) time.size(16);
   const date = new Span()

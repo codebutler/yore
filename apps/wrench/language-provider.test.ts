@@ -472,7 +472,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
   test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
     const svc = serviceFor(clock);
     expect(signatureAt(svc, clock, "f_1", "Timers.every(1000)", "Timers.every(")).toBe(
-      "Timers.every([ms as Num], fn as Fn()) as TimerHandle",
+      "Timers.every([ms as Num], fn as Fn()) as Timer",
     );
   });
 

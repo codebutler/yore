@@ -24,6 +24,7 @@ export const ColorPicker = defineClass("ColorPicker", {
   props: {
     value: prop(t.value(Color), "Set the colour the swatch shows. Reports nothing.", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
+      bind: "bindValue",
     }),
   },
   methods: {
@@ -31,7 +32,7 @@ export const ColorPicker = defineClass("ColorPicker", {
       { color: t.value(Color) },
       t.void,
       "Set the colour the swatch shows. Reports nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindValue: method(
       { signal: t.follows(t.value(Color)) },
@@ -71,5 +72,5 @@ export const ColorPicker = defineClass("ColorPicker", {
       "Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

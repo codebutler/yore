@@ -1,3 +1,6 @@
+import { createSqliteOwner } from "./sqlite-owner.ts";
+import type { LedgerStore } from "../version-ledger.ts";
+import type { SessionRow, RecordVersionState } from "../versions-policy.ts";
 // Native-only SQLite storage for the shared userFS inode engine.
 //
 // The caller owns an explicit, already-existing root directory. This module
@@ -21,7 +24,7 @@ import {
 } from "../user-fs-contract.ts";
 
 export const NATIVE_SQLITE_USER_FS_DATABASE_FILE = "yore-user-fs.sqlite3";
-export const NATIVE_SQLITE_USER_FS_SCHEMA_VERSION = 1;
+export const NATIVE_SQLITE_USER_FS_SCHEMA_VERSION = 2;
 export const NATIVE_SQLITE_USER_FS_CODEC_VERSION = 1;
 
 const APPLICATION_ID = 0x59554653; // "YUFS"
@@ -78,6 +81,7 @@ type RecordRow = {
 };
 
 type VersionSqlRow = {
+  history: string;
   vid: number;
   record_id: string;
   ts: number;
@@ -211,6 +215,7 @@ function createSchema(database: SqliteDatabase) {
       PRIMARY KEY(vid, blob_id)
     ) STRICT, WITHOUT ROWID;
   `);
+  addHistorySchema(database);
   database
     .query("INSERT INTO metadata(key, value) VALUES (?, ?), (?, ?)")
     .run(
@@ -223,18 +228,27 @@ function createSchema(database: SqliteDatabase) {
   database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
 }
 
-function verifySchema(database: SqliteDatabase) {
+function addHistorySchema(database: SqliteDatabase) {
+  database.exec(`
+    ALTER TABLE versions ADD COLUMN history TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(history));
+    CREATE TABLE sessions (sid TEXT PRIMARY KEY NOT NULL, record_id TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))) STRICT;
+    CREATE INDEX sessions_by_record ON sessions(record_id);
+    CREATE TABLE version_state (record_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))) STRICT;
+  `);
+}
+
+function verifySchema(database: SqliteDatabase, version = NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
   if (readPragmaNumber(database, "application_id") !== APPLICATION_ID) {
     throw new Error("Native SQLite userFS application id mismatch");
   }
-  if (readPragmaNumber(database, "user_version") !== NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
+  if (readPragmaNumber(database, "user_version") !== version) {
     throw new Error("Native SQLite userFS schema version mismatch");
   }
   const metadata = database
     .query("SELECT key, value FROM metadata WHERE key IN ('schema_version', 'codec_version')")
     .all() as Array<{ key: string; value: string }>;
   const values = new Map(metadata.map(({ key, value }) => [key, value]));
-  if (values.get("schema_version") !== String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)) {
+  if (values.get("schema_version") !== String(version)) {
     throw new Error("Native SQLite userFS metadata schema version mismatch");
   }
   if (values.get("codec_version") !== String(NATIVE_SQLITE_USER_FS_CODEC_VERSION)) {
@@ -248,6 +262,8 @@ function verifySchema(database: SqliteDatabase) {
     "version_blobs",
     "versions",
   ];
+  if (version >= 2) requiredTables.push("sessions", "version_state");
+  requiredTables.sort();
   const tables = database
     .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
     .all()
@@ -278,6 +294,25 @@ function initializeOrVerifySchema(database: SqliteDatabase) {
       throw error;
     }
   }
+  if (applicationId === APPLICATION_ID && userVersion === 1) {
+    verifySchema(database, 1);
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      addHistorySchema(database);
+      database
+        .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
+        .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
+      database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], "History migration and rollback failed");
+      }
+      throw error;
+    }
+  }
   verifySchema(database);
 }
 
@@ -299,6 +334,7 @@ export function createNativeSqliteUserFsStorage({
     throw new TypeError("Native SQLite userFS requires a dedicated root directory");
   }
   const databasePath = `${root === "/" ? "" : root}/${NATIVE_SQLITE_USER_FS_DATABASE_FILE}`;
+  const owner = createSqliteOwner(databasePath);
   const blobProvenance = new WeakMap<Blob, BlobProvenance>();
   let database: SqliteDatabase | null = null;
   let rootValidationPromise: Promise<void> | null = null;
@@ -354,6 +390,7 @@ export function createNativeSqliteUserFsStorage({
         throw new Error("Native SQLite userFS could not enable WAL mode");
       }
       opened.exec("PRAGMA synchronous = FULL");
+      owner.acquire();
       database = opened;
       return opened;
     } catch (error) {
@@ -642,6 +679,20 @@ export function createNativeSqliteUserFsStorage({
     return { snapshot: stringifyEncoded(encoded), blobs };
   };
 
+  const decodeHistory = (encoded: string): Pick<VersionRow, "session" | "reason" | "label"> => {
+    const row = JSON.parse(encoded) as Pick<VersionRow, "session" | "reason" | "label">;
+    if (!row || typeof row !== "object" || Array.isArray(row))
+      throw new Error("Corrupt version history");
+    for (const key of ["session", "label"] as const)
+      if (row[key] !== undefined && row[key] !== null) validateString(row[key], `version ${key}`);
+    if (
+      row.reason !== undefined &&
+      !["burst", "open", "close", "checkpoint", "rename", "restore", "legacy"].includes(row.reason)
+    )
+      throw new Error("Corrupt version reason");
+    return { session: row.session, reason: row.reason, label: row.label };
+  };
+
   const decodeVersion = (sql: SqliteDatabase, row: VersionSqlRow): VersionRow => {
     const snapshot = validateRecord(
       decodeValue(
@@ -652,6 +703,7 @@ export function createNativeSqliteUserFsStorage({
       ),
     );
     return {
+      ...decodeHistory(row.history),
       vid: validateSafeNonnegativeInteger(row.vid, "version id"),
       recordId: validateString(row.record_id, "version record id", { empty: false }),
       ts: validateFiniteNumber(row.ts, "version timestamp"),
@@ -714,10 +766,99 @@ export function createNativeSqliteUserFsStorage({
       .query("SELECT id, parent_id, name, type, modified_at, payload FROM records WHERE id = ?")
       .get(id) as RecordRow | null;
 
+  const createLedger = (
+    sql: SqliteDatabase,
+    assertActive: () => void,
+    persisted?: Set<BlobProvenance>,
+  ): LedgerStore => {
+    const write = () => {
+      assertActive();
+      if (!persisted) throw new Error("Readonly transaction");
+      return createWriteTransaction(sql, assertActive, persisted);
+    };
+    const readJson = <T>(table: string, key: string, id: string): T | undefined => {
+      assertActive();
+      const row = sql.query(`SELECT payload FROM ${table} WHERE ${key} = ?`).get(id) as {
+        payload: string;
+      } | null;
+      return row ? (JSON.parse(row.payload) as T) : undefined;
+    };
+    return {
+      newId: () => {
+        assertActive();
+        return crypto.randomUUID();
+      },
+      getState: async (id) => readJson<RecordVersionState>("version_state", "record_id", id),
+      putState: async (row) => {
+        write();
+        sql
+          .query(
+            "INSERT INTO version_state(record_id,payload) VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET payload=excluded.payload",
+          )
+          .run(row.recordId, JSON.stringify(row));
+      },
+      addVersion: (row) => write().addVersionSnapshot(row as Omit<VersionRow, "vid">),
+      getVersion: async (vid) =>
+        (await createReadTransaction(sql, assertActive).getVersion(vid)) ?? undefined,
+      putVersion: async (row) => {
+        write();
+        sql
+          .query("UPDATE versions SET history=? WHERE vid=?")
+          .run(
+            JSON.stringify({ session: row.session, reason: row.reason, label: row.label }),
+            row.vid,
+          );
+      },
+      deleteVersion: (vid) => write().deleteVersion(vid),
+      versionMeta: async (id) => {
+        assertActive();
+        // Retention never needs snapshot payloads or Blob materialization.
+        const rows = sql
+          .query("SELECT vid,ts,size,history FROM versions WHERE record_id=? ORDER BY vid")
+          .all(id) as Pick<VersionSqlRow, "vid" | "ts" | "size" | "history">[];
+        return rows.map((row) => ({
+          vid: row.vid,
+          ts: row.ts,
+          size: row.size,
+          ...decodeHistory(row.history),
+        }));
+      },
+      getSession: async (sid) => readJson<SessionRow>("sessions", "sid", sid),
+      putSession: async (row) => {
+        write();
+        sql
+          .query(
+            "INSERT INTO sessions(sid,record_id,payload) VALUES (?,?,?) ON CONFLICT(sid) DO UPDATE SET payload=excluded.payload",
+          )
+          .run(row.sid, row.recordId, JSON.stringify(row));
+      },
+      deleteSession: async (sid) => {
+        write();
+        sql.query("DELETE FROM sessions WHERE sid=?").run(sid);
+      },
+      sessionsOf: async (id) => {
+        assertActive();
+        return (
+          sql.query("SELECT payload FROM sessions WHERE record_id=?").all(id) as {
+            payload: string;
+          }[]
+        ).map((r) => JSON.parse(r.payload) as SessionRow);
+      },
+    };
+  };
+
   const createReadTransaction = (
     sql: SqliteDatabase,
     assertActive: () => void,
+    persisted?: Set<BlobProvenance>,
   ): UserFsReadTransaction => ({
+    ledger: createLedger(sql, assertActive, persisted),
+    allSessions: async () => {
+      assertActive();
+      return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(
+        (r) => JSON.parse(r.payload) as SessionRow,
+      );
+    },
     async getRecord(id) {
       assertActive();
       const row = readRecordRow(sql, id);
@@ -747,7 +888,7 @@ export function createNativeSqliteUserFsStorage({
     async getVersion(vid) {
       assertActive();
       const row = sql
-        .query("SELECT vid, record_id, ts, size, snapshot FROM versions WHERE vid = ?")
+        .query("SELECT vid, record_id, ts, size, snapshot, history FROM versions WHERE vid = ?")
         .get(vid) as VersionSqlRow | null;
       return row ? decodeVersion(sql, row) : null;
     },
@@ -756,7 +897,7 @@ export function createNativeSqliteUserFsStorage({
       return (
         sql
           .query(
-            `SELECT vid, record_id, ts, size, snapshot
+            `SELECT vid, record_id, ts, size, snapshot, history
              FROM versions WHERE record_id = ? ORDER BY vid`,
           )
           .all(recordId) as VersionSqlRow[]
@@ -769,7 +910,7 @@ export function createNativeSqliteUserFsStorage({
     assertActive: () => void,
     persistedAfterCommit: Set<BlobProvenance>,
   ): UserFsWriteTransaction => {
-    const read = createReadTransaction(sql, assertActive);
+    const read = createReadTransaction(sql, assertActive, persistedAfterCommit);
     return {
       ...read,
       async putRecord(record) {
@@ -814,8 +955,16 @@ export function createNativeSqliteUserFsStorage({
         const encoded = encodeSnapshot(input.snapshot);
         storeBlobs(sql, encoded.blobs, persistedAfterCommit);
         const result = sql
-          .query("INSERT INTO versions(record_id, ts, size, snapshot) VALUES (?, ?, ?, ?)")
-          .run(input.recordId, input.ts, input.size, encoded.snapshot);
+          .query(
+            "INSERT INTO versions(record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?)",
+          )
+          .run(
+            input.recordId,
+            input.ts,
+            input.size,
+            encoded.snapshot,
+            JSON.stringify({ session: input.session, reason: input.reason, label: input.label }),
+          );
         const vid = Number(result.lastInsertRowid);
         validateSafeNonnegativeInteger(vid, "version id");
         const link = sql.query("INSERT INTO version_blobs(vid, blob_id) VALUES (?, ?)");
@@ -832,6 +981,8 @@ export function createNativeSqliteUserFsStorage({
         assertActive();
         validateString(recordId, "version record id", { empty: false });
         sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
+        sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
+        sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
         collectUnreferencedBlobs(sql);
       },
     };
@@ -885,6 +1036,17 @@ export function createNativeSqliteUserFsStorage({
   return {
     name: `sqlite:${databasePath}`,
     databasePath,
+    ownerId: owner.id,
+    aliveOwners: () =>
+      enqueue(async () => {
+        const sql = await openDatabase();
+        const rows = sql
+          .query(
+            "SELECT DISTINCT json_extract(payload, '$.tab') AS owner FROM sessions WHERE json_extract(payload, '$.endedAt') IS NULL",
+          )
+          .all() as { owner: string | null }[];
+        return owner.alive(rows.flatMap((row) => (row.owner ? [row.owner] : [])));
+      }),
     ready: () =>
       enqueue(async () => {
         const sql = await openDatabase();
@@ -929,9 +1091,13 @@ export function createNativeSqliteUserFsStorage({
     dispose() {
       if (disposePromise) return disposePromise;
       disposed = true;
-      disposePromise = queueTail.then(() => {
-        database?.close();
-        database = null;
+      disposePromise = queueTail.then(async () => {
+        try {
+          database?.close();
+        } finally {
+          database = null;
+          await owner.dispose();
+        }
       });
       return disposePromise;
     },

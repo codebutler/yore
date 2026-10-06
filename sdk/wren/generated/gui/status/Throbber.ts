@@ -19,11 +19,13 @@ export const Throbber = defineClass("Throbber", {
   props: {
     loading: prop(t.bool, "Marks it busy (loading) or idle.", {
       wren: { get: "return this.isLoading()", set: "this.loading(value)" },
+      bind: "bindLoading",
     }),
   },
   methods: {
     loading: method({ on: t.optional(t.bool) }, t.void, "Marks it busy (loading) or idle.", {
       fluent: true,
+      nowait: true,
     }),
     isLoading: method({}, t.bool, "Whether it is marked busy."),
     bindLoading: method(
@@ -33,5 +35,5 @@ export const Throbber = defineClass("Throbber", {
       { wren: "Signal.bind_(this, signal) {|v| this.loading(v) }\nreturn this", fluent: true },
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

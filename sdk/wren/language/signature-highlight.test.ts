@@ -142,8 +142,8 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
     );
   });
 
-  test("descriptor returns type a chain: Timers.every → TimerHandle", () => {
-    expect(hoverOf("var timer = Timers.every", "timer")).toBe("(variable) timer as TimerHandle");
+  test("descriptor returns type a chain: Timers.every → Timer", () => {
+    expect(hoverOf("var timer = Timers.every", "timer")).toBe("(variable) timer as Timer");
     expect(hoverOf("var text = Files.readText", "text")).toBe("(variable) text as String");
   });
 
@@ -200,7 +200,7 @@ System.print(c.call())
 
   test("a stdlib method: typed parameters and the descriptor's documentation", () => {
     const every = help('Timers.every(1000) { System.print("tick") }', "(");
-    expect(shown(every)).toBe("Timers.every([ms as Num], fn as Fn()) as TimerHandle");
+    expect(shown(every)).toBe("Timers.every([ms as Num], fn as Fn()) as Timer");
     expect(every?.signatures[every.active]?.documentation).toContain("every ms milliseconds");
     const open = help('Dialog.openFile({"title": "Open"})', "(");
     expect(open?.signatures.length).toBeGreaterThan(0);

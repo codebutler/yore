@@ -135,6 +135,72 @@ b.onClick {|e| System.print("clicked at %(e.x),%(e.y) shift=%(e.shift)") }
   expect(vm!.output()).toContain("clicked at 15,25 shift=true");
 });
 
+test("a property given a reactive value binds it; link writes a cell back; a flush is one batch", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Label, Checkbox
+import "std/signal" for Signal
+var n = Signal.new(1)
+var label = Label.new()
+label.text = Signal.computed { "%(n.value) left" }
+var done = Signal.new(false)
+var box = Checkbox.new("Done").linkChecked(done)
+Probe.keep(label)
+Probe.keep(box)
+n.value = 3
+done.value = true
+System.print(label.text)
+System.print(box.checked)
+var f = Fiber.new { Checkbox.new("x").linkChecked(Signal.computed { true }) }
+f.try()
+System.print(f.error)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe(
+    "3 left\ntrue\nlink takes a Signal (a cell that can be set); a Computed or a Fn cannot be written back.\n",
+  );
+  const [label, box] = kept;
+  expect((label as { getText(): string }).getText()).toBe("3 left");
+  // The user clicks the box: its activation unticks it and fires Change,
+  // and the cell hears the new value through the link.
+  const renderer = new RecordingRenderer();
+  box!.mount(renderer, "root");
+  const inputs = renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginCheckOperation(box!.id, "pointer");
+  const sample = {
+    pointerId: 1,
+    pointerType: "mouse" as const,
+    button: 0,
+    buttons: 1,
+    clientX: 1,
+    clientY: 1,
+    pressure: 0.5,
+    width: 1,
+    height: 1,
+    tiltX: 0,
+    tiltY: 0,
+    twist: 0,
+    movementX: 0,
+    movementY: 0,
+    primary: true,
+    bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  };
+  for (const phase of ["down", "up"] as const)
+    inputs.check({
+      type: "check-pointer",
+      id: box!.id,
+      operation,
+      phase,
+      inside: true,
+      sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
+    });
+  for (let i = 0; i < 8; i++) await tick();
+  expect((box as unknown as { isChecked(): boolean }).isChecked()).toBe(false);
+  const after = await run(`System.print(done.value)`);
+  expect(after.out).toBe("false\n");
+});
+
 test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
   await boot();
   const r = await run(`

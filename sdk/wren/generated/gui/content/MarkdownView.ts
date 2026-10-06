@@ -38,7 +38,7 @@ export const MarkdownView = defineClass("MarkdownView", {
       { text: t.string },
       t.void,
       "Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getMarkdown: method(
       {},
@@ -140,5 +140,5 @@ export const MarkdownView = defineClass("MarkdownView", {
       fluent: true,
     }),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

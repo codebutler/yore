@@ -23,6 +23,9 @@ export type TypeIR = {
       /** `any` on the wire that follows changes to this (a VM rule's
        *  `bind`/`each` argument): `t.follows`, for the editor's types. */
       readonly follows?: TypeIR;
+      /** `any` on the wire that must be a std/signal Signal holding this (a
+       *  `link` argument: a cell that can be written back): `t.cell`. */
+      readonly cell?: TypeIR;
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
@@ -123,7 +126,16 @@ export interface MethodIR extends FunctionIR {
    *  container's children one per item of a list. */
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
-    | { readonly kind: "each" };
+    | { readonly kind: "each" }
+    | {
+        readonly kind: "link";
+        readonly setter: string;
+        readonly getter: string;
+        readonly live: string;
+      };
+  /** The page is told, never asked: the call is a one-way post (a property
+   *  setter, a `@wren-nowait` member), so the fiber does not park on it. */
+  readonly nowait?: boolean;
   /** Its own type parameters (`each(of T)`), named by `param` in its
    *  params' types. */
   readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
@@ -154,6 +166,9 @@ export interface PropIR extends DocIR {
     readonly get: string;
     readonly set: string | null;
     readonly live?: string;
+    /** The class's `bind<Stem>` for this property: a Signal, Computed or
+     *  Fn assigned to it binds instead of setting (F16 § 2.1). */
+    readonly bind?: string;
   };
 }
 

@@ -33,6 +33,7 @@ export interface AmpDriverCallbacks {
   onSeek: (sec: number) => void;
   onPlayTrack: (track: Track) => void;
   onReorder: () => void;
+  onVizFrame?: () => void;
   onBackendMenu: (x: number, y: number) => void;
   onMuteToggle: (trackIdx: number, channel: number, muted: boolean) => void;
 }
@@ -271,7 +272,11 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── visualizer ──────────────────────────────────────────────────────────
   function attachViz(host: Box): void {
+    host.flexCol();
     const canvas = new Canvas()
+      .grow()
+      .minH(0)
+      .ariaLabel("Audio visualization")
       .cursor("pointer")
       .fill()
       .noBorder()
@@ -358,6 +363,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     if (cancelVizFrame) return;
     const tick = (): void => {
       vizDraw();
+      cb.onVizFrame?.();
       cancelVizFrame = scheduleFrame(tick);
     };
     cancelVizFrame = scheduleFrame(tick);

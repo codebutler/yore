@@ -1,0 +1,94 @@
+// A Canvas's drawing in a test run (gap A1 of the game-rewrite readiness
+// plan): `TestRun.paint` and `TestRun.frame` run the form's Paint (and
+// Update) handlers with a recording Painter and return what they drew.
+
+import { describe, expect, test } from "bun:test";
+import { addControl, setCode } from "./form-model.ts";
+import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
+
+/** Form1 with a 200×100 Canvas named canvas1, and the code given. */
+function project(code: string): ProjectDoc {
+  const p = blankProject();
+  const placed = addControl(p.forms[0]!.doc, "Canvas", {
+    rect: { x: 0, y: 0, width: 200, height: 100 },
+    id: "c_1",
+  });
+  return replaceForm(p, "f_1", setCode(placed.doc, code));
+}
+
+const GAME = `import "gui/form" for Form
+import "gui/drawing" for Paint
+import "std/color" for Color
+class Form1 is Form {
+  Form_Load() {
+    _x = 10
+    _kept = null
+  }
+  canvas1_Update(e) { _x = _x + 100 * e.elapsed }
+  canvas1_Paint(e) {
+    var p = e.painter
+    _kept = p
+    p.clear(Color.window)
+    p.save()
+    p.translate(1, 2)
+    p.drawRect(_x, 20, 8, 8, Paint.new().color(Color.accent))
+    p.restore()
+    p.drawText("size %(p.width)x%(p.height)", 4, 90, Paint.new())
+  }
+  Form_Click() { _kept.drawCircle(0, 0, 1, Paint.new()) }
+}
+`;
+
+describe("TestRun.paint / frame", () => {
+  test("paint records each Painter call, with the canvas's size", async () => {
+    const run = await startTestRun(project(GAME));
+    const drawn = await run.paint("canvas1");
+    expect(drawn.map((c) => c.op)).toEqual([
+      "clear",
+      "save",
+      "translate",
+      "drawRect",
+      "restore",
+      "drawText",
+    ]);
+    expect(drawn[0]).toEqual({ op: "clear", color: "window" });
+    expect(drawn[3]).toMatchObject({ op: "drawRect", x: 10, y: 20, width: 8, height: 8 });
+    expect(drawn[3]).toMatchObject({ paint: { color: "accent" } });
+    expect(drawn[5]).toMatchObject({ op: "drawText", text: "size 200x100" });
+    expect(run.vm.errors()).toEqual([]);
+    run.vm.dispose();
+  });
+
+  test("frame runs Update with the elapsed time, then Paint", async () => {
+    const run = await startTestRun(project(GAME));
+    const drawn = await run.frame("canvas1", 0.5);
+    expect(drawn.find((c) => c.op === "drawRect")).toMatchObject({ x: 60 });
+    const next = await run.frame("canvas1", 0.25);
+    expect(next.find((c) => c.op === "drawRect")).toMatchObject({ x: 85 });
+    run.vm.dispose();
+  });
+
+  test("a painter kept past its Paint event fails as it does on the desktop", async () => {
+    const run = await startTestRun(project(GAME));
+    await run.paint("canvas1");
+    expect(await run.fire("Form", "Click")).not.toBe(0);
+    expect(run.vm.errors()[0]?.message).toContain("frame has ended");
+    run.vm.dispose();
+  });
+
+  test("a Paint handler that fails is reported", async () => {
+    const run = await startTestRun(
+      project(`import "gui/form" for Form
+class Form1 is Form {
+  canvas1_Paint(e) { e.painter.nope() }
+}
+`),
+    );
+    await expect(run.paint("canvas1")).rejects.toThrow(/nope/);
+    run.vm.dispose();
+  });
+});

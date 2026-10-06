@@ -70,3 +70,44 @@ test("worker.onerror terminates its handle and rejects every pending interpret",
     vm.dispose();
   }
 });
+
+test("Host.post is one-way, ordered with waited calls, batched between flush markers, and reports failures", async () => {
+  for (const thread of ["main", "worker"] as const) {
+    const log: string[] = [];
+    const vm = await createTestVM({
+      thread,
+      methods: {
+        "probe.set": (a) => {
+          log.push(`set ${a}`);
+        },
+        "probe.get": () => log.join("|"),
+        "probe.fail": () => {
+          throw new Error("no such thing");
+        },
+      },
+    });
+    try {
+      const rc = await vm.interpret(`
+Host.post("probe.set", "a")
+System.print(Host.call("probe.get", ""))
+Host.post("__wren.flush", "\\"begin\\"")
+Host.post("probe.set", "b")
+Host.post("probe.set", "c")
+System.print(Host.call("probe.get", ""))
+Host.post("__wren.flush", "\\"end\\"")
+System.print(Host.call("probe.get", ""))
+Host.post("probe.fail", "")
+Host.post("probe.missing", "")
+System.print(Host.call("probe.get", ""))
+`);
+      expect(rc).toBe(0);
+      expect(vm.output()).toBe("set a\nset a\nset a|set b|set c\nset a|set b|set c\n");
+      expect(vm.errors().map((e) => e.message)).toEqual([
+        "probe.fail: no such thing",
+        "probe.missing: no host method answers this call.",
+      ]);
+    } finally {
+      vm.dispose();
+    }
+  }
+});

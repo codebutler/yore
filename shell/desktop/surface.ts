@@ -1,3 +1,4 @@
+import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
 import {
@@ -31,8 +32,11 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   const root = new Surface({ shadow: false, marker: "desktop" })
     .controlId("yore-desktop")
     .fixed()
+    .inset(0)
+    .pointerEvents("auto")
     .z(10)
     .noSelect();
+  root.own(screensaverActive.on((active) => root.hidden(active)));
   const models = new Map<string, DesktopIconModel>();
   const views = new Map<string, { root: Box; label: IconGridLabel }>();
   let selected = new Set<string>();
@@ -253,6 +257,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             grab = { x: event.clientX - event.bounds.left, y: event.clientY - event.bounds.top };
         });
         widgetKernel(tile).fileDragSource({
+          prepareExport: model.prepareExport,
           paths: () =>
             model.srcPath
               ? selected.has(model.id) && selected.size > 1

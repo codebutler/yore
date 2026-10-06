@@ -182,7 +182,7 @@ class Image is Widget {
   source as String or Null
 
   // Sets the picture's address (null: none).
-  source=(value as String)
+  source=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
   // Shows a picture file (a `/Home/…` path; null: none).
   file as String or Null
@@ -196,7 +196,7 @@ class Image is Widget {
 
   // Sets how the picture fills the widget: "contain" (all of it shows),
   // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit=(value as "contain" or "cover" or "fill")
+  fit=(value as "contain" or "cover" or "fill" or Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))
 
   // Sets the picture's address (null: none).
   source() as Image
@@ -556,7 +556,7 @@ class AssistantCharacter is Widget {
   asleep as Bool
 
   // Dozes off (true) or wakes up (false).
-  asleep=(value as Bool)
+  asleep=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Dozes off (true) or wakes up (false).
   asleep() as AssistantCharacter

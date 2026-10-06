@@ -20,6 +20,7 @@ export const IconGrid = defineClass("IconGrid", {
   props: {
     empty: prop(t.string, 'The note shown while it has no tiles ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
     }),
   },
   methods: {
@@ -83,7 +84,7 @@ export const IconGrid = defineClass("IconGrid", {
       { text: t.string },
       t.void,
       'The note shown while it has no tiles ("" shows none).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getEmpty: method({}, t.string, "The note shown while it has no tiles."),
     bindEmpty: method(
@@ -111,5 +112,5 @@ export const IconGrid = defineClass("IconGrid", {
       "The grid's empty area was right-clicked.",
     ),
   },
-  wrenImports: { "std/signal": ["Signal"] },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

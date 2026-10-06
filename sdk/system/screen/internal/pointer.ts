@@ -5,7 +5,7 @@
 // over its frame scheduler, so it is tested headless.
 
 import type { MouseButtonName } from "../../../gui/toolkit.ts";
-import type { DesktopPointerSample } from "../../../platform/desktop-pointer.ts";
+import type { DesktopPointerSample } from "../../../platform/input.ts";
 import type { ScreenPointerEvent } from "../../screen.ts";
 
 const BUTTON: readonly MouseButtonName[] = ["left", "middle", "right"];

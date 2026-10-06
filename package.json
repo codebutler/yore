@@ -41,7 +41,7 @@
     "@tanstack/table-core": "8.21.3",
     "@trystero-p2p/nostr": "0.24.0",
     "@typescript/native": "npm:typescript@7.0.2",
-    "agent-browser": "0.36.0",
+    "agent-browser": "0.38.2",
     "ai": "6.0.0",
     "lib0": "^0.2.117",
     "marked": "18.0.4",

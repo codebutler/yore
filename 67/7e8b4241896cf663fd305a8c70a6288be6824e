@@ -1,0 +1,29 @@
+sdk/wren/runtime/repeater-model.ts
+  s_ea4ddc08714bed::t_b9a7ccb8859c04 1-153
+sdk/wren/runtime/code-model.ts
+  s_ea4ddc08714bed::t_ba539d681dc853 54-57
+sdk/wren/runtime/controls/registry.ts
+  s_ea4ddc08714bed::t_6955a8bfd1702d 91-92,120
+sdk/wren/runtime/controls/types.ts
+  s_ea4ddc08714bed::t_aab322384110f9 55-58,169-171
+sdk/wren/runtime/controls/widget-control.ts
+  s_ea4ddc08714bed::t_49ad771a87fb38 39-45,277-314,322,680
+sdk/wren/runtime/prelude.ts
+  s_ea4ddc08714bed::t_4b2c15dca860ca 75-83,97-99,119-134,142,144,153-184,327-334,336,512-626,737,802,830,854-855,860-865,868-872,874,879-905,983-998,1001-1010,1230-1231,1262,1270-1278,1457-1463,1483-1485,1498-1502,1513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "677e8b4241896cf663fd305a8c70a6288be6824e",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

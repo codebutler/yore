@@ -523,7 +523,7 @@ export function attachSheet(
   let applied: {
     left: number;
     top: number;
-    zIndex: number;
+    dimZIndex: number;
     parentLeft: number;
     parentTop: number;
     parentWidth: number;
@@ -540,27 +540,30 @@ export function attachSheet(
       titleHeight = titlebarHeight(parent);
     const left = Math.round(p.left + p.width / 2 - s.width / 2);
     const top = Math.round(p.top + titleHeight);
-    const zIndex = options.parentZIndex();
+    // Shared window policy already placed the sheet two slots above its
+    // owner. The browser dim sits in the slot between them; writing the
+    // parent's z-index onto the sheet would erase that semantic ordering.
+    const dimZIndex = options.parentZIndex() + 1;
     const changed =
       !applied ||
       applied.left !== left ||
       applied.top !== top ||
-      applied.zIndex !== zIndex ||
+      applied.dimZIndex !== dimZIndex ||
       applied.parentLeft !== p.left ||
       applied.parentTop !== p.top ||
       applied.parentWidth !== p.width ||
       applied.parentHeight !== p.height;
     if (changed) {
-      frame.setFrame({ left, top, zIndex });
+      frame.setFrame({ left, top });
       dim.style.left = `${p.left}px`;
       dim.style.top = `${p.top + titleHeight}px`;
       dim.style.width = `${p.width}px`;
       dim.style.height = `${Math.max(0, p.height - titleHeight)}px`;
-      dim.style.zIndex = String(zIndex);
+      dim.style.zIndex = String(dimZIndex);
       applied = {
         left,
         top,
-        zIndex,
+        dimZIndex,
         parentLeft: p.left,
         parentTop: p.top,
         parentWidth: p.width,

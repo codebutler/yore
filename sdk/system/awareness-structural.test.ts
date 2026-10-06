@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 // The shell wires awareness to its signals (shell/awareness.ts).
 const awarenessSource = await Bun.file(new URL("../../shell/awareness.ts", import.meta.url)).text();
 const inputSource = await Bun.file(new URL("../platform/input.ts", import.meta.url)).text();
-const dialogHostSource = await Bun.file(
-  new URL("../platform/renderer/dom/dialog-host.ts", import.meta.url),
+const windowSystemSource = await Bun.file(
+  new URL("./windows/internal/desktop-window-system.ts", import.meta.url),
 ).text();
 
 test("awareness consumes semantic shell capabilities", () => {
-  expect(awarenessSource).toContain("dialogPolicyState");
+  expect(awarenessSource).toContain("desktopWindowSystem().modalityState().modalOpen");
   expect(awarenessSource).toContain("onAwarenessActivity");
   expect(awarenessSource).not.toMatch(
     /document\.(querySelector|addEventListener|removeEventListener)/,
@@ -20,9 +20,8 @@ test("awareness activity capability owns the exact shell event set", () => {
   expect(inputSource).toContain('"pointerdown", "keydown", "wheel", "touchstart"');
 });
 
-test("dialog host exposes typed modality policy state", () => {
-  expect(dialogHostSource).toContain("export interface DialogPolicyState");
-  expect(dialogHostSource).toContain("export function dialogPolicyState");
-  expect(dialogHostSource).toContain("modalPolicyCount");
-  expect(dialogHostSource).toContain("sheetPolicyCount");
+test("shared window system owns modality policy state", () => {
+  expect(windowSystemSource).toContain("modalityState()");
+  expect(windowSystemSource).toContain("modalPolicyCount");
+  expect(windowSystemSource).toContain("sheetPolicyCount");
 });

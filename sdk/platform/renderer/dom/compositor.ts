@@ -320,6 +320,7 @@ export const HOST_PRESENTED_EVENT = "yore-host-presented";
 export function invalidateHostedDescendant(node: EventTarget | null): void {
   if (!hostsEnabled() || !node || !(node instanceof Node)) return;
   const host = hostOfDescendant(node);
+  dbg2("descendant commit", host ? winId(host._cbHostChild) : "desktop");
   if (!host) {
     if (_screenHost) requestHostPaint(_screenHost);
     return;

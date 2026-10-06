@@ -39,6 +39,8 @@ function dbg(...args: unknown[]) {
 export interface SaverRunner {
   run(id: string, options: { isPreview: boolean; onDismiss: () => void }): void;
   isActive(): boolean;
+  /** Tears the takeover down when the desktop session ends. */
+  dispose?(): void;
 }
 
 let runner: SaverRunner | null = null;
@@ -185,6 +187,7 @@ function installIdleListeners() {
 
 export function initScreensaver(takeover: SaverRunner) {
   runner = takeover;
+  state.timeoutSec = DEFAULT_TIMEOUT_SEC;
   state.enabled = defaultsEnabledMap();
   const stored = loadConfig();
   if (stored) {
@@ -205,9 +208,16 @@ export function initScreensaver(takeover: SaverRunner) {
     optedOut: saverOptedOut(),
   });
   armIdleTimer();
+  let disposed = false;
   return () => {
-    stopIdle();
-    if (runner === takeover) runner = null;
+    if (disposed) return;
+    disposed = true;
+    try {
+      stopIdle();
+    } finally {
+      if (runner === takeover) runner = null;
+      takeover.dispose?.();
+    }
   };
 }
 

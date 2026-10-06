@@ -1,0 +1,107 @@
+{
+  "pointer": {
+    "version": "3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d",
+    "image": {
+      "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d.iso",
+      "bytes": 48300032,
+      "sha256": "3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d"
+    },
+    "provenance": {
+      "schema": 1,
+      "wrapper": {
+        "repository": "https://github.com/codebutler/firefox-wasm",
+        "commit": "453416e089de1448d00d159917689d0f4c47084f"
+      },
+      "engine": {
+        "repository": "https://github.com/HeyPuter/firefox",
+        "commit": "2e1e835a5da5907e5ceef19aade58a7493f1e34d"
+      },
+      "sources": {
+        "gecko.js/patch-emsdk-wasmfs.mjs": "386783c04ec92e35859d77856eb8700f90dbe5f33e3aa6c89ffd55fa66d949c1",
+        "gecko.js/patch-emsdk-webgl.mjs": "d6e8a920e39ff4359acdf43466fbc540697eba429c4c096c204247073f4d6668",
+        "patches/0000-build-skip-spidermonkey-style-checks.patch": "3c143a9021bd2b40c85df3c4232f951fa0545257b7fa5f839d5e61cd8ff03e05",
+        "patches/0001-wasmjit-lowering-improvements.patch": "97f357f27f7eede794c87b987a19e7636704baa7e03f1b9a7bc0602948a62c9c",
+        "patches/0002-wasmjit-cohort-and-pbl-work.patch": "2ec7ed5172d34552ee791395bfb402480b67beff76ecbbd161ac926ad6fb43f7",
+        "patches/0003-wasmjit-storm-and-callback-fixes.patch": "582d7d2f0bd4b1bababc3d23f2431415f2713129e8405a6ffb2f5b33bbecc9a1",
+        "patches/0004-wasmjit-vibey-shape-fold.patch": "c8ab304138505caec3e2023a22a085840f0f43e87abb6a2c56fb6c131748bdbf",
+        "patches/0005-wasmjit-depth-limit-calibration.patch": "0d424fe49f210cf91219defda2a26a67a0dc33810bd1fea1fe5f15f40ca44774",
+        "patches/0007-wasmjit-depth-suspend.patch": "52eaf93f16cb5e7044b2c041c8d9a6a410c63ab4abbe94a6ef29aaed5cad19de",
+        "patches/0008-wasmjit-fresh-script-family.patch": "f624ae1be14f13d58f1ac8484c155e4996f3a53efc6a57a6eb0a47a2728fbc65",
+        "patches/0009-wasmjit-pbl-deeper-stack.patch": "55503f6ad2b2b877dd741aa60fc03ec7a83d8a9410f084253fb3eba496b5e136",
+        "patches/0010-emscripten-native-stack-quota.patch": "69f91d298cd6237d1a764ec2a26773c48b84cc8299382e73e3cf7421784322c8",
+        "patches/0011-external-texture-swizzle.patch": "f1f9bbd781ea00ee229ac2d718c3ec7423be1964ea22c5fc32b802194d7f5cda",
+        "patches/0012-webgl1-pixel-buffer-state.patch": "9ff616883706e0d1fcd1e5a49f6663fcb388d7d6c235c2d964caf7a53fb5f5ea",
+        "patches/0013-composite-texture-swizzle.patch": "b1de92e7f4a103a7bba50d77ecf2112c56d62dcc445bda226d0630c469af2f67"
+      },
+      "tools": {
+        "emscripten": "6.0.1",
+        "rust": "1.95.0",
+        "pnpm": "9.12.0"
+      },
+      "optimized": true,
+      "build": {
+        "run": "37308272142",
+        "attempt": "1"
+      },
+      "files": {
+        "gecko.js": {
+          "bytes": 13766579,
+          "sha256": "a428b4c1379286cae73dfefa6895aa7200c96d09b42f49f81cc6e55a6689aba7"
+        },
+        "gecko.wasm.zst": {
+          "bytes": 34068331,
+          "sha256": "22325abf03c53af7e9414b998e9cd9fb96e11d4a3827e0b78532ca88f8c6fa76"
+        }
+      }
+    }
+  },
+  "pc": "caeb7661dcadb9043608f282ea85b696f34bbc3c",
+  "tracing": false,
+  "checks": [
+    {
+      "url": "https://example.com/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://get.webgl.org/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "",
+      "canvas": {
+        "x": 528,
+        "y": 348,
+        "width": 140,
+        "height": 150
+      },
+      "changedCanvasPixels": [
+        1411,
+        1446
+      ],
+      "totalCanvasPixels": 21000,
+      "frameIntervalSeconds": 1
+    },
+    {
+      "url": "https://get.webgl.org/webgl2/",
+      "jitDisabled": false,
+      "ok": true,
+      "title": "",
+      "canvas": {
+        "x": 528,
+        "y": 348,
+        "width": 140,
+        "height": 150
+      },
+      "changedCanvasPixels": [
+        7150,
+        7602
+      ],
+      "totalCanvasPixels": 21000,
+      "frameIntervalSeconds": 1
+    }
+  ],
+  "limitations": [
+    "Some non-Latin glyphs are missing on example.com, as on disc 8."
+  ]
+}

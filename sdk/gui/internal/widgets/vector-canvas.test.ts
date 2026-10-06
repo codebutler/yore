@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { VectorCanvas } from "./vector-canvas.ts";
-import { isSafeVectorCanvasImageSource } from "../../../platform/vector-canvas-surface.ts";
+import { isSafeVectorCanvasImageSource } from "../../../platform/renderer/dom/vector-canvas-surface.ts";
 
 test("VectorCanvas stores closed semantic scene values", () => {
   const canvas = new VectorCanvas({

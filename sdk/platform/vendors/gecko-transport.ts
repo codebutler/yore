@@ -12,6 +12,10 @@
 // never pull the full vnet/tcpip graph (which has been flaky under CI's
 // namespace-profile-sm with webstreams).
 
+import { dbg } from "./gecko-chrome.ts";
+
+let nextTransportId = 0;
+
 export interface GeckoHostSocket {
   send(bytes: Uint8Array): void;
   close(): void;
@@ -41,17 +45,24 @@ export type ConnectFn = (host: string, port: number) => Promise<GeckoHostSocket>
  * inject a stub in tests.
  */
 export function createTcpTransport(connect: ConnectFn) {
+  const transport = ++nextTransportId;
+  let nextStream = 0;
   return function tcpTransport(
     host: string,
     port: number,
     handlers: TcpTransportHandlers,
   ): TcpTransportHandle {
+    const stream = ++nextStream;
+    const trace = (event: string, detail?: unknown) =>
+      dbg("transport", JSON.stringify({ transport, stream, host, port, event, detail }));
     let sock: GeckoHostSocket | null = null;
     let closed = false;
     const pending: Uint8Array[] = [];
 
+    trace("connect");
     void connect(host, port)
       .then((s) => {
+        trace("connected", { closed });
         if (closed) {
           try {
             s.close();
@@ -63,22 +74,28 @@ export function createTcpTransport(connect: ConnectFn) {
         sock = s;
         s.onData = (bytes) => {
           if (closed) return;
+          trace("receive", bytes.byteLength);
           try {
             handlers.onData(bytes);
-          } catch {
+            trace("delivered", bytes.byteLength);
+          } catch (error) {
+            trace("delivery error", String(error));
             /* embedder bugs must not tear the socket */
           }
         };
         s.onClose = (error) => {
           if (closed) return;
+          trace("remote close", { error });
           closed = true;
           sock = null;
           if (error) handlers.onError(ECONNREFUSED);
           else handlers.onEof();
         };
         handlers.onConnected();
+        trace("ready delivered");
         // Flush anything the engine sent before the connect settled.
         for (const chunk of pending) {
+          trace("flush", chunk.byteLength);
           try {
             s.send(chunk);
           } catch {
@@ -87,7 +104,8 @@ export function createTcpTransport(connect: ConnectFn) {
         }
         pending.length = 0;
       })
-      .catch(() => {
+      .catch((error) => {
+        trace("connect error", String(error));
         if (closed) return;
         closed = true;
         handlers.onError(ECONNREFUSED);
@@ -95,6 +113,7 @@ export function createTcpTransport(connect: ConnectFn) {
 
     return {
       send(chunk: Uint8Array) {
+        trace("send", { bytes: chunk.byteLength, closed, pending: !sock });
         if (closed) return;
         if (!sock) {
           pending.push(chunk);
@@ -108,6 +127,7 @@ export function createTcpTransport(connect: ConnectFn) {
       },
       close() {
         if (closed) return;
+        trace("local close");
         closed = true;
         pending.length = 0;
         const s = sock;

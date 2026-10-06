@@ -5,7 +5,7 @@ import { expect, mock, test } from "bun:test";
 // mock.module is process-wide, so each stand-in keeps the real module's other
 // exports for any test file loaded after this one.
 const realEngine = await import("./doom-engine.ts");
-const realHost = await import("../engine-host.ts");
+const realHost = await import("../renderer/dom/engine-host.ts");
 const boots: { extraArgs?: string[]; useUserWads?: boolean }[] = [];
 let finishBoot: (() => void) | null = null;
 let failBoot: ((error: Error) => void) | null = null;
@@ -24,7 +24,7 @@ mock.module("./doom-engine.ts", () => ({
     shutdowns += 1;
   },
 }));
-mock.module("../engine-host.ts", () => ({
+mock.module("../renderer/dom/engine-host.ts", () => ({
   ...realHost,
   createEngineHostOnCanvas: () => ({ focus() {} }),
 }));

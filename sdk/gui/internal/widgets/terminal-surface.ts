@@ -6,6 +6,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
@@ -20,6 +21,7 @@ export type {
   TerminalNotification,
   TerminalSurfaceSize,
   TerminalViewport,
+  TerminalSearchResult,
 };
 
 /** A key pressed or released in a terminal. */
@@ -123,6 +125,21 @@ export class TerminalSurface extends Widget {
   scrollToLine(line: number): this {
     this.#command({ type: "scroll-to-line", line });
     return this;
+  }
+
+  /**
+   * Finds `query` in the scrollback: a positive `direction` moves to the next
+   * match, a negative one to the previous, 0 searches again from the current
+   * match. An empty query clears the search.
+   */
+  search(query: string, direction = 0): this {
+    this.#command({ type: "search", query, direction: Math.sign(direction) as -1 | 0 | 1 });
+    return this;
+  }
+
+  /** The scrollback search's matches changed: how many, and which is current. */
+  onSearchChange(handler: (result: TerminalSearchResult) => void): this {
+    return this.onTerminalSearchEvent((event) => handler(event.result));
   }
 
   /**

@@ -44,7 +44,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/base-styles.ts";
+import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/dom/base-styles.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -547,12 +547,13 @@ async function renderImage(entry: QlEntry, tk: Engine) {
 // page's <head> so it renders with the desktop scrollbar. tokens.css needs a
 // relative href resolved against the page (the srcdoc iframe has no
 // <base>), same as wrapMarkdownHtml; the scrollbar rules are embedded
-// inline instead of linked — css/scrollbar.css no longer exists as a
+// inline instead of linked — sdk/platform/renderer/dom/styles/scrollbar.css no longer exists as a
 // fetchable file (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving
 // copy, shared with wrapMarkdownHtml/surf's messageDoc).
 function injectQuickLookChrome(html: string) {
   const inject =
-    '<link rel="stylesheet" href="css/tokens.css">' + `<style>${SCROLLBAR_CSS}</style>`;
+    '<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">' +
+    `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);
   if (/<html[^>]*>/i.test(html))
     return html.replace(/<html[^>]*>/i, (m: string) => `${m}<head>${inject}</head>`);

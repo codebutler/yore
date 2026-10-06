@@ -7,7 +7,7 @@
 // deleted the window closes itself.
 //
 // Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
-// picker-family PR-A5) — css/yore-properties.css is retired; every rule that
+// picker-family PR-A5) — sdk/platform/renderer/dom/styles/yore-properties.css is retired; every rule that
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 

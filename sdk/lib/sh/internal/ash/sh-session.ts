@@ -1,3 +1,4 @@
+import type { TerminalIO } from "../../../../system/kernel/futex.ts";
 // sdk/lib/sh/internal/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
@@ -17,6 +18,7 @@ import {
   loadFile,
   loadCurl,
   loadVim,
+  loadViu,
   loadCaBundle,
   makeWorkerBinRunner,
 } from "../../../../system/kernel/internal/wasi/coreutils.ts";
@@ -59,6 +61,8 @@ interface ShCtx {
   stdout: ShWriteStream;
   stderr: ShWriteStream;
   tty?: boolean;
+  stdinIsTty?: boolean;
+  terminal?: TerminalIO;
   winsize?: () => { cols: number; rows: number };
   signal?: AbortSignal;
 }
@@ -144,7 +148,7 @@ function resolveAgainstCwd(cwd: string, p: string) {
 // Applets that take over the screen (raw mode + alt-screen). For these the
 // terminal switches the line discipline to RAW so keystrokes reach the program
 // byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
-const FULLSCREEN = new Set(["vi", "vim"]);
+const FULLSCREEN = new Set(["vi", "vim", "less", "more", "hexedit", "ed", "bc", "dc"]);
 
 // ash builtins surfaced to tab-completion (the spawn bridge handles
 // everything else; these run inside sh.wasm and never reach the host).
@@ -206,6 +210,7 @@ function loadPackages() {
     loadFile(),
     loadCurl(),
     loadVim(),
+    loadViu(),
   ]));
 }
 
@@ -216,7 +221,11 @@ function loadPackages() {
  * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [_opts]
  */
 export async function openShSession(
-  _opts: { winsize?: { cols: number; rows: number }; cwd?: string } = {},
+  _opts: {
+    winsize?: { cols: number; rows: number };
+    cwd?: string;
+    env?: Record<string, string>;
+  } = {},
 ) {
   const adapter = createVfsAdapter(vfs);
 
@@ -253,7 +262,21 @@ export async function openShSession(
     net: getSharedNetProvider().backend,
     caBundle,
   });
-  const runner = (ctx: ShCtx) => {
+  let rawTerminalUsers = 0;
+  const runner = (rawCtx: ShCtx) => {
+    // Terminal identity and current dimensions are process environment, shared
+    // by all commands and all ash spawn paths (including pipes/redirection).
+    const dimensions: Record<string, string> = FULLSCREEN.has(rawCtx.argv[0])
+      ? {}
+      : {
+          COLUMNS: String(winCols),
+          LINES: String(winRows),
+        };
+    const ctx = {
+      ...rawCtx,
+      terminal: controllingTerminal,
+      env: { ..._opts.env, ...dimensions, ...rawCtx.env },
+    };
     // Job-control commands (#180) are session-scoped (they act on THIS tab's
     // job table), so they resolve before the desktop registry and the wasm
     // applet map. Declared below (executed lazily, after init).
@@ -292,6 +315,18 @@ export async function openShSession(
           winsize: ctx.winsize,
         }),
       );
+    }
+    if (ctx.terminal && FULLSCREEN.has(ctx.argv[0])) {
+      rawTerminalUsers++;
+      ld.setMode("raw");
+      fullscreenForeground = true;
+      return wasmRunner(ctx).finally(() => {
+        rawTerminalUsers--;
+        if (rawTerminalUsers === 0) {
+          fullscreenForeground = false;
+          ld.setMode("canonical");
+        }
+      });
     }
     return wasmRunner(ctx);
   };
@@ -411,6 +446,12 @@ export async function openShSession(
       currentSink = prev;
     }
   }
+
+  const controllingTerminal: TerminalIO = {
+    read: () => (currentSink === ashQueue ? withForeground((q) => q.read()) : currentSink.read()),
+    write: emitData,
+    readable: (ms) => currentSink.waitReadable(ms),
+  };
 
   // Live child sh.wasm workers (forkshell children, M6) — terminated on kill.
   const childWorkers: Set<Worker> = new Set();
@@ -712,37 +753,27 @@ export async function openShSession(
       const env: Record<string, string> = fullscreen
         ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
         : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
-      if (fullscreen) {
-        ld.setMode("raw");
-        fullscreenForeground = true;
-      }
-      try {
-        return await withStdin((q) => {
-          const stdinPipe = withReadAll(() => q.read());
-          const stdout = { write: (b: Uint8Array) => emit(b) };
-          const stderr = { write: (b: Uint8Array) => emitData(b) };
-          // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
-          const ctx: ShCtx = {
-            argv,
-            env,
-            cwd: pwd,
-            stdin: stdinPipe,
-            stdout,
-            stderr,
-            tty,
-            winsize: () => ({ cols: winCols, rows: winRows }),
-          };
-          return runner(ctx).catch((err) => {
-            emitData(enc.encode(`${argv[0]}: ${errMsg(err)}\n`));
-            return 1;
-          });
+      return await withStdin((q) => {
+        const stdinPipe = withReadAll(() => q.read());
+        const stdout = { write: (b: Uint8Array) => emit(b) };
+        const stderr = { write: (b: Uint8Array) => emitData(b) };
+        // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
+        const ctx: ShCtx = {
+          argv,
+          env,
+          cwd: pwd,
+          stdin: stdinPipe,
+          stdout,
+          stderr,
+          tty,
+          stdinIsTty: interactive,
+          winsize: () => ({ cols: winCols, rows: winRows }),
+        };
+        return runner(ctx).catch((err) => {
+          emitData(enc.encode(`${argv[0]}: ${errMsg(err)}\n`));
+          return 1;
         });
-      } finally {
-        if (fullscreen) {
-          fullscreenForeground = false;
-          ld.setMode("canonical");
-        }
-      }
+      });
     }
 
     // M5 (#106 item 3) pipeline callback: run all stages CONCURRENTLY, each in
@@ -786,6 +817,8 @@ export async function openShSession(
             stdout,
             stderr,
             tty: isLast ? tty : false, // mid-pipeline stdout is a pipe (#182)
+            stdinIsTty: i === 0 && interactive,
+            winsize: () => ({ cols: winCols, rows: winRows }),
             signal: aborters[i].signal,
           };
           return runner(ctx)
@@ -823,6 +856,9 @@ export async function openShSession(
       return withStdin(async (q) => {
         // Build redirect streams for stdin (fd=0), stdout (fd=1), stderr (fd=2).
         // Unknown fds: ignore for now (fall back to terminal I/O).
+        let ttyStdout = false,
+          ttyStderr = false,
+          ttyStdin = false;
         let stdinRead: StdinRead = () => q.read(); // default: terminal
         let stdoutCollect: { chunks: Uint8Array[]; path: string; append: boolean } | null = null;
         let stderrCollect: { chunks: Uint8Array[]; path: string; append: boolean } | null = null;
@@ -834,6 +870,7 @@ export async function openShSession(
         for (const r of redirs) {
           const { fd, op } = r;
           if (fd === 0 && op === 3) {
+            ttyStdin = false;
             const body = enc.encode(r.path);
             let hOff = 0;
             stdinRead = () => {
@@ -845,8 +882,20 @@ export async function openShSession(
             continue;
           }
           const path = resolveAgainstCwd(pwd, r.path);
+          if (path === "/dev/tty") {
+            if (fd === 0 && op === 2) {
+              stdinRead = controllingTerminal.read;
+              ttyStdin = true;
+            }
+            // Output already defaults to the terminal, even when a parent
+            // shell is capturing this command's stdout.
+            if (fd === 1 && op !== 2) ttyStdout = true;
+            if (fd === 2 && op !== 2) ttyStderr = true;
+            continue;
+          }
           if (fd === 0 && op === 2) {
             // stdin from file
+            ttyStdin = false;
             let stdinContent = null;
             try {
               stdinContent = await vfs.readBlob(path);
@@ -863,24 +912,30 @@ export async function openShSession(
               stdinRead = () => Promise.resolve(null);
             }
           } else if (fd === 1 && (op === 0 || op === 1)) {
+            ttyStdout = false;
             stdoutCollect = { chunks: [], path, append: op === 1 };
           } else if (fd === 2 && (op === 0 || op === 1)) {
+            ttyStderr = false;
             stderrCollect = { chunks: [], path, append: op === 1 };
           }
         }
 
-        const stdout = stdoutCollect
-          ? {
-              write: (b: Uint8Array) =>
-                stdoutCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
-            }
-          : { write: (b: Uint8Array) => emit(b) };
-        const stderr = stderrCollect
-          ? {
-              write: (b: Uint8Array) =>
-                stderrCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
-            }
-          : { write: (b: Uint8Array) => emitData(b) };
+        const stdout = ttyStdout
+          ? { write: emitData }
+          : stdoutCollect
+            ? {
+                write: (b: Uint8Array) =>
+                  stdoutCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+              }
+            : { write: (b: Uint8Array) => emit(b) };
+        const stderr = ttyStderr
+          ? { write: emitData }
+          : stderrCollect
+            ? {
+                write: (b: Uint8Array) =>
+                  stderrCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+              }
+            : { write: (b: Uint8Array) => emitData(b) };
 
         const ctx: ShCtx = {
           argv,
@@ -889,7 +944,9 @@ export async function openShSession(
           stdin: withReadAll(stdinRead),
           stdout,
           stderr,
-          tty: stdoutCollect ? false : tty, // redirected stdout is a file (#182)
+          tty: ttyStdout ? true : stdoutCollect ? false : tty, // redirected stdout is a file (#182)
+          stdinIsTty: ttyStdin || (interactive && !redirs.some((r) => r.fd === 0)),
+          winsize: () => ({ cols: winCols, rows: winRows }),
         };
 
         let exitCode;
@@ -970,6 +1027,7 @@ export async function openShSession(
         stdout,
         stderr,
         tty: false, // $() capture is a pipe (#182)
+        stdinIsTty: false,
       };
 
       try {
@@ -1174,6 +1232,7 @@ export async function openShSession(
       const childServicer = createServicer(childSab, adapter.sync, {
         stdin: stdinRead,
         stdinReadable, // read -t in fork children (#182)
+        terminal: controllingTerminal,
         ...env,
         stdoutWrite: (b: Uint8Array<ArrayBufferLike>) => gatedEmit(b),
       });
@@ -1213,10 +1272,11 @@ export async function openShSession(
         module: shModule,
         sab: childSab,
         argv: ["sh", "--fs"],
-        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+        env: { ..._opts.env, HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
         cwd: "/Home", // the child chdir()s to the serialized curdir itself
         forkBlock: block,
         blockingStdout: true,
+        hasTerminal: true,
         tty,
       });
     });
@@ -1307,6 +1367,7 @@ export async function openShSession(
   // own queue wired directly through the runner's stdin pipe (above).
   const rootEnv = makeSpawnEnv(emitData, null);
   const servicer = createServicer(sab, adapter.sync, {
+    terminal: controllingTerminal,
     stdin: () => {
       armReadline(); // ash is at (or returning to) the prompt — paint it
       return ashQueue.read();
@@ -1399,8 +1460,9 @@ export async function openShSession(
     argv: ["sh"],
     // PS1 empty: readline paints the prompt (ash printing its own would
     // double it). cwd honors the caller (Filer's "open terminal here").
-    env: { HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
+    env: { ..._opts.env, HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
     cwd: startCwd,
+    hasTerminal: true,
   });
 
   return {

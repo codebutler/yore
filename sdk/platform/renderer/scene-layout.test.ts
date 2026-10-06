@@ -1,4 +1,5 @@
 import { Color } from "../../std/color.ts";
+import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -262,7 +263,9 @@ test("Slider root cursor defaults preserve thumb-active separation and authored 
 });
 
 test("scene layout resolves calculated widths against the parent's content box", () => {
-  const label = new Label("a deliberately long line").maxW("calc(100% - 20px)");
+  const label = new Label("a deliberately long line").maxW(
+    calculatedLength(percent(100), "subtract", px(20)),
+  );
   const root = new Column().w(200).p(10).child(label);
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
@@ -569,11 +572,11 @@ test("flushes touch Yoga only where its input changed", () => {
     layout.flush(scene, environment);
     expect(calls).toEqual({ children: 0, invalidate: 0, measure: 0 });
     expect(layout.get(body.id).rect).toEqual(before);
-    // One text change re-measures exactly that leaf, and its box follows.
+    // One text change replaces exactly that leaf's JS measurement memo, and its box follows.
     scene.apply([{ type: "content", id: body.id, changes: { text: "a much longer body text" } }]);
     reset();
     layout.flush(scene, environment);
-    expect(calls).toEqual({ children: 0, invalidate: 1, measure: 0 });
+    expect(calls).toEqual({ children: 0, invalidate: 1, measure: 1 });
     expect(layout.get(body.id).rect.width).toBeGreaterThan(before.width);
     // A font-size change re-measures through the retained callback.
     scene.apply([{ type: "paint", id: title.id, changes: { typography: { size: 40 } } }]);
@@ -860,5 +863,86 @@ test("hidden ancestors suppress intrinsic and aligned text placement until shown
   } finally {
     layout.dispose();
     scene.dispose();
+  }
+});
+
+test("dialog sizing and mobile chrome are shared layout policy without DOM styles", () => {
+  for (const mobile of [false, true]) {
+    const options = {
+      name: "Alert",
+      dialog: "alert" as const,
+      mobile,
+      noMinimize: true,
+      noMaximize: true,
+    };
+    const window = new Window({ frame: options }).child(new Label("A long message ".repeat(50)));
+    const snapshot = frameOf(window).snapshot();
+    const title = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+    expect(title.children.some((child) => child.kind === "window-collapse")).toBe(false);
+    const close = title.children.find((child) => child.kind === "window-close")!;
+    const scene = new RetainedScene(snapshot),
+      layout = new SceneLayout();
+    try {
+      layout.flush(scene, { ...environment, frameOptions: options, frameActive: false });
+      expect(layout.get(title.id).rect.height).toBe(mobile ? 44 : 20);
+      expect(layout.get(close.id).rect.width).toBe(mobile ? 36 : 11);
+      const rect = layout.get(snapshot.id).rect;
+      expect(rect.width).toBeGreaterThanOrEqual(280);
+      expect(rect.width).toBeLessThanOrEqual(mobile ? 320 : 440);
+      expect(rect.height).toBeLessThanOrEqual(mobile ? 480 : 448);
+      expect(layout.get(snapshot.id).paint.opacity).toBeUndefined();
+      if (mobile) {
+        expect(rect).toMatchObject({ left: 0, top: 0, width: 320, height: 480 });
+        expect(layout.get(close.id).frameTouchDialog).toBe(true);
+        expect(layout.get(snapshot.id).paint.borderTop?.width).toBe(0);
+        expect(layout.get(snapshot.id).paint.borderLeft?.width).toBe(0);
+        expect(layout.get(snapshot.id).paint.borderRight?.width).toBe(0);
+        expect(snapshot.children.some((child) => child.kind === "window-resize")).toBe(false);
+      }
+    } finally {
+      layout.dispose();
+      scene.dispose();
+      window.dispose();
+    }
+  }
+});
+
+test("sheet content determines height without a hidden titlebar band", () => {
+  const window = new Window({ frame: { name: "Sheet", sheet: true, noResize: true } }).child(
+    new Box().w(600).h(80),
+  );
+  const snapshot = frameOf(window).snapshot();
+  expect(snapshot.children.map((child) => child.kind)).toEqual(["window-body"]);
+  const scene = new RetainedScene(snapshot),
+    layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const rect = layout.get(snapshot.id).rect;
+    expect(rect.width).toBe(296);
+    expect(rect.height).toBe(81);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    window.dispose();
+  }
+});
+
+test("mobile group layout opts into stacked panels without app identities", () => {
+  for (const mobileGroupStack of [false, true]) {
+    const window = new Window({
+      frame: { name: "Panel", group: "example", mobile: true, mobileGroupStack },
+    });
+    const snapshot = frameOf(window).snapshot();
+    const scene = new RetainedScene(snapshot),
+      layout = new SceneLayout();
+    try {
+      layout.flush(scene, environment);
+      expect(layout.get(snapshot.id).layout.hidden === true).toBe(!mobileGroupStack);
+      expect(snapshot.children.map((child) => child.kind)).toEqual(["window-body"]);
+    } finally {
+      layout.dispose();
+      scene.dispose();
+      window.dispose();
+    }
   }
 });

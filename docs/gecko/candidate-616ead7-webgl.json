@@ -1,0 +1,870 @@
+{
+  "session": "gecko-probe-d1932bba62f1-webgl-first-72929",
+  "scenario": "webgl-first",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.iso",
+    "bytes": 70451200,
+    "sha256": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb"
+  },
+  "version": "31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb",
+  "checks": [
+    {
+      "name": "HTTP fetch through Surf TCP transport",
+      "ok": true,
+      "detail": {
+        "characters": 32770,
+        "marker": "Surf café 🌊",
+        "ok": true,
+        "pending": false
+      }
+    },
+    {
+      "name": "requested JIT mode applied",
+      "ok": true,
+      "detail": {
+        "gpu": true,
+        "jitDisabled": false,
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "name": "webgl",
+      "ok": true,
+      "detail": {
+        "pixel": [
+          255,
+          64,
+          0,
+          255
+        ],
+        "renderer": "Generic Renderer",
+        "stages": [
+          {
+            "errors": [],
+            "name": "context creation"
+          },
+          {
+            "errors": [],
+            "name": "shader setup"
+          },
+          {
+            "errors": [],
+            "name": "vertex setup"
+          },
+          {
+            "errors": [],
+            "name": "draw"
+          },
+          {
+            "errors": [],
+            "name": "readback"
+          },
+          {
+            "errors": [],
+            "name": "texture framebuffer"
+          }
+        ],
+        "texture": [
+          7,
+          129,
+          251,
+          255
+        ],
+        "version": "WebGL 1.0"
+      }
+    },
+    {
+      "name": "webgl2",
+      "ok": true,
+      "detail": {
+        "pixel": [
+          255,
+          64,
+          0,
+          255
+        ],
+        "renderer": "Generic Renderer",
+        "stages": [
+          {
+            "errors": [],
+            "name": "context creation"
+          },
+          {
+            "errors": [],
+            "name": "shader setup"
+          },
+          {
+            "errors": [],
+            "name": "vertex setup"
+          },
+          {
+            "errors": [],
+            "name": "draw"
+          },
+          {
+            "errors": [],
+            "name": "readback"
+          },
+          {
+            "errors": [],
+            "name": "texture framebuffer"
+          },
+          {
+            "errors": [],
+            "name": "instanced draw"
+          }
+        ],
+        "texture": [
+          7,
+          129,
+          251,
+          255
+        ],
+        "version": "WebGL 2.0"
+      }
+    },
+    {
+      "name": "JavaScript hot loops and recursion",
+      "ok": true,
+      "detail": {
+        "result": 5999700000,
+        "scriptMs": 29
+      }
+    },
+    {
+      "name": "Deep recursion returns through the portable interpreter",
+      "ok": true,
+      "detail": {
+        "depth": 20000,
+        "result": 200010000
+      }
+    },
+    {
+      "name": "Shared functions survive allocation churn and type changes",
+      "ok": true,
+      "detail": {
+        "allocatedObjects": 72000,
+        "members": 6,
+        "typeChanges": 144
+      }
+    },
+    {
+      "name": "webgl displayed color",
+      "ok": true,
+      "detail": [
+        255,
+        64,
+        0,
+        255
+      ]
+    },
+    {
+      "name": "webgl2 displayed color",
+      "ok": true,
+      "detail": [
+        255,
+        64,
+        0,
+        255
+      ]
+    },
+    {
+      "name": "window resize reaches Gecko",
+      "ok": true,
+      "detail": {
+        "before": {
+          "height": 440,
+          "width": 589
+        },
+        "after": {
+          "height": 530,
+          "width": 709
+        }
+      }
+    },
+    {
+      "name": "keyboard and form submission",
+      "ok": true,
+      "detail": [
+        {
+          "name": "submit",
+          "value": "Surf42"
+        }
+      ]
+    },
+    {
+      "name": "select popup pixels reach the host",
+      "ok": true,
+      "detail": {
+        "bottom": 634,
+        "height": 92,
+        "left": 364,
+        "right": 450,
+        "top": 542,
+        "width": 86,
+        "x": 364,
+        "y": 542
+      }
+    },
+    {
+      "name": "pointer selection fires one input then change",
+      "ok": true,
+      "detail": [
+        {
+          "id": "choice",
+          "type": "input",
+          "value": "Second"
+        },
+        {
+          "id": "choice",
+          "type": "change",
+          "value": "Second"
+        }
+      ]
+    },
+    {
+      "name": "open popup keyboard selection",
+      "ok": true,
+      "detail": "Third"
+    },
+    {
+      "name": "Escape cancels popup without change events",
+      "ok": true,
+      "detail": {
+        "events": 4,
+        "value": "Third"
+      }
+    },
+    {
+      "name": "outside click dismisses popup without changing selection",
+      "ok": true,
+      "detail": {
+        "events": 4,
+        "value": "Third"
+      }
+    },
+    {
+      "name": "popup skips disabled options and disabled optgroups",
+      "ok": true,
+      "detail": {
+        "events": [
+          {
+            "id": "grouped",
+            "type": "input",
+            "value": "unicode"
+          },
+          {
+            "id": "grouped",
+            "type": "change",
+            "value": "unicode"
+          }
+        ],
+        "value": "unicode"
+      }
+    },
+    {
+      "name": "open popup tracks option mutations",
+      "ok": true,
+      "detail": "Fourth"
+    },
+    {
+      "name": "long popup stays inside the host viewport",
+      "ok": true,
+      "detail": {
+        "bottom": 900,
+        "height": 492,
+        "left": 364,
+        "right": 465,
+        "top": 408,
+        "width": 101,
+        "x": 364,
+        "y": 408
+      }
+    },
+    {
+      "name": "popup wheel scrolls options without scrolling the page",
+      "ok": true,
+      "detail": {
+        "index": 20,
+        "scroll": 0
+      }
+    },
+    {
+      "name": "long popup keyboard reaches the last option",
+      "ok": true
+    },
+    {
+      "name": "removing the select closes its popup",
+      "ok": true
+    },
+    {
+      "name": "wheel scrolling",
+      "ok": true,
+      "detail": {
+        "before": 0,
+        "after": 400
+      }
+    },
+    {
+      "name": "wheel scroll back to top",
+      "ok": true
+    },
+    {
+      "name": "Go submits the edited address",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "link navigation",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "history back",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-probe.html"
+    },
+    {
+      "name": "history forward",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "repeated history traversal preserves forward entries",
+      "ok": true,
+      "detail": {
+        "cycles": 3
+      }
+    },
+    {
+      "name": "host alert dialog",
+      "ok": true,
+      "detail": "- generic\n  - generic\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - generic\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - StaticText \"Gecko alert probe\"\n        - button \"OK\" [ref=e7]\n  - Canvas\n  - generic\n    - generic \"Gecko probe PASS\"\n      - StaticText \"GECKO PROBE PASS\"\n    - generic\n      - generic \"Volume\"\n        - generic\n      - generic \"YoreNet — online (1 peer)\"\n        - generic\n    - button \"Clock\" [ref=e1]\n      - StaticText \"5:56 PM\"\n      - StaticText \"Oct 5 2003\"\n    - radiogroup\n      - radio \"Desktop 1\" [checked=true, ref=e3]\n      - radio \"Desktop 2\" [checked=false, ref=e4]\n      - radio \"Desktop 3\" [checked=false, ref=e5]\n      - radio \"Desktop 4\" [checked=false, ref=e6]\n    - button \"Show desktop\" [ref=e2]"
+    },
+    {
+      "name": "host prompt dialog",
+      "ok": true,
+      "detail": "- generic\n  - generic\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - generic\n      - generic\n        - generic\n          - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - StaticText \"Gecko prompt probe\"\n        - textbox [ref=e7]: default\n          - StaticText \"default\"\n        - button \"Cancel\" [ref=e8]\n        - button \"OK\" [ref=e9]\n  - Canvas\n  - generic\n    - generic \"Gecko probe PASS\"\n      - StaticText \"GECKO PROBE PASS\"\n    - generic\n      - generic \"Volume\"\n        - generic\n      - generic \"YoreNet — online (1 peer)\"\n        - generic\n    - button \"Clock\" [ref=e1]\n      - StaticText \"5:56 PM\"\n      - StaticText \"Oct 5 2003\"\n    - radiogroup\n      - radio \"Desktop 1\" [checked=true, ref=e3]\n      - radio \"Desktop 2\" [checked=false, ref=e4]\n      - radio \"Desktop 3\" [checked=false, ref=e5]\n      - radio \"Desktop 4\" [checked=false, ref=e6]\n    - button \"Show desktop\" [ref=e2]"
+    },
+    {
+      "name": "prompt result preserves whitespace",
+      "ok": true,
+      "detail": [
+        {
+          "name": "alert",
+          "value": "closed"
+        },
+        {
+          "name": "prompt",
+          "value": "  Surf prompt answer  "
+        }
+      ]
+    },
+    {
+      "name": "host context menu",
+      "ok": true,
+      "detail": "- generic\n  - generic\n    - generic\n      - group \"Yore Computer\"\n        - StaticText \"Yore Computer\"\n      - group \"Home\"\n        - StaticText \"Home\"\n      - group \"Neighbors\"\n        - StaticText \"Neighbors\"\n      - group \"Amp\"\n        - StaticText \"Amp\"\n      - group \"Buzz\"\n        - StaticText \"Buzz\"\n      - group \"Butler\"\n        - StaticText \"Butler\"\n      - group \"codebutler.com\"\n        - StaticText \"codebutler.com\"\n      - group \"GitHub\"\n        - StaticText \"GitHub\"\n      - generic \"Trash\"\n        - StaticText \"Trash\"\n    - generic\n      - generic\n        - StaticText \"GECKO PROBE PASS\"\n      - generic\n        - navigation\n          - StaticText \"MY SITE\"\n          - button \"DEN-DESKTOP-01\" [ref=e8]\n            - StaticText \"DEN-DESKTOP-01\"\n          - StaticText \"SERVERS\"\n          - button \"DEN-DESKTOP-4\" [ref=e9]\n            - StaticText \"DEN-DESKTOP-4\"\n        - separator \"Resize panes\": 168\n        - toolbar\n          - button \"Back\" [ref=e10]\n          - button \"Forward\" [ref=e11]\n          - button \"Reload\" [ref=e12]\n          - form\n            - textbox \"Enter a web address or server name\" [ref=e14]: file:///Home/Documents/gecko-probe.html\n              - StaticText \"file:///Home/Documents/gecko-probe.html\"\n          - button \"Go\" [ref=e13]\n        - Canvas\n        - button \"Hide sidebar\" [ref=e7]\n        - StaticText \"1 server\"\n  - Canvas\n  - generic\n    - generic \"Gecko probe PASS\"\n      - StaticText \"GECKO PROBE PASS\"\n    - generic\n      - generic \"Volume\"\n        - generic\n      - generic \"YoreNet — online (1 peer)\"\n        - generic\n    - button \"Clock\" [ref=e1]\n      - StaticText \"5:56 PM\"\n      - StaticText \"Oct 5 2003\"\n    - radiogroup\n      - radio \"Desktop 1\" [checked=true, ref=e3]\n      - radio \"Desktop 2\" [checked=false, ref=e4]\n      - radio \"Desktop 3\" [checked=false, ref=e5]\n      - radio \"Desktop 4\" [checked=false, ref=e6]\n    - button \"Show desktop\" [ref=e2]\n  - menu\n    - StaticText \"Back\"\n    - StaticText \"Forward\"\n    - StaticText \"Reload\"\n    - StaticText \"Open Link\"\n    - StaticText \"Open Link in New Window\"\n    - StaticText \"Copy Link\"\n    - StaticText \"Copy\"\n    - StaticText \"Select All\"\n    - StaticText \"Save Page As…\""
+    },
+    {
+      "name": "theme-aware engine API is present",
+      "ok": true
+    },
+    {
+      "name": "Yore default fields, checks, ranges, iframe, and shadow controls",
+      "ok": true,
+      "detail": {
+        "authored": {
+          "accent": "rgb(150, 10, 80)",
+          "background": "rgb(255, 230, 240)",
+          "border": "rgb(150, 10, 80)",
+          "borderStyle": "dashed",
+          "color": "rgb(150, 10, 80)",
+          "font": "serif",
+          "radius": "9px"
+        },
+        "check": {
+          "accent": "rgb(40, 70, 140)",
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(40, 70, 140, 0.6)",
+          "borderStyle": "solid",
+          "color": "rgb(34, 34, 34)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "frame": "rgb(40, 60, 120)",
+        "range": {
+          "accent": "rgb(40, 70, 140)",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(0, 0, 0)",
+          "borderStyle": "none",
+          "color": "rgb(0, 0, 0)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "shadow": "rgb(40, 60, 120)",
+        "state": {
+          "end": 0,
+          "focused": "",
+          "start": 0,
+          "value": "Keep this value"
+        },
+        "text": {
+          "accent": "rgb(40, 70, 140)",
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(40, 70, 140, 0.4)",
+          "borderStyle": "solid",
+          "color": "rgb(40, 60, 120)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        }
+      }
+    },
+    {
+      "name": "Yore UI font loaded in Gecko",
+      "ok": true
+    },
+    {
+      "name": "light green accent updates existing controls and frames",
+      "ok": true,
+      "detail": {
+        "authored": {
+          "accent": "rgb(150, 10, 80)",
+          "background": "rgb(255, 230, 240)",
+          "border": "rgb(150, 10, 80)",
+          "borderStyle": "dashed",
+          "color": "rgb(150, 10, 80)",
+          "font": "serif",
+          "radius": "9px"
+        },
+        "check": {
+          "accent": "rgb(25, 105, 55)",
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(25, 105, 55, 0.6)",
+          "borderStyle": "solid",
+          "color": "rgb(34, 34, 34)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "frame": "rgb(20, 85, 45)",
+        "range": {
+          "accent": "rgb(25, 105, 55)",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(0, 0, 0)",
+          "borderStyle": "none",
+          "color": "rgb(0, 0, 0)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "shadow": "rgb(20, 85, 45)",
+        "state": {
+          "end": 1,
+          "focused": "text",
+          "start": 0,
+          "value": "Keep this value"
+        },
+        "text": {
+          "accent": "rgb(25, 105, 55)",
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(25, 105, 55, 0.4)",
+          "borderStyle": "solid",
+          "color": "rgb(20, 85, 45)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        }
+      }
+    },
+    {
+      "name": "light green preserves value, focus, and selection",
+      "ok": true,
+      "detail": {
+        "end": 1,
+        "focused": "text",
+        "start": 0,
+        "value": "Keep this value"
+      }
+    },
+    {
+      "name": "light green preserves page-authored CSS",
+      "ok": true,
+      "detail": {
+        "accent": "rgb(150, 10, 80)",
+        "background": "rgb(255, 230, 240)",
+        "border": "rgb(150, 10, 80)",
+        "borderStyle": "dashed",
+        "color": "rgb(150, 10, 80)",
+        "font": "serif",
+        "radius": "9px"
+      }
+    },
+    {
+      "name": "light green keeps the authored input painted",
+      "ok": true
+    },
+    {
+      "name": "dark purple accent updates existing controls and frames",
+      "ok": true,
+      "detail": {
+        "authored": {
+          "accent": "rgb(150, 10, 80)",
+          "background": "rgb(255, 230, 240)",
+          "border": "rgb(150, 10, 80)",
+          "borderStyle": "dashed",
+          "color": "rgb(150, 10, 80)",
+          "font": "serif",
+          "radius": "9px"
+        },
+        "check": {
+          "accent": "rgb(185, 145, 255)",
+          "background": "rgb(23, 16, 35)",
+          "border": "rgba(185, 145, 255, 0.6)",
+          "borderStyle": "solid",
+          "color": "rgb(34, 34, 34)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "frame": "rgb(210, 185, 255)",
+        "range": {
+          "accent": "rgb(185, 145, 255)",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(251, 251, 254)",
+          "borderStyle": "none",
+          "color": "rgb(251, 251, 254)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        },
+        "shadow": "rgb(210, 185, 255)",
+        "state": {
+          "end": 1,
+          "focused": "text",
+          "start": 0,
+          "value": "Keep this value"
+        },
+        "text": {
+          "accent": "rgb(185, 145, 255)",
+          "background": "rgb(23, 16, 35)",
+          "border": "rgba(185, 145, 255, 0.4)",
+          "borderStyle": "solid",
+          "color": "rgb(210, 185, 255)",
+          "font": "\"VT323\", sans-serif",
+          "radius": "0px"
+        }
+      }
+    },
+    {
+      "name": "dark purple preserves value, focus, and selection",
+      "ok": true,
+      "detail": {
+        "end": 1,
+        "focused": "text",
+        "start": 0,
+        "value": "Keep this value"
+      }
+    },
+    {
+      "name": "dark purple preserves page-authored CSS",
+      "ok": true,
+      "detail": {
+        "accent": "rgb(150, 10, 80)",
+        "background": "rgb(255, 230, 240)",
+        "border": "rgb(150, 10, 80)",
+        "borderStyle": "dashed",
+        "color": "rgb(150, 10, 80)",
+        "font": "serif",
+        "radius": "9px"
+      }
+    },
+    {
+      "name": "dark purple keeps the authored input painted",
+      "ok": true
+    },
+    {
+      "name": "native dropdown preserves author-styled option pixels",
+      "ok": true,
+      "detail": 5605
+    },
+    {
+      "name": "changing accent repaints an open dropdown",
+      "ok": true,
+      "detail": {
+        "before": {
+          "hash": -2034982583,
+          "height": 116,
+          "width": 216
+        },
+        "after": {
+          "hash": -2073155705,
+          "height": 116,
+          "width": 216
+        }
+      }
+    },
+    {
+      "name": "themed dropdown retains native keyboard selection",
+      "ok": true
+    },
+    {
+      "name": "focused listbox selection uses the selected accent",
+      "ok": true,
+      "detail": {
+        "background": "rgb(35, 67, 47)",
+        "color": "rgb(165, 230, 195)"
+      }
+    },
+    {
+      "name": "themed checkbox retains native checked state",
+      "ok": true
+    },
+    {
+      "name": "themed form retains native submission",
+      "ok": true
+    },
+    {
+      "name": "target blank opens a Surf window",
+      "ok": true
+    },
+    {
+      "name": "new Surf window loads its target",
+      "ok": true
+    },
+    {
+      "name": "target blank preserves the original page",
+      "ok": true,
+      "detail": "Gecko probe PASS"
+    },
+    {
+      "name": "native popup defaults use Yore typography",
+      "ok": true,
+      "detail": {
+        "authored": "serif",
+        "first": "\"VT323\", sans-serif",
+        "popup": "\"VT323\", sans-serif"
+      }
+    },
+    {
+      "name": "native popup retains page-authored option typography",
+      "ok": true,
+      "detail": {
+        "authored": "serif",
+        "first": "\"VT323\", sans-serif",
+        "popup": "\"VT323\", sans-serif"
+      }
+    }
+  ],
+  "errors": [],
+  "environment": {
+    "gpu": true,
+    "jitDisabled": false,
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "initMs": 2130.6900000572205,
+  "firstSurfaceMs": 6289.1849999427795,
+  "guest": {
+    "checks": [
+      {
+        "detail": {
+          "pixel": [
+            255,
+            64,
+            0,
+            255
+          ],
+          "renderer": "Generic Renderer",
+          "stages": [
+            {
+              "errors": [],
+              "name": "context creation"
+            },
+            {
+              "errors": [],
+              "name": "shader setup"
+            },
+            {
+              "errors": [],
+              "name": "vertex setup"
+            },
+            {
+              "errors": [],
+              "name": "draw"
+            },
+            {
+              "errors": [],
+              "name": "readback"
+            },
+            {
+              "errors": [],
+              "name": "texture framebuffer"
+            }
+          ],
+          "texture": [
+            7,
+            129,
+            251,
+            255
+          ],
+          "version": "WebGL 1.0"
+        },
+        "name": "webgl",
+        "ok": true
+      },
+      {
+        "detail": {
+          "pixel": [
+            255,
+            64,
+            0,
+            255
+          ],
+          "renderer": "Generic Renderer",
+          "stages": [
+            {
+              "errors": [],
+              "name": "context creation"
+            },
+            {
+              "errors": [],
+              "name": "shader setup"
+            },
+            {
+              "errors": [],
+              "name": "vertex setup"
+            },
+            {
+              "errors": [],
+              "name": "draw"
+            },
+            {
+              "errors": [],
+              "name": "readback"
+            },
+            {
+              "errors": [],
+              "name": "texture framebuffer"
+            },
+            {
+              "errors": [],
+              "name": "instanced draw"
+            }
+          ],
+          "texture": [
+            7,
+            129,
+            251,
+            255
+          ],
+          "version": "WebGL 2.0"
+        },
+        "name": "webgl2",
+        "ok": true
+      },
+      {
+        "detail": {
+          "result": 5999700000,
+          "scriptMs": 29
+        },
+        "name": "JavaScript hot loops and recursion",
+        "ok": true
+      },
+      {
+        "detail": {
+          "depth": 20000,
+          "result": 200010000
+        },
+        "name": "Deep recursion returns through the portable interpreter",
+        "ok": true
+      },
+      {
+        "detail": {
+          "allocatedObjects": 72000,
+          "members": 6,
+          "typeChanges": 144
+        },
+        "name": "Shared functions survive allocation churn and type changes",
+        "ok": true
+      }
+    ],
+    "errors": [],
+    "interactions": [],
+    "network": {
+      "characters": 32770,
+      "marker": "Surf café 🌊",
+      "ok": true,
+      "pending": false
+    },
+    "selectEvents": [],
+    "timing": {
+      "scriptMs": 29
+    }
+  },
+  "finalTitle": "Gecko probe PASS",
+  "wheels": [
+    {
+      "mode": 0,
+      "popup": true,
+      "x": 0,
+      "y": 500
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": 400
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": -400
+    }
+  ],
+  "historyBeforeBack": {
+    "href": "http://local.buzz.internal/Home/Documents/gecko-next.html",
+    "length": 4
+  },
+  "callbacks": [
+    {
+      "name": "onPrompt",
+      "values": [
+        {
+          "kind": "alert",
+          "message": "Gecko alert probe",
+          "title": "The page at http://local.buzz.internal says:"
+        }
+      ]
+    },
+    {
+      "name": "onPrompt",
+      "values": [
+        {
+          "defaultValue": "default",
+          "kind": "prompt",
+          "message": "Gecko prompt probe",
+          "title": "The page at http://local.buzz.internal says:"
+        }
+      ]
+    },
+    {
+      "name": "onContextMenu",
+      "values": [
+        {
+          "canBack": true,
+          "canForward": true,
+          "flags": {
+            "link": true
+          },
+          "linkText": "Next page",
+          "linkUrl": "http://local.buzz.internal/Home/Documents/gecko-next.html",
+          "pageUrl": "http://local.buzz.internal/Home/Documents/gecko-probe.html",
+          "x": 621,
+          "y": 395
+        }
+      ]
+    },
+    {
+      "name": "onNewWindow",
+      "values": [
+        {
+          "features": "",
+          "url": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+        }
+      ]
+    }
+  ]
+}

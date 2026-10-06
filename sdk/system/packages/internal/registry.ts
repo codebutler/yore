@@ -127,11 +127,10 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "gecko.iso",
     // CHANNEL package: the live version + digest come from
     // packages/gecko/latest.json on R2 (sdk/system/packages/internal/channel.js); the fields
-    // below are only the seed / offline fallback. The "Rebuild Gecko engine
-    // disc" workflow (.github/workflows/gecko-disc.yml) builds the engine out
-    // of codebutler/firefox-wasm, packages it with
-    // scripts/build-gecko-iso-package.mjs, and publishes both the versioned
-    // .iso and the pointer — so a republish is pure R2 writes, with no
+    // below are only the seed / offline fallback. gecko-disc.yml verifies and
+    // packages a codebutler/firefox-wasm release as an immutable candidate.
+    // gecko-promote.yml changes the live pointer after Surf verification,
+    // preserving the previous pointer for rollback. Publishing is R2 writes, with no
     // commit-back here and no redeploy. The seed below MUST match the object
     // currently at the seed url — keep it in sync whenever the seed url moves.
     // Current 7.iso is the RELEASE build of fork commit 04d149a — geckoOnContextMenu

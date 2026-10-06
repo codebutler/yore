@@ -2,7 +2,7 @@
 // `StyledTextState`: plain text plus sorted ranges whose colours are retained
 // theme paints, so a token still follows the accent and the mode.
 
-import { colorThemeValue } from "../../platform/renderer/css-color.ts";
+import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 import type {
   StyledTextState,
   TextLinkState,

@@ -1,3 +1,4 @@
+import type { TerminalIO } from "./kernel/futex.ts";
 // Kernel — the process service (§8 of docs/terminal.md). Owns the process
 // table and turns the universal command contract (§9) into running work:
 // spawn(spec) → a Process that runs EITHER a registered JS builtin (shell
@@ -81,6 +82,8 @@ export function createKernel(
     stderr?: Stream;
     pgid?: number;
     winsize?: () => { cols: number; rows: number };
+    stdinIsTty?: boolean;
+    terminal?: TerminalIO;
   }): Process {
     if (!spec || !Array.isArray(spec.argv) || spec.argv.length === 0) {
       throw new Error("spawn: argv must be a non-empty array");
@@ -115,6 +118,8 @@ export function createKernel(
       // Live tty winsize getter (optional) — the WASI runner feeds it to vi's
       // TIOCGWINSZ shim so resize-mid-edit reflows (#119).
       winsize: spec.winsize,
+      stdinIsTty: spec.stdinIsTty,
+      terminal: spec.terminal,
     };
 
     const activeWasiRunner = wasiRunner;

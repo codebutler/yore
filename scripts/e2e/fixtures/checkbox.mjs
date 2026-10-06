@@ -1,5 +1,5 @@
 import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export async function mountCheckboxFixture() {
   const host = document.createElement("div");

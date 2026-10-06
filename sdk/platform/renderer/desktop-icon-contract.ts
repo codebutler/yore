@@ -1,4 +1,5 @@
 import type { ExternalDropFile, GlyphSpec } from "./types.ts";
+import type { FileDragExport } from "./file-transfer-contract.ts";
 
 export interface DesktopArea {
   readonly left: number;
@@ -24,6 +25,7 @@ export interface DesktopIconModel {
   readonly position: DesktopIconPosition;
   readonly fixed?: boolean;
   readonly srcPath?: string | null;
+  readonly prepareExport?: () => Promise<FileDragExport | null>;
   readonly folderDropPath?: string | null;
   readonly onOpen: () => void;
   readonly onContextMenu: (point: { readonly x: number; readonly y: number }) => void;

@@ -2504,6 +2504,13 @@ export const bindings: readonly ServiceBinding[] = [
       );
       return wrapPopover.wrap(r);
     },
+    calculatedLength: (a, _c) =>
+      M.calculatedLength(
+        variant<U_Length>(compact(a.left)),
+        a.operator,
+        variant<U_Length>(compact(a.right)),
+      ),
+    environmentLength: (a, _c) => M.environmentLength(a.name),
     autoLength: (_a, _c) => M.autoLength(),
     contentLength: (_a, _c) => M.contentLength(),
     em: (a, _c) => M.em(a.value),

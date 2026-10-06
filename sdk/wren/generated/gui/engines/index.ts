@@ -12,6 +12,7 @@ import { EngineSurfaceLocationSample } from "./EngineSurfaceLocationSample.ts";
 import { TerminalSurfaceSize } from "./TerminalSurfaceSize.ts";
 import { TerminalMark } from "./TerminalMark.ts";
 import { TerminalViewport } from "./TerminalViewport.ts";
+import { TerminalSearchResult } from "./TerminalSearchResult.ts";
 import { TerminalNotification } from "./TerminalNotification.ts";
 import { TerminalKeySample } from "./TerminalKeySample.ts";
 import { FlashConsoleState } from "./FlashConsoleState.ts";
@@ -40,6 +41,7 @@ export {
   TerminalSurfaceSize,
   TerminalMark,
   TerminalViewport,
+  TerminalSearchResult,
   TerminalNotification,
   TerminalKeySample,
   FlashConsoleState,
@@ -59,7 +61,7 @@ export {
   FlashConsoleStatusEvent,
 };
 
-/** `import "gui/engines" for EngineSurface, TerminalSurface, CameraSource, Wasm4Console, FlashConsole, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalNotification, TerminalKeySample, FlashConsoleState, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent, Wasm4ConsoleOpenFileRequestedEvent, FlashConsoleOpenFileRequestedEvent, FlashConsoleStatusEvent` */
+/** `import "gui/engines" for EngineSurface, TerminalSurface, CameraSource, Wasm4Console, FlashConsole, EngineSurfaceBusySample, EngineSurfaceLocationSample, TerminalSurfaceSize, TerminalMark, TerminalViewport, TerminalSearchResult, TerminalNotification, TerminalKeySample, FlashConsoleState, EngineSurfaceLocation, EngineSurfaceStatusEvent, EngineSurfaceTitleEvent, EngineSurfaceNewWindowEvent, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent, TerminalSurfaceTitleEvent, TerminalSurfaceBellEvent, TerminalSurfaceCwdEvent, TerminalSurfaceClipboardRequestEvent, TerminalSurfaceMarksChangeEvent, Wasm4ConsoleOpenFileRequestedEvent, FlashConsoleOpenFileRequestedEvent, FlashConsoleStatusEvent` */
 export const MODULE = {
   path: "gui/engines",
   file: "sdk/gui/engines.ts",
@@ -74,6 +76,7 @@ export const MODULE = {
     TerminalSurfaceSize,
     TerminalMark,
     TerminalViewport,
+    TerminalSearchResult,
     TerminalNotification,
     TerminalKeySample,
     FlashConsoleState,

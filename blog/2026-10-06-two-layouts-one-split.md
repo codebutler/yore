@@ -412,6 +412,10 @@ belong to the window system, two tiers above the toolkit. So they arrive the
 way the window stack already does: through a late-bound slot,
 `sdk/platform/desktop-area.ts`. The window system installs `workArea()` and
 `normalFrame(frameId)`, and the layout asks without knowing who answers.
+The review found an older bug under the new one. A snapped window dragged
+out by its titlebar kept its snap region and pre-snap rect, so the layout
+would have stored a frame the window had already left. A user drag or resize
+now ends the snap in the window system, too.
 Wrench's editor windows also kept the title they opened with after a Save
 As. Their label is now a signal.
 

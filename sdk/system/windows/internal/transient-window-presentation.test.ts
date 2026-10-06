@@ -72,6 +72,12 @@ test("sheets restrict their parent, nested modals restrict the desktop, and dism
       { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
       null,
     );
+    expect(host.system.modalityState()).toEqual({
+      modalOpen: false,
+      sheetOpen: true,
+      modalPolicyCount: 0,
+      sheetPolicyCount: 1,
+    });
     expect(host.system.inputWindow(parent)).toBe(sheet);
     expect(host.system.inputWindow(other)).toBe(other);
     parent.applyFrameState({ minimized: true });
@@ -82,16 +88,66 @@ test("sheets restrict their parent, nested modals restrict the desktop, and dism
       { app: "dialog", title: "Modal", modal: true, width: 200, height: 100, body: new Box() },
       null,
     );
+    expect(host.system.modalityState()).toEqual({
+      modalOpen: true,
+      sheetOpen: true,
+      modalPolicyCount: 1,
+      sheetPolicyCount: 1,
+    });
     expect(host.system.inputWindow(parent)).toBe(modal);
     expect(host.system.inputWindow(other)).toBe(modal);
     expect(host.system.inputWindow(sheet)).toBe(modal);
     await closeWindowPresentation(modal);
     expect(modal.lifecycle).toBe("disposed");
+    expect(host.system.modalityState().modalOpen).toBe(false);
     expect(host.system.inputWindow(parent)).toBe(sheet);
     await closeWindowPresentation(sheet);
     expect(sheet.lifecycle).toBe("disposed");
+    expect(host.system.modalityState().sheetOpen).toBe(false);
     expect(host.system.inputWindow(parent)).toBe(parent);
     expect(host.environment.mountedRoots).toBe(2);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a screen modal and its nested sheets keep ordered semantic z slots through activation and disposal", async () => {
+  const host = fixture();
+  try {
+    const ordinary = await host.mount("Ordinary");
+    const modal = await host.mounts.mountWindow(
+      { app: "dialog", title: "Modal", modal: true, width: 200, height: 100, body: new Box() },
+      null,
+    );
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: modal, width: 180, height: 90, body: new Box() },
+      null,
+    );
+    const nested = await host.mounts.mountWindow(
+      { app: "dialog", title: "Nested", sheet, width: 160, height: 80, body: new Box() },
+      null,
+    );
+    const z = (win: typeof modal) => win.authoredGeometry().zIndex!;
+    expect(z(sheet)).toBe(z(modal) + 2);
+    expect(z(nested)).toBe(z(sheet) + 2);
+    expect(host.system.inputWindow(ordinary)).toBe(nested);
+
+    host.system.bringToFront(modal);
+    expect(z(sheet)).toBe(z(modal) + 2);
+    expect(z(nested)).toBe(z(sheet) + 2);
+
+    await closeWindowPresentation(nested);
+    expect(host.system.inputWindow(ordinary)).toBe(sheet);
+    await closeWindowPresentation(sheet);
+    expect(host.system.inputWindow(ordinary)).toBe(modal);
+    await closeWindowPresentation(modal);
+    expect(host.system.inputWindow(ordinary)).toBe(ordinary);
+    expect(host.system.modalityState()).toEqual({
+      modalOpen: false,
+      sheetOpen: false,
+      modalPolicyCount: 0,
+      sheetPolicyCount: 0,
+    });
   } finally {
     host.dispose();
   }

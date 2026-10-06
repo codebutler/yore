@@ -3,7 +3,7 @@ import { createBreakpointStore } from "./debug-model.ts";
 import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, ToolButton, type ToolPalette, Window } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
@@ -13,7 +13,8 @@ import { buildWrenchView } from "./view.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 
-afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+let releaseStorage = () => {};
+afterEach(() => releaseStorage());
 
 function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
   // Mounted in a recording UI environment: the view's popups (right-click
@@ -47,13 +48,8 @@ function hiddenIn(node: WidgetNode, root: WidgetNode): boolean {
 
 function setup() {
   const values = new Map<string, string>();
-  setPersistentValueStore({
-    read: (name) => values.get(name) ?? null,
-    write: (name, value) => {
-      values.set(name, value);
-      return true;
-    },
-  });
+  releaseStorage();
+  releaseStorage = bindTestStorage(values);
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const installed: CodeHistory[] = [];

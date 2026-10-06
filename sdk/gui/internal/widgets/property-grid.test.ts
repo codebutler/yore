@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -603,26 +603,30 @@ test("values that differ from their defaults are bold; without defaults nothing 
 
 test("the column divider drags the name width on every row and persists it", () => {
   const store = new Map<string, string>();
-  setPersistentValueStore({
-    read: (k) => store.get(k) ?? null,
-    write: (k, v) => (store.set(k, v), true),
-  });
-  const renderer = new RecordingRenderer();
-  const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
-  const mounted = grid.mount(renderer, "root");
-  expect(grid.nameWidth()).toBe(110);
-  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
-  drag(renderer, handle.id, "start", 0);
-  drag(renderer, handle.id, "move", 30);
-  expect(grid.nameWidth()).toBe(140);
-  expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({ unit: "px", value: 140 });
-  drag(renderer, handle.id, "end", 30);
-  expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
-  mounted.dispose();
+  const releaseStorage = bindTestStorage(store);
+  try {
+    const renderer = new RecordingRenderer();
+    const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
+    const mounted = grid.mount(renderer, "root");
+    expect(grid.nameWidth()).toBe(110);
+    const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+    drag(renderer, handle.id, "start", 0);
+    drag(renderer, handle.id, "move", 30);
+    expect(grid.nameWidth()).toBe(140);
+    expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({
+      unit: "px",
+      value: 140,
+    });
+    drag(renderer, handle.id, "end", 30);
+    expect(store.get("yore-splitter.test.grid.columns")).toBe("140");
+    mounted.dispose();
 
-  // A second grid under the same key starts at the stored width.
-  expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
-  expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+    // A second grid under the same key starts at the stored width.
+    expect(new PropertyGrid({ persistKey: "test.grid" }).nameWidth()).toBe(140);
+    expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
+  } finally {
+    releaseStorage();
+  }
 });
 
 test("the description pane follows the selection and hides without descriptions", () => {

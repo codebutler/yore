@@ -880,7 +880,11 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   } else if (it.trailingIconName) {
     row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
-  if (it.shortcut) row.child(new Span(it.shortcut).flexNone().mL(16).opacity(0.55));
+  // Key glyphs the UI face lacks (⌘, ⇧, ⇥) fall back to a font with a taller
+  // line; a fixed line height keeps a row with a shortcut as tall as one
+  // without (⌃⇥ grew Surf's Next Tab row from 26px to 41px).
+  if (it.shortcut)
+    row.child(new Span(it.shortcut).flexNone().mL(16).opacity(0.55).lineHeight(1));
   if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);

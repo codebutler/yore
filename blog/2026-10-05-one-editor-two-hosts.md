@@ -1055,3 +1055,13 @@ changes their child paths. Conversion now uses the preserved order of existing
 lists to identify the original containers, and a nested regression proves it
 does not rewrite item contents. Partial selection still needs list splitting;
 it currently rejects rather than converting unselected items.
+
+Partial conversion now splits lists while preserving the numbering of untouched
+fragments, including reversed lists and item-level value resets. Selection
+verification initially failed for an unexpected reason: its endpoints covered
+exactly the right text, but Selection.toString returned nothing. Computed styles
+showed the temporary fixture's list items still had the desktop's universal
+user-select:none rule. Giving the fixture the existing selectable-surface class
+made the text check pass; no editor workaround was needed. Keeping endpoint and
+style diagnostics made the distinction visible instead of turning a fixture
+problem into a selection patch.

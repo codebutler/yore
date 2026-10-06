@@ -87,12 +87,16 @@ test("whole-list conversion preserves bare items, IDs and source undo", () => {
   expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
 });
 
-test("partial list conversion rejects atomically until list splitting is supported", () => {
+test("partial list conversion changes only the selected item", () => {
   const owner = new RichEditingSession("<ul><li>one</li><li>two</li></ul>", options);
   select(owner, 1, 2);
   const before = owner.snapshot();
-  expect(() => owner.input({ type: "create-list", kind: "OL" })).toThrow("list splitting");
-  expect(owner.snapshot().document).toBe(before.document);
+  expect(owner.input({ type: "create-list", kind: "OL" }).document.current.html).toBe(
+    "<ol><li>one</li></ol><ul><li>two</li></ul>",
+  );
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(
+    before.document.current.source,
+  );
 });
 
 test("nested conversion targets original lists even when paragraph normalization changes paths", () => {
@@ -105,4 +109,24 @@ test("nested conversion targets original lists even when paragraph normalization
     '<ol id="outer"><li>intro<b>bold</b><ol id="inner"><li>one</li><li>two</li></ol></li></ol>',
   );
   expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("partial numbered-list conversion preserves trailing ordinals and unique IDs", () => {
+  const source = '<ol id="numbers" start="5"><li>a</li><li value="10">b</li><li>c</li></ol>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 2, 3);
+  const converted = owner.input({ type: "create-list", kind: "UL" });
+  expect(converted.document.current.html).toBe(
+    '<ol id="numbers" start="5"><li>a</li></ol><ul><li value="10">b</li></ul><ol start="11"><li>c</li></ol>',
+  );
+  expect(converted.state.selection).toEqual({ anchor: 2, focus: 3 });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("reversed fragments retain their original implicit numbering", () => {
+  const owner = new RichEditingSession("<ol reversed><li>a</li><li>b</li><li>c</li></ol>", options);
+  select(owner, 2, 3);
+  expect(owner.input({ type: "create-list", kind: "UL" }).document.current.html).toBe(
+    '<ol reversed="" start="3"><li>a</li></ol><ul><li>b</li></ul><ol reversed="" start="1"><li>c</li></ol>',
+  );
 });

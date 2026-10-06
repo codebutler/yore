@@ -400,3 +400,35 @@ export async function probeRichListConversion() {
       oneUndo: converted.undo.length === 1, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichPartialListConversion() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const results = [];
+  for (const fixture of [
+    { source: '<ol id="numbers" start="5"><li>a</li><li value="10">b</li><li>c</li></ol>', starts: [5, 11], reversed: false },
+    { source: '<ol id="numbers" reversed><li>a</li><li>b</li><li>c</li></ol>', starts: [3, 1], reversed: true },
+  ]) {
+    const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+    const controller = new RichEditingController(() => false, async (value, signal) => {
+      const projection = await buildRichTextProjection(document, value.root, { signal });
+      return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+    });
+    try {
+      const initial = await controller.open(fixture.source);
+      await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+        command: { type: "select", selection: { anchor: 2, focus: 3 } } });
+      await controller.input({ type: "create-list", kind: "UL" });
+      const lists = [...host.children];
+      const split = lists.map(node => node.tagName).join() === "OL,UL,OL";
+      const numbering = lists[0].start === fixture.starts[0] && lists[2].start === fixture.starts[1] && lists[0].reversed === fixture.reversed && lists[2].reversed === fixture.reversed;
+      const uniqueId = host.querySelectorAll('[id="numbers"]').length === 1;
+      const selectionText = getSelection().toString();
+      const selectionEndpoints = { userSelect: getComputedStyle(host).userSelect, leafUserSelect: getComputedStyle(getSelection().anchorNode.parentElement).userSelect, leafDisplay: getComputedStyle(getSelection().anchorNode.parentElement).display, anchorText: getSelection().anchorNode?.textContent, focusText: getSelection().focusNode?.textContent, anchor: getSelection().anchorNode?.nodeName, anchorOffset: getSelection().anchorOffset, focus: getSelection().focusNode?.nodeName, focusOffset: getSelection().focusOffset };
+      const selected = selectionText === "b";
+      const restored = await controller.input({ type: "undo" });
+      results.push({ split, numbering, uniqueId, selected, selectionText, selectionEndpoints, exactSource: restored.current.source === fixture.source });
+    } finally { await controller.dispose(); host.remove(); }
+  }
+  return results;
+}

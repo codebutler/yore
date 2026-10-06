@@ -1462,3 +1462,23 @@ covers this distinction. The rich suite passes 158 tests/1,449 assertions; six
 browser checks verify actual bullet markers, retained bare items/emphasis/ID,
 removed numbering attributes, directional selection, one undo and exact source
 restoration. Production list toolbar wiring remains outstanding.
+
+### Partial-list conversion with preserved numbering
+
+Selected items can now split an existing list into alternating converted and
+untouched fragments. Items and nested content are retained, selection boundaries
+are remapped through fragment expansion, and only the first fragment keeps the
+original list ID. Unselected OL fragments receive the original first-item ordinal,
+including reversed default starts and explicit LI value resets. Integer precision
+outside the supported exact range rejects rather than silently rounding numbering.
+Mixed list/non-list merging, removal and indentation remain outstanding.
+
+The rich suite passes 160 tests/1,453 assertions; the full suite passes 7,096
+with 45 conditional skips, zero failures and 153,072 assertions. Ten browser
+checks pass across ordinary and reversed lists: splitting, DOM numbering values,
+unique IDs, selected text and exact-source undo. The first selected-text check
+failed despite correct endpoints because the temporary projection fixture's
+LI nodes inherited the desktop universal user-select:none rule. Diagnostics
+confirmed that rule at the leaf; the fixture now uses the existing documented
+.yore-selectable class. No editor selection workaround or gate relaxation was
+needed. The retained diagnostics expose both endpoint and computed-style evidence.

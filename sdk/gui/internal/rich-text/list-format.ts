@@ -1,3 +1,4 @@
+import { convertRichLists } from "./list-conversion.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { selectedRichParagraphs } from "./block-format.ts";
 import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
@@ -65,7 +66,7 @@ export function createRichList(
     collect(state.current.root);
     if (sourceLists.length !== normalizedLists.length)
       throw new Error("Rich list normalization changed list identity");
-    const conversions = new Set<RichHtmlNode>();
+    const conversions = new Map<RichHtmlNode, ReadonlySet<number>>();
     for (const list of new Set(existing)) {
       if (!list || list.tagName === kind) continue;
       const selectedItems = new Set<RichHtmlNode>();
@@ -74,49 +75,22 @@ export function createRichList(
         while (parents.get(item) && parents.get(item) !== list) item = parents.get(item)!;
         if (parents.get(item) === list && item.tagName === "LI") selectedItems.add(item);
       }
-      const items = list.childNodes.filter((child) => child.tagName === "LI");
-      if (!items.length || items.some((item) => !selectedItems.has(item)))
-        throw new Error("Partial rich list conversion requires list splitting");
+
       const sourceList = sourceLists[normalizedLists.indexOf(list)];
-      if (!sourceList || sourceList.tagName !== list.tagName)
+      if (
+        !sourceList ||
+        sourceList.tagName !== list.tagName ||
+        sourceList.childNodes.length !== list.childNodes.length
+      )
         throw new Error("Rich list conversion requires stable list ancestry");
-      conversions.add(sourceList);
+      conversions.set(
+        sourceList,
+        new Set(list.childNodes.flatMap((child, i) => (selectedItems.has(child) ? [i] : []))),
+      );
     }
-    const convert = (node: RichHtmlNode): RichHtmlNode => {
-      const target = conversions.has(node);
-      const attributes = { ...node.attributes };
-      if (target) {
-        delete attributes.start;
-        delete attributes.reversed;
-        delete attributes.type;
-      }
-      return {
-        ...node,
-        ...(target ? { tagName: kind, attributes } : {}),
-        childNodes: node.childNodes.map(convert),
-      };
-    };
-    const converted = convert(state.current.root);
-    return transactRichDocument(
-      state,
-      {
-        baseRevision: state.revision,
-        label: kind === "UL" ? "Bulleted list" : "Numbered list",
-        edits: [
-          {
-            type: "children",
-            path: [],
-            from: 0,
-            to: state.current.root.childNodes.length,
-            children: converted.childNodes,
-          },
-        ],
-        selection: state.current.selection,
-        treeSelection: state.current.treeSelection,
-      },
-      options,
-    );
+    return convertRichLists(state, conversions, kind, options);
   }
+
   const points = [normalized.selection.anchor, normalized.selection.focus].map((point) => ({
     node: resolveRichTreePoint(normalized.root, point) as RichHtmlNode,
     offset: point.offset,

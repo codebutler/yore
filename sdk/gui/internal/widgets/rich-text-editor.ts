@@ -342,6 +342,11 @@ export class RichTextEditor extends Widget {
     return this.onRichTextInputEvent((event) => handler(event.sample));
   }
 
+  /** Failed host input retains the original rejection value. */
+  onError(handler: (error: unknown) => void): this {
+    return this.onRichTextErrorEvent((event) => handler(event.error));
+  }
+
   onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
     return this.onRichTextPasteEvent((event) => ({
       type: "rich-text-paste",

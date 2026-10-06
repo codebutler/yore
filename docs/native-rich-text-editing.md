@@ -2682,3 +2682,13 @@ the recipe had equated `contenteditable="false"` with application read-only stat
 It now uses the explicit `aria-readonly` state and retains the text cursor for an
 editable shared owner. The nine-check journey was repeated after that correction,
 and the corrected full screenshot matches the reference content and chrome.
+
+### Visible host input failures
+
+RichTextEditor now exposes a typed `onError` event carrying the original rejection
+value. The DOM host reports failed startup/input through that event, and Page
+shows an operation failure notification while retaining its existing dirty/save
+semantics. The widget test checks error object identity. The production repro's
+`rejectInput` sends a synthetic unsupported `beforeinput` intention; the event is
+prevented, Page displays its notification, and source/history stay unchanged.
+This tests the actual host-to-app reporting path, not OS IME failure acceptance.

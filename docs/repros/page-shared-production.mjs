@@ -54,3 +54,39 @@ export async function finish(id) {
     throw new Error(`Shared Page journey failed: ${JSON.stringify(checks)}`);
   return checks;
 }
+
+// Synthetic unsupported browser intention, not physical keyboard evidence.
+// The real Page notification should read "Could not apply the editor operation."
+export async function rejectInput(id) {
+  const page = await entry(id);
+  const original = page.surface.getHtml();
+  const history = JSON.stringify(page.surface.history());
+  let received;
+  const failure = new Promise(resolve => { received = resolve; });
+  page.surface.onError(received);
+  function receiver(root) {
+    for (const node of root.querySelectorAll("*")) {
+      if (node.getAttribute("aria-label") === "Rich text input") return node;
+      if (node.shadowRoot) {
+        const found = receiver(node.shadowRoot);
+        if (found) return found;
+      }
+    }
+  }
+  const input = receiver(document);
+  if (!input) throw new Error("Missing rich input receiver");
+  const event = new InputEvent("beforeinput", {
+    inputType: "insertTranspose", bubbles: true, cancelable: true, composed: true,
+  });
+  input.dispatchEvent(event);
+  const error = await failure;
+  const checks = {
+    prevented: event.defaultPrevented,
+    error: error.message === "Unsupported rich text browser input: insertTranspose",
+    unchanged: page.surface.getHtml() === original,
+    history: JSON.stringify(page.surface.history()) === history,
+  };
+  if (Object.values(checks).some(value => !value))
+    throw new Error(`Shared input failure probe failed: ${JSON.stringify(checks)}`);
+  return checks;
+}

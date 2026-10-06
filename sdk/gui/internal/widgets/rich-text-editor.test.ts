@@ -49,11 +49,19 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
   let inputType = "";
+  let failure: unknown;
   editor
+    .onError((error) => {
+      failure = error;
+    })
     .onInput((sample) => void (inputType = sample.inputType))
     .onPaste((sample) => ({ insertText: sample.text.toUpperCase() }))
     .onCustomLinkPolicy((href) => href.startsWith("yore://"));
   editor.mount(renderer, "page");
+
+  const originalFailure = { reason: "input rejected" };
+  renderer.emit({ type: "rich-text-error", id: editor.id, error: originalFailure });
+  expect(failure).toBe(originalFailure);
 
   expect(
     renderer.emit({

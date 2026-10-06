@@ -482,6 +482,11 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   }
 
   // ── surface events ────────────────────────────────────────────────────────
+  surface.onError((error) => {
+    if (!active()) return;
+    console.error("[page] editing failed:", error);
+    notify("Could not apply the editor operation.", { title: "Page", timeout: 5000 });
+  });
   surface.onInput((sample) => {
     markDocumentEdited(entry.win);
     scheduleSave(pageInputLabel(sample.inputType) ?? undefined);

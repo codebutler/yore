@@ -3828,12 +3828,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const owner = tree.inputs.attachRichEditing(attachment.id, (value, signal) =>
       surface.preparePresentation(value, signal),
     );
-    surface.attachSharedInput(owner, (error) =>
-      console.error("[rich-editor] input failed:", error),
-    );
-    void owner
-      .open("")
-      .catch((error: unknown) => console.error("[rich-editor] open failed:", error));
+    const reportFailure = (error: unknown) => {
+      console.error("[rich-editor] editing failed:", error);
+      tree.events({ type: "rich-text-error", id: attachment.id, error });
+    };
+    surface.attachSharedInput(owner, reportFailure);
+    void owner.open("").catch(reportFailure);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {

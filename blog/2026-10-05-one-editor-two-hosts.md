@@ -1496,3 +1496,9 @@ retirement; the repeatable probe checks a genuinely fresh owner and empty histor
 The screenshot comparison caught one more browser assumption: disabling native
 `contenteditable` also painted the document as read-only. Styling now follows the
 actual editing permission, restoring the original background and text cursor.
+
+Input rejection also needs to cross the ownership boundary. The host now sends
+the original failure through a typed widget event so Page can notify the user;
+console output alone was insufficient. A rejected browser input intention leaves
+the document and its history untouched, while the actual Page notification makes
+the failure visible.

@@ -1502,6 +1502,7 @@ export interface InteractionState {
   readonly word?: boolean;
   readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
+  readonly richTextError?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
   readonly richTextLink?: boolean;
@@ -1971,6 +1972,11 @@ export type WidgetEvent =
       readonly type: "rich-text-input";
       readonly id: WidgetId;
       readonly sample: RichTextInputSample;
+    }
+  | {
+      readonly type: "rich-text-error";
+      readonly id: WidgetId;
+      readonly error: unknown;
     }
   | {
       readonly type: "rich-text-paste";

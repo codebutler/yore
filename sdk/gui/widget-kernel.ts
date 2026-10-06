@@ -370,6 +370,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "key") return "keyboard";
   if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
+  if (type === "rich-text-error") return "richTextError";
   if (type === "rich-text-paste") return "richTextPaste";
   if (type === "rich-text-selection") return "richTextSelection";
   if (type === "rich-text-link") return "richTextLink";
@@ -701,6 +702,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-input", handler, phase);
+  }
+
+  protected onRichTextErrorEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-error" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-error", handler, phase);
   }
 
   onRichTextPasteEvent(

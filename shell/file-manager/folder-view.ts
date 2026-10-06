@@ -1,3 +1,5 @@
+import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
 // Miller columns (the NeXT/Finder column browser).
@@ -522,7 +524,7 @@ export function createFolderView(opts: {
       if (!at) return;
       openIconMenu(x, y, menuEntry(at.entry), {
         onOpen: (en) => onOpen(en as FolderEntry),
-        onRename: (onCommit) => void at.tile.beginRename().then((name) => name && onCommit(name)),
+        onRename: (onCommit) => void commitFileTileRename(at.tile, onCommit),
         parent: opts.parent ?? null,
       });
     });
@@ -531,6 +533,7 @@ export function createFolderView(opts: {
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
       });
     });
 
@@ -743,17 +746,17 @@ export function createFolderView(opts: {
         if (!entry) return;
         openIconMenu(event.x, event.y, menuEntry(entry), {
           onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) =>
-            void rowLabels
-              .get(entry.path)
-              ?.beginRename()
-              .then((name) => name && onCommit(name)),
+          onRename: (onCommit) => {
+            const label = rowLabels.get(entry.path);
+            if (label) void commitIconGridLabelRename(label, onCommit);
+          },
           parent: opts.parent ?? null,
         });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
           onRefresh: () => refresh(),
+          parent: opts.parent ?? null,
         });
       })
       .persist("folder-view.list");
@@ -880,7 +883,10 @@ export function createFolderView(opts: {
     const strip = new Box().flexRow().items("stretch").grow().minH(0).minW(0).scrollX();
     // Right-click past the last column acts on the deepest open folder.
     strip.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, browsedFolder(), { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, browsedFolder(), {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     return strip;
@@ -989,7 +995,10 @@ export function createFolderView(opts: {
       focusEntry(path === currentPath ? null : path);
     });
     box.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, path, { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, path, {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     if (isFolderWritable(path)) configureFolderDropTarget(box, path);
@@ -1065,11 +1074,10 @@ export function createFolderView(opts: {
     row.onRightClick((event) => {
       openIconMenu(event.x, event.y, menuEntry(entry), {
         onOpen: (value) => onOpen(value as FolderEntry),
-        onRename: (onCommit) =>
-          void column.labels
-            .get(entry.path)
-            ?.beginRename()
-            .then((name) => name && onCommit(name)),
+        onRename: (onCommit) => {
+          const label = column.labels.get(entry.path);
+          if (label) void commitIconGridLabelRename(label, onCommit);
+        },
         parent: opts.parent ?? null,
       });
       return { type: "consume" };

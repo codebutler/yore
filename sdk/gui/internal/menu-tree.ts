@@ -422,7 +422,9 @@ export class Menu {
 
   /** Picks the item from code: its Click handlers run. */
   click(): this {
-    for (const fn of this.#clicks.slice()) fn();
+    for (const fn of this.#clicks.slice()) {
+      void Promise.resolve(fn()).catch((error) => console.error("[menu] action rejected:", error));
+    }
     return this;
   }
 

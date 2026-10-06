@@ -1,3 +1,4 @@
+import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 import { screensaverActive } from "../../sdk/system/screensaver/internal/active.ts";
 // The desktop's existing icon, selection and drag behavior, expressed with the
 // common toolkit. File/native input remains in the renderer's typed contracts.
@@ -10,7 +11,7 @@ import {
   foregroundColor,
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
-import { SelectionMarquee, beginIconGridLabelRenameAt } from "../../sdk/gui/desktop.ts";
+import { SelectionMarquee } from "../../sdk/gui/desktop.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type {
   DesktopArea,
@@ -405,10 +406,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     dispose,
     beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {
       const label = views.get(id)?.label;
-      if (label && !disposed)
-        void beginIconGridLabelRenameAt(label, label.rect().width).then(
-          (name) => name && onCommit(name),
-        );
+      if (label && !disposed) void commitIconGridLabelRename(label, onCommit, label.rect().width);
     },
     install() {
       if (disposed || installed) return () => {};

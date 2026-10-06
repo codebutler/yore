@@ -341,7 +341,7 @@ export function createUserFs({
       return storage.read(async (tx) => pathOf(tx, await tx.getRecord(id)));
     },
 
-    renameById(id, { parentId, name } = {}) {
+    renameById(id, { parentId, name, overwrite = true } = {}) {
       return storage.write(async (tx) => {
         const record = await tx.getRecord(id);
         if (!record) throw new Error("ENOENT: id " + id);
@@ -355,6 +355,7 @@ export function createUserFs({
         }
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
+          if (!overwrite) throw new Error("EEXIST: " + nextName);
           await tx.purgeVersions(clash.id);
           await tx.deleteRecord(clash.id);
         }

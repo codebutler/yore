@@ -1,7 +1,7 @@
 // A Menu is a retained tree: rows are read at each open, an item sits in one
 // submenu at a time, and a shortcut picks only an item the user could reach.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { root, signal } from "../../std/signal.ts";
 import { Menu, menuForShortcut, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
@@ -211,4 +211,20 @@ describe("Menu", () => {
     on.set(false);
     expect(item.isChecked()).toBe(true);
   });
+});
+
+test("menu observes a rejected asynchronous command", async () => {
+  const failure = new Error("file operation rejected");
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    new Menu("Delete")
+      .onClick(async () => {
+        throw failure;
+      })
+      .click();
+    await Promise.resolve();
+    expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
+  } finally {
+    log.mockRestore();
+  }
 });

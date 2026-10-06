@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T23:08:54Z</updated>
+  <updated>2026-10-06T02:54:56Z</updated>
+  <entry>
+    <title>A file history should not know which desktop opened it</title>
+    <id>2026-10-06-shared-filesystem-policy</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-shared-filesystem-policy.md"/>
+    <published>2026-10-06T02:54:56Z</published>
+    <updated>2026-10-06T02:54:56Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="filesystem"/>
+    <category term="sqlite"/>
+    <summary>Browser and native file operations now share one dispatcher and one inode/history engine. Moving the boundary exposed two existing GUI bugs and made data-preservation tests more valuable than another native feature implementation.</summary>
+    <content type="text/markdown" src="2026-10-06-shared-filesystem-policy.md"/>
+  </entry>
   <entry>
     <title>The music was playing. The picture was zero pixels tall.</title>
     <id>2026-10-05-hearing-the-shared-desktop</id>

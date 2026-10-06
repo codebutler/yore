@@ -46,3 +46,28 @@ export function removeRichOwnDecoration(
     style: `${attributes.style ?? ""}; text-decoration-line: ${remaining.join(" ") || "none"}${own.important ? " !important" : ""}`,
   };
 }
+
+/** Paint just the removed line on an unselected inline segment. The segment is
+ * placed directly inside the original block, retaining its font/color context. */
+export function richDecorationSegmentAttributes(
+  attributes: Readonly<Record<string, string>>,
+  mark: RichDecorationMark,
+): Readonly<Record<string, string>> {
+  const declarations = parseRichStyle(attributes.style ?? "");
+  if (declarations.some((value) => value.property === "all" && value.validity !== "invalid"))
+    throw new Error("Block decoration redistribution does not yet resolve all resets");
+  const paint = declarations.filter(
+    (value) =>
+      value.property === "text-decoration" ||
+      value.property.startsWith("text-decoration-") ||
+      value.property === "text-underline-offset" ||
+      value.property === "text-underline-position",
+  );
+  const style = paint.map(
+    (value) => `${value.property}: ${value.value}${value.important ? " !important" : ""}`,
+  );
+  style.push(
+    `text-decoration-line: ${mark === "underline" ? "underline" : "line-through"} !important`,
+  );
+  return { style: style.join("; ") };
+}

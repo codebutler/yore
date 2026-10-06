@@ -1183,3 +1183,10 @@ formatter now splits inline CSS carriers and overrides only their line list,
 respecting declaration priority. Browser computed styles verify the remaining
 paint. Unresolved variables reject before mutation; partial block-level decoration
 removal remains explicit work rather than a pretend success.
+
+Paragraph decorations need a different removal strategy from inline wrappers.
+Splitting the paragraph would change layout, so the formatter keeps the block,
+removes its propagated line and restores that line only around unselected inline
+segments. The wrappers sit directly under the original paragraph: a red underline
+must stay red even when the words inside it are blue. The browser probe checks
+that distinction together with unchanged paragraph geometry and exact undo.

@@ -788,3 +788,32 @@ export async function probeRichCssDecorationRemoval() {
     return { removed, paintPreserved, neighbors, linkPreserved, oneUndo, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichParagraphDecoration() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p id="paragraph" style="color:red;text-decoration:underline line-through wavy currentColor"><b id="strong" style="color:blue">abcd</b></p>';
+  try {
+    const initial = await controller.open(source);
+    const before = host.querySelector("p").getBoundingClientRect();
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor: 3, focus: 1 } } });
+    const changed = await controller.apply({ session: controller.session, baseRevision: selected.state.revision, command: { type: "mark", label: "Underline", mark: "underline", enabled: false, range: { from: 1, to: 3 } } });
+    const paragraph = host.querySelector("p"), after = paragraph.getBoundingClientRect();
+    const children = [...paragraph.children];
+    const paragraphPaint = getComputedStyle(paragraph);
+    const unselected = children.filter(child => child.tagName === "SPAN");
+    const remaining = paragraphPaint.textDecorationLine === "line-through" && paragraphPaint.textDecorationStyle === "wavy";
+    const restored = unselected.length === 2 && unselected.every(child => { const style = getComputedStyle(child); return style.textDecorationLine === "underline" && style.textDecorationColor === "rgb(255, 0, 0)" && style.textDecorationStyle === "wavy"; });
+    const textColor = [...host.querySelectorAll("b")].every(child => getComputedStyle(child).color === "rgb(0, 0, 255)");
+    const selection = getSelection().toString() === "bc" && changed.state.selection.anchor === 3;
+    const geometry = before.width === after.width && before.height === after.height;
+    const ids = host.querySelectorAll("#paragraph").length === 1 && host.querySelectorAll("#strong").length === 1;
+    const undo = await controller.input({ type: "undo" });
+    return { remaining, restored, textColor, selection, geometry, ids, exactSource: undo.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

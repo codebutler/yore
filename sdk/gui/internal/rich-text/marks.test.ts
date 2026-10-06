@@ -224,3 +224,63 @@ test("CSS decoration priority preserves unselected runs and repeated removal is 
   ).toBe(changed);
   expect(undoRichDocument(changed, changed.revision).current.source).toBe(source);
 });
+
+test("partial paragraph decoration removal retains the block and redistributes only the removed line", () => {
+  const source =
+    '<p id="paragraph" style="text-decoration:underline line-through wavy red"><b id="strong">abcd</b></p>';
+  const state = createRichDocument(source, { policy });
+  const selected = transactRichDocument(
+    state,
+    {
+      baseRevision: state.revision,
+      label: "Selection",
+      edits: [],
+      selection: { anchor: 3, focus: 1 },
+    },
+    { policy },
+  );
+  const changed = markRichDocument(
+    selected,
+    {
+      baseRevision: selected.revision,
+      label: "Underline",
+      mark: "underline",
+      enabled: false,
+      range: { from: 1, to: 3 },
+    },
+    { policy },
+  );
+  expect(changed.current.root.childNodes).toHaveLength(1);
+  const paragraph = changed.current.root.childNodes[0];
+  expect(paragraph.tagName).toBe("P");
+  expect(paragraph.attributes.id).toBe("paragraph");
+  expect(paragraph.attributes.style).toContain("text-decoration-line: line-through");
+  expect(paragraph.childNodes.map((node) => node.tagName)).toEqual(["SPAN", "B", "SPAN"]);
+  expect(paragraph.childNodes[0].attributes.style).toContain(
+    "text-decoration-line: underline !important",
+  );
+  expect(changed.current.html.match(/id="strong"/g)).toHaveLength(1);
+  expect(changed.current.selection).toEqual({ anchor: 3, focus: 1 });
+  expect(changed.undo).toHaveLength(1);
+  expect(undoRichDocument(changed, changed.revision).current.source).toBe(source);
+});
+
+test("unsupported block paint resets fail before publication", () => {
+  const source = '<p style="all:initial;text-decoration:underline">abcd</p>';
+  const state = createRichDocument(source, { policy });
+  expect(() =>
+    markRichDocument(
+      state,
+      {
+        baseRevision: state.revision,
+        label: "Underline",
+        mark: "underline",
+        enabled: false,
+        range: { from: 1, to: 3 },
+      },
+      { policy },
+    ),
+  ).toThrow("does not yet resolve all resets");
+  expect(state.current.source).toBe(source);
+  expect(state.undo).toHaveLength(0);
+});

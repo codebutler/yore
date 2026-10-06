@@ -1,4 +1,5 @@
 import {
+  richDecorationSegmentAttributes,
   richOwnDecoration,
   removeRichOwnDecoration,
 } from "../../../platform/renderer/rich-text-decoration.ts";
@@ -126,6 +127,44 @@ export function setRichInlineMark(
   const remove = (node: RichHtmlNode): readonly RichHtmlNode[] => {
     if (!overlaps(node) || atomic(node)) return [node];
     if (matches(node)) {
+      const block = (options.isBlock ?? ((tag) => BLOCK_TAGS.has(tag)))(node.tagName ?? "");
+      if (block && (mark === "underline" || mark === "strikeThrough")) {
+        // A block must keep its identity and geometry. Remove its propagated
+        // line, then restore that line only on unselected inline segments.
+        const pieces = node.childNodes.flatMap(partition);
+        if (!pieces.some((piece) => piece.selected)) return [node];
+        if (pieces.some((piece) => !piece.selected)) {
+          if (
+            pieces.some((piece) =>
+              (options.isBlock ?? ((tag) => BLOCK_TAGS.has(tag)))(piece.node.tagName ?? ""),
+            )
+          )
+            throw new Error("Nested block decoration redistribution is not implemented");
+          const attributes = removeRichOwnDecoration(node.tagName ?? "", node.attributes, mark);
+          const paint = richDecorationSegmentAttributes(node.attributes, mark);
+          const childNodes: RichHtmlNode[] = [];
+          let unselected: RichHtmlNode[] = [];
+          const flush = () => {
+            if (unselected.length)
+              childNodes.push({
+                nodeType: 1,
+                namespace: htmlNamespace,
+                tagName: "SPAN",
+                attributes: paint,
+                childNodes: unselected,
+              });
+            unselected = [];
+          };
+          for (const piece of pieces) {
+            if (piece.selected) {
+              flush();
+              childNodes.push(...strip(piece.node));
+            } else unselected.push(piece.node);
+          }
+          flush();
+          return [{ ...node, attributes, childNodes }];
+        }
+      }
       const pieces = partition(node);
       if (!pieces.some((piece) => piece.selected)) return [node];
       return pieces.flatMap((piece) => (piece.selected ? strip(piece.node) : [piece.node]));

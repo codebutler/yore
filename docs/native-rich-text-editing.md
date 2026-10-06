@@ -1814,3 +1814,24 @@ caret-mark browser checks also pass. This is synthetic browser evidence only.
 All four configured gates pass: 7,149 tests, 45 conditional skips, zero failures,
 153,235 assertions across 839 files. The focused rich suite passes 212 tests and
 1,612 assertions.
+
+### Partial paragraph decoration removal
+
+Removing underline/strike from part of a decorated block with inline children now
+preserves that block rather than splitting paragraphs. Its remaining line stays
+on the block; direct inline wrappers restore only the removed line around
+unselected segments. Keeping those wrappers directly under the original block
+preserves decoration font/color context even when nested text has a different
+color. Other style/layout attributes remain on the block, and split inline IDs
+stay unique. The edit is one transaction with directional selection and exact undo.
+
+Nested block redistribution and authored `all` resets still reject explicitly;
+stylesheet-derived formatting and production command routing remain unfinished.
+The two added regressions cover partial paragraph identity/paint/selection/history
+and reset rejection. Seven worker/browser checks pass for retained red wavy
+strike, restored red wavy underline outside the selection, blue nested text,
+unchanged paragraph geometry, selection, unique IDs and exact-source undo.
+These are synthetic browser checks, not native or physical IME acceptance.
+
+All four configured gates pass: 7,151 tests, 45 conditional skips, zero failures,
+153,248 assertions across 839 files.

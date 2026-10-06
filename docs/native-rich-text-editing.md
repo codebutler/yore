@@ -712,3 +712,39 @@ layout changes were intended. Probe results are
 
 All four gates pass: 6,995 tests, 45 conditional skips, zero failures;
 152,417 assertions across 825 files. Native Page remains explicitly unsupported.
+
+## Shared keyboard deletion (incomplete structural coverage)
+
+The worker now accepts immediate Backspace/Delete intentions. Inline deletion
+uses the existing structural range primitive and records one Delete history step.
+A synthetic paragraph LF is detected separately: treating it as an ordinary
+Range deletion can remove the entire block that supplied the LF. Adjacent leaf
+paragraphs/list items with identical block tag, namespace and attributes can join
+while retaining inline descendants. Mixed block styles, table boundaries,
+cross-paragraph range deletion and other structural conversions explicitly reject
+before publication; Enter, word deletion and richer list rules remain work.
+These limitations prevent enabling this as Page's full keyboard authority yet.
+
+Edited empty paragraphs receive a caret BR without modifying unrelated empty
+paragraphs. Surviving copies are identified directly by the range operation,
+rather than guessing paths after deletion. Inline mark ancestry is retained:
+an emptied bold paragraph is `<p><b><br></b></p>`, whereas Chromium emits
+`<p><br></p>` and keeps bold as an internal typing style. The probe verifies the
+same text, caret and bold state, and reports the markup difference explicitly.
+It does not claim byte-identical edited serialization or all formatting parity.
+
+Unicode investigation found two distinct behaviors. Bun's segment containing(1)
+on `a👩🏽‍💻b` included the preceding `a`, whereas its segment iterator produced
+correct boundaries; deletion uses the iterator. Chromium Backspace removes one
+scalar from non-emoji composed text (including accents/vowel signs/conjuncts),
+while Forward Delete removes a grapheme. Emoji sequences and CRLF stay intact.
+Tests cover forward/backward emoji, combining accents, an interior regional-flag
+boundary, directional selection undo, compatible joins, empty blocks and atomic
+rejection of unsupported structural conversions. `docs/repros/rich-text-deletion.mjs`
+compares nine real-worker/browser cases: text, caret and bold-state checks pass,
+with the single empty-bold markup difference recorded in
+`/private/tmp/yore-rich-deletion-browser.json`. This is programmatic reference
+engine evidence, not physical keyboard acceptance or native Page admission.
+
+All four gates pass: 6,999 tests, 45 conditional skips, zero failures;
+152,446 assertions across 826 files. No gate or budget changed.

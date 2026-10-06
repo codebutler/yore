@@ -31,6 +31,8 @@ export function replaceRichRange(
   options: OffsetMapOpts = {},
 ): {
   readonly root: RichHtmlNode;
+  /** Structural commands can identify surviving copies without guessing paths. */
+  readonly copyOf: (source: RichHtmlNode) => RichHtmlNode | undefined;
   readonly caret: number;
   /** Inserted nodes' offset span, distinct from an element-boundary caret. */
   readonly inserted: { readonly start: number; readonly end: number } | null;
@@ -169,6 +171,7 @@ export function replaceRichRange(
   const last = inserted.length ? mapped.spanOf(inserted[inserted.length - 1]) : null;
   return {
     root: result,
+    copyOf: (source) => copies.get(source),
     caret,
     inserted: first && last ? { start: first.start, end: last.end } : null,
   };

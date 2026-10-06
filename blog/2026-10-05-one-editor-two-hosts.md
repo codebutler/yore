@@ -753,3 +753,19 @@ unchanged, then closed with another checkpoint held and verified that close wait
 before saving and reopening the retry. The browser still owns Page's current
 editing surface; this integrates its persistence boundary ahead of the ownership
 migration.
+
+Backspace is not a string splice in a rich document. The offset map includes a
+synthetic newline at a paragraph end; passing that range to an ordinary structural
+delete can remove the paragraph itself. Keyboard deletion now recognizes that
+boundary and joins compatible sibling paragraphs while retaining their inline
+marks. Other block conversions still reject before changing the document.
+
+The browser comparison caught two less obvious assumptions. Bun's grapheme
+`containing` query included the preceding ASCII character at one emoji boundary,
+although iteration returned the right segments. And Chromium Backspace peels an
+accent off a decomposed letter instead of deleting the entire grapheme. Using
+iterated boundaries and comparing the actual backward/forward behavior fixed both
+cases. Empty bold paragraphs reveal another distinction: Chromium removes the
+bold element but retains a hidden typing style; the shared tree keeps the mark
+around its caret line. The probe checks text, caret and bold state and records
+the serialization difference rather than hiding it as identical HTML.

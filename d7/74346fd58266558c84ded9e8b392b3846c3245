@@ -1,0 +1,25 @@
+scripts/e2e/gecko-probe-setup.mjs
+  s_6e03fa3fb4523e::t_5fedc2baeac8b7 11,220-222
+package.json
+  s_6e03fa3fb4523e::t_762daae5d72563 44
+scripts/e2e/surf-gecko-reload-probe.mjs
+  s_6e03fa3fb4523e::t_5fedc2baeac8b7 1-164
+bun.lock
+  s_6e03fa3fb4523e::t_314dcbc98f4a29 26,291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d774346fd58266558c84ded9e8b392b3846c3245",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

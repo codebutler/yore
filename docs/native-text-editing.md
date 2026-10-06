@@ -3688,3 +3688,8 @@ recorded locked-console presentation limitation remain separate outstanding work
 A final native hint check double-clicks the shaped type-hint glyphs, verifies the
 inserted annotation and undoes it (editor test: 249 assertions). This is native
 geometry plus synthetic pointer input, not a physical mouse acceptance claim.
+
+The final pre-push full-suite run records **9,714 passed, 45 conditional skips,
+2 failures, 208,993 assertions**. Only the two worker-startup budget failures
+reproduced on current main remain; the Help-example test passes in this full run.
+The full-suite budget failures are still recorded as failures.

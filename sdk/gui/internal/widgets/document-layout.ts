@@ -455,7 +455,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       // With a key the tab may be moving to another window: park its pane for
       // a microtask, where the layout it arrives in can claim it alive.
       if (peer) {
-        if (entry.host.parent !== this.#stash) this.#stash.child(entry.host);
+        this.#stashPane(entry);
         this.#coordinator().park(peer.key, id, entry);
       } else this.#disposePane(entry);
     }
@@ -505,6 +505,27 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     if (!active) return;
     const want = focusedGroup(this.value()).active;
     if (untrack(() => active.get()) !== want) active.set(want);
+  }
+
+  /** Hold a pane whose tab is leaving, out of its group frame (which may be
+   *  disposed this turn), at exactly the size it had: a pane that is laid out
+   *  at another size while it waits — a terminal fitting to the stash —
+   *  keeps that size after it lands in another window. */
+  #stashPane(entry: PaneEntry): void {
+    let width = 0;
+    let height = 0;
+    try {
+      if (entry.host.lifecycle === "mounted") ({ width, height } = entry.host.measure());
+    } catch {
+      // Not laid out: no size to keep.
+    }
+    const holder = new Box().absolute().left(0).top(0).w(width).h(height);
+    this.#stash.child(holder);
+    holder.child(entry.host);
+    // After the coordinator has either handed the pane on or disposed it.
+    void Promise.resolve().then(() => {
+      if (holder.lifecycle !== "disposed") holder.dispose();
+    });
   }
 
   #disposePane(entry: PaneEntry): void {

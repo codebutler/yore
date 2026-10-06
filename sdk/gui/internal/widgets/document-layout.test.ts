@@ -565,3 +565,29 @@ test("a source window closed from onEmpty does not kill the pane moving out of i
   expect(paneX.lifecycle).not.toBe("disposed");
   t.dispose();
 });
+
+test("a parked pane waits at the size it had, not the layout's", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  const host = paneX.parent!;
+  // The pane's host measures 400×300 when its tab leaves.
+  const original = t.env.renderer.command.bind(t.env.renderer);
+  t.env.renderer.command = (tree, command) => {
+    if (command.type === "measure" && command.id === host.id)
+      return {
+        type: "rect",
+        rect: { left: 0, top: 24, width: 400, height: 300, right: 400, bottom: 324 },
+      };
+    return original(tree, command);
+  };
+  t.a.list.set([doc("y")]);
+  const holder = host.parent as Box;
+  expect(holder.state.layout?.width).toEqual(new Box().w(400).state.layout?.width);
+  expect(holder.state.layout?.height).toEqual(new Box().h(300).state.layout?.height);
+  t.b.list.set([doc("z"), doc("x")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(holder.lifecycle).toBe("disposed");
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});

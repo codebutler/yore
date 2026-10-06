@@ -59,6 +59,53 @@ int main(int argc, char **argv) { @autoreleasepool {
   assert(conflict.failure && conflict.writeEnded);
   assert([[NSData dataWithContentsOfURL:output] isEqual:[NSData dataWithBytes:raw length:sizeof(raw)]]);
 
+  // Folder promises keep the tree immutable, preserve empty directories and
+  // publish only after all children are written successfully.
+  NSMutableData *childBytes = [NSMutableData dataWithBytes:raw length:sizeof(raw)];
+  NSMutableArray *children = [NSMutableArray arrayWithArray:@[
+    @{@"name": @"空", @"children": @[]},
+    @{@"name": @"é.bin", @"data": childBytes},
+    @{@"name": @"nested", @"children": @[@{@"name": @"empty", @"data": [NSData data]}]}
+  ]];
+  NSDictionary *tree = @{@"name": @"Folder", @"children": children};
+  YoreFilePromise *folder = [[YoreFilePromise alloc] initWithEntry:tree];
+  [childBytes resetBytesInRange:NSMakeRange(0, childBytes.length)];
+  [children removeAllObjects];
+  NSURL *folderURL = [directory URLByAppendingPathComponent:@"Folder" isDirectory:YES];
+  assert(writePromise(folder, folderURL) == nil);
+  assert(folder.writeEnded && !folder.failure);
+  assert([[NSData dataWithContentsOfURL:[folderURL URLByAppendingPathComponent:@"é.bin"]]
+      isEqual:[NSData dataWithBytes:raw length:sizeof(raw)]]);
+  assert([[[NSFileManager defaultManager] contentsOfDirectoryAtPath:
+      [folderURL URLByAppendingPathComponent:@"空"].path error:nil] count] == 0);
+  assert([[NSFileManager defaultManager] fileExistsAtPath:[folderURL URLByAppendingPathComponent:@"nested/empty"].path]);
+  assert(writePromise(folder, [directory URLByAppendingPathComponent:@"second-folder"]) != nil);
+
+  YoreFilePromise *folderConflict = [[YoreFilePromise alloc] initWithEntry:folder.entry];
+  assert(writePromise(folderConflict, folderURL) != nil);
+  assert([[NSData dataWithContentsOfURL:[folderURL URLByAppendingPathComponent:@"é.bin"]]
+      isEqual:[NSData dataWithBytes:raw length:sizeof(raw)]]);
+  // A child write failure must not publish a partial tree or leave staging.
+  NSString *tooLong = [@"x" stringByPaddingToLength:300 withString:@"x" startingAtIndex:0];
+  YoreFilePromise *broken = [[YoreFilePromise alloc] initWithEntry:@{@"name": @"Broken", @"children": @[
+    @{@"name": @"written-first", @"data": source}, @{@"name": tooLong, @"data": source}
+  ]}];
+  NSURL *brokenURL = [directory URLByAppendingPathComponent:@"Broken"];
+  assert(writePromise(broken, brokenURL) != nil);
+  assert(![[NSFileManager defaultManager] fileExistsAtPath:brokenURL.path]);
+  for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:directory.path error:nil])
+    assert(![name hasPrefix:@".yore-export-"]);
+  assert(([[YoreFilePromise alloc] initWithEntry:@{@"name": @"bad", @"children": @[
+    @{@"name": @"../escape", @"data": source}
+  ]}] == nil));
+  assert(([[YoreFilePromise alloc] initWithEntry:@{@"name": @"bad", @"children": @[
+    @{@"name": @"same", @"data": source}, @{@"name": @"same", @"children": @[]}
+  ]}] == nil));
+  YoreFilePromise *cancelledFolder = [[YoreFilePromise alloc] initWithEntry:folder.entry];
+  [cancelledFolder retire];
+  assert(writePromise(cancelledFolder, brokenURL) != nil);
+  assert(![[NSFileManager defaultManager] fileExistsAtPath:brokenURL.path]);
+
   NSURL *readOnly = [directory URLByAppendingPathComponent:@"read-only" isDirectory:YES];
   assert([[NSFileManager defaultManager] createDirectoryAtURL:readOnly withIntermediateDirectories:NO attributes:nil error:nil]);
   assert(chmod(readOnly.path.UTF8String, 0500) == 0);

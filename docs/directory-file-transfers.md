@@ -36,16 +36,30 @@ not an all-batch storage transaction. Desktop shutdown awaits acquired imports.
 
 Filer's icon, list and column sources and desktop icons prepare the actual
 selected paths. The toolkit invalidates stale preparations when the selection
-changes. Regular files become an immutable batch. Duplicate export filenames
+changes. Files and directories become a copied, value-only tree. Empty directories are
+explicit nodes; child names are literal (MIME extensions are only added to
+standalone files). Duplicate export filenames
 receive numbered suffixes. Single-file browser downloads retain their existing
-name/MIME behavior; multiple regular files use `Selected files.zip` because the
+name/MIME behavior; multiple selected entries use `Selected files.zip` because the
 browser drag protocol has only one DownloadURL slot. ZIP construction runs in a
 module worker, and shared runtime shutdown awaits outstanding preparations and
-worker termination. Native AppKit supplies one file-promise provider per file,
-retaining each independent snapshot through completion or cancellation.
+worker termination. A single selected folder downloads as `<folder>.zip`, with
+its root and all descendants represented in the ZIP. This is a content export:
+VFS record metadata, history and resource forks are not a portable backup format.
+ZIP paths reject traversal, separators and duplicate names.
 
-Directory/alias export is not implemented: a selection containing either does
-not get an external export snapshot. Native inbound virtual promises,
+Native AppKit supplies one file/folder-promise provider per top-level entry,
+retaining each independent snapshot through completion or cancellation. Folder
+providers build an owned temporary sibling, then publish with `renamex_np`
+`RENAME_EXCL`. Existing destinations are never overwritten; child-write failures
+remove the staged tree and cleanup failures remain visible. Host filesystem
+constraints (such as case-insensitive name collisions) fail the affected folder
+instead of publishing a partial tree. Multiple top-level promises complete
+independently, as in regular multi-file export. This does not add sandbox grants
+or a filesystem defense against a malicious concurrent host process.
+
+Aliases at any depth explicitly reject preparation of the whole selection.
+Directories are supported; alias export remains unimplemented. Native inbound virtual promises,
 security-scoped grants, and physical Finder/HID/scale acceptance remain in #1394.
 The accepted test deferral has not been promoted to physical OS acceptance.
 Filer icon multi-selection was exercised using its marquee; list/column views
@@ -76,7 +90,8 @@ bun test shell/file-manager/file-operations.test.ts \
   shell/file-manager/external-drop.test.ts \
   sdk/platform/renderer/dom/external-drop.test.ts \
   sdk/platform/renderer/skia-file-drag.test.ts sdk/gui/widget-kernel.test.ts \
-  sdk/system/files/internal/transfer-zip.test.ts scripts/native/external-file-drop.test.ts
+  sdk/system/files/internal/transfer-zip.test.ts \
+  sdk/system/files/internal/directory-export.test.ts scripts/native/external-file-drop.test.ts
 ```
 
 Native command (use a freshly rebuilt binding, because the FFI adds a batch entry):
@@ -96,3 +111,34 @@ controls pass 591/592; only import-every-module boot remains over its 100 ms
 budget. The untouched `8e1e1dd26` reference reproduces all three timing failures
 in its consecutive control run (589/592). These are local, load-sensitive
 comparisons, not same-runner CI proof. No test budgets or CI flags changed.
+
+### Folder-export follow-up
+
+The shared snapshot/ZIP controls additionally cover nested empty directories,
+literal descendant names, mixed file/folder selections, duplicate root names,
+alias rejection, filesystem replacement, and awaited shutdown during a child
+read. AppKit protocol controls cover immutable folder bytes, one-shot and
+cancelled promises, existing-directory collisions and failed-child cleanup.
+
+Browser verification compares the real Filer folder drag handler with the
+predecessor: the old handler supplies no DownloadURL; the new handler supplies
+`Project.zip`, independently decoded with `Project/`, `Project/empty/` and exact
+`Project/notes` bytes. The selected folder, toolbar, sidebar, status and desktop
+chrome retain their reference layout. The dragstart event is synthetic, not a
+physical OS gesture. Native Metal verifies the shared snapshot and tree ABI
+admission; AppKit writes are exercised directly through the actual provider
+callback, not through Finder. The Filer test now asserts Rename against the
+active text-input capability because native editing landed on main in parallel.
+
+Follow-up validation: lint, formatting and configured typecheck pass; 155 focused
+tests (583 assertions) and three native Metal/AppKit tests (28 assertions) pass.
+The full configured run reports 9,747 passed, 46 skipped and one Wren timing
+failure in each of two runs: import-every-module worker boot measured 127.6 ms
+and 192.1 ms against its unchanged 100 ms limit. Isolated controls pass all 585
+tests on both this branch (82.4 ms boot) and exact base `48a95dc8e` (85.9 ms).
+No transfer assertion failed and no time budget was relaxed.
+
+The exact unchanged `48a95dc8e` full-suite control reports 9,743 passed, 46
+skipped and two Wren startup failures: prelude boot and import-every-module boot
+(the latter 168.0 ms). These consecutive local runs support a preexisting timing
+limitation; they are not same-runner CI evidence. Remote checks remain required.

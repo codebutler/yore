@@ -10,8 +10,15 @@ export interface FileDragExport {
   readonly bytes: Uint8Array;
 }
 
+export type FileDragEntry =
+  | FileDragExport
+  | {
+      readonly name: string;
+      readonly children: readonly FileDragEntry[];
+    };
+
 export interface FileDragSnapshot {
-  readonly files: readonly FileDragExport[];
+  readonly files: readonly FileDragEntry[];
   /** Portable single-download representation for hosts with one download slot. */
   readonly download: FileDragExport;
 }

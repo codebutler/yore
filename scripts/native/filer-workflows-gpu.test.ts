@@ -13,7 +13,7 @@ gpu(
       await import("../../sdk/system/windows/internal/desktop-input-router.ts");
     const { Window } = await import("../../sdk/gui/toolkit.ts");
     const files = await import("../../sdk/system/files.ts");
-    const { prepareFileDragExport } =
+    const { prepareFileDragExport, prepareFileDragSnapshot } =
       await import("../../sdk/system/files/internal/file-transfer.ts");
     const profile = await mkdtemp(join(tmpdir(), "yore-filer-gpu-"));
     const storage = createNativeStorage(profile);
@@ -131,6 +131,24 @@ gpu(
           await (await files.readBlob(folder + "/Project copy/data.bin"))!.arrayBuffer(),
         ),
       ).toEqual(new Uint8Array([0, 255, 3]));
+      const folderExport = await prepareFileDragSnapshot([folder + "/Project copy"]);
+      expect(folderExport?.download.name).toBe("Project copy.zip");
+      expect(folderExport?.files).toEqual([
+        {
+          name: "Project copy",
+          children: expect.arrayContaining([
+            { name: "empty", children: [] },
+            {
+              name: "data.bin",
+              mime: "application/octet-stream",
+              bytes: new Uint8Array([0, 255, 3]),
+            },
+          ]),
+        },
+      ]);
+      // Exercise the actual tree ABI admission. No AppKit mouse gesture exists
+      // in this retained-input test, so it correctly declines the OS session.
+      expect(desktop.renderer.window.exportFiles(folderExport!.files)).toBe(false);
       if (process.env.YORE_DIRECTORY_SCREENSHOT) {
         await draw();
         await Bun.write(process.env.YORE_DIRECTORY_SCREENSHOT, desktop.renderer.screenshot());
@@ -138,10 +156,12 @@ gpu(
 
       await click("journey", 2);
       let renameDisabled = false;
+      let renameFound = false;
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
         const tree = desktop.renderer.host.renderer.tree(root.rootId);
         tree.scene.walk((node) => {
           if (node.state.content.text === "Rename") {
+            renameFound = true;
             let current = node;
             while (true) {
               if (current.state.paint.pointerEvents === "none") renameDisabled = true;
@@ -151,7 +171,10 @@ gpu(
           }
         });
       }
-      expect(renameDisabled).toBe(true);
+      expect(renameFound).toBe(true);
+      const { desktopEnvironment } =
+        await import("../../sdk/system/environment/internal/ui-environment.ts");
+      expect(renameDisabled).toBe(desktopEnvironment().services.textInput !== true);
       await click("Duplicate");
       await waitFor(async () => !!(await files.stat(folder + "/journey copy")));
       const copy = (await files.stat(folder + "/journey copy"))!;

@@ -171,6 +171,7 @@ export type {
   ExternalDropFile,
   FileDragSnapshot,
   FileDragExport,
+  FileDragEntry,
   FileDragSource,
   FileDropTarget,
 } from "./file-transfer-contract.ts";

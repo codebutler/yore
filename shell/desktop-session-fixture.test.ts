@@ -29,10 +29,10 @@ export function desktopSessionFixture(
     const { width, height } = environment.services.geometry.read();
     return { left: 0, top: 0, right: width, bottom: height - 28 };
   };
-  const mediaConditionMatches = () => environment.services.geometry.read().width <= 640;
+  const isNarrowViewport = () => environment.services.geometry.read().width <= 640;
   const scheduleFrame = (callback: () => void) => environment.services.scheduler.frame(callback);
-  const onMediaConditionChange = (_query: string, callback: (matches: boolean) => void) =>
-    environment.services.geometry.subscribe(() => callback(mediaConditionMatches()));
+  const onNarrowViewportChange = (callback: (matches: boolean) => void) =>
+    environment.services.geometry.subscribe(() => callback(isNarrowViewport()));
   const onError = (_id: string, error: unknown) => {
     errors.push(error);
   };
@@ -72,8 +72,8 @@ export function desktopSessionFixture(
       isMobile,
       isVertical,
       taskbarEdge,
-      mediaConditionMatches,
-      onMediaConditionChange,
+      isNarrowViewport,
+      onNarrowViewportChange,
       onError,
     },
     startMenu: {
@@ -97,7 +97,7 @@ export function desktopSessionFixture(
       getEdge,
       workingArea,
       getIdentity: async () => ({}),
-      mediaConditionMatches,
+      isNarrowViewport,
       prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
       cyberFx: () => false,
       controlBounds: (id) => {
@@ -143,8 +143,8 @@ export function desktopSessionFixture(
       isMobile,
       isPageHidden: () => false,
       onVisibilityChange: () => () => {},
-      mediaConditionMatches,
-      onMediaConditionChange,
+      isNarrowViewport,
+      onNarrowViewportChange,
       scheduler: environment.services.scheduler,
     },
     taskbar: {

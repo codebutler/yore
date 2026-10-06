@@ -9,6 +9,7 @@ record WindowFrameOptions {
   labelSuffix as String or Null
   group as String or Null
   groupLead as Bool or Null
+  mobileGroupStack as Bool or Null
   independentClose as Bool or Null
   mobileClusterSeparator as "subtle" or "strong" or Null
   minId as String or Null
@@ -17,6 +18,8 @@ record WindowFrameOptions {
   dockAlign as "start" or "center" or "end" or Null
   dockFitHeight as String or Bool or Null
   dockFitWidth as Bool or Null
+  dialog as "alert" or "resizable" or "floating" or Null
+  sheet as Bool or Null
   noResize as Bool or Null
   resizeY as Bool or Null
   noClose as Bool or Null

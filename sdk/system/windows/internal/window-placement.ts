@@ -101,7 +101,8 @@ export function placeWindow(
       host.onGeometrySettled(() => {
         if (!host.current() || windowSystem(appWindow).frameState().maximized || host.isSnapped())
           return;
-        const saveKey = host.geometryKey() || key;
+        const saveKey = host.geometryKey();
+        if (!saveKey) return;
         const frame = appWindow.frame();
         const size = host.size();
         host.geometry.save(saveKey, {

@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../database.ts";
+
 // Shared IndexedDB handle for the net-web subsystem. One DB (`yore-netweb`)
 // with three stores: `config` (your web-server settings — see config.js),
 // `kv` (the sandboxed page-script storage — see storage.js), and
@@ -13,23 +15,20 @@ const DB_NAME = "yore-netweb";
 const DB_VERSION = 2; // v2: kv-versions store
 const STORES = ["config", "kv", "kv-versions"];
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-export function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      for (const s of STORES) {
-        if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IDB open failed"));
-  });
-  return dbPromise;
-}
+export const openDB = createBrowserDatabaseCache(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        for (const s of STORES) {
+          if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IDB open failed"));
+    }),
+);
 
 export async function idbGet(store: string, key: string) {
   const db = await openDB();

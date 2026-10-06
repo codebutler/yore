@@ -184,7 +184,13 @@ async function seedDesktop() {
   await wipeFolder("/Home/Desktop");
   for (const item of DESKTOP_ITEMS) {
     const path = "/Home/Desktop/" + item.name;
-    const meta = { ordinal: item.ordinal, icon: { base: item.icon } };
+    const meta = {
+      ordinal: item.ordinal,
+      icon:
+        item.target === "/Home" || item.target === "/Neighbors"
+          ? appFolderIcon(item.icon)
+          : { base: item.icon },
+    };
     if (item.kind === "shortcut") {
       await write(path, { type: "shortcut", target: item.target, ...meta });
     } else {
@@ -320,7 +326,7 @@ async function backfillDesktopAliases() {
     if (!DESKTOP_ALIASES_BACKFILL_NAMES.includes(item.name)) continue;
     const path = "/Home/Desktop/" + item.name;
     if (await stat(path).catch(() => null)) continue;
-    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: item.icon };
+    const meta: Record<string, unknown> = { ordinal: item.ordinal, icon: appFolderIcon(item.icon) };
     const legacyPos = legacyBuiltinPosition(item.name);
     if (legacyPos) Object.assign(meta, legacyPos);
     try {
@@ -350,7 +356,14 @@ async function reconcileDesktop() {
     const expectedType = item.kind === "shortcut" ? "shortcut" : "alias";
     if (entry.type !== expectedType) continue;
     const patches: Record<string, unknown> = {};
-    if (entry.icon?.base !== item.icon || entry.icon.inside) patches.icon = { base: item.icon };
+    if (item.target === "/Home" || item.target === "/Neighbors") {
+      // Upgrade only the old default; keep a user's custom folder icon.
+      if (entry.icon?.base === item.icon && !entry.icon.inside) {
+        patches.icon = appFolderIcon(item.icon);
+      }
+    } else if (entry.icon?.base !== item.icon || entry.icon.inside) {
+      patches.icon = { base: item.icon };
+    }
     if (entry.target !== item.target) patches.target = item.target;
     // Also reconcile `ordinal`: the Home/Neighbors conversion renumbered
     // every seed item, so an already-seeded profile would otherwise keep

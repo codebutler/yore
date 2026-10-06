@@ -16,7 +16,7 @@
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { onGlobalKeys, onWindowBlur } from "../../../platform/input.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
-import { setAnimationDurationProvider } from "../../../platform/compositor.ts";
+import { setAnimationDurationProvider } from "../../../platform/renderer/animation-duration.ts";
 import { prefersReducedMotion } from "../../../platform/preferences.ts";
 
 const STORE_KEY = "yore.anim.scale";

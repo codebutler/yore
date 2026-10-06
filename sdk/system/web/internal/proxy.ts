@@ -1,6 +1,6 @@
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
-// Loads without opening Server/Surf windows. DNS labels carry the full key;
-// the display name prefix is ignored.
+// Loads without opening Server/Surf windows. Key-bearing DNS labels are
+// self-describing; friendly HTTP hosts resolve against the live server roster.
 //
 // One wildcard lwIP listener reaches this handler on the gateway and identity
 // addresses. The local endpoint and Host header select the requested identity.
@@ -25,6 +25,8 @@ import {
   resolveGatewayCidr6,
   DEFAULT_CONFIG,
 } from "../../vnet/internal/config.ts";
+import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX, WEB_ASSET_ROOT } from "../document.ts";
+import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
   hostLooksLikeAddress,
@@ -56,14 +58,35 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
 }
 
 /** Host names a peer we can serve on this connection (yore6 must match dest). */
-function routablePeerKey(hostHeader: string | undefined, destAddr: string): string | null {
+async function routablePeerKey(
+  hostHeader: string | undefined,
+  destAddr: string,
+): Promise<string | null> {
   if (hostLooksLikeAddress(hostHeader)) return null;
   const key = peerKeyFromHost(hostHeader);
-  if (!key) return null;
-  if (destAddr && isYore6Address(destAddr)) {
-    if (!matches(IDENTITY_YORE, key, destAddr)) return null;
+  const matchesDestination = (candidate: string) =>
+    !isYore6Address(destAddr) || matches(IDENTITY_YORE, candidate, destAddr);
+  // Never reinterpret a key-bearing Host as a friendly name after a mismatch.
+  if (key) return matchesDestination(key) ? key : null;
+
+  // hostResolve also accepts discovered computer names. Their HTTP Host must
+  // select the same full identity as DNS, including on the receiving peer.
+  // Keep unknown names on the directory path, and reject an ambiguous name
+  // on the IPv4 gateway rather than arbitrarily choosing a publisher.
+  const host = stripHostPort(hostHeader ?? "");
+  try {
+    const nw = await loadNetWeb();
+    const keys = new Set(
+      (nw.getServers() as DirectoryServer[])
+        .filter(
+          (server) => server.hostname.toLowerCase() === host && matchesDestination(server.pubkey),
+        )
+        .map((server) => server.pubkey),
+    );
+    return keys.size === 1 ? [...keys][0]! : null;
+  } catch {
+    return null;
   }
-  return key;
 }
 
 // Test seam: overrides getIdentitySync()'s pubkey so the self-divert path is
@@ -97,17 +120,7 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
 }
 
 function bodyToPostFields(body: Uint8Array): Record<string, string> {
-  const text = new TextDecoder().decode(body);
-  const out: Record<string, string> = {};
-  if (!text) return out;
-  for (const part of text.split("&")) {
-    if (!part) continue;
-    const eq = part.indexOf("=");
-    const k = decodeURIComponent(eq < 0 ? part : part.slice(0, eq));
-    const v = decodeURIComponent(eq < 0 ? "" : part.slice(eq + 1));
-    out[k] = v;
-  }
-  return out;
+  return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
 }
 
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
@@ -118,12 +131,23 @@ interface NetWebFacade {
     path: string,
     query: Record<string, string>,
   ): Promise<{ body?: string }>;
-  fetchPost(pubkey: string, path: string, body: Record<string, string>): Promise<{ body?: string }>;
+  fetchPost(
+    pubkey: string,
+    path: string,
+    body: Record<string, string>,
+    query?: Record<string, string>,
+  ): Promise<{ body?: string }>;
+  fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
   getServers(): unknown[];
 }
 
 // Test seam: bun test can't import the live façade (index → bootstrap →
 // network → DOM), so tests inject a fake here.
+let documentRendererOverride: ((html: string) => string) | null = null;
+/** Headless protocol tests inject a renderer; real document behavior is browser-tested. */
+export function setDocumentRendererForTests(renderer: ((html: string) => string) | null) {
+  documentRendererOverride = renderer;
+}
 let netWebOverride: NetWebFacade | null = null;
 export function setNetWebForTests(mod: NetWebFacade | null) {
   netWebOverride = mod;
@@ -214,7 +238,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 
   const key =
-    routablePeerKey(req.headers.host, conn.destAddr) ??
+    (await routablePeerKey(req.headers.host, conn.destAddr)) ??
     // Address-literal requests to our OWN yore6 /128 self-divert instead of
     // showing the directory (a name-keyed Host that mismatched the dest
     // still gets the directory — routablePeerKey handled that above).
@@ -239,6 +263,53 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   conn.peerKey = key;
 
   const nw = await loadNetWeb();
+  const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
+  if (targetPath) {
+    try {
+      const target = new URL(decodeURIComponent(targetPath[2]!));
+      if (target.protocol !== "yore:") throw new Error("Unsupported scheme");
+      await nw.ensureNetworkForBrowse();
+      const authority = decodeURIComponent(target.hostname);
+      const servers = nw.getServers() as DirectoryServer[];
+      const peer = servers.find(
+        (s) => s.pubkey === authority || s.hostname?.toLowerCase() === authority.toLowerCase(),
+      );
+      const pubkey = peer?.pubkey || (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
+      if (!pubkey) {
+        await writeHttpResponse(conn.socket.writable, {
+          status: 503,
+          body: "YoreNet site is offline or unknown",
+        });
+        return;
+      }
+      // Native GET forms replace the action's query with their submitted fields.
+      if (targetPath[1] === "submit" && req.method === "GET")
+        target.search = new URLSearchParams(req.query).toString();
+      const origin = formatProxyNodeUrl({
+        hostname: peer?.hostname || "",
+        pubkey,
+        zone: listProxyDnsZones()[0] || "yore.internal",
+      });
+      const destination = new URL(origin);
+      destination.pathname = target.pathname;
+      destination.search = target.search;
+      destination.hash = target.hash;
+      const location = destination.href;
+      await writeHttpResponse(conn.socket.writable, {
+        status: 307,
+        headers: { location },
+        body: "",
+      });
+    } catch {
+      await writeHttpResponse(conn.socket.writable, { status: 400, body: "Invalid YoreNet link" });
+    }
+    return;
+  }
+  if (req.path.startsWith(WEB_ASSET_ROOT)) {
+    const { serveWebAsset } = await import("../../../platform/renderer/dom/web-assets.ts");
+    await writeHttpResponse(conn.socket.writable, await serveWebAsset(req.path, req.method));
+    return;
+  }
   // Dial only when proxying a peer page — directory answers are local.
   try {
     await nw.ensureNetworkForBrowse();
@@ -249,16 +320,29 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   try {
     const page =
       req.method === "POST"
-        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body))
-        : await nw.fetchPage(key, req.path, req.query);
-    const html = page?.body ?? "";
+        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body), req.query)
+        : req.method === "HEAD"
+          ? await nw.fetchHead(key, req.path)
+          : await nw.fetchPage(key, req.path, req.query);
+    const html =
+      req.method === "HEAD"
+        ? ""
+        : documentRendererOverride
+          ? documentRendererOverride(page?.body ?? "")
+          : (await import("../../../platform/renderer/dom/web-document.ts")).prepareWebDocument(
+              page?.body ?? "",
+            );
     await writeHttpResponse(conn.socket.writable, {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
-      body: req.method === "HEAD" ? "" : html,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": `${WEB_DOCUMENT_CSP}; sandbox ${WEB_DOCUMENT_SANDBOX}`,
+      },
+      body: html,
     });
   } catch (err) {
-    const code = err instanceof Error ? err.message : String(err);
+    const code =
+      (err as { code?: string })?.code || (err instanceof Error ? err.message : String(err));
     const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,

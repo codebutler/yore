@@ -9,6 +9,14 @@ paths:
 
 (The always-on principle — zero runtime CDN/remote fetches, vendor everything — lives in CLAUDE.md § Vendored third-party code. This file is the mechanics.)
 
+**Ghostty is an explicit exception to the npm bundle workflow below.** Build
+`vendor/ghostty/` from the true `ghostty-org/ghostty` engine through the pinned
+`codebutler/ghostty` and `codebutler/ghostty-web` source forks. Do not install or
+bump the `ghostty-web` npm package, restore `vendor/ghostty/build.json`, copy an
+npm WASM/bundle, or apply npm dist patches. `vendor/ghostty/build.sh` is its build
+entry point; `vendor/build.sh` deliberately skips it. The complete engine-first
+update procedure is in [vendor/ghostty/README.md](../../vendor/ghostty/README.md).
+
 - **Vendor by kind:**
   - **npm ES module** → bun-bundle it (`entry.mjs` + `build.json`, below) → import `vendor/<name>/<name>.mjs`.
   - **UMD/global script** → copy the build to `vendor/<name>/` + `<script src="vendor/<name>/…">` (e.g. `vendor/matter/`, `vendor/tonejs-midi/`), or a worklet/Emscripten asset loaded by URL (`vendor/js-synthesizer/`).
@@ -61,6 +69,15 @@ fix goes **into the fork**, not into pc's `patches/`:
   `build-wasm.sh` pin the same exact fork commit; pc keeps no local tcpip.js
   patch stack and never post-processes its generated bundle. The original
   project is read-only provenance and must never be contacted.
+- **`vendor/ghostty/`** → https://github.com/codebutler/ghostty (native engine)
+  and https://github.com/codebutler/ghostty-web (generic browser bridge).
+  First compare the engine against `ghostty-org/ghostty` main; bridge releases
+  do not establish engine freshness. Publish source commits to the codebutler
+  forks, update the bridge's engine submodule, then update all three pins in
+  pc's `vendor/ghostty/build.sh` and rebuild. Keep generic API/rendering fixes in
+  the forks; pc owns export selection, bundle flags, and desktop integration.
+  `SOURCE.md` is generated; edit its template in `build.sh`. The maintained
+  `README.md` documents updating, toolchain changes, and validation.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
 
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)

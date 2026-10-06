@@ -1,12 +1,13 @@
+import { setScreenHostSaverMode } from "./renderer/dom/compositor.ts";
 // Semantic shell-state capabilities. Browser document state stays here;
 // callers express shell policy rather than manipulating global DOM directly.
 
-import { setScreenHostSaverMode } from "./compositor.ts";
+import { setDocumentSaverState, documentHasModalLayer } from "./renderer/dom/document-state.ts";
 
 /** Toggle the shell's full-screen saver presentation state. */
 export function setSaverShellState(active: boolean): void {
   if (typeof document === "undefined") return;
-  document.body.classList.toggle("saver-active", active);
+  setDocumentSaverState(active);
   setScreenHostSaverMode(active);
 }
 
@@ -28,5 +29,5 @@ export function onStartMenuCloseRequest(handler: () => void): Dispose {
 /** Whether dialog chrome currently owns a modal layer above ordinary windows. */
 export function hasOpenModalLayer(): boolean {
   if (typeof document === "undefined") return false;
-  return !!document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim");
+  return documentHasModalLayer();
 }

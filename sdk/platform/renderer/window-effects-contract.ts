@@ -4,29 +4,7 @@
 // renderer owns capture, native animation, and compositor handoff. No native
 // node, canvas, stylesheet, or browser event crosses this contract.
 
-import type { WindowHandle } from "../window.ts";
-
-export interface WindowEffectsCompositor {
-  readonly hostsEnabled: () => boolean;
-  readonly screenHost: () => HTMLCanvasElement | null;
-  readonly windowHost: (window: WindowHandle) => HTMLCanvasElement | null;
-  readonly skip: (
-    window: WindowHandle,
-    skipped: boolean,
-    options?: { readonly hide?: boolean; readonly interactive?: boolean },
-  ) => void;
-  readonly shadow: (window: WindowHandle) => {
-    readonly dx: number;
-    readonly dy: number;
-    readonly rgba: readonly [number, number, number, number];
-  } | null;
-  /**
-   * Run `fn` right after each successful paint of the window's host — the one
-   * moment its bitmap is guaranteed current. Returns the unsubscribe.
-   */
-  readonly onHostPainted: (window: WindowHandle, fn: () => void) => () => void;
-  readonly animationDuration: (baseMs: number) => number;
-}
+import type { WidgetId } from "../../gui/widget-kernel.ts";
 
 export interface WindowEffectRect {
   readonly left: number;
@@ -52,25 +30,31 @@ export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
 export type WindowRevealEffect = "fade" | "interlace";
 
 export interface WindowEffectsHost {
+  readonly sheet: (
+    window: WidgetId,
+    target: () => WindowEffectRect,
+    direction: WindowEffectDirection,
+    onFrame: (progress: number) => void,
+  ) => Promise<boolean>;
   readonly hostsEnabled: () => boolean;
-  readonly minimizeTarget: (window: WindowHandle) => WindowEffectRect | null;
-  readonly clearMinimizeTarget: (window: WindowHandle) => void;
+  readonly minimizeTarget: (window: WidgetId) => WindowEffectRect | null;
+  readonly clearMinimizeTarget: (window: WidgetId) => void;
   readonly flip: (
-    windows: readonly WindowHandle[],
+    windows: readonly WidgetId[],
     target: WindowEffectRect,
     direction: WindowEffectDirection,
     onComplete: () => void,
   ) => void;
   readonly genieMinimize: (
-    lead: WindowHandle,
+    lead: WidgetId,
     target: WindowEffectRect,
-    members: readonly WindowHandle[],
+    members: readonly WidgetId[],
     onComplete: () => void,
   ) => Promise<boolean>;
   readonly genieRestore: (
-    lead: WindowHandle,
+    lead: WidgetId,
     target: WindowEffectRect,
-    members: readonly WindowHandle[],
+    members: readonly WidgetId[],
     onComplete: () => void,
   ) => Promise<boolean>;
   /**
@@ -80,7 +64,7 @@ export interface WindowEffectsHost {
    */
   readonly dissolve: (
     style: WindowCloseEffect,
-    members: readonly WindowHandle[],
+    members: readonly WidgetId[],
     origin?: WindowEffectRect | null,
   ) => void;
   /**
@@ -91,11 +75,8 @@ export interface WindowEffectsHost {
    * window played; false when hosts are off or nothing could be captured
    * (the caller has nothing to undo either way).
    */
-  readonly reveal: (
-    members: readonly WindowHandle[],
-    style?: WindowRevealEffect,
-  ) => Promise<boolean>;
-  readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
+  readonly reveal: (members: readonly WidgetId[], style?: WindowRevealEffect) => Promise<boolean>;
+  readonly morphResize: (window: WidgetId, apply: () => void) => Promise<void>;
   /**
    * Jelly-mesh live windows for the length of a drag/resize. `windows[0]` is
    * the window under the gesture; any others move rigidly with it (a docked
@@ -106,10 +87,9 @@ export interface WindowEffectsHost {
    * case.
    */
   readonly wobble: (
-    windows: readonly WindowHandle[],
+    windows: readonly WidgetId[],
     grab: { readonly x: number; readonly y: number } | null,
   ) => WindowWobbleGesture | null;
-  readonly compositor?: WindowEffectsCompositor;
 }
 
 /** Handle returned by `wobble` so policy can settle or abort the decoration. */

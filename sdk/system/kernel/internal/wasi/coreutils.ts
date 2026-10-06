@@ -8,6 +8,7 @@
 //   - file               — file/libmagic       (vendor/file/)      [single]
 //   - curl               — curl + mbedTLS      (vendor/curl-wasi/) [single]
 //   - vim                — Vim 9.2 TUI         (vendor/vim/)       [single]
+//   - viu                — image viewer        (vendor/viu/)       [single]
 // The runner maps an applet name → its package (first package wins on a clash;
 // `vi` is BusyBox, `vim` is this package) and rewrites argv to
 // `[<argv0>, <applet>, …]` for multicall packages. A non-multicall package IS
@@ -16,7 +17,7 @@
 // list + the source for `type`/`which`/completion.
 
 import { runWasi } from "./host.ts";
-import { createSab, createServicer } from "../../futex.ts";
+import { createSab, createServicer, type TerminalIO } from "../../futex.ts";
 import { createNetBridge, type NetBackend } from "./net-bridge.ts";
 import { createModuleWorker } from "../../../../platform/make-worker.ts";
 
@@ -33,6 +34,8 @@ const CURL_APPLETS = new URL("../../../../../vendor/curl-wasi/applets.json", imp
 const CURL_CACERT = new URL("../../../../../vendor/curl-wasi/cacert.pem", import.meta.url);
 const VIM_WASM = new URL("../../../../../vendor/vim/vim.wasm", import.meta.url);
 const VIM_APPLETS = new URL("../../../../../vendor/vim/applets.json", import.meta.url);
+const VIU_WASM = new URL("../../../../../vendor/viu/viu.wasm", import.meta.url);
+const VIU_APPLETS = new URL("../../../../../vendor/viu/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -85,6 +88,8 @@ interface WasiCtx {
   };
   winsize?: () => { cols: number; rows: number };
   tty?: boolean;
+  stdinIsTty?: boolean;
+  terminal?: TerminalIO;
 }
 
 let coreutilsPromise: Promise<{
@@ -117,6 +122,13 @@ let vimPromise: Promise<{
   applets: string[];
   multicall: boolean;
 }> | null = null;
+
+let viuPromise: ReturnType<typeof loadPackage> | null = null;
+
+/** viu image viewer — source-built WASI, with Kitty and block output. */
+export function loadViu() {
+  return (viuPromise ??= loadPackage("viu", VIU_WASM, VIU_APPLETS, false));
+}
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -196,6 +208,7 @@ export function makeWorkerBinRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   }; // async SyncVfs-shaped backing (the real VFS)
   // Optional net backend (the vnet WISP uplink). When present, SOCK_* / RESOLVE
   // ops are serviced so curl / wget / nslookup can reach the internet; when
@@ -222,6 +235,8 @@ export function makeWorkerBinRunner({
     // so a full-screen TUI (vi) sees the LIVE terminal size after a resize (#119).
     const servicer = createServicer(sab, asyncVfs, {
       stdin: () => ctx.stdin.read(),
+      stdinIsTty: ctx.stdinIsTty !== false,
+      terminal: ctx.terminal,
       winsize: ctx.winsize,
       net: netBridge,
     });
@@ -261,6 +276,12 @@ export function makeWorkerBinRunner({
       };
       worker.postMessage({
         module: pkg.module,
+        commands: [...map].map(([name, image]) => ({
+          name,
+          ...image,
+          defaults: name === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm" } : {},
+          caBundle: name === "curl" ? caBundle : undefined,
+        })),
         sab,
         argv: packageArgv(pkg, ctx.argv),
         env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
@@ -268,6 +289,8 @@ export function makeWorkerBinRunner({
         // stdout tty-ness (#182 item 5): pipeline/capture stages pass
         // ctx.tty === false so isatty(1) is truthful in the applet.
         tty: ctx.tty !== false,
+        stdinIsTty: ctx.stdinIsTty !== false,
+        hasTerminal: !!ctx.terminal,
         // curl reads its CA bundle from /etc/ssl/cert.pem — hand the bytes to
         // the worker to mount there (only for curl; other applets don't need it).
         caBundle: applet === "curl" ? caBundle : undefined,
@@ -315,6 +338,7 @@ export function makeBinRunner({
       extraImports: {
         yore: {
           poll_stdin: () => 0,
+          poll_fd: () => 0,
           get_winsize: () => {
             const w = ctx.winsize?.();
             return w ? ((w.cols & 0xffff) << 16) | (w.rows & 0xffff) : 0;
@@ -344,6 +368,7 @@ export function makeWorkerCoreutilsRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   };
   workerUrl?: URL;
 }) {

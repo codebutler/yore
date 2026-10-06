@@ -1,0 +1,12 @@
+License for SVOX Pico (via @echogarden/svoxpico-wasm) + lingware
+================================================================
+
+@echogarden/svoxpico-wasm is a WebAssembly build of SVOX Pico
+(https://github.com/naggety/picotts), licensed Apache-2.0.
+
+The lingware data files (en-US_ta.bin, en-US_lh0_sg.bin) are the SVOX Pico
+language resources, also distributed under Apache-2.0 (originally released
+by SVOX AG; bundled in the picotts source and AOSP). Sourced from
+https://github.com/naggety/picotts (pico/lang/).
+
+SVOX Pico is Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0

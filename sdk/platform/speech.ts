@@ -1,10 +1,10 @@
 // Platform speech-audio capability.
 //
 // TTS engines produce portable PCM values. This module owns the browser's
-// AudioContext and node graph, exposing only playback timing and waveform data
+// per-voice node graph in the shared audio context, exposing only playback timing and waveform data
 // to the DOM-free speech service.
 
-import type { LegacyAudioWindow } from "./types/browser.ts";
+import { ensureAudio, getAudioCtx, getMasterGain, primeAudioForGesture } from "./audio.ts";
 
 export interface SpeechPlayback {
   readonly duration: number;
@@ -25,12 +25,28 @@ export interface SpeechAudio {
     lowpass: number | undefined,
     onStart: (duration: number) => void,
     onEnded: () => void,
+    onError: (error: unknown) => void,
   ): SpeechPlayback;
   unlock(): void;
   dispose(): void;
 }
 
+let factory: (() => SpeechAudio) | null = null;
+export function bindSpeechAudio(create: () => SpeechAudio) {
+  if (factory) throw new Error("Speech audio already bound");
+  factory = create;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (factory === create) factory = null;
+  };
+}
 export function createSpeechAudio(): SpeechAudio {
+  return factory ? factory() : createBrowserSpeechAudio();
+}
+function createBrowserSpeechAudio(): SpeechAudio {
+  let disposed = false;
   let context: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
   let filter: BiquadFilterNode | null = null;
@@ -40,10 +56,10 @@ export function createSpeechAudio(): SpeechAudio {
 
   const ensure = (): AudioContext => {
     if (context) return context;
-    const AudioContextCtor =
-      window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
-    if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
-    context = new AudioContextCtor();
+    if (disposed) throw new Error("Speech audio disposed");
+    ensureAudio();
+    context = getAudioCtx();
+    if (!context) throw new Error("Web Audio is unavailable");
     analyser = context.createAnalyser();
     analyser.fftSize = 512;
     analyser.smoothingTimeConstant = 0.6;
@@ -54,7 +70,7 @@ export function createSpeechAudio(): SpeechAudio {
     gain.gain.value = 1;
     filter.connect(analyser);
     analyser.connect(gain);
-    gain.connect(context.destination);
+    gain.connect(getMasterGain()!);
     return context;
   };
 
@@ -78,12 +94,18 @@ export function createSpeechAudio(): SpeechAudio {
       return waveBuffer;
     },
     resume: async () => {
-      await context?.resume();
+      const audio = ensure();
+      if (audio.state !== "running") {
+        if (!primeAudioForGesture())
+          throw new Error("Speech requires audio activation; click the speech button again");
+        await audio.resume();
+      }
+      if (audio.state !== "running") throw new Error("Speech audio is not running");
     },
     play: (pcm, sampleRate, rate, lowpass, onStart, onEnded) => {
       const audio = ensure();
       stopActive();
-      if (audio.state === "suspended") void audio.resume().catch(() => {});
+      if (audio.state !== "running") throw new Error("Speech audio is not running");
       if (!filter || !gain) throw new Error("speech audio graph unavailable");
       filter.frequency.value = lowpass || audio.sampleRate / 2;
       const buffer = audio.createBuffer(1, pcm.length, sampleRate);
@@ -119,8 +141,15 @@ export function createSpeechAudio(): SpeechAudio {
         onEnded();
       };
       active = playback;
-      onStart(duration);
-      source.start();
+      try {
+        source.start();
+        onStart(duration);
+      } catch (error) {
+        if (active === playback) active = null;
+        playback.stop();
+        playback.disconnect();
+        throw error;
+      }
       return playback;
     },
     unlock: () => {
@@ -128,8 +157,11 @@ export function createSpeechAudio(): SpeechAudio {
       if (audio.state === "suspended") void audio.resume().catch(() => {});
     },
     dispose: () => {
+      disposed = true;
       stopActive();
-      if (context) void context.close().catch(() => {});
+      filter?.disconnect();
+      analyser?.disconnect();
+      gain?.disconnect();
       context = null;
       analyser = null;
       filter = null;

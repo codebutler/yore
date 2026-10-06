@@ -1,6 +1,6 @@
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import type { Rect } from "../../dom.ts";
-import type { WindowHandle } from "../../window.ts";
+import type { Rect } from "../../renderer/dom/dom.ts";
+import type { WindowHandle } from "../../renderer/dom/window.ts";
 
 export type WaylandPointerPhase = "down" | "move" | "up" | "cancel" | "enter" | "leave";
 

@@ -481,3 +481,52 @@ nativeTest("native CSS colors resolve concrete values and reject unknown express
   }
   expect(owner.resources).toBe(0);
 });
+
+nativeTest(
+  "native paragraph base direction matches CanvasKit punctuation ordering and carets",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    const inspect = (kit: SkiaApi, direction: "ltr" | "rtl") => {
+      const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+      const text = new SkiaParagraphText(kit, fonts);
+      const source = "abc 123!";
+      const shape = text.editingLayout(
+        source,
+        { family: "ui", size: 20, lineHeight: 1.4, direction },
+        400,
+      );
+      try {
+        return {
+          carets: Array.from({ length: source.length + 1 }, (_, index) => shape.caret(index, 1)),
+          punctuation: shape
+            .ranges(7, 8)
+            .map(({ dir, ...rect }) => ({ ...rect, direction: dir.value })),
+        };
+      } finally {
+        shape.dispose();
+        text.dispose();
+        fonts.dispose();
+      }
+    };
+    try {
+      for (const direction of ["ltr", "rtl"] as const) {
+        const reference = inspect(web, direction);
+        expect(inspect(owner.kit, direction)).toEqual(reference);
+        expect(reference.punctuation[0]!.direction).toBe(direction === "rtl" ? 0 : 1);
+        if (direction === "rtl")
+          expect(reference.punctuation[0]!.left).toBeLessThan(reference.carets[0]!.left);
+        else expect(reference.punctuation[0]!.left).toBeGreaterThan(reference.carets[0]!.left);
+      }
+    } finally {
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);

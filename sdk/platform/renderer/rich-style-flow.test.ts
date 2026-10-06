@@ -1,3 +1,4 @@
+import { richParagraphLayoutStyle } from "./rich-text-style.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -6,6 +7,7 @@ import { parseRichFontFamilies } from "./rich-text-families.ts";
 import type { RichStyleEnvironment } from "./rich-style-flow.ts";
 import { richCssColor } from "./rich-css-color.ts";
 const initial = {
+  paragraph: { alignment: "start", direction: "ltr" },
   foreground: { token: "foreground", opacity: 1 } as const,
   families: parseRichFontFamilies("serif"),
   size: 14,
@@ -119,4 +121,45 @@ test("style flow carries inherited semantic foreground beside each source run", 
     "italic",
   ]);
   expect(paragraph.source.text).toBe("quote authored childlink");
+});
+
+test("style flow retains inherited paragraph direction and logical alignment", () => {
+  const flow = richStyleFlow(
+    parse(
+      '<div dir="rtl"><p>first</p><p style="text-align:end">second</p><p dir="ltr" align="right">third <span dir="rtl">inline</span></p></div>',
+    ),
+    initial,
+    host,
+    () => false,
+  );
+  const blocks = paragraphs(flow);
+  expect(blocks.map((value) => richParagraphLayoutStyle(value.computed.paragraph))).toEqual([
+    { direction: "rtl", align: "right" },
+    { direction: "rtl", align: "left" },
+    { direction: "ltr", align: "right" },
+  ]);
+  expect(blocks[2].runs.map((run) => run.computed.paragraph.direction)).toEqual(["ltr", "rtl"]);
+  expect(blocks.map((value) => value.source.text)).toEqual(["first", "second", "third inline"]);
+});
+
+test("paragraph projection keeps unresolved direction explicit and captures root context", () => {
+  const context = { alignment: "start", direction: "rtl" };
+  const flow = richStyleFlow(
+    parse('<p>root</p><p dir="auto">auto</p><p style="text-align:match-parent">context</p>'),
+    { ...initial, paragraph: context },
+    host,
+    () => false,
+  );
+  context.direction = "ltr";
+  const blocks = paragraphs(flow);
+  expect(richParagraphLayoutStyle(blocks[0].computed.paragraph)).toEqual({
+    direction: "rtl",
+    align: "right",
+  });
+  expect(() => richParagraphLayoutStyle(blocks[1].computed.paragraph)).toThrow(
+    "direction requires document context",
+  );
+  expect(() => richParagraphLayoutStyle(blocks[2].computed.paragraph)).toThrow(
+    "alignment requires document context",
+  );
 });

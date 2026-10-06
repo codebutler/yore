@@ -453,6 +453,23 @@ export function resolveRichParagraphAttributes(
   return Object.freeze(context);
 }
 
+/** Lower resolved logical paragraph alignment to host-independent physical
+ * geometry. Unknown direction/alignment must be resolved before native shaping. */
+export function richParagraphLayoutStyle(context: RichParagraphContext): {
+  readonly direction: "ltr" | "rtl";
+  readonly align: "left" | "right" | "center" | "justify";
+} {
+  const direction = context.direction;
+  if (direction !== "ltr" && direction !== "rtl")
+    throw new Error("Rich paragraph direction requires document context");
+  let align = context.alignment;
+  if (align === "start") align = direction === "rtl" ? "right" : "left";
+  else if (align === "end") align = direction === "rtl" ? "left" : "right";
+  if (align !== "left" && align !== "right" && align !== "center" && align !== "justify")
+    throw new Error("Rich paragraph alignment requires document context");
+  return Object.freeze({ direction, align });
+}
+
 /** Persist object wrap controls without rewriting unrelated declarations. */
 export function richEmbedLayoutAttributes(
   attributes: Readonly<Record<string, string>>,

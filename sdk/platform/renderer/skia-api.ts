@@ -65,6 +65,7 @@ export interface SkiaParagraphStyle {
   maxLines?: number;
   ellipsis?: string;
   textAlign?: SkiaEnum;
+  textDirection?: SkiaEnum;
   textStyle?: SkiaTextStyle;
   strutStyle?: SkiaStrutStyle;
 }
@@ -126,6 +127,7 @@ export interface SkiaApi {
   FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum; Oblique: SkiaEnum };
   FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
   TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
+  TextDirection: { LTR: SkiaEnum; RTL: SkiaEnum };
   RectHeightStyle: { Max: SkiaEnum };
   RectWidthStyle: { Tight: SkiaEnum };
   DecorationStyle: { Dotted: SkiaEnum };

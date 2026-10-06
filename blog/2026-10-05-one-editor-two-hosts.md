@@ -1647,3 +1647,17 @@ browser save/reopen journey and seven native editor GPU layout checks. One
 Metal presentation-timestamp check still fails on both the new and known-good
 libraries, so that acceptance remains open. Native Page's document layout and
 mounted editing surface remain unfinished.
+
+
+Base direction was another hidden assumption: native could shape mixed Hebrew
+and Latin runs, but every paragraph still started with an LTR base. The paragraph
+contract now carries resolved direction through both hosts and queued shaping.
+Punctuation makes the difference visible even in a short Latin fixture: an RTL
+base moves the final exclamation mark to the opposite edge. Native and CanvasKit
+agree on the resulting carets, and Chromium agrees within its layout grid once
+the fixture stops inheriting the desktop's letter spacing. The computed-style flow now carries saved and inherited paragraph direction
+and logical alignment into native heading fixtures; LTR and RTL versions match
+independent full-pixel references. All four gates pass on that integration
+(7,217 tests, 61 conditional skips). An earlier run missed two unchanged worker
+boot budgets; those failures remain in the validation record. Automatic
+direction and inline isolation still belong to the document-layout work ahead.

@@ -11,7 +11,7 @@ import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
 import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";
 import { richCssColor } from "../../renderer/rich-css-color.ts";
 import { richStyleFlow } from "../../renderer/rich-style-flow.ts";
-import { parseRichStyle } from "../../renderer/rich-text-style.ts";
+import { parseRichStyle, richParagraphLayoutStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText, type StyledParagraphPaint } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -794,166 +794,179 @@ nativeTest("native rich paragraphs shape resolved base and mixed family stacks",
   expect(owner.resources).toBe(0);
 });
 
-nativeTest("native rich heading typography shapes inherited profile values", async () => {
-  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
-  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
-  const text = new SkiaParagraphText(owner.kit, fonts);
-  try {
-    const families = parseRichFontFamilies('"Times New Roman",serif');
-    const flow = richStyleFlow(
-      parseRichHtml(
-        '<h1>Heading <small style="color:rgb(18 160 221 / .5)">words</small> wrap</h1>',
-        wordProcessorPolicy(() => false),
-      ).root,
-      {
-        families,
-        size: 14,
-        lineHeight: 1.5,
-        weight: 400,
-        style: "normal",
-        foreground: { rgb: [0, 0, 0], opacity: 1 },
-      },
-      {
-        foreground: () => ({
-          initial: { rgb: [0, 0, 0], opacity: 1 },
-          link: { rgb: [0, 0, 238], opacity: 1 },
-          mark: { rgb: [0, 0, 0], opacity: 1 },
-          css: richCssColor,
-        }),
-        initialFamilies: parseRichFontFamilies("Times"),
-        monoFamilies: parseRichFontFamilies("monospace"),
-        metrics: () => ({
-          rootSize: 16,
-          absoluteSizes: {
-            "xx-small": 9,
-            "x-small": 10,
-            small: 13,
-            medium: 16,
-            large: 18,
-            "x-large": 24,
-            "xx-large": 32,
-            "xxx-large": 48,
+for (const direction of ["ltr", "rtl"] as const)
+  nativeTest(
+    `native rich ${direction} heading typography shapes inherited profile values`,
+    async () => {
+      const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+      const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+      const text = new SkiaParagraphText(owner.kit, fonts);
+      try {
+        const families = parseRichFontFamilies('"Times New Roman",serif');
+        const flow = richStyleFlow(
+          parseRichHtml(
+            `<h1 dir="${direction}">Heading <small style="color:rgb(18 160 221 / .5)">words</small> wrap</h1>`,
+            wordProcessorPolicy(() => false),
+          ).root,
+          {
+            families,
+            size: 14,
+            lineHeight: 1.5,
+            weight: 400,
+            style: "normal",
+            paragraph: { alignment: "start", direction: "ltr" },
+            foreground: { rgb: [0, 0, 0], opacity: 1 },
           },
-        }),
-      },
-      () => false,
-    );
-    if (
-      flow.kind !== "block" ||
-      flow.children[0].kind !== "block" ||
-      flow.children[0].children[0].kind !== "paragraph"
-    )
-      throw new Error("Expected heading paragraph");
-    const paragraph = flow.children[0].children[0];
-    const compiled = paragraph.computed;
-    const serif = fonts.resolveSystemFamily("Times New Roman")!;
-    const stack = resolveRichFontStack(compiled.families, {
-      named: (name) => fonts.resolveSystemFamily(name),
-      generic: () => serif,
-      fallback: serif,
-    });
-    expect(compiled.style).toBe("normal");
-    const paint: StyledParagraphPaint = {
-      color(value) {
-        if (!("rgb" in value)) throw new Error("Expected resolved fixture RGB");
-        return owner.kit.Color4f(
-          value.rgb[0] / 255,
-          value.rgb[1] / 255,
-          value.rgb[2] / 255,
-          value.opacity,
-        );
-      },
-      icon() {
-        throw new Error("No icons in this fixture");
-      },
-    };
-    const rich = await SkiaRichParagraph.prepare(
-      text,
-      paragraph.source.text,
-      {
-        size: compiled.size,
-        lineHeight: compiled.lineHeight,
-        weight: compiled.weight!,
-        fontFamilies: stack.aliases,
-      },
-      150,
-      owner.kit.BLACK,
-      paragraph.runs.map((run) => ({
-        start: run.start,
-        end: run.end,
-        format: {
-          scale: run.computed.size / compiled.size,
-          weight: run.computed.weight!,
-          lineHeight: run.computed.lineHeight,
-          foreground: run.computed.foreground,
-        },
-      })),
-      paint,
-      new AbortController().signal,
-    );
-    const reference = text.editingLayout(
-      "Heading words wrap",
-      { size: 25.2, lineHeight: 1.5, weight: 700, fontFamilies: serif },
-      150,
-      owner.kit.BLACK,
-      {
-        state: {
-          text: "Heading words wrap\u200b",
-          links: [],
-          ranges: [
-            {
-              start: 8,
-              end: 13,
-              format: {
-                scale: 1 / 1.2,
-                weight: 700,
-                foreground: { rgb: [18, 160, 221], opacity: 0.5 },
+          {
+            foreground: () => ({
+              initial: { rgb: [0, 0, 0], opacity: 1 },
+              link: { rgb: [0, 0, 238], opacity: 1 },
+              mark: { rgb: [0, 0, 0], opacity: 1 },
+              css: richCssColor,
+            }),
+            initialFamilies: parseRichFontFamilies("Times"),
+            monoFamilies: parseRichFontFamilies("monospace"),
+            metrics: () => ({
+              rootSize: 16,
+              absoluteSizes: {
+                "xx-small": 9,
+                "x-small": 10,
+                small: 13,
+                medium: 16,
+                large: 18,
+                "x-large": 24,
+                "xx-large": 32,
+                "xxx-large": 48,
               },
+            }),
+          },
+          () => false,
+        );
+        if (
+          flow.kind !== "block" ||
+          flow.children[0].kind !== "block" ||
+          flow.children[0].children[0].kind !== "paragraph"
+        )
+          throw new Error("Expected heading paragraph");
+        const paragraph = flow.children[0].children[0];
+        const compiled = paragraph.computed;
+        const serif = fonts.resolveSystemFamily("Times New Roman")!;
+        const stack = resolveRichFontStack(compiled.families, {
+          named: (name) => fonts.resolveSystemFamily(name),
+          generic: () => serif,
+          fallback: serif,
+        });
+        expect(compiled.style).toBe("normal");
+        const paint: StyledParagraphPaint = {
+          color(value) {
+            if (!("rgb" in value)) throw new Error("Expected resolved fixture RGB");
+            return owner.kit.Color4f(
+              value.rgb[0] / 255,
+              value.rgb[1] / 255,
+              value.rgb[2] / 255,
+              value.opacity,
+            );
+          },
+          icon() {
+            throw new Error("No icons in this fixture");
+          },
+        };
+        const rich = await SkiaRichParagraph.prepare(
+          text,
+          paragraph.source.text,
+          {
+            ...richParagraphLayoutStyle(compiled.paragraph),
+            size: compiled.size,
+            lineHeight: compiled.lineHeight,
+            weight: compiled.weight!,
+            fontFamilies: stack.aliases,
+          },
+          150,
+          owner.kit.BLACK,
+          paragraph.runs.map((run) => ({
+            start: run.start,
+            end: run.end,
+            format: {
+              scale: run.computed.size / compiled.size,
+              weight: run.computed.weight!,
+              lineHeight: run.computed.lineHeight,
+              foreground: run.computed.foreground,
             },
-          ],
-        },
-      },
-      paint,
-    );
-    try {
-      const pixels = (shape: {
-        draw(canvas: Parameters<typeof rich.draw>[0], x: number, y: number): void;
-      }) => {
-        const surface = owner.kit.MakeSurface(180, 120)!;
+          })),
+          paint,
+          new AbortController().signal,
+        );
+        const reference = text.editingLayout(
+          "Heading words wrap",
+          {
+            size: 25.2,
+            lineHeight: 1.5,
+            weight: 700,
+            fontFamilies: serif,
+            direction,
+            align: direction === "rtl" ? "right" : "left",
+          },
+          150,
+          owner.kit.BLACK,
+          {
+            state: {
+              text: "Heading words wrap\u200b",
+              links: [],
+              ranges: [
+                {
+                  start: 8,
+                  end: 13,
+                  format: {
+                    scale: 1 / 1.2,
+                    weight: 700,
+                    foreground: { rgb: [18, 160, 221], opacity: 0.5 },
+                  },
+                },
+              ],
+            },
+          },
+          paint,
+        );
         try {
-          surface.getCanvas().clear(owner.kit.WHITE);
-          shape.draw(surface.getCanvas(), 0, 0);
-          return surface.getCanvas().readPixels(0, 0, {
-            width: 180,
-            height: 120,
-            colorType: owner.kit.ColorType.RGBA_8888,
-            alphaType: owner.kit.AlphaType.Unpremul,
-            colorSpace: owner.kit.ColorSpace.SRGB,
-          });
+          const pixels = (shape: {
+            draw(canvas: Parameters<typeof rich.draw>[0], x: number, y: number): void;
+          }) => {
+            const surface = owner.kit.MakeSurface(180, 120)!;
+            try {
+              surface.getCanvas().clear(owner.kit.WHITE);
+              shape.draw(surface.getCanvas(), 0, 0);
+              return surface.getCanvas().readPixels(0, 0, {
+                width: 180,
+                height: 120,
+                colorType: owner.kit.ColorType.RGBA_8888,
+                alphaType: owner.kit.AlphaType.Unpremul,
+                colorSpace: owner.kit.ColorSpace.SRGB,
+              });
+            } finally {
+              surface.dispose();
+            }
+          };
+          const expected = pixels(reference);
+          expect(expected).not.toBeNull();
+          expect(pixels(rich)).toEqual(expected);
+          expect(Array.from(expected!).some((channel) => channel !== 255)).toBe(true);
+          expect(rich.width).toBe(reference.width);
+          expect(rich.height).toBe(reference.height);
+          for (const offset of [0, 7, 14, 18])
+            expect(rich.caret(offset)).toEqual(reference.caret(offset, 1));
         } finally {
-          surface.dispose();
+          rich.dispose();
+          reference.dispose();
         }
-      };
-      const expected = pixels(reference);
-      expect(expected).not.toBeNull();
-      expect(pixels(rich)).toEqual(expected);
-      expect(Array.from(expected!).some((channel) => channel !== 255)).toBe(true);
-      expect(rich.width).toBe(reference.width);
-      expect(rich.height).toBe(reference.height);
-      for (const offset of [0, 7, 14, 18])
-        expect(rich.caret(offset)).toEqual(reference.caret(offset, 1));
-    } finally {
-      rich.dispose();
-      reference.dispose();
-    }
-    expect(text.resourceCount).toBe(0);
-  } finally {
-    text.dispose();
-    fonts.dispose();
-    owner.dispose();
-  }
-  expect(owner.resources).toBe(0);
-});
+        expect(text.resourceCount).toBe(0);
+      } finally {
+        text.dispose();
+        fonts.dispose();
+        owner.dispose();
+      }
+      expect(owner.resources).toBe(0);
+    },
+  );
 
 nativeTest(
   "native rich inline line heights preserve fixed lengths and queued ownership",
@@ -1201,3 +1214,40 @@ nativeTest("CSS metrics preserve authored placeholder dimensions without font ro
   }
   expect(owner.resources).toBe(0);
 });
+
+nativeTest(
+  "queued rich paragraph shaping captures base direction before caller mutation",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const style = {
+      family: "ui" as const,
+      size: 20,
+      lineHeight: 1.4,
+      direction: "rtl" as "rtl" | "ltr",
+    };
+    try {
+      const pending = text.editingLayoutAsync("abc 123!", style, 400);
+      style.direction = "ltr";
+      const rtl = await pending;
+      const ltr = text.editingLayout("abc 123!", style, 400);
+      try {
+        expect(rtl.ranges(7, 8)[0]!.dir.value).toBe(0);
+        expect(ltr.ranges(7, 8)[0]!.dir.value).toBe(1);
+        expect(rtl.caret(0, 1).left).toBeGreaterThan(ltr.caret(0, 1).left);
+      } finally {
+        rtl.dispose();
+        ltr.dispose();
+      }
+      Object.assign(style, { direction: "auto" });
+      expect(() => text.editingLayout("unresolved", style, 400)).toThrow("base direction");
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);

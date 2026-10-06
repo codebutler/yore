@@ -1,3 +1,4 @@
+import { resolveRichParagraphAttributes, type RichParagraphContext } from "./rich-text-style.ts";
 import { resolveRichForeground, type RichForegroundEnvironment } from "./rich-foreground.ts";
 import { normalizeRichTextColor } from "./rich-text-color-value.ts";
 import type { ThemeColor } from "./types.ts";
@@ -11,6 +12,7 @@ import {
 
 export interface RichComputedStyle extends RichTypography {
   readonly foreground: ThemeColor;
+  readonly paragraph: RichParagraphContext;
 }
 export interface RichStyleEnvironment extends RichTypographyEnvironment {
   foreground(node: RichTextTreeNode, parent: RichComputedStyle): RichForegroundEnvironment;
@@ -48,6 +50,7 @@ export function richStyleFlow(
       ? Object.freeze({
           ...resolveRichElementTypography(parent, node, host),
           foreground: resolveRichForeground(parent.foreground, node, host.foreground(node, parent)),
+          paragraph: resolveRichParagraphAttributes(parent.paragraph, node.attributes),
         })
       : parent;
   const compile = (
@@ -112,6 +115,7 @@ export function richStyleFlow(
   const captured = Object.freeze({
     ...initial,
     foreground: normalizeRichTextColor(initial.foreground),
+    paragraph: Object.freeze({ ...initial.paragraph }),
     families: Object.freeze(initial.families.map((family) => Object.freeze({ ...family }))),
     lineHeight:
       typeof initial.lineHeight === "object"

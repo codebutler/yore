@@ -16,7 +16,11 @@ import type {
 } from "./types.ts";
 
 /** Host-resolved aliases, private to paragraph rendering (not toolkit styles). */
-export type ParagraphTypography = TypographyState & { readonly fontFamilies?: readonly string[] };
+export type ParagraphTypography = TypographyState & {
+  readonly fontFamilies?: readonly string[];
+  /** Resolved base direction; auto-direction belongs to document style resolution. */
+  readonly direction?: "ltr" | "rtl";
+};
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
   readonly lineHeight?: TypographyState["lineHeight"];
@@ -176,6 +180,8 @@ export class SkiaParagraphText {
     editing: boolean,
   ) {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    if (style.direction !== undefined && style.direction !== "ltr" && style.direction !== "rtl")
+      throw new Error("Paragraph base direction must be resolved to ltr or rtl");
     const family = style.family ?? "ui",
       size = style.size;
     const fontFamilies = style.fontFamilies
@@ -291,6 +297,8 @@ export class SkiaParagraphText {
               : style.align === "justify"
                 ? this.kit.TextAlign.Justify
                 : this.kit.TextAlign.Left,
+        textDirection:
+          style.direction === "rtl" ? this.kit.TextDirection.RTL : this.kit.TextDirection.LTR,
         textStyle: baseTextStyle,
         strutStyle,
       }),

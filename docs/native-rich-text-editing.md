@@ -3092,3 +3092,34 @@ caret blink and clock time differ. Local captures are
 `/private/tmp/yore-rich-metrics-page-after.png`. No image was uploaded. These are
 automated browser/GPU checks, not physical HID/IME acceptance or native Page
 completion.
+
+
+### Explicit paragraph base direction
+
+The private paragraph style and native ABI now carry resolved `ltr`/`rtl` base
+direction. Native previously always used the default LTR base despite supporting
+mixed-direction runs. Actual native/CanvasKit comparisons verify punctuation
+ordering and caret positions in both bases (7 assertions). An awaited native
+job retains RTL after caller mutation to LTR and rejects unresolved `auto`
+without retaining a shape (6 assertions). The surrounding native suite passes
+29 tests / 726 assertions with one conditional GPU skip, and shared
+paragraph/styled/cache coverage passes 42 tests / 22,016 assertions.
+`rich-paragraph-direction.mjs` compares the real Chromium inline box with the
+shared CanvasKit caller: positions agree within Chromium's 1/64-pixel layout
+grid after explicitly matching letter spacing (the desktop inherits 0.42 px).
+This adds resolved paragraph direction, not automatic direction detection,
+inline bidi isolation, or the still-unmounted native Page surface.
+
+
+Computed style flow now retains paragraph direction/alignment on blocks and
+inline runs, including legacy attributes and inherited logical start/end.
+`richParagraphLayoutStyle` lowers resolved logical alignment to physical geometry
+without accepting unresolved auto/match-parent context. Both LTR and RTL native
+heading fixtures now start from admitted HTML and match independently specified
+paragraphs' full pixel buffers and caret positions (24 assertions); style-flow
+coverage passes 12 tests / 43 assertions. The first direction-wide suite run had
+two unchanged 100 ms worker-boot failures (119.9 and 120.6 ms medians). After the
+style-flow integration, all four standard gates pass with 7,217 tests / 61
+conditional skips / 0 failures / 153,855 assertions across 852 files. No worker
+budget, timeout or CI flag changed. Rich layout still needs automatic direction,
+inline bidi isolation, block geometry and native surface mounting.

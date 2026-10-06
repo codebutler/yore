@@ -56,6 +56,17 @@ cannot enter the FFI link.
 
 ### Updating an existing cache
 
+A cache carrying an older CSS source patch is intentionally rejected by exact
+source verification. The offline builder does not reset or rewrite that patched
+checkout. For a patch revision change, use a new explicit cache with `--fetch`
+and `--build`, or an isolated source checkout prepared from the pinned commit
+with the new patch, then run the verifier. Keep unrelated user caches intact.
+The line-height update was validated in `/private/tmp/yore-rich-line-metrics-cache`;
+its verified FFI output is `/private/tmp/yore-native-rich-direction` for the
+subsequent base-direction bridge. These paths are local validation artifacts,
+not runtime downloads or shipped binaries.
+
+
 The reduced dependency manifest and GN arguments intentionally invalidate older
 verified manifests. Run the offline `--build` command above, then relink with
 `build-skia-ffi.mjs` (or let the desktop launcher rebuild its FFI library after

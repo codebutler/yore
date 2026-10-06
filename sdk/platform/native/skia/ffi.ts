@@ -1037,6 +1037,7 @@ export function createNativeSkia(
       Center: enumeration(2),
       Justify: enumeration(3),
     },
+    TextDirection: { RTL: enumeration(0), LTR: enumeration(1) },
     RectHeightStyle: { Max: enumeration(1) },
     RectWidthStyle: { Tight: enumeration(0) },
     DecorationStyle: { Dotted: enumeration(2) },
@@ -1199,7 +1200,11 @@ export function createNativeSkia(
           strut?.fontStyle?.slant?.value ?? 0,
           strut?.heightMultiplier ?? NaN,
           strut?.cssLineHeight ?? NaN,
-          ...(strut?.cssMetrics ? [1] : []),
+          ...(value.textDirection
+            ? [+(strut?.cssMetrics ?? false), value.textDirection.value]
+            : strut?.cssMetrics
+              ? [1]
+              : []),
         ]);
         const names = familyBytes(strut?.fontFamilies),
           ellipsis = encoder.encode(value.ellipsis ?? "");

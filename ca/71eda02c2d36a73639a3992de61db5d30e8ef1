@@ -1,0 +1,19 @@
+blog/2026-10-06-one-window-policy-for-two-hosts.md
+  s_4125679c84b536::t_f0f23cba79fe9f 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca71eda02c2d36a73639a3992de61db5d30e8ef1",
+  "prompts": {},
+  "sessions": {
+    "s_4125679c84b536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1107f-417e-7f71-a2c4-4948f5fab8c9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

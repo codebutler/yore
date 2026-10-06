@@ -67,8 +67,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description:
-      "A tray Timer counts into a Signal a bound readout shows; Start/Stop and Reset with access keys.",
+    description: "A tray Timer counts into a Signal; a bound readout shows it. Access keys.",
     icon: "alarm-clock",
   },
   {

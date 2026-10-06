@@ -93,7 +93,7 @@ export interface GeckoContextMenuActions {
   readonly paste: () => void;
   readonly navigate: (displayUrl: string) => void;
   readonly newWindow: (displayUrl: string) => void;
-  readonly saveUrl: (displayUrl: string) => void;
+  readonly saveUrl: (displayUrl: string, options?: { document?: boolean }) => void;
 }
 
 /** A context-menu request crosses the engine boundary without a DOM target. */
@@ -135,6 +135,20 @@ export type GeckoPickerReply =
       }[];
     };
 
+export interface GeckoSaveRequest {
+  readonly name: string;
+  readonly title?: string;
+  readonly type?: string;
+  readonly url?: string;
+}
+
+/** Destination authority stays in the host; the engine receives only a name. */
+export interface GeckoSaveTarget {
+  readonly name: string;
+  write(data: Blob): Promise<void>;
+  error(message: string): Promise<void>;
+}
+
 export interface GeckoSurfaceController {
   readonly resources: () => Promise<{
     readonly bundleUrl: string;
@@ -148,6 +162,11 @@ export interface GeckoSurfaceController {
     request: GeckoPickerRequest,
     signal: AbortSignal,
   ) => Promise<GeckoPickerReply>;
+  readonly onSave?: (
+    request: GeckoSaveRequest,
+    signal: AbortSignal,
+  ) => Promise<GeckoSaveTarget | null>;
+  readonly onSaveError?: (message: string, signal: AbortSignal) => Promise<void>;
   readonly onPrompt?: (
     request: GeckoPromptRequest,
     signal: AbortSignal,

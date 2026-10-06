@@ -1594,3 +1594,11 @@ its serialization precision. A native test caught a separate rounding loss when
 fractional RGB channels passed through the byte-color helper; parsed colors now
 keep floating-point channels. Theme inheritance and wider color spaces still
 need their resolution steps.
+
+Foreground inheritance now keeps Page's theme references intact through nested
+formatting. Comparing against the actual semantic-color setter caught an ordering
+detail: replacing a color in a style attribute can leave it before a later `all`
+reset. A cssText-assignment approximation behaved differently, so the probe now
+uses the same attribute path as Page. It also supplies the element's effective
+color scheme when resolving the initial foreground. Fourteen browser comparisons
+cover the resulting cascade; native document paint still needs to consume it.

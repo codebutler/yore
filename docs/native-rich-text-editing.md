@@ -2925,3 +2925,19 @@ acceptance and native Page paint are not established by these parser tests.
 After that precision fix, the full native FFI test file passes: 8 tests and 209
 assertions. Its one GPU-conditional test is skipped because `YORE_SKIA_GPU_TESTS`
 was not enabled; no GPU-window evidence is claimed from this run.
+
+### Inherited foreground and semantic color priority
+
+`resolveRichForeground` resolves inherited color, Page link/blockquote defaults,
+FONT hints and persisted semantic color attributes. Theme tokens stay semantic.
+Initial foreground is explicit host context for the element's resolved color
+scheme; custom-property scopes and deferred expressions still reject until the
+full style compiler resolves them. Background boxes and decorations are separate.
+
+The production DOM comparison passes 14 cases; ten focused color/editing tests
+pass 49 assertions. Browser evidence changed two assumptions: `all:initial` can
+reset color-scheme, and setProperty on a style attribute can retain an existing
+color declaration's position relative to a later `all`. The resolver preserves
+that position and removes its prior priority, matching Page's actual semantic
+attribute realization (not a cssText-assignment approximation). Native document
+paint is not yet wired to this resolver.

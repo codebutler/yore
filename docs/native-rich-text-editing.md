@@ -2718,3 +2718,41 @@ first full run had five timeout/watchdog failures during concurrent machine load
 after this worktree's other checks finished, the same full command passed without
 changing budgets. The enabled native run separately covers the ordinarily skipped
 paragraph suite, including cancellation after a shape has already completed.
+
+### Native document paragraph composition
+
+`SkiaRichDocument` composes resolved paragraph plans into detached document
+geometry. Paragraph-local authored positions preserve adjacent empty blocks that
+would otherwise collapse onto the same flat offset. Carets, nearest-block hits,
+forward/backward selections and visible paragraph painting account for resolved
+gaps and insets. Selection across an empty paragraph includes its trailing caret.
+The owner validates placement before shaping, captures input plans, and retires
+all earlier shapes if later preparation fails, retaining the original failure.
+
+Actual native FFI tests cover empty-block hit/selection geometry and partial
+preparation failure (10 paragraph job tests/413 assertions). CanvasKit comparisons
+cover wrapped blocks, exact paragraph placement, backwards selection, empty
+selection and stable retirement errors (21 tests/21,312 assertions). This remains
+a geometry component: admitted-tree-to-plan conversion, styling, embeds, viewport
+virtualization and the mounted native Page input/presentation path still need
+integration. Native rich capability admission remains explicitly unsupported.
+
+Validation also exposed timing sensitivity in the existing broad native async
+geometry comparison: it exceeded its unchanged five-second timeout on two runs,
+and Bun crashed during exit after one timeout. The new rich-layout tests passed
+on both runs. Isolated verification then passed for the new tests (16 assertions)
+and the existing geometry comparison (327 assertions, 3.3 seconds), followed by
+the complete native file passing (10 tests/413 assertions). No timeout or native
+admission budget was relaxed; the failed logs remain separate from passing runs.
+
+The default full-suite run at this checkpoint failed seven existing timing checks
+(syntax cancellation/navigation, speech synthesis, Wren highlight/boot and desktop
+catalog launch). Its final result was 7,183 passed/47 conditional skips/7 failed.
+The native rich-layout tests and the complete enabled native paragraph file pass;
+the full repository gate remains a separate validation requirement.
+
+A diagnostic `bun run test --parallel=1` retained every test and every timing
+budget and finished with 7,188 passed/47 skips/2 failures. The remaining failures
+were the existing Wren prelude and generated-binding worker boot budgets (206.3 ms
+and 184.8 ms versus 100 ms). This is not a green replacement for the default run.
+Lint, formatting and typecheck pass. No PR is ready on this evidence alone.

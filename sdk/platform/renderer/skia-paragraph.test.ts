@@ -11,6 +11,7 @@ import type {
 import { SkiaParagraphText } from "./skia-paragraph.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichDocument } from "./skia-rich-document.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 
@@ -24,6 +25,109 @@ const makeText = () => {
   const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
+
+test("rich document keeps empty paragraph identity and maps geometry across gaps", async () => {
+  const { fonts, text } = makeText();
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const plans = ["  alpha  ", "", "beta gamma delta epsilon"].map((source) => ({
+    source,
+    style: { family: "ui", size: 20, lineHeight: 1.2 } as const,
+    color: kit.BLACK,
+    ranges: [],
+    whitespace: "normal" as const,
+    gapBefore: 12,
+    insetLeft: 8,
+    insetRight: 8,
+  }));
+  const layout = await SkiaRichDocument.prepare(
+    host,
+    plans,
+    100,
+    null,
+    new AbortController().signal,
+  );
+  const paragraphs = await Promise.all(
+    plans.map((plan) =>
+      SkiaRichParagraph.prepare(
+        host,
+        plan.source,
+        plan.style,
+        84,
+        kit.BLACK,
+        [],
+        null,
+        new AbortController().signal,
+      ),
+    ),
+  );
+  try {
+    let top = 0;
+    for (let block = 0; block < paragraphs.length; block++) {
+      const paragraph = paragraphs[block];
+      top += 12;
+      const offset = block === 0 ? 2 : 0;
+      const caret = paragraph.caret(offset);
+      const box = layout.caret({ block, offset });
+      expect(box).toEqual({
+        ...caret,
+        left: 8 + caret.left,
+        top: top + caret.top,
+        right: 8 + caret.left + caret.width,
+        bottom: top + caret.top + caret.height,
+      });
+      expect(layout.hit(box.left, box.top + box.height / 2)).toEqual({ block, offset });
+      top += paragraph.height;
+    }
+    expect(layout.height).toBe(top);
+    const a = { block: 0, offset: 2 },
+      b = { block: 2, offset: 4 };
+    const rectangles = layout.ranges(a, b);
+    expect(rectangles).toEqual(layout.ranges(b, a));
+    expect(rectangles).toContainEqual(layout.caret({ block: 1, offset: 0 }));
+    expect(layout.ranges(b, b)).toEqual([]);
+    expect(() => layout.hit(NaN, 0)).toThrow(RangeError);
+    expect(() => layout.caret({ block: 3, offset: 0 })).toThrow(RangeError);
+    const overflow = await SkiaRichDocument.prepare(
+      host,
+      [
+        {
+          ...plans[0],
+          source: "long unwrapped paragraph ".repeat(10),
+          style: { ...plans[0].style, nowrap: true },
+        },
+      ],
+      100,
+      null,
+      new AbortController().signal,
+    );
+    try {
+      expect(overflow.width).toBeGreaterThan(100);
+    } finally {
+      overflow.dispose();
+    }
+    layout.dispose();
+    let retired: unknown;
+    try {
+      layout.caret(a);
+    } catch (error) {
+      retired = error;
+    }
+    try {
+      layout.hit(0, 0);
+    } catch (error) {
+      expect(error).toBe(retired);
+    }
+  } finally {
+    layout.dispose();
+    for (const paragraph of paragraphs) paragraph.dispose();
+    expect(text.resourceCount).toBe(0);
+    text.dispose();
+    fonts.dispose();
+  }
+});
 
 test("rich paragraph geometry maps collapsed source boundaries through actual Skia shaping", async () => {
   const { fonts, text } = makeText();

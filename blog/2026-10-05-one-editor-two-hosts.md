@@ -1511,3 +1511,11 @@ through the existing Skia service and translates geometry back through that
 relation. Both CanvasKit and actual native FFI checks pass, including cancellation
 without leaking a paragraph. This is groundwork for native Page, not admission of
 a partially rendered document as a working editor.
+
+Stacking those paragraphs introduces another identity problem: two empty blocks
+can share a flat text offset but still need separate caret locations. Native
+document geometry therefore retains paragraph-local positions. Cross-paragraph
+selection includes the empty block's caret, and pointer hits choose a real shaped
+block across the gaps. Preparation is detached; if paragraph two fails, paragraph
+one is released and the caller receives the original failure. The native FFI test
+checks that cleanup instead of assuming disposal will happen later.

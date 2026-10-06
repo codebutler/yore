@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
 import { SkiaRichParagraph } from "../../renderer/skia-rich-paragraph.ts";
+import { SkiaRichDocument } from "../../renderer/skia-rich-document.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -13,6 +14,70 @@ const nativeTest = library ? test : test.skip;
 const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
+
+nativeTest(
+  "native rich document positions empty blocks and retires partial preparation",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const plans = ["first", "", "third"].map((source) => ({
+      source,
+      style: { family: "ui", size: 16 } as const,
+      color: owner.kit.BLACK,
+      ranges: [],
+      whitespace: "normal" as const,
+      gapBefore: 10,
+      insetLeft: 5,
+      insetRight: 5,
+    }));
+    try {
+      const layout = await SkiaRichDocument.prepare(
+        text,
+        plans,
+        300,
+        null,
+        new AbortController().signal,
+      );
+      try {
+        const empty = layout.caret({ block: 1, offset: 0 });
+        expect(layout.hit(empty.left, empty.top + empty.height / 2)).toEqual({
+          block: 1,
+          offset: 0,
+        });
+        expect(layout.ranges({ block: 0, offset: 0 }, { block: 2, offset: 2 })).toContainEqual(
+          empty,
+        );
+      } finally {
+        layout.dispose();
+      }
+      expect(text.resourceCount).toBe(0);
+      const failure = { reason: "second paragraph failed" };
+      let calls = 0;
+      const failing = {
+        editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) => {
+          if (++calls === 2) throw failure;
+          return text.editingLayoutAsync(...args);
+        },
+      };
+      const pending = SkiaRichDocument.prepare(
+        failing,
+        plans,
+        300,
+        null,
+        new AbortController().signal,
+      );
+      expect(await pending.catch((error) => error)).toBe(failure);
+      expect(calls).toBe(2);
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
 
 nativeTest(
   "native rich paragraph maps source whitespace and retires cancelled shaping",

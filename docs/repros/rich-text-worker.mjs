@@ -540,3 +540,31 @@ export async function probeRichListIndent() {
     return { nested, retained, selected, typed, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichListOutdent() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<ul><li id="parent">a<ol id="nested" start="5"><li>b</li><li id="item"><b>c</b></li><li>d</li></ol><p>tail</p></li></ul>';
+  try {
+    const initial = await controller.open(source);
+    const at = initial.state.text.indexOf("c");
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: at + 1, focus: at } } });
+    await controller.input({ type: "outdent-list" });
+    const item = host.querySelector("#item");
+    const lifted = item.parentElement === host.firstElementChild;
+    const trailing = item.querySelector("ol").start === 7 && item.lastElementChild.textContent === "tail";
+    const retained = host.querySelectorAll('[id="nested"]').length === 1 && item.querySelector("b").textContent === "c";
+    const selected = getSelection().toString() === "c" && getSelection().anchorOffset === 1;
+    await controller.input({ type: "insert-text", text: "replacement" });
+    const typed = host.querySelector("#item").firstElementChild.textContent === "replacement";
+    await controller.input({ type: "undo" });
+    const restored = await controller.input({ type: "undo" });
+    return { lifted, trailing, retained, selected, typed, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

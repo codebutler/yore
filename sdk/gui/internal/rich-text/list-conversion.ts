@@ -1,3 +1,4 @@
+import { richListOrdinals } from "./list-numbering.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
 import {
@@ -6,15 +7,6 @@ import {
   type RichDocumentOptions,
 } from "./document.ts";
 import type { RichHtmlNode } from "./html.ts";
-
-const integer = (value: string | undefined): number | undefined => {
-  const match = value?.match(/^[\t\n\f\r ]*([+-]?\d+)/);
-  if (!match) return undefined;
-  const result = Number(match[1]);
-  if (!Number.isSafeInteger(result))
-    throw new Error("Rich list numbering exceeds supported integer precision");
-  return result;
-};
 
 /** Split selected items into converted lists. Untouched ordered fragments keep
  * their original ordinals, including reversed lists and LI value resets. */
@@ -37,24 +29,11 @@ export function convertRichLists(
     const chunks = node.childNodes.map(visit);
     const selected = targets.get(node);
     if (selected) {
-      const ordinals = new Map<number, number>();
-      if (
-        node.tagName === "OL" &&
-        node.childNodes.some((child, i) => child.tagName === "LI" && !selected.has(i))
-      ) {
-        const reversed = Object.hasOwn(node.attributes, "reversed");
-        let ordinal =
-          integer(node.attributes.start) ??
-          (reversed ? node.childNodes.filter((child) => child.tagName === "LI").length : 1);
-        node.childNodes.forEach((child, i) => {
-          if (child.tagName !== "LI") return;
-          ordinal = integer(child.attributes.value) ?? ordinal;
-          if (!Number.isSafeInteger(ordinal))
-            throw new Error("Rich list numbering exceeds supported integer precision");
-          ordinals.set(i, ordinal);
-          ordinal += reversed ? -1 : 1;
-        });
-      }
+      const ordinals = node.childNodes.some(
+        (child, i) => child.tagName === "LI" && !selected.has(i),
+      )
+        ? richListOrdinals(node)
+        : new Map<number, number>();
       const groups: { selected: boolean; from: number; to: number }[] = [];
       node.childNodes.forEach((child, i) => {
         const active =

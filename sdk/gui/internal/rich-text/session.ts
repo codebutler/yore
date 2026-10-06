@@ -1,3 +1,4 @@
+import { outdentRichList } from "./list-outdent.ts";
 import { indentRichList } from "./list-indent.ts";
 import { createRichList, removeRichList, toggleRichList } from "./list-format.ts";
 import { alignRichBlock, formatRichBlock, type RichParagraphTag } from "./block-format.ts";
@@ -40,6 +41,7 @@ type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
+  | { readonly type: "outdent-list" }
   | { readonly type: "indent-list" }
   | { readonly type: "remove-list" }
   | { readonly type: "create-list"; readonly kind: "UL" | "OL" }
@@ -75,6 +77,7 @@ export type RichEditingInput = Extract<
   {
     type:
       | "toggle-list"
+      | "outdent-list"
       | "indent-list"
       | "remove-list"
       | "create-list"
@@ -140,6 +143,7 @@ export class RichEditingSession {
     // Validate at runtime too: an unversioned range/selection must never acquire
     // permission to apply to whatever document happens to exist when received.
     switch (command.type) {
+      case "outdent-list":
       case "indent-list":
       case "toggle-list":
       case "remove-list":
@@ -216,6 +220,9 @@ export class RichEditingSession {
         });
         break;
       }
+      case "outdent-list":
+        next = outdentRichList(before, this.#options);
+        break;
       case "indent-list":
         next = indentRichList(before, this.#options);
         break;

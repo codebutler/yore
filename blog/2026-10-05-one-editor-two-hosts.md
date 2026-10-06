@@ -1104,3 +1104,11 @@ compatible trailing list, and remaps selection through changed ancestry. Selecti
 both an item and its nested contents moves that subtree once rather than applying
 indentation at every level. Browser verification follows the move with replacement
 typing and exact-source undo.
+
+Outdent needs more than moving an LI beside its parent. Content after the selected
+item must remain after its text, so trailing nested items and paragraphs follow
+the lifted item rather than jumping ahead of it. Numbered fragments also need
+their original starting ordinals. Indent and outdent now share selection targeting
+and relocation, while conversion shares the numbering helper. Browser checks
+exercise the structural move, typing and undo; mixed top-level/nested selections
+remain an explicit atomic rejection until combined conversion is implemented.

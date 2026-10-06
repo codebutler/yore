@@ -1591,3 +1591,26 @@ Indent validation passes all four configured gates: 7,110 tests, 45 conditional
 skips, zero failures and 153,113 assertions across 834 files. The targeted rich
 suite has 174 tests/1,494 assertions. Earlier bare-test mock leakage remains
 separate from these configured gate results.
+
+### Shared list outdent
+
+`outdent-list` lifts selected nested items one level in a single shared
+transaction. Leading nested content remains in its parent; trailing nested
+fragments and following paragraphs move after the lifted item's original content,
+preserving document order. Ordered fragments retain their original ordinals and
+only the first surviving fragment keeps the original list ID. Top-level outdent
+removes selected markers while retaining nested subtrees. The shared item targeting
+and structural selection relocation are now factored with indentation; list
+conversion and outdent also share exact ordinal calculation.
+
+Selections combining independently selected top-level and nested items still
+reject before mutation; this needs combined conversion before production parity.
+Five tests cover directional selection, numbered fragments, following paragraphs,
+consecutive items/subtrees, top-level removal, empty-item typing and atomic mixed-
+depth rejection. Six browser outdent checks pass, as do all five existing indent
+checks after the refactor. These are worker/DOM-projection checks, not native
+acceptance or production toolbar wiring.
+
+Outdent validation passes all four configured gates: 7,115 tests, 45 conditional
+skips, zero failures and 153,123 assertions across 835 files. The targeted rich
+suite passes 179 tests/1,504 assertions.

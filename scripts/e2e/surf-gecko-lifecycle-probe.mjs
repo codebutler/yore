@@ -17,6 +17,9 @@ if (scope.status !== 0) throw Error(scope.stderr);
 const session = `${scope.stdout.trim()}-${process.pid}`;
 const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
 const fixture = readFileSync(new URL("./fixtures/gecko-pickers.html", import.meta.url), "utf8");
+const browserArgs = [process.env.AGENT_BROWSER_ARGS, "--js-flags=--expose-gc"]
+  .filter(Boolean)
+  .join(",");
 const report = {
   session,
   image: { ...pointer.image, url: process.env.GECKO_PROBE_ISO_URL || pointer.image.url },
@@ -32,6 +35,7 @@ function stage(name) {
 function command(args, input) {
   const r = spawnSync(cli, ["--session", session, "--pin-tab", ...args], {
     input,
+    env: { ...process.env, AGENT_BROWSER_ARGS: browserArgs },
     encoding: "utf8",
     timeout: 60000,
     maxBuffer: 16 * 1024 * 1024,
@@ -149,13 +153,16 @@ async function cleaned(i) {
 try {
   command([
     "--args",
-    "--js-flags=--expose-gc",
+    browserArgs,
     "open",
     `${base}/?user=LifecycleCheck&saver=0&welcome=0&mocknet=1`,
   ]);
   command(["set", "viewport", "1280", "900"]);
   await until(
     "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+  );
+  report.environment = evaluate(
+    "import('/sdk/platform/renderer/dom/compositor.ts').then(c=>({composited:c.hostsEnabled(),ua:navigator.userAgent}))",
   );
   evaluate(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture, installOnly: true, isoUrl: process.env.GECKO_PROBE_ISO_URL })}))`,

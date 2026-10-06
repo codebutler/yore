@@ -102,6 +102,99 @@ The probe verifies the installed hash and native fetch path after six more
 reloads. This is a live-channel test: the expected pointer must identify the
 image currently published, and its version must differ from the old pointer.
 
+## Canvas frame commits
+
+Surf's Gecko canvas can have current pixels while the desktop still displays an
+older window snapshot. With HTML-in-canvas enabled, worker-owned OffscreenCanvas
+presents must explicitly invalidate their compositing host. Resizing happens to
+refresh that snapshot, masking the missing commit signal.
+
+The [repaint baseline](./repaint-baseline.json) against shipped `0d638b2` reproduced stale typing,
+textarea selection, document selection and a checkbox. Typed text differed from
+the actual engine canvas by 801 pixels, textarea selection by 6,102 and document
+selection by 4,800. One explicit host invalidation reduced the typed-text
+difference to zero without resizing. With the outer compositor disabled, the
+same shipped engine passed [all 11 checks](./repaint-direct-control.json) with zero pixel differences.
+
+[Wrapper PR #7](https://github.com/codebutler/firefox-wasm/pull/7) adds an optional
+`onFrame` callback after a GPU present or software pixel upload. GPU subscribers
+continue receiving commits beyond the historical 600-present startup cap;
+directly displayed canvases retain that cap. The renderer subscribes only when
+compositing is active and routes commits through `invalidateHostedDescendant`.
+Disposal suppresses late callbacks. There is no host polling or synthetic resize.
+The wrapper change requires a rebuilt disc; passing an option to the shipped
+wrapper alone does not enable it.
+
+The pixel probe uses actual mouse/keyboard input and compares desktop screenshots
+with the engine canvas. It checks focus, typing, textarea and document selection,
+a checkbox, autonomous animation after 600 presents, and unchanged viewport size
+and resize count:
+
+```sh
+node scripts/e2e/surf-gecko-repaint-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/gecko-repaint
+```
+
+Use `GECKO_PROBE_COMPOSITOR=0` for the direct-presentation control, or append
+`baseline` to reproduce the stale pixels and one-invalidation repair on the old
+disc. `GECKO_PROBE_ISO_URL` selects a local exact candidate image. The default
+probe explicitly enables Chromium's `CanvasDrawElement` feature and verifies
+that the requested renderer is active. Before opening Surf, persistent debug
+flags `yore.gecko.presentDebug=1`, `yore.gecko.chromeDebug=1`, and
+`yore.canvas.hostDebug=2` trace renderer presents, received frame commits, and
+the host invalidation/paint path respectively.
+
+The [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37464207840)
+produces [candidate `dbc43e5`](./candidate-dbc43e5.json), ISO
+`36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6`.
+Its [composited pixel report](./candidate-dbc43e5-repaint.json) passes all 13
+checks: every sampled region has zero pixel differences, notifications continue
+through present 799, and no resize occurs. The
+[direct-presentation control](./candidate-dbc43e5-direct.json) passes all 11 checks
+with zero pixel differences. These runs install the exact public disc from
+[packaging run 37468178565](https://github.com/codebutler/pc/actions/runs/37468178565),
+whose download and packaged binary hashes were independently verified. The
+initial local ISO had a different container hash but identical full provenance
+and engine-file hashes; the published image was tested separately.
+
+Two earlier direct-control attempts reset to `about:blank` before loading Surf:
+the probe's inherited launch arguments replaced its opening command's flags.
+An independent CLI reproduction changed the launch hash and reset the tab when
+given an empty arguments environment. The probes now keep the same launch
+arguments on every command, including lifecycle checks that expose `gc()`.
+The published runs above use that corrected harness.
+
+The browser and picker probes also wait up to five seconds for their normal guarded
+host-control clicks to succeed. With compositing enabled, the prompt appeared in
+the accessibility snapshot before the driver considered it hit-testable; two
+earlier runs stopped after 31 passing checks with an occlusion rejection. The
+retained browser showed the prompt correctly, and the same guarded click later
+succeeded. The wait records its retries and never bypasses occlusion or forces
+focus, painting, or resizing. Reopening the date picker exposed the same actionability
+race. The picker probe also observes the end of the existing asynchronous sheet
+exit animation after navigation, instead of asserting disappearance from one
+immediate snapshot. Earlier attempts are retained in the regression report.
+The pixel probe does not use these helpers.
+
+The YoreNet probe's former CSS-only resize changed its window DOM to 880×740
+while the actual compositing host remained 760×520. A submitter-override click
+therefore landed below the visible window and looked like a navigation timeout.
+The probe now drags the real resize handle, verifies that the window and host
+sizes agree, records click rectangles, and rejects clicks outside the visible
+host. This isolates those two repaint-candidate timeouts; it does not establish
+the cause of the older navigation failures recorded under lifetime cleanup.
+
+One [earlier local lifecycle attempt](./candidate-dbc43e5-lifecycle-first-attempt.json)
+stopped at the bounded heap-collection check after closing one of two audio-playing
+windows. Workers, sockets, audio, queues and module references were released.
+An unchanged repeat and the [published-disc run](./candidate-dbc43e5-lifecycle.json)
+both passed all 79 checks with compositing enabled; those passing repeats do not
+explain the earlier missed collection. The [broader published-disc matrix](./candidate-dbc43e5-regressions.json)
+passes 246 checks: WebGL 1/2 first with and without JIT, live themes and same-page
+disc upgrade, native pickers/fonts, magic DNS/literal IPv6, and YoreNet documents.
+Together with the pixel and lifecycle runs, the published image passes 349
+browser checks. The candidate is not live.
+
 ## Engine lifetime cleanup
 
 The shipped `0d638b2` wrapper leaves its Wasm runtime running after Surf closes:

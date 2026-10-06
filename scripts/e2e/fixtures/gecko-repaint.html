@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gecko repaint probe</title>
+<style>
+  body { margin: 20px; background: white; color: black; font: 22px monospace; }
+  h1 { font-size: 26px; margin: 0 0 20px; }
+  #text { margin: 12px 0; }
+  input[type=text], textarea { display: block; width: 420px; font: 22px monospace; margin: 14px 0; }
+  textarea { height: 52px; }
+  #block { width: 80px; height: 40px; margin-top: 8px; background: rgb(190, 20, 20); }
+</style>
+<h1>Frame commit check</h1>
+<p id="text">Select these words.</p>
+<input id="field" type="text" value="Before">
+<textarea id="area">Textarea selection</textarea>
+<label><input id="check" type="checkbox"> Checkbox</label>
+<button id="animate">Start animation</button>
+<div id="block"></div>
+<script>
+  let running = false;
+  let frame = 0;
+  function tick() {
+    if (!running) return;
+    document.querySelector('#block').style.background = frame % 2 ? 'rgb(20, 140, 60)' : 'rgb(190, 20, 20)';
+    document.body.dataset.frames = String(++frame);
+    requestAnimationFrame(tick);
+  }
+  document.querySelector('#animate').onclick = () => {
+    running = !running;
+    if (running) requestAnimationFrame(tick);
+  };
+</script>

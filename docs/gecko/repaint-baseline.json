@@ -1,0 +1,135 @@
+{
+  "session": "repaint-d1932bba62f1-98698",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce.iso",
+    "bytes": 70516736,
+    "sha256": "374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce"
+  },
+  "baseline": true,
+  "composited": true,
+  "checks": [
+    {
+      "name": "requested compositor path is active",
+      "ok": true,
+      "detail": {
+        "composited": true,
+        "dpr": 1,
+        "screen": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "name": "frame subscription matches presentation mode",
+      "ok": true
+    },
+    {
+      "name": "input received the typed text",
+      "ok": true
+    },
+    {
+      "name": "baseline shows stale engine pixels",
+      "ok": true
+    },
+    {
+      "name": "one host invalidation repairs the stale text",
+      "ok": true
+    }
+  ],
+  "samples": [
+    {
+      "name": "initial",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 0,
+        "lastPresent": 31,
+        "presents": 23,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "focused",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 2,
+        "lastPresent": 46,
+        "presents": 38,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "typed",
+      "mismatches": 801,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 2,
+        "lastPresent": 83,
+        "presents": 75,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "input-selection",
+      "mismatches": 6102,
+      "total": 21840,
+      "stats": {
+        "hostPaints": 3,
+        "lastPresent": 108,
+        "presents": 100,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "text-selection",
+      "mismatches": 4800,
+      "total": 13725,
+      "stats": {
+        "hostPaints": 4,
+        "lastPresent": 146,
+        "presents": 138,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "checkbox",
+      "mismatches": 33,
+      "total": 196,
+      "stats": {
+        "hostPaints": 5,
+        "lastPresent": 164,
+        "presents": 156,
+        "resizes": 0
+      }
+    },
+    {
+      "name": "one-invalidation",
+      "mismatches": 0,
+      "total": 14700,
+      "stats": {
+        "hostPaints": 6,
+        "lastPresent": 172,
+        "presents": 164,
+        "resizes": 0
+      }
+    }
+  ],
+  "errors": [],
+  "environment": {
+    "composited": true,
+    "dpr": 1,
+    "screen": true,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36"
+  },
+  "startingViewport": {
+    "bottom": 574,
+    "height": 440,
+    "left": 290,
+    "right": 879,
+    "top": 134,
+    "width": 589,
+    "x": 290,
+    "y": 134
+  },
+  "startingResizes": 0
+}

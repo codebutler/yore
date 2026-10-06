@@ -49,3 +49,42 @@ test("superscript replaces inherited subscript for typing without changing neigh
   expect(result.document.undo).toHaveLength(1);
   expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
 });
+
+test("caret underline removal preserves inline CSS strike-through and link attributes", () => {
+  const source =
+    '<p><a href="https://example.test/" style="text-decoration: underline line-through wavy red !important">ab</a></p>';
+  const owner = new RichEditingSession(source, options);
+  caret(owner, 1);
+  owner.input({ type: "typing-mark", mark: "underline", enabled: false });
+  const result = owner.input({ type: "insert-text", text: "X" });
+  expect(result.document.current.html).toContain(
+    'text-decoration-line: line-through !important">X</a>',
+  );
+  expect(result.document.current.html.match(/href=/g)).toHaveLength(3);
+  expect(result.document.current.html).not.toContain("<span");
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("an explicit CSS none on U does not suppress a new underline intention", () => {
+  const owner = new RichEditingSession('<u style="text-decoration:none">ab</u>', options);
+  caret(owner, 1);
+  owner.input({ type: "typing-mark", mark: "underline", enabled: true });
+  expect(owner.input({ type: "insert-text", text: "X" }).document.current.html).toBe(
+    '<u style="text-decoration:none">a<u>X</u>b</u>',
+  );
+});
+
+test("unresolved decoration removal rejects atomically instead of silently retaining it", () => {
+  const owner = new RichEditingSession(
+    '<span style="text-decoration:var(--decoration)">ab</span>',
+    options,
+  );
+  caret(owner, 1);
+  owner.input({ type: "typing-mark", mark: "underline", enabled: false });
+  const before = owner.snapshot();
+  expect(() => owner.input({ type: "insert-text", text: "X" })).toThrow(
+    "requires resolved inline CSS",
+  );
+  expect(owner.snapshot().document).toBe(before.document);
+  expect(owner.snapshot().state).toEqual(before.state);
+});

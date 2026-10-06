@@ -1,4 +1,8 @@
 import {
+  richOwnDecoration,
+  removeRichOwnDecoration,
+} from "../../../platform/renderer/rich-text-decoration.ts";
+import {
   initialRichFontEmphasis,
   resolveRichElementFontEmphasis,
   richFontMarkActive,
@@ -29,9 +33,9 @@ interface Piece {
   readonly selected: boolean;
 }
 
-/** Set a semantic HTML inline mark over text leaves. CSS-derived formatting and
- * collapsed-caret typing marks are separate inputs to the eventual command
- * resolver; this function does not pretend tag ancestry resolves either one. */
+/** Set an inline mark over text leaves. Underline/strike additionally recognize
+ * decorations introduced by resolved inline CSS. Font emphasis is enforced by
+ * its separate resolver; stylesheet-derived formatting remains unresolved. */
 export function setRichInlineMark(
   root: RichHtmlNode,
   range: { readonly from: number; readonly to: number },
@@ -45,8 +49,15 @@ export function setRichInlineMark(
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > map.length)
     throw new Error("Rich formatting range is outside document offsets");
   if (from === to) return root;
-  const matches = (node: RichHtmlNode) =>
+  const semanticMatch = (node: RichHtmlNode) =>
     node.namespace === htmlNamespace && tags[mark].includes(node.tagName ?? "");
+  const matches = (node: RichHtmlNode): boolean => {
+    if (node.namespace !== htmlNamespace) return false;
+    if (mark !== "underline" && mark !== "strikeThrough") return semanticMatch(node);
+    const own = richOwnDecoration(node.tagName ?? "", node.attributes);
+    if (!own && !enabled) throw new Error("Rich decoration removal requires resolved inline CSS");
+    return own?.lines.includes(mark === "underline" ? "underline" : "line-through") ?? false;
+  };
   const overlaps = (node: RichHtmlNode) => {
     const span = map.spanOf(node);
     return !!span && span.start < to && span.end > from;
@@ -97,9 +108,20 @@ export function setRichInlineMark(
     if (atomic(node)) return [node];
     const children = node.childNodes.flatMap(strip);
     if (!matches(node)) return [{ ...node, childNodes: children }];
-    if (!Object.keys(node.attributes).length) return children;
-    // Keep authored attributes when a semantic wrapper is removed.
-    return [{ ...node, tagName: "SPAN", childNodes: children }];
+    const attributes =
+      mark === "underline" || mark === "strikeThrough"
+        ? removeRichOwnDecoration(node.tagName ?? "", node.attributes, mark)
+        : node.attributes;
+    if (semanticMatch(node) && !Object.keys(attributes).length) return children;
+    // CSS carriers retain their tag/link identity; only semantic mark tags unwrap.
+    return [
+      {
+        ...node,
+        tagName: semanticMatch(node) ? "SPAN" : node.tagName,
+        attributes,
+        childNodes: children,
+      },
+    ];
   };
   const remove = (node: RichHtmlNode): readonly RichHtmlNode[] => {
     if (!overlaps(node) || atomic(node)) return [node];

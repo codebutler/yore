@@ -761,3 +761,30 @@ export async function probeRichTypingMarks() {
     return { provisional, scriptPaint, decorations, neighbors, caret, undo, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichCssDecorationRemoval() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p><a href="https://example.test/" style="text-decoration:underline line-through wavy red !important">ab</a></p>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor: 1, focus: 1 } } });
+    await controller.input({ type: "typing-mark", mark: "underline", enabled: false });
+    const committed = await controller.input({ type: "insert-text", text: "X" });
+    const links = [...host.querySelectorAll("a")];
+    const target = links.find(link => link.textContent === "X");
+    const style = getComputedStyle(target);
+    const removed = style.textDecorationLine === "line-through";
+    const paintPreserved = style.textDecorationStyle === "wavy" && style.textDecorationColor === "rgb(255, 0, 0)";
+    const neighbors = links.filter(link => link !== target).every(link => getComputedStyle(link).textDecorationLine.includes("underline"));
+    const linkPreserved = links.length === 3 && links.every(link => link.getAttribute("href") === "https://example.test/");
+    const oneUndo = committed.undo.length === 1;
+    const restored = await controller.input({ type: "undo" });
+    return { removed, paintPreserved, neighbors, linkPreserved, oneUndo, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

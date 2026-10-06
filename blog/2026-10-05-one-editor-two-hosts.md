@@ -1176,3 +1176,10 @@ wrapper around the new text. Subscript/superscript use the same approach to keep
 both scripts from accumulating. Composition previews still start from the
 original document, so committing adds one undo step and cancellation adds none.
 Author CSS and toolbar toggle queries still need their own effective-style work.
+
+The next decoration check included authored CSS: removing underline must not
+remove a red, wavy strike-through that shares the same shorthand. The shared
+formatter now splits inline CSS carriers and overrides only their line list,
+respecting declaration priority. Browser computed styles verify the remaining
+paint. Unresolved variables reject before mutation; partial block-level decoration
+removal remains explicit work rather than a pretend success.

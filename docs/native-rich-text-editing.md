@@ -1788,3 +1788,29 @@ synthetic browser checks, not physical IME or native Page acceptance.
 
 All four configured gates pass for this step: 7,145 tests, 45 conditional skips,
 zero failures and 153,224 assertions across 839 files.
+
+### Inline CSS decoration removal
+
+Underline/strike removal now recognizes valid inline text-decoration shorthand
+and longhand declarations with their importance/order. Selected inline carriers
+split around the affected text, retain their tag/link/attributes, and receive a
+line-only override that preserves other decorations, color, style and thickness.
+An authored `none` on U no longer masquerades as an active underline when adding
+a new one. Repeating an already-satisfied removal preserves state/revision and
+structural selection. Unknown variable/global-context values reject removal
+before publishing any change.
+
+This extends both range editing and caret/composition insertion. It does not yet
+remove a partial range's decoration introduced by a block ancestor; existing
+structural splitting rejects that case. Stylesheet/class-derived decorations and
+full effective script/toggle state remain outstanding.
+
+Four regressions cover inline priority, repeated removal, links, inherited CSS
+none, unresolved rejection and undo. Six worker/browser checks confirm actual
+paint (underline removed, red wavy strike retained), unchanged neighboring
+underlines/links, one undo entry and exact source. The seven earlier semantic
+caret-mark browser checks also pass. This is synthetic browser evidence only.
+
+All four configured gates pass: 7,149 tests, 45 conditional skips, zero failures,
+153,235 assertions across 839 files. The focused rich suite passes 212 tests and
+1,612 assertions.

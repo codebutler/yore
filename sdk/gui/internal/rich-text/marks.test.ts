@@ -203,3 +203,24 @@ test("bold across a mixed range preserves already bold CSS weight", () => {
   expect(richFontRuns(after.current.root).map((run) => run.weight)).toEqual([700, 700]);
   expect(after.current.html).toBe('<p><span style="font-weight:700">ab</span><b>cd</b></p>');
 });
+
+test("CSS decoration priority preserves unselected runs and repeated removal is a no-op", () => {
+  const source =
+    '<span style="text-decoration:underline line-through !important;text-decoration-line:none">abcd</span>';
+  const state = createRichDocument(source, { policy });
+  const request = {
+    baseRevision: state.revision,
+    label: "Underline",
+    mark: "underline" as const,
+    enabled: false,
+    range: { from: 1, to: 3 },
+  };
+  const changed = markRichDocument(state, request, { policy });
+  expect(changed.current.html).toContain(
+    'text-decoration-line: line-through !important">bc</span>',
+  );
+  expect(
+    markRichDocument(changed, { ...request, baseRevision: changed.revision }, { policy }),
+  ).toBe(changed);
+  expect(undoRichDocument(changed, changed.revision).current.source).toBe(source);
+});

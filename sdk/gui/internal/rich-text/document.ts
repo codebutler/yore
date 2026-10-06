@@ -377,7 +377,8 @@ export function pasteRichDocument(
 }
 
 /** Explicit mark command. Bold/italic enforce effective inherited font state;
- * other marks retain semantic HTML handling. Toggle decisions and collapsed
+ * decorations also handle resolved inline CSS, and script marks are semantic.
+ * Toggle decisions and collapsed
  * typing overrides belong to the session owner. */
 export function markRichDocument(
   state: RichDocumentState,
@@ -419,6 +420,7 @@ export function markRichDocument(
   );
   if (command.mark === "bold" || command.mark === "italic")
     root = enforceRichFontMark(root, command.range, command.mark, command.enabled, options.offsets);
+  if (root === state.current.root) return state;
   return transactRichDocument(
     state,
     {

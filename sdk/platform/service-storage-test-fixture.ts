@@ -1,0 +1,64 @@
+// Explicit in-memory transaction host for unit tests. Never bound by production.
+import type {
+  ServiceStorageHost,
+  ServiceStorageTransaction,
+  ServiceDatabaseName,
+  ServiceStoreName,
+} from "./service-storage-host.ts";
+
+export function createTestServiceStorage(): ServiceStorageHost {
+  let values = new Map<string, unknown>();
+  const id = (name: ServiceDatabaseName, store: ServiceStoreName, key: string) =>
+    `${name}\0${store}\0${key}`;
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    transaction(name, stores, mode, operation) {
+      const work = queue.then(async () => {
+        const next = new Map(values);
+        let admitting = true;
+        const access = (store: ServiceStoreName, write = false) => {
+          if (!admitting) throw new Error("Service transaction has ended");
+          if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
+          if (write && mode !== "readwrite") throw new TypeError("Service transaction is readonly");
+        };
+        const tx: ServiceStorageTransaction = {
+          async get(store, key) {
+            access(store);
+            return structuredClone(next.get(id(name, store, key)) ?? null);
+          },
+          async put(store, key, value) {
+            access(store, true);
+            next.set(id(name, store, key), structuredClone(value));
+          },
+          async delete(store, key) {
+            access(store, true);
+            next.delete(id(name, store, key));
+          },
+          async clear(store) {
+            access(store, true);
+            for (const key of next.keys())
+              if (key.startsWith(`${name}\0${store}\0`)) next.delete(key);
+          },
+          async entries(store) {
+            access(store);
+            const prefix = `${name}\0${store}\0`;
+            return [...next.entries()]
+              .filter(([key]) => key.startsWith(prefix))
+              .map(([key, value]) => [key.slice(prefix.length), structuredClone(value)]);
+          },
+        };
+        try {
+          const result = await operation(tx);
+          admitting = false;
+          if (mode === "readwrite") values = next;
+          return result;
+        } catch (error) {
+          admitting = false;
+          throw error;
+        }
+      });
+      queue = work.catch(() => {});
+      return work;
+    },
+  };
+}

@@ -574,3 +574,121 @@ passed the ordinary update and six subsequent reloads. The repeatable probe
 now lives in the repository with heartbeat and module-load evidence capture.
 A test driver is another running program in the experiment; sometimes it
 needs its own control run.
+
+## The browser that survived its window
+
+Closing Surf removed its window, but it did not end the browser inside it.
+The wrapper's `destroy()` explicitly left the Wasm module running. A browser
+probe counted 39 Gecko workers before closing the window and the same 39
+afterward. The module and its worker script URL were still retained too.
+The earlier reload stall had a different cause; ruling out those workers in
+that investigation did not make their lifetime correct.
+
+The fix crosses two ownership boundaries. Surf must retain a starting engine
+so it can destroy it before `init()` finishes. The wrapper must then stop the
+runtime itself: pthreads, the main-thread mailbox wait, sockets, clocks, media
+resources, input handlers, paint callbacks, and queued commands. A pending
+connection must release its callbacks immediately even if its dial finishes
+later. Otherwise the network can keep a dead browser's heap reachable.
+
+Teardown also exposes the callbacks that arrive too late. A host picker or
+prompt can complete after the engine has stopped. Its native bridge must
+check the runtime lifetime before allocating a result or waking a Gecko
+thread. Cancelling the host dialog alone is not enough. Likewise, the coarse
+clock and audio state must belong to one module, so closing one Surf window
+does not stop or retain another.
+
+The shutdown is terminal rather than a graceful XPCOM exit. Worker termination
+can be asynchronous, so freeing their native structures immediately would be
+unsafe. The wrapper stops the producers and releases the complete runtime for
+garbage collection. Pending Gecko application state is not guaranteed to be
+flushed to its profile by that operation.
+
+The first candidate caught a mistake in the cleanup itself. Emscripten uses an
+array for GL contexts without threads, but an object table with pthreads. The
+unit fixture used the array. The real build threw while iterating the object,
+after stopping the workers but before revoking the script URL. Seeing the
+shared heap collected was not enough: teardown still raised a desktop error.
+The correction handles both table layouts, and wrapper cleanup continues even
+if a runtime hook fails. The tests now cover both configurations.
+
+The filesystem-provider bridge had the same late-reply problem in another
+form. Its host could return a file after the waiting Gecko thread was gone.
+Tests against the real bridge functions showed that they still allocated and
+finished the native proxy call. Provider operations now race their host promise
+against disposal, then check the runtime lifetime before touching native state.
+The host can finish its own I/O independently; Gecko no longer waits for it or
+accepts its late result.
+
+Repeated reopen found a less obvious owner. The third closed engine had no
+workers, sockets, queued commands, or script URL left, but its heap still could
+not be collected. A Chromium heap snapshot traced the reference through V8's
+allocation-site feedback, an object shape, and an Emscripten export getter.
+The runtime options began as an object literal; Emscripten's generated accessors
+changed its shape and captured the runtime. Making that mutable module a
+dictionary avoids sharing those shape descriptors. Counting workers alone
+would have missed the retained heap.
+
+The published candidate passes 79 lifecycle checks across twelve engine instances. It
+keeps one window playing silent test audio while another closes, interrupts
+startup and filesystem calls, withdraws dialogs, and confirms that each closed
+engine's current shared heap can be collected. The imported engine factory and
+immutable bundle assets still belong to the page's module cache; opening and
+closing windows must not accumulate separate live runtimes behind them.
+
+The broader published-disc matrix passes 246 checks, but its history is not a
+clean sweep. Earlier YoreNet navigations stalled with both the candidate and
+the shipped engine on the updated host. Unchanged-main controls and the final
+untraced replay passed. Those results are recorded together: the cause is not
+isolated, and a passing replay does not turn an intermittent failure into a fix.
+
+## The pixels that waited for a resize
+
+The next report had an unusually useful clue: selecting text or typing into a
+field appeared to do nothing, but resizing the window revealed every change.
+Gecko had received the input. It had also drawn it. The stale image belonged to
+the desktop around it.
+
+Yore's HTML-in-canvas compositor keeps a snapshot of each window. Gecko renders
+through an OffscreenCanvas owned by a worker, whose pixel changes do not look
+like DOM mutations to the outer window. A direct-canvas control showed the
+selection and typed text immediately. With the desktop compositor enabled,
+one trace counted 186 Gecko presents and just one host paint.
+
+The decisive experiment was smaller than a resize. After typing, the actual
+engine canvas contained the new text while the screenshot still showed the old
+value. Calling the existing descendant-invalidation API once made the text
+appear. The automated baseline measured 801 differing pixels in the input,
+6,102 in the textarea selection, and 4,800 in the page selection. The one-call
+repair reduced the input difference to zero.
+
+![Before: the input still displays Before after typing UPDATED.](assets/a-browser-inside-a-browser/repaint-before.png)
+
+The wrapper already had a worker-to-main notification for startup. It stopped
+after 600 presents because its only consumer was waiting for the first visible
+frame. A compositing embedder needs those notifications for the entire lifetime
+of the canvas. The new optional callback subscribes to actual presents and
+routes them through the renderer's ordinary invalidation path. Software uploads
+signal the same callback after copying pixels. Directly displayed canvases keep
+the limited startup notification, and destroyed instances ignore late replies.
+
+The regression probe therefore checks two things that the earlier input tests
+did not: what pixels reached the desktop, and whether those pixels keep changing
+after startup. It types with real keyboard events, drags a selection, checks a
+checkbox, and leaves an animation running past the old notification limit. It
+also records resize calls, so the test cannot accidentally cure the bug it is
+trying to detect. A correct DOM value is evidence that input worked; it says
+nothing about the final image a person can see.
+
+The optimized candidate passes all thirteen repaint checks. Every sampled
+region matches the engine canvas exactly, including text and textarea selection,
+and the host continues painting beyond frame 600. No resize was needed.
+
+![After: the rebuilt engine and host display Before UPDATED without a resize.](assets/a-browser-inside-a-browser/repaint-after.png)
+
+The lifecycle evidence remains less tidy. One local run missed its bounded
+heap-collection check after closing one of two audio-playing windows, although
+workers, sockets and audio had stopped. An unchanged repeat and the published
+disc each passed all 79 lifecycle checks with compositing enabled. The failed
+attempt stays in the report; passing it later does not explain why collection
+was missed earlier.

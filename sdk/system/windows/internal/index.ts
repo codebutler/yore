@@ -232,11 +232,13 @@ export function notifyWindowDeactivated(value: WindowIdentity): void {
   if (semanticWindow) desktopWindowSystem().notifyDeactivated(semanticWindow);
 }
 export function clampToViewport(
-  frame: WindowHandle,
+  value: WindowIdentity,
   left: number,
   top: number,
 ): { left: number; top: number } {
-  const width = frame.offsetSize().width || frame.frame().width || 200,
+  const semanticWindow = semanticOf(value);
+  if (!semanticWindow) throw new Error("Window has no semantic identity");
+  const width = semanticWindow.frame().width || 200,
     wa = workingArea();
   return {
     left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
@@ -292,14 +294,9 @@ export function bindWindowFrame(
 
 /** Gesture decoration and constraints are shared by every window host. */
 export function bindWindowGestures(semanticWindow: Window): void {
-  frameSystem(semanticWindow).setDragClamp((left, top) => {
-    const width = semanticWindow.frame().width || 200;
-    const wa = workingArea();
-    return {
-      left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
-      top: Math.max(wa.top, Math.min(wa.bottom - 14, top)),
-    };
-  });
+  frameSystem(semanticWindow).setDragClamp((left, top) =>
+    clampToViewport(semanticWindow, left, top),
+  );
   frameSystem(semanticWindow).setSnapToGrid(snapEnabled);
   let wobble: WindowWobbleGesture | null = null;
   semanticWindow.own(() => {

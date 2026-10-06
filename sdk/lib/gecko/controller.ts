@@ -53,8 +53,8 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
     },
     onPicker: async (request, signal) =>
       (await import("./pickers.ts")).handlePicker(request, owner(), signal),
-    onPrompt: async (request): Promise<GeckoPromptReply> =>
-      (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner()),
+    onPrompt: async (request, signal): Promise<GeckoPromptReply> =>
+      (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner(), signal),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) => {
       void import("./chrome.ts").then((chrome) =>
         chrome.showContextMenuAt(request.info, actions, request.point),

@@ -420,7 +420,7 @@ export function createBrushDriver(
     const previous = saveTail.catch(() => {});
     const accepted = previous
       .then(async () => {
-        await vfs.writeById(id, { type: "image", creator: "brush", body });
+        await vfs.writeById(id, { type: "image", creator: "brush", body }, { window: entry.win });
       })
       .then(
         () => {

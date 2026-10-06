@@ -2,6 +2,7 @@
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { FLUSH, hostSource } from "./host-source.ts";
+import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {
@@ -177,7 +178,26 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         if (flushDepth > 0 && --flushDepth === 0) {
           const posts = held ?? [];
           held = null;
-          for (const [member, json] of posts) apply(member, json);
+          const t0 = postDbg ? performance.now() : 0;
+          const perMember = postDbg ? new Map<string, [number, number]>() : null;
+          for (const [member, json] of posts) {
+            const p0 = perMember ? performance.now() : 0;
+            apply(member, json);
+            if (perMember) {
+              const at = perMember.get(member) ?? [0, 0];
+              perMember.set(member, [at[0] + 1, at[1] + performance.now() - p0]);
+            }
+          }
+          if (perMember && posts.length)
+            console.log(
+              `[wren-post] flush: ${posts.length} posts applied in ${(performance.now() - t0).toFixed(1)} ms — ${[
+                ...perMember,
+              ]
+                .sort((a, b) => b[1][1] - a[1][1])
+                .slice(0, 6)
+                .map(([m, [n, ms]]) => `${m} ×${n} ${ms.toFixed(0)} ms`)
+                .join(", ")}`,
+            );
         }
         return;
       }
@@ -187,6 +207,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   };
   let flushDepth = 0;
   let held: Array<[string, string]> | null = null;
+  /** `localStorage["yore.wren.postDebug"]="1"`: time each flush's posts,
+   *  by member (`[wren-post]`). */
+  const postDbg = readLocalStorage("yore.wren.postDebug") === "1";
   const cleanup = () => {
     for (const fn of vmRef.disposers.splice(0)) {
       try {

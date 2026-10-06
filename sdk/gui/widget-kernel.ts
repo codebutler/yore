@@ -3024,6 +3024,19 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     merge(widgetKernel(node).state.control, ordinary);
     const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
     const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
+    // A write of the value it already has changes nothing a check operation
+    // could see: no revision (which walks the whole tree for the contract's
+    // values — 200 bound rows each writing their cell's value walked it 200
+    // times, F16.5).
+    const current = widgetKernel(node).state.control;
+    if (
+      (!hasChecked || (current.checked ?? false) === (checked ?? false)) &&
+      (!hasGroup || (current.group ?? "") === (group ?? ""))
+    ) {
+      if (Object.keys(ordinary).length)
+        this.queue({ type: "control", id: node.id, changes: ordinary });
+      return true;
+    }
     merge(widgetKernel(node).state.control, {
       ...(hasChecked ? { checked } : {}),
       ...(hasGroup ? { group } : {}),

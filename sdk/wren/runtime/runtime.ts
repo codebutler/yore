@@ -1170,6 +1170,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   /** Each loaded Repeater's rows, by `<form>/<control>`. */
   const repeaters = new Map<string, RepeaterState>();
+  /** `localStorage["yore.wrench.rowsDebug"]="1"`: time each rows reconcile
+   *  (`[wrench-rows]`: build, wire, children, the frame after). */
+  const rowsDbg = storage.get("yore.wrench.rowsDebug") === "1";
   /** Which row a row control belongs to, by the control's id. */
   const rowOfControl = new Map<string, { state: RepeaterState; key: number }>();
   function dropRow(row: RepeaterRow): void {
@@ -1210,9 +1213,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       ? { width: extent.width, height: repeater.rect.height }
       : { width: repeater.rect.width, height: extent.height };
     const made: [number, Record<string, ObjectRef>][] = [];
+    const t0 = rowsDbg ? performance.now() : 0;
+    let building = 0;
+    let wiring = 0;
+    const kinds = formControls(f);
     for (const key of keys) {
       if (state.rows.has(key)) continue;
-      const view = buildRunView(formControls(f), rowDoc(f.doc, id, rowSuffix(key), size));
+      const b0 = rowsDbg ? performance.now() : 0;
+      const view = buildRunView(kinds, rowDoc(f.doc, id, rowSuffix(key), size));
+      if (rowsDbg) building += performance.now() - b0;
       // The row's box: the view fills it with the form's own paint; it keeps
       // the row's size in the Repeater's flow.
       const host = new Box();
@@ -1220,6 +1229,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       host.flexNone().w(size.width).h(size.height).minW(0).minH(0).clip();
       const refs: Record<string, ObjectRef> = {};
       const controls: string[] = [];
+      const w0 = rowsDbg ? performance.now() : 0;
       for (const c of view.controls.values()) {
         controls.push(c.spec.id);
         formOfControl.set(c.spec.id, f);
@@ -1228,11 +1238,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         wireRowControl(f, c);
         if (c.spec.name) refs[c.spec.name] = widgetRef(c);
       }
+      if (rowsDbg) wiring += performance.now() - w0;
       state.rows.set(key, { key, view, host, controls });
       made.push([key, refs]);
     }
     state.order = [...keys];
+    const r0 = rowsDbg ? performance.now() : 0;
     repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
+    if (rowsDbg) {
+      console.log(
+        `[wrench-rows] ${f.form.name}.${repeater.spec.name}: ${keys.length} keys, ${made.length} new; build ${building.toFixed(1)} ms, wire ${wiring.toFixed(1)} ms, children ${(performance.now() - r0).toFixed(1)} ms, total ${(performance.now() - t0).toFixed(1)} ms`,
+      );
+      // What follows on the page: the VM's rowBindings_ posts and the
+      // renderer's realization of the new rows, up to the next frame.
+      const done = performance.now();
+      requestAnimationFrame(() =>
+        console.log(`[wrench-rows] next frame ${(performance.now() - done).toFixed(0)} ms after`),
+      );
+    }
     return made;
   }
   /** A row control's events reach the form's handlers like a form control's

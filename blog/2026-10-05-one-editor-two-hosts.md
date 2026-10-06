@@ -1396,3 +1396,11 @@ Highlight ranges without touching document children. Selection can rebuild the
 projection and keep the paint, while changed text invalidates it. Registry entries
 and their stylesheet retire with the surface. The probe checks node identity and
 source bytes, not just whether something yellow or blue appears on screen.
+
+Link editing now follows the same awaited rule as replacement: only a successful
+receipt schedules a save. The dialog also remembers its document source, refusing
+to reuse a stale range when content changes while it is open. The browser journey
+holds a link operation before mutation, verifies persistence after release, and
+changes the document under an open dialog to prove the newer content survives.
+Inspection also showed key/focus callbacks already route through the widget host,
+so there was no reason to add a second shortcut binding path.

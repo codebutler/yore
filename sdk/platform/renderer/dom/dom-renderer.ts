@@ -4252,8 +4252,13 @@ function richTextCommand(
         result: { type: "link", value: surface.linkAt(action.at) },
       };
     case "set-link":
-      surface.setLink(action.range, { href: action.href, text: action.text });
-      return { type: "none" };
+      return {
+        type: "rich-text",
+        result: {
+          type: "string-task",
+          value: surface.setLink(action.range, { href: action.href, text: action.text }),
+        },
+      };
     case "set-highlights":
       surface.setHighlights(action.ranges, action.activeIndex);
       return { type: "none" };

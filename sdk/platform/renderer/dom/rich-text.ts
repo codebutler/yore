@@ -1144,7 +1144,29 @@ export class RichTextSurface {
   /** Create, retarget or remove a link over `r`. `href: null` unwraps an
    *  existing anchor (leaving its text); otherwise an existing anchor is
    *  retargeted in place and a fresh one is inserted when there is none. */
-  setLink(r: TextRange, link: { href: string | null; text?: string }): void {
+  async setLink(r: TextRange, link: { href: string | null; text?: string }): Promise<string> {
+    if (this.disposed) throw this.retiredError;
+    if (!this.editable) throw new Error("Rich editing document is read only");
+    if (this.sharedOwned) {
+      const snapshot = this.sharedSnapshot();
+      const result = await this.sharedOwner!.apply({
+        session: this.sharedOwner!.session,
+        baseRevision: snapshot.state.revision,
+        command: {
+          type: "set-link",
+          range: { ...r },
+          href: link.href,
+          ...(link.text === undefined ? {} : { text: link.text }),
+        },
+      });
+      if (this.disposed) throw this.retiredError;
+      return result.current.source;
+    }
+    this.setBrowserLink(r, link);
+    return this.getHtml();
+  }
+
+  private setBrowserLink(r: TextRange, link: { href: string | null; text?: string }): void {
     this.assertBrowserOwner();
     const existing = this.anchorAt(r.from);
     if (link.href === null) {

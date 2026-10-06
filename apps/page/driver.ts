@@ -313,6 +313,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   }
 
   async function openLink(): Promise<void> {
+    const original = surface.getHtml();
     const saved = surface.selection();
     const anchor = saved ? surface.linkAt(saved.from) : null;
     const selectionText = surface.selectedText();
@@ -376,9 +377,26 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     // silently insert instead). The classic code held a live Range for the
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
+    if (surface.getHtml() !== original) {
+      notify("The document changed while the link dialog was open. Select the link again.", {
+        title: "Page",
+        timeout: 5000,
+      });
+      return;
+    }
+    const applyLink = async (link: { href: string | null; text?: string }, label: string) => {
+      try {
+        await surface.setLink(range, link);
+        if (!active()) return;
+        scheduleSave(label);
+        updateStatus();
+      } catch (error) {
+        console.error("[page] link edit failed:", error);
+        if (active()) notify("Could not update the link.", { title: "Page", timeout: 5000 });
+      }
+    };
     if (anchor && removeRequested) {
-      surface.setLink(range, { href: null });
-      scheduleSave("Remove Link");
+      await applyLink({ href: null }, "Remove Link");
       return;
     }
     const url = sanitizeLinkUrl(urlInput.getValue());
@@ -388,10 +406,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     }
     const text = (textInput.getValue() || url).trim();
     surface.focus();
-    if (saved) surface.select(saved);
-    surface.setLink(range, { href: url, text });
-    scheduleSave("Link");
-    updateStatus();
+    await applyLink({ href: url, text }, "Link");
   }
 
   // ── find / print ─────────────────────────────────────────────────────────

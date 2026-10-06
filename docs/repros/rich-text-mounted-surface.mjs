@@ -65,6 +65,21 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "links") {
+        const source="<P><b>abc</b></P>";
+        await surface.loadHtml(source);
+        const createdReceipt=await surface.setLink({from:0,to:3},{href:"https://example.com"});
+        const created=content.querySelector("a")?.getAttribute("href") === "https://example.com" && createdReceipt === surface.getHtml();
+        await surface.setLink({from:0,to:3},{href:"https://example.org",text:"site"});
+        const updated=content.querySelector("a")?.textContent === "site" && content.querySelector("a").getAttribute("href") === "https://example.org";
+        await surface.setLink({from:0,to:4},{href:null});
+        const removed=!content.querySelector("a") && content.textContent === "site";
+        await port.input({type:"undo"}); await port.input({type:"undo"}); await port.input({type:"undo"});
+        const undoExact=surface.getHtml() === source;
+        editor.setEditable(false);surface.setEditable(false);
+        const rejected=await surface.setLink({from:0,to:3},{href:"https://example.com"}).then(()=>false,error=>String(error).includes("read only"));
+        return {created,updated,removed,undoExact,rejected,unchanged:surface.getHtml() === source,noFailures:failures.length === 0};
+      }
       if (inputJourney === "highlights") {
         await surface.loadHtml("<p><b>cat</b> cat</p>");
         const before = await port.flush(), html = content.innerHTML;

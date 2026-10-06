@@ -2480,3 +2480,26 @@ formatting survives. A prior fixture capture mixed a hardcoded white background
 with dark-theme text colors and was replaced. Native find paint is not implemented.
 
 All four gates pass: 7,176 tests passed, 45 conditional skips, zero failures.
+
+### Awaited link edits
+
+The retained `setLink` API now returns an awaited source receipt. Shared mode applies
+the existing revision-bound link transaction; browser mode preserves its existing
+link realization. Page's link dialog awaits success before saving/updating status,
+checks its lifetime again on completion, reports rejection, and refuses a saved
+range if document source changed while the dialog was open. The redundant selection
+restore was removed: the explicit link range already identifies the edit target.
+
+Seven shared browser checks pass for create, retarget/text change, removal, exact
+undo and read-only rejection. Production Page verifies a held edit leaves content
+unchanged, successful completion persists the expected link bytes, and a concurrent
+document replacement during the dialog is preserved rather than overwritten.
+Complete 1280×900 screenshots `/private/tmp/yore-link-complete.png` and the known-good
+`71e18e945` reference `/private/tmp/yore-link-reference.png` were inspected: titlebar,
+formatting toolbar, linked text and status bar agree. An initial reference frame
+captured modal closing animation and was replaced after confirming teardown.
+
+Key/focus investigation found those production callbacks already use widget host
+routing; no redundant surface-specific keyboard binding was added. All four gates
+pass: 7,176 tests passed, 45 conditional skips, zero failures. Shared production
+activation and native rich realization remain unfinished.

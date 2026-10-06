@@ -186,13 +186,18 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  setLink(range: RichTextRange, link: { href: string | null; text?: string }): this {
-    return this.#write({
+  async setLink(
+    range: RichTextRange,
+    link: { href: string | null; text?: string },
+  ): Promise<string> {
+    const result = this.#result({
       type: "set-link",
       range,
       href: link.href,
       ...(link.text === undefined ? {} : { text: link.text }),
     });
+    if (result.type !== "string-task") throw new Error("renderer returned no rich link receipt");
+    return result.value;
   }
 
   setHighlights(ranges: readonly RichTextRange[], activeIndex: number): this {

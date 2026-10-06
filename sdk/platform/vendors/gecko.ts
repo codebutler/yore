@@ -213,6 +213,8 @@ export function createGeckoEngine(
         },
         onPicker: (request, { signal }) =>
           services.onPicker?.(request as GeckoPickerRequest, signal) ?? Promise.resolve(null),
+        onSave: (request, { signal }) =>
+          services.onSave?.(request, signal) ?? Promise.resolve(null),
         onPrompt: (req) =>
           services.onPrompt?.(req as GeckoPromptReq, lifetime.signal) ??
           Promise.resolve({ ok: false }),
@@ -280,8 +282,17 @@ export function createGeckoEngine(
                 void navigate(engineUrl, "Loading…");
               }
             },
-            saveUrl: (displayUrl) => {
-              dbg("saveUrl (no picker yet)", displayUrl);
+            saveUrl: (displayUrl, options) => {
+              const url =
+                (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) ||
+                (displayUrl === info.imageUrl ? info.imageEngineUrl : undefined) ||
+                (displayUrl === info.mediaUrl ? info.mediaEngineUrl : undefined) ||
+                (displayUrl === info.pageUrl ? info.pageEngineUrl : undefined) ||
+                displayUrl;
+              dbg("save", url);
+              void engine?.save(url, options).catch((error) => {
+                if (!disposed) void services.onSaveError?.(String(error), lifetime.signal);
+              });
             },
           };
           const w = Math.max(1, canvas.clientWidth || canvas.width || 1);

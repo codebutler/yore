@@ -174,6 +174,21 @@ describe("contextMenuItems", () => {
   });
 });
 
+test("saving a link to the current URL remains distinct from saving the loaded document", () => {
+  const calls: Array<{ url: string; document: boolean }> = [];
+  const info = base({ flags: { link: true }, linkUrl: "file:///Home/page.html" });
+  const items = contextMenuItems(info, {
+    ...stubActions(),
+    saveUrl: (url, options) => calls.push({ url, document: !!options?.document }),
+  });
+  items.find((item) => item.label === "Save Link As…")?.action?.();
+  items.find((item) => item.label === "Save Page As…")?.action?.();
+  expect(calls).toEqual([
+    { url: info.pageUrl, document: false },
+    { url: info.pageUrl, document: true },
+  ]);
+});
+
 describe("displayUrlFromEngine / reverseContextMenuInfo", () => {
   test("file gateway → file://", () => {
     const engine = `http://local.${ZONE}/Home/Sites/index.md`;

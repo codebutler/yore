@@ -53,6 +53,14 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
     },
     onPicker: async (request, signal) =>
       (await import("./pickers.ts")).handlePicker(request, owner(), signal),
+    onSave: async (request, signal) =>
+      (await import("./saves.ts")).chooseSave(request, owner(), signal),
+    onSaveError: async (message, signal) =>
+      (await import("../../system/dialog.ts")).alertDialog(message, {
+        title: "Save Failed",
+        parent: owner(),
+        signal,
+      }),
     onPrompt: async (request, signal): Promise<GeckoPromptReply> =>
       (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner(), signal),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) => {

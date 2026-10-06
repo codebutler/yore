@@ -51,7 +51,7 @@ export interface GeckoChromeActions {
   paste: () => void;
   navigate: (displayUrl: string) => void;
   newWindow: (displayUrl: string) => void;
-  saveUrl: (displayUrl: string) => void;
+  saveUrl: (displayUrl: string, options?: { document?: boolean }) => void;
 }
 
 /** Menu row the builder emits (pure, so it is tested headless); opening
@@ -185,6 +185,11 @@ export function contextMenuItems(
       icon: "px-link",
       action: () => actions.copyText(url),
     });
+    items.push({
+      label: "Save Link As…",
+      icon: "px-save",
+      action: () => actions.saveUrl(url),
+    });
   }
 
   if (flags.image && info.imageUrl) {
@@ -274,7 +279,7 @@ export function contextMenuItems(
     items.push({
       label: "Save Page As…",
       icon: "px-save",
-      action: () => actions.saveUrl(info.pageUrl),
+      action: () => actions.saveUrl(info.pageUrl, { document: true }),
     });
   }
 

@@ -1,0 +1,37 @@
+sdk/platform/vendors/ghostty-terminal.ts
+  s_0e7776ef26edf7::t_1591e9a57c3fe8 89,213-223,409-413,420,486
+blog/2026-10-05-busybox-by-default.md
+  s_0e7776ef26edf7::t_21e0050cb942dc 222-236
+scripts/e2e/terminal-cell-sizing.js
+  s_0e7776ef26edf7::t_97043d97e170f1 1-14,23-33,55-69,74-80,94-98,103-104,109-120
+  s_0e7776ef26edf7::t_523e1ce862bc24 53
+  s_0e7776ef26edf7::t_ad87c826fd153f 15-22,34-52,54,70-73,81-93,99-102,105-108
+docs/terminal.md
+  s_0e7776ef26edf7::t_21e0050cb942dc 1732,1744-1752
+sdk/platform/vendors/term/scrollback-viewport.ts
+  s_0e7776ef26edf7::t_1591e9a57c3fe8 11,37,39-40
+vendor/ghostty/README.md
+  s_0e7776ef26edf7::t_40e5ec57d4480d 30
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_71d5d9d624a6e3 11
+vendor/ghostty/build.sh
+  s_0e7776ef26edf7::t_b9bdfaa8f52cd6 5
+vendor/ghostty/ghostty.mjs
+  s_0e7776ef26edf7::t_5bf6e4b58036d5 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e8f649123d1628e5faba285ab5526b52543475f",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

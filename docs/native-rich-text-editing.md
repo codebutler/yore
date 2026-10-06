@@ -925,3 +925,13 @@ composition, cancellation, empty commits, read-only rejection and undo/redo.
 worker checks, including computed font weight/style after rendering the result.
 This is programmatic evidence, not OS IME acceptance. Toolbar toggle resolution,
 other inline marks, production host wiring and native rich rendering remain.
+
+Caret `typing-font` commands may now omit `enabled` to toggle. The worker first
+uses pending overrides, otherwise resolves the exact caret ancestry (including
+empty wrappers). Platform-owned command-state interpretation uses the measured
+browser bold threshold of 600 and recognizes oblique as italic. Unknown CSS
+context rejects an implicit toggle without publishing state; explicit values
+still work. Two additional session tests cover thresholds, repeated toggles,
+empty structural boundaries and failure atomicity. The six browser worker font
+checks also pass with implicit toggles. This remains collapsed-caret behavior;
+range formatting and production toolbar wiring are separate outstanding work.

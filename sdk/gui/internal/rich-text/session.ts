@@ -1,8 +1,12 @@
-import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
+import { richFontAtPoint } from "./font-state.ts";
+import {
+  richFontMarkActive,
+  type RichTypingFont,
+} from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
-import { richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
+import { richSelectionPoints, richSelectionOffsets, sameRichTreeSelection } from "./selection.ts";
 import { previewRichComposition } from "./composition.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import {
@@ -32,7 +36,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
-  | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled: boolean }
+  | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled?: boolean }
   | { readonly type: "insert-text"; readonly text: string }
   | { readonly type: "delete"; readonly direction: -1 | 1 }
   | { readonly type: "break"; readonly kind: "paragraph" | "line" }
@@ -165,13 +169,36 @@ export class RichEditingSession {
     switch (command.type) {
       case "read":
         break;
-      case "typing-font":
+      case "typing-font": {
         if (before.current.selection.anchor !== before.current.selection.focus)
           throw new Error("Typing font requires a collapsed caret");
-        if (!["bold", "italic"].includes(command.mark) || typeof command.enabled !== "boolean")
+        if (
+          !["bold", "italic"].includes(command.mark) ||
+          (command.enabled !== undefined && typeof command.enabled !== "boolean")
+        )
           throw new Error("Invalid typing font command");
-        typingFont = Object.freeze({ ...typingFont, [command.mark]: command.enabled });
+        let enabled = command.enabled;
+        if (enabled === undefined) {
+          let active = typingFont[command.mark];
+          if (active === undefined) {
+            const point =
+              before.current.treeSelection?.focus ??
+              richSelectionPoints(
+                before.current.root,
+                before.current.selection,
+                this.#options.offsets,
+              ).focus;
+            const font = richFontAtPoint(before.current.root, point, this.#options.offsets);
+            const resolved = richFontMarkActive(font, command.mark);
+            if (resolved === null)
+              throw new Error("Typing font toggle requires resolved font context");
+            active = resolved;
+          }
+          enabled = !active;
+        }
+        typingFont = Object.freeze({ ...typingFont, [command.mark]: enabled });
         break;
+      }
       case "preedit":
         composition = Object.freeze({
           ...previewRichComposition(

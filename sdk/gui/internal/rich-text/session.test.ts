@@ -306,3 +306,40 @@ test("empty composition with pending font adds no style-only document edit", () 
   expect(result.document.current.source).toBe("<P>x</P>");
   expect(result.document.undo).toHaveLength(0);
 });
+
+test("caret toggles use inherited font context then pending overrides", () => {
+  for (const [html, mark, expected] of [
+    ["<b>ab</b>", "bold", false],
+    ['<span style="font-weight:550">ab</span>', "bold", true],
+    ['<span style="font-weight:600">ab</span>', "bold", false],
+    ['<span style="font-style:oblique">ab</span>', "italic", false],
+  ] as const) {
+    const owner = new RichEditingSession(html, options);
+    apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+    expect(apply(owner, { type: "typing-font", mark }).typingFont[mark]).toBe(expected);
+    expect(apply(owner, { type: "typing-font", mark }).typingFont[mark]).toBe(!expected);
+    expect(owner.snapshot().document.current.source).toBe(html);
+    expect(owner.snapshot().document.undo).toHaveLength(0);
+  }
+});
+test("caret toggles honor exact empty wrappers and reject unresolved context atomically", () => {
+  const owner = new RichEditingSession("<p><b></b><i></i></p>", options);
+  const point = { path: [0, 0], offset: 0 };
+  apply(owner, { type: "select-tree", selection: { anchor: point, focus: point } });
+  expect(apply(owner, { type: "typing-font", mark: "bold" }).typingFont.bold).toBe(false);
+  const unknown = new RichEditingSession(
+    '<span style="font-weight:var(--weight)">ab</span>',
+    options,
+  );
+  apply(unknown, { type: "select", selection: { anchor: 1, focus: 1 } });
+  const before = unknown.snapshot();
+  expect(() => apply(unknown, { type: "typing-font", mark: "bold" })).toThrow(
+    "resolved font context",
+  );
+  expect(unknown.snapshot().sequence).toBe(before.sequence);
+  expect(unknown.snapshot().document).toBe(before.document);
+  expect(apply(unknown, { type: "typing-font", mark: "bold", enabled: true }).typingFont.bold).toBe(
+    true,
+  );
+  expect(apply(unknown, { type: "typing-font", mark: "bold" }).typingFont.bold).toBe(false);
+});

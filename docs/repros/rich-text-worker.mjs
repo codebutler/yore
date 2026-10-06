@@ -102,8 +102,8 @@ export async function probeRichTypingFont() {
       session: owner.session, baseRevision: value.state.revision, command,
     });
     await apply({ type: "select", selection: { anchor: 1, focus: 1 } });
-    await apply({ type: "typing-font", mark: "bold", enabled: false });
-    await apply({ type: "typing-font", mark: "italic", enabled: true });
+    await apply({ type: "typing-font", mark: "bold" });
+    await apply({ type: "typing-font", mark: "italic" });
     const untouched = value.current.source === "<P><B>ab</B></P>" && value.undo.length === 0;
     value = await owner.input({ type: "insert-text", text: "X" });
     host.innerHTML = value.current.html;

@@ -297,3 +297,12 @@ export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<
     declarations.push(`font-style: ${font.italic ? "italic" : "normal"}`);
   return declarations.length ? { style: declarations.join("; ") } : {};
 }
+
+/** Browser-compatible emphasis command state. Unresolved CSS remains explicit. */
+export function richFontMarkActive(
+  font: RichFontEmphasis,
+  mark: "bold" | "italic",
+): boolean | null {
+  if (mark === "bold") return font.weight === null ? null : font.weight >= 600;
+  return font.style === null ? null : font.style !== "normal";
+}

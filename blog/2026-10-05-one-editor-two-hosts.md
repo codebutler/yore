@@ -829,3 +829,9 @@ bold off. A candidate remains provisional, cancellation keeps the pending style,
 and undo restores original source bytes. Browser worker checks confirmed the
 rendered weight and style. The toolbar still needs to issue these commands in
 production; this does not yet make native Page editable.
+
+The shared caret command can now toggle, rather than requiring the toolbar to
+supply a browser-derived boolean. I measured the weight threshold and oblique
+behavior in Chromium, then kept that interpretation below the renderer boundary.
+Unknown CSS values stay explicit instead of becoming guesses; a rejected toggle
+leaves both the document and editing sequence untouched.

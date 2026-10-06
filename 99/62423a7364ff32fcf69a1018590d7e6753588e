@@ -1,0 +1,20 @@
+scripts/e2e/qemu-audio.mjs
+  s_6e03fa3fb4523e::t_b8292bb7701505 49,59-60,66-70
+  s_6e03fa3fb4523e::t_3b4229681aefda 61-65,71-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9962423a7364ff32fcf69a1018590d7e6753588e",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

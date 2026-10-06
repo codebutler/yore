@@ -1,3 +1,6 @@
+import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-plan.ts";
+import type { RichStyleFlow } from "./rich-style-flow.ts";
+import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { InputColor, SkiaCanvas } from "./skia-api.ts";
@@ -7,7 +10,7 @@ import type {
   ParagraphRangeState,
 } from "./skia-paragraph.ts";
 import type { Rect } from "./types.ts";
-import type { RichDocumentSource, RichParagraphPosition } from "./rich-document-source.ts";
+import { RichDocumentSource, type RichParagraphPosition } from "./rich-document-source.ts";
 import type { RichTextTreePoint, RichTextTreeSelection } from "./rich-text-contract.ts";
 export type { RichParagraphPosition } from "./rich-document-source.ts";
 
@@ -72,7 +75,60 @@ export class SkiaRichDocument {
     readonly height: number,
     private readonly blocks: readonly Block[],
     private readonly source?: RichDocumentSource,
+    readonly missingFamilies: readonly string[] = Object.freeze([]),
   ) {}
+
+  /** Compile an admitted styled tree before allocating shapes. Block placement
+   * is supplied by document layout, with ancestry intact; there is no default
+   * that flattens lists, tables or decorated block containers. */
+  static async prepareTree(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    flow: RichStyleFlow,
+    options: {
+      readonly width: number;
+      readonly paint: StyledParagraphPaint;
+      readonly signal: AbortSignal;
+      readonly fonts: Parameters<typeof skiaRichParagraphPlan>[2];
+      readonly isEmbed: (node: RichTextTreeNode) => boolean;
+      readonly place: (
+        paragraph: Extract<RichStyleFlow, { kind: "paragraph" }>,
+        ancestors: readonly Extract<RichStyleFlow, { kind: "block" }>[],
+      ) => RichParagraphPlacement;
+    },
+  ): Promise<SkiaRichDocument> {
+    if (options.signal.aborted) throw options.signal.reason;
+    const source = new RichDocumentSource(flow, options.isEmbed);
+    const plans: RichParagraphPlan[] = [];
+    const missing = new Set<string>();
+    const visit = (
+      item: RichStyleFlow,
+      ancestors: readonly Extract<RichStyleFlow, { kind: "block" }>[],
+    ): void => {
+      if (item.kind === "block") {
+        const parents = Object.freeze([...ancestors, item]);
+        item.children.forEach((child) => visit(child, parents));
+      } else {
+        const result = skiaRichParagraphPlan(
+          item,
+          options.place(item, ancestors),
+          options.fonts,
+          options.paint,
+        );
+        plans.push(result.plan);
+        for (const name of result.missingFamilies) missing.add(name);
+      }
+    };
+    visit(flow, []);
+    return SkiaRichDocument.prepare(
+      text,
+      plans,
+      options.width,
+      options.paint,
+      options.signal,
+      source,
+      Object.freeze([...missing]),
+    );
+  }
 
   static async prepare(
     text: Pick<SkiaText, "editingLayoutAsync">,
@@ -81,6 +137,7 @@ export class SkiaRichDocument {
     paint: StyledParagraphPaint | null,
     signal: AbortSignal,
     source?: RichDocumentSource,
+    missingFamilies: readonly string[] = [],
   ): Promise<SkiaRichDocument> {
     if (signal.aborted) throw signal.reason;
     if (!Number.isFinite(width) || width < 0) throw new RangeError("Invalid rich document width");
@@ -99,6 +156,7 @@ export class SkiaRichDocument {
         }))
     )
       throw new Error("Rich layout plans do not match the document source");
+    const capturedMissing = Object.freeze([...missingFamilies]);
     const captured = plans.map((plan) => ({
       ...plan,
       style: {
@@ -149,7 +207,7 @@ export class SkiaRichDocument {
         contentWidth = Math.max(contentWidth, plan.insetLeft + paragraph.width + plan.insetRight);
       }
       if (signal.aborted) throw signal.reason;
-      return new SkiaRichDocument(contentWidth, top, blocks, source);
+      return new SkiaRichDocument(contentWidth, top, blocks, source, capturedMissing);
     } catch (error) {
       release(blocks, [error]);
       throw error;

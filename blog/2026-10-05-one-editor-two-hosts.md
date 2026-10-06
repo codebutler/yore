@@ -1677,3 +1677,18 @@ The geometry integration passes its native and CanvasKit checks. Its full suite
 still recorded three failures in unchanged Wren timing checks, although those
 files passed alone. That distinction stays in the validation record: isolated
 success does not erase a failed full gate, and none of the budgets changed.
+
+
+The next connection removed hand-built font ranges from the native heading
+fixture. The real tree compiler now resolves both the heading and its smaller
+Arial oblique child, then shapes them through the document layout. Its pixels
+and tree-addressed carets match an independently specified reference in both
+paragraph directions. Block ancestry also reaches placement intact, so a table
+cannot quietly turn into a stack of ordinary paragraphs while its layout is
+still missing.
+
+
+That compiler checkpoint passes all 22 native paragraph tests, lint, formatting
+and typechecking. The full suite passes 7,224 tests but still fails the semantic
+timing comparison by about 0.6 ms; the earlier worker-boot failures pass in this
+run. The full gate remains failed, with its original assertions intact.

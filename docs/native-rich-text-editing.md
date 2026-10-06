@@ -3154,3 +3154,36 @@ edit median 47.5 ms versus 42.2 ms cold, prelude worker boot 104.4 ms versus
 files alone passes 141 tests / 306 assertions; this does not turn the failed
 full gate green. No budgets, timeouts, parallelism settings or CI flags changed.
 Logs: `/private/tmp/yore-rich-tree-geometry-{shared,native,native-repeat,typecheck,lint,format,test,timing-isolated}.log`.
+
+
+### Styled-tree paragraph compilation
+
+`SkiaRichDocument.prepareTree` now lowers a computed rich flow through
+`skiaRichParagraphPlan`, retaining its original tree source for caret/hit/range
+queries. Base and inline font stacks, explicit slant, weight, size, line height,
+foreground and paragraph direction reach the existing shaping contract. Missing
+named families are reported on the layout while the host's explicit fallback
+stack is retained. A block-placement callback sees full ancestry; there is no
+implicit flattening policy for lists, tables or decorated blocks. Embeds and
+differing inline directions reject before shape allocation pending their own
+layout realization.
+
+The two native LTR/RTL heading fixtures now exercise this full tree entry point,
+including smaller Arial oblique runs within Times headings. Whole pixel buffers
+and original-tree caret geometry match independently specified native paragraphs
+(26 assertions). The document extent is at least the supplied viewport width;
+an initial converted fixture incorrectly compared that extent with paragraph
+ink width and was corrected after the pixel comparison had already passed.
+Three compiler tests pass 10 assertions for hard breaks, missing families,
+ancestry, preallocation rejection and exact placement-failure identity. These
+are native shaping/raster and compiler checks, not mounted Page acceptance.
+
+
+Compiler integration validation: lint, formatting and typechecking pass; the
+complete native paragraph suite passes 22 tests / 540 assertions. The full
+standard test gate reports 7,224 pass / 62 conditional skips / 1 failure /
+153,915 assertions across 854 files (53.12 s). The failure is the unchanged
+Wren semantic-token timing comparison: edit median 28.9475 ms versus cold
+28.3304 ms. The two worker-boot checks that failed in the preceding integration
+pass in this run. No budgets or timing flags changed, and the failed full gate
+remains explicit. Logs are `/private/tmp/yore-rich-tree-plan-{shared,native,native-suite,lint,format,typecheck,test}.log`.

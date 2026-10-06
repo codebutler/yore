@@ -12,7 +12,7 @@ import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
 import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";
 import { richCssColor } from "../../renderer/rich-css-color.ts";
 import { richStyleFlow } from "../../renderer/rich-style-flow.ts";
-import { parseRichStyle, richParagraphLayoutStyle } from "../../renderer/rich-text-style.ts";
+import { parseRichStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText, type StyledParagraphPaint } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -806,7 +806,7 @@ for (const direction of ["ltr", "rtl"] as const)
         const families = parseRichFontFamilies('"Times New Roman",serif');
         const flow = richStyleFlow(
           parseRichHtml(
-            `<h1 dir="${direction}">Heading <small style="color:rgb(18 160 221 / .5)">words</small> wrap</h1>`,
+            `<h1 dir="${direction}">Heading <small style="font-family:Arial;font-style:oblique;color:rgb(18 160 221 / .5)">words</small> wrap</h1>`,
             wordProcessorPolicy(() => false),
           ).root,
           {
@@ -852,11 +852,6 @@ for (const direction of ["ltr", "rtl"] as const)
         const paragraph = flow.children[0].children[0];
         const compiled = paragraph.computed;
         const serif = fonts.resolveSystemFamily("Times New Roman")!;
-        const stack = resolveRichFontStack(compiled.families, {
-          named: (name) => fonts.resolveSystemFamily(name),
-          generic: () => serif,
-          fallback: serif,
-        });
         expect(compiled.style).toBe("normal");
         const paint: StyledParagraphPaint = {
           color(value) {
@@ -872,31 +867,19 @@ for (const direction of ["ltr", "rtl"] as const)
             throw new Error("No icons in this fixture");
           },
         };
-        const rich = await SkiaRichParagraph.prepare(
-          text,
-          paragraph.source.text,
-          {
-            ...richParagraphLayoutStyle(compiled.paragraph),
-            size: compiled.size,
-            lineHeight: compiled.lineHeight,
-            weight: compiled.weight!,
-            fontFamilies: stack.aliases,
-          },
-          150,
-          owner.kit.BLACK,
-          paragraph.runs.map((run) => ({
-            start: run.start,
-            end: run.end,
-            format: {
-              scale: run.computed.size / compiled.size,
-              weight: run.computed.weight!,
-              lineHeight: run.computed.lineHeight,
-              foreground: run.computed.foreground,
-            },
-          })),
+        const rich = await SkiaRichDocument.prepareTree(text, flow, {
+          width: 150,
           paint,
-          new AbortController().signal,
-        );
+          signal: new AbortController().signal,
+          fonts: {
+            named: (name) => fonts.resolveSystemFamily(name),
+            generic: () => serif,
+            fallback: serif,
+          },
+          isEmbed: () => false,
+          place: () => ({ gapBefore: 0, insetLeft: 0, insetRight: 0, whitespace: "normal" }),
+        });
+        expect(rich.missingFamilies).toEqual([]);
         const reference = text.editingLayout(
           "Heading words wrap",
           {
@@ -920,6 +903,8 @@ for (const direction of ["ltr", "rtl"] as const)
                   format: {
                     scale: 1 / 1.2,
                     weight: 700,
+                    fontStyle: "oblique",
+                    fontFamilies: [...fonts.resolveSystemFamily("Arial")!, ...serif],
                     foreground: { rgb: [18, 160, 221], opacity: 0.5 },
                   },
                 },
@@ -949,12 +934,18 @@ for (const direction of ["ltr", "rtl"] as const)
           };
           const expected = pixels(reference);
           expect(expected).not.toBeNull();
-          expect(pixels(rich)).toEqual(expected);
+          expect(
+            pixels({
+              draw: (canvas, x, y) => rich.draw(canvas, x, y, { top: 0, bottom: rich.height }),
+            }),
+          ).toEqual(expected);
           expect(Array.from(expected!).some((channel) => channel !== 255)).toBe(true);
-          expect(rich.width).toBe(reference.width);
+          expect(rich.width).toBe(Math.max(150, reference.width));
           expect(rich.height).toBe(reference.height);
-          for (const offset of [0, 7, 14, 18])
-            expect(rich.caret(offset)).toEqual(reference.caret(offset, 1));
+          for (const offset of [0, 7, 14, 18]) {
+            const { left, top, width, height } = rich.treeCaret(paragraph.source.point(offset));
+            expect({ left, top, width, height }).toEqual(reference.caret(offset, 1));
+          }
         } finally {
           rich.dispose();
           reference.dispose();

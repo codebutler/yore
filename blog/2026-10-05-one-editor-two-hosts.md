@@ -1359,3 +1359,10 @@ its rendered HTML is equivalent. A separate shared load command now establishes
 that baseline, clears old history, and orders following typing behind presentation.
 The browser checks also reject replacement during composition without losing the
 previous document.
+
+Read APIs can quietly retain browser ownership even after typing has moved into a
+worker. Shared toolbar state and directional selection now come from the last
+presented worker snapshot, so focusing another contenteditable cannot change the
+answer. Synchronous reads deliberately describe presented state; a save still waits
+for its captured checkpoint. The test also distinguishes committed source from
+visible preedit, which must never become persisted HTML by accident.

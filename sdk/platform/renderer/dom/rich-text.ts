@@ -641,9 +641,17 @@ export class RichTextSurface {
   /** The editor's markup, with find highlights stripped so they can never
    *  reach the persisted body, the collab payload or an undo snapshot. */
   getHtml(): string {
+    if (this.sharedOwned) return this.sharedSnapshot().current.source;
     this.assertBrowserOwner();
     if (!this.editor.querySelector("span." + HIT_CLASS)) return this.editor.innerHTML;
     return this.serializeClone(this.editor.cloneNode(true) as HTMLElement);
+  }
+
+  private sharedSnapshot() {
+    if (this.disposed) throw this.retiredError;
+    const snapshot = this.sharedOwner?.presented;
+    if (!snapshot) throw new Error("Rich read requires a presented shared owner");
+    return snapshot;
   }
 
   /** Await document admission and its installed presentation. */
@@ -745,6 +753,7 @@ export class RichTextSurface {
    *  written as the colour it paints now, since nothing outside can resolve
    *  it. The live content keeps the token. */
   getStandaloneHtml(): string {
+    this.assertBrowserOwner();
     const clone = this.editor.cloneNode(true) as HTMLElement;
     const originals = this.editor.querySelectorAll<HTMLElement>("[style]");
     const copies = clone.querySelectorAll<HTMLElement>("[style]");
@@ -772,6 +781,7 @@ export class RichTextSurface {
 
   /** The offset space's authority — see `text-offsets.ts`. */
   getText(): string {
+    if (this.sharedOwned) return this.sharedSnapshot().state.text;
     return this.map().text;
   }
 
@@ -782,6 +792,7 @@ export class RichTextSurface {
   }
 
   length(): number {
+    if (this.sharedOwned) return this.sharedSnapshot().state.text.length;
     return this.map().length;
   }
 
@@ -806,6 +817,14 @@ export class RichTextSurface {
 
   // ── selection ──────────────────────────────────────────────────────────
   selection(): TextSelection | null {
+    if (this.sharedOwned) {
+      const { anchor, focus } = this.sharedSnapshot().state.selection;
+      return {
+        from: Math.min(anchor, focus),
+        to: Math.max(anchor, focus),
+        direction: anchor === focus ? "none" : anchor < focus ? "forward" : "backward",
+      };
+    }
     const live = liveRangeWithin(this.root, this.editor);
     if (!live) return null;
     const map = this.map();
@@ -877,6 +896,21 @@ export class RichTextSurface {
 
   formatState(cmds: readonly string[]): { active: Set<string>; block: string } {
     const active = new Set<string>();
+    if (this.sharedOwned) {
+      const value = this.sharedSnapshot();
+      const states: Record<string, boolean | null> = {
+        ...value.fontFormat,
+        ...value.scriptFormat,
+        ...value.decorationFormat,
+        justifyLeft: value.paragraphFormat.alignment === "left",
+        justifyCenter: value.paragraphFormat.alignment === "center",
+        justifyRight: value.paragraphFormat.alignment === "right",
+        insertUnorderedList: value.listKind === "UL",
+        insertOrderedList: value.listKind === "OL",
+      };
+      for (const cmd of cmds) if (states[cmd] === true) active.add(cmd);
+      return { active, block: value.paragraphFormat.tag ?? "" };
+    }
     for (const cmd of cmds) {
       try {
         if (document.queryCommandState(cmd)) active.add(cmd);

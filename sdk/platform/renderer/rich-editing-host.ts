@@ -32,6 +32,8 @@ export type PrepareRichCheckpoint<T> = (
  * toolkit owns the worker, editability, generation checks and awaited retirement. */
 export interface RichEditingHost {
   readonly session: EditingSessionId;
+  /** Last installed worker state; synchronous reads may lag accepted input. */
+  readonly presented: RichWorkerSnapshot | null;
   open(source: string): Promise<RichWorkerSnapshot>;
   load(source: string): Promise<RichWorkerSnapshot>;
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;

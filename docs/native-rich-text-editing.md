@@ -2368,3 +2368,24 @@ command/query routing are still unfinished.
 
 Explicit load gates: lint, format check, typecheck and configured tests pass;
 7,174 tests passed, 45 conditional skips, zero failures.
+
+### Presented-state reads
+
+The mounted rich port now exposes its last installed worker snapshot with the same
+active-generation guard as commands. Shared synchronous HTML, offset text/length,
+selection and format-state reads use that snapshot. HTML returns committed source;
+offset text and selection reflect the presented editing state, including preedit.
+Pending input may not yet appear in these reads, so persistence still uses awaited
+checkpoints. Toolbar state no longer asks the browser's global command state about
+an unrelated focused editor. Synchronous standalone export is explicitly rejected
+in shared mode; its supported path is the snapshot-owned async checkpoint.
+
+Seven browser read checks pass, including unrelated contenteditable focus, backward
+selection, last-presented state while typing is pending, committed HTML versus IME
+text and retired-surface rejection. Regression probes pass eight projection checks,
+ten input/composition checks, nine standalone-export checks and eight production
+Page save/close/reopen checks. Production shared activation still requires remaining
+command/event routing and does not follow merely from these read adapters.
+
+Presented-state read gates: lint, format check, typecheck and configured tests pass;
+7,174 tests passed, 45 conditional skips, zero failures.

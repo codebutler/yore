@@ -65,6 +65,32 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "reads") {
+        const source = "<P style='text-align:center'><B>abc</B></P>";
+        await surface.loadHtml(source);
+        const value = await port.flush();
+        await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"select-tree",selection:{anchor:{path:[0,0,0],offset:3},focus:{path:[0,0,0],offset:0}}}});
+        const selection = surface.selection();
+        const backward = selection.from === 0 && selection.to === 3 && selection.direction === "backward";
+        const reference = document.createElement("div"); reference.contentEditable="true"; reference.textContent="unrelated"; document.body.append(reference);
+        let independent;
+        try {
+          reference.focus(); getSelection().selectAllChildren(reference);
+          const format = surface.formatState(["bold","italic","justifyCenter"]);
+          independent = format.active.has("bold") && !format.active.has("italic") && format.active.has("justifyCenter") && format.block === "P";
+        } finally { reference.remove(); }
+        const pending = port.input({type:"insert-text",text:"X"});
+        const lastPresented = surface.getHtml() === source;
+        await pending;
+        const updated = surface.getHtml() === (await port.flush()).current.source && surface.getText() === (await port.flush()).state.text && surface.length() === surface.getText().length;
+        const committedSource = surface.getHtml();
+        await port.input({type:"preedit",text:"仮",start:1,length:0});
+        const committedRead = surface.getHtml() === committedSource && surface.getText().includes("仮");
+        await port.input({type:"cancel-composition"});
+        surface.dispose();
+        let retired=false; try {surface.getHtml();} catch(error) {retired=String(error).includes("retired");}
+        return {backward,independent,lastPresented,updated,committedRead,retired,noFailures:failures.length === 0};
+      }
       if (inputJourney === "load") {
         const before = port.input({type:"insert-text",text:"discarded"});
         const source = "<P data-authored='yes' ><B></B></P>";

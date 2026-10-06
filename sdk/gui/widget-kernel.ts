@@ -4199,6 +4199,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#richEditors.set(id, { generation, controller });
     return Object.freeze({
       session: controller.session,
+      get presented() {
+        assertActive();
+        return controller.presented;
+      },
       open: async (source) => {
         assertActive();
         return controller.open(source);

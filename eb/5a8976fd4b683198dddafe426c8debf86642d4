@@ -1,0 +1,34 @@
+sdk/platform/audio.ts
+  s_03cc592746b2a9::t_9441e8a25e7363 61-77,93-101,104,106-115,120,124-125,128-131,152-157,160-161,165-181
+  s_03cc592746b2a9::t_658b20b5b4038f 182-183
+sdk/system/audio.ts
+  s_03cc592746b2a9::t_8c03ea9b5a8767 181-199,215-217,228-229,231,240-250
+sdk/wren/generated/system/audio/Audio.ts
+  s_03cc592746b2a9::t_8c03ea9b5a8767 80-91,100
+sdk/wren/generated/system/audio/host.ts
+  s_03cc592746b2a9::t_8c03ea9b5a8767 108-116
+sdk/platform/audio-noise.test.ts
+  s_03cc592746b2a9::t_fbcdb40c44da69 1-36,38-39
+  s_03cc592746b2a9::t_8c03ea9b5a8767 37
+docs/wren/declarations/system/audio.wren
+  s_03cc592746b2a9::t_8c03ea9b5a8767 25-31,40-41
+sdk/wren/runtime/tone-noise.test.ts
+  s_03cc592746b2a9::t_d0118b29ce58b2 1-47,50-52
+  s_03cc592746b2a9::t_e083708096f768 48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb5a8976fd4b683198dddafe426c8debf86642d4",
+  "prompts": {},
+  "sessions": {
+    "s_03cc592746b2a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "607b2513-1ccf-4954-a2f1-76a38da15612",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4959,6 +4959,9 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() as DesignTool`. The current tool.
 - `bindTool(_)` (Wren) — `bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. Follows a signal of the tool (see `tool`).
+- `previewed()` → `gui/tools.DesignSurface.previewed` — `previewed() as List(of DesignItem)`. `placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.
+- `highlight(_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String))`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
+- `highlight(_,_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String), active as String)`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
 - `placed()` → `gui/tools.DesignSurface.placed` — `placed() as List(of DesignItem)`. Items as laid out. A child of a flow container carries the rectangle its container measured, in that container's frame; every other item is unchanged. An overlay that hit-tests or positions against the artboard (tab order) uses this — a flowed child's stored x/y is not where it sits.
 - `overlay()` → `gui/tools.DesignSurface.overlay` — `overlay()`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
 - `overlay(_)` → `gui/tools.DesignSurface.overlay` — `overlay(widget as Widget)`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
@@ -4970,6 +4973,8 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `onDismiss(_)` → `gui/tools.DesignSurface.onDismiss` — `onDismiss(fn as Fn(DesignSurfaceDismissEvent))`. A press landed outside the `interact` item: leave it.
 - `onGesture(_)` → `gui/tools.DesignSurface.onGesture` — `onGesture(fn as Fn(DesignSurfaceGestureEvent))`. A drag gesture began or ended (an app batches its undo steps).
 - `onContextMenu(_)` → `gui/tools.DesignSurface.onContextMenu` — `onContextMenu(fn as Fn(DesignContextMenu))`. The surface was right-clicked, over an item or not.
+- `onPreview(_)` → `gui/tools.DesignSurface.onPreview` — `onPreview(fn as Fn(DesignSurfacePreviewEvent))`. A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).
+- `onConnect(_)` → `gui/tools.DesignSurface.onConnect` — `onConnect(fn as Fn(DesignConnect))`. A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.
 
 ## DocumentTabs (class is Box, import "gui/tools")
 
@@ -5111,6 +5116,17 @@ A right-click on a design surface.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DesignConnect (value, import "gui/tools")
+
+A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag from an item pulls a rope the app binds with. Points are in the surface's frame.
+
+- `from` — `from as String`. The item the drag started on.
+- `phase` — `phase as "begin" or "move" or "end" or "cancel"`. "begin" once the drag passes the threshold, "move" while it goes, "end" on release, "cancel" when the pointer is lost.
+- `x` — `x as Num`. Where the pointer is, in pixels from the surface's left edge.
+- `y` — `y as Num`. Where the pointer is, in pixels from the surface's top edge.
+- `over` — `over as String or Null`. The item under the pointer (not `from`), or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentTab (value, import "gui/tools")
 
 One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a changed record for the same id (a shell's OSC title, an editor's dirty bit) updates that row in place, and any drag in flight survives.
@@ -5189,6 +5205,12 @@ What a DesignSurface's Dismiss event carries.
 What a DesignSurface's Gesture event carries.
 
 - `phase` — `phase as "begin" or "end"`. A drag gesture began or ended (an app batches its undo steps).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DesignSurfacePreviewEvent (value, import "gui/tools")
+
+What a DesignSurface's Preview event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentTabsPaneNeededEvent (value, import "gui/tools")

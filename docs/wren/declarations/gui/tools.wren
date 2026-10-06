@@ -969,6 +969,20 @@ class DesignSurface is Box {
   // Follows a signal of the tool (see `tool`).
   bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool)) as DesignSurface
 
+  // `placed()`, with a drag's preview applied: the items it moves or resizes
+  // carry the rectangle they show at this moment.
+  previewed() as List(of DesignItem)
+
+  // Rings the items that could take what a connect drag carries (its valid
+  // targets); `active` is the one under the pointer, drawn brighter. An empty
+  // list clears them.
+  highlight(ids as List(of String)) as DesignSurface
+
+  // Rings the items that could take what a connect drag carries (its valid
+  // targets); `active` is the one under the pointer, drawn brighter. An empty
+  // list clears them.
+  highlight(ids as List(of String), active as String) as DesignSurface
+
   // Items as laid out. A child of a flow container carries the rectangle its
   // container measured, in that container's frame; every other item is
   // unchanged. An overlay that hit-tests or positions against the artboard
@@ -1009,6 +1023,17 @@ class DesignSurface is Box {
 
   // The surface was right-clicked, over an item or not.
   onContextMenu(fn as Fn(DesignContextMenu))
+
+  // A drag is previewing: the items it moves or resizes sit where
+  // `previewed()` says, not where they are stored (a layer that follows them
+  // live — the cords — re-places on it).
+  onPreview(fn as Fn(DesignSurfacePreviewEvent))
+
+  // A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an
+  // item, past the drag threshold, reported as it begins, moves and ends. A
+  // Ctrl-click that does not drag selects as a click does; a right-click that
+  // does not drag opens the context menu on release.
+  onConnect(fn as Fn(DesignConnect))
 }
 
 // A strip of document tabs over the panes they show, as in an editor: the app
@@ -1320,6 +1345,30 @@ class DesignContextMenu(of T as DesignSurface) {
   source as T or Null
 }
 
+// A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag
+// from an item pulls a rope the app binds with. Points are in the surface's
+// frame.
+class DesignConnect(of T as DesignSurface) {
+  // The item the drag started on.
+  from as String
+
+  // "begin" once the drag passes the threshold, "move" while it goes, "end"
+  // on release, "cancel" when the pointer is lost.
+  phase as "begin" or "move" or "end" or "cancel"
+
+  // Where the pointer is, in pixels from the surface's left edge.
+  x as Num
+
+  // Where the pointer is, in pixels from the surface's top edge.
+  y as Num
+
+  // The item under the pointer (not `from`), or null.
+  over as String or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a
 // changed record for the same id (a shell's OSC title, an editor's dirty bit)
 // updates that row in place, and any drag in flight survives.
@@ -1433,6 +1482,12 @@ class DesignSurfaceGestureEvent(of T as DesignSurface) {
   // A drag gesture began or ended (an app batches its undo steps).
   phase as "begin" or "end"
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DesignSurface's Preview event carries.
+class DesignSurfacePreviewEvent(of T as DesignSurface) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

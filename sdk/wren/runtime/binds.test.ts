@@ -101,10 +101,10 @@ describe("the generated base class", () => {
       bindings,
     });
     expect(source).toContain(
-      'this.status.text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { "%(count.value) left" }, "") }, "status.Text")',
+      'this.status.text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { "%(count.value) left" }, "", "status.Text", fid_) }, "status.Text")',
     );
     expect(source).toContain(
-      'WrenchBind_.link_(this.doneBox, "checked", "doneBox.Checked", Fn.new { done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false })',
+      'WrenchBind_.link_(this.doneBox, "checked", "doneBox.Checked", Fn.new { done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false }, fid_)',
     );
   });
 });

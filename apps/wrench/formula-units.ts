@@ -96,7 +96,7 @@ export function formulaForm(
 const NAME_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 
 /** The identifiers a formula names at a chain head (not after a `.`). */
-function headNames(formula: string): string[] {
+export function headNames(formula: string): string[] {
   const out: string[] = [];
   // Strings are skipped (an interpolation's `%(…)` is inside one — read it).
   const text = formula.replace(/"(?:[^"\\]|\\.)*"/g, (s) => {

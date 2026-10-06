@@ -1,0 +1,37 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_62a68b7cec74aa 1130-1138
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_48246506e9179a 1662-1687
+docs/repros/rich-text-worker.mjs
+  s_a6fa0e0a38c9d4::t_8642b577112aef 620-648
+sdk/gui/internal/rich-text/links.test.ts
+  s_a6fa0e0a38c9d4::t_a875cb3433f751 1-109
+sdk/gui/internal/rich-text/links.ts
+  s_a6fa0e0a38c9d4::t_a6c706a88201fc 1-229
+sdk/gui/internal/rich-text/session.ts
+  s_a6fa0e0a38c9d4::t_3df88f12e21483 1,44,384-387
+sdk/gui/internal/rich-text/worker-client.test.ts
+  s_a6fa0e0a38c9d4::t_5ca2c3332394df 361-392
+sdk/gui/internal/rich-text/worker-client.ts
+  s_a6fa0e0a38c9d4::t_6940e014d1c03e 129-140
+sdk/gui/internal/rich-text/worker-contract.ts
+  s_a6fa0e0a38c9d4::t_3700a01a22c201 5-8,18
+sdk/gui/internal/rich-text/worker.ts
+  s_a6fa0e0a38c9d4::t_fb96489a591e3c 1,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e06cd1ee72ee89a25e790d8471932f6262bcac30",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

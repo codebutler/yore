@@ -1145,7 +1145,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // `parentId`) override the existing values. Id stays the same.
   async function renameById(
     id: string,
-    { name, parentId }: { name?: string; parentId?: string | null } = {},
+    {
+      name,
+      parentId,
+      overwrite,
+    }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
   ): Promise<FileEntry> {
     if (isListingId(id)) erofs("renameById", id);
     const backend = backendForId(id);
@@ -1153,7 +1157,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const before = (await backend.fs.statById!(id)) as FileEntry | null;
     if (!before) throw new Error("ENOENT: id " + id);
     const beforePath = backend.path + (before.path === "/" ? "" : before.path);
-    const after = await backend.fs.renameById!(id, { name, parentId });
+    const after = await backend.fs.renameById!(id, { name, parentId, overwrite });
     const entry = reshape(backend, [after])[0];
     const moveEvt = {
       kind: "move",

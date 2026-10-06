@@ -367,6 +367,18 @@ describe("hostFS write side", () => {
     expect(fs.move("/", "/X")).rejects.toMatchObject({ code: "EBUSY" });
   });
 
+  test("renameById refuses a collision when overwrite is disabled", async () => {
+    const { fs } = makeFs((r) => {
+      r.addFile("a.txt", "source");
+      r.addFile("b.txt", "target");
+    });
+    await expect(
+      fs.renameById("host:t:/a.txt", { name: "b.txt", overwrite: false }),
+    ).rejects.toMatchObject({ code: "EEXIST" });
+    expect((await fs.stat("/a.txt"))?.name).toBe("a.txt");
+    expect((await fs.stat("/b.txt"))?.name).toBe("b.txt");
+  });
+
   test("renameById renames in place and honors parentId", async () => {
     const { fs } = makeFs((r) => {
       r.addFile("a.txt", "a");

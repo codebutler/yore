@@ -216,7 +216,11 @@ export function createHostFs({
 
     async renameById(
       id: string,
-      { name, parentId }: { name?: string; parentId?: string | null } = {},
+      {
+        name,
+        parentId,
+        overwrite = true,
+      }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
     ) {
       const sub = subFor(id);
       if (sub == null) throw new YoreError(`No such id: ${id}`, "ENOENT");
@@ -224,6 +228,8 @@ export function createHostFs({
       if (parentSub == null) throw new YoreError(`No such id: ${parentId}`, "ENOENT");
       const nextName = name || basenameOf(sub);
       const destination = (parentSub === "/" ? "" : parentSub) + "/" + nextName;
+      if (!overwrite && destination !== sub && (await fs.stat(destination)))
+        throw new YoreError(`Already exists: ${destination}`, "EEXIST");
       return fs.move(sub, destination);
     },
   };

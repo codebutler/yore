@@ -5,6 +5,8 @@ import { Widget, accentColor, inheritColor, transparentColor, windowColor } from
 
 /** A tile label with a stable semantic marker for inline editing. */
 export class IconGridLabel extends Widget {
+  #renameRevision = 0;
+  #renamePending = false;
   constructor(text?: string) {
     super("icon-grid-label");
     if (text !== undefined) this.text(text);
@@ -16,10 +18,11 @@ export class IconGridLabel extends Widget {
     width: editWidth,
   }: { onCommit?: (next: string) => void | Promise<void>; width?: number } = {}): void {
     const parent = this.parent;
-    if (!parent || this.lifecycle === "disposed") return;
+    if (!parent || this.lifecycle === "disposed" || this.#renamePending) return;
     const index = parent.childNodes.indexOf(this);
     if (index < 0) return;
     const original = this.state.content.text ?? "";
+    const revision = ++this.#renameRevision;
     const input = new Input({ bare: true })
       .value(original)
       .font("inherit")
@@ -60,10 +63,23 @@ export class IconGridLabel extends Widget {
       this.text(commit && next ? next : original);
       parent.insert(this, index);
       if (commit && next && next !== original) {
-        try {
-          void onCommit?.(next);
-        } catch (error) {
+        this.#renamePending = true;
+        const failed = (error: unknown) => {
+          this.#renamePending = false;
+          if (
+            this.lifecycle !== "disposed" &&
+            this.#renameRevision === revision &&
+            this.state.content.text === next
+          )
+            this.text(original);
           console.error("[icon-grid-label] rename commit:", error);
+        };
+        try {
+          void Promise.resolve(onCommit?.(next)).then(() => {
+            this.#renamePending = false;
+          }, failed);
+        } catch (error) {
+          failed(error);
         }
       }
     };

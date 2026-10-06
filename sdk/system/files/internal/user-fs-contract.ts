@@ -97,7 +97,7 @@ export interface UserFsBackend {
   pathFor(id: string): Promise<string | null>;
   renameById(
     id: string,
-    options?: { parentId?: string | null; name?: string },
+    options?: { parentId?: string | null; name?: string; overwrite?: boolean },
   ): Promise<UserRecord & { path: string | null }>;
   listVersionsById(id: string): Promise<VersionListRow[]>;
   readVersionById(id: string, vid: number): Promise<VersionRow | null>;

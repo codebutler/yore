@@ -522,6 +522,7 @@ export function createFolderView(opts: {
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
       });
     });
 
@@ -711,6 +712,7 @@ export function createFolderView(opts: {
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
           onRefresh: () => refresh(),
+          parent: opts.parent ?? null,
         });
       })
       .persist("folder-view.list")
@@ -852,7 +854,10 @@ export function createFolderView(opts: {
     const strip = new Box().flexRow().items("stretch").grow().minH(0).minW(0).scrollX();
     // Right-click past the last column acts on the deepest open folder.
     strip.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, browsedFolder(), { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, browsedFolder(), {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     return strip;
@@ -959,7 +964,10 @@ export function createFolderView(opts: {
       focusEntry(path === currentPath ? null : path);
     });
     box.onRightClick((event) => {
-      openFolderMenu(event.x, event.y, path, { onRefresh: () => refresh() });
+      openFolderMenu(event.x, event.y, path, {
+        onRefresh: () => refresh(),
+        parent: opts.parent ?? null,
+      });
       return { type: "consume" };
     });
     if (isFolderWritable(path)) configureFolderDropTarget(box, path);

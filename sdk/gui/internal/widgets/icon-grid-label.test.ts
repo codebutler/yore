@@ -56,3 +56,37 @@ test("disposing an active rename owns the detached label and cannot commit it", 
   expect(label.lifecycle).toBe("disposed");
   expect(commits).toEqual([]);
 });
+
+test("failed asynchronous rename restores its original label", async () => {
+  const renderer = new RecordingRenderer();
+  const label = new IconGridLabel("original");
+  const root = new Box().child(label);
+  root.mount(renderer, "root");
+  let fail!: (reason: unknown) => void;
+  const commit = new Promise<void>((_, reject) => {
+    fail = reject;
+  });
+  label.beginRename({ onCommit: () => commit });
+  const input = root.childNodes[0] as Input;
+  input.editValue("renamed", 7, 7);
+  renderer.emit({
+    type: "key",
+    id: input.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(label.state.content.text).toBe("renamed");
+  label.beginRename();
+  expect(root.childNodes).toEqual([label]); // No edit can capture a pending, uncommitted name.
+  fail(new Error("EEXIST"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(label.state.content.text).toBe("original");
+  label.beginRename();
+  expect(root.childNodes[0]).toBeInstanceOf(Input);
+  root.dispose();
+});

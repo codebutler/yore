@@ -831,8 +831,10 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     });
     activate = () => {
       try {
-        if (it.action) it.action();
-        else it.run?.();
+        const result = it.action ? it.action() : it.run?.();
+        void Promise.resolve(result).catch((error) =>
+          console.error("[menu] action rejected:", error),
+        );
       } catch (err) {
         console.error("[menu] action threw:", err);
       }

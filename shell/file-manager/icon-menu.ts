@@ -1,3 +1,9 @@
+import {
+  duplicateFile,
+  renameFile,
+  reportFileOperation,
+  confirmEmptyTrash,
+} from "./file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
@@ -7,7 +13,6 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
-  renameById as vfsRenameById,
   mkAlias as vfsMkAlias,
   list as vfsList,
   remove as vfsRemove,
@@ -123,13 +128,9 @@ function renameEntry(
   onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
 ) {
   if (onRename) {
-    onRename(async (next) => {
-      try {
-        await vfsRenameById(entry.id || entry.path, { name: next, parentId: undefined });
-      } catch (error) {
-        console.error("[icon-menu] rename failed:", error);
-      }
-    });
+    onRename((next) =>
+      reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+    );
     return;
   }
   // Surface owners provide the inline editor callback. A caller that does
@@ -327,12 +328,26 @@ export async function openIconMenu(
       action: () => renameEntry(entry, onRename),
       // Host folders can't be renamed — the File System Access API has
       // no directory move(); files rename fine.
-      disabled: !writable || inTrash || (isHost && entry.type === "folder"),
+      disabled:
+        desktopEnvironment().services.textInput !== true ||
+        !onRename ||
+        !writable ||
+        inTrash ||
+        (isHost && entry.type === "folder"),
+    },
+    {
+      label: "Duplicate",
+      action: () => reportFileOperation("Couldn’t duplicate file", () => duplicateFile(entry.path)),
+      disabled: !writable || inTrash || entry.type === "folder",
     },
     { label: "Make Alias", action: () => makeAlias(entry), disabled: !canMakeAlias },
     ...(pinItem ? [pinItem] : []),
     inTrash
-      ? { label: "Restore", action: () => vfsRestoreFromTrash(entry.path) }
+      ? {
+          label: "Restore",
+          action: () =>
+            reportFileOperation("Couldn’t restore file", () => vfsRestoreFromTrash(entry.path)),
+        }
       : isHost
         ? {
             // Trash is a move into /Home/Trash — it can't cross the
@@ -346,15 +361,16 @@ export async function openIconMenu(
                 { parent, title: "Delete", okLabel: "Delete" },
               );
               if (!ok) return;
-              try {
-                await vfsRemove(entry.path);
-              } catch (err) {
-                console.error("[icon-menu] host delete failed:", err);
-              }
+              await reportFileOperation("Couldn’t delete file", () => vfsRemove(entry.path));
             },
             disabled: !writable,
           }
-        : { label: "Move to Trash", action: () => vfsMoveToTrash(entry.path), disabled: !writable },
+        : {
+            label: "Move to Trash",
+            action: () =>
+              reportFileOperation("Couldn’t move file to Trash", () => vfsMoveToTrash(entry.path)),
+            disabled: !writable,
+          },
     { separator: true },
     ...(canShowVersions
       ? [
@@ -374,13 +390,19 @@ export function openFolderMenu(
   x: number,
   y: number,
   folderPath: string,
-  { onRefresh }: { onRefresh?: () => void } = {},
+  { onRefresh, parent = null }: { onRefresh?: () => void; parent?: DialogParent } = {},
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.
   const items = [
+    ...(folderPath === "/Home/Trash"
+      ? [
+          { label: "Empty Trash", action: () => confirmEmptyTrash(parent) },
+          { separator: true as const },
+        ]
+      : []),
     {
       label: "New",
       disabled: !writable,

@@ -32,7 +32,6 @@ import {
   watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
-  emptyTrash,
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
@@ -68,6 +67,7 @@ import { dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
 import { prepareFileDragExport } from "../../sdk/system/files/internal/file-transfer.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
+import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
@@ -345,7 +345,7 @@ function createDesktop() {
         openContextMenu(cx, cy, [
           { label: "Open", action: () => openFileEntry({ type: "folder", path: "/Home/Trash" }) },
           { separator: true },
-          { label: "Empty Trash", action: () => emptyTrash(), disabled: isEmpty },
+          { label: "Empty Trash", action: () => confirmEmptyTrash(), disabled: isEmpty },
         ]),
       onAcceptDrop: (srcPath: string) =>
         vfsMoveToTrash(srcPath).catch((err: unknown) => {

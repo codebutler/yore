@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/faux-bold.test.ts
+  s_4292a15d3b5432::t_f209e44ede226f 1-35
+sdk/platform/vendors/doom.test.ts
+  s_4292a15d3b5432::t_f209e44ede226f 8,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2bdf1f33b68b89205353c4c386e7181f831c7782",
+  "prompts": {},
+  "sessions": {
+    "s_4292a15d3b5432": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7abdfba-1170-448f-be6d-e7bf492c2dc2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

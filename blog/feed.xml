@@ -5,7 +5,36 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-06T02:54:56Z</updated>
+  <updated>2026-10-06T09:30:24Z</updated>
+  <entry>
+    <title>When a successful write vanished</title>
+    <id>2026-10-06-when-a-successful-write-vanished</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-when-a-successful-write-vanished.md"/>
+    <published>2026-10-06T09:30:24Z</published>
+    <updated>2026-10-06T09:30:24Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="storage"/>
+    <category term="sqlite"/>
+    <category term="indexeddb"/>
+    <category term="native-desktop"/>
+    <summary>Nostr upload records could report success on the native desktop and disappear on restart. A shared transaction boundary now gives Nostr and YoreWeb the same durable service policy over IndexedDB and Bun SQLite.</summary>
+    <content type="text/markdown" src="2026-10-06-when-a-successful-write-vanished.md"/>
+  </entry>
+  <entry>
+    <title>One window policy for two hosts</title>
+    <id>2026-10-06-one-window-policy-for-two-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-one-window-policy-for-two-hosts.md"/>
+    <published>2026-10-06T09:29:11Z</published>
+    <updated>2026-10-06T09:29:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="windows"/>
+    <category term="native"/>
+    <category term="scripting"/>
+    <category term="architecture"/>
+    <summary>YoreNet Status, scripted window geometry, and modal awareness now ask the shared window system for decisions that previously depended on browser peers.</summary>
+    <link rel="related" href="codex://thread/01a1107f-417e-7f71-a2c4-4948f5fab8c9" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-one-window-policy-for-two-hosts.md"/>
+  </entry>
   <entry>
     <title>A file history should not know which desktop opened it</title>
     <id>2026-10-06-shared-filesystem-policy</id>

@@ -8,6 +8,7 @@ export async function setup({
   glTrace,
   chromeTrace,
   env,
+  installOnly = false,
 }) {
   if (chromeTrace) localStorage["yore.gecko.chromeDebug"] = "1";
   if (glTrace) {
@@ -216,6 +217,9 @@ export async function setup({
       body: "0123456789".repeat(3277),
     }),
   );
+  // A normal-update/reload probe only seeds the old disc. Reload clears the
+  // channel override above before the real installer checks the live channel.
+  if (installOnly) return true;
   const instrument = (mod) => {
     if (!mod.Gecko || mod.Gecko.prototype.__probe) return;
     mod.Gecko.prototype.__probe = true;

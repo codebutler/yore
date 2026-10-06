@@ -14,34 +14,28 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37379681786](https://github.com/codebutler/pc/actions/runs/37379681786)
-published the verified native-picker/font candidate on 2026-10-05. The live ISO is
-`31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb`
-(70,451,200 bytes), with wrapper `616ead7d7f50119f0487f392c1d660dd0a129ad9`
+[Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
+published the verified IPv6 image on 2026-10-06 UTC. The live ISO is
+`374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
+(70,516,736 bytes), with wrapper `0d638b2c2b142c86a2e3955f70abf0575f80d1ef`
 and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1419) includes the exact
-[pointer](./candidate-616ead7.json), [33 picker/font checks](./candidate-616ead7-inputs.json),
-[55 WebGL/browser checks](./candidate-616ead7-webgl.json), and
-[30 local YoreNet checks](./candidate-616ead7-yorenet.json).
-The previous 48,300,032-byte Puter/theme image is preserved at
-`history/0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b.json`
-for rollback through the same workflow.
+[Release evidence](https://github.com/codebutler/pc/pull/1426) includes the exact
+[pointer](./candidate-0d638b2.json), local and independent-publisher IPv6 checks,
+and all 148 passing browser regressions. A fresh profile downloaded the exact
+image through the normal installer and rendered a literal-IPv6 page with its
+heading, paragraph, table, and themed form input.
 
-Fresh installation and the ordinary **Update available** flow both installed the
-exact live image, verified by reading and hashing the stored disc with no fetch
-or pointer override. Both rendered the native editors and multilingual page.
-The [installer report](./candidate-616ead7-installers.json) also records an earlier
-unresponsive browser attempt; a clean installed-disc control passed.
-Three real-peer attempts timed out during discovery before Gecko startup;
-[discovery evidence](./candidate-616ead7-peer-discovery.json) distinguishes this
-limitation from the passing local document/form suite. This release does not
-claim a new two-peer transport pass.
+The previous native-picker/font image remains available for rollback at
+`history/31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb.json`.
+The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
+[installer report](./candidate-616ead7-installers.json) retain their historical
+results, including the separate discovery and startup investigations.
 
 Surf uses Gecko as its only browser engine; the start and connection screens
 are native YoreUI widgets. The package installs on first navigation.
 Earlier candidate sections below retain their pre-promotion state as history.
 
-## IPv6 socket candidate
+## IPv6 socket release
 
 The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects
 WasmFS endpoint storage, enables native IPv6 in NSPR's Emscripten build, and
@@ -54,7 +48,7 @@ and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
 produce [candidate `0d638b2`](./candidate-0d638b2.json),
 `374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
 (70,516,736 bytes). Puter remains pinned to `f08e4aa`.
-The live channel above has not changed.
+This image is now the live channel described above.
 
 The exact image passes [13 local HTTP-address checks](./candidate-0d638b2-ipv6.json)
 and [14 checks with an independent publisher](./candidate-0d638b2-ipv6-peers.json).
@@ -69,7 +63,44 @@ and ordinary external HTTPS. The wrapper passes 28 unit/native-sanitizer tests,
 six actual WasmFS socket cases, and twelve blocking/nonblocking NSPR cases.
 See [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge)
 for the baseline, rejected candidate, native tracing, and probe commands.
-Short friendly HTTP hostname routing remains a separate proxy issue.
+The host-side follow-up fixes friendly HTTP hostname routing and the discovery
+probe cleanup race; see [HTTP-address verification](./yorenet.md#http-addresses-and-the-socket-bridge).
+
+## Host follow-ups and reload verification
+
+The host now awaits discovery-probe cleanup and routes friendly HTTP names
+through the server roster, checking their full key against the destination
+IPv6 identity. The normal-preflight, independent-publisher probe passes
+[20 checks](./host-followups.json); no engine rebuild is needed.
+
+The earlier startup stall was reproduced during repeated desktop reloads with
+agent-browser 0.36.0. The page heartbeat stayed responsive, no Gecko worker
+had started, and module/plain-JavaScript/cross-origin fetches all stalled.
+The server answered directly in about 1 ms. Both Chrome 154.0.8037.57 and
+154.0.8037.98 reproduced it; ten module-only reloads without Gecko passed.
+Terminating the old workers before reload did not prevent it. Detaching the
+automation debugger released the blocked requests and the unchanged page
+finished starting Gecko without a reload.
+
+The repository now pins agent-browser 0.38.2, whose maintained release includes
+CDP transport fixes. The same upgrade and six subsequent desktop/Gecko reloads
+passed [all seven starts](./host-reloads.json) with no detach/reconnect or
+product workaround. This establishes the
+fix for the reproduced automation stall; it is not proof about every possible
+user-reported freeze. The probe saves heartbeat, worker and completed-module
+observations alongside screenshots for any recurrence:
+
+```sh
+node scripts/e2e/surf-gecko-reload-probe.mjs \
+  http://127.0.0.1:8845 docs/gecko/candidate-19cd322.json \
+  docs/gecko/candidate-0d638b2.json /tmp/gecko-reload
+```
+
+The first pointer seeds an older installed disc. After a full reload clears
+all provisioning overrides, the normal update UI fetches the live channel.
+The probe verifies the installed hash and native fetch path after six more
+reloads. This is a live-channel test: the expected pointer must identify the
+image currently published, and its version must differ from the old pointer.
 
 ## Native input picker refresh
 

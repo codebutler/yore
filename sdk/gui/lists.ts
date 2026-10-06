@@ -59,6 +59,7 @@ export {
   type TreeSortOptions,
 } from "./internal/widgets/tree.ts";
 export { ListRow, type ListRowOptions } from "./internal/widgets/list-row.ts";
+export { Repeater, type RepeaterDirection } from "./internal/widgets/repeater.ts";
 export {
   VirtualList,
   type IndexRange,

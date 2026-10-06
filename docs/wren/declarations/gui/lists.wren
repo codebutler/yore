@@ -916,6 +916,106 @@ class ListRow is Box {
   construct new(opts as ListRowOptions)
 }
 
+// A list of rows the program builds itself: one child per item, laid out top
+// to bottom (or left to right), with an empty note while there are none.
+// `each` keeps one row per item of a Signal; `rowsSelectable` adds the
+// desktop's list selection — a click picks a row, the list is one Tab stop,
+// Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a
+// double-click) activates it. The pick is reported by index; the list never
+// changes an item.
+class Repeater is Widget {
+  // Makes an empty list.
+  construct new()
+
+  // Which way the rows stack: top to bottom ("column") or left to right
+  // ("row").
+  direction as "row" or "column"
+
+  // Which way the rows stack: top to bottom ("column") or left to right
+  // ("row").
+  direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))
+
+  // Sets the note shown while there are no rows.
+  empty as String
+
+  // Sets the note shown while there are no rows.
+  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Whether the user may pick a row: a click picks it, the list becomes one
+  // Tab stop, the arrow keys move the pick and Enter activates it.
+  rowsSelectable as Bool
+
+  // Whether the user may pick a row: a click picks it, the list becomes one
+  // Tab stop, the arrow keys move the pick and Enter activates it.
+  rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // Picks the row at that index (null: none). The pick stays on the row when
+  // the rows reorder, and clears when the row leaves.
+  selectedIndex as Num or Null
+
+  // Picks the row at that index (null: none). The pick stays on the row when
+  // the rows reorder, and clears when the row leaves.
+  selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+
+  // Which way the rows stack: top to bottom ("column") or left to right
+  // ("row").
+  direction(value as "row" or "column") as Repeater
+
+  // Which way the rows stack.
+  getDirection() as "row" or "column"
+
+  // Follows a signal with the direction.
+  bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column")) as Repeater
+
+  // Sets the note shown while there are no rows.
+  empty(text as String) as Repeater
+
+  // The note shown while there are no rows.
+  getEmpty() as String
+
+  // Follows a signal with the note shown while there are no rows.
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Repeater
+
+  // Whether the user may pick a row: a click picks it, the list becomes one
+  // Tab stop, the arrow keys move the pick and Enter activates it.
+  rowsSelectable() as Repeater
+
+  // Whether the user may pick a row: a click picks it, the list becomes one
+  // Tab stop, the arrow keys move the pick and Enter activates it.
+  rowsSelectable(value as Bool) as Repeater
+
+  // Whether the user may pick a row.
+  isRowsSelectable() as Bool
+
+  // Follows a signal with whether the user may pick a row.
+  bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Repeater
+
+  // Picks the row at that index (null: none). The pick stays on the row when
+  // the rows reorder, and clears when the row leaves.
+  selectedIndex() as Repeater
+
+  // Picks the row at that index (null: none). The pick stays on the row when
+  // the rows reorder, and clears when the row leaves.
+  selectedIndex(index as Num) as Repeater
+
+  // The index of the picked row, or null.
+  getSelectedIndex() as Num or Null
+
+  // Follows a signal with the picked row's index.
+  bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Repeater
+
+  // Links selectedIndex both ways to a cell (a Signal): the cell drives it,
+  // and its SelectionChange writes the cell.
+  linkSelectedIndex(cell as Signal(of Num)) as Repeater
+
+  // The user picked a row (a click, or a navigation key), or the picked row
+  // left: its index, or null.
+  onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))
+
+  // The user activated a row: Enter on the picked row, or a double-click.
+  onItemActivate(fn as Fn(RepeaterItemActivateEvent))
+}
+
 // A long list that builds only the rows in view. Give it the rows' keys, in
 // order (`keys`); as a row scrolls into view it asks for its widget through
 // `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript,
@@ -1459,6 +1559,25 @@ class TreeRowToggleEvent(of T as Tree) {
 
   // A row toggle was pressed: `on` is the state it asks for.
   on as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Repeater's SelectionChange event carries.
+class RepeaterSelectionChangeEvent(of T as Repeater) {
+  // The user picked a row (a click, or a navigation key), or the picked row
+  // left: its index, or null.
+  selectedIndex as Num or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Repeater's ItemActivate event carries.
+class RepeaterItemActivateEvent(of T as Repeater) {
+  // The user activated a row: Enter on the picked row, or a double-click.
+  index as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

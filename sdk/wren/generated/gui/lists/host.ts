@@ -601,6 +601,48 @@ export const membersListRow = (o: M.ListRow): ClassImpl<typeof D.ListRow> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapListRow = handleClass(D.ListRow, M.ListRow, membersListRow);
+export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      direction: (a, _c) => {
+        o.direction(a.value);
+      },
+      getDirection: (_a, _c) => o.getDirection(),
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
+      rowsSelectable: (a, _c) => {
+        o.rowsSelectable(opt(a.value));
+      },
+      isRowsSelectable: (_a, _c) => o.isRowsSelectable(),
+      selectedIndex: (a, _c) => {
+        o.selectedIndex(nul(a.index));
+      },
+      getSelectedIndex: (_a, _c) => {
+        const r = o.getSelectedIndex();
+        return nul(r);
+      },
+    },
+    events: {
+      ...base.events,
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { selectedIndex: nul(p0) } });
+        });
+      },
+      ItemActivate: (fire) => {
+        o.onItemActivate((p0) => {
+          fire({ e: { index: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
 export const membersVirtualList = (o: M.VirtualList): ClassImpl<typeof D.VirtualList> => {
   const base = membersWidget(o);
   return {
@@ -781,6 +823,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater()) }),
   constructorsOf(D.VirtualList, {
     new: (a, _c) =>
       wrapVirtualList.wrap(

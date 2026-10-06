@@ -15,6 +15,7 @@ import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
 import { Tree } from "./Tree.ts";
 import { ListRow } from "./ListRow.ts";
+import { Repeater } from "./Repeater.ts";
 import { VirtualList } from "./VirtualList.ts";
 import { Sidebar } from "./Sidebar.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
@@ -49,6 +50,8 @@ import { TreeMoveEvent } from "./TreeMoveEvent.ts";
 import { TreeActivateEvent } from "./TreeActivateEvent.ts";
 import { TreeRenameEvent } from "./TreeRenameEvent.ts";
 import { TreeRowToggleEvent } from "./TreeRowToggleEvent.ts";
+import { RepeaterSelectionChangeEvent } from "./RepeaterSelectionChangeEvent.ts";
+import { RepeaterItemActivateEvent } from "./RepeaterItemActivateEvent.ts";
 import { VirtualListContentHeightChangeEvent } from "./VirtualListContentHeightChangeEvent.ts";
 import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
 export {
@@ -65,6 +68,7 @@ export {
   Select,
   Tree,
   ListRow,
+  Repeater,
   VirtualList,
   Sidebar,
   DataTableRowClick,
@@ -99,11 +103,13 @@ export {
   TreeActivateEvent,
   TreeRenameEvent,
   TreeRowToggleEvent,
+  RepeaterSelectionChangeEvent,
+  RepeaterItemActivateEvent,
   VirtualListContentHeightChangeEvent,
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for Lists, DataTable, FileTile, ComboBox, FileList, FolderList, ListBox, IconGrid, IconGridLabel, SelectList, Select, Tree, ListRow, VirtualList, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, TreeSelection, TreeContext, TreeKey, TreeReorder, VirtualListRowRequest, IndexRange, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, VirtualListContentHeightChangeEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for Lists, DataTable, FileTile, ComboBox, FileList, FolderList, ListBox, IconGrid, IconGridLabel, SelectList, Select, Tree, ListRow, Repeater, VirtualList, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, TreeSelection, TreeContext, TreeKey, TreeReorder, VirtualListRowRequest, IndexRange, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, VirtualListContentHeightChangeEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
@@ -121,6 +127,7 @@ export const MODULE = {
     Select,
     Tree,
     ListRow,
+    Repeater,
     VirtualList,
     Sidebar,
     DataTableRowClick,
@@ -155,6 +162,8 @@ export const MODULE = {
     TreeActivateEvent,
     TreeRenameEvent,
     TreeRowToggleEvent,
+    RepeaterSelectionChangeEvent,
+    RepeaterItemActivateEvent,
     VirtualListContentHeightChangeEvent,
     SidebarChangeEvent,
   ] as readonly AnyDesc[],

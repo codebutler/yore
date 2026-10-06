@@ -288,6 +288,7 @@ export interface PropertyEdit {
 export interface PropertyBinding {
   /** The spec key of the row it drives. */
   readonly key: string;
+  /** The formula's text, as the user wrote it (no leading `=`). */
   readonly formula: string;
   /** The row writes back to the formula's cell. */
   readonly twoWay?: boolean;
@@ -297,8 +298,11 @@ export interface PropertyBinding {
  *  cell, `=` typed on the selected row (`typed`), or Edit Formula…. The
  *  bounds are the row's value cell, to hang a popover from. */
 export interface PropertyFormulaRequest {
+  /** The row's key: the property whose formula is asked for. */
   readonly key: string;
+  /** The value cell's box, where a popover anchors. */
   readonly bounds: Bounds;
+  /** A character typed on the selected row that started the edit (`=`), if one did. */
   readonly typed?: string;
 }
 

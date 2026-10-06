@@ -72,6 +72,7 @@ import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
+import { RepeaterDesign } from "./Repeater.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
 import { SearchFieldDesign } from "./SearchField.ts";
@@ -188,6 +189,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ProgressDesign,
   PropertyGridDesign,
   RadioDesign,
+  RepeaterDesign,
   RichTextEditorDesign,
   RowDesign,
   SearchFieldDesign,

@@ -80,7 +80,7 @@ export const Segmented = defineClass("Segmented", {
       t.void,
       "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
       {
-        wren: "Signal.link_(this, cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this",
+        wren: 'Signal.link_(this, "value", cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this',
         fluent: true,
       },
     ),

@@ -161,6 +161,11 @@ export function recordSource(unit: RecordUnit): string {
     "    return r",
     "  }",
     ...unit.fields.map((f) => `  ${f.name} as Signal(of ${f.type}) { _${f.name} }`),
+    // A cell by its field's name: what a Store's undo writes back through.
+    "  cell_(name) {",
+    ...unit.fields.map((f) => `    if (name == ${wrenString(f.name)}) return _${f.name}`),
+    "    return null",
+    "  }",
     `  data as ${data} {`,
     `    return {${unit.fields.map((f) => `${wrenString(f.name)}: _${f.name}.value`).join(", ")}}`,
     "  }",

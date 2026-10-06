@@ -257,3 +257,33 @@ test("menu observes a rejected asynchronous command", async () => {
     log.mockRestore();
   }
 });
+
+test("a synchronous menu failure still awaits previously admitted asynchronous work", async () => {
+  const pending = Promise.withResolvers<void>();
+  const failure = new Error("later callback failed");
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const menu = new Menu().add(
+      new Menu("Save")
+        .onClick(() => pending.promise)
+        .onClick(() => {
+          throw failure;
+        }),
+    );
+    const row = menuRows(menu)[0]!;
+    if (!("action" in row) || !row.action) throw new Error("Missing command");
+    let settled = false;
+    const result = Promise.resolve(row.action())
+      .catch((error) => error)
+      .finally(() => {
+        settled = true;
+      });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    pending.resolve();
+    expect(await result).toBe(failure);
+    expect(log).toHaveBeenCalledWith("[menu] action rejected:", failure);
+  } finally {
+    log.mockRestore();
+  }
+});

@@ -430,8 +430,17 @@ export class Menu {
 
   /** Keep asynchronous command completion available to the host action. */
   #invoke(): void | Promise<void> {
-    const results: unknown[] = this.#clicks.slice().map((fn) => fn());
-    const pending = results.filter((result) => result !== undefined);
+    const pending: unknown[] = [];
+    for (const fn of this.#clicks.slice()) {
+      try {
+        const result: unknown = fn();
+        if (result !== undefined) pending.push(result);
+      } catch (error) {
+        // Retain work already admitted before a later synchronous failure.
+        pending.push(Promise.reject(error));
+        break;
+      }
+    }
     if (pending.length) {
       const completion = Promise.allSettled(pending).then((results) => {
         const failure = results.find((result) => result.status === "rejected");

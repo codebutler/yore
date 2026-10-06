@@ -3705,3 +3705,17 @@ Both contracts are retained: host menu actions return their original completion,
 wait for all handlers and preserve failure identity, and observe rejection for
 unawaited UI clicks. Both tests pass (Menu suite: 12 tests, 50 assertions). This
 integration includes main's other changes without modifying their vendor artifacts.
+
+The latest-main full run records 9,718 passes, 46 conditional skips and four
+unchanged timing-budget failures: the two worker boots, document-highlight edit
+latency and Bill Splitter completion latency. The latter two pass as targeted
+checks on both the editor branch and exact main `8e1e1dd26` (2 tests, 18
+assertions on each); they remain recorded full-run failures. Native draft/file
+journeys pass with the full-suite load stopped (2 tests, 14 parent assertions,
+23.03 seconds combined); the earlier concurrent draft run exceeded its unchanged
+30-second test deadline. No timing limit or runner setting was raised.
+
+An additional Menu regression test covers synchronous failure after an earlier
+handler admitted asynchronous work: completion still waits for that work and
+returns the original failure object. The focused Menu suite passes 13 tests /
+53 assertions, including main's rejection-observation test.

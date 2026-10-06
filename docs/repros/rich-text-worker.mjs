@@ -593,3 +593,27 @@ export async function probeRichMixedOutdent() {
     return { lifted, removed, numbering, selected, oneRevision, exactSource: restored.current.source === source };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichMixedListCreation() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p id="lead">one</p><ul id="list"><li><b>two</b></li></ul><p>three</p>';
+  try {
+    const initial = await controller.open(source);
+    const before = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: initial.state.text.length, focus: 0 } } });
+    const changed = await controller.input({ type: "toggle-list", kind: "UL" });
+    const joined = host.children.length === 1 && host.firstElementChild.children.length === 3;
+    const retained = host.querySelectorAll('[id="list"]').length === 1 && host.querySelector("#lead").textContent === "one" && host.querySelector("b").textContent === "two";
+    const selected = getSelection().getRangeAt(0).cloneContents().textContent === "onetwothree" && changed.selection.anchor.path.join() !== changed.selection.focus.path.join();
+    const oneRevision = changed.state.revision === before.state.revision + 1 && changed.undo.length === 1;
+    const confirmed = changed.listKind === "UL";
+    const restored = await controller.input({ type: "undo" });
+    return { joined, retained, selected, oneRevision, confirmed, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

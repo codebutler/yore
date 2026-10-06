@@ -1,3 +1,4 @@
+import { mergeRichLists } from "./list-merge.ts";
 import { convertRichLists } from "./list-conversion.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { selectedRichParagraphs } from "./block-format.ts";
@@ -45,6 +46,7 @@ function changeRichList(
   kind: "UL" | "OL" | null,
   options: RichDocumentOptions,
   toggle = false,
+  outsideLists = false,
 ): RichDocumentState {
   const normalized = normalizeRichParagraphs(
     state.current.root,
@@ -55,9 +57,11 @@ function changeRichList(
     options.offsets,
   );
   const selection = richSelectionOffsets(normalized.root, normalized.selection, options.offsets);
-  const selected = selectedRichParagraphs(
-    { ...state.current, root: normalized.root, selection, treeSelection: normalized.selection },
-    options.offsets,
+  const selected = new Set(
+    selectedRichParagraphs(
+      { ...state.current, root: normalized.root, selection, treeSelection: normalized.selection },
+      options.offsets,
+    ),
   );
   const parents = new Map<RichHtmlNode, RichHtmlNode>();
   const normalizedLists: RichHtmlNode[] = [];
@@ -82,9 +86,7 @@ function changeRichList(
     if (!toggle) return state;
     kind = null;
   }
-  if (existing.some(Boolean)) {
-    if (kind !== null && existing.some((list) => !list))
-      throw new Error("Extending a rich list across non-list paragraphs requires list merging");
+  if (!outsideLists && existing.some(Boolean)) {
     // Paragraph normalization preserves existing list preorder, but can change
     // their child paths by grouping preceding inline siblings. Match that stable
     // order rather than applying normalized paths to the original tree.
@@ -119,10 +121,40 @@ function changeRichList(
         new Set(list.childNodes.flatMap((child, i) => (selectedItems.has(child) ? [i] : []))),
       );
     }
-    return convertRichLists(state, conversions, kind, options);
+    const converted = conversions.size
+      ? convertRichLists(state, conversions, kind, options)
+      : state;
+    if (kind === null || !existing.some((list) => !list)) return converted;
+    const grouped = changeRichList(converted, kind, options, false, true);
+    const merged = mergeRichLists(grouped, kind, options);
+    return transactRichDocument(
+      state,
+      {
+        baseRevision: state.revision,
+        label: kind === "UL" ? "Bulleted list" : "Numbered list",
+        edits: [
+          {
+            type: "children",
+            path: [],
+            from: 0,
+            to: state.current.root.childNodes.length,
+            children: merged.current.root.childNodes,
+          },
+        ],
+        selection: merged.current.selection,
+        treeSelection: merged.current.treeSelection,
+      },
+      options,
+    );
   }
 
   if (kind === null) return state;
+  if (outsideLists) {
+    [...selected].forEach((paragraph, index) => {
+      if (existing[index]) selected.delete(paragraph);
+    });
+    if (!selected.size) return state;
+  }
   const points = [normalized.selection.anchor, normalized.selection.focus].map((point) => ({
     node: resolveRichTreePoint(normalized.root, point) as RichHtmlNode,
     offset: point.offset,

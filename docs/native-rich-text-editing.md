@@ -1635,3 +1635,27 @@ ownership and native Page remain outstanding.
 
 Mixed-depth validation passes all four configured gates: 7,117 tests,
 45 conditional skips, zero failures and 153,132 assertions across 835 files.
+
+### Mixed paragraph/list creation and compatible joining
+
+List creation/toggling now accepts a selection spanning existing list items and
+ordinary paragraphs. Existing lists convert first; selected paragraphs outside
+lists are grouped next. Fully selected directly adjacent lists of the requested
+kind join when their only container attribute is an optional single ID. Authored
+numbering/styles or two container IDs preserve separate boundaries. Joining does
+not cross intervening nodes or rewrite unselected lists. These private preparation
+steps publish one revision and one shared undo entry, with exact failure identity
+and no partial owner changes if later admission fails.
+
+Paragraph normalization may add explicit P wrappers to selected bare list items
+when grouping the mixed selection; inline content and element IDs remain intact.
+This is the same paragraph form used by shared list creation and remains part of
+production layout/parity review.
+
+The rich suite passes 185 tests/1,525 assertions. Six browser checks cover joined
+items, retained IDs/emphasis, structural selection, one revision/history entry,
+confirmed list state and exact-source undo. Production rich-editor ownership and
+native Page remain outstanding.
+
+Mixed-list validation passes all four configured gates: 7,121 tests,
+45 conditional skips, zero failures and 153,144 assertions across 835 files.

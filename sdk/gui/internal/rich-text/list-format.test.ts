@@ -250,3 +250,69 @@ test("Enter in the last paragraph leaves earlier paragraphs in the original item
     "<ol><li><p>first</p><p>ta</p></li><li><p>il</p></li></ol>",
   );
 });
+
+test("mixed paragraphs and list items form one compatible list and one history entry", () => {
+  const source = '<p id="lead">one</p><ul id="list"><li><b>two</b></li></ul><p>three</p>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, owner.snapshot().state.text.length, 0);
+  const before = owner.snapshot().document;
+  const result = owner.input({ type: "toggle-list", kind: "UL" });
+  expect(result.document.current.html).toBe(
+    '<ul id="list"><li><p id="lead">one</p></li><li><p><b>two</b></p></li><li><p>three</p></li></ul>',
+  );
+  expect(result.document.revision).toBe(before.revision + 1);
+  expect(result.document.undo.map((entry) => entry.label)).toEqual(["Bulleted list"]);
+  expect(result.state.selection.anchor).toBeGreaterThan(result.state.selection.focus);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("mixed conversion and paragraph grouping share one numbered-list undo", () => {
+  const source = '<ul><li><p>a</p></li></ul><h2 id="heading">b</h2>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 0, owner.snapshot().state.text.length);
+  const result = owner.input({ type: "create-list", kind: "OL" });
+  expect(result.document.current.html).toBe(
+    '<ol><li><p>a</p></li><li><h2 id="heading">b</h2></li></ol>',
+  );
+  expect(result.document.undo).toHaveLength(1);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("mixed list creation retains authored numbering and container boundaries", () => {
+  const source = '<ol id="authored" start="5"><li><p>a</p></li></ol><p>b</p>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 0, owner.snapshot().state.text.length);
+  expect(owner.input({ type: "create-list", kind: "OL" }).document.current.html).toBe(
+    '<ol id="authored" start="5"><li><p>a</p></li></ol><ol><li><p>b</p></li></ol>',
+  );
+});
+
+test("mixed list preparation preserves the owner if a later admission fails", () => {
+  let armed = false,
+    calls = 0;
+  const failure = { reason: "grouping admission failed" };
+  const owner = new RichEditingSession(
+    '<ul><li><a href="https://example.test/">a</a></li></ul><p>b</p>',
+    {
+      policy: {
+        ...options.policy,
+        allowUrl: () => {
+          if (armed && ++calls === 2) throw failure;
+          return true;
+        },
+      },
+    },
+  );
+  select(owner, 0, owner.snapshot().state.text.length);
+  const before = owner.snapshot();
+  armed = true;
+  let caught: unknown;
+  try {
+    owner.input({ type: "create-list", kind: "OL" });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(owner.snapshot().document).toBe(before.document);
+  expect(owner.snapshot().sequence).toBe(before.sequence);
+});

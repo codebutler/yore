@@ -1120,3 +1120,10 @@ An ordered-list regression caught a subtle interaction between the two steps:
 lifting temporarily inserts an outer sibling, which must not become the basis
 for numbering a surviving fragment. Mapping original ordinals through the move
 keeps that private preparation out of the document's final numbering.
+
+A list command now accepts a mixture of existing items and ordinary paragraphs.
+Conversion, paragraph grouping and compatible joining prepare one final tree,
+then publish one revision. Joining is deliberately sensitive to container
+metadata: authored numbering/styles and distinct IDs retain their boundaries.
+Fault injection after the first preparation step confirms that the owner cannot
+expose a partly converted document when a later admission fails.

@@ -303,18 +303,25 @@ describe("one compile for the project", () => {
   test("modules first, then forms; lines map back to each unit", () => {
     let p = twoForms();
     p = setModuleCode(p, "m_1", "class Module1 {\n  static x { 1 }\n}");
-    const { source, units } = projectSource(p);
+    const { source, units, prefixLines } = projectSource(p);
+    // The forms' generated base classes come first (prefixLines of them),
+    // so a form's tray and bound rows can name a module's class.
+    const n = prefixLines;
+    expect(n).toBeGreaterThan(0);
+    expect(source.split("\n")[0]).toBe("class Form1__Form_ is Form {");
     expect(units.map((u) => [u.name, u.startLine, u.lineCount])).toEqual([
-      ["Module1", 1, 3],
-      ["Form1", 4, 4],
-      ["Form2", 8, 4],
+      ["Module1", n + 1, 3],
+      ["Form1", n + 4, 4],
+      ["Form2", n + 8, 4],
     ]);
-    expect(source.split("\n")[5]).toBe("class Form1 is Form {");
-    expect(locateLine(units, 2)).toEqual({ unit: units[0]!, line: 2 });
-    expect(locateLine(units, 5)).toEqual({ unit: units[1]!, line: 2 });
-    expect(locateLine(units, 8)).toEqual({ unit: units[2]!, line: 1 });
+    expect(source.split("\n")[n + 5]).toBe("class Form1 is Form {");
+    expect(locateLine(units, n + 2)).toEqual({ unit: units[0]!, line: 2 });
+    expect(locateLine(units, n + 5)).toEqual({ unit: units[1]!, line: 2 });
+    expect(locateLine(units, n + 8)).toEqual({ unit: units[2]!, line: 1 });
     // Past the end (an unterminated string): the last unit's last line.
-    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 4 });
+    expect(locateLine(units, 999)).toEqual({ unit: units[2]!, line: 4 });
+    // A generated line before the first unit belongs to no unit.
+    expect(locateLine(units, n)).toBeNull();
     expect(locateLine(units, 0)).toBeNull();
   });
 });

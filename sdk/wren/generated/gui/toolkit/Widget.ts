@@ -128,12 +128,12 @@ export const Widget = defineClass("Widget", {
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
-      { wren: { get: "return this.isHidden()", set: "this.hidden(value)" }, bind: "bindVisible" },
+      { wren: { get: "return this.isHidden()", set: "this.hidden(value)" }, bind: "bindHidden" },
     ),
     visible: prop(
       t.bool,
       "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
-      { wren: { get: "return this.isVisible()", set: "this.visible(value)" } },
+      { wren: { get: "return this.isVisible()", set: "this.visible(value)" }, bind: "bindVisible" },
     ),
     background: prop(
       t.optional(t.value(Color)),
@@ -1702,7 +1702,7 @@ export const Widget = defineClass("Widget", {
       { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the widget shows (true) or is hidden.",
-      { wren: "Signal.bind_(this, signal) {|v| this.hidden(!v) }\nreturn this", fluent: true },
+      { wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this", fluent: true },
     ),
     bindHidden: method(
       { signal: t.follows(t.bool) },

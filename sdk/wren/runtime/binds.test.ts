@@ -81,6 +81,7 @@ describe("the generated base class", () => {
         label: "status.Text",
         formula: '"%(count.value) left"',
         twoWay: false,
+        default: "",
       },
       {
         control: "doneBox",
@@ -88,6 +89,7 @@ describe("the generated base class", () => {
         label: "doneBox.Checked",
         formula: "done",
         twoWay: true,
+        default: false,
       },
     ]);
     const source = formBaseSource({
@@ -99,10 +101,10 @@ describe("the generated base class", () => {
       bindings,
     });
     expect(source).toContain(
-      'this.status.text = Signal.computed(Fn.new { WrenchBind_.read_("%(count.value) left") }, "status.Text")',
+      'this.status.text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { "%(count.value) left" }, "") }, "status.Text")',
     );
     expect(source).toContain(
-      'this.doneBox.linkChecked(WrenchBind_.cell_(done, "doneBox.Checked"))',
+      'WrenchBind_.link_(this.doneBox, "checked", "doneBox.Checked", Fn.new { done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false })',
     );
   });
 });

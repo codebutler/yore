@@ -3079,7 +3079,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `hidden` (Wren) — `hidden as Bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
-- `visible=(_)` (Wren) — `visible=(value as Bool)`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `background` (Wren) — `background as Color or Null`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `background=(_)` (Wren) — `background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `foreground` (Wren) — `foreground as Color or Null`. Paints the widget's text a colour (null: its own default again).

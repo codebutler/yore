@@ -825,13 +825,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       : {}),
   });
   let debug: WrenDebugger | undefined;
+  /** The generated lines before the project's first unit (the forms' base
+   *  classes): a step that lands there steps on, as runtime.ts does. */
+  let prefixLines = 0;
   const vm = await createTestVM({
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(stepInto
       ? {
           thread: "worker" as const,
-          debug: { onPause: (pause: WrenDebugPause) => stepInto(pause, debug!) },
+          debug: {
+            onPause: (pause: WrenDebugPause) => {
+              if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
+                debug!.resume("stepInto");
+              else stepInto(pause, debug!);
+            },
+          },
         }
       : {}),
     stdlib: true,
@@ -1435,7 +1444,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       },
     })),
   };
-  const compiled = await vm.interpret(projectSource(runnable).source);
+  const source = projectSource(runnable);
+  prefixLines = source.prefixLines;
+  const compiled = await vm.interpret(source.source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
     const cls = findClass(outline(f.doc.code), f.doc.form.name);

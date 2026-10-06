@@ -3111,17 +3111,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // A new, removed or re-aritied handler: the form's base class's raise_
       // table must list them.
       if (changed) {
+        // The base class compiles with the project's text (projectSource),
+        // so it is swapped as a user class is: on fresh lines past the text.
+        const baseStart = nextSwapLine;
+        const base = formBaseSource({
+          id: f.id,
+          name: f.form.name,
+          handlers: [...next].map(([method, arity]) => ({ method, arity })),
+          // The getters, the tray, the bound rows and the Repeaters (F16)
+          // stay on the swapped base.
+          ...bootFormParts(f.doc),
+        });
+        nextSwapLine = baseStart + base.split("\n").length + 1;
         const raise = await running.hotSwap(
-          formBaseSource({
-            id: f.id,
-            name: f.form.name,
-            handlers: [...next].map(([method, arity]) => ({ method, arity })),
-            // The getters, the tray, the bound rows and the Repeaters (F16)
-            // stay on the swapped base.
-            ...bootFormParts(f.doc),
-          }),
+          "\n".repeat(baseStart - 1) + base,
           formBaseName(f.form.name),
-          { library: true },
         );
         if (raise.status !== "ok" && !over())
           cb.output({
@@ -3176,12 +3180,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const at = f.library ? null : place(f.line);
       const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
       const inLib = lib ? locateLibraryLine(lib, f.line) : null;
+      // A line of the project's text that is no unit's — a form's generated
+      // base class (projectSource's prefix) — is library code to the user.
+      const library = f.library || (!at && !inLib);
       return {
         index,
         function: f.function,
         unit: at?.unit ?? null,
         line: inLib?.line ?? at?.line ?? f.line,
-        library: f.library,
+        library,
         ...(lib && inLib
           ? {
               imported: {
@@ -3234,6 +3241,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     }
     const next = toRunPause(raw);
+    // A step that landed in a form's generated base class — lines of the
+    // project's text no unit owns — steps on, as the engine does through
+    // the bootstrap's lines, until it reaches the program's own.
+    if (next.reason === "step" && next.unit === null && !libraryFrame(raw.frames)) {
+      vm?.debugger?.resume("stepInto");
+      return;
+    }
     // An import of a library that does not compile: its compile error, not
     // this stop, says why (errorReports), so let the import fail.
     if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {

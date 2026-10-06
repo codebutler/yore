@@ -175,7 +175,7 @@ export function librarySource(project: ProjectDoc, path: string): ProjectSource 
         ])
         .join("\n"),
     );
-  return { source: parts.join(""), units };
+  return { source: parts.join(""), units, prefixLines: 0 };
 }
 
 /** Whether a class's code declares `construct new()` (its run class calls

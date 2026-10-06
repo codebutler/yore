@@ -48,6 +48,7 @@
 
 import type { TypingLevel } from "../language/types.ts";
 import { findClass, outline, renameFormClass } from "./code-model.ts";
+import { formBasesSource, preludeForms } from "./prelude.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 import { readYaml, writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {
@@ -956,16 +957,27 @@ export interface SourceUnit {
 export interface ProjectSource {
   readonly source: string;
   readonly units: readonly SourceUnit[];
+  /** The generated lines before the first unit: the forms' base classes. */
+  readonly prefixLines: number;
 }
 
-/** Every module, then every form, as one Wren text: one compile, so any file
- *  can name a class another declares (a separate compile per file could not
- *  see a class declared by a later one). Each unit starts on a fresh line and
- *  keeps its own line numbers through `locateLine`. */
+/** The forms' generated base classes, then every module, then every form,
+ *  as one Wren text: one compile, so any file can name a class another
+ *  declares (a separate compile per file could not see a class declared by
+ *  a later one), and a form's tray and bound rows — in its base class —
+ *  can name a module's class. Each unit starts on a fresh line and keeps
+ *  its own line numbers through `locateLine`. */
 export function projectSource(p: ProjectDoc): ProjectSource {
   const parts: string[] = [];
   const units: SourceUnit[] = [];
   let line = 1;
+  const bases = formBasesSource(preludeForms(p.forms));
+  if (bases) {
+    const text = bases.endsWith("\n") ? bases : bases + "\n";
+    parts.push(text);
+    line += text.split("\n").length - 1;
+  }
+  const prefixLines = line - 1;
   const add = (id: string, kind: SourceUnit["kind"], name: string, code: string) => {
     const text = code.endsWith("\n") ? code : code + "\n";
     const lineCount = text.split("\n").length - 1;
@@ -976,7 +988,7 @@ export function projectSource(p: ProjectDoc): ProjectSource {
   for (const m of p.modules) add(m.id, "module", m.name, m.code);
   for (const u of p.userControls) add(u.id, "usercontrol", u.doc.form.name, u.doc.code);
   for (const f of p.forms) add(f.id, "form", f.doc.form.name, f.doc.code);
-  return { source: parts.join(""), units };
+  return { source: parts.join(""), units, prefixLines };
 }
 
 /** A combined-source line back in its unit's own numbering. A line past the
@@ -986,7 +998,7 @@ export function locateLine(
   units: readonly SourceUnit[],
   line: number,
 ): { unit: SourceUnit; line: number } | null {
-  if (!units.length || line < 1) return null;
+  if (!units.length || line < units[0]!.startLine) return null;
   for (const unit of units)
     if (line < unit.startLine + unit.lineCount) return { unit, line: line - unit.startLine + 1 };
   const last = units[units.length - 1]!;

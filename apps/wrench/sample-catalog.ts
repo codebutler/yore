@@ -210,6 +210,18 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "music",
   },
   {
+    file: "rolodex.wrench",
+    title: "Rolodex",
+    description: "Master/detail over a Store of Contact records: a Repeater links the selection, detail boxes link its cells, rules show as problems, History undoes.",
+    icon: "contact",
+  },
+  {
+    file: "habits.wrench",
+    title: "Habits",
+    description: "A Store, a Timer and queries: each row's Checked follows the habit's days one way, a streak names a module's static, and a query counts.",
+    icon: "calendar-check",
+  },
+  {
     file: "todo-form.wrench",
     title: "Todo (Form)",
     description: "The to-do list designed: a Repeater over a tray Signal of Todo records.",

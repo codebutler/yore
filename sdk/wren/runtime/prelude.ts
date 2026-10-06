@@ -878,19 +878,13 @@ export function preludeSource(
     // names them.
     ...records.map(recordSource),
     formsClass(forms),
-    // Each form's base class, before the project's text declares the form
-    // on it (runnableFormCode).
+    // The forms' base classes compile with the project's text
+    // (formBasesSource, projectSource): a formula may name a class a
+    // module declares, which the prelude — compiled before the text —
+    // cannot. `Form` is imported here so they find it.
     ...(forms.length ? ['import "gui/form" for Form'] : []),
     // `live { … }` on a form or a UserControl is a Computed (F16 § 2.1).
     ...(forms.length || userControls.length ? ['import "std/signal" for Signal'] : []),
-    ...forms.map((f) =>
-      formBaseSource({
-        id: f.id,
-        name: f.name,
-        handlers: f.handlers ?? [],
-        ...bootFormParts(f),
-      }),
-    ),
     // What a UserControl's class says it is: the live check compiles it as
     // written; a run reads it as its base class (runnableUserControlCode).
     ...(userControls.length ? ["class UserControl {}"] : []),
@@ -905,6 +899,24 @@ export function preludeSource(
     ),
   ];
   return parts.join("\n") + "\n";
+}
+
+/** Each form's base class (formBaseSource), compiled as the first part of
+ *  the project's text (projectSource): before the form's own code, which
+ *  declares the form on it (runnableFormCode), and in the same compile as
+ *  the modules, so a tray item's value or a bound row's formula may name a
+ *  class a module declares (Habits' streak). Empty without forms. */
+export function formBasesSource(forms: readonly PreludeForm[]): string {
+  return forms
+    .map((f) =>
+      formBaseSource({
+        id: f.id,
+        name: f.name,
+        handlers: f.handlers ?? [],
+        ...bootFormParts(f),
+      }),
+    )
+    .join("\n");
 }
 
 /** Every class the prelude declares: reserved, so no control is named one.

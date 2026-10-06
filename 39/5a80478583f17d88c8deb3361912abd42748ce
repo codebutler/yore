@@ -1,0 +1,37 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_3a1adaa9f0fdb4 1107-1114
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_b432dde938383e 1594-1616
+docs/repros/rich-text-worker.mjs
+  s_a6fa0e0a38c9d4::t_d0371d50f7a22e 543-570
+sdk/gui/internal/rich-text/list-conversion.ts
+  s_a6fa0e0a38c9d4::t_8e41a0492cb411 1,32-36
+sdk/gui/internal/rich-text/list-indent.ts
+  s_a6fa0e0a38c9d4::t_8c86ef3d5e084d 1-2,5,10-43,45-46
+sdk/gui/internal/rich-text/list-items.ts
+  s_a6fa0e0a38c9d4::t_b910d9674462bd 1-131
+sdk/gui/internal/rich-text/list-numbering.ts
+  s_a6fa0e0a38c9d4::t_3e231fa258c084 1-29
+sdk/gui/internal/rich-text/list-outdent.test.ts
+  s_a6fa0e0a38c9d4::t_97df9a9aaa61fa 1-77
+sdk/gui/internal/rich-text/list-outdent.ts
+  s_a6fa0e0a38c9d4::t_6b5f4e44f09cb4 1-76
+sdk/gui/internal/rich-text/session.ts
+  s_a6fa0e0a38c9d4::t_321234b001fa51 1,44,80,146,223-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "395a80478583f17d88c8deb3361912abd42748ce",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

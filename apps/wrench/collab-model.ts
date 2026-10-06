@@ -22,6 +22,11 @@
 //   userControlOrder Y.Array  UserControl ids (F15). A UserControl is a
 //                  form entry in `forms` like any other, with kind
 //                  "usercontrol": its surface's spec, controls and code.
+//   recordOrder Y.Array  Record ids (F16 § 3)
+//   records     Y.Map    Record id → Y.Map { name, fields, rules } — fields
+//                  and rules as JSON text (F16 decision 12: a Record is
+//                  small and edited by one person at a time; the SAME
+//                  Record changed by two peers at once is last-writer-wins)
 //
 // Every field is its own map key, so two peers changing DIFFERENT things
 // merge — one moves button1 while the other sets its Text, both stick.
@@ -49,6 +54,7 @@ import {
   tokenSplices,
 } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { renameFormClass } from "../../sdk/wren/runtime/code-model.ts";
+import { parseRecordUnit, type RecordUnit } from "../../sdk/wren/runtime/record-model.ts";
 import { builtinControlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { nameKeys } from "../../sdk/wren/runtime/controls/types.ts";
 import {
@@ -109,6 +115,8 @@ interface Roots {
   moduleOrder: Y.Array<string>;
   modules: Y.Map<Field>;
   userControlOrder: Y.Array<string>;
+  recordOrder: Y.Array<string>;
+  records: Y.Map<Field>;
 }
 
 function roots(ydoc: Y.Doc): Roots {
@@ -119,6 +127,8 @@ function roots(ydoc: Y.Doc): Roots {
     moduleOrder: ydoc.getArray<string>("moduleOrder"),
     modules: ydoc.getMap<Field>("modules"),
     userControlOrder: ydoc.getArray<string>("userControlOrder"),
+    recordOrder: ydoc.getArray<string>("recordOrder"),
+    records: ydoc.getMap<Field>("records"),
   };
 }
 
@@ -451,6 +461,27 @@ export function writeProject(
         next.userControls.map((u) => u.id),
       );
 
+    // Records (F16): one Y.Map per Record, its fields and rules as JSON.
+    const records = new Map((prev?.records ?? []).map((u) => [u.id, u]));
+    for (const u of next.records) {
+      let my = r.records.get(u.id);
+      const was = records.get(u.id);
+      if (!my) {
+        my = new Y.Map<unknown>();
+        r.records.set(u.id, my);
+      }
+      if (!was || was.name !== u.name) my.set("name", u.name);
+      if (!was || was.fields !== u.fields) my.set("fields", JSON.stringify(u.fields));
+      if (!was || was.rules !== u.rules) my.set("rules", JSON.stringify(u.rules));
+      records.delete(u.id);
+    }
+    for (const gone of records.keys()) r.records.delete(gone);
+    if (!prev || !sameIds(prev.records, next.records))
+      writeOrder(
+        r.recordOrder,
+        next.records.map((u) => u.id),
+      );
+
     const modules = new Map((prev?.modules ?? []).map((m) => [m.id, m]));
     for (const m of next.modules) {
       let my = r.modules.get(m.id);
@@ -539,6 +570,27 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
       ? [{ id, name, code: code.toString() }]
       : [];
   });
+  const records: RecordUnit[] = orderedIds(r.recordOrder, [...r.records.keys()]).flatMap((id) => {
+    const my = r.records.get(id)!;
+    const name = my.get("name");
+    const fields = my.get("fields");
+    const rules = my.get("rules");
+    if (typeof name !== "string") return [];
+    try {
+      const unit = parseRecordUnit(
+        {
+          id,
+          name,
+          fields: typeof fields === "string" ? JSON.parse(fields) : [],
+          rules: typeof rules === "string" ? JSON.parse(rules) : [],
+        },
+        `records[${id}].`,
+      );
+      return [unit];
+    } catch {
+      return [];
+    }
+  });
   const text = (key: string) => {
     const value = r.info.get(key);
     return typeof value === "string" ? value : "";
@@ -554,7 +606,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     icon: text("icon"),
     app: parseAppSpec(text("app") ? JSON.parse(text("app")) : null),
   };
-  return { version: PROJECT_VERSION, project, forms, modules, userControls };
+  return { version: PROJECT_VERSION, project, forms, modules, userControls, records };
 }
 
 // ── Merge repairs ───────────────────────────────────────────────────────────

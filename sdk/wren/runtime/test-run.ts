@@ -735,7 +735,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls)),
+    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {

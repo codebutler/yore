@@ -706,7 +706,7 @@ export function create() {
           const snapshot = store.snapshot();
           const forms = preludeForms(snapshot.forms);
           const parts = preludeForms(snapshot.userControls);
-          return `${await loadStdlib()}\n${preludeSource(forms, parts)}`;
+          return `${await loadStdlib()}\n${preludeSource(forms, parts, snapshot.records)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
@@ -1249,6 +1249,15 @@ export function create() {
     const form = project.forms.find((f) => f.id === unit);
     const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
+    const record = project.records.find((r) => r.id === unit);
+    if (record) {
+      const ok = await confirmDialog(
+        `Remove the Record ${record.name} from the project? Code that names it is marked until it changes.`,
+        { title: "Remove", okLabel: "Remove", parent: entry.win },
+      );
+      if (ok) entry.store.removeRecord(unit);
+      return;
+    }
     if (!form && !control && !mod) return;
     const name = form ? form.doc.form.name : control ? control.doc.form.name : mod!.name;
     const placed = control

@@ -3179,7 +3179,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // The project's run-time type checks: an IDE run only, never a made app.
         ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),
-        library: preludeSource(preludeForms(project.forms), preludeForms(project.userControls)),
+        library: preludeSource(
+          preludeForms(project.forms),
+          preludeForms(project.userControls),
+          project.records,
+        ),
         methods,
         hosts: {
           bindings: [],

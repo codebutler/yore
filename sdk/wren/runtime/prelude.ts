@@ -70,6 +70,7 @@
 // passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
+import { recordSource, type RecordUnit } from "./record-model.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
@@ -492,9 +493,18 @@ function formsClass(forms: readonly PreludeForm[]): string {
 export function preludeSource(
   forms: readonly PreludeForm[],
   userControls: readonly PreludeForm[] = [],
+  records: readonly RecordUnit[] = [],
 ): string {
   const parts = [
     HOST_SOURCE,
+    // `live { … }` on a form or a UserControl, and a Record's cells, are
+    // std/signal values (F16 § 2.1, § 3).
+    ...(forms.length || userControls.length || records.length
+      ? ['import "std/signal" for Signal']
+      : []),
+    // The project's Records (F16 § 3): their classes before anything that
+    // names them.
+    ...records.map(recordSource),
     formsClass(forms),
     // Each form's base class, before the project's text declares the form
     // on it (runnableFormCode).

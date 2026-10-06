@@ -17,6 +17,7 @@
 // follow a VACANT store (a blank form no one edits, read only) and show
 // their empty states, which read `hasForms`.
 
+import type { RecordUnit } from "../../sdk/wren/runtime/record-model.ts";
 import {
   libraryControlsOf,
   projectControls,
@@ -36,7 +37,12 @@ import {
   PROJECT_VERSION,
   addForm as addFormTo,
   addModule as addModuleTo,
+  addRecord as addRecordTo,
   addUserControl as addUserControlTo,
+  recordById,
+  removeRecord as removeRecordFrom,
+  renameRecord as renameRecordIn,
+  setRecordSpec as withRecordSpec,
   userControlById,
   formById,
   moduleById,
@@ -109,6 +115,8 @@ export interface ProjectStore {
   /** The project's UserControls (F15), each with its designer store. */
   readonly userControls: ReadSignal<readonly FormEntry[]>;
   readonly modules: ReadSignal<readonly ModuleDoc[]>;
+  /** The project's Records (F16 § 3). */
+  readonly records: ReadSignal<readonly RecordUnit[]>;
   readonly info: ReadSignal<ProjectInfo>;
   /** The project's libraries as the library watch last resolved them
    *  (F15.5: their UserControls are control types); the view sets it. */
@@ -150,6 +158,13 @@ export interface ProjectStore {
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
   addModule(): string;
+  /** A new, empty Record; its id (nothing while running or read-only). */
+  addRecord(): string;
+  removeRecord(recordId: string): void;
+  /** Renames a Record: null, or why it cannot be. */
+  renameRecord(recordId: string, name: string): string | null;
+  /** A Record's fields and rules, as its editor leaves them. */
+  setRecordSpec(recordId: string, fields: RecordUnit["fields"], rules: RecordUnit["rules"]): void;
   addUserControl(): string;
   /** Make UserControl (F15.4): the planned project — form `formId`'s new
    *  document recorded as one step `label` in its history, and UserControl
@@ -229,6 +244,7 @@ export function createProjectStore(
   const formEntries = computed(() => entries.get().filter((e) => e.kind === "form"));
   const userControlEntries = computed(() => entries.get().filter((e) => e.kind === "usercontrol"));
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
+  const records = signal<readonly RecordUnit[]>(initial.records);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
   const activeTabRaw = signal<string | null>(null);
@@ -273,6 +289,7 @@ export function createProjectStore(
       forms: formEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
       userControls: assembledUserControls(),
+      records: records.get(),
     };
   }
   // Reads every form store's document, so it follows each commit.
@@ -427,6 +444,7 @@ export function createProjectStore(
       if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
         lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
+      records.set(next.records);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
     } finally {
@@ -448,6 +466,7 @@ export function createProjectStore(
 
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
+    records.set(next.records);
     info.set(next.project);
     emit();
   }
@@ -457,6 +476,7 @@ export function createProjectStore(
     forms: formEntries,
     userControls: userControlEntries,
     modules,
+    records,
     info,
     libraries,
     packs,
@@ -555,6 +575,32 @@ export function createProjectStore(
       if (lastForm.get() === formId) lastForm.set(entries.get()[0]?.id ?? "");
       editProject(next);
       return null;
+    },
+    addRecord() {
+      if (runningFlag.get() || readOnlyFlag.get()) return "";
+      const { project: next, id } = addRecordTo(untrack(assemble));
+      editProject(next);
+      return id;
+    },
+    removeRecord(recordId) {
+      if (runningFlag.get() || readOnlyFlag.get()) return;
+      editProject(removeRecordFrom(untrack(assemble), recordId));
+    },
+    renameRecord(recordId, name) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      try {
+        const next = renameRecordIn(untrack(assemble), recordId, name, options.reservedNames);
+        if (next !== untrack(assemble)) editProject(next);
+        return null;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    },
+    setRecordSpec(recordId, fields, rules) {
+      if (runningFlag.get() || readOnlyFlag.get()) return;
+      if (!recordById(untrack(assemble), recordId)) return;
+      editProject(withRecordSpec(untrack(assemble), recordId, fields, rules));
     },
     removeModule(moduleId) {
       if (runningFlag.get() || readOnlyFlag.get()) return;

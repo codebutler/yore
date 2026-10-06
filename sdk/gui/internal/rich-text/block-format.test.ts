@@ -138,3 +138,34 @@ test("a root end caret survives lifting nested line breaks", () => {
     "<b>one</b><br><h2><b>two</b>X</h2>",
   );
 });
+
+test("formatting a line in an existing paragraph creates valid sibling blocks", () => {
+  const source = '<p id="paragraph" class="kept"><b>one<br>two</b></p>';
+  const owner = new RichEditingSession(source, options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 2 } });
+  const formatted = owner.input({ type: "format-block", tag: "H2" });
+  expect(formatted.document.current.html).toBe(
+    '<h2 id="paragraph" class="kept"><b>one</b></h2><p class="kept"><b>two</b></p>',
+  );
+  const reopened = new RichEditingSession(formatted.document.current.html, options);
+  expect(reopened.snapshot().document.current.html).toBe(formatted.document.current.html);
+  expect(formatted.document.undo.length).toBe(1);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("repeating the current paragraph format preserves authored line breaks", () => {
+  const owner = new RichEditingSession('<P id="p">one<br>two</P>', options);
+  const before = owner.snapshot();
+  const unchanged = owner.input({ type: "format-block", tag: "P" });
+  expect(unchanged.document).toBe(before.document);
+});
+
+test("paragraph splitting retains empty lines as caret-bearing blocks", () => {
+  const source = "<p>one<br><br>two</p>";
+  const owner = new RichEditingSession(source, options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 2 } });
+  const formatted = owner.input({ type: "format-block", tag: "H2" });
+  expect(formatted.document.current.html).toBe("<h2>one</h2><p><br></p><p>two</p>");
+  expect(formatted.state.text).toBe("one\n\ntwo\n");
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});

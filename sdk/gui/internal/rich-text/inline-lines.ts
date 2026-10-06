@@ -12,6 +12,7 @@ export function splitRichInlineLines(
   from: number,
   to: number,
   options: OffsetMapOpts = {},
+  targetTag?: string,
 ) {
   const points = [selection.anchor, selection.focus].map((point) => ({
     node: resolveRichTreePoint(root, point) as RichHtmlNode,
@@ -31,10 +32,10 @@ export function splitRichInlineLines(
   };
   const hasBreak = (node: RichHtmlNode): boolean =>
     !options.isEmbed?.(node) && (node.tagName === "BR" || node.childNodes.some(hasBreak));
-  const split = (node: RichHtmlNode): RichHtmlNode[] => {
+  const split = (node: RichHtmlNode, paragraph = false): RichHtmlNode[] => {
     if (options.isEmbed?.(node) || node.nodeType !== 1 || node.tagName === "BR" || !hasBreak(node))
       return [node];
-    if (block(node) || node.childNodes.some(block))
+    if ((!paragraph && block(node)) || node.childNodes.some(block))
       throw new Error("Inline line splitting cannot cross block containers");
     const flattened: RichHtmlNode[] = [],
       boundaries = [0];
@@ -49,14 +50,31 @@ export function splitRichInlineLines(
       if (end < flattened.length && flattened[end].tagName !== "BR") continue;
       const attributes = { ...node.attributes };
       if (part++) delete attributes.id;
-      const piece = { ...node, attributes, childNodes: flattened.slice(start, end) };
+      const childNodes = flattened.slice(start, end);
+      // Empty paragraph pieces need a line box/caret target after reopening.
+      if (paragraph && !childNodes.length)
+        childNodes.push({
+          nodeType: 1,
+          namespace: "http://www.w3.org/1999/xhtml",
+          tagName: "BR",
+          attributes: {},
+          childNodes: [],
+        });
+      const piece = { ...node, attributes, childNodes };
       output.push(piece);
       points.forEach((point, i) => {
         if (point.node !== node) return;
         const offset = boundaries[point.offset];
         if (offset >= start && offset <= end) mapped[i] = { node: piece, offset: offset - start };
       });
-      if (end < flattened.length) output.push(flattened[end]);
+      if (end < flattened.length) {
+        if (!paragraph) output.push(flattened[end]);
+        else
+          points.forEach((point, i) => {
+            if (point.node === flattened[end])
+              mapped[i] = { node: piece, offset: piece.childNodes.length };
+          });
+      }
       start = end + 1;
     }
     return output;
@@ -73,6 +91,16 @@ export function splitRichInlineLines(
     for (const child of node.childNodes) {
       const next = visit(child);
       if (
+        targetTag &&
+        child.tagName !== targetTag &&
+        child.namespace === "http://www.w3.org/1999/xhtml" &&
+        ["P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(child.tagName ?? "") &&
+        !child.childNodes.some(block) &&
+        hasBreak(child) &&
+        touches(child)
+      ) {
+        output.push(...split(next, true));
+      } else if (
         canSplit &&
         !block(child) &&
         hasBreak(child) &&

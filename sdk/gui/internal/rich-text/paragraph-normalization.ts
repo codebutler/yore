@@ -13,8 +13,9 @@ export function normalizeRichParagraphs(
   from: number,
   to: number,
   options: OffsetMapOpts = {},
+  targetTag?: string,
 ) {
-  const split = splitRichInlineLines(root, selection, from, to, options);
+  const split = splitRichInlineLines(root, selection, from, to, options, targetTag);
   root = split.root;
   selection = split.selection;
   const map = buildOffsetMap(root, options);

@@ -28,6 +28,7 @@ export function formatRichBlock(
     Math.min(state.current.selection.anchor, state.current.selection.focus),
     Math.max(state.current.selection.anchor, state.current.selection.focus),
     options.offsets,
+    tag,
   );
   if (normalized.root !== state.current.root)
     state = {

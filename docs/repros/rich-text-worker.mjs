@@ -298,6 +298,7 @@ export async function probeRichParagraphNormalization() {
     { source: '<ul><li id="item">one</li></ul>', selection: { anchor: 1, focus: 2 }, html: '<ul><li id="item"><h2>one</h2></li></ul>' },
   ];
   cases.push({ source: '<span id="owned"><b>one<br>two</b></span>', selection: { anchor: 1, focus: 2 }, html: '<h2><span id="owned"><b>one</b></span></h2><span><b>two</b></span>' });
+  cases.push({ source: '<p id="paragraph"><b>one<br>two</b></p>', selection: { anchor: 1, focus: 2 }, html: '<h2 id="paragraph"><b>one</b></h2><p><b>two</b></p>' });
   const results = [];
   for (const fixture of cases) {
     const host = document.createElement("div"); document.body.append(host);

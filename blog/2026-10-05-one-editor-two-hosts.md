@@ -1006,3 +1006,12 @@ are not text offsets inside a leaf. Browser comparison again exposed behavior
 we should not copy blindly—Chromium duplicated an authored ID across two split
 spans. The shared splitter assigns the ID to the first piece only, and the
 remaining markup differences are recorded for the production parity review.
+
+Existing paragraphs exposed a persistence problem in the browser reference:
+formatting the first line of a P containing BR produced an H2 inside that P.
+The live DOM can hold it, but saving and parsing the HTML repairs the nesting
+into a different tree. Shared formatting instead produces sibling blocks and
+checks that the saved result reopens unchanged. Empty pieces get a BR caret
+target so a blank line does not disappear. This keeps the operation's history
+and persistence semantics explicit while the production browser remains on its
+current owner until the full migration is ready.

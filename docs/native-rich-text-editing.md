@@ -1355,3 +1355,22 @@ first line; shared splitting deliberately retains a single ID. On the second
 line Chromium also retains the BR inside the preceding formatting wrapper,
 whereas shared normalization lifts it between the split wrappers. These markup
 and potential layout differences remain part of production parity review.
+
+### Valid paragraph splitting around explicit lines
+
+Formatting one line inside an existing paragraph now splits that paragraph into
+sibling blocks before retagging the selected line. Inline content and attributes
+remain with their pieces; IDs remain unique. Empty paragraph pieces receive BR
+caret targets so blank lines survive the split. Reapplying the existing tag is a
+no-op that retains original source/line breaks. Tests verify serialization can
+be reopened without the HTML parser changing the result and that undo restores
+the exact original document.
+
+This deliberately avoids a measured Chromium behavior: its formatBlock creates
+an H2 inside P when selecting the first line of `<p>one<br>two</p>`. That DOM
+serializes to invalid paragraph nesting, which reparses differently. The shared
+result is `<h2>one</h2><p>two</p>`. Production continues using the existing
+browser owner; this canonical representation is recorded for cutover review.
+The rich suite passes 142 tests/1,399 assertions, and fifteen browser
+worker/projection checks pass across normalization fixtures including the
+existing-paragraph case.

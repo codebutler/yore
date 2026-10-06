@@ -1112,3 +1112,33 @@ describe("the component tray (F16.3)", () => {
     expect(store.doc.get().tray).toHaveLength(2);
   });
 });
+
+describe("bound rows (F16.4)", () => {
+  test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
+    const store = createWrenchStore(seeded());
+    const edits: FormDoc[] = [];
+    store.onEdit((doc) => edits.push(doc));
+    expect(store.bindFormula("text", "x", false)).toMatch(/Select one control/);
+    store.selection.set(["c_a"]);
+    expect(store.bound.get()).toEqual([]);
+    expect(store.bindFormula("name", "x", false)).toMatch(/cannot hold a formula/);
+    expect(store.bindFormula("text", "   ", false)).toMatch(/Write a formula/);
+    expect(store.bindFormula("text", '"%(count.value) left"', false)).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: '"%(count.value) left"' }]);
+    expect(store.doc.get().controls[0]!.props.text).toBe("button1");
+    expect(edits).toHaveLength(1);
+    expect(store.bindFormula("text", "label", true)).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "label", twoWay: true }]);
+    // The rename engine's half rewrites the text in place.
+    expect(store.setFormulaText("c_a", "text", "caption", "Rename label → caption")).toBeNull();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "caption", twoWay: true }]);
+    expect(store.unbind("text")).toBeNull();
+    expect(store.bound.get()).toEqual([]);
+    expect(edits).toHaveLength(4);
+    store.history.undo();
+    expect(store.bound.get()).toEqual([{ key: "text", formula: "caption", twoWay: true }]);
+    // Nothing bound: unbind is a no-op, not a step.
+    store.selection.set([]);
+    expect(store.unbind("text")).toBeNull();
+  });
+});

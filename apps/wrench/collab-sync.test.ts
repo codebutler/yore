@@ -181,6 +181,29 @@ describe("Wrench collaboration — sync", () => {
     converged(host, peer);
   });
 
+  test("a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16)", () => {
+    const { host, peer } = session();
+    const label = place(form(host), "Label");
+    const id = form(host).addTrayItem("Signal", "count")!;
+    expect(form(peer).doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "count" }]);
+    form(host).selectObject(id);
+    form(host).editProperty({ key: "value", value: "0", phase: "commit" });
+    expect(form(peer).doc.get().tray![0]!.value).toBe("0");
+    form(host).selection.set([label.id]);
+    expect(form(host).bindFormula("text", '"%(count.value) left"', false)).toBeNull();
+    expect(control(form(peer), "label1").binds).toEqual({
+      text: { formula: '"%(count.value) left"' },
+    });
+    expect(form(host).bindFormula("text", "count", true)).toBeNull();
+    expect(control(form(peer), "label1").binds).toEqual({
+      text: { formula: "count", twoWay: true },
+    });
+    form(peer).selection.set([control(form(peer), "label1").id]);
+    expect(form(peer).unbind("text")).toBeNull();
+    expect(control(form(host), "label1").binds).toBeUndefined();
+    converged(host, peer);
+  });
+
   test("a remote code edit does not cancel a local Properties preview", () => {
     const { host, peer } = session();
     const button = place(form(host), "Button");

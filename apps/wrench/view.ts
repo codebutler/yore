@@ -77,7 +77,9 @@ import {
   type ShareStatusInfo,
   type PrintOptions,
   type Popover,
+  type PropertyFormulaRequest,
   type Window,
+  openPopover,
   Menu,
   Style,
 } from "../../sdk/gui/toolkit.ts";
@@ -124,6 +126,9 @@ import {
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
+import { formulaUnitId } from "./formula-units.ts";
+import { printType } from "../../sdk/wren/language/types.ts";
+import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
 import {
   STARTUP_MAIN,
@@ -1133,6 +1138,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValues(store.values)
     .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
+    .bindBound(store.bound)
+    .onEditFormula((request) => openFormulaPopover(request))
     .bindSelectedKey(store.propertyKey)
     .onSelect((key) => store.propertyKey.set(key))
     .onEdit((edit) => {
@@ -1164,6 +1171,143 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       });
     }),
   );
+  // ── The formula popover (F16 § 5.2): anchored to the row, a one-line Wren
+  // command line wired to the formula's unit (completion, hover, F12 and
+  // the formula rules inline), a ↔ toggle for a cell on a row with a change
+  // event, the formula's type or its first problem as a status line, OK
+  // (Enter) and Cancel (Escape); Unbind when the row is bound. ───────────
+  let formulaPopover: Popover | null = null;
+  function openFormulaPopover(request: PropertyFormulaRequest): void {
+    formulaPopover?.close();
+    const [control, ...more] = store.selected.get();
+    const formId = project.activeForm.get();
+    if (!control || more.length || !formId) return;
+    const { key } = request;
+    const spec = store.sections
+      .get()
+      .flatMap((s) => s.specs ?? [])
+      .find((p) => p?.key === key);
+    if (!spec) return;
+    const was = store.bound.get().find((b) => b.key === key) ?? null;
+    const unit = formulaUnitId({ formId, objectId: control.id, key });
+    const stem = key[0]!.toUpperCase() + key.slice(1);
+    const className = controlShape(control.type).label;
+    const linkable =
+      opts.library
+        .get()
+        ?.classes.get(className)
+        ?.members.some((m) => m.name === `link${stem}`) ?? false;
+    const draft = signal(was?.formula ?? "");
+    const twoWay = signal(was?.twoWay === true);
+    const setDraft = (text: string) => {
+      formulaDraft = { id: unit, source: text };
+      draft.set(text);
+    };
+    setDraft(draft.get());
+    const typeOf = computed(() => {
+      draft.get();
+      return untrack(() => language.expressionType(unit));
+    });
+    const problem = computed(() => {
+      draft.get();
+      return untrack(() => language.diagnostics(unit)[0] ?? null);
+    });
+    const canLink = computed(() => {
+      const t = typeOf.get();
+      return linkable && t?.kind === "class" && t.name === "Signal";
+    });
+    const editor = new CodeEditor()
+      .language("wren")
+      .commandLine()
+      .doc(draft.get())
+      .placeholder(`A Wren expression in ${store.formName.get()}'s scope`)
+      .flexNone()
+      .minH(28)
+      .minW(0)
+      .onChange((text) => setDraft(text))
+      .onSubmit(() => commit());
+    scratchLanguage(editor, unit);
+    editor.onKeyStroke((k) => {
+      if (k.kind === "down" && k.key === "Escape" && !k.composing) {
+        close();
+        return { type: "consume" };
+      }
+      return undefined;
+    });
+    const close = () => {
+      formulaDraft = null;
+      formulaPopover?.close();
+      formulaPopover = null;
+    };
+    const commit = () => {
+      const refusal = store.bindFormula(key, draft.get(), twoWay.get() && canLink.get());
+      if (refusal) {
+        opts.onRejected(refusal);
+        return;
+      }
+      close();
+    };
+    const target = new Label(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
+    const link = new ToolButton()
+      .icon("arrows-horizontal")
+      .tooltip("Two-way: the row writes back to the cell")
+      .ariaLabel("Two-way")
+      .bindPressed(computed(() => twoWay.get() && canLink.get()))
+      .bindEnabled(canLink)
+      .onClick(() => twoWay.set(!twoWay.get()));
+    const status = new Label()
+      .size(12)
+      .ellipsis()
+      .minW(0)
+      .flexNone()
+      .bindText(
+        computed(() => {
+          const p = problem.get();
+          if (p) return p.message;
+          const t = typeOf.get();
+          return t ? printType(t) : "";
+        }),
+      )
+      .bindForeground(computed(() => (problem.get() ? dangerColor() : fg(0.6))));
+    const buttons = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .children([
+        ...(was
+          ? [
+              new Button("Unbind").onClick(() => {
+                const refusal = store.unbind(key);
+                if (refusal) opts.onRejected(refusal);
+                close();
+              }),
+            ]
+          : []),
+        new Spacer(),
+        new Button("Cancel").onClick(() => close()),
+        new Button("OK").onClick(() => commit()),
+      ]);
+    const body = new Box()
+      .flexCol()
+      .gap(6)
+      .p(8)
+      .w(360)
+      .background(bgWindow())
+      .children([
+        new Box().flexRow().items("center").gap(6).children([target, new Spacer(), link]),
+        editor,
+        status,
+        buttons,
+      ]);
+    formulaPopover = openPopover(
+      { anchor: request.bounds, content: body, matchWidth: false },
+      environment(),
+    ).onDismiss(() => {
+      formulaDraft = null;
+      formulaPopover = null;
+    });
+    editor.focus();
+  }
   // Read-only while the program runs, like the designer and the code: inert
   // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
@@ -1372,6 +1516,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
+  /** A control's props as the design surface paints them (F16 § 5.5): a
+   *  bound text-shaped row shows its formula (`= left.value`); every other
+   *  bound row paints its default, which the bind already stored. */
+  function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
+    const binds = Object.entries(control.binds ?? {});
+    if (!binds.length) return control.props;
+    const rows = types.get().has(control.type) ? types.get().type(control.type).props : [];
+    const out: Record<string, PropValue> = { ...control.props };
+    for (const [key, bind] of binds) {
+      const kind = rows.find((p) => p.key === key)?.kind;
+      if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
+    }
+    return out;
+  }
+
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     const formSize = computed(() => resizing.get() ?? form.formSize.get());
@@ -1400,7 +1559,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         effect(() => {
           const control = controlById(form.doc.get(), id);
           if (!control) return;
-          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+          for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
         });
       });
     };
@@ -1432,7 +1591,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return;
         }
         const kind = types.get().type(item.control.type);
-        const instance = kind.build("design", item.control.props);
+        const instance = kind.build("design", designProps(item.control));
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
         instance.widget.widthSizing("fill").heightSizing("fill");
@@ -1453,7 +1612,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         effect(() => {
           const control = controlById(form.doc.get(), item.id);
           if (!control) return;
-          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+          for (const [key, value] of Object.entries(designProps(control))) instance.set(key, value);
           if (placed) untrack(() => registerSlots(control));
         });
         surface.itemContent(item.id, instance.widget);
@@ -1986,9 +2145,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const controlPacks = opts.watchControlPacks();
   onCleanup(controlPacks.dispose);
   effect(() => project.packs.set(controlPacks.packs.get()));
+  // The formula being edited in the Properties popover (F16 § 5.2): its
+  // unit reads the draft text, so completion, hover and diagnostics follow
+  // every keystroke before anything is committed.
+  let formulaDraft: { id: string; source: string } | null = null;
   const projectProvider = wrenchLanguageProvider(
     () => project.project.get(),
     () => libraries.get(),
+    { service: () => language, draft: () => formulaDraft },
   );
   // The project's own type checking level (Code ▸ Type Checking in any of
   // its editors sets it; saved in the project, one undo step).

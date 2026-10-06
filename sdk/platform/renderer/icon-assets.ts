@@ -134,6 +134,7 @@ export const ICON_ASSETS = {
   contact: "img/icons/pixelarticons/contact.svg",
   "arrow-left": "img/icons/pixelarticons/arrow-left.svg",
   "arrow-right": "img/icons/pixelarticons/arrow-right.svg",
+  "arrows-horizontal": "img/icons/pixelarticons/arrows-horizontal.svg",
   "arrow-up": "img/icons/pixelarticons/arrow-up.svg",
   file: "img/icons/pixelarticons/file.svg",
   app: "img/icons/pixelarticons/app-windows.svg",

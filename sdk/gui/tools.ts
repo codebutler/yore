@@ -42,6 +42,8 @@ export {
   type PathPropertySpec,
   type NumberPropertySpec,
   type PropertyEdit,
+  type PropertyBinding,
+  type PropertyFormulaRequest,
   type PropertyPathRequest,
   type PropertySection,
   type PropertySpec,

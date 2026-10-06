@@ -34,6 +34,7 @@ import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/
 import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
+import { parseFormulaUnit } from "./formula-units.ts";
 import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
@@ -71,7 +72,19 @@ export interface WrenchRefactor extends RenameEngine {
 export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefactor {
   const { project } = opts;
 
+  /** A formula unit's text: a control's bound row, or a tray item's
+   *  Formula / Value (F16 § 12.1). */
+  const formulaOf = (unit: string): string | null => {
+    const ref = parseFormulaUnit(unit);
+    const doc = ref ? project.storeOf(ref.formId)?.doc.get() : undefined;
+    if (!ref || !doc) return null;
+    const control = doc.controls.find((c) => c.id === ref.objectId);
+    if (control) return control.binds?.[ref.key]?.formula ?? null;
+    const item = doc.tray?.find((t) => t.id === ref.objectId);
+    return item ? ((ref.key === "value" ? item.value : item.formula) ?? null) : null;
+  };
   const codeOf = (unit: string): string =>
+    formulaOf(unit) ??
     project.storeOf(unit)?.doc.get().code ??
     project.modules.get().find((m) => m.id === unit)?.code ??
     "";
@@ -181,6 +194,20 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
       return `The program is running. End it to rename ${plan.oldName}.`;
     const members: LinkedMember[] = [];
     for (const u of plan.units) {
+      // A formula rewritten (a control or chip renamed) is a step of its
+      // form's store, linked with the rest.
+      const formula = parseFormulaUnit(u.unit);
+      if (formula) {
+        const store = project.storeOf(formula.formId);
+        if (!store) continue;
+        const before = lastStepId(store.history);
+        const refusal = store.setFormulaText(formula.objectId, formula.key, u.after, plan.label);
+        if (refusal) return refusal;
+        const step = lastStepId(store.history);
+        if (step !== null && step !== before)
+          members.push({ history: store.history, stepId: step, order: 1 });
+        continue;
+      }
       const value = {
         get: () => codeOf(u.unit),
         set: (code: string) => writeCode(u.unit, code),

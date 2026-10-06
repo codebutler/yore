@@ -207,6 +207,17 @@ export interface ControlSpec {
    *  nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
+  /** Its bound rows (F16 § 5): row key → the formula that drives it. A
+   *  bound row has no stored value (`props` and `binds` are disjoint by
+   *  key); absent: none (the file leaves the key out). */
+  readonly binds?: Readonly<Record<string, BindSpec>>;
+}
+
+/** One bound row: the formula as written (one line, no leading `=`), and
+ *  whether the row writes back to it (`↔`, a cell only). */
+export interface BindSpec {
+  readonly formula: string;
+  readonly twoWay?: true;
 }
 
 /** One item of the form's titlebar menu (F6). The menu is a flat list, like
@@ -1031,6 +1042,38 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   );
 }
 
+/** The formula bound to a control's row, or null. */
+export function bindOf(control: ControlSpec, key: string): BindSpec | null {
+  return control.binds?.[key] ?? null;
+}
+
+/** Bind a control's row to a formula (its stored value goes back to the
+ *  type's default: a bound row has none), or unbind it (`null`: the row
+ *  keeps the default, as Unbind restores it). */
+export function setBind(doc: FormDoc, id: string, key: string, bind: BindSpec | null): FormDoc {
+  return mapControl(doc, id, (c) => {
+    const was = c.binds?.[key] ?? null;
+    if (bind === null) {
+      if (!was) return c;
+      const { [key]: _gone, ...rest } = c.binds ?? {};
+      const { binds: _old, ...base } = c;
+      return Object.keys(rest).length ? { ...base, binds: rest } : base;
+    }
+    const next: BindSpec = bind.twoWay
+      ? { formula: bind.formula, twoWay: true }
+      : { formula: bind.formula };
+    if (was && was.formula === next.formula && (was.twoWay ?? false) === (next.twoWay ?? false))
+      return c;
+    const fallback = builtinControlType(c.type)?.defaultProps(c.name)[key];
+    const { [key]: _value, ...props } = c.props;
+    return {
+      ...c,
+      props: fallback === undefined ? props : { ...props, [key]: fallback },
+      binds: { ...c.binds, [key]: next },
+    };
+  });
+}
+
 export type FormPropKey = keyof FormSpec;
 
 /** Width/height are clamped to `FORM_MIN`; controls that no longer fit are
@@ -1417,6 +1460,18 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
     ...(c.handlers && Object.keys(c.handlers).length
       ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
       : {}),
+    ...(c.binds && Object.keys(c.binds).length
+      ? {
+          binds: Object.fromEntries(
+            Object.entries(c.binds)
+              .sort()
+              .map(([key, b]) => [
+                key,
+                b.twoWay ? { formula: b.formula, twoWay: true } : b.formula,
+              ]),
+          ),
+        }
+      : {}),
     props: yamlProps(c),
   };
 }
@@ -1544,8 +1599,26 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
     ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
+    ...parseBinds(raw.binds, `${at}.binds`),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
   };
+}
+
+/** `binds:` — a one-way formula as a string, a two-way one as a map. */
+function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSpec> } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const binds: Record<string, BindSpec> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") binds[key] = { formula: value };
+    else if (isRecord(value) && typeof value.formula === "string")
+      binds[key] =
+        value.twoWay === true
+          ? { formula: value.formula, twoWay: true }
+          : { formula: value.formula };
+    else throw new FormParseError(`${what}.${key} must be a formula, or { formula, twoWay }.`);
+  }
+  return Object.keys(binds).length ? { binds } : {};
 }
 
 function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
@@ -1741,9 +1814,9 @@ export function sameRecord(a: object, b: object): boolean {
 }
 
 function sameControl(a: ControlSpec, b: ControlSpec): boolean {
-  const { props: pa, ...ra } = a;
-  const { props: pb, ...rb } = b;
-  return sameRecord(ra, rb) && sameRecord(pa, pb);
+  const { props: pa, binds: ba, ...ra } = a;
+  const { props: pb, binds: bb, ...rb } = b;
+  return sameRecord(ra, rb) && sameRecord(pa, pb) && JSON.stringify(ba) === JSON.stringify(bb);
 }
 
 export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {

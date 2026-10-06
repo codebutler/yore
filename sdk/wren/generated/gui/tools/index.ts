@@ -14,6 +14,7 @@ import { DockLayoutValue } from "./DockLayoutValue.ts";
 import { DockTree } from "./DockTree.ts";
 import { DesignSurface } from "./DesignSurface.ts";
 import { DocumentTabs } from "./DocumentTabs.ts";
+import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
@@ -53,6 +54,7 @@ export {
   DockTree,
   DesignSurface,
   DocumentTabs,
+  PropertyFormulaRequest,
   PropertyEdit,
   PropertyPathRequest,
   ToolPaletteGroupPick,
@@ -81,7 +83,7 @@ export {
   DocumentTabsActivateEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentTabs, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DocumentTab, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DocumentTabsPaneNeededEvent, DocumentTabsCloseEvent, DocumentTabsReorderEvent, DocumentTabsAdoptEvent, DocumentTabsActivateEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentTabs, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DocumentTab, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DocumentTabsPaneNeededEvent, DocumentTabsCloseEvent, DocumentTabsReorderEvent, DocumentTabsAdoptEvent, DocumentTabsActivateEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -98,6 +100,7 @@ export const MODULE = {
     DockTree,
     DesignSurface,
     DocumentTabs,
+    PropertyFormulaRequest,
     PropertyEdit,
     PropertyPathRequest,
     ToolPaletteGroupPick,

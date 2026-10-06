@@ -577,6 +577,7 @@ export function create() {
             breakpoints,
             pause,
             false,
+            "wrench:" + id,
           ),
         ),
     );
@@ -687,10 +688,12 @@ export function create() {
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
     isPeer: boolean,
+    dragKey: string,
   ): WrenchViewOpts {
     const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
+      dragKey,
       runState,
       appliedCode,
       onApplyCode: () => {
@@ -1370,6 +1373,7 @@ export function create() {
             breakpoints,
             pause,
             true,
+            "wrench-peer:" + (descriptor.hostPubkey || "session"),
           ),
         ),
     );

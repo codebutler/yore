@@ -132,7 +132,8 @@ import {
 import { FORM_OBJECT } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
-import { parseTabId, type ProjectStore } from "./project-store.ts";
+import { MAIN_WINDOW, parseTabId, type ProjectStore, type ProjectTab } from "./project-store.ts";
+import { editorWindowHost } from "../../sdk/system/windows/toolkit-app.ts";
 import type { RunOutput, RunPause, RunState } from "../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
@@ -149,7 +150,13 @@ import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { tabOrder } from "../../sdk/wren/runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 
+/** A key stroke as a window's keymap sees it. */
+type WindowKeySample = Parameters<NonNullable<Parameters<Window["onKey"]>[0]>>[0];
+
 export interface WrenchViewOpts {
+  /** The document grid's drag key: one per project window, so its tabs move
+   *  between that project's windows (main and editor windows) only. */
+  dragKey: string;
   /** Help at a class's page (a code hover's Open in Help). */
   onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
@@ -1636,63 +1643,108 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   effect(() => opts.onWindowHistory(history.get()));
 
-  // One DocumentTab object per tab id, so the strip retains its rows.
+  // One DocumentTab object per tab id, so a strip retains its rows — in
+  // whichever window the tab is.
   const tabObjects = new Map<string, DocumentTab>();
-  const tabList = computed<readonly DocumentTab[]>(() =>
-    project.tabs.get().map((tab) => {
-      let entry = tabObjects.get(tab.id);
-      if (!entry) {
-        const isModule = !project.storeOf(tab.unit);
-        entry = {
-          id: tab.id,
-          title: computed(() =>
-            tab.kind === "decl"
-              ? `${tab.unit} [Declaration]`
-              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
-          ),
-          icon:
-            tab.kind === "design"
-              ? "wrench"
-              : tab.kind === "decl"
-                ? "book"
-                : isModule
-                  ? "file-text"
-                  : "script",
-          closable: true,
-        };
-        tabObjects.set(tab.id, entry);
-      }
-      return entry;
-    }),
+  function tabRecord(tab: ProjectTab): DocumentTab {
+    let entry = tabObjects.get(tab.id);
+    if (!entry) {
+      const isModule = !project.storeOf(tab.unit);
+      entry = {
+        id: tab.id,
+        title: computed(() =>
+          tab.kind === "decl"
+            ? `${tab.unit} [Declaration]`
+            : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+        ),
+        icon:
+          tab.kind === "design"
+            ? "wrench"
+            : tab.kind === "decl"
+              ? "book"
+              : isModule
+                ? "file-text"
+                : "script",
+        closable: true,
+      };
+      tabObjects.set(tab.id, entry);
+    }
+    return entry;
+  }
+  const tabListFor = (win: string) =>
+    computed<readonly DocumentTab[]>(() => project.tabsIn(win).get().map(tabRecord));
+  // A tab's pane: built the first time it shows, in whichever window, and
+  // moved — never rebuilt — when the tab moves to another window.
+  const buildPane = (tab: DocumentTab): Widget =>
+    untrack(() =>
+      reactiveRoot((dispose) => {
+        const info = parseTabId(tab.id)!;
+        const form = project.storeOf(info.unit);
+        const pane: Widget =
+          info.kind === "design" && form
+            ? buildDesigner(info.unit, form)
+            : info.kind === "decl"
+              ? buildDeclaration(info.unit)
+              : buildCode(info.unit).pane;
+        pane.own(dispose);
+        return pane;
+      }),
+    );
+  // Editor windows: a tab dragged off the IDE (or Move to New Window) opens
+  // a bare window holding just a document grid, owned by this one. Its tabs
+  // are the project's, and come back here when it closes.
+  let editorSeq = 0;
+  const editorKeys = new Map<Window, string>();
+  const editorWindows = editorWindowHost<DocumentTab>({
+    label: untrack(() => opts.projectTitle.get()),
+    build: (editor) => {
+      const key = `editor${++editorSeq}`;
+      editorKeys.set(editor, key);
+      return buildEditorLayout(editor, key);
+    },
+    adopt: (editor, request) => {
+      const key = editorKeys.get(editor);
+      if (key) project.moveTabToWindow(request.tab, key);
+    },
+    closed: (editor) => {
+      const key = editorKeys.get(editor);
+      if (!key) return;
+      editorKeys.delete(editor);
+      project.windowClosed(key);
+    },
+  });
+  function documentLayoutFor(win: string): DocumentLayout {
+    return new DocumentLayout({ key: opts.dragKey })
+      .grow()
+      .minH(0)
+      .bindTabs(tabListFor(win))
+      .bindActive(project.activeIn(win))
+      .pane(buildPane)
+      .onClose((id) => {
+        project.closeTab(id);
+        tabObjects.delete(id);
+      })
+      .onAdopt((request) => project.moveTabToWindow(request.tab, win))
+      .windowHost(editorWindows)
+      .onActivate(() => project.focusWindow(win));
+  }
+  /** Fill an editor window: the document grid, Wrench's keys, and a press
+   *  anywhere on it making it the window the panels follow. */
+  function buildEditorLayout(editor: Window, key: string): DocumentLayout {
+    const layout = documentLayoutFor(key);
+    editor.flexCol().fill().bg(bgWindow()).color(fg()).child(layout);
+    editor.onKey((event) => onWindowKey(event));
+    editor.onFramePointerEvent((event) => {
+      if (event.phase === "down") project.focusWindow(key);
+    }, "capture");
+    return layout;
+  }
+  const tabs = documentLayoutFor(MAIN_WINDOW).emptyState(
+    new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
   );
-  const tabs = new DocumentLayout()
-    .grow()
-    .minH(0)
-    .bindTabs(tabList)
-    .bindActive(project.activeTab)
-    .pane((tab) =>
-      untrack(() =>
-        reactiveRoot((dispose) => {
-          const info = parseTabId(tab.id)!;
-          const form = project.storeOf(info.unit);
-          const pane: Widget =
-            info.kind === "design" && form
-              ? buildDesigner(info.unit, form)
-              : info.kind === "decl"
-                ? buildDeclaration(info.unit)
-                : buildCode(info.unit).pane;
-          pane.own(dispose);
-          return pane;
-        }),
-      ),
-    )
-    .emptyState(
-      new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
-    )
-    .onClose((id) => {
-      project.closeTab(id);
-      tabObjects.delete(id);
-    });
+  window.onFramePointerEvent((event) => {
+    if (event.phase === "down") project.focusWindow(MAIN_WINDOW);
+  }, "capture");
 
   // ── Output: System.print, compile and runtime errors (click → the line) ──
   const output = new Console({ prompt: false })
@@ -2327,7 +2379,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
 
   // ── Keys: one window handler over a pure mapper (typing wins) ─────────────
-  window.onKey((event) => {
+  window.onKey((event) => onWindowKey(event));
+  // Wrench's keys — the main window's, and every editor window's too.
+  function onWindowKey(event: WindowKeySample): boolean | void {
     const command = wrenchKeyCommand(event);
     if (!command) return;
     // The designer's keys belong to the designer; in the Code tab only the
@@ -2391,7 +2445,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (!cx.dispatch(command.type)) return;
     event.preventDefault();
     return true;
-  });
+  }
 
   // ── Status bar: the selection readout + the armed tool's hint ─────────────
   const hint = computed(() => {

@@ -402,7 +402,12 @@ export interface RunInfo {
    *  put full-desktop as that kind's layer instead of in a window, sized to
    *  the desktop (its anchored controls follow). `onExit` is the user
    *  leaving it (a game's Escape). Other forms show in windows. */
-  readonly desktop?: { readonly kind: DesktopLayerKind; readonly onExit: () => void };
+  readonly desktop?: {
+    readonly kind: DesktopLayerKind;
+    readonly onExit: () => void;
+    /** A game's pointer: its own forms', or (B4) the desktop's beneath it. */
+    readonly pointer?: "own" | "desktop";
+  };
 }
 
 /** What one Edit and Continue apply did. */
@@ -1306,11 +1311,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const host = new Box().widthSizing("fill").heightSizing("fill");
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // A wallpaper or screensaver lets the desktop show where it draws nothing.
-    view.attach(host, { seeThrough: desktop.kind !== "game" });
+    // A wallpaper or screensaver lets the desktop show where it draws
+    // nothing, and so does a game that leaves the pointer to the windows
+    // beneath it: they must be seen to be used.
+    view.attach(host, { seeThrough: desktop.kind !== "game" || desktop.pointer === "desktop" });
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       onExit: desktop.onExit,
+      // A game that leaves the pointer to the desktop takes none itself.
+      ...(desktop.pointer === "desktop" ? { pointer: "none" as const } : {}),
       // A game hears every key as its form's KeyDown and KeyUp.
       onKey: (sample) => onWindowKey(f, sample),
     });

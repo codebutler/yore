@@ -288,7 +288,7 @@ export function madeVisualInstance(
         readLibrary: async (path) => program.libraries?.[path] ?? null,
         ...(program.resource ? { readResource: program.resource } : {}),
         // Escape leaves through the registry, which stops it.
-        desktop: { kind, onExit: () => deps.quit() },
+        desktop: { kind, onExit: () => deps.quit(), pointer: program.project.project.app.pointer },
       },
     );
     if (!over) handle = run;

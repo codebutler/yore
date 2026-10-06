@@ -780,3 +780,20 @@ The same disc also passed the existing browser and form-theme checks, native
 saving, and the pixel comparisons for the earlier redraw fix. New scrollbar
 chrome should not cost the text caret, dropdown selection or file destination
 that made Surf usable in the first place.
+
+## Testing the disc people receive
+
+The final package combined native saves and scrollbars. Its public ISO passed
+144 feature checks on the deployed desktop, followed by the real fresh-install
+and upgrade dialogs. Comparing the installed SHA-256 with the release manifest
+kept those results tied to the bytes users would receive.
+
+The rollout also clarified an older white-page observation. The pinned browser
+driver's reload command reproduced it on a plain desktop with no Gecko installed.
+Its reported document time moved backward to the non-isolated bootstrap page.
+Opening the same URL normally, then asking the page to reload itself, produced
+new isolated documents in the same browser. The installer probe now checks that
+its real reload advanced the document clock before opening Surf. That sequence
+passed the production upgrade and six more reloads. The driver's underlying
+reload behavior remains a separate follow-up; the engine did not need a startup
+workaround.

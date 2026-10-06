@@ -1,0 +1,112 @@
+{
+  "session": "reload-c01f562726b9-39746",
+  "mode": "upgrade",
+  "candidateChannel": true,
+  "startupDiagnostics": false,
+  "reloadMethod": "location.reload",
+  "reloads": [
+    {
+      "before": 1791313556134.07,
+      "isolated": true,
+      "origin": 1791313566188.53
+    },
+    {
+      "before": 1791313566188.53,
+      "isolated": true,
+      "origin": 1791313581698.755
+    },
+    {
+      "before": 1791313581698.755,
+      "isolated": true,
+      "origin": 1791313586936.7
+    },
+    {
+      "before": 1791313586936.7,
+      "isolated": true,
+      "origin": 1791313595434.975
+    },
+    {
+      "before": 1791313595434.975,
+      "isolated": true,
+      "origin": 1791313600836.015
+    },
+    {
+      "before": 1791313600836.015,
+      "isolated": true,
+      "origin": 1791313607242.65
+    },
+    {
+      "before": 1791313607242.65,
+      "isolated": true,
+      "origin": 1791313612426.84
+    }
+  ],
+  "driver": "agent-browser 0.38.2",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed.iso",
+    "bytes": 70451200,
+    "sha256": "3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 1,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 3,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 4,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 5,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    },
+    {
+      "round": 6,
+      "ok": true,
+      "worstHeartbeatMs": null,
+      "workers": 0
+    }
+  ],
+  "errors": [],
+  "phase": "complete",
+  "hostActionWaits": [
+    {
+      "args": ["click", "@e9"],
+      "waits": 1
+    },
+    {
+      "args": ["click", "@e9"],
+      "waits": 1
+    }
+  ],
+  "installed": {
+    "bytes": 70451200,
+    "fetchNative": false,
+    "sha256": "3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed",
+    "version": "3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed"
+  }
+}

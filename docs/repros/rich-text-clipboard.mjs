@@ -90,3 +90,31 @@ export async function probeRichCapturePresentation() {
       nextEdit: host.textContent === "aXd" && commits === 3 && signal.aborted };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+// Injected writer only: does not access navigator.clipboard or the OS clipboard.
+export async function probeRichCopyLifetime() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const controller = new RichEditingController(() => false, async () => () => {});
+  let release, started, signal, copied;
+  const held = new Promise(resolve => { release = resolve; });
+  const writing = new Promise(resolve => { started = resolve; });
+  try {
+    const initial = await controller.open("abcd");
+    const selected = await controller.apply({ session: controller.session, baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } } });
+    const copy = controller.copySelection(selected.state.revision, async (fragment, lifetime) => {
+      copied = fragment.offsetText; signal = lifetime; started(); await held;
+    }).catch(error => error);
+    await writing;
+    const typed = await controller.input({ type: "insert-text", text: "X" });
+    let retired = false;
+    const disposal = controller.dispose().then(() => { retired = true; });
+    await Promise.resolve();
+    const waited = !retired, aborted = signal.aborted;
+    release();
+    const result = await copy;
+    await disposal;
+    return { captured: copied === "bc", inputContinued: typed.state.text === "aXd", waited, aborted,
+      exactCancellation: result === signal.reason, retired };
+  } finally { release?.(); await controller.dispose(); }
+}

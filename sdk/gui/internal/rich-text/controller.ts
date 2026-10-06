@@ -29,6 +29,8 @@ export class RichEditingController {
   #failed = false;
   #failure: unknown;
   #disposal: Promise<void> | null = null;
+  readonly #transfers = new Set<Promise<void>>();
+  #copyTail: Promise<void> | null = null;
 
   constructor(
     allowCustomLink: (href: string) => boolean,
@@ -80,6 +82,35 @@ export class RichEditingController {
     );
     if (!value.selectionFragment) throw new Error("Rich worker returned no selection fragment");
     return value.selectionFragment;
+  }
+
+  /** The host serializes/publishes the captured fragment. OS work is separate
+   * from input ordering, so typing may continue while the write is pending.
+   * Retirement aborts admission and awaits every accepted host operation. */
+  copySelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    const captured = this.selectionFragment(baseRevision);
+    void captured.catch(() => {});
+    // Capture immediately, but publish in request order: a slow encoder must
+    // not overwrite a newer copy after that newer write has already finished.
+    const transfer = (this.#copyTail ?? Promise.resolve())
+      .catch(() => {})
+      .then(async () => {
+        const fragment = await captured;
+        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        await write(fragment, this.#lifetime.signal);
+        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      });
+    this.#copyTail = transfer;
+    this.#transfers.add(transfer);
+    void transfer.then(
+      () => this.#transfers.delete(transfer),
+      () => this.#transfers.delete(transfer),
+    );
+    return transfer;
   }
 
   flush(): Promise<RichWorkerSnapshot> {
@@ -155,7 +186,7 @@ export class RichEditingController {
     this.#installed?.abort(this.#disposedError);
     const work = this.#tail ?? Promise.resolve();
     const retirement = this.#worker.dispose();
-    this.#disposal = Promise.allSettled([work, retirement]).then((results) => {
+    this.#disposal = Promise.allSettled([work, retirement, ...this.#transfers]).then((results) => {
       // Operation failures belong to their returned promises. Retirement is a
       // separate owned obligation and its exact failure must reach the caller.
       if (results[1].status === "rejected") throw results[1].reason;

@@ -1130,3 +1130,20 @@ rejection and disposal checks. A real worker/DOM projection probe passes five
 checks: stable nodes, stable selection, live installed signal, captured text,
 and correct next-edit replacement. The rich suite passes 114 tests/1,293
 assertions. Production host input/clipboard wiring remains outstanding.
+
+### Shared clipboard-write lifetime
+
+`copySelection` now coordinates the worker capture and an injected host writer
+inside the existing controller. Captures retain their originating revisions;
+writes publish in request order while editing input remains independent. A failed
+intervening capture cannot let a later write bypass an earlier pending write.
+Host failures retain their original identity and do not poison subsequent edits.
+Disposal aborts the shared writer signal, rejects new copies, and awaits all
+accepted host transfers as well as worker retirement; it does not fake successful
+publication after cancellation.
+
+Three controller tests cover continued typing, failure identity, ordered writes,
+stale capture, disposal identity and exact waiting. Six real-browser checks use
+an injected writer to verify capture and retirement (no OS clipboard access).
+The rich suite passes 117 tests/1,307 assertions. Actual clipboard encoding,
+platform writer wiring and cut/paste integration remain outstanding.

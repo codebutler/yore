@@ -920,3 +920,10 @@ prepared a host projection for every worker reply, including reads at the same
 revision. It now keeps the installed projection for those replies. A real-browser
 probe verifies that capture preserves node identity and selection, while the next
 edit still replaces the projection and retires the previous lifetime.
+
+Clipboard publication now has an owned lifetime in the existing rich controller.
+A host writer receives the captured selection and cancellation signal, while the
+user can keep typing. Writes publish in order so an earlier slow copy cannot
+overwrite a newer one. Closing aborts the signal and waits for the host operation
+to finish. Tests and the browser probe use injected writers, leaving the system
+clipboard untouched.

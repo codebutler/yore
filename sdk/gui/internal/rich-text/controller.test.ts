@@ -246,3 +246,121 @@ test("selection capture preserves the installed host projection and rejects stal
   }
   expect(signals.at(-1)!.aborted).toBe(true);
 });
+
+test("clipboard publication captures once, permits later typing and preserves writer failures", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  try {
+    const initial = await controller.open("abcd");
+    const selected = await controller.apply({
+      session: controller.session,
+      baseRevision: initial.state.revision,
+      command: { type: "select", selection: { anchor: 1, focus: 3 } },
+    });
+    let copied = "";
+    const copy = controller.copySelection(selected.state.revision, async (fragment) => {
+      copied = fragment.offsetText;
+      started.resolve();
+      await release.promise;
+    });
+    await started.promise;
+    const typed = await controller.input({ type: "insert-text", text: "X" });
+    expect(typed.state.text).toBe("aXd");
+    expect(copied).toBe("bc");
+    release.resolve();
+    await copy;
+    const failure = { kind: "clipboard write failed" };
+    expect(
+      await controller
+        .copySelection(typed.state.revision, async () => {
+          throw failure;
+        })
+        .catch((error) => error),
+    ).toBe(failure);
+    expect((await controller.input({ type: "insert-text", text: "Y" })).state.text).toBe("aXYd");
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});
+test("clipboard teardown aborts publication and awaits the exact host operation", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  const initial = await controller.open("abc");
+  let signal!: AbortSignal;
+  const copy = controller.copySelection(initial.state.revision, async (_, lifetime) => {
+    signal = lifetime;
+    started.resolve();
+    await release.promise;
+  });
+  const result = copy.catch((error) => error);
+  await started.promise;
+  let retired = false;
+  const disposal = controller.dispose();
+  void disposal.then(() => {
+    retired = true;
+  });
+  expect(controller.dispose()).toBe(disposal);
+  expect(signal.aborted).toBe(true);
+  await Promise.resolve();
+  expect(retired).toBe(false);
+  release.resolve();
+  expect(await result).toBe(signal.reason);
+  await disposal;
+  expect(retired).toBe(true);
+  let called = false;
+  expect(
+    await controller
+      .copySelection(initial.state.revision, async () => {
+        called = true;
+      })
+      .catch((error) => error),
+  ).toBe(signal.reason);
+  expect(called).toBe(false);
+});
+
+test("copy publication remains ordered across a failed intervening capture", async () => {
+  const started = deferred<void>(),
+    release = deferred<void>();
+  const controller = new RichEditingController(
+    () => false,
+    async () => () => {},
+  );
+  const writes: string[] = [];
+  try {
+    const initial = await controller.open("abc");
+    const first = controller.copySelection(initial.state.revision, async () => {
+      started.resolve();
+      await release.promise;
+      writes.push("first");
+    });
+    await started.promise;
+    const changed = await controller.input({ type: "insert-text", text: "X" });
+    const stale = controller
+      .copySelection(initial.state.revision, async () => {
+        writes.push("stale");
+      })
+      .catch((error) => error);
+    const last = controller.copySelection(changed.state.revision, async () => {
+      writes.push("last");
+    });
+    await controller.flush();
+    expect(writes).toEqual([]);
+    release.resolve();
+    await first;
+    expect((await stale).message).toContain("stale base revision");
+    await last;
+    expect(writes).toEqual(["first", "last"]);
+  } finally {
+    release.resolve();
+    await controller.dispose();
+  }
+});

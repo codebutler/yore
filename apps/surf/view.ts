@@ -133,6 +133,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     // the tab when it moves to another window.
     let record: SurfTab | null = null;
     const view = createSurfTab({
+      name: id,
       engine: { gecko: createGeckoController(() => record?.home.window ?? null) },
       openTab: (url) => record?.home.openBeside(url, id),
     });
@@ -308,7 +309,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .windowHost(opts.windowHost)
     .trailing(newTabBtn);
 
-  // A tab runs its engine while it is the shown tab of its group, in a
+  // A tab's engine is unparked while it is the shown tab of its group, in a
   // window on screen.
   effect(() => {
     const shown = new Set(

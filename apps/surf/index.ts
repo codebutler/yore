@@ -18,9 +18,6 @@ export function create(context: AppFactoryContext) {
   // Every open window's view, to find the one a dragged tab is leaving.
   const views = new Map<SurfView, Window>();
   let tabSeq = 0;
-  // A torn-off tab's window takes its frame in `build`, before it shows.
-  let nextRect: { x: number; y: number; width: number; height: number } | null = null;
-  let lastBuilt: SurfView | null = null;
 
   // A tab dropped in `dest` from another Surf window: lift its record out of
   // the window that holds it and land it here, in one turn, so the layout
@@ -36,14 +33,8 @@ export function create(context: AppFactoryContext) {
   // then (once it has mounted) the tab moves in, still on its page.
   const windowHost: DocumentWindowHost = {
     async open(request) {
-      nextRect = request.rect;
-      lastBuilt = null;
-      try {
-        await app.show();
-      } finally {
-        nextRect = null;
-      }
-      const dest = lastBuilt as SurfView | null;
+      // The window takes its frame before it shows, so it does not jump.
+      const dest = await app.show((view) => view.place(request.rect));
       if (!dest) return;
       adoptTab(dest, request.tab);
       const win = views.get(dest);
@@ -62,9 +53,7 @@ export function create(context: AppFactoryContext) {
         windowHost,
         onEmpty: () => void closeWindow(window),
       });
-      if (nextRect) view.place(nextRect);
       views.set(view, window);
-      lastBuilt = view;
       return view;
     },
     // onClose: per-window teardown (engines + server-list subs). onQuit alone
@@ -83,9 +72,7 @@ export function create(context: AppFactoryContext) {
 
   /** A fresh window with one tab, optionally pointed at `url`. */
   async function openWindow(url?: string | null): Promise<void> {
-    lastBuilt = null;
-    await app.show();
-    const view = lastBuilt as SurfView | null;
+    const view = await app.show();
     await view?.openTab(url);
   }
 

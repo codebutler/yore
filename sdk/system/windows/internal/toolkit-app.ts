@@ -80,15 +80,21 @@ export function toolkitApp<T>(
     if (hideOnClose) windowHideHooks.set(appWindow, hide);
   }
 
-  async function show() {
+  /** Show a window (a new one unless the app is a singleton) and resolve to
+   *  its built value. `prepare` runs on that value after it is built and
+   *  before the window shows (a multi-window app places it there), so two
+   *  concurrent shows never mix up their windows. */
+  async function show(prepare?: (value: T) => void): Promise<T | undefined> {
     const win = await context.windows.mount({
       ...manifest,
       onClose: hideOnClose ? (closing) => windowHideHooks.get(closing)?.() : undefined,
       setup: adopt,
     });
-    context.windows.show(win);
     const value = instances.get(win);
+    if (value !== undefined) prepare?.(value);
+    context.windows.show(win);
     if (value !== undefined) await hooks.onShow?.(value);
+    return value;
   }
 
   function hide() {

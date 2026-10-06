@@ -11,6 +11,7 @@ const loads = (renderer: RecordingRenderer) =>
 function tab() {
   const opened: string[] = [];
   const view = createSurfTab({
+    name: "t",
     engine: { gecko: {} } as unknown as EngineSurfaceController,
     openTab: (url) => opened.push(url),
     frames: () => Promise.resolve(),

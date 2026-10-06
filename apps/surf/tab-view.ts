@@ -7,11 +7,13 @@
 // window (DocumentLayout hands it over alive) keeps its page, history and
 // engine.
 //
-// The engine runs only while the tab is SHOWN (the active tab of its group,
-// in a window on screen): `setShown(false)` parks it. A load asked for while
-// the tab is not shown waits for its first showing — the engine surface
-// drops actions while it is not mounted, and Gecko sizes its canvas from the
-// laid-out box at boot.
+// A tab's engine boots only once the tab is SHOWN (the active tab of its
+// group, in a window on screen): a load asked for while the tab is not shown
+// waits for its first showing — the engine surface drops actions while it is
+// not mounted, and Gecko sizes its canvas from the laid-out box at boot.
+// `setShown(false)` parks the engine: hidden and not resized. A parked engine
+// that has booted keeps running (its page scripts and location poll); the
+// engine surface has no suspend yet, so a tab seen once costs a live engine.
 //
 // `localStorage["yore.app.surf.tabDebug"]="1"` traces shown / park / load /
 // held as `[surf-tabs]` lines.
@@ -56,9 +58,9 @@ function dbg(...values: unknown[]): void {
   if (flag === 1 || flag === true || flag === "1") console.debug("[surf-tabs]", ...values);
 }
 
-let tabSerial = 0;
-
 export interface SurfTabOptions {
+  /** The tab's name in traces (its id). */
+  readonly name: string;
   /** The engine's host services (Gecko's resources, pickers, prompts). */
   readonly engine: EngineSurfaceController;
   /** The page asked for a new window (target=_blank, a middle-click). */
@@ -69,8 +71,6 @@ export interface SurfTabOptions {
 }
 
 export interface SurfTabView {
-  /** For logs: a short serial, not the tab's id. */
-  readonly serial: number;
   readonly pane: Widget;
   /** What the window title shows: the page title, a status, or null. */
   readonly label: ReadSignal<string | null>;
@@ -106,7 +106,7 @@ export function createSurfTab(options: SurfTabOptions): SurfTabView {
 }
 
 function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
-  const serial = ++tabSerial;
+  const serial = options.name;
   const frames = options.frames ?? twoFrames;
   const history = createHistory();
   let requestedUrl: string | null = null;
@@ -183,7 +183,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   const pane = new Box().grow().minH(0).minW(0).relative().child(messageView).child(engineView);
   pane.own(() => api.dispose());
 
-  // Only a shown page runs its engine.
+  // Only a shown page's engine is unparked (laid out and on screen).
   effect(() => {
     const run = shown.get() && showingPage.get();
     untrack(() => {
@@ -425,7 +425,6 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   setBlank();
 
   const api: SurfTabView = {
-    serial,
     pane,
     label,
     title: computed(() => label.get() || "New Tab"),

@@ -1,0 +1,103 @@
+shell/taskbar/task-preview.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 145,181
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_4292a15d3b5432::t_b59f28ea4c94fb 24
+apps/burst/panels.ts
+  s_4292a15d3b5432::t_5b79a8e4678799 343-345
+sdk/system/windows/internal/window-actions.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 70,82,302,376,425
+  s_4292a15d3b5432::t_51e3051fd234a9 316-318,337-343,397-402
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_4292a15d3b5432::t_77f79f144c2800 573-574
+apps/surf/view.ts
+  s_4292a15d3b5432::t_71650e2996a838 144,150
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_4292a15d3b5432::t_8788eb4b893f09 14,44-46
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 1,57,209
+  s_4292a15d3b5432::t_ac819793a4c635 2,65,72,76,84,120,126,157,244-245,292,297,301
+  s_4292a15d3b5432::t_51e3051fd234a9 133-135,171-172
+  s_4292a15d3b5432::t_71650e2996a838 41,296
+sdk/system/dialog/internal/date-picker.ts
+  s_4292a15d3b5432::t_0432dedd84bb6b 22-26
+  s_4292a15d3b5432::t_897b434fbe167f 1,44,48,61-66,68-69,93,103
+  s_4292a15d3b5432::t_501c7318c65160 6,8,10,12,14,16,18
+sdk/gui/engines.ts
+  s_4292a15d3b5432::t_a5a631f9e85c4a 50
+sdk/system/windows/internal/cluster.ts
+  s_4292a15d3b5432::t_c0020d9f8be454 96,104,157,180,245,331,368-369
+  s_4292a15d3b5432::t_6743cd2d1c5db8 1,26,70,107,112,125,138,155,242,246-247,266,332,362,364,400,406-407
+  s_4292a15d3b5432::t_51e3051fd234a9 83-88,114-116,144-148,305-310,329-330
+sdk/gui/internal/style.ts
+  s_4292a15d3b5432::t_9f9edf96437c44 8
+shell/boot-curtain.ts
+  s_4292a15d3b5432::t_71650e2996a838 14,19
+sdk/lib/gecko/pickers.ts
+  s_4292a15d3b5432::t_df00187959e7b0 14
+  s_4292a15d3b5432::t_51e3051fd234a9 36-41
+sdk/system/dialog/internal/file-picker.ts
+  s_4292a15d3b5432::t_0432dedd84bb6b 151-155
+sdk/system/dialog/internal/open-dialog.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 1,130
+  s_4292a15d3b5432::t_c0020d9f8be454 449
+sdk/system/windows/internal/index.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 201,288,295,303,309,321,338-339,356,358
+  s_4292a15d3b5432::t_51e3051fd234a9 313-315
+sdk/system/dialog/internal/date-value.ts
+  s_4292a15d3b5432::t_501c7318c65160 4,6,8,10,12,14
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_4292a15d3b5432::t_c0e41895aa880e 1,13,40
+  s_4292a15d3b5432::t_e7aab9600664fa 35,37-38
+  s_4292a15d3b5432::t_8788eb4b893f09 33-34,36,39,41-42,66,68,104
+sdk/system/desktops.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 1,56,75
+sdk/platform/renderer/dom/dom-fonts.ts
+  s_4292a15d3b5432::t_51e3051fd234a9 1-6
+sdk/system/documents.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 873
+sdk/system/windows/internal/window-title.ts
+  s_4292a15d3b5432::t_51e3051fd234a9 26-40
+  s_4292a15d3b5432::t_71650e2996a838 1
+sdk/gui/lists.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 56
+sdk/gui/internal/window-frame/application-window.ts
+  s_4292a15d3b5432::t_ffb9a8a5bfaec1 99,108
+sdk/platform/renderer/dom/engine-surface.ts
+  s_4292a15d3b5432::t_51e3051fd234a9 8-13
+sdk/system/windows/internal/window-placement.ts
+  s_4292a15d3b5432::t_51e3051fd234a9 102-103
+apps/terminal/find.ts
+  s_4292a15d3b5432::t_e992a8d1c8dda1 12,17,24,57,66-67,72,75
+  s_4292a15d3b5432::t_51e3051fd234a9 82
+sdk/system/appearance.ts
+  s_4292a15d3b5432::t_9f9edf96437c44 38
+sdk/system/windows/internal/desktop-window-system.ts
+  s_4292a15d3b5432::t_6743cd2d1c5db8 263
+sdk/gui/internal/widgets/tree.ts
+  s_4292a15d3b5432::t_a57f2362f317d0 77-78,271
+  s_4292a15d3b5432::t_d4a412f1240932 47-70,79
+  s_4292a15d3b5432::t_51e3051fd234a9 269
+apps/executor/rootless-window.ts
+  s_4292a15d3b5432::t_5b79a8e4678799 1040
+  s_4292a15d3b5432::t_1e4941562b4248 419-421
+shell/file-manager/places-tree.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 29,42,75-77
+  s_4292a15d3b5432::t_a57f2362f317d0 41
+  s_4292a15d3b5432::t_a5a631f9e85c4a 73-74,78-79,187,211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fe4d5eda2647473bb7a10a6eff20eb64e9cfc54",
+  "prompts": {},
+  "sessions": {
+    "s_4292a15d3b5432": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7abdfba-1170-448f-be6d-e7bf492c2dc2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

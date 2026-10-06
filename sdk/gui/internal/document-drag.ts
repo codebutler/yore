@@ -138,7 +138,7 @@ function createCoordinator(): DocumentDragCoordinator {
       return arrival.target;
     },
     changed(key) {
-      for (const fn of [...(listeners.get(key) ?? [])]) fn();
+      for (const fn of listeners.get(key) ?? []) fn();
     },
     onChange(key, fn) {
       let set = listeners.get(key);

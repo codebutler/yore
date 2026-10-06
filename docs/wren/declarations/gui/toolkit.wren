@@ -2954,6 +2954,10 @@ class Window is Widget {
   // Nobody can see the window any more (true), or somebody can again (false).
   onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))
 
+  // The window became the one the user is working in (true), or stopped being
+  // it (false): another window was clicked, or it was minimized or closed.
+  onActiveChange(fn as Fn(WindowActiveChangeEvent))
+
   // Hears every key pressed while the window is active, before its content
   // does; `consume()` takes the key. null removes the handler. A view's
   // `cx.bindKeys` keymap is usually what you want; this is the raw hook.
@@ -4642,6 +4646,16 @@ class WindowShowingChangeEvent(of T as Window) {
 class WindowSuspendedChangeEvent(of T as Window) {
   // Nobody can see the window any more (true), or somebody can again (false).
   suspended as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's ActiveChange event carries.
+class WindowActiveChangeEvent(of T as Window) {
+  // The window became the one the user is working in (true), or stopped being
+  // it (false): another window was clicked, or it was minimized or closed.
+  active as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

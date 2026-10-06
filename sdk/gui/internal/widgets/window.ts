@@ -297,6 +297,7 @@ export class Window extends WindowBody {
   readonly #frame: WindowFrameNode;
   readonly #showing: ReadSignal<boolean>;
   readonly #suspended: ReadSignal<boolean>;
+  readonly #active: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
   #label: string;
@@ -352,6 +353,10 @@ export class Window extends WindowBody {
       if (this.lifecycle !== "mounted") return true;
       const state = this.frameState();
       return !state.visible || state.closed || state.minimized || state.offDesktop;
+    });
+    this.#active = computed(() => {
+      this.#frameStateTick.get();
+      return this.lifecycle === "mounted" && this.frameState().active;
     });
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),
@@ -695,6 +700,16 @@ export class Window extends WindowBody {
   /** Nobody can see the window any more (true), or somebody can again (false). */
   onSuspendedChange(handler: (suspended: boolean) => void): this {
     return this.#onChange(this.#suspended, handler);
+  }
+
+  /**
+   * The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
+   *
+   * A game that tracks held keys forgets them here: their releases go to
+   * whichever window is active by then.
+   */
+  onActiveChange(handler: (active: boolean) => void): this {
+    return this.#onChange(this.#active, handler);
   }
 
   #onChange(value: ReadSignal<boolean>, handler: (value: boolean) => void): this {

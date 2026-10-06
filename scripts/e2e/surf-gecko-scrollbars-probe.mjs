@@ -109,6 +109,14 @@ try {
   if (mode !== "baseline") {
     for (const name of ["root", "nested", "textarea", "frame"])
       check(`${name} has a 16px gutter`, report.metrics[name] === 16, report.metrics[name]);
+    // Very long pages still need a usable minimum-length thumb. Inspect this
+    // screenshot alongside the normal-height fixture; anonymous native parts
+    // are not exposed through content DOM geometry APIs.
+    guest("(()=>{document.body.style.minHeight='100000px';return true})()");
+    await pause(500);
+    shot("scrollbars-long-page");
+    guest("(()=>{document.body.style.minHeight='';return true})()");
+    await pause(500);
     let h = bounds();
     click(h.right - 8, h.bottom - 24);
     await until(() => guest("scrollY > 0"));

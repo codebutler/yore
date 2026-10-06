@@ -125,8 +125,20 @@ nested, textarea and iframe gutters, and drives real arrow, drag, wheel and
 keyboard input. Append `baseline` to capture the shipped engine for comparison.
 The [baseline](candidate-2c370e9-scrollbar-baseline.json) measured 6px gutters.
 The [early diagnostic run](candidate-2c370e9-scrollbar-diagnostic.json) passed
-18 checks using explicit temporary preferences;
-verification of the rebuilt artifact is recorded separately when available.
+18 checks using explicit temporary preferences. The
+[optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37499193719)
+then passed [all 18 checks from a fresh start](candidate-2c370e9-local-scrollbars.json),
+without diagnostic preference changes. The long-page screenshot confirms a
+16px minimum thumb length.
+
+The [local disc manifest](candidate-2c370e9-local.json) identifies ISO
+`f27976797e262e048fa5875a35ee3a66bab1942085fb602280a8ca13f35e2bf4`
+(70,451,200 bytes). It describes local packaging, not a published candidate.
+The same artifact passed [23 native save checks](candidate-2c370e9-local-saves.json)
+and [13 composited redraw checks](candidate-2c370e9-local-repaint.json), plus
+[55 browser and form-theme checks](candidate-2c370e9-local-browser.json).
+Use `GECKO_PROBE_ISO_URL` with a served local ISO for these local manifests; their
+content-addressed URLs have not been published.
 This change is stacked after the native save bridge (#1456), tracked by #1465,
 and is not in the live image above.
 

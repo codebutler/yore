@@ -17,7 +17,7 @@ export interface GeckoTheme {
   readonly selection: { readonly background: string; readonly text: string };
 }
 
-/** UA defaults: the author cascade can override every declaration. */
+/** UA defaults for page controls and YoreUI chrome for native scrollbars. */
 export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string): GeckoTheme {
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>
@@ -64,14 +64,15 @@ function geckoScrollbarCss(mode: ThemeMode, accent: AccentId): string {
 :root { scrollbar-color: ${rgba(0.25)} ${track}; }
 /* Keep the outer scrollbar's native appearance: removing it collapses the gutter. */
 xul|scrollbar { background-color: ${track}; }
-xul|slider { border-top: 1px solid ${rgba(0.3)}; }
+xul|scrollbar > xul|slider { border-top: 1px solid ${rgba(0.3)}; }
 xul|scrollbar[vertical] > xul|slider { border-top: 0; border-left: 1px solid ${rgba(0.3)}; }
-xul|thumb { appearance: none; background: ${rgba(0.25)}; min-width: 8px; min-height: 8px; }
-xul|thumb:hover { background: ${rgba(0.35)}; }
+xul|scrollbar xul|thumb { appearance: none; background: ${rgba(0.25)}; min-width: 16px; }
+xul|scrollbar[vertical] xul|thumb { min-width: 0; min-height: 16px; }
+xul|scrollbar xul|thumb:hover { background: ${rgba(0.35)}; }
 xul|scrollcorner { appearance: none; background: ${track}; border-top: 1px solid ${rgba(0.3)}; border-left: 1px solid ${rgba(0.3)}; }
-xul|scrollbarbutton { appearance: none; width: 16px; height: 16px; min-width: 16px; min-height: 16px; background: ${rgba(0.08)} ${arrow("right")} center / 16px 16px no-repeat; border-top: 1px solid ${rgba(0.4)}; border-left: 1px solid ${rgba(0.4)}; }
-xul|scrollbarbutton:hover { background-color: ${rgba(0.18)}; }
-xul|scrollbarbutton[type="decrement"] { background-image: ${arrow("left")}; border-left: 0; border-right: 1px solid ${rgba(0.4)}; }
+xul|scrollbar > xul|scrollbarbutton { appearance: none; width: 16px; height: 16px; min-width: 16px; min-height: 16px; background: ${rgba(0.08)} ${arrow("right")} center / 16px 16px no-repeat; border-top: 1px solid ${rgba(0.4)}; border-left: 1px solid ${rgba(0.4)}; }
+xul|scrollbar > xul|scrollbarbutton:hover { background-color: ${rgba(0.18)}; }
+xul|scrollbar > xul|scrollbarbutton[type="decrement"] { background-image: ${arrow("left")}; border-left: 0; border-right: 1px solid ${rgba(0.4)}; }
 xul|scrollbar[vertical] > xul|scrollbarbutton { background-image: ${arrow("down")}; border-right: 0; border-left: 1px solid ${rgba(0.4)}; }
 xul|scrollbar[vertical] > xul|scrollbarbutton[type="decrement"] { background-image: ${arrow("up")}; border-top: 0; border-bottom: 1px solid ${rgba(0.4)}; }
 `;

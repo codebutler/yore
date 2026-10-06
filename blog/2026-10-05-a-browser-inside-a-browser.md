@@ -769,4 +769,14 @@ the page stayed open: light blue, dark purple, then dark green. A scrollbar is
 part of the desktop's visual language, even when the content behind it belongs
 to a different rendering engine.
 
-![The diagnostic native-scrollbar run in Surf follows the dark green YoreUI accent, including the page, a nested scroller, a textarea and an embedded document.](assets/a-browser-inside-a-browser/native-scrollbars.png)
+![The rebuilt engine in Surf follows the dark green YoreUI accent, including the page, a nested scroller, a textarea and an embedded document.](assets/a-browser-inside-a-browser/native-scrollbars.png)
+
+The rebuilt artifact then passed the same 18 checks from a fresh start, without
+changing any preferences through the diagnostic console. A very long page kept
+a 16-pixel thumb to grab. The distinction matters: proving the theme works on
+a running engine is useful, but the shipped startup path must produce it too.
+
+The same disc also passed the existing browser and form-theme checks, native
+saving, and the pixel comparisons for the earlier redraw fix. New scrollbar
+chrome should not cost the text caret, dropdown selection or file destination
+that made Surf usable in the first place.

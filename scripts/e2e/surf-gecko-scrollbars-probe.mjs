@@ -142,11 +142,19 @@ try {
       "globalThis.scrollbarWheels=0;geckoProbeEngine.canvas.addEventListener('wheel',()=>scrollbarWheels++,{passive:true});true",
     );
     const stream = JSON.parse(command(["--json", "stream", "status"])).data;
+    if (!stream.enabled) throw Error("agent-browser input stream is not enabled");
     const socket = new WebSocket(`ws://127.0.0.1:${stream.port}/?pacing=ack&maxFps=1`);
     try {
       await new Promise((resolve, reject) => {
-        socket.onopen = resolve;
-        socket.onerror = reject;
+        const timeout = setTimeout(() => reject(Error("Browser stream timeout")), 5000);
+        socket.onopen = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        socket.onerror = () => {
+          clearTimeout(timeout);
+          reject(Error("Browser stream failed"));
+        };
       });
       socket.send(
         JSON.stringify({

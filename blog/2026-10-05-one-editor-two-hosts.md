@@ -1619,3 +1619,11 @@ Chromium kept the parent's 24-pixel box, and releasing a fixed strut rounded a
 fractional heading height. Zero currently rejects explicitly, and unchanged
 inherited multipliers keep the existing strut behavior. Those backend gaps remain
 work to finish, rather than reasons to relax the geometry tests.
+
+Tracing the remaining line-height errors reached the pinned paragraph source.
+The shaping path lost the explicit-zero flag, and mixed lines did not inherit the
+CSS patch's no-rounding policy. A separate native cache copy now carries a
+candidate that also aligns inline-run metrics with the existing CSS strut math.
+The direct probe changes zero from 50 to the expected 24 pixels and preserves an
+80.5-pixel line instead of rounding it to 81. Native regression tests pass; an
+isolated CanvasKit source rebuild is still running before any vendor adoption.

@@ -2974,3 +2974,34 @@ strut also exposed fractional native rounding (75.59375 became 76 in the heading
 fixture); retaining it for unchanged inherited multipliers restores the existing
 reference. Correct zero-height and fractional growing-line metrics remain backend
 work, not solved by changing expectations or test tolerances.
+
+### Isolated paragraph backend candidate (not vendored yet)
+
+The source investigation found that `OneLineShaper` discarded the distinction
+between no height override and an explicit zero before constructing a Run.
+`Run::calculateMetrics` then treated zero as natural height. The existing CSS
+patch also propagated its no-rounding policy only through forced struts, and
+CSS struts rounded font metrics differently from inline runs.
+
+An isolated copy of the verified native cache at
+`/private/tmp/yore-rich-line-metrics-cache` now contains a candidate preserving
+the override flag and applying the existing CSS strut metric policy to opted-in
+runs. The original user cache remains unchanged. The candidate patch is saved as
+`/private/tmp/yore-rich-line-metrics.patch`; it includes the existing base CSS
+patch and has not replaced any vendored artifact or production manifest.
+
+The direct diagnostic is reproducible with
+`bun scripts/native/probe-rich-line-metrics.ts <explicit-dylib>`. The control
+library returned heights 50, 80, 81, 160 for authored run heights 0, 80, 80.5, 160.
+The candidate returns 24, 80, 80.5, 160, with zero retained resources. Its first
+attempt still returned 24.45 for zero; aligning opted-in run metrics with the
+CSS strut resolved that measured discrepancy. Native FFI/paragraph tests pass
+24 tests/678 assertions, with one GPU-conditional skip.
+
+Browser verification is pending. The isolated browser source is
+`/private/tmp/yore-rich-line-metrics-wasm`, using the pinned Emscripten 4.0.7
+container and existing CanvasKit flags. Its first build needed partition_alloc;
+the exact DEPS revision `03cc513177b4340bee3dbfd46f6dd5fdded43b79` was fetched
+read-only into that isolated tree. The browser rebuild is running. Shared zero
+inline height still rejects until both backends and verified vendor outputs are
+updated; the candidate is not a shipped fix.

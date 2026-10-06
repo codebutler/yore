@@ -1,0 +1,43 @@
+docs/superpowers/plans/2026-10-06-f16-handoff.md
+  s_6e03fa3fb4523e::t_3403af916174d2 496-504
+sdk/gui/internal/mounted-check-input.ts
+  s_ea4ddc08714bed::t_b1c585a4a60dc2 228-232
+sdk/gui/internal/widgets/repeater.ts
+  s_ea4ddc08714bed::t_a53ebc0d631213 85,92,128-133
+sdk/gui/widget-kernel.ts
+  s_ea4ddc08714bed::t_28e94552cc16fe 3027-3031,3034-3035
+sdk/wren/runtime/repeater.test.ts
+  s_556a238fcd6197::t_e8f0120c35a94d 190-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dee90153e2223ebab1c21710a1284a13897b525b",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

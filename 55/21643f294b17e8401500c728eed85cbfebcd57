@@ -1,0 +1,31 @@
+sdk/gui/internal/menu-tree.test.ts
+  s_a6fa0e0a38c9d4::t_85bba702bebdb5 260-289
+sdk/gui/internal/menu-tree.ts
+  s_a6fa0e0a38c9d4::t_85bba702bebdb5 433-443
+docs/native-text-editing.md
+  s_c4b48ba8b8282d::t_6c067f46b3bb6c 3708-3721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5521643f294b17e8401500c728eed85cbfebcd57",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

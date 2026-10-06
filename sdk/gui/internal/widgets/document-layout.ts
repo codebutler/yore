@@ -36,6 +36,7 @@ import { openContextMenu, type MenuItem } from "../../menu.ts";
 import {
   activateTab,
   documentLayout,
+  effectiveTarget,
   focusGroup,
   focusedGroup,
   groupsIn,
@@ -102,6 +103,7 @@ interface GroupEntry<T extends DocumentTab> {
   readonly tabs: Signal<readonly T[]>;
   readonly active: Signal<string | null>;
   readonly strong: Signal<boolean>;
+  readonly label: Signal<string>;
 }
 
 interface DragState {
@@ -140,6 +142,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #tabMenuItems: ((id: string) => readonly MenuItem[]) | null = null;
   #drag: DragState | null = null;
   #overlay: DragOverlay | null = null;
+  #groupList!: ReadSignal<readonly DocumentLayoutGroup[]>;
 
   readonly #splitShell: SplitShellOptions<DocGroup> = {
     policy: DOC_SIZE_POLICY,
@@ -157,6 +160,16 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     this.flexCol().minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     this.child(this.#shellHost);
+    root((dispose) => {
+      this.own(dispose);
+      this.#groupList = computed(() =>
+        groupsIn(this.#value.get().root).map((group, index) => ({
+          id: group.id,
+          label: `Group ${index + 1}`,
+          tabs: group.tabs,
+        })),
+      );
+    });
     this.#render();
     this.own(() => this.#endDrag());
     this.own(() => {
@@ -256,13 +269,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
 
   /** The groups, depth-first, as menus and commands name them. */
   groups(): ReadSignal<readonly DocumentLayoutGroup[]> {
-    return computed(() =>
-      groupsIn(this.#value.get().root).map((group, index) => ({
-        id: group.id,
-        label: `Group ${index + 1}`,
-        tabs: group.tabs,
-      })),
-    );
+    return this.#groupList;
   }
 
   /** The live pane for a tab id, once built. */
@@ -332,6 +339,10 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
 
   #syncTabs(tabs: readonly T[]): void {
     const ids = new Set(tabs.map((tab) => tab.id));
+    if (this.#drag && !ids.has(this.#drag.tab)) {
+      dbg("cancel", "tab left");
+      this.#endDrag();
+    }
     for (const [id, entry] of this.#panes) {
       if (ids.has(id)) continue;
       this.#panes.delete(id);
@@ -386,7 +397,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     const moves: (() => void)[] = [];
     const fresh = new Set<Widget>();
 
-    for (const group of groups) {
+    for (const [index, group] of groups.entries()) {
       let entry = this.#groups.get(group.id);
       if (!entry) {
         entry = this.#buildGroup(group.id);
@@ -396,6 +407,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       entry.tabs.set(group.tabs.flatMap((id) => (records.has(id) ? [records.get(id)!] : [])));
       entry.active.set(group.active);
       entry.strong.set(single || group.id === value.focusedGroup);
+      entry.label.set(`Group ${index + 1}`);
     }
 
     const previous = this.#splitShells;
@@ -430,17 +442,9 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       }
     }
 
-    // Shells and frames the new arrangement no longer uses.
-    for (const shell of previous.values()) if (!claimed.has(shell)) shell.widget.dispose();
-    this.#splitShells = next;
-    const live = new Set(groups.map((group) => group.id));
-    for (const [id, entry] of this.#groups) {
-      if (live.has(id)) continue;
-      this.#groups.delete(id);
-      entry.frame.trailing(null);
-      entry.frame.dispose();
-    }
-
+    // The trailing widget and the empty state live in the focused group's
+    // frame. Re-home them BEFORE disposing frames the arrangement dropped: the
+    // group being collapsed is usually the one that had them.
     const focused = this.#groups.get(value.focusedGroup)?.frame;
     if (this.#trailing && focused && !focused.contains(this.#trailing)) {
       for (const entry of this.#groups.values()) entry.frame.trailing(null);
@@ -451,6 +455,17 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       const home = focused?.body;
       if (home && this.#empty.parent !== home) home.child(this.#empty);
       this.#empty.hidden(!empty);
+    }
+
+    // Shells and frames the new arrangement no longer uses.
+    for (const shell of previous.values()) if (!claimed.has(shell)) shell.widget.dispose();
+    this.#splitShells = next;
+    const live = new Set(groups.map((group) => group.id));
+    for (const [id, entry] of this.#groups) {
+      if (live.has(id)) continue;
+      this.#groups.delete(id);
+      entry.frame.trailing(null);
+      entry.frame.dispose();
     }
   }
 
@@ -495,16 +510,18 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     const tabs = signal<readonly T[]>([]);
     const active = signal<string | null>(null);
     const strong = signal(true);
+    const label = signal("Group 1");
     const frame = new DocumentGroupFrame<T>(id)
       .bindTabs(tabs)
       .bindActive(active)
       .bindStrong(strong)
+      .bindLabel(label)
       .onActivate((tab) => this.#applyUser(tab, (value) => activateTab(value, tab)))
       .onClose((tab) => this.#onClose?.(tab))
       .onGrip((sample) => this.#onGrip(sample))
       .onTabMenu((tab, x, y) => this.#openTabMenu(tab, x, y))
       .onFocusRequest(() => this.#apply((value) => focusGroup(value, id)));
-    return { frame, tabs, active, strong };
+    return { frame, tabs, active, strong, label };
   }
 
   #paneEntry(id: string): PaneEntry {
@@ -675,7 +692,8 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   }
 
   #track(drag: DragState, x: number, y: number): void {
-    const target = regionAt(drag.rects, x, y);
+    const region = regionAt(drag.rects, x, y);
+    const target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
     if (JSON.stringify(target) !== JSON.stringify(drag.target))
       dbg("target", JSON.stringify(target));
     drag.target = target;

@@ -3,6 +3,7 @@ import {
   DOC_SPLIT_BAND,
   activateTab,
   documentLayout,
+  effectiveTarget,
   findGroup,
   focusGroup,
   focusedGroup,
@@ -322,4 +323,36 @@ describe("regions", () => {
     });
     expect(previewRect(rects, { kind: "join", group: "g9" })).toBeNull();
   });
+});
+
+test("a collapsed group's weight goes to its adjacent sibling, not to every sibling", () => {
+  const three: DocumentLayoutValue = {
+    version: 1,
+    focusedGroup: "g2",
+    root: {
+      kind: "split",
+      axis: "x",
+      sizes: [1, 1, 1],
+      children: [
+        { kind: "group", id: "g1", tabs: ["a"], active: "a" },
+        { kind: "group", id: "g2", tabs: ["b"], active: "b" },
+        { kind: "group", id: "g3", tabs: ["c"], active: "c" },
+      ],
+    },
+  };
+  const middle = ok(removeTab(three, "b"));
+  expect(middle.root.kind === "split" ? middle.root.sizes : null).toEqual([2, 1]);
+  const first = ok(removeTab(three, "a"));
+  expect(first.root.kind === "split" ? first.root.sizes : null).toEqual([2, 1]);
+});
+
+test("a split of a tab off its own lone group is shown as a join", () => {
+  const v = twoGroups();
+  expect(effectiveTarget(v, "c", { kind: "split", group: "g2", side: "left" })).toEqual({
+    kind: "join",
+    group: "g2",
+  });
+  const keep = { kind: "split", group: "g1", side: "left" } as const;
+  expect(effectiveTarget(v, "a", keep)).toBe(keep);
+  expect(effectiveTarget(v, "c", keep)).toBe(keep);
 });

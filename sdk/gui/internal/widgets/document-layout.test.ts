@@ -255,3 +255,73 @@ test("a drag under the threshold is a click; past it, a drop on a region moves t
   expect(active.get()).toBe("b");
   void rowB;
 });
+
+test("the empty state survives a group collapsing and still shows when the last tab goes", () => {
+  const list = signal<readonly Doc[]>([doc("a"), doc("b")]);
+  const active = signal<string | null>("a");
+  const empty = new Box();
+  const layout = new DocumentLayout<Doc>()
+    .bindTabs(list)
+    .bindActive(active)
+    .pane(() => new Box())
+    .emptyState(empty);
+  const renderer = new RecordingRenderer();
+  layout.mount(renderer, "root");
+  layout.splitTab("b", "right");
+  list.set([doc("a")]);
+  expect(empty.lifecycle).not.toBe("disposed");
+  expect(active.get()).toBe("a");
+  list.set([]);
+  expect(empty.lifecycle).not.toBe("disposed");
+  expect(empty.state.layout?.hidden ?? false).toBe(false);
+  expect(active.get()).toBeNull();
+});
+
+test("a tab removed mid-drag ends the drag, and its group can drag again", () => {
+  const { layout, renderer, list } = setup(["a", "b", "c"]);
+  const rows = tabRows(layout);
+  renderer.emit(pointer(rows[1]!.id, "down", 100, 10));
+  renderer.commandResults.push(
+    rect(0, 0, 800, 24),
+    rect(0, 24, 800, 576),
+    rect(0, 0, 80, 24),
+    rect(80, 0, 80, 24),
+    rect(160, 0, 80, 24),
+  );
+  renderer.emit(pointer(rows[1]!.id, "move", 400, 300));
+  list.set([doc("a"), doc("c")]);
+  const rowC = tabRows(layout)[1]!;
+  renderer.emit(pointer(rowC.id, "down", 120, 10));
+  renderer.commandResults.push(
+    rect(0, 0, 800, 24),
+    rect(0, 24, 800, 576),
+    rect(0, 0, 80, 24),
+    rect(80, 0, 80, 24),
+  );
+  renderer.emit(pointer(rowC.id, "move", 400, 300));
+  renderer.emit(pointer(rowC.id, "move", 780, 300));
+  renderer.emit(pointer(rowC.id, "up", 780, 300));
+  expect(shapeOf(layout.value().root)).toEqual({ x: ["g1:a*", "g2:c*"] });
+});
+
+test("each group is a labelled group named by its position", () => {
+  const { layout } = setup(["a", "b"]);
+  layout.splitTab("b", "right");
+  const frames = findAll(layout, (n) => n instanceof DocumentGroupFrame);
+  expect(frames.map((f) => [f.state.semantics.role, f.state.semantics.label])).toEqual([
+    ["group", "Group 1"],
+    ["group", "Group 2"],
+  ]);
+});
+
+test("groups() is one live signal, not a new one per call", () => {
+  const { layout } = setup(["a", "b"]);
+  expect(layout.groups()).toBe(layout.groups());
+});
+
+test("a group's tabs never pan or select text under a drag", () => {
+  const { layout } = setup(["a"]);
+  const row = tabRows(layout)[0]!;
+  expect(row.state.paint?.touchAction).toBe("none");
+  expect(row.state.paint?.userSelect).toBe("none");
+});

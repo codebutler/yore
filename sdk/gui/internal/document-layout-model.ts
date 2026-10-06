@@ -243,7 +243,19 @@ export function removeTab(value: DocumentLayoutValue, tab: string): DocumentLayo
       .find((candidate) => candidate !== null);
     if (near) focus = near.id;
   }
-  const root = replaceAt<DocGroup>(value.root, path, null) ?? value.root;
+  // The emptied group's share goes to its adjacent sibling (the earlier one,
+  // else the next), so the rest of the row keeps its proportions.
+  const parentPath = path.slice(0, -1);
+  const parent = nodeAt<DocGroup>(value.root, parentPath);
+  let withSizes = value.root;
+  if (parent && isSplit(parent)) {
+    const index = path[path.length - 1]!;
+    const neighbour = index > 0 ? index - 1 : index + 1;
+    const sizes = [...parent.sizes];
+    sizes[neighbour] = (sizes[neighbour] ?? 0) + (sizes[index] ?? 0);
+    withSizes = replaceAt<DocGroup>(value.root, parentPath, { ...parent, sizes }) ?? value.root;
+  }
+  const root = replaceAt<DocGroup>(withSizes, path, null) ?? withSizes;
   return normalize({ ...value, root, focusedGroup: focus });
 }
 
@@ -315,6 +327,21 @@ export function insertTab(
   target: DocDropTarget,
 ): DocumentLayoutValue {
   return place(value, tab, target, true);
+}
+
+/** What a drop at `target` will really do with `tab`: splitting a tab off
+ *  its own lone group cannot happen, so it reads as a join (a drag preview
+ *  must not promise a split the drop will refuse). */
+export function effectiveTarget(
+  value: DocumentLayoutValue,
+  tab: string,
+  target: DocDropTarget,
+): DocDropTarget {
+  if (target.kind !== "split") return target;
+  const source = groupOf(value, tab);
+  if (source && source.id === target.group && source.tabs.length === 1)
+    return { kind: "join", group: target.group };
+  return target;
 }
 
 /** Move a tab into a new group on `side` of its own. A group's only tab

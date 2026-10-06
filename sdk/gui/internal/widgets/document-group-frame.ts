@@ -131,6 +131,14 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
     return this;
   }
 
+  /** The group's accessible name ("Group 2"): the frame is a labelled group,
+   *  so several strips read apart. (`group`: the closed role set has no
+   *  `region`.) */
+  bindLabel(source: ReadSignal<string>): this {
+    this.own(effect(() => this.semantics({ role: "group", label: source.get() })));
+    return this;
+  }
+
   /** Whether the active tab paints at full strength (the group has focus). */
   bindStrong(source: ReadSignal<boolean>): this {
     this.own(effect(() => this.#strong.set(source.get())));
@@ -204,11 +212,20 @@ export class DocumentGroupFrame<T extends DocumentTab = DocumentTab> extends Box
       for (const grip of [row, parts.label, parts.icon, parts.dirty]) {
         if (grip) this.#gripIds.delete(grip.id);
       }
+      // The tab left while its row held the pointer: no up or cancel will
+      // reach it now, so end the grip here.
+      if (this.#gripPointer !== null && this.#gripTab === tab.id) {
+        const pointerId = this.#gripPointer;
+        this.#gripPointer = null;
+        this.#onGrip?.({ phase: "cancel", tab: tab.id, pointerId, x: 0, y: 0 });
+      }
     });
     row.onRightClick((event) => {
       this.#onTabMenu?.(tab.id, event.x, event.y);
       return { type: "consume" };
     });
+    // The row is a drag grip: no browser pan on touch, no text selection.
+    row.touchAction("none").noSelect();
     row.onPointer((event: PointerSample) => this.#grip(row, event));
     return row;
   }

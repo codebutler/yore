@@ -1,0 +1,24 @@
+sdk/platform/renderer/dom/code-editor.ts
+  s_c4b48ba8b8282d::t_dfc3265e88ad6e 75-82
+sdk/platform/renderer/dom/code-editor-vendor.ts
+  s_c4b48ba8b8282d::t_af2f2e18060ef5 1839-1840
+  s_c4b48ba8b8282d::t_dfc3265e88ad6e 1833-1838,1841
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_c4b48ba8b8282d::t_dfc3265e88ad6e 856-857
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd30c020c9dcabc31ba54a558285cbb54cc8f64a",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

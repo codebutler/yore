@@ -1,0 +1,26 @@
+sdk/gui/internal/widgets/document-layout.test.ts
+  s_c4b48ba8b8282d::t_22ce8f49422f04 165-169,172,175,178-179,181,183-194
+  s_c4b48ba8b8282d::t_75f45ecaf77688 170-171,173-174,176-177,180,182
+sdk/system/windows/internal/index.ts
+  s_c4b48ba8b8282d::t_219c7a3675f039 325-333,440-443
+sdk/gui/internal/text-editing.ts
+  s_c4b48ba8b8282d::t_219c7a3675f039 317-318
+sdk/gui/internal/widgets/document-layout.ts
+  s_c4b48ba8b8282d::t_219c7a3675f039 424-430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d495d479c526b535964fd9ca58efb1a8fdc60595",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

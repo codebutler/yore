@@ -1,0 +1,33 @@
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_9c3fa42b054396 518-519,555-576
+  s_6e03fa3fb4523e::t_ff76a24232d4ba 520-554
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_9c3fa42b054396 69-86,89-103
+  s_6e03fa3fb4523e::t_3a7ecb8a7209d0 87-88
+  s_6e03fa3fb4523e::t_ff76a24232d4ba 17-20,22-32,38,51,66-67
+  s_6e03fa3fb4523e::t_b85a5e726a22a6 68
+docs/gecko/host-followups.json
+  s_6e03fa3fb4523e::t_9c3fa42b054396 1-8,10-94
+  s_6e03fa3fb4523e::t_b4a972d0e4a8e8 9
+docs/gecko/host-reloads.json
+  s_6e03fa3fb4523e::t_3a7ecb8a7209d0 1-59
+docs/gecko/yorenet.md
+  s_6e03fa3fb4523e::t_ff76a24232d4ba 107,109-110,113-120,122-131,166-168
+  s_6e03fa3fb4523e::t_9c3fa42b054396 121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccf03fa22a874d446a6d7e109e127f6b8118588b",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

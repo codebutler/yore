@@ -1958,26 +1958,35 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
 
-  /** A setter's post (`gui/toolkit.Label.text=` with its `self` ref): the
-   *  designed control it landed on, for the designer's cord pulse (F16
-   *  § 8.1). A row control's id carries its row key (`c_1@3`) and a copy's
-   *  its copy number (`c_1~2`): both are the designed control's. */
+  /** A setter's post (`gui/toolkit.Widget.text` — the fluent setter a bound
+   *  row's computed calls — or `…text=`, with its `self` ref): the designed
+   *  control it landed on, for the designer's cord pulse (F16 § 8.1). A row
+   *  control's id carries its row key (`c_1@3`) and a copy's its copy number
+   *  (`c_1~2`): both are the designed control's. */
   function bindingPost(member: string, json: string): void {
-    if (!member.endsWith("=") || !bindings) return;
+    if (!bindings) return;
     let ref: unknown;
     try {
       ref = (JSON.parse(json) as { self?: unknown }).self;
     } catch {
       return;
     }
-    if (ref === undefined) return;
-    const instance = bindings.resolve(ref);
-    if (!instance) return;
+    if (typeof ref !== "string") return;
+    // A post's `self` is the bare handle id; resolve takes the wire ref.
+    const instance = bindings.resolve({ __ref: ["", ref] });
+    if (!instance) {
+      dbg("post: no instance for", member, json);
+      return;
+    }
     const widget = wrapWidget.unwrap(instance);
     const c = byWidget.get(widget);
     const f = c && formOfControl.get(c.spec.id);
-    if (!c || !f) return;
-    const setter = member.slice(member.lastIndexOf(".") + 1, -1);
+    if (!c || !f) {
+      dbg("post: no control for", member, !!c, !!f);
+      return;
+    }
+    const name = member.endsWith("=") ? member.slice(0, -1) : member;
+    const setter = name.slice(name.lastIndexOf(".") + 1);
     // The row the setter belongs to (its key is what the designer binds by).
     const key =
       DESIGNER_CONTROLS.find((d) => d.widget === c.spec.type)?.rows.find((r) => r.setter === setter)

@@ -5122,8 +5122,8 @@ A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag from an
 
 - `from` — `from as String`. The item the drag started on.
 - `phase` — `phase as "begin" or "move" or "end" or "cancel"`. "begin" once the drag passes the threshold, "move" while it goes, "end" on release, "cancel" when the pointer is lost.
-- `x` — `x as Num`.
-- `y` — `y as Num`.
+- `x` — `x as Num`. Where the pointer is, in pixels from the surface's left edge.
+- `y` — `y as Num`. Where the pointer is, in pixels from the surface's top edge.
 - `over` — `over as String or Null`. The item under the pointer (not `from`), or null.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 

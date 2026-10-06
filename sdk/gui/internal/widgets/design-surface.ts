@@ -77,7 +77,9 @@ export interface DesignConnect {
   /** "begin" once the drag passes the threshold, "move" while it goes, "end"
    *  on release, "cancel" when the pointer is lost. */
   readonly phase: "begin" | "move" | "end" | "cancel";
+  /** Where the pointer is, in pixels from the surface's left edge. */
   readonly x: number;
+  /** Where the pointer is, in pixels from the surface's top edge. */
   readonly y: number;
   /** The item under the pointer (not `from`), or null. */
   readonly over: string | null;

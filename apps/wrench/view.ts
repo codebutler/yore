@@ -2236,12 +2236,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (placing !== null) clearTimeout(placing);
       placing = setTimeout(place, 16);
     });
-    // A drag's preview: the moving control's cords follow it at once.
-    surface.onPreview(() => {
-      if (placing !== null) clearTimeout(placing);
-      placing = null;
-      place();
-    });
+    // A drag's preview: the moving control's cords follow it at once (with
+    // a worker to draw them; headless, the 16 ms timer is enough).
+    if (worker)
+      surface.onPreview(() => {
+        if (placing !== null) clearTimeout(placing);
+        placing = null;
+        place();
+      });
     canvas.own(() => {
       if (placing !== null) clearTimeout(placing);
     });
@@ -2406,9 +2408,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const members = opts.library.get()?.classes.get(className)?.members ?? [];
       const linkable = (key: string) =>
         members.some((m) => m.name === `link${key[0]!.toUpperCase()}${key.slice(1)}`);
+      // The rows a formula can drive: the widget's own, with a setter (the
+      // prelude binds those; Wrench's rows — the name, geometry, Tab order,
+      // Default/Cancel, drag and drop — stay out, as in F16.4).
+      const design = types.get().has(control.type) ? types.get().type(control.type).design : null;
+      const bindable = (key: string) =>
+        design?.rows.some((r) => r.key === key && r.setter) === true;
       const rows = specsFor(types.get(), form.doc.get(), [control.id])
         .filter(
-          (spec) => spec.key !== "name" && spec.key !== "tabIndex" && eventOfKey(spec.key) === null,
+          (spec) =>
+            spec.key !== "name" &&
+            eventOfKey(spec.key) === null &&
+            (spec.kind === "formula" || bindable(spec.key)),
         )
         .map(
           (spec): ConnectRow => ({
@@ -2682,6 +2693,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (c.target.kind !== "control" || c.target.id !== controlId || c.key !== key) continue;
           if (now - (pulsedAt.get(c.id) ?? 0) < 100) continue;
           pulsedAt.set(c.id, now);
+          dbg("pulse", c.id);
           send({ kind: "pulse", id: c.id }, true);
         }
       },

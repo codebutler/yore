@@ -1356,8 +1356,10 @@ class DesignConnect(of T as DesignSurface) {
   // on release, "cancel" when the pointer is lost.
   phase as "begin" or "move" or "end" or "cancel"
 
+  // Where the pointer is, in pixels from the surface's left edge.
   x as Num
 
+  // Where the pointer is, in pixels from the surface's top edge.
   y as Num
 
   // The item under the pointer (not `from`), or null.

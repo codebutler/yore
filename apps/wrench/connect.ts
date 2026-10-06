@@ -40,6 +40,18 @@ export interface ConnectCandidate {
 /** At most this many rows before Other formula…. */
 export const CANDIDATE_CAP = 8;
 
+/** The rows a drop most likely means (a control's content and state), ranked
+ *  above the rest at an equal fit. */
+const PRIMARY_KEYS: ReadonlySet<string> = new Set([
+  "text",
+  "checked",
+  "value",
+  "items",
+  "selected",
+  "enabled",
+  "visible",
+]);
+
 /** The source's type when it is a cell: what it holds. */
 function held(type: Type | null): Type | null {
   if (type?.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
@@ -83,6 +95,14 @@ function fit(member: ConnectMember, row: ConnectRow): { score: number; asText: b
   if (!row.type) return { score: 0, asText: false };
   if (!type) return { score: 0, asText: false };
   if (type.kind === "any") return { score: 0, asText: false };
+  // An enum row takes a literal (or a union of them), not any String.
+  if (row.type.kind === "union") {
+    const inner = held(type) ?? type;
+    const literal =
+      inner.kind === "literal" ||
+      (inner.kind === "union" && inner.of.every((t) => t.kind === "literal"));
+    if (!literal) return { score: 0, asText: false };
+  }
   if (fitsRow(type, row.type)) return { score: held(type) ? 2 : 3, asText: false };
   if (
     row.type.kind === "class" &&
@@ -124,7 +144,12 @@ export function connectCandidates(
       const sameName =
         member.name !== "" && member.name.toLowerCase() === row.key.toLowerCase() ? 1 : 0;
       // Same name first, then by fit; a cell on an input ranks ↔ first.
-      const rank = sameName * 100 + score * 10 + (twoWay ? 5 : 0) + (row.key === "items" ? 1 : 0);
+      const rank =
+        sameName * 100 +
+        score * 10 +
+        (twoWay ? 5 : 0) +
+        (PRIMARY_KEYS.has(row.key) ? 3 : 0) +
+        (row.key === "items" ? 1 : 0);
       scored.push({
         candidate: {
           key: row.key,

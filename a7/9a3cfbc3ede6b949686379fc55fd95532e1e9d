@@ -1,0 +1,33 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_5d0beb19b88908 1546-1554
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_2e796392db447e 2822-2838
+sdk/platform/native/skia/abi.h
+  s_a6fa0e0a38c9d4::t_fe638129079ebb 310-311
+sdk/platform/native/skia/ffi.test.ts
+  s_a6fa0e0a38c9d4::t_892d7501797ac8 390-462
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_486c8aa9a74746 197,824-828
+sdk/platform/native/skia/fonts.mm
+  s_a6fa0e0a38c9d4::t_ab1ef108565b48 42-77
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_96fc0d55cb8b6b 665-715
+sdk/platform/renderer/skia-api.ts
+  s_a6fa0e0a38c9d4::t_0358e50bec0268 359-360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a79a3cfbc3ede6b949686379fc55fd95532e1e9d",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

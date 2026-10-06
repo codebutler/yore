@@ -19,6 +19,7 @@
 import { frontmostWindowAt } from "../../platform/window-stack.ts";
 import type { DocDropTarget, DocGroupRects, DocRect } from "./document-layout-model.ts";
 import type { Widget } from "./widgets/widget.ts";
+import type { Window } from "./widgets/window.ts";
 
 /** A tab's live pane in transit: its permanent host, the built content (if
  *  any) and the reactive scope that content was built in. */
@@ -30,6 +31,8 @@ export interface PaneHandoff {
 
 export interface LayoutPeer {
   readonly key: string;
+  /** The window the layout sits in, or null. */
+  window(): Window | null;
   /** Its window's frame id, or null when it is not in a window. */
   frameId(): string | null;
   measure(): DocGroupRects[];

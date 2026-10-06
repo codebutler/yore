@@ -239,8 +239,11 @@ export { Tabs } from "./internal/widgets/tabs.ts";
 export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export {
   DocumentLayout,
+  type DocumentAdoptRequest,
   type DocumentLayoutGroup,
   type DocumentLayoutOptions,
+  type DocumentWindowHost,
+  type DocumentWindowRequest,
 } from "./internal/widgets/document-layout.ts";
 export type {
   DocDirection,

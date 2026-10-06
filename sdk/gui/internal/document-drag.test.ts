@@ -23,6 +23,7 @@ function peer(
   return {
     key,
     adopted,
+    window: () => null,
     frameId: () => frame,
     measure: () => [],
     bounds: () => bounds,

@@ -23,6 +23,7 @@
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import {
   computed,
   effect,
@@ -37,6 +38,8 @@ import {
   activateTab,
   documentLayout,
   effectiveTarget,
+  findGroup,
+  insertTab,
   focusGroup,
   focusedGroup,
   groupsIn,
@@ -53,10 +56,12 @@ import {
   type DocDropTarget,
   type DocGroup,
   type DocGroupRects,
+  type DocRect,
   type DocSide,
   type DocTree,
   type DocumentLayoutValue,
 } from "../document-layout-model.ts";
+import { documentDrag, type DocumentDragCoordinator, type LayoutPeer } from "../document-drag.ts";
 import { Z_BANDS } from "../floating-layer.ts";
 import {
   adoptSplitShell,
@@ -71,6 +76,7 @@ import { readTabTitle } from "./document-tab-row.ts";
 import type { DocumentTab } from "./document-tabs.ts";
 import { Label } from "./label.ts";
 import { Surface } from "./surface.ts";
+import { Window } from "./window.ts";
 import { type Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
@@ -84,6 +90,32 @@ export interface DocumentLayoutOptions {
   readonly key?: string;
 }
 
+/** A tab dropped here from another layout with the same key: the app moves
+ *  its record from `from`'s list to this window's (its pane follows). */
+export interface DocumentAdoptRequest {
+  readonly tab: string;
+  readonly from: Window | null;
+}
+
+/** Tear-off: open a window whose DocumentLayout shares this one's key, and
+ *  move `tab` into it. `rect` is the new window's frame, in desktop pixels. */
+export interface DocumentWindowRequest {
+  readonly owner: Window;
+  readonly tab: string;
+  readonly rect: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+
+/** Opens torn-off windows. `sdk/gui` cannot mount a window, so the app (or
+ *  `editorWindowHost` in sdk/system/windows/toolkit-app.ts) supplies one. */
+export interface DocumentWindowHost {
+  open(request: DocumentWindowRequest): Promise<void>;
+}
+
 /** One group, for menus and commands. `label` is "Group N" by position. */
 export interface DocumentLayoutGroup {
   readonly id: string;
@@ -93,7 +125,7 @@ export interface DocumentLayoutGroup {
 
 interface PaneEntry {
   /** The permanent home of the tab's pane; this is what moves. */
-  readonly host: Box;
+  readonly host: Widget;
   content: Widget | null;
   dispose: (() => void) | null;
 }
@@ -113,14 +145,27 @@ interface DragState {
   readonly startY: number;
   phase: "armed" | "dragging" | "cancelled";
   rects: DocGroupRects[];
+  /** Every same-key layout's groups, measured at lift. */
+  peerRects: Map<LayoutPeer, DocGroupRects[]>;
   target: DocDropTarget | null;
+  /** The layout `target` belongs to (this one, or another window's). */
+  targetPeer: LayoutPeer | null;
+  /** Released outside every layout and outside this window: a new window. */
+  tearOff: boolean;
+  /** The dragged tab's group, for a torn-off window's size. */
+  groupSize: { width: number; height: number };
+  /** This layout's own rect, measured at lift (keyed layouts only). */
+  ownBounds: DocRect | null;
   releaseEscape: (() => void) | null;
 }
 
 interface DragOverlay {
   readonly surface: Surface;
   readonly tint: Box;
+  /** The tab's label, by the pointer. */
   readonly ghost: Box;
+  /** A torn-off window's outline, where it will open. */
+  readonly outline: Box;
 }
 
 export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
@@ -143,6 +188,12 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #drag: DragState | null = null;
   #overlay: DragOverlay | null = null;
   #groupList!: ReadSignal<readonly DocumentLayoutGroup[]>;
+  /** Tabs whose pane another layout has taken while this one still lists
+   *  them (the app adds before it removes); render leaves them alone. */
+  readonly #released = new Set<string>();
+  readonly #peer: LayoutPeer | null;
+  #windowHost: DocumentWindowHost | null = null;
+  #onAdopt: ((request: DocumentAdoptRequest) => void) | null = null;
 
   readonly #splitShell: SplitShellOptions<DocGroup> = {
     policy: DOC_SIZE_POLICY,
@@ -170,8 +221,17 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
         })),
       );
     });
+    this.#peer = options.key ? this.#makePeer(options.key) : null;
     this.#render();
     this.own(() => this.#endDrag());
+    const peer = this.#peer;
+    if (peer) {
+      let unregister: (() => void) | null = null;
+      this.afterMount(() => {
+        unregister ??= this.#coordinator().register(peer);
+      });
+      this.own(() => unregister?.());
+    }
     this.own(() => {
       for (const entry of this.#panes.values()) this.#disposePane(entry);
       this.#panes.clear();
@@ -255,6 +315,19 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     return this;
   }
 
+  /** A tab from another window's layout (same key) was dropped here. */
+  onAdopt(handler: (request: DocumentAdoptRequest) => void): this {
+    this.#onAdopt = handler;
+    return this;
+  }
+
+  /** Enables tear-off (a tab dropped outside every window) and Move to New
+   *  Window. */
+  windowHost(host: DocumentWindowHost | null): this {
+    this.#windowHost = host;
+    return this;
+  }
+
   /** Rows the app adds to a tab's right-click menu, after the layout's own. */
   tabMenuItems(fn: (id: string) => readonly MenuItem[]): this {
     this.#tabMenuItems = fn;
@@ -270,6 +343,29 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   /** The groups, depth-first, as menus and commands name them. */
   groups(): ReadSignal<readonly DocumentLayoutGroup[]> {
     return this.#groupList;
+  }
+
+  /** The focused group's tabs, in strip order (Ctrl+Tab cycles these). */
+  focusedTabs(): readonly string[] {
+    return focusedGroup(this.value()).tabs;
+  }
+
+  /** Open a new window (through the window host) and move the tab into it. */
+  moveTabToNewWindow(id: string): this {
+    const owner = this.#ownerWindow();
+    if (!this.#windowHost || !owner || !tabsIn(this.value()).includes(id)) return this;
+    const bounds = this.lifecycle === "mounted" ? this.measure() : null;
+    void this.#windowHost.open({
+      owner,
+      tab: id,
+      rect: {
+        x: (bounds?.left ?? 80) + 40,
+        y: (bounds?.top ?? 80) + 40,
+        width: Math.max(320, Math.round(bounds?.width ?? 640)),
+        height: Math.max(240, Math.round(bounds?.height ?? 440)),
+      },
+    });
+    return this;
   }
 
   /** The live pane for a tab id, once built. */
@@ -343,14 +439,30 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       dbg("cancel", "tab left");
       this.#endDrag();
     }
+    const peer = this.#peer;
     for (const [id, entry] of this.#panes) {
       if (ids.has(id)) continue;
       this.#panes.delete(id);
-      this.#disposePane(entry);
+      // With a key the tab may be moving to another window: park its pane for
+      // a microtask, where the layout it arrives in can claim it alive.
+      if (peer) this.#coordinator().park(peer.key, id, entry);
+      else this.#disposePane(entry);
     }
+    for (const id of this.#released) if (!ids.has(id)) this.#released.delete(id);
     const before = this.value();
-    const next = reconcile(
-      before,
+    let next = before;
+    if (peer) {
+      const present = new Set(tabsIn(before));
+      for (const tab of tabs) {
+        if (present.has(tab.id) || this.#panes.has(tab.id)) continue;
+        const handoff = this.#coordinator().claim(peer.key, tab.id, peer);
+        if (handoff) this.#panes.set(tab.id, { ...handoff });
+        const target = this.#coordinator().takeArrival(peer.key, tab.id, peer);
+        if (target && findGroup(next, target.group)) next = insertTab(next, tab.id, target);
+      }
+    }
+    next = reconcile(
+      next,
       tabs.map((tab) => tab.id),
     );
     if (next !== before) this.#value.set(next);
@@ -424,6 +536,7 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     for (const group of groups) {
       const body = this.#groups.get(group.id)!.frame.body;
       for (const id of group.tabs) {
+        if (this.#released.has(id)) continue;
         const entry = this.#paneEntry(id);
         if (entry.host.parent === body) continue;
         if (!entry.host.parent) body.child(entry.host);
@@ -435,7 +548,8 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
 
     for (const group of groups) {
       for (const id of group.tabs) {
-        const entry = this.#panes.get(id)!;
+        const entry = this.#panes.get(id);
+        if (!entry) continue;
         const showing = id === group.active;
         if (showing) this.#ensureContent(entry, records.get(id));
         entry.host.hidden(!showing);
@@ -608,6 +722,9 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
             action: () => this.moveTabToGroup(tab, group.id),
           })),
       },
+      ...(this.#windowHost && this.#ownerWindow()
+        ? [{ label: "Move to New Window", action: () => this.moveTabToNewWindow(tab) }]
+        : []),
     ];
     const extra = this.#tabMenuItems?.(tab) ?? [];
     return extra.length ? [...items, { separator: true }, ...extra] : items;
@@ -625,7 +742,12 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
         startY: sample.y,
         phase: "armed",
         rects: [],
+        peerRects: new Map(),
         target: null,
+        targetPeer: null,
+        tearOff: false,
+        groupSize: { width: 640, height: 440 },
+        ownBounds: null,
         releaseEscape: null,
       };
       dbg("arm", sample.tab);
@@ -643,12 +765,33 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     }
     if (drag.phase === "dragging") this.#track(drag, sample.x, sample.y);
     if (sample.phase === "up") {
-      const target = drag.phase === "dragging" ? drag.target : null;
+      const dragging = drag.phase === "dragging";
+      const target = dragging ? drag.target : null;
+      const targetPeer = drag.targetPeer;
+      const tearOff = dragging && drag.tearOff;
       const tab = drag.tab;
+      const size = drag.groupSize;
       this.#endDrag();
-      if (target) {
+      if (target && targetPeer && targetPeer !== this.#peer) {
+        dbg("drop", "window", JSON.stringify(target));
+        this.#dropOnPeer(tab, targetPeer, target);
+      } else if (target) {
         dbg("drop", JSON.stringify(target));
         this.#applyUser(tab, (value) => moveTab(value, tab, target));
+      } else if (tearOff) {
+        dbg("drop", "tear-off");
+        const owner = this.#ownerWindow();
+        if (owner && this.#windowHost)
+          void this.#windowHost.open({
+            owner,
+            tab,
+            rect: {
+              x: Math.round(sample.x - 30),
+              y: Math.round(sample.y - 10),
+              width: Math.max(320, Math.round(size.width)),
+              height: Math.max(240, Math.round(size.height)),
+            },
+          });
       }
     }
   }
@@ -671,7 +814,16 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
   #lift(drag: DragState): void {
     drag.phase = "dragging";
     drag.rects = this.#measure();
-    dbg("lift", drag.tab, drag.rects.length, "groups");
+    const own = drag.rects.find((entry) => entry.tabs.some((tab) => tab.id === drag.tab));
+    if (own && own.pane.width > 0 && own.pane.height > 0)
+      drag.groupSize = { width: own.pane.width, height: own.pane.height + own.strip.height };
+    const peer = this.#peer;
+    if (peer) {
+      drag.ownBounds = toDocRect(this.measure());
+      for (const other of this.#coordinator().peers(peer.key))
+        drag.peerRects.set(other, other === peer ? drag.rects : other.measure());
+    }
+    dbg("lift", drag.tab, drag.rects.length, "groups", drag.peerRects.size, "layouts");
     this.#openOverlay(drag.tab);
     if (this.environment) {
       drag.releaseEscape = this.environment.services.keyboard.push(
@@ -691,21 +843,118 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     }
   }
 
+  /** What a release at (x, y) would do: a region of this layout, a region of
+   *  another window's layout with the same key, a tear-off, or nothing. Inside
+   *  this window but outside this layout (a dock panel beside it) is nothing:
+   *  document tabs never leave their layout within a window. */
   #track(drag: DragState, x: number, y: number): void {
-    const region = regionAt(drag.rects, x, y);
-    const target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
-    if (JSON.stringify(target) !== JSON.stringify(drag.target))
-      dbg("target", JSON.stringify(target));
+    const self = this.#peer;
+    const front = frontmostWindowAt(x, y);
+    const ownFrame = this.#ownerFrameId();
+    const ownBounds = drag.ownBounds;
+    const hit = self ? this.#coordinator().peerAt(self.key, x, y) : null;
+    let target: DocDropTarget | null = null;
+    let targetPeer: LayoutPeer | null = null;
+    let rects = drag.rects;
+    let tearOff = false;
+    if (!self) {
+      // A layout without a key keeps its tabs to itself.
+      const region = regionAt(drag.rects, x, y);
+      target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
+    } else if (hit && hit !== self) {
+      rects = drag.peerRects.get(hit) ?? hit.measure();
+      target = regionAt(rects, x, y);
+      targetPeer = target ? hit : null;
+    } else if (ownBounds && inside(ownBounds, x, y) && (front === null || front === ownFrame)) {
+      const region = regionAt(drag.rects, x, y);
+      target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
+      targetPeer = target ? self : null;
+    } else if (this.#windowHost && front !== ownFrame) {
+      tearOff = true;
+    }
+    const key = JSON.stringify([target, tearOff, targetPeer === self]);
+    if (key !== JSON.stringify([drag.target, drag.tearOff, drag.targetPeer === self]))
+      dbg("target", key);
     drag.target = target;
+    drag.targetPeer = targetPeer;
+    drag.tearOff = tearOff;
     const overlay = this.#overlay;
     if (!overlay) return;
-    const area = target ? previewRect(drag.rects, target) : null;
+    const area = target ? previewRect(rects, target) : null;
     if (area) overlay.tint.left(area.left).top(area.top).w(area.width).h(area.height).hidden(false);
     else overlay.tint.hidden();
-    overlay.ghost
-      .left(x + 12)
-      .top(y + 12)
-      .hidden(false);
+    if (tearOff) {
+      // A window outline at the dragged group's size, where the new window opens.
+      overlay.ghost.hidden();
+      overlay.outline
+        .left(x - 30)
+        .top(y - 10)
+        .w(drag.groupSize.width)
+        .h(drag.groupSize.height)
+        .hidden(false);
+    } else {
+      overlay.outline.hidden();
+      overlay.ghost
+        .left(x + 12)
+        .top(y + 12)
+        .hidden(false);
+    }
+  }
+
+  /** Ask `peer`'s app to take the tab; if it does, the pane follows and the
+   *  tab lands at `target` there. A refusal leaves everything in place. */
+  #dropOnPeer(tab: string, peer: LayoutPeer, target: DocDropTarget): void {
+    const self = this.#peer;
+    if (!self) return;
+    const coordinator = this.#coordinator();
+    coordinator.expectArrival(self.key, tab, peer, target);
+    peer.adopt(tab, self);
+    // Anything the arrival did not use (the app refused) must not linger.
+    coordinator.takeArrival(self.key, tab, peer);
+  }
+
+  // ── Across windows ────────────────────────────────────────────────────────
+
+  #coordinator(): DocumentDragCoordinator {
+    return documentDrag(this.environment ?? null);
+  }
+
+  #ownerWindow(): Window | null {
+    for (let node = this.parent; node; node = node.parent) {
+      if (node instanceof Window) return node;
+    }
+    return null;
+  }
+
+  #ownerFrameId(): string | null {
+    const win = this.#ownerWindow();
+    return win ? String(win.frameId()) : null;
+  }
+
+  #makePeer(key: string): LayoutPeer {
+    return {
+      key,
+      window: () => this.#ownerWindow(),
+      frameId: () => this.#ownerFrameId(),
+      measure: () => this.#measure(),
+      bounds: () => toDocRect(this.measure()),
+      holds: (tab) =>
+        this.#panes.has(tab) && !this.#released.has(tab) && tabsIn(this.value()).includes(tab),
+      release: (tab) => {
+        const entry = this.#panes.get(tab);
+        if (!entry) return null;
+        this.#panes.delete(tab);
+        this.#released.add(tab);
+        return { host: entry.host, content: entry.content, dispose: entry.dispose };
+      },
+      adopt: (tab, from) => {
+        this.#onAdopt?.({ tab, from: from.window() });
+        if (tabsIn(this.value()).includes(tab)) {
+          this.#ownerWindow()?.activate();
+          this.#fireActivate(tab);
+        }
+      },
+    };
   }
 
   #endDrag(): void {
@@ -730,15 +979,20 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
       .opacity(0.9)
       .hidden()
       .child(new Label().bindText(record ? readTabTitle(record) : { get: () => tab }).size(15));
+    const outline = new Box()
+      .absolute()
+      .border(accentColor(0.9), 2, "dashed")
+      .bg(accentColor(0.08))
+      .hidden();
     const surface = new Surface()
       .fixed()
       .inset(0)
       .noPointer()
       .z(Z_BANDS.dockGuide)
       .ariaHidden()
-      .children([tint, ghost]);
+      .children([tint, outline, ghost]);
     surface.open(this.environment);
-    this.#overlay = { surface, tint, ghost };
+    this.#overlay = { surface, tint, ghost, outline };
   }
 
   #closeOverlay(): void {
@@ -747,4 +1001,14 @@ export class DocumentLayout<T extends DocumentTab = DocumentTab> extends Box {
     this.#overlay = null;
     overlay.surface.close();
   }
+}
+
+function toDocRect(rect: { left: number; top: number; width: number; height: number }): DocRect {
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
+function inside(rect: DocRect, x: number, y: number): boolean {
+  return (
+    x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height
+  );
 }

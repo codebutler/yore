@@ -325,3 +325,196 @@ test("a group's tabs never pan or select text under a drag", () => {
   expect(row.state.paint?.touchAction).toBe("none");
   expect(row.state.paint?.userSelect).toBe("none");
 });
+
+// ── Across windows ──────────────────────────────────────────────────────────
+
+import { recordingEnvironment } from "../../test-environment.ts";
+import { installWindowStack } from "../../../platform/window-stack.ts";
+import { Window } from "./window.ts";
+import type { DocumentAdoptRequest, DocumentWindowRequest } from "./document-layout.ts";
+
+interface Side {
+  readonly win: Window;
+  readonly layout: DocumentLayout<Doc>;
+  readonly list: ReturnType<typeof signal<readonly Doc[]>>;
+  readonly active: ReturnType<typeof signal<string | null>>;
+  readonly built: string[];
+  readonly panes: Map<string, Box>;
+  readonly adopts: DocumentAdoptRequest[];
+}
+
+function twoWindows(options: { host?: boolean; refuse?: boolean } = {}) {
+  const env = recordingEnvironment(1600);
+  const rects = new Map<number, Rect>();
+  const original = env.renderer.command.bind(env.renderer);
+  env.renderer.command = (tree, command) => {
+    if (command.type === "measure") {
+      const rect = rects.get(command.id as number);
+      if (rect) return { type: "rect", rect };
+      return { type: "rect", rect: { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 } };
+    }
+    return original(tree, command);
+  };
+  const opened: DocumentWindowRequest[] = [];
+  const make = (name: string, ids: string[]): Side => {
+    const list = signal<readonly Doc[]>(ids.map(doc));
+    const active = signal<string | null>(ids[0] ?? null);
+    const built: string[] = [];
+    const panes = new Map<string, Box>();
+    const adopts: DocumentAdoptRequest[] = [];
+    const layout = new DocumentLayout<Doc>({ key: "k" })
+      .bindTabs(list)
+      .bindActive(active)
+      .pane((tab) => {
+        built.push(tab.id);
+        const pane = new Box();
+        panes.set(tab.id, pane);
+        return pane;
+      })
+      .onAdopt((request) => adopts.push(request));
+    if (options.host)
+      layout.windowHost({
+        open: (request) => {
+          opened.push(request);
+          return Promise.resolve();
+        },
+      });
+    const win = new Window({ frame: { name } }).child(layout);
+    env.environment.mount(win);
+    return { win, layout, list, active, built, panes, adopts };
+  };
+  const a = make("A", ["x", "y"]);
+  const b = make("B", ["z"]);
+  const rect = (left: number, top: number, width: number, height: number): Rect => ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+  });
+  /** Lay one side's single group out at `left`: an 800×600 layout, 24px strip. */
+  const place = (side: Side, left: number) => {
+    rects.set(side.layout.id as number, rect(left, 0, 800, 600));
+    const frame = findAll(
+      side.layout,
+      (n) => n instanceof DocumentGroupFrame,
+    )[0] as DocumentGroupFrame;
+    rects.set(frame.childNodes[0]!.id as number, rect(left, 0, 800, 24));
+    rects.set(frame.body.id as number, rect(left, 24, 800, 576));
+    tabRows(frame).forEach((row, index) =>
+      rects.set(row.id as number, rect(left + index * 80, 0, 80, 24)),
+    );
+  };
+  // Peers register once mounted, on the environment's (manual) scheduler.
+  env.scheduler.flush();
+  place(a, 0);
+  place(b, 800);
+  let front: (x: number) => string | null = (x) =>
+    x < 800 ? String(a.win.frameId()) : x < 1600 ? String(b.win.frameId()) : null;
+  const uninstall = installWindowStack((x) => front(x));
+  return {
+    env,
+    a,
+    b,
+    opened,
+    place,
+    setFront: (fn: (x: number) => string | null) => (front = fn),
+    dispose: uninstall,
+  };
+}
+
+test("a record moved remove-then-add hands the same live pane to the other window", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  t.a.list.set([doc("y")]);
+  t.b.list.set([doc("z"), doc("x")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  expect(t.b.built).toEqual(["z"]);
+  t.dispose();
+});
+
+test("a record moved add-then-remove hands the pane over too", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  t.b.list.set([doc("z"), doc("x")]);
+  t.a.list.set([doc("y")]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  expect(t.a.built).toEqual(["x", "y"]);
+  t.dispose();
+});
+
+function drag(t: ReturnType<typeof twoWindows>, from: Side, row: number, to: [number, number]) {
+  const rows = tabRows(from.layout);
+  const id = rows[row]!.id;
+  // The recording renderer emits into the LAST mounted tree by default; each
+  // window is its own tree, so aim at the source window's (mounted A, then B).
+  const tree = t.env.renderer.mounts[from === t.a ? 0 : 1];
+  t.env.renderer.emit(pointer(id, "down", 40 + row * 80, 10), tree);
+  t.env.renderer.emit(pointer(id, "move", 300, 300), tree);
+  t.env.renderer.emit(pointer(id, "move", to[0], to[1]), tree);
+  t.env.renderer.emit(pointer(id, "up", to[0], to[1]), tree);
+}
+
+test("dropping on another window's layout asks that app to adopt, then places the tab there", async () => {
+  const t = twoWindows();
+  t.b.layout.onAdopt((request) => {
+    t.b.adopts.push(request);
+    // The app moves the record: out of A, into B.
+    t.a.list.set(t.a.list.get().filter((tab) => tab.id !== request.tab));
+    t.b.list.set([...t.b.list.get(), doc(request.tab)]);
+  });
+  const paneX = t.a.panes.get("x")!;
+  drag(t, t.a, 0, [1580, 300]); // B's right band: split right
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.adopts.map((r) => [r.tab, r.from === t.a.win])).toEqual([["x", true]]);
+  expect(shapeOf(t.b.layout.value().root)).toEqual({ x: ["g1:z*", "g2:x*"] });
+  expect(t.b.layout.paneFor("x")).toBe(paneX);
+  expect(shapeOf(t.a.layout.value().root)).toBe("g1:y*");
+  t.dispose();
+});
+
+test("a refused adoption leaves the tab and its pane where they were", async () => {
+  const t = twoWindows();
+  const paneX = t.a.panes.get("x")!;
+  drag(t, t.a, 0, [1200, 300]); // B's middle: join — but B's app does nothing
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(t.b.adopts.length).toBe(1);
+  expect(shapeOf(t.a.layout.value().root)).toBe("g1:x*,y");
+  expect(t.a.layout.paneFor("x")).toBe(paneX);
+  expect(paneX.lifecycle).not.toBe("disposed");
+  t.dispose();
+});
+
+test("over its own window but outside the layout, a drop is no target, never a tear-off", () => {
+  const t = twoWindows({ host: true });
+  t.setFront(() => String(t.a.win.frameId()));
+  drag(t, t.a, 0, [1580, 300]); // window A everywhere, but outside A's layout
+  expect(t.opened).toEqual([]);
+  expect(t.b.adopts).toEqual([]);
+  expect(shapeOf(t.a.layout.value().root)).toBe("g1:x*,y");
+  t.dispose();
+});
+
+test("over the bare desktop, a drop tears the tab off through the window host", () => {
+  const t = twoWindows({ host: true });
+  drag(t, t.a, 0, [1700, 300]);
+  expect(t.opened.map((r) => [r.tab, r.owner === t.a.win])).toEqual([["x", true]]);
+  t.dispose();
+});
+
+test("without a window host, a drop on the bare desktop does nothing", () => {
+  const t = twoWindows();
+  drag(t, t.a, 0, [1700, 300]);
+  expect(t.opened).toEqual([]);
+  expect(shapeOf(t.a.layout.value().root)).toBe("g1:x*,y");
+  t.dispose();
+});

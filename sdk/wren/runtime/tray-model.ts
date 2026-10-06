@@ -11,6 +11,8 @@
 import { CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import type { EventSpec, PropSpec, PropValue } from "./controls/types.ts";
 import type { YamlRecord } from "./project-yaml.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import type { DesignRow, DesignerControl } from "../bindings/designer.ts";
 
 /** One tray item. `kind` names a catalog kind; `type` is type text (a
  *  Signal's `List(of Todo)`); `value` a Signal's initial expression;
@@ -96,8 +98,52 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
   },
 ];
 
+/** A generated kind's row as a Properties row. */
+function rowSpec(row: DesignRow): PropSpec {
+  const base = { key: row.key, label: row.label, description: row.description };
+  switch (row.kind) {
+    case "number":
+      return { ...base, kind: "number" };
+    case "enum":
+      return { ...base, kind: "enum", options: row.options ?? [] };
+    case "color":
+      return { ...base, kind: "color", theme: row.theme === true };
+    default:
+      return { ...base, kind: row.kind };
+  }
+}
+
+/** A `@wren-tray` class's generated metadata as a kind. */
+function generatedKind(design: DesignerControl): TrayKindSpec {
+  return {
+    kind: design.widget,
+    label: design.widget,
+    icon: design.icon,
+    description: `A ${design.widget} (${design.module}) the form owns, made with its rows when the form loads.`,
+    module: design.module,
+    className: design.widget,
+    rows: design.rows.map(rowSpec),
+    events: design.events.map((e) => ({ name: e.name, params: ["e"], description: e.description })),
+  };
+}
+
+/** Every kind: the intrinsic two, then every generated one, by name. */
+export const TRAY_KINDS_ALL: readonly TrayKindSpec[] = [
+  ...TRAY_KINDS,
+  ...DESIGNER_CONTROLS.filter((c) => c.tray).map(generatedKind),
+];
+
+/** The defaults a new item of a generated kind starts with (its rows'). */
+export function trayKindDefaults(kind: string): Record<string, PropValue> {
+  const design = DESIGNER_CONTROLS.find((c) => c.tray && c.widget === kind);
+  const out: Record<string, PropValue> = {};
+  for (const row of design?.rows ?? [])
+    if (row.default !== null && typeof row.default !== "object") out[row.key] = row.default;
+  return out;
+}
+
 export function trayKind(kind: string): TrayKindSpec | undefined {
-  return TRAY_KINDS.find((k) => k.kind === kind);
+  return TRAY_KINDS_ALL.find((k) => k.kind === kind);
 }
 
 export function newTrayId(): string {

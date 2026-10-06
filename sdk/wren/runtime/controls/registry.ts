@@ -59,7 +59,7 @@ export const CONTROL_TYPES: readonly ControlType[] = [
     if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
     return design;
   }),
-  ...DESIGNER_CONTROLS.filter((c) => !TOOLBOX_ORDER.includes(c.widget)).sort(
+  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
     (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
   ),
 ].map(widgetControlType);

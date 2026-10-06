@@ -158,9 +158,9 @@ describe("tags", () => {
   });
 
   test("@wren-tray marks a class for the component tray", () => {
-    const { tags, errors } = readTags([tag("wren-tray")], "class", "sdk/x.ts: Signal");
+    const { tags, errors } = readTags([tag("wren-tray", "icon=clock")], "class", "sdk/x.ts: Timer");
     expect(errors).toEqual([]);
-    expect(tags.tray).toBe(true);
+    expect(tags.tray).toBe("icon=clock");
   });
 });
 

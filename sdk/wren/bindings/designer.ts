@@ -103,4 +103,8 @@ export interface DesignerControl {
   readonly slots: readonly DesignSlot[];
   readonly rows: readonly DesignRow[];
   readonly events: readonly DesignEvent[];
+  /** A component-tray kind (`@wren-tray`, F16 § 4), not a Toolbox control:
+   *  no surface, no size; its rows are the item's Properties and its
+   *  constructor takes them as a map. */
+  readonly tray?: true;
 }

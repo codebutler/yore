@@ -81,8 +81,9 @@ export interface Tags {
   readonly design?: string;
   readonly default?: string;
   /** `@wren-tray`: a non-visual class Wrench's designer shows in its
-   *  component tray (Signal, Computed, Timer; data sources, Room later). */
-  readonly tray: boolean;
+   *  component tray (Signal, Computed, Timer; data sources, Room later).
+   *  The tag's text: `icon=<glyph>`, the chip's glyph. */
+  readonly tray?: string;
 }
 
 interface TagSpec {
@@ -116,7 +117,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-slot": { sites: ["member"], arg: "param-text" },
   "wren-design": { sites: ["member"], arg: "text" },
   "wren-default": { sites: ["member"], arg: "text" },
-  "wren-tray": { sites: ["class"], arg: "none" },
+  "wren-tray": { sites: ["class"], arg: "text" },
 };
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -253,19 +254,10 @@ export function readTags(
       case "wren-handle":
       case "wren-nowait":
       case "wren-local":
-      case "wren-tray":
         if (words.length) fail(`takes no argument.`);
         else
-          t[
-            name.slice(5) as
-              | "instance"
-              | "static"
-              | "value"
-              | "handle"
-              | "nowait"
-              | "local"
-              | "tray"
-          ] = true;
+          t[name.slice(5) as "instance" | "static" | "value" | "handle" | "nowait" | "local"] =
+            true;
         break;
       case "wren-reads":
       case "wren-control":
@@ -273,8 +265,17 @@ export function readTags(
       case "wren-container":
       case "wren-design":
       case "wren-default":
-        t[name.slice(5) as "reads" | "control" | "category" | "container" | "design" | "default"] =
-          text;
+      case "wren-tray":
+        t[
+          name.slice(5) as
+            | "reads"
+            | "control"
+            | "category"
+            | "container"
+            | "design"
+            | "default"
+            | "tray"
+        ] = text;
         break;
     }
   }
@@ -299,7 +300,7 @@ export function readTags(
       slots,
       nowait: t.nowait ?? false,
       local: t.local ?? false,
-      tray: t.tray ?? false,
+      ...(t.tray !== undefined ? { tray: t.tray } : {}),
     },
     errors,
   };

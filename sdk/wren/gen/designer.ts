@@ -279,6 +279,59 @@ export async function probeDesigner(
         events,
       });
     }
+  // Component-tray kinds (`@wren-tray`, F16 § 4): every settable property
+  // is a row (its default from @wren-default, else none), every hook an
+  // event; nothing is built — an item is made at run time from its rows.
+  for (const m of program.modules)
+    for (const c of m.classes) {
+      if (!c.tray) continue;
+      const where = `${c.file}: ${c.name} @wren-tray`;
+      const tag = pairs(c.tray.spec, where, problems);
+      const icon = tag.get("icon");
+      if (!icon || !iconAsset(icon))
+        problems.push(
+          `${where}: no tray glyph — give the class @wren-tray icon=<a px- icon> (sdk/platform/renderer/icon-assets.ts).`,
+        );
+      const rows: DesignRow[] = [];
+      for (const k of lineage(c, classes))
+        for (const p of k.props) {
+          if (p.readOnly || rows.some((r) => r.key === p.name)) continue;
+          const kind = kindOf(p.type);
+          if (!kind) continue;
+          const dflt = p.design?.default;
+          rows.push({
+            key: p.name,
+            label: words(p.name),
+            description: p.description,
+            kind,
+            ...(kind === "enum" && p.type.k === "enum"
+              ? { options: p.type.options.map((value) => ({ value, label: words(value) })) }
+              : {}),
+            default: dflt !== undefined ? (literal(dflt) as DesignValue) : null,
+            setter: p.sugar?.set ?? p.name,
+            reader: p.sugar?.get ?? p.name,
+          });
+        }
+      const events = lineage(c, classes)
+        .flatMap((k) => k.events)
+        .filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i)
+        .map((e) => ({ name: e.name, description: e.description, sample: e.sample }));
+      controls.push({
+        widget: c.name,
+        module: c.module,
+        file: c.file,
+        category: "Components",
+        icon: icon ?? "",
+        size: { width: 0, height: 0 },
+        min: { width: 0, height: 0 },
+        container: null,
+        flow: null,
+        slots: [],
+        rows: rows.sort((a, b) => a.label.localeCompare(b.label)),
+        events,
+        tray: true,
+      });
+    }
   return { controls: controls.sort((a, b) => a.widget.localeCompare(b.widget)), problems };
 }
 

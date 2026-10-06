@@ -1,0 +1,51 @@
+sdk/gui/internal/widgets/repeater.ts
+  s_ea4ddc08714bed::t_e05c5997d77bd8 1-322
+apps/tasks/view.ts
+  s_ea4ddc08714bed::t_f8b1dfbdb40e35 17,45-46,201-204
+docs/native-desktop-inventory.json
+  s_ea4ddc08714bed::t_745ad42b9676f9 83,1478-2489,2492-2544,2550-2572,2578-2579,2830,2888
+docs/wren/SIGNATURES.md
+  s_ea4ddc08714bed::t_143c3210621a3f 1983-2013,2315-2328,5012-5014
+docs/wren/declarations/gui/lists.wren
+  s_ea4ddc08714bed::t_8f1f59b622a209 919-1018,1567-1585
+docs/wren/declarations/gui/tools.wren
+  s_ea4ddc08714bed::t_99f2a425cd4cb1 1128,1131,1134-1135
+sdk/gui/internal/widgets/property-grid.ts
+  s_ea4ddc08714bed::t_b5655117e8e302 291,301,303,305
+sdk/gui/lists.ts
+  s_ea4ddc08714bed::t_70db0492db2a3b 62
+sdk/wren/gen/designer.test.ts
+  s_ea4ddc08714bed::t_10a7472b8c8c2f 101
+sdk/wren/generated/designer/Repeater.ts
+  s_ea4ddc08714bed::t_f37e3da635aad5 1-216
+sdk/wren/generated/designer/index.ts
+  s_ea4ddc08714bed::t_7fc00e0e0154b9 75,192
+sdk/wren/generated/gui/lists/Repeater.ts
+  s_ea4ddc08714bed::t_0fe36ab0cddf3a 1-129
+sdk/wren/generated/gui/lists/RepeaterItemActivateEvent.ts
+  s_ea4ddc08714bed::t_7ccb8a5620ae33 1-18
+sdk/wren/generated/gui/lists/RepeaterSelectionChangeEvent.ts
+  s_ea4ddc08714bed::t_2fb0a07b8f5aea 1-22
+sdk/wren/generated/gui/lists/host.ts
+  s_ea4ddc08714bed::t_a27659a2af2c07 604-645,826
+sdk/wren/generated/gui/lists/index.ts
+  s_ea4ddc08714bed::t_919a60df37c5d8 18,53-54,71,106-107,112,130,165-166
+sdk/wren/generated/gui/tools/PropertyFormulaRequest.ts
+  s_ea4ddc08714bed::t_0096767ad306cf 21-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce7ba46996cc3def5bfafc412d758b767c908b6a",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ddc08714bed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd2d22e4-a829-4db2-b35a-77cce884ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

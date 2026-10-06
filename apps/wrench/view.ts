@@ -44,6 +44,8 @@ import {
   SearchField,
   Select,
   Spacer,
+  StatusToggle,
+  Canvas,
   StatusBar,
   Toolbar,
   PrintHost,
@@ -63,6 +65,7 @@ import {
   signal,
   untrack,
   accentColor as accent,
+  dangerColor as danger,
   foregroundColor as fg,
   inputColor,
   transparentColor,
@@ -126,7 +129,7 @@ import {
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
-import { formulaUnitId } from "./formula-units.ts";
+import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import type { PropValue } from "../../sdk/wren/runtime/controls/registry.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
@@ -208,6 +211,18 @@ import {
   templateExtent,
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import {
+  anchorsOf,
+  catenary,
+  CORD_CAP,
+  cordsFor,
+  defaultRowLabel,
+  labelPoint,
+  type CordSpec,
+} from "./cords.ts";
+import type { CordsMessage } from "./cords-worker.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface WrenchViewOpts {
@@ -227,6 +242,8 @@ export interface WrenchViewOpts {
   onSave: () => void;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
+  /** Store the Options (View ▸ Show Bindings flips one of them). */
+  saveSettings: (next: WrenchSettings) => void;
   /** This window's Run: "idle" before the first, then the runtime's states. */
   runState: ReadSignal<"idle" | RunState>;
   /** The code the running program runs; null when nothing runs. */
@@ -799,6 +816,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     else void codeCaret()?.view.goToDefinition();
   });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  // View ▸ Show Bindings (F16 § 8.1): every cord, not only the selection's.
+  const showBindings = computed(() => opts.settings.get().showBindings);
+  cx.action("show-bindings", () =>
+    opts.saveSettings({ ...opts.settings.get(), showBindings: !showBindings.get() }),
+  );
+  // Alt held shows every cord for the moment (decision 6); released, or the
+  // window deactivated, hides them again.
+  const altHeld = signal(false);
+  cx.window.onKeyStroke((sample) => {
+    if (sample.key === "Alt") altHeld.set(sample.kind === "down");
+  });
+  cx.window.onActiveChange((active) => {
+    if (!active) altHeld.set(false);
+  });
   // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
   // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
   // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
@@ -1034,6 +1065,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       current: tabOrderMode.get(),
       disabled: running.get() || codeActive(),
     }),
+    menuRow("Show Bindings", "show-bindings", { icon: "link", current: showBindings.get() }),
     new Menu().separator(),
     ...dock.viewMenuItems(),
   ];
@@ -1867,11 +1899,186 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
     });
-    return new Box()
+    const chips = new Map<string, Widget>();
+    const cords = buildCordsLayer(formId, form, surface, stage, chips);
+    const area = new Box()
       .flexCol()
       .grow()
       .minH(0)
-      .children([designerToolbar(), stage, buildTrayStrip(formId, form)]);
+      .relative()
+      .children([
+        designerToolbar(),
+        stage,
+        buildTrayStrip(formId, form, chips),
+        cords.canvas,
+        cords.labels,
+      ]);
+    // A canvas keeps its own size (a replaced box: inset does not stretch
+    // it), so the cords canvas follows the work area's.
+    area.onResize((sample) => {
+      if (sample.id === area.id) cords.canvas.w(sample.width).h(sample.height);
+    });
+    return area;
+  }
+
+  // ── Cords (F16 § 8): a binding's line from its control to its source ──────
+  // A Canvas over the whole work area — the Artboard and the tray strip —
+  // painted by cords-worker.ts (the catenaries), and a layer of label chips
+  // over it (real text: hover, click). Anchors are measured on the page:
+  // a control's rect from the surface, a chip's from the strip, both in the
+  // canvas's frame, re-sent when the document, the layout or the Artboard's
+  // scroll changes. Shown for the selection, for all while Alt is held, and
+  // for all with View ▸ Show Bindings — up to CORD_CAP, past which only the
+  // selection's draw. Red: a static cycle (bindingCycles).
+  function buildCordsLayer(
+    formId: string,
+    form: WrenchStore,
+    surface: DesignSurface<WrenchDesignItem>,
+    stage: Artboard,
+    chips: ReadonlyMap<string, Widget>,
+  ): { canvas: Canvas; labels: Box } {
+    const canvas = new Canvas().absolute().inset(0).noPointer().z(5);
+    // A painter worker needs the desktop; a headless view (the tests'
+    // recording renderer) keeps the labels and draws no cords.
+    let worker: ReturnType<typeof canvasPainterWorker> | null = null;
+    try {
+      worker = canvasPainterWorker(canvas, new URL("./cords-worker.ts", import.meta.url));
+    } catch {
+      worker = null;
+    }
+    const labels = new Box().absolute().inset(0).noPointer().z(6).clip();
+    const layoutTick = signal(0);
+    const bump = () => layoutTick.set(layoutTick.get() + 1);
+    stage.onScroll(() => bump());
+    canvas.onResize(() => bump());
+    const rowLabel = (type: string, key: string): string =>
+      (types.get().has(type)
+        ? types
+            .get()
+            .type(type)
+            .props.find((p) => p.key === key)?.label
+        : undefined) ?? defaultRowLabel(type, key);
+    const all = computed(() => cordsFor(formId, form.doc.get(), rowLabel));
+    const onCycle = computed(
+      () => new Set(bindingCycles(formId, form.doc.get()).flatMap((c) => c.units)),
+    );
+    const shown = computed((): CordSpec[] => {
+      const list = all.get();
+      const every = showBindings.get() || altHeld.get();
+      const selected = new Set(form.selection.get());
+      const tray = form.selectedTray.get();
+      if (every && list.length <= CORD_CAP) return list;
+      const touches = (end: CordSpec["target"]) =>
+        end.kind === "control" ? selected.has(end.id) : tray === end.id;
+      return list.filter((c) => touches(c.target) || touches(c.source));
+    });
+    const labelById = new Map<string, Widget>();
+    let placing: ReturnType<typeof setTimeout> | null = null;
+    const place = () => {
+      placing = null;
+      let base: ReturnType<Widget["measure"]>;
+      try {
+        base = canvas.measure();
+      } catch {
+        return; // not on screen yet
+      }
+      if (!base.width || !base.height) return;
+      const placed = surface.placed();
+      let surfaceBounds: ReturnType<Widget["measure"]> | null = null;
+      try {
+        surfaceBounds = surface.measure();
+      } catch {
+        surfaceBounds = null;
+      }
+      const rectOf = (end: CordSpec["target"]) => {
+        if (end.kind === "control") {
+          const r = surfaceBounds ? absoluteRect(placed, end.id) : null;
+          if (!r || !surfaceBounds) return null;
+          return {
+            x: surfaceBounds.left - base.left + r.x,
+            y: surfaceBounds.top - base.top + r.y,
+            width: r.width,
+            height: r.height,
+          };
+        }
+        const chip = chips.get(end.id);
+        if (!chip) return null;
+        let m: ReturnType<Widget["measure"]>;
+        try {
+          m = chip.measure();
+        } catch {
+          return null;
+        }
+        return { x: m.left - base.left, y: m.top - base.top, width: m.width, height: m.height };
+      };
+      const cycles = onCycle.get();
+      const drawn: CordsMessage["cords"][number][] = [];
+      const seen = new Set<string>();
+      // Cords between the same two ends share a midpoint: their labels stack.
+      const stacked = new Map<string, number>();
+      for (const cord of shown.get()) {
+        const target = rectOf(cord.target);
+        const source = rectOf(cord.source);
+        if (!target || !source) continue;
+        const { from, to } = anchorsOf(target, source, cord.source.kind === "tray");
+        drawn.push({
+          id: cord.id,
+          from,
+          to,
+          state: cycles.has(cord.unit) ? "cycle" : "rest",
+          twoWay: cord.twoWay,
+        });
+        // The label rides the cord's midpoint, always horizontal.
+        const at = labelPoint(catenary(from, to));
+        let chip = labelById.get(cord.id);
+        if (!chip) {
+          chip = new Label(cord.label)
+            .absolute()
+            .pointerEvents("auto")
+            .size(11)
+            .padX(6)
+            .padY(1)
+            .rounded(4)
+            .background(cycles.has(cord.unit) ? danger(0.14) : accent(0.14))
+            .foreground(fg(0.9))
+            .ellipsis()
+            .maxW(220)
+            .tooltip(`${cord.label}${cycles.has(cord.unit) ? " — on a cycle" : ""}`)
+            .cursor("pointer")
+            .onClick(() => {
+              if (cord.target.kind === "control") form.selectOnly(cord.target.id);
+              else form.selectObject(cord.target.id);
+            });
+          labelById.set(cord.id, chip);
+        }
+        const pair = `${cord.target.kind}:${cord.target.id}|${cord.source.kind}:${cord.source.id}`;
+        const row = stacked.get(pair) ?? 0;
+        stacked.set(pair, row + 1);
+        chip.move(Math.round(at.x) - 40, Math.round(at.y) - 9 + row * 18);
+        seen.add(cord.id);
+      }
+      for (const [id, chip] of Array.from(labelById)) {
+        if (seen.has(id)) continue;
+        labelById.delete(id);
+        chip.dispose();
+      }
+      labels.replaceChildren([...labelById.values()]);
+      if (!worker) return;
+      worker.post({ cords: drawn } as unknown as JsonValue);
+      canvas.refresh();
+    };
+    // Measuring needs the layout settled: one place() per burst of changes.
+    effect(() => {
+      shown.get();
+      onCycle.get();
+      layoutTick.get();
+      if (placing !== null) clearTimeout(placing);
+      placing = setTimeout(place, 16);
+    });
+    canvas.own(() => {
+      if (placing !== null) clearTimeout(placing);
+    });
+    return { canvas, labels };
   }
 
   // ── The component tray (F16 § 4): a strip of chips under the form ─────────
@@ -1881,7 +2088,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // events, a Timer: its first event's handler), right-click: Rename, Delete,
   // Find Code Uses. Empty, it says where components come from. It is not a
   // dock panel: the tray belongs to the form it is under.
-  function buildTrayStrip(formId: string, form: WrenchStore): Box {
+  function buildTrayStrip(
+    formId: string,
+    form: WrenchStore,
+    chipWidgets?: Map<string, Widget>,
+  ): Box {
     const ids = computed(() => (form.doc.get().tray ?? []).map((t) => t.id));
     const rename = async (id: string): Promise<void> => {
       const item = trayItemById(form.doc.get(), id);
@@ -1943,6 +2154,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           .onClick(() => findUses(id)),
       ]);
     const chip = (id: string): Widget => {
+      const widget = chipWidget(id);
+      chipWidgets?.set(id, widget);
+      widget.own(() => {
+        if (chipWidgets?.get(id) === widget) chipWidgets.delete(id);
+      });
+      return widget;
+    };
+    const chipWidget = (id: string): Widget => {
       const item = computed(() => trayItemById(form.doc.get(), id));
       const kind = trayKind(untrack(() => item.get())?.kind ?? "");
       const selected = computed(() => form.selectedTray.get() === id);
@@ -3397,6 +3616,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "restart",
       "view-code",
       "view-object",
+      "show-bindings",
       "undo",
       "redo",
       "print",
@@ -3499,6 +3719,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
+  // Show Bindings (F16 § 8.1): the View row's state, in the status bar.
+  statusbar.child(
+    new StatusToggle({ icon: "link", tipOn: "Hide bindings", tipOff: "Show bindings" })
+      .bindPressed(showBindings)
+      .onToggle((on) => opts.saveSettings({ ...opts.settings.get(), showBindings: on })),
+  );
   // Panels▾: every dock panel, checked while it is open.
   statusbar.child(dock.panelsButton());
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.

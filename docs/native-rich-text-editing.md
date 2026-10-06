@@ -1764,3 +1764,27 @@ dependency counts and native capability admission are unchanged.
 All four configured gates pass: 7,142 tests, 45 conditional skips, zero failures,
 153,213 assertions across 838 files. The frozen native inventory check also
 passes with 94 apps and 2,327 evidence records.
+
+### Semantic caret decorations and scripts
+
+The shared session accepts explicit `typing-mark` intentions for underline,
+strike-through, subscript and superscript at a collapsed caret. Pending marks
+apply through the existing typing/composition path. Removal splits inherited
+semantic wrappers around inserted text; enabling subscript or superscript clears
+the opposing pending mark and removes its inherited wrapper on that text. The
+surrounding text, links and unique IDs remain intact. Preview stays outside
+committed bytes/history; commit is one transaction and undo restores exact source.
+
+This implements semantic HTML marks. CSS-derived decoration removal, implicit
+toggle state and production toolbar/input routing remain outstanding. In
+particular a retained author CSS decoration is not cleared by removing a U tag.
+This command must not be presented as complete effective-format parity.
+
+Three tests cover cancel/commit history, inherited underline removal through a
+link, selection and exclusive script switching. Seven real worker/browser checks
+verify provisional bytes, actual computed decorations/script alignment,
+neighboring text, caret, one-entry undo and exact-source restoration. These are
+synthetic browser checks, not physical IME or native Page acceptance.
+
+All four configured gates pass for this step: 7,145 tests, 45 conditional skips,
+zero failures and 153,224 assertions across 839 files.

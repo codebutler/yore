@@ -346,6 +346,10 @@ export function richFontChoiceAttributes(choice: RichFontChoice): Readonly<Recor
 export interface RichTypingFont {
   readonly bold?: boolean;
   readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikeThrough?: boolean;
+  readonly subscript?: boolean;
+  readonly superscript?: boolean;
   readonly family?: string;
   readonly size?: number;
   readonly color?: ThemeColor;

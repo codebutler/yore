@@ -53,6 +53,11 @@ type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
   | { readonly type: "text-color"; readonly color: ThemeColor }
+  | {
+      readonly type: "typing-mark";
+      readonly mark: "underline" | "strikeThrough" | "subscript" | "superscript";
+      readonly enabled: boolean;
+    }
   | { readonly type: "font-choice"; readonly choice: RichFontChoice }
   | ({ readonly type: "set-link" } & Parameters<typeof setRichLink>[1])
   | { readonly type: "toggle-list"; readonly kind: "UL" | "OL" }
@@ -98,6 +103,7 @@ export type RichEditingInput = Extract<
       | "create-list"
       | "align-block"
       | "format-block"
+      | "typing-mark"
       | "text-color"
       | "font-choice"
       | "format-font"
@@ -167,6 +173,7 @@ export class RichEditingSession {
       case "create-list":
       case "align-block":
       case "format-block":
+      case "typing-mark":
       case "text-color":
       case "font-choice":
       case "format-font":
@@ -260,6 +267,22 @@ export class RichEditingSession {
       case "format-block":
         next = formatRichBlock(before, command.tag, this.#options);
         break;
+      case "typing-mark": {
+        if (before.current.selection.anchor !== before.current.selection.focus)
+          throw new Error("Typing mark requires a collapsed caret");
+        if (
+          !["underline", "strikeThrough", "subscript", "superscript"].includes(command.mark) ||
+          typeof command.enabled !== "boolean"
+        )
+          throw new Error("Invalid typing mark command");
+        typingFont = Object.freeze({
+          ...typingFont,
+          [command.mark]: command.enabled,
+          ...(command.enabled && command.mark === "subscript" ? { superscript: false } : {}),
+          ...(command.enabled && command.mark === "superscript" ? { subscript: false } : {}),
+        });
+        break;
+      }
       case "text-color": {
         const color = normalizeRichTextColor(command.color);
         if ("token" in color && color.token === "inherit")

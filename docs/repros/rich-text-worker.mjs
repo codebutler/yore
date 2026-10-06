@@ -732,3 +732,32 @@ export async function probeRichTextColorImportExport() {
     return { imported, standalone, restored, live, atomicRejection: rejected && surface.getHtml() === before };
   } finally { surface.dispose(); host.remove(); }
 }
+
+export async function probeRichTypingMarks() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); host.className = "yore-selectable"; document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  const source = '<p><sub>ab</sub></p>';
+  try {
+    const initial = await controller.open(source);
+    await controller.apply({ session: controller.session, baseRevision: initial.state.revision, command: { type: "select", selection: { anchor: 1, focus: 1 } } });
+    await controller.input({ type: "typing-mark", mark: "superscript", enabled: true });
+    await controller.input({ type: "typing-mark", mark: "underline", enabled: true });
+    await controller.input({ type: "typing-mark", mark: "strikeThrough", enabled: true });
+    const preview = await controller.input({ type: "preedit", text: "字", start: 1, length: 0 });
+    const provisional = preview.current.source === source && preview.undo.length === 0;
+    const committed = await controller.input({ type: "commit-composition" });
+    const script = host.querySelector("sup");
+    const scriptPaint = getComputedStyle(script).verticalAlign === "super";
+    const decorations = getComputedStyle(host.querySelector("u")).textDecorationLine.includes("underline") && getComputedStyle(host.querySelector("s")).textDecorationLine.includes("line-through");
+    const neighbors = [...host.querySelectorAll("sub")].map(el => el.textContent).join("") === "ab";
+    const caret = committed.state.selection.anchor === 2 && committed.state.selection.focus === 2;
+    const undo = committed.undo.length === 1;
+    const restored = await controller.input({ type: "undo" });
+    return { provisional, scriptPaint, decorations, neighbors, caret, undo, exactSource: restored.current.source === source };
+  } finally { await controller.dispose(); host.remove(); }
+}

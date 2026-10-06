@@ -4,7 +4,8 @@ import {
 } from "../../../platform/renderer/rich-text-style.ts";
 import type { RichHtmlNode } from "./html.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { richTreePoint } from "./selection.ts";
+import { richTreePoint, richSelectionPoints } from "./selection.ts";
+import { setRichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf } from "./range.ts";
 import {
   transactRichDocument,
@@ -59,6 +60,33 @@ export function previewRichComposition(
   if (!result.inserted) throw new Error("Rich composition lost its inserted text span");
   const inserted = result.copyOf(candidate);
   if (!inserted) throw new Error("Rich composition lost its candidate node");
+  let root = result.root;
+  // Remove opposing semantic marks before adding one: sub/superscript are
+  // exclusive and inherited wrappers must split around the inserted candidate.
+  const marks = ["underline", "strikeThrough", "subscript", "superscript"] as const;
+  for (const enabled of [false, true]) {
+    for (const mark of marks) {
+      if (text.length && typingFont[mark] === enabled)
+        root = setRichInlineMark(
+          root,
+          { from: result.inserted.start, to: result.inserted.start + text.length },
+          mark,
+          enabled,
+          options.offsets,
+        );
+    }
+  }
+  const nextSelection = {
+    anchor: result.inserted.start + start,
+    focus: result.inserted.start + start + length,
+  };
+  const treeSelection =
+    root === result.root
+      ? {
+          anchor: richTreePoint(root, inserted, start),
+          focus: richTreePoint(root, inserted, start + length),
+        }
+      : richSelectionPoints(root, nextSelection, options.offsets);
   const document = transactRichDocument(
     base,
     {
@@ -70,17 +98,11 @@ export function previewRichComposition(
           path: [],
           from: 0,
           to: base.current.root.childNodes.length,
-          children: result.root.childNodes,
+          children: root.childNodes,
         },
       ],
-      treeSelection: {
-        anchor: richTreePoint(result.root, inserted, start),
-        focus: richTreePoint(result.root, inserted, start + length),
-      },
-      selection: {
-        anchor: result.inserted.start + start,
-        focus: result.inserted.start + start + length,
-      },
+      treeSelection,
+      selection: nextSelection,
     },
     options,
   );

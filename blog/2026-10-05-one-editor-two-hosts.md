@@ -1168,3 +1168,11 @@ cannot promise that synchronously. Page now awaits confirmed content and checks
 that its owner is still alive. Injecting a delayed receipt into the actual open
 journey verified the wait; a rejected receipt preserved both the original failure
 and file bytes and retired the failed window.
+
+Caret decorations revealed why typing styles need structural editing too. Adding
+`text-decoration: none` inside an underlined ancestor does not remove its line.
+For semantic HTML marks, the shared insertion path instead splits the inherited
+wrapper around the new text. Subscript/superscript use the same approach to keep
+both scripts from accumulating. Composition previews still start from the
+original document, so committing adds one undo step and cancellation adds none.
+Author CSS and toolbar toggle queries still need their own effective-style work.

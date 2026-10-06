@@ -1,0 +1,20 @@
+docs/superpowers/plans/2026-10-06-document-layout-phase4-persistence.md
+  s_c4b48ba8b8282d::t_3d3b511f61bc0a 1-85
+  s_c4b48ba8b8282d::t_1c52144edbf193 86-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a0e57c18990e873b61ebec5534dcf3b8bcf16465",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

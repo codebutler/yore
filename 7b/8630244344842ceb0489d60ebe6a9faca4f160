@@ -1,0 +1,42 @@
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_be73263a2900b9 183-189
+sdk/platform/renderer/dom/compositor.ts
+  s_6e03fa3fb4523e::t_be73263a2900b9 323
+scripts/e2e/fixtures/gecko-repaint.html
+  s_6e03fa3fb4523e::t_5638c86553277c 1-32
+sdk/platform/vendors/gecko-boot.ts
+  s_6e03fa3fb4523e::t_ca5002fd299a50 50,109,152
+docs/gecko/repaint-direct-control.json
+  s_6e03fa3fb4523e::t_7c39b144c634a0 1-236
+docs/gecko/repaint-baseline.json
+  s_6e03fa3fb4523e::t_7c39b144c634a0 1-135
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_473361656c9d57 105-111,113-116,118-146
+  s_6e03fa3fb4523e::t_df107b919284cf 112,117
+sdk/platform/renderer/dom/engine-surface.ts
+  s_6e03fa3fb4523e::t_ca5002fd299a50 7,28-29,162-166
+scripts/e2e/surf-gecko-lifecycle-probe.mjs
+  s_6e03fa3fb4523e::t_2dce10e08dfa61 152,160-161
+  s_6e03fa3fb4523e::t_e180d17122d518 162
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_473361656c9d57 644-679
+scripts/e2e/surf-gecko-repaint-probe.mjs
+  s_6e03fa3fb4523e::t_5638c86553277c 1-109,112-146,148-221,225-240
+  s_6e03fa3fb4523e::t_7ae1d3cda35817 110-111,147,222-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b8630244344842ceb0489d60ebe6a9faca4f160",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

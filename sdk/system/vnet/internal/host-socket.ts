@@ -12,6 +12,8 @@ export interface HostSocket {
 export interface ByteDuplex {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
+  /** Close both TCP directions, including unread response data. */
+  close?(): void | Promise<void>;
 }
 
 export function adaptByteStream(duplex: ByteDuplex): HostSocket {
@@ -28,6 +30,17 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
     close() {
       if (closed) return;
       closed = true;
+      if (duplex.close) {
+        // A canceled request must release the connection, not leave its peer
+        // sending into a readable stream that no longer advances the TCP window.
+        // tcpip.js exposes full close separately from writable's half-close.
+        try {
+          void Promise.resolve(duplex.close()).catch(() => {});
+        } catch {
+          /* best-effort teardown */
+        }
+        return;
+      }
       writer.close().catch(() => {});
       reader.cancel().catch(() => {});
     },

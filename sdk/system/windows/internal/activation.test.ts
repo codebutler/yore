@@ -57,6 +57,7 @@ function fakeWindow(options: {
     dispose?: () => void;
   } = {};
   const window = {
+    _presentationAlive: () => lifecycle !== "disposed",
     get lifecycle() {
       return lifecycle;
     },

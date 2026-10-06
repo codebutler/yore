@@ -1,0 +1,13 @@
+diff --git a/ttsapi.js b/ttsapi.js
+index 82b32ed438c6d52420811c15085ec5af33e2a225..c6192442393e3365326d73b1b01a8aa87b362419 100644
+--- a/ttsapi.js
++++ b/ttsapi.js
+@@ -4511,7 +4511,7 @@ unexportedSymbols.forEach(unexportedRuntimeSymbol);
+ function checkIncomingModuleAPI() {
+   ignoredModuleProp('fetchSettings');
+ }
+-function js_audio_callback(data,length,phoneme,buffer_position) { if (window.onPhoneCallback) { window.onPhoneCallback(phoneme); } }
++function js_audio_callback(data,length,phoneme,buffer_position) { if (typeof globalThis.onPhoneCallback === "function") { globalThis.onPhoneCallback(phoneme); } }
+ 
+ // Imports from the Wasm binary.
+ var _audio_callback = Module['_audio_callback'] = makeInvalidEarlyAccess('_audio_callback');

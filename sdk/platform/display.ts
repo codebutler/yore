@@ -1,3 +1,4 @@
+import { documentControlBounds } from "./renderer/dom/document-state.ts";
 // Host display capabilities exposed as value-level geometry and signals.
 
 export type Dispose = () => void;
@@ -39,15 +40,5 @@ export function onWindowResize(fn: () => void): Dispose {
 /** Current page-space bounds of a renderer-owned control id. */
 export function controlBounds(id: string): ControlBounds | null {
   if (current) return current.controlBounds(id);
-  const element = document.getElementById(id);
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  return {
-    left: rect.left,
-    top: rect.top,
-    right: rect.right,
-    bottom: rect.bottom,
-    width: rect.width,
-    height: rect.height,
-  };
+  return documentControlBounds(id);
 }

@@ -1,3 +1,4 @@
+import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -5,7 +6,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { signal } from "../../std/signal.ts";
 import type { LayoutState, Length, RenderPatch } from "./types.ts";
 import { Grid } from "../../gui/internal/widgets/grid.ts";
-import { hexColor, length } from "../../gui/internal/widgets/widget.ts";
+import { hexColor } from "../../gui/internal/widgets/widget.ts";
 import { Row } from "../../gui/internal/widgets/row.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Label } from "../../gui/internal/widgets/label.ts";
@@ -203,8 +204,8 @@ test("calculated percentage tracks use the definite grid content box through res
     .h(100)
     .p(10)
     .border(hexColor("#000"), 2)
-    .gridTracks([length("calc(50% - 10px)"), { unit: "fraction", value: 1 }])
-    .gridRows([length("calc(50% - 5px)"), { unit: "fraction", value: 1 }])
+    .gridTracks([calculatedLength(percent(50), "subtract", px(10)), { unit: "fraction", value: 1 }])
+    .gridRows([calculatedLength(percent(50), "subtract", px(5)), { unit: "fraction", value: 1 }])
     .child(a)
     .child(b)
     .child(c)
@@ -232,7 +233,7 @@ test("a calculated track in an explicitly sized nested grid uses its own content
     b = new Column().h(10);
   const nested = new Grid()
     .w("50%")
-    .gridTracks([length("calc(50% - 5px)"), { unit: "fraction", value: 1 }])
+    .gridTracks([calculatedLength(percent(50), "subtract", px(5)), { unit: "fraction", value: 1 }])
     .child(a)
     .child(b);
   const root = new Grid()
@@ -258,7 +259,7 @@ test("calculated percentage tracks use the final intrinsic grid size", () => {
   const b = new Column().w(40).h(10);
   const root = new Grid()
     .w("max-content")
-    .gridTracks([length("calc(50% + 10px)"), { unit: "max-content" }])
+    .gridTracks([calculatedLength(percent(50), "add", px(10)), { unit: "max-content" }])
     .child(a)
     .child(b);
   const { renderer, tree, dispose } = mountGrid(root);

@@ -32,7 +32,7 @@ export interface WindowManifest {
   alwaysOnTop?: boolean;
   modal?: boolean;
   sheet?: Window | null;
-  classNames?: string;
+  dialog?: "alert" | "resizable" | "floating";
   trayId?: string;
   aspectBody?: string;
   exactInitialSize?: boolean;
@@ -48,6 +48,8 @@ export interface WindowManifest {
   userClosed?: boolean;
   group?: string;
   groupLead?: boolean;
+  /** Keep subordinate members visible when the application stacks its group on phones. */
+  mobileGroupStack?: boolean;
   independentClose?: boolean;
   mobileClusterSeparator?: "subtle" | "strong";
   dockTo?: string;

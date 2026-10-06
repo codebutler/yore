@@ -19,6 +19,17 @@ export const Lists = defineService("Lists", {
               id: t.string,
               label: t.string,
               icon: t.optional(t.string),
+              glyph: t.optional(
+                t.record(
+                  {
+                    base: t.optional(t.string),
+                    inside: t.optional(t.string),
+                    overlay: t.optional(t.string),
+                    img: t.optional(t.string),
+                  },
+                  "TreeNodeGlyph",
+                ),
+              ),
               count: t.optional(t.num),
               children: t.optional(t.list(t.record())),
               muted: t.optional(t.bool),

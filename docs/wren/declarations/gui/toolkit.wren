@@ -241,6 +241,13 @@ class Toolkit {
   // Opens a popover on the desktop's floating layer.
   static openPopover(options as PopoverOptions) as Popover
 
+  // Combine two semantic lengths with addition or subtraction. Both renderers
+  // resolve the expression against the same containing geometry.
+  static calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length
+
+  // Read a host safe-area inset as a semantic length.
+  static environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length
+
   // The length the layout picks ("auto").
   static autoLength() as Length
 

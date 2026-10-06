@@ -64,6 +64,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
@@ -158,6 +159,7 @@ export type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceOptions,
   TerminalSurfaceSize,
@@ -1386,6 +1388,7 @@ export interface InteractionState {
   readonly terminalLink?: boolean;
   readonly terminalMarks?: boolean;
   readonly terminalViewport?: boolean;
+  readonly terminalSearch?: boolean;
   readonly terminalKey?: boolean;
   readonly mediaLoaded?: boolean;
   readonly mediaTime?: boolean;
@@ -1792,6 +1795,8 @@ export type WidgetEvent =
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
+      /** Exact toolkit target captured before asynchronous external reads. */
+      readonly targetRevision?: number;
       /** Where it was dropped, in client coordinates. */
       readonly point: { readonly x: number; readonly y: number };
       readonly drop:
@@ -2008,6 +2013,11 @@ export type WidgetEvent =
       readonly type: "terminal-viewport";
       readonly id: WidgetId;
       readonly viewport: TerminalViewport;
+    }
+  | {
+      readonly type: "terminal-search";
+      readonly id: WidgetId;
+      readonly result: TerminalSearchResult;
     }
   | {
       readonly type: "terminal-key";
@@ -2270,6 +2280,7 @@ export type WidgetEventResponse =
   | {
       readonly type: "file-drop-over";
       readonly accepted: boolean;
+      readonly targetRevision?: number;
       readonly effect: "copy" | "move" | "link" | "none";
     }
   | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }

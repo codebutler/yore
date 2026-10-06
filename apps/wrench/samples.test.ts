@@ -167,6 +167,14 @@ test("every sample is in canonical form: parse → write gives the same bytes", 
   }
 });
 
+test("every sample carries its own name, so it never opens as its draft's", async () => {
+  // A sample opens as a new draft; with no project name the Project tree and
+  // Program.title fall back to the draft's file name ("Draft").
+  const { SAMPLES } = await import("./sample-catalog.ts");
+  const unnamed = SAMPLES.filter((s) => !loadProject(s.file).project.name).map((s) => s.file);
+  expect(unnamed).toEqual([]);
+});
+
 describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");

@@ -1,3 +1,5 @@
+import { createBrowserDatabaseCache } from "../../database.ts";
+
 // sdk/system/nostr/internal/audit.ts — local audit log of Blossom (and future) media uploads.
 // IndexedDB-backed in the browser; in-memory Map under bun test (no IDB).
 // Settings → Nostr lists these rows and can request per-server DELETE;
@@ -27,25 +29,22 @@ export interface UploadAuditRow {
 const memory = new Map<string, UploadAuditRow>();
 const useMemory = typeof indexedDB === "undefined";
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        const store = db.createObjectStore(STORE, { keyPath: "id" });
-        store.createIndex("uploadedAt", "uploadedAt");
-        store.createIndex("sha256", "sha256");
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("yore-nostr open failed"));
-  });
-  return dbPromise;
-}
+const openDb = createBrowserDatabaseCache(
+  () =>
+    new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          const store = db.createObjectStore(STORE, { keyPath: "id" });
+          store.createIndex("uploadedAt", "uploadedAt");
+          store.createIndex("sha256", "sha256");
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("yore-nostr open failed"));
+    }),
+);
 
 function reqP<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -128,23 +127,16 @@ export async function removeUploadRow(id: string): Promise<void> {
   await reqP(db.transaction(STORE, "readwrite").objectStore(STORE).delete(id));
 }
 
-/** Test helper — clear memory / drop the DB. */
+/** Test helper — clear stored audit rows. */
 export async function _resetAuditDbForTests(): Promise<void> {
   memory.clear();
   if (useMemory) return;
-  if (dbPromise) {
-    try {
-      const db = await dbPromise;
-      db.close();
-    } catch {
-      /* ignore */
-    }
-    dbPromise = null;
-  }
+  const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const req = indexedDB.deleteDatabase(DB_NAME);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => resolve();
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }

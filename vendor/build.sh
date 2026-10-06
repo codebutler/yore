@@ -231,6 +231,12 @@ same commit. pc applies no local tcpip.js source or binary patch stack.
 EOF
   fi
 
+  # Preserve separately reviewed provenance (including non-package assets).
+  if [[ -f "$subdir/NOTICE" ]]; then
+    printf '\n' >> "$subdir/LICENSE"
+    cat "$subdir/NOTICE" >> "$subdir/LICENSE"
+  fi
+
   log "$name done — $(wc -c < "$out") bytes"
 done
 

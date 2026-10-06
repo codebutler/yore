@@ -25,7 +25,7 @@ try {
   const initialSize = await page.evaluate(async () => {
     const [{ TerminalSurface, rgbColor }, { DomWidgetRenderer }] = await Promise.all([
       import("/sdk/gui/toolkit.ts"),
-      import("/sdk/platform/renderer/dom-renderer.ts"),
+      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
     ]);
     const shell = document.createElement("div");
     shell.id = "retained-terminal-shell";

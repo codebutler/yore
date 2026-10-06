@@ -131,7 +131,7 @@ interface AudioMsg {
   channels: Float32Array<ArrayBuffer>[];
 }
 interface TextMsg {
-  type: "scrap-put" | "err" | "log";
+  type: "scrap-put" | "err" | "log" | "stderr";
   text: string;
 }
 interface PlainMsg {
@@ -244,6 +244,7 @@ export function createExecutorDriver(
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
+  cleanups.push(() => pcmPlayer.close());
 
   type VfsModule = typeof VfsModuleNamespace;
 
@@ -511,6 +512,7 @@ export function createExecutorDriver(
     // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
     // narrates every socket call it services ([mactcp] lines, #711).
     if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
+    if (debugFlag("yore.executor.rootlessDebug")) env.YORE_VIDEO_DEBUG = "1";
     // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
     // in-engine MacTCP boot self-test (#711). Test harness only.
     const selftest = readLocalStorage("yore.executor.netSelfTest");
@@ -622,7 +624,7 @@ export function createExecutorDriver(
             sabModule?.setBuffer(m.sab);
             break;
           case "audio":
-            pcmPlayer.play(m.sampleRate, m.channels);
+            if (!exited) pcmPlayer.play(m.sampleRate, m.channels);
             break;
           case "scrap-put":
             void copyText(m.text);
@@ -636,6 +638,9 @@ export function createExecutorDriver(
             break;
           case "log":
             console.log("[executor]", m.text);
+            break;
+          case "stderr":
+            console.warn("[executor]", m.text);
             break;
         }
       };
@@ -696,6 +701,7 @@ export function createExecutorDriver(
     // Latch `exited` so a late guest-exit message can't re-enter
     // handleGuestExit after we've torn down.
     exited = true;
+    pcmPlayer.close();
     // The app registry removes Executor's Yore windows synchronously, while
     // the worker gets up to three seconds below to flush IDBFS and stop its
     // pthreads.  Stop the rootless compositor before that wait: otherwise its

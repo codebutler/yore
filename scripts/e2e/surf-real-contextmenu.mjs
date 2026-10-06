@@ -118,7 +118,6 @@ await page.evaluate(async () => {
   const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.show();
-  await surf.open({ url: "about:flags?gecko=1" });
   void surf.open({ url: "file:///Home/Documents/gecko-link.html" });
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });

@@ -12,7 +12,7 @@ import {
   splitKeyframesRules,
   transitionValue,
   LAYER_ORDER,
-} from "../platform/renderer/style-rule.ts";
+} from "../platform/renderer/dom/style-rule.ts";
 
 test("cssText: plain properties serialize as flat declarations", () => {
   const css = cssText(".foo", { color: "red", "font-size": "13px" });

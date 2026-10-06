@@ -34,6 +34,14 @@ class Program {
   // Unload handlers (VB's End); a script stops where it is.
   static end()
 
+  // A file that sits beside the program's project, by its name there: its
+  // bytes, as a String of bytes.
+  static resource(name as String) as Bytes
+
+  // A resource name as Program.resource takes it, or an error saying why not:
+  // a relative path of plain names that stays inside the project's folder.
+  static checkResourceName(name as String) as String
+
   // Calls handler with each set of files the desktop asks the program to
   // open.
   static onOpen(handler as Fn(OpenEvent))

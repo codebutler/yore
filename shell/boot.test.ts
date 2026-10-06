@@ -33,7 +33,11 @@ module("sdk/system/dialog/internal/file-picker-browse.ts", { providePickerBrowse
 module("shell/startup.ts", { runStartupItems: async () => {} });
 module("sdk/system/apps.ts", { startAppProviders: async () => {} });
 module("sdk/system/screensaver/internal/policy.ts", { initScreensaver: install("saver") });
-module("shell/screensaver-runner.ts", { runSaver: () => {}, isSaverActive: () => false });
+module("shell/screensaver-runner.ts", {
+  runSaver: () => {},
+  isSaverActive: () => false,
+  disposeScreensaverRunner: () => {},
+});
 module("sdk/system/keyboard.ts", { pushHandler: () => () => {} });
 module("sdk/gui/internal/painter-workers.ts", { providePainterWorkers: () => {} });
 module("sdk/platform/drawing/painter-worker-host.ts", { spawnPainterWorker: () => {} });
@@ -61,10 +65,10 @@ module("sdk/system/files/internal/host-mount.ts", {
     calls.push("remount-finished");
   },
 });
-module("sdk/platform/compositor.ts", { installDesktopHost: () => {} });
+module("sdk/platform/renderer/dom/compositor.ts", { installDesktopHost: () => {} });
 module("shell/boot-session.ts", { reportBootPhase: () => {} });
 module("shell/cyber-fx/index.ts", { installCyberFx: () => {} });
-module("sdk/platform/renderer/desktop-bootstrap.ts", {
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", {
   prepareGridHighlightTitles: () => {}, notifyDesktopHostLayoutChanged: () => {},
 });
 let finishRestore;

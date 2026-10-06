@@ -8,7 +8,7 @@ import {
   TOPIC_WINDOWS_CHANGED,
   activeSemanticWindow,
 } from "../sdk/system/windows/internal/index.ts";
-import { dialogPolicyState } from "../sdk/platform/renderer/dialog-host.ts";
+import { dialogPolicyState } from "../sdk/platform/renderer/dom/dialog-host.ts";
 import { onAwarenessActivity } from "../sdk/platform/input.ts";
 import { networkState } from "../sdk/system/yorenet.ts";
 import { activityProp } from "../sdk/system/awareness/internal/activity.ts";

@@ -531,3 +531,80 @@ describe("native SQLite userFS schema and root ownership", () => {
     unchanged.close();
   });
 });
+
+test("schema 1 upgrades additively without rewriting records, versions, or blob bytes", async () => {
+  const root = newRoot("schema-one-history");
+  const path = databasePath(root);
+  const old = new Database(path, { create: true });
+  old.exec(await Bun.file(new URL("./fixtures/user-fs-v1.sql", import.meta.url)).text());
+  old.exec("PRAGMA application_id=1498760787; PRAGMA user_version=1;");
+  old
+    .query("INSERT INTO metadata VALUES (?,?),(?,?)")
+    .run("schema_version", "1", "codec_version", "1");
+  const rootPayload = JSON.stringify(["object", []]);
+  const payload = JSON.stringify([
+    "object",
+    [
+      ["body", ["string", "current"]],
+      ["blob", ["blob", "old-blob"]],
+    ],
+  ]);
+  const snapshot = JSON.stringify([
+    "object",
+    [
+      ["id", ["string", "old-file"]],
+      ["parentId", ["string", "__root__"]],
+      ["name", ["string", "old.bin"]],
+      ["type", ["string", "file"]],
+      ["modifiedAt", ["number", 123]],
+      ["body", ["string", "previous"]],
+      ["blob", ["blob", "old-blob"]],
+    ],
+  ]);
+  old
+    .query("INSERT INTO records VALUES (?,?,?,?,?,?)")
+    .run("__root__", null, "", "folder", 1, rootPayload);
+  old
+    .query("INSERT INTO records VALUES (?,?,?,?,?,?)")
+    .run("old-file", "__root__", "old.bin", "file", 456, payload);
+  old
+    .query("INSERT INTO blobs VALUES (?,?,?,?)")
+    .run("old-blob", "application/octet-stream", 4, new Uint8Array([0, 255, 128, 7]));
+  old
+    .query("INSERT INTO versions(vid,record_id,ts,size,snapshot) VALUES (?,?,?,?,?)")
+    .run(42, "old-file", 123, 4, snapshot);
+  old.exec(
+    "INSERT INTO record_blobs VALUES ('old-file','old-blob'); INSERT INTO version_blobs VALUES (42,'old-blob');",
+  );
+  old.close();
+  const fs = createNativeSqliteUserFs({ rootDirectory: root });
+  try {
+    await fs.init();
+    expect((await fs.read("/old.bin")).id).toBe("old-file");
+    expect((await fs.read("/old.bin")).body).toBe("current");
+    const version = await fs.readVersionById("old-file", 42);
+    expect(version?.snapshot.body).toBe("previous");
+    expect([...new Uint8Array(await version!.snapshot.blob!.arrayBuffer())]).toEqual([
+      0, 255, 128, 7,
+    ]);
+    const inspect = new Database(path, { readonly: true });
+    try {
+      expect(inspect.query("SELECT payload FROM records WHERE id='old-file'").get()).toEqual({
+        payload,
+      });
+      expect(inspect.query("SELECT snapshot FROM versions WHERE vid=42").get()).toEqual({
+        snapshot,
+      });
+      expect(inspect.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+      expect(inspect.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+    } finally {
+      inspect.close();
+    }
+    const session = await fs.beginSessionById("old-file", { app: "brush" });
+    await fs.restoreVersionById("old-file", 42, { session: session.sid });
+    await fs.endSession(session.sid);
+    expect((await fs.readById("old-file")).body).toBe("previous");
+  } finally {
+    await fs.dispose();
+  }
+});

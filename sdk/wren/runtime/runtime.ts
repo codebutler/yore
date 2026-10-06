@@ -102,6 +102,8 @@ import {
   type DesktopLayerKind,
 } from "../../system/wallpaper/internal/desktop-layer.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
+import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
+import { onWindowBlur } from "../../platform/input.ts";
 import { Box, Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
@@ -125,6 +127,7 @@ import {
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
+import { YoreError } from "../../std/errors.ts";
 import { attachDocument } from "../../gui/internal/document.ts";
 import {
   buildDocumentExport,
@@ -391,6 +394,10 @@ export interface RunInfo {
   /** Reads a library's text (F12); the VFS by default. A made app reads the
    *  copies Make App kept first. */
   readonly readLibrary?: LibraryReader;
+  /** Program.resource: reads a file beside the project by its checked
+   *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
+   *  app has none unless it ships with the desktop (made-app.ts). */
+  readonly readResource?: (name: string) => Promise<Uint8Array>;
   /** A made game, wallpaper or screensaver (G5): the first form shown is
    *  put full-desktop as that kind's layer instead of in a window, sized to
    *  the desktop (its anchored controls follow). `onExit` is the user
@@ -529,6 +536,9 @@ interface RunForm {
   /** Which control's host a key stroke came up through (set by the control's
    *  own report, read by the window's handler for the same stroke). */
   keyFrom: RunControl | null;
+  /** Keys it heard go down and not yet up: released (KeyUp) when its window
+   *  stops being the active one or the page loses focus. */
+  readonly heldKeys: HeldKeys<RunControl | null, KeyStrokeSample>;
   /** Where the pointer last was over the form, in form coordinates (a
    *  click on the form itself is reported there). */
   pointer: { x: number; y: number } | null;
@@ -625,6 +635,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       modal: false,
       focusedId: null,
       keyFrom: null,
+      heldKeys: createHeldKeys<RunControl | null, KeyStrokeSample>(),
       pointer: null,
       menus: null,
       document: null,
@@ -1232,6 +1243,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
+    // A key held when another window is clicked is released there: the form
+    // hears its KeyUp now, not never.
+    win.onActiveChange((active) => {
+      if (!active) releaseHeldKeys(f);
+    });
     // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
     // document's own history, over its value.
     if (f.document && f.inode) {
@@ -1852,6 +1868,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
   const runLifetime = new AbortController();
+  // The page lost the keyboard (another browser tab, another program): every
+  // form's held keys are released.
+  const stopBlur = onWindowBlur(() => {
+    for (const f of forms.values()) releaseHeldKeys(f);
+  });
+  runLifetime.signal.addEventListener("abort", stopBlur, { once: true });
   // A window code showed outside any form's event (Main.run()'s) keeps the
   // program running; when the last one closes, the next step may end it.
   onKeptWindowClosed(runLifetime.signal, () => {
@@ -1863,6 +1885,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!life) formLifetimes.set(id, (life = new AbortController()));
     return life.signal;
   }
+  // Program.resource: an IDE run reads beside the project's file.
+  const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
+  const readResource =
+    info.readResource ??
+    (info.mode === "ide" && folder
+      ? async (name: string) => {
+          const path = `${folder}/${name}`;
+          if (!(await browserVfs.stat(path)))
+            throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+          return new Uint8Array(await (await browserVfs.readBlob(path)).arrayBuffer());
+        }
+      : undefined);
   // The program Program answers for: the project (a made app's, too).
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
@@ -1870,6 +1904,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
+    ...(readResource ? { resource: readResource } : {}),
   });
   function caller(): Omit<Caller, "environment"> {
     return {
@@ -2387,11 +2422,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  reported which control it came up through. A KeyDown with a handler may
    *  be HELD (run-bridge's holdKey): consumed now, and its default applied
    *  only after the handlers ran without preventDefault(). */
+  /** The form hears KeyUp for every key still held (its window stopped
+   *  being the active one, or the page lost focus). */
+  function releaseHeldKeys(f: RunForm): void {
+    const held = f.heldKeys.release();
+    if (state !== "running" || !held.length) return;
+    dbg(
+      "release held keys",
+      f.form.name,
+      held.map((h) => h.sample.key),
+    );
+    for (const { sample, from } of held) raiseKey(f, from, sample);
+  }
+
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
     dbg("window key", f.form.name, sample);
     const from = f.keyFrom;
     f.keyFrom = null;
     if (state !== "running") return false;
+    f.heldKeys.note(sample, from);
     if (sample.kind === "up") {
       raiseKey(f, from, sample);
       return false;

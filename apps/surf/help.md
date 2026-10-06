@@ -1,7 +1,8 @@
 # Surf
 
 Surf is the browser for the **YoreNet** web — pages other people publish
-from their own machines, plus local files.
+from their own machines, local files, and the wider web. All pages render in
+Gecko (Firefox compiled to WebAssembly). The engine installs on first use.
 
 ## Addresses
 
@@ -11,6 +12,8 @@ Type an address into the bar at the top and press `Enter`:
   name resolves to that peer's key automatically.
 - `file:///Home/…` — open a local file (for example a `.md` or `.html`
   document from your Documents folder).
+- `https://example.com/` — a website on the internet. Enable the internet
+  uplink in Settings → Network when prompted.
 - A bare server name — Surf treats it as `yore://<name>/`.
 
 ## Navigation
@@ -23,8 +26,9 @@ Type an address into the bar at the top and press `Enter`:
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as
-written. Pages run in a sandbox, so scripts on a page can't touch your
-system.
+written. Published YoreNet pages block client JavaScript; their Wren scripts
+run on the publisher. Local and internet pages can run JavaScript inside
+Gecko, isolated from the desktop. Form controls follow your theme and accent.
 
 ## Scripting
 

@@ -377,8 +377,8 @@ function createManager() {
     bin: string;
     seedKey: string;
     bpp?: "1" | "32";
-    previousSeedKey?: string;
-    upgradeFromRsrcSha256?: string;
+    previousSeedKeys?: string[];
+    upgradeFromRsrcSha256?: string[];
   }[] = [
     {
       name: "TeachText",
@@ -403,9 +403,12 @@ function createManager() {
     {
       name: "Wallops",
       bin: "Wallops.bin",
-      seedKey: "yore.executor.seed.WallopsBuzz",
-      previousSeedKey: "yore.executor.seed.Wallops",
-      upgradeFromRsrcSha256: "a7332c039677e14ea756e390cef9db84a54ea916ede32ddef65f64e2215903f3",
+      seedKey: "yore.executor.seed.WallopsOriginalCode",
+      previousSeedKeys: ["yore.executor.seed.WallopsBuzz", "yore.executor.seed.Wallops"],
+      upgradeFromRsrcSha256: [
+        "d19d505441df55818c7450d233d438e0e42b9be3d067916b4cf5ab1ae7d9612c",
+        "a7332c039677e14ea756e390cef9db84a54ea916ede32ddef65f64e2215903f3",
+      ],
     },
   ];
 
@@ -440,13 +443,12 @@ function createManager() {
     try {
       const dst = MAC_DIR + "/" + app.name;
       const existing = await vfs.stat(dst).catch(() => null);
-      const previousSeeded = app.previousSeedKey
-        ? readLocalStorageResult(app.previousSeedKey).value === "1"
-        : false;
+      const previousSeeded =
+        app.previousSeedKeys?.some((key) => readLocalStorageResult(key).value === "1") ?? false;
 
       if (existing && previousSeeded && app.upgradeFromRsrcSha256) {
         const fork = await vfs.readFork(dst, "rsrc");
-        if (fork && (await blobSha256(fork)) === app.upgradeFromRsrcSha256) {
+        if (fork && app.upgradeFromRsrcSha256.includes(await blobSha256(fork))) {
           await vfs.write(dst, await bundledRecord(app));
         }
       } else if (!existing && !previousSeeded) {

@@ -428,3 +428,30 @@ describe("retained Yoga layout", () => {
     }
   });
 });
+
+test("content invalidation replaces the JS measurement memo at unchanged constraints", () => {
+  const root = new YogaLayoutBox(),
+    leaf = new YogaLayoutBox();
+  let height = 10,
+    calls = 0;
+  try {
+    root.update({ mode: "column", width: px(100), height: px(200) }, {}, metrics);
+    leaf.update({}, {}, metrics);
+    root.children([leaf]);
+    leaf.measure(() => {
+      calls++;
+      return { width: 20, height };
+    });
+    root.calculate();
+    expect(leaf.bounds().height).toBe(10);
+    height = 30;
+    leaf.invalidateMeasurement();
+    root.calculate();
+    expect(leaf.bounds().height).toBe(30);
+    const after = calls;
+    root.calculate();
+    expect(calls).toBe(after);
+  } finally {
+    root.dispose();
+  }
+});

@@ -12,7 +12,9 @@
 // wiring live entirely inside the two vendor wrappers; this file only
 // types the contract between them and the DOM-free driver.
 
-import type { KeySample } from "../../dom.ts";
+import type { KeySample } from "../../renderer/dom/dom.ts";
+
+import type { TerminalSearchResult } from "../../renderer/terminal-surface-contract.ts";
 
 export interface PromptMark {
   line: number;
@@ -42,5 +44,7 @@ export interface TerminalRenderer {
   viewport(): { top: number; rows: number; cellHeight: number };
   onViewportChange(cb: () => void): () => void;
   scrollToAbsLine(line: number): void;
+  search(query: string, direction: -1 | 0 | 1): void;
+  onSearchChange(cb: (result: TerminalSearchResult) => void): () => void;
   dispose(): void;
 }

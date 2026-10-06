@@ -10,9 +10,10 @@
 // Protocol (worker → main): { t:"go" } a futex request awaits service;
 // { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin } from "./host.ts";
+import { runWasi, BlockingStdin, TerminalFd, joinVfs } from "./host.ts";
 import { SyncVfsClient } from "../../futex.ts";
 import { MemVfs } from "./sync-vfs.ts";
+import { wasi } from "../../../../../vendor/wasi/wasi.mjs";
 
 // Surface uncaught worker faults (a COEP-blocked import that fails to *load*
 // this module can't be caught here — it reaches the main thread's
@@ -27,10 +28,10 @@ self.addEventListener("error", (e) => {
   } catch {}
 });
 
-self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, tty, caBundle } = e.data;
+function runProcess(spec, inheritedFds, depth = 0) {
+  const { module, sab, argv, env, cwd, tty, stdinIsTty, hasTerminal, caBundle, commands } = spec;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
-  const stdinFd = new BlockingStdin((size) => client.readStdin(size));
+  const stdinFd = new BlockingStdin((size) => client.readStdin(size), stdinIsTty !== false);
   const enc = new TextEncoder();
   // curl's CA bundle: a read-only in-memory /etc so curl opens /etc/ssl/cert.pem
   // (its compiled CURL_CA_BUNDLE) without touching the desktop VFS.
@@ -40,15 +41,75 @@ self.onmessage = (e) => {
   // Captured after instantiation so the yore.sock_* net imports can read/write
   // wasm linear memory (host/send/recv buffers pointed at by the C shim).
   let wasmMemory = null;
+  let wasiRuntime = null;
   let code;
   try {
     code = runWasi({
       module,
+      inheritedFds,
+      runCommand: (args, environment, directory, fds) => {
+        if (depth >= 64) return -wasi.ERRNO_2BIG; // E2BIG, bounded guest recursion
+        const name = args[0];
+        if (!name) return -wasi.ERRNO_NOENT;
+        const candidates = name.includes("/")
+          ? [name.startsWith("/") ? name : directory + "/" + name]
+          : (environment.PATH ?? "/bin").split(":").map((p) => (p || directory) + "/" + name);
+        // Package commands are the executable /bin mount; arbitrary VFS files
+        // are not assumed executable and PATH is respected.
+        const match = candidates
+          .map((path) => {
+            const normalized = joinVfs("/", path);
+            return normalized.startsWith("/bin/") && !normalized.slice(5).includes("/")
+              ? commands?.find((c) => c.name === normalized.slice(5))
+              : undefined;
+          })
+          .find(Boolean);
+        if (!match) return -wasi.ERRNO_NOENT; // ENOENT is distinct from a child exiting 127
+        if (environment.YORE_DEBUG_COMMANDS === "1")
+          postMessage({
+            t: "err",
+            b: enc.encode(
+              "[wasi-command] " +
+                JSON.stringify({
+                  args,
+                  directory,
+                  fds: fds.map((fd) =>
+                    fd
+                      ? { type: fd.constructor.name, path: fd.path, prestat: fd.prestatName }
+                      : null,
+                  ),
+                }) +
+                "\n",
+            ),
+          });
+        return runProcess(
+          {
+            ...spec,
+            module: match.module,
+            argv: match.multicall === false ? args : [match.argv0, match.name, ...args.slice(1)],
+            env: { ...match.defaults, ...environment, PWD: directory },
+            caBundle: match.caBundle,
+            cwd: directory,
+          },
+          fds,
+          depth + 1,
+        );
+      },
       argv,
       env,
       cwd,
       syncVfs: client,
       stdinFd,
+      terminal: hasTerminal
+        ? {
+            read: (size) => client.readTty(size),
+            write: (bytes) => client.writeTty(bytes),
+            poll: (ms) => client.pollTty(ms),
+          }
+        : undefined,
+      onWasi: (w) => {
+        wasiRuntime = w;
+      },
       extraPreopens,
       stdoutIsTty: tty !== false,
       onStdout: (b) => postMessage({ t: "out", b }),
@@ -65,6 +126,12 @@ self.onmessage = (e) => {
       extraImports: {
         yore: {
           poll_stdin: () => client.pollStdin(),
+          poll_fd: (fd, timeout) => {
+            if (timeout < 0 || timeout > 100) return 1;
+            return wasiRuntime?.fds[fd] instanceof TerminalFd
+              ? client.pollTty(timeout)
+              : client.pollStdin();
+          },
           get_winsize: () => client.getWinsize(),
           // ── net bridge ────────────────────────────────────────────────────
           sock_connect: (fd, hostPtr, hostLen, port) => {
@@ -115,5 +182,9 @@ self.onmessage = (e) => {
     });
     code = 1;
   }
+  return code;
+}
+self.onmessage = (e) => {
+  const code = runProcess(e.data);
   postMessage({ t: "exit", code });
 };

@@ -20,6 +20,5 @@
   "sdk/system/sync/invite.ts -> sdk/net/yorelink/invite.ts",
   "sdk/system/vnet/internal/guest-services.ts -> sdk/lib/emulator/internal/guest-ctl/protocol.ts",
   "sdk/system/vnet/internal/guest-services.ts -> sdk/lib/emulator/internal/guest-ctl/tcp.ts",
-  "sdk/system/web/internal/local-gateway.ts -> sdk/lib/markdown.ts",
   "sdk/system/web/render.ts -> sdk/wren/index.ts"
 ]

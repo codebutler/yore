@@ -67,13 +67,18 @@ async function readMagicBytes(file: Blob, n = SNIFF_HEAD_BYTES) {
   }
 }
 
-function readAsDataURL(blob: Blob) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error || new Error("FileReader failed"));
-    r.readAsDataURL(blob);
-  });
+async function readAsDataURL(blob: Blob): Promise<string> {
+  // FileReader is a browser peer, not a document encoding requirement. Encode
+  // the original bytes on either host; do not decode/recompress imported PNGs.
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const chunks: string[] = [];
+  const step = 3 * 8192; // Full base64 groups; only the last chunk needs padding.
+  for (let offset = 0; offset < bytes.length; offset += step) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + step))));
+    if (offset && offset % (step * 32) === 0)
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  return `data:${blob.type || "application/octet-stream"};base64,${chunks.join("")}`;
 }
 
 // Paint's <img>.src path can decode any of these. SVG is handled by
@@ -215,7 +220,47 @@ export async function recordForFile(file: File) {
 // type (note / image / music / movie / file). Returns the absolute
 // paths of the successful writes (in input order — gaps for failures,
 // so callers shouldn't index-align with `extracted`).
-export async function importDropFilesInto(files: File[], destFolder: string) {
+function createImportSession() {
+  const imports = new Set<Promise<string[]>>();
+  let closing: Promise<void> | null = null;
+  return {
+    get closing() {
+      return closing !== null;
+    },
+    dispose(): Promise<void> {
+      return (closing ??= Promise.resolve().then(async () => {
+        const results = await Promise.allSettled(imports);
+        const failures = results.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (failures.length === 1) throw failures[0];
+        if (failures.length)
+          throw new AggregateError(failures, "External file import cleanup failed");
+      }));
+    },
+    import(files: File[], destFolder: string): Promise<string[]> {
+      if (closing) return Promise.reject(new Error("External file import session has ended"));
+      const imported = importFiles(files, destFolder);
+      imports.add(imported);
+      void imported.then(
+        () => imports.delete(imported),
+        () => imports.delete(imported),
+      );
+      return imported;
+    },
+  };
+}
+let importSession = createImportSession();
+export function beginExternalDropImports(): () => Promise<void> {
+  if (importSession.closing) importSession = createImportSession();
+  const owned = importSession;
+  return () => owned.dispose();
+}
+export function importDropFilesInto(files: File[], destFolder: string): Promise<string[]> {
+  return importSession.import(files, destFolder);
+}
+
+async function importFiles(files: File[], destFolder: string) {
   const paths = [];
   for (const file of files) {
     let built;

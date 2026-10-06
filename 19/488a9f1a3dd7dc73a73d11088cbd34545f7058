@@ -1,0 +1,19 @@
+docs/native-teapot-prototype.md
+  s_556a238fcd6197::t_38b6e9830181ab 147-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19488a9f1a3dd7dc73a73d11088cbd34545f7058",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

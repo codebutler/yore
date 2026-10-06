@@ -1,0 +1,19 @@
+blog/2026-10-06-two-layouts-one-split.md
+  s_556a238fcd6197::t_703afa5225d5af 239-262,283-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79d4998b74eb63c0cfeb7676929671c6eea85e86",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

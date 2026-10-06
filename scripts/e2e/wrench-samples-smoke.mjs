@@ -336,6 +336,39 @@ results.push(
   "stopwatch: Enter (Default) enables the tray Timer, the bound readout counts, Escape (Cancel) resets",
 );
 
+await start("todo-form.wrench");
+evaluate(focusField, 0);
+ab("type", "Write the Repeater");
+ab("press", "Enter");
+await until("a row", () => /Write the Repeater/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("type", "Bind its rows");
+ab("press", "Enter");
+await until("two rows", () => /2 things left/.test(window.__smokeRunText()));
+// The second row's Remove: the handler gets the row's item.
+const remove = evaluate(() => {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const hits = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.tagName === "BUTTON" && child.textContent.trim() === "Remove") hits.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const r = hits[1].getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+});
+ab("mouse", "move", String(remove[0]), String(remove[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("one row", () => /1 thing left/.test(window.__smokeRunText()));
+assert.doesNotMatch(evaluate(runText), /Bind its rows/, "the removed row is gone");
+results.push(
+  "todo-form: Enter adds a Repeater row per Todo, the bound status counts, a row's Remove gets its item",
+);
+
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
 await until("green", () => /Now!/.test(window.__smokeRunText()));

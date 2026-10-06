@@ -151,3 +151,67 @@ describe("formula units", () => {
     );
   });
 });
+
+describe("a Repeater's template (F16 § 6.3, § 6.4)", () => {
+  const todoForm = async () =>
+    (await import("../../sdk/wren/runtime/project-model.ts")).parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "todo-form.wrench")).text(),
+    );
+
+  test("a template formula sees item (typed from Items) and index; the row's own units are clean", async () => {
+    const p = await todoForm();
+    const svc = serviceFor(p);
+    const unit = formulaUnitId({ formId: "f_1", objectId: "c_done", key: "text" });
+    expect(svc.diagnostics(unit)).toEqual([]);
+    expect(svc.hover(unit, "item", { line: 1, col: 1 })?.text).toContain("Todo");
+    expect(svc.expressionType(unit)).toEqual({
+      kind: "class",
+      name: "Signal",
+      args: [{ kind: "class", name: "String" }],
+    });
+    expect(svc.hover(unit, "index", { line: 1, col: 1 })?.text).toContain("Num");
+    // Outside a Repeater, `item` is nobody's.
+    const status = formulaUnitId({ formId: "f_1", objectId: "c_status", key: "text" });
+    expect(svc.hover(status, "item", { line: 1, col: 1 })).toBeNull();
+  });
+
+  test("a row control's handler may declare the item and index after the event, and no more", async () => {
+    const p = await todoForm();
+    const form = p.forms[0]!;
+    const svc = serviceFor(p);
+    expect(svc.diagnostics("f_1").map((d) => d.code)).toEqual([]);
+    const remove = (await import("./language-provider.ts")).wrenchLanguageProvider(() => p)
+      .handlers!("f_1").find((h) => h.object === "removeButton" && h.event === "Click");
+    expect(remove?.extra).toEqual(["item as Todo", "index as Num"]);
+    const greedy = replaceForm(
+      p,
+      "f_1",
+      setCode(
+        form.doc,
+        form.doc.code.replace(
+          "removeClick(e as PressSample(of Button), item as Todo) {",
+          "removeClick(e as PressSample(of Button), item as Todo, index as Num, more) {",
+        ),
+      ),
+    );
+    const codes = serviceFor(greedy)
+      .diagnostics("f_1")
+      .map((d) => [d.code, d.message]);
+    expect(codes).toEqual([
+      [
+        "handler-mismatch",
+        "removeClick handles removeButton's Click, which passes 3 values (item as Todo, index as Num after the event): a handler takes at most 3 parameters.",
+      ],
+    ]);
+    const wrongItem = replaceForm(
+      p,
+      "f_1",
+      setCode(form.doc, form.doc.code.replace("item as Todo", "item as String")),
+    );
+    expect(
+      serviceFor(wrongItem)
+        .diagnostics("f_1")
+        .map((d) => [d.code, d.message]),
+    ).toEqual([["handler-mismatch", "removeButton's Click passes a Todo, which is not a String."]]);
+  });
+});

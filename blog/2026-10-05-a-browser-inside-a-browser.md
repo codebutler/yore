@@ -692,3 +692,53 @@ workers, sockets and audio had stopped. An unchanged repeat and the published
 disc each passed all 79 lifecycle checks with compositing enabled. The failed
 attempt stays in the report; passing it later does not explain why collection
 was missed earlier.
+
+## A destination belongs to the desktop
+
+The next missing piece was deceptively small: Save Page appeared in Surf's
+context menu, but selecting it only wrote a debug message. File inputs could
+open Yore files; the browser could not save one back.
+
+The dialog was already available. Yore's shared save picker supplied the folder
+browser, filename field, accent colors and window ownership. The harder choice
+was where the download belonged. Fetching the URL again from the outer browser
+would lose the engine's response, cookies and security context. Gecko therefore
+keeps the download. The desktop supplies a destination, represented to the
+engine by an opaque request and a basename. Its actual YoreFS path stays in a
+host closure.
+
+The first rebuilt engine saved a text resource correctly, including its accented
+letter and emoji. The next test, a six-byte binary download, opened the same
+picker and then reported that the completed file could not be read. The transfer
+had finished, but our code was looking for the wrong file.
+
+Firefox's helper-app launcher writes a temporary `.part` file. Its normal
+download frontend moves that file to the chosen destination after receiving the
+completion notification. That frontend is absent from our minimal GRE. The
+custom transfer listener must retain the temporary file supplied at initialization
+and export those completed bytes, then remove it. A unit fixture that treated
+the target path as the payload had missed this distinction; the real download
+made it unavoidable.
+
+There are two separate boundaries here. Gecko supplies bytes with browser
+semantics intact. Yore asks before replacing a file, rejects folder collisions,
+and reports filesystem failures. Navigation and window closure withdraw the
+request's authority. The payload crosses in bounded chunks, and a worker
+assembles the final Blob so a large save does not serialize or copy its entire
+contents on the desktop thread.
+
+Page saving also needs an honest name. The supported format is HTML with
+absolute links, not a complete offline archive of every referenced resource.
+The chooser says “HTML only.” That limitation should be visible where someone
+chooses the file, rather than discovered after disconnecting from the network.
+
+The corrected engine passed 23 real-browser save checks. A binary fixture kept
+its zero and high-bit bytes; an eight-megabyte payload kept its SHA-256 digest.
+Saved HTML reopened in a second Surf window. Cancel, overwrite refusal, a
+read-only disc, a folder collision, navigation from the page itself, and closing
+the owner window each exercised a different way the operation could stop.
+
+![The native Gecko save request uses YoreUI's shared destination picker, shown with the green accent in dark mode.](assets/a-browser-inside-a-browser/native-save.png)
+
+A visible picker was only the start. The useful evidence was the file read back
+from YoreFS, and the absence of authority left behind after a canceled request.

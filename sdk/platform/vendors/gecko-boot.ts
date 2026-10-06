@@ -37,6 +37,7 @@ export function engineEnv(): Record<string, string> {
       env.GECKO_PRESENT_DEBUG = "1";
     }
     if (ls["yore.gecko.chromeDebug"] === "1") env.GECKO_SELECT_DEBUG = "1";
+    if (ls["yore.gecko.saveDebug"] === "1") env.GECKO_SAVE_DEBUG = "1";
     if (ls["yore.gecko.lifecycleDebug"] === "1") env.GECKO_LIFECYCLE_DEBUG = "1";
   } catch {
     // localStorage can throw in a partitioned/blocked context; tracing is optional.
@@ -62,6 +63,10 @@ export interface GeckoOptions {
   onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
   onPicker?: (request: unknown, options: { signal: AbortSignal }) => Promise<unknown>;
+  onSave?: (
+    request: Parameters<NonNullable<GeckoSurfaceController["onSave"]>>[0],
+    options: { signal: AbortSignal },
+  ) => ReturnType<NonNullable<GeckoSurfaceController["onSave"]>>;
   onPrompt?: (req: unknown) => Promise<unknown>;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
@@ -73,6 +78,7 @@ export interface GeckoInstance {
   resize(width: number, height: number): Promise<void>;
   destroy(): void;
   evalChrome(js: string): Promise<string>;
+  save(url: string, options?: { document?: boolean }): Promise<void>;
   /** Absent on older discs; theme-aware discs accept UA defaults and live updates. */
   setTheme?: (theme: GeckoTheme) => Promise<void>;
   /** Optional: absent on discs built before firstPaint landed. */
@@ -118,6 +124,7 @@ export interface BootOpts {
   onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
   onPicker?: (request: unknown, options: { signal: AbortSignal }) => Promise<unknown>;
+  onSave?: GeckoOptions["onSave"];
   onPrompt?: (req: unknown) => Promise<unknown>;
 }
 
@@ -162,6 +169,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     onNewWindow: opts.onNewWindow,
     onPrompt: opts.onPrompt,
     onPicker: opts.onPicker,
+    onSave: opts.onSave,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

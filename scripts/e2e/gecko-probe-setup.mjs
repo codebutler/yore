@@ -160,7 +160,7 @@ export async function setup({
           }),
         )
       : originalFetch(input, init);
-  const { installCore } = await import("../../sdk/system/packages.ts");
+  const { installCore } = await import("../../sdk/system/packages/internal/install.ts");
   const { verifyBytes } = await import("../../sdk/system/packages/internal/verify.ts");
   const files = await import("../../sdk/system/files.ts");
   const { mountIso, ejectBySourceId } =

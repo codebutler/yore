@@ -1,0 +1,23 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_8249bf7df0c451 1085-1091
+docs/native-desktop-inventory-review.json
+  s_a6fa0e0a38c9d4::t_ff88b9f42b7bb2 16,52-58,460-511
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_1af604a8c16518 1534-1550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a7561bd1194c21e7550dad9c9ad78289b9b5e203",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -811,7 +811,10 @@ export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
     members: [
       { ts: "signal", wrenClass: "Signal", signature: "static new(_)" },
       { ts: "computed", wrenClass: "Signal", signature: "static computed(_)" },
+      { ts: "computed", wrenClass: "Signal", signature: "static computed(_,_)" },
       { ts: "effect", wrenClass: "Signal", signature: "static effect(_)" },
+      { ts: "effect", wrenClass: "Signal", signature: "static effect(_,_)" },
+      { ts: "batch", wrenClass: "Signal", signature: "static batch(_)" },
       { ts: "root", wrenClass: "Signal", signature: "static root(_)" },
       { ts: "onCleanup", wrenClass: "Signal", signature: "static onCleanup(_)" },
       { ts: "untrack", wrenClass: "Signal", signature: "static untrack(_)" },

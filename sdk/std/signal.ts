@@ -18,6 +18,7 @@
 // toolkit and View layer consume today; widen it when a real caller appears.
 
 import {
+  batch as solidBatch,
   createSignal,
   createMemo,
   createRenderEffect,
@@ -74,7 +75,9 @@ export function signal<T>(initial: T): Signal<T> {
 }
 
 /**
- * Derive a read-only value; re-computes lazily when its deps change.
+ * Derive a read-only value; re-computes lazily when its deps change. An
+ * optional `label` names it (Wren's engine reports it in a CycleError when
+ * a formula reaches itself; Solid keeps it as the memo's debug name).
  *
  * @example
  * ```ts
@@ -85,13 +88,14 @@ export function signal<T>(initial: T): Signal<T> {
  * console.log(summary.get()); // "3 items"
  * ```
  */
-export function computed<T>(fn: () => T): ReadSignal<T> {
-  const memo = createMemo(fn);
+export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
+  const memo = createMemo(fn, undefined, label ? { name: label } : undefined);
   return { get: memo };
 }
 
 /** Run a side effect now (synchronously) and again whenever the signals it
- *  reads change. Returns a disposer that stops it and runs any onCleanup it
+ *  reads change. An optional `label` names it (a debug name here; Wren's
+ *  engine reports it in its errors). Returns a disposer that stops it and runs any onCleanup it
  *  registered. If created inside an ownership scope (a `root`/View), it ALSO
  *  auto-disposes when that scope tears down — so callers can rely on the return
  *  value, the owner, or both (disposal is idempotent).
@@ -108,16 +112,36 @@ export function computed<T>(fn: () => T): ReadSignal<T> {
  * stop();
  * ```
  */
-export function effect(fn: () => void): Dispose {
+export function effect(fn: () => void, label?: string): Dispose {
   let dispose!: Dispose;
   createRoot((d) => {
     dispose = d;
-    createRenderEffect(fn);
+    createRenderEffect(fn, undefined, label ? { name: label } : undefined);
   });
   // createRoot restores the caller's owner on return; attach there so an
   // enclosing scope's disposal cascades into this (detached) effect root.
   if (solidGetOwner()) solidOnCleanup(dispose);
   return dispose;
+}
+
+/** Run `fn` as one change: every set inside it is applied, and the effects
+ *  they would each have run run once, after `fn` returns. A change already
+ *  inside a flush joins it.
+ *
+ * @example
+ * ```ts
+ * import { batch, effect, signal } from "../../sdk/std/signal.ts";
+ * const first = signal("Ada");
+ * const last = signal("Lovelace");
+ * effect(() => console.log(`${first.get()} ${last.get()}`)); // Ada Lovelace
+ * batch(() => {
+ *   first.set("Grace");
+ *   last.set("Hopper");
+ * }); // Grace Hopper — once, not "Grace Lovelace" first
+ * ```
+ */
+export function batch(fn: () => void): void {
+  solidBatch(fn);
 }
 
 // ── ownership-tree primitives (used by the View layer + retained lists) ──

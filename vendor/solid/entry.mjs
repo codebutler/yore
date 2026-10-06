@@ -10,6 +10,7 @@
 // reactive.ts imports — widen it there first, then here.
 
 export {
+  batch,
   createSignal,
   createMemo,
   createRenderEffect,

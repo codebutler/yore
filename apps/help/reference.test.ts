@@ -124,7 +124,11 @@ describe("the catalog joins TypeScript and Wren", () => {
       const signal = mod("std/signal");
       expect(signal.wrenModule).toBe("std/signal");
       expect(byTs(signal.members, "signal")!.wren!.signatures).toEqual(["Signal.new(initial)"]);
-      expect(byTs(signal.members, "computed")!.wren!.signatures).toEqual(["Signal.computed(fn)"]);
+      // Two arities: the labeled one names the formula in a CycleError.
+      expect(byTs(signal.members, "computed")!.wren!.signatures).toEqual([
+        "Signal.computed(fn)",
+        "Signal.computed(fn, label)",
+      ]);
       const s = cls("std/signal", "Signal");
       expect(s.wren!.name).toBe("Signal");
       expect(byTs(s.members, "set")!.wren!.signatures).toEqual(["set(value)"]);

@@ -856,6 +856,25 @@ test("styled ranges retain inherited numeric font weight and exact caret geometr
       try {
         expect(weights).toContain(weight);
         expect(weights.every((value) => value === weight)).toBe(true);
+        const explicit = text.editingLayout(
+          source,
+          { ...style, weight: "normal" },
+          1000,
+          kit.BLACK,
+          {
+            state: {
+              text: source,
+              ranges: [{ start: 0, end: source.length, format: { weight } }],
+              links: [],
+            },
+          },
+        );
+        try {
+          expect(explicit.width).toBeCloseTo(plain.width, 4);
+          expect(weights.every((value) => value === weight)).toBe(true);
+        } finally {
+          explicit.dispose();
+        }
         expect(decorated.width).toBeCloseTo(plain.width, 4);
         for (let at = 0; at <= source.length; at++)
           expect(decorated.caret(at)).toEqual(plain.caret(at));

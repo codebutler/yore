@@ -219,3 +219,24 @@ export async function probeRichFontIdempotence() {
       sourceAndRedo: value.current.source === source && value.redo.length === 1 };
   } finally { host.remove(); await owner.dispose(); }
 }
+
+// Renderer contract probe; this does not exercise OS input or the rich worker.
+export async function probeNumericRangeWeights() {
+  const { renderStyledText } = await import("../../sdk/platform/renderer/dom/dom-styled-text.ts");
+  const { documentHtml, readDocument } = await import("../../sdk/platform/renderer/dom/rich-text-document.ts");
+  const weights = [450, 650, 950];
+  const state = { text: "abc", ranges: weights.map((weight, start) => ({ start, end: start + 1, format: { weight } })), links: [] };
+  const host = document.createElement("div"); document.body.append(host);
+  try {
+    renderStyledText(host, state);
+    const painted = [...host.querySelectorAll("[data-yore-run]")].map(node => Number(getComputedStyle(node).fontWeight));
+    const html = documentHtml([{ kind: "paragraph", text: state }]);
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    const blocks = readDocument(body);
+    const imported = blocks[0].text.ranges.map(range => range.format.weight);
+    const reset = new DOMParser().parseFromString('<p><b><span style="font-weight:normal">x</span></b></p>', "text/html").body;
+    return { painted: JSON.stringify(painted) === JSON.stringify(weights),
+      roundTrip: JSON.stringify(imported) === JSON.stringify(weights),
+      explicitReset: readDocument(reset)[0].text.ranges[0].format.weight === "normal" };
+  } finally { host.remove(); }
+}

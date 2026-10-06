@@ -28,7 +28,11 @@ a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yor
 /** Inline style for one range, as property/value pairs. */
 export function rangeCss(format: TextRangeFormat): [string, string][] {
   const out: [string, string][] = [];
-  if (format.weight) out.push(["font-weight", format.weight === "bold" ? "700" : "400"]);
+  if (format.weight)
+    out.push([
+      "font-weight",
+      String(format.weight === "bold" ? 700 : format.weight === "normal" ? 400 : format.weight),
+    ]);
   if (format.italic !== undefined) out.push(["font-style", format.italic ? "italic" : "normal"]);
   const lines = [format.underline && "underline", format.strike && "line-through"].filter(Boolean);
   if (format.underline !== undefined || format.strike !== undefined)
@@ -74,7 +78,10 @@ function linkAnchor(document: Document, state: StyledTextState, index: number): 
     if (hover.underline) flags.push("underline");
     if (hover.weight) {
       flags.push("weight");
-      anchor.style.setProperty("--yore-link-hover-weight", hover.weight === "bold" ? "700" : "400");
+      anchor.style.setProperty(
+        "--yore-link-hover-weight",
+        String(hover.weight === "bold" ? 700 : hover.weight === "normal" ? 400 : hover.weight),
+      );
     }
     if (hover.italic) flags.push("italic");
     if (hover.opacity !== undefined) {

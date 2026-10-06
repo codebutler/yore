@@ -1019,3 +1019,15 @@ geometry. The paragraph suite passes 18 tests/21,276 assertions. The existing
 native FFI paragraph wrapping/hit-test regression also passes 23 assertions;
 that native regression does not itself prove variable-weight visual parity or
 native Page acceptance. Rich-text admission remains explicitly unsupported.
+
+### Numeric styled range contract
+
+Public styled-text formats and renderer ranges now accept numeric weights in
+addition to normal/bold. DOM range and link-hover styles retain the value;
+rich-document HTML output/import round-trips numeric weights and explicit normal
+resets instead of quantizing everything >=600 to bold. Skia's range regression
+also checks explicit numeric overrides against the base paragraph geometry and
+actual variation requests (18 tests/21,282 assertions). The browser renderer
+probe verifies rendered 450/650/950 weights, HTML round-trip, and normal inside B.
+This extends the existing styled-text path required by native rich layout; it
+is not an alternative rich document owner or a completed native Page renderer.

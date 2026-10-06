@@ -873,3 +873,9 @@ kept the original value. A regression captured the real Skia builder request and
 failed on 600 becoming 700. The shared path now preserves the numeric variation
 value. CanvasKit geometry tests and the native wrapping regression pass; native
 Page still requires its document layout and editing integration.
+
+The styled-range contract itself was the next bottleneck: it only admitted normal
+and bold, although rich HTML and base paragraph typography retain numeric weights.
+It now carries numbers through DOM styles, HTML round-trip and Skia shaping.
+Browser checks preserved 450, 650 and 950 rather than reducing them to a boolean;
+the Skia test checks explicit range overrides as well as inherited weights.

@@ -63,7 +63,7 @@ export type RunFont =
 /** A run's own type settings. An absent field inherits from the run around
  *  it, and finally from the widget showing the text. */
 export interface RunFormat {
-  readonly weight?: "normal" | "bold";
+  readonly weight?: "normal" | "bold" | number;
   readonly italic?: boolean;
   readonly underline?: boolean;
   /** How an underline is drawn (solid unless set). */

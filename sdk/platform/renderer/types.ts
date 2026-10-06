@@ -1200,7 +1200,7 @@ export interface HtmlDocumentPopover {
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
  *  line share a baseline and the line is as tall as its tallest range. */
 export interface TextRangeFormat {
-  readonly weight?: "normal" | "bold";
+  readonly weight?: "normal" | "bold" | number;
   readonly italic?: boolean;
   readonly underline?: boolean;
   readonly underlineStyle?: "dotted";

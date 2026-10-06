@@ -156,18 +156,17 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const code = fy.get("code");
   const menus = fy.get("menus");
   const menuOrder = fy.get("menuOrder");
-  // A form written before F16 has no tray: give it one on first use.
-  if (!(fy.get("tray") instanceof Y.Map)) fy.set("tray", new Y.Map());
-  if (!(fy.get("trayOrder") instanceof Y.Array)) fy.set("trayOrder", new Y.Array<string>());
-  const tray = fy.get("tray") as Y.Map<Field>;
-  const trayOrder = fy.get("trayOrder") as Y.Array<string>;
+  const tray = fy.get("tray");
+  const trayOrder = fy.get("trayOrder");
   if (
     !(spec instanceof Y.Map) ||
     !(controls instanceof Y.Map) ||
     !(order instanceof Y.Array) ||
     !(code instanceof Y.Text) ||
     !(menus instanceof Y.Map) ||
-    !(menuOrder instanceof Y.Array)
+    !(menuOrder instanceof Y.Array) ||
+    !(tray instanceof Y.Map) ||
+    !(trayOrder instanceof Y.Array)
   )
     return null;
   return {
@@ -177,14 +176,14 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
     code,
     menus: menus as Y.Map<Field>,
     menuOrder: menuOrder as Y.Array<string>,
-    tray,
-    trayOrder,
+    tray: tray as Y.Map<Field>,
+    trayOrder: trayOrder as Y.Array<string>,
   };
 }
 
 /** Every type a form's undo manager watches. */
 export function formScope(t: FormTypes): ConstructorParameters<typeof Y.UndoManager>[0] {
-  return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder];
+  return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder, t.tray, t.trayOrder];
 }
 
 /** A form's or module's code text (the code editor binds to it). */

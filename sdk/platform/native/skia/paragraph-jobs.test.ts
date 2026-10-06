@@ -26,6 +26,73 @@ const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
 
+nativeTest(
+  "native rich vertical navigation visits every soft-wrapped row at trailing affinity",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const root = parseRichHtml(
+      "<p>alpha beta gamma delta epsilon zeta eta theta</p><p></p><p>last</p>",
+      wordProcessorPolicy(() => false),
+    ).root;
+    const source = new RichDocumentSource(
+      richBlockFlow(root, () => false),
+      () => false,
+    );
+    let layout: SkiaRichDocument | undefined;
+    try {
+      layout = await SkiaRichDocument.prepare(
+        text,
+        source.paragraphs.map(({ source }) => ({
+          source: source.text,
+          hardBreaks: source.hardBreaks,
+          style: { family: "ui", size: 20 } as const,
+          color: owner.kit.BLACK,
+          ranges: [],
+          whitespace: "normal" as const,
+          gapBefore: 8,
+          insetLeft: 4,
+          insetRight: 4,
+        })),
+        100,
+        null,
+        new AbortController().signal,
+        source,
+      );
+      // Deliberately beyond each line's right edge. Returning a wrap offset
+      // without upstream affinity would skip the immediately following row.
+      let current = { point: { path: [0, 0], offset: 0 }, x: 1000, affinity: 1 as -1 | 1 };
+      const tops: number[] = [layout.treeCaret(current.point).top];
+      let trailing = 0;
+      for (let count = 0; count < 30; count++) {
+        const next = layout.treeVertical(current.point, 1, current.x, current.affinity);
+        const top = layout.treeCaret(next.point, next.affinity).top;
+        if (top === tops.at(-1)) break;
+        expect(top).toBeGreaterThan(tops.at(-1)!);
+        expect(next.x).toBe(1000);
+        if (next.affinity === -1) trailing++;
+        tops.push(top);
+        current = { ...next, point: { ...next.point, path: [...next.point.path] } };
+      }
+      expect(tops.length).toBeGreaterThan(6);
+      expect(trailing).toBeGreaterThan(0);
+      expect(current.point).toEqual({ path: [2, 0], offset: 4 });
+      for (let index = tops.length - 2; index >= 0; index--) {
+        const previous = layout.treeVertical(current.point, -1, current.x, current.affinity);
+        expect(layout.treeCaret(previous.point, previous.affinity).top).toBe(tops[index]);
+        current = { ...previous, point: { ...previous.point, path: [...previous.point.path] } };
+      }
+    } finally {
+      layout?.dispose();
+      text.dispose();
+      fonts.dispose();
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
+
 nativeTest("native rich font metrics preserve point sizes and computed line height", async () => {
   const owner = createNativeSkia(library!);
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
@@ -1303,6 +1370,18 @@ nativeTest(
         expect(layout.treeHit(box.left, box.top + box.height / 2)).toEqual(empty);
         const anchor = { path: [0, 0], offset: 2 },
           focus = { path: [1, 1, 0], offset: 2 };
+        const down = layout.treeVertical(anchor, 1);
+        expect(down.point).toEqual(empty);
+        expect(down.x).toBe(layout.treeCaret(anchor).left);
+        const next = layout.treeVertical(down.point, 1, down.x);
+        expect(next.point).toEqual(focus);
+        expect(next.x).toBe(down.x);
+        const up = layout.treeVertical(next.point, -1, next.x);
+        expect(up.point).toEqual(empty);
+        expect(layout.treeVertical(up.point, -1, up.x).point).toEqual(anchor);
+        expect(layout.treeVertical(anchor, -1).point).toEqual(anchor);
+        expect(layout.treeVertical(focus, 1).point).toEqual(focus);
+        expect(() => layout.treeVertical(anchor, 1, NaN)).toThrow("Invalid rich vertical");
         const rects = layout.treeRanges({ anchor, focus });
         expect(rects).toEqual(layout.treeRanges({ anchor: focus, focus: anchor }));
         expect(rects).toContainEqual(box);

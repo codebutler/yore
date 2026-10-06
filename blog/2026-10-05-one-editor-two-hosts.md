@@ -1785,3 +1785,13 @@ for that shape even when shutdown reenters from a shaping callback. Those
 resource checks and actual native paragraph geometry pass. The mounted native
 Page surface is still unfinished; the screenshot above verifies browser
 behavior while that work continues.
+
+Native vertical navigation adds another wrinkle: a single text offset can sit
+on either side of a soft wrap. If the layout returns only the offset at a short
+line's end, the next Down press can start from the following line and skip it.
+The geometry result now retains that side of the boundary, along with the
+desired horizontal position. Empty paragraphs keep their tree paths instead of
+collapsing into neighboring text. A real Bun worker/native Skia test moves into
+one, types, undoes to the original HTML bytes, redoes and retires every shape.
+That connects the editing and geometry owners in a test; it does not yet make
+the native Page surface available.

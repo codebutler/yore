@@ -285,6 +285,38 @@ export class SkiaRichDocument {
     return this.#treeSource().point(this.hit(x, y, affinity), affinity);
   }
 
+  /** Move by one actual shaped row, preserving the desired document x through
+   * short and empty paragraphs. The shared owner admits the returned point;
+   * this geometry object never mutates selection or keeps a navigation cursor. */
+  treeVertical(
+    point: RichTextTreePoint,
+    direction: -1 | 1,
+    desiredX?: number,
+    affinity: -1 | 1 = 1,
+  ): { readonly point: RichTextTreePoint; readonly x: number; readonly affinity: -1 | 1 } {
+    const source = this.#treeSource();
+    const position = source.position(point, affinity);
+    const x = desiredX ?? this.caret(position, affinity).left;
+    if (!Number.isFinite(x) || (direction !== -1 && direction !== 1))
+      throw new RangeError("Invalid rich vertical navigation");
+    let index = position.block;
+    let block = this.blocks[index];
+    let line = block.paragraph.line(position.offset, affinity) + direction;
+    if (line < 0 || line >= block.paragraph.lineCount) {
+      index += direction;
+      if (index < 0 || index >= this.blocks.length)
+        return { point: source.point(position, affinity), x, affinity };
+      block = this.blocks[index];
+      line = direction > 0 ? 0 : block.paragraph.lineCount - 1;
+    }
+    const hit = block.paragraph.hitLine(line, x - block.left);
+    return {
+      point: source.point({ block: index, offset: hit.offset }, hit.affinity),
+      x,
+      affinity: hit.affinity,
+    };
+  }
+
   treeRanges({ anchor, focus }: RichTextTreeSelection): readonly Rect[] {
     const source = this.#treeSource();
     const order = source.compare(anchor, focus);

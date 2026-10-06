@@ -73,6 +73,30 @@ export class SkiaRichParagraph {
     return this.offsets.toSource(this.shape.hit(x, y), affinity);
   }
 
+  get lineCount(): number {
+    return this.shape.getLineMetrics().length;
+  }
+
+  /** Line membership is determined in shaped offsets, including collapsed
+   * whitespace and the affinity of a caret at a soft wrap. */
+  line(offset: number, affinity: -1 | 1 = 1): number {
+    const at = this.offsets.toDisplay(offset, affinity);
+    const lines = this.shape.getLineMetrics();
+    for (let index = 0; index < lines.length - 1; index++) {
+      const next = lines[index + 1].startIndex;
+      if (at < next || (at === next && affinity < 0 && this.offsets.text[at - 1] !== "\n"))
+        return index;
+    }
+    return lines.length - 1;
+  }
+
+  hitLine(index: number, x: number): { readonly offset: number; readonly affinity: -1 | 1 } {
+    const line = Number.isInteger(index) ? this.shape.getLineMetrics()[index] : undefined;
+    if (!line || !Number.isFinite(x)) throw new RangeError("Invalid rich visual line hit");
+    const offset = this.hit(x, line.baseline + (line.descent - line.ascent) / 2);
+    return { offset, affinity: this.line(offset, 1) === index ? 1 : -1 };
+  }
+
   ranges(from: number, to: number) {
     if (from === to) {
       this.offsets.toDisplay(from);

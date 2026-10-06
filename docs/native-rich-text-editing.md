@@ -3311,3 +3311,36 @@ No budgets, timeouts or CI flags changed. Logs are
 `/private/tmp/yore-rich-selection-{lint,format-check,typecheck,focused,full-test}.log`.
 The new `page-navigation.mjs` fixture verifies receiver focus and noneditable
 projection restoration in addition to unchanged document/history.
+
+### Native visual rows and shared-worker geometry integration
+
+`SkiaRichDocument.treeVertical` now moves between actual shaped rows, including
+soft wraps and structurally distinct empty paragraphs. The caller supplies and
+retains its desired document x. The returned point includes caret affinity:
+the same offset can mean the end of one wrapped row or the beginning of the
+next. Paragraph source/display translation preserves collapsed authored
+whitespace rather than editing the stored text to fit the layout.
+
+Actual native tests traverse wrapped rows in both directions with a desired x
+beyond each row's trailing edge, and traverse an empty nested paragraph without
+losing its structural identity. A separate fixture connects the real Bun
+`RichEditingController` worker to `SkiaRichPresentation`, navigates using native
+geometry, types into an empty paragraph, checkpoints, restores exact original
+HTML on undo, redoes, and awaits disposal with zero native resources. This is
+synthetic command/geometry integration, not mounted Page or physical HID/IME
+acceptance. The surface, full block/object layout, and real native file journeys
+remain unfinished.
+
+Named document fonts now have access to the existing `SkiaText` font provider.
+The native raster comparison verifies base and inline bold resolved faces under
+both inherited bitmap and mono roles, with identical painted pixels. It did
+not reproduce the suspected faux-bold issue; no faux-bold behavior was changed.
+
+The paragraph/font native suite passes 24 tests / 594 assertions; the real-worker
+integration passes one test / 15 assertions. Native tests explicitly skip when
+`YORE_SKIA_FFI_LIBRARY` is absent. Lint, format:check and typecheck pass. The full
+repository gate before adding the final conditional integration fixture reports
+10,068 pass / 65 conditional skips / one failure / 211,788 assertions (40.67 s).
+The failure is the unchanged all-module Wren worker boot budget: 136.5 ms against
+100 ms. No budgets were relaxed. Logs:
+`/private/tmp/yore-rich-vertical-{lint,format,types,native,full-test}.log`.

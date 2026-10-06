@@ -1561,3 +1561,11 @@ geometry after whitespace collapse. Layout captures the alias arrays when work
 is submitted, so a caller cannot change a queued paragraph's fonts by mutating
 its input. The document style compiler still needs to resolve authored family
 lists into these inputs.
+
+Authored family lists now retain a subtle but important distinction: quoted
+`"serif"` asks for an installed font with that name, while unquoted `serif` asks
+for the host's generic serif policy. Missing named fonts remain observable while
+the ordered stack continues to its fallbacks. Comparing twelve cascade cases
+with Chromium also caught an assumption in the probe: this browser's initial
+family is the concrete name Times. Initial values belong to explicit host context,
+not a convenient guess shared by every backend.

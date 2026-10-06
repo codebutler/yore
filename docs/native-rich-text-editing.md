@@ -2854,3 +2854,20 @@ It passes 13 assertions. Three collection tests pass 14 assertions, including
 asset-only host rejection, missing aliases and disposal. Document CSS family-list
 parsing, generic-family mapping and tree-to-style compilation remain outstanding;
 this is the resolved layout input, not a completed native Page implementation.
+
+### Authored font-family resolution
+
+`rich-text-families.ts` parses ordered family lists with the existing CSS parser,
+retains quoted literal names versus unquoted generics, and resolves font shorthand,
+priority, inheritance and explicit origin defaults. Deferred variables/system
+shorthands reject until their context is available. Host services supply installed
+or bundled named families, generic mappings and the final fallback; missing named
+families are returned separately from the resolved alias stack.
+
+The browser probe `docs/repros/rich-text-families.mjs` passes 12 computed-style
+comparisons. Its first run exposed a fixture assumption: Chromium on this Mac
+computes `initial` to the named family `Times`, not the generic `serif`. The probe
+now measures that initial host policy separately and supplies it to the resolver.
+The native mixed-family test now resolves an authored missing-name/Times New
+Roman/serif list before shaping (15 assertions pass). This does not yet provide
+the native desktop's complete generic-family policy or mount native Page.

@@ -8,6 +8,7 @@ import { richBlockFlow, type RichBlockFlow } from "../../renderer/rich-block-flo
 import { parseRichHtml } from "../../../gui/internal/rich-text/html.ts";
 import { wordProcessorPolicy } from "../../renderer/rich-text-policy.ts";
 import { resolveRichTextMetrics } from "../../renderer/rich-text-metrics.ts";
+import { parseRichFontFamilies, resolveRichFontStack } from "../../renderer/rich-text-families.ts";
 import { parseRichStyle } from "../../renderer/rich-text-style.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
@@ -728,7 +729,20 @@ nativeTest("native rich paragraphs shape resolved base and mixed family stacks",
     const count = fonts.provider.countFamilies();
     expect(fonts.resolveSystemFamily("Yore Missing Font 73c34fa6")).toBeNull();
     expect(fonts.provider.countFamilies()).toBe(count);
-    const base = [...serif],
+    const authored = resolveRichFontStack(
+      parseRichFontFamilies('"Yore Missing Font 73c34fa6", "Times New Roman", serif'),
+      {
+        named: (name) => fonts.resolveSystemFamily(name),
+        generic: (name) => {
+          if (name !== "serif") throw new Error("Unsupported fixture generic");
+          return serif;
+        },
+        fallback: serif,
+      },
+    );
+    expect(authored.missing).toEqual(["Yore Missing Font 73c34fa6"]);
+    expect(authored.aliases).toEqual(serif);
+    const base = [...authored.aliases],
       run = [...sans];
     const source = "Serif  and sans";
     const pending = SkiaRichParagraph.prepare(

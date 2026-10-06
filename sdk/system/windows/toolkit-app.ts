@@ -21,8 +21,6 @@ import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
-import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
-import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
 import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
@@ -31,8 +29,6 @@ import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
 // <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
-
-setPersistentValueStore(browserPersistentValueStore());
 
 const mountWindow = createLazyWindowMountBridge(captureProcessScope, () => import("./mount.ts"));
 

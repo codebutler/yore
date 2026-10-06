@@ -1,0 +1,79 @@
+apps/teapot/drawing-gl.ts
+  s_6e03fa3fb4523e::t_1142fa92c94d5a 1-51
+apps/teapot/motion.ts
+  s_556a238fcd6197::t_1ac7933112dcb9 1-22
+apps/teapot/renderer.ts
+  s_6e03fa3fb4523e::t_9be05aa1ae3b86 1-155
+apps/teapot/teapot-worker.ts
+  s_556a238fcd6197::t_281769fb570f73 21-22,61,68,76,79-81,105,107-108,124,130-132
+blog/2026-10-06-a-rename-should-not-erase-another-file.md
+  s_556a238fcd6197::t_d37c646313f452 93,127-166
+docs/native-teapot-prototype.md
+  s_556a238fcd6197::t_38f3fb1050446f 1-146
+scripts/native/build-skia-ffi.mjs
+  s_6e03fa3fb4523e::t_3e9ddfae6b80ff 10,46-71,103-108,141,163-174
+scripts/native/teapot-prototype-worker.ts
+  s_6e03fa3fb4523e::t_10a28ead98ba0c 1-32
+scripts/native/teapot-prototype.test.ts
+  s_a6fa0e0a38c9d4::t_7f408b2b665e06 1-120
+scripts/native/teapot-prototype.ts
+  s_556a238fcd6197::t_b1963afb1040cc 1-230
+scripts/native/verify-angle-prototype.ts
+  s_556a238fcd6197::t_e8862be3dc3a00 1-10
+sdk/platform/native/skia/abi.h
+  s_556a238fcd6197::t_6d0e27bb55a02f 74
+sdk/platform/native/skia/ffi.ts
+  s_6e03fa3fb4523e::t_9733a6683ab55e 352-353,1259-1269
+sdk/platform/native/skia/metal.mm
+  s_556a238fcd6197::t_71dc6316872122 55
+sdk/platform/native/webgl/angle.mm
+  s_556a238fcd6197::t_3a13e466677e8e 1-234
+sdk/platform/native/webgl/context.ts
+  s_6e03fa3fb4523e::t_91d6b331fd7254 1-195
+sdk/platform/native/webgl/frames.h
+  s_556a238fcd6197::t_a044586e02a4f0 1-12
+sdk/platform/native/webgl/manifest.json
+  s_556a238fcd6197::t_39b3c4d1f63ce0 1-10
+sdk/platform/native/webgl/skia-image.mm
+  s_556a238fcd6197::t_b1f23456994dd2 1-30
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_6e03fa3fb4523e::t_9e3114b8043476 67-82
+sdk/platform/renderer/skia-canvas.test.ts
+  s_556a238fcd6197::t_e9d050180534fb 165-197
+sdk/platform/renderer/yoga-layout.test.ts
+  s_6e03fa3fb4523e::t_42dd58355b4926 20-38
+sdk/platform/renderer/yoga-layout.ts
+  s_556a238fcd6197::t_2427edb3412cad 79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d70f652541a53c3b70debf6b3abf88cd30c6cfec",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

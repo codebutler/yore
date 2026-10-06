@@ -547,6 +547,8 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
       return spec.theme ? { ...base, kind: "color", unset: "Theme" } : { ...base, kind: "color" };
     case "font":
       return { ...base, kind: "font", families: FONT_FAMILIES, minSize: 6, maxSize: 96 };
+    case "formula":
+      return { ...base, kind: "formula", linkable: spec.linkable === true };
     default:
       return { ...base, kind: spec.kind };
   }

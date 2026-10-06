@@ -41,7 +41,20 @@ import {
   validateControlName,
   type ControlSpec,
 } from "../../sdk/wren/runtime/form-model.ts";
-import { bindingCycles, formulaForm, formulaUnits, parseFormulaUnit } from "./formula-units.ts";
+import {
+  bindingCycles,
+  formulaForm,
+  formulaUnitId,
+  formulaUnits,
+  parseFormulaUnit,
+} from "./formula-units.ts";
+import {
+  REPEATER_ITEMS_KEY,
+  ROW_INDEX,
+  ROW_ITEM,
+  repeaterItemType,
+  templateMap,
+} from "../../sdk/wren/runtime/repeater-model.ts";
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
@@ -511,6 +524,48 @@ export function wrenchLanguageProvider(
   const userControls = () => registryUserControls(project(), libraryControls());
   const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
   const menuDescription = MENU_DESCRIPTION;
+  /** `item` and `index` for a formula unit under a Repeater: the item typed
+   *  from the Repeater's Items — its Type row when the formula names a tray
+   *  item, else what the service makes of the formula (a Signal or Computed
+   *  of a List gives its element). */
+  const rowGlobals = (unit: string): LangGlobal[] => {
+    const ref = parseFormulaUnit(unit);
+    const form = formulaForm(project(), unit);
+    if (!ref || !form) return [];
+    const repeater = templateMap(form.doc.controls).get(ref.objectId);
+    if (repeater === undefined) return [];
+    const text = repeaterItemType(form.doc, repeater);
+    let item: Type = (text && parseTypeText(text)) || { kind: "any" };
+    if (item.kind === "any") {
+      const items = options
+        .service?.()
+        ?.expressionType(
+          formulaUnitId({ formId: form.id, objectId: repeater, key: REPEATER_ITEMS_KEY }),
+        );
+      const held =
+        items?.kind === "class" && (items.name === "Signal" || items.name === "Computed")
+          ? items.args?.[0]
+          : items;
+      if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
+    }
+    const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;
+    return [
+      {
+        name: ROW_ITEM,
+        kind: "variable",
+        type: item,
+        detail: printType(item),
+        description: `The item this row of ${name} stands for.`,
+      },
+      {
+        name: ROW_INDEX,
+        kind: "variable",
+        type: { kind: "class", name: "Num" },
+        detail: "Num",
+        description: `The row's place in ${name}'s items, from 0.`,
+      },
+    ];
+  };
   return {
     units(): SourceUnit[] {
       const p = project();
@@ -656,7 +711,7 @@ export function wrenchLanguageProvider(
         }),
       ];
     },
-    globals(): LangGlobal[] {
+    globals(unit): LangGlobal[] {
       return [
         {
           name: "Forms",
@@ -666,6 +721,9 @@ export function wrenchLanguageProvider(
           description:
             "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
         },
+        // A formula on a Repeater's template control (F16 § 6.3) also sees
+        // the row's item and index.
+        ...rowGlobals(unit),
       ];
     },
     handlers(unit): LangHandler[] {
@@ -679,6 +737,7 @@ export function wrenchLanguageProvider(
             event,
             method: o.wired[event] ?? null,
             sample: o.samples[event] ?? null,
+            ...(o.extra ? { extra: o.extra } : {}),
             description: `${o.own ? form.doc.form.name : o.name}'s ${event} event.`,
           }),
         ),

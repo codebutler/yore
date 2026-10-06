@@ -184,39 +184,46 @@ function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, 
         "missing-handler",
         `${whose(h)} is wired to ${method}, which ${cls.name} does not declare.`,
         [],
-        { kind: "handler-stub", method, sample: h.sample },
+        { kind: "handler-stub", method, sample: h.sample, ...(h.extra ? { extra: h.extra } : {}) },
       );
       continue;
     }
-    if (m.parameters.length > 1) {
+    // What the event passes: its value, then any extras (a Repeater row's
+    // item and index, F16 § 6.4); a handler declares a prefix of them.
+    const passed = [h.sample, ...(h.extra ?? []).map((p) => p.replace(/^\w+ as /, ""))];
+    if (m.parameters.length > passed.length) {
       report(
         m.start,
         m.start + method.length,
         "warning",
         "handler-mismatch",
-        `${method} handles ${whose(h)}, which passes one value: a handler takes one parameter.`,
+        passed.length === 1
+          ? `${method} handles ${whose(h)}, which passes one value: a handler takes one parameter.`
+          : `${method} handles ${whose(h)}, which passes ${passed.length} values (${(h.extra ?? []).join(", ")} after the event): a handler takes at most ${passed.length} parameters.`,
       );
       continue;
     }
-    const param = m.parameters[0];
     const classOf = (text: string) => {
       const t = parseType(text);
       const classes = t ? receiverClasses(t) : null;
       return classes?.length === 1 ? classes[0]!.name : undefined;
     };
-    const want = param?.type ? classOf(param.type.text) : undefined;
-    const got = h.sample ? classOf(h.sample) : undefined;
-    if (!param?.type || !want || !got) continue;
-    const ancestry = host.ancestry(got);
-    if (!ancestry || ancestry.includes(want)) continue;
-    report(
-      param.type.start,
-      param.type.end,
-      "warning",
-      "handler-mismatch",
-      `${whose(h)} passes a ${got}, which is not a ${want}.`,
-      h.sample ? [h.sample] : [],
-    );
+    for (const [i, param] of m.parameters.entries()) {
+      const sample = passed[i] ?? null;
+      const want = param?.type ? classOf(param.type.text) : undefined;
+      const got = sample ? classOf(sample) : undefined;
+      if (!param?.type || !want || !got) continue;
+      const ancestry = host.ancestry(got);
+      if (!ancestry || ancestry.includes(want)) continue;
+      report(
+        param.type.start,
+        param.type.end,
+        "warning",
+        "handler-mismatch",
+        `${whose(h)} passes a ${got}, which is not a ${want}.`,
+        [sample!],
+      );
+    }
   }
 }
 

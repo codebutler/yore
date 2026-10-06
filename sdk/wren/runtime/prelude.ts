@@ -585,7 +585,7 @@ class WrenchRepeat_ {
       }
     }, label)
   }
-  // The item of row `key`, or null once it has gone (a click that lands
+  // The item of row key, or null once it has gone (a click that lands
   // after its removal).
   static item_(form, id, key) {
     var s = state_(form, id)
@@ -867,9 +867,7 @@ export function formObjects(form: {
 }): { id: string; name: string }[] {
   // A Repeater's template controls exist once per row (F16 § 6.1): they are
   // not members of the form, so `doneBox` is never ambiguous.
-  const under = templateMap(
-    form.controls.map((c) => ({ ...c, type: c.type ?? "", x: 0, y: 0, width: 0, height: 0 })),
-  );
+  const under = templateMap(form.controls.map((c) => ({ ...c, type: c.type ?? "" })));
   return [
     ...form.controls.filter((c) => !under.has(c.id)).map((c) => ({ id: c.id, name: c.name })),
     ...menuObjects(form.menus).map((m) => ({ id: m.id, name: m.name })),
@@ -1480,9 +1478,7 @@ export function eventObjects(
 ): EventObject[] {
   // A UserControl's surface has its lifecycle only; a form, its window's events too.
   const own = doc.form?.userControl ? USER_CONTROL_EVENTS : FORM_EVENTS;
-  const under = templateMap(
-    doc.controls.map((c) => ({ ...c, x: 0, y: 0, width: 0, height: 0 })),
-  );
+  const under = templateMap(doc.controls);
   return [
     {
       name: FORM_OBJECT,

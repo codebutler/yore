@@ -1192,11 +1192,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const unit = formulaUnitId({ formId, objectId: control.id, key });
     const stem = key[0]!.toUpperCase() + key.slice(1);
     const className = controlShape(control.type).label;
+    // A widget row links when its class has link<Stem>; a formula-only row
+    // (a Repeater's Selected) says so itself.
     const linkable =
-      opts.library
-        .get()
-        ?.classes.get(className)
-        ?.members.some((m) => m.name === `link${stem}`) ?? false;
+      spec.kind === "formula"
+        ? spec.linkable === true
+        : (opts.library
+            .get()
+            ?.classes.get(className)
+            ?.members.some((m) => m.name === `link${stem}`) ?? false);
     const draft = signal(was?.formula ?? "");
     const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {

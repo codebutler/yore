@@ -841,8 +841,9 @@ export function writeHandler(
   doc: FormDoc,
   name: string,
   sample: string | null,
+  extra: readonly string[] = [],
 ): { source: string; caret: Caret } {
-  const params = handlerParams(sample);
+  const params = handlerParams(sample, extra);
   const found = ensureMember(doc.code, doc.form.name, "method", name, params);
   if (found.source === doc.code) return found;
   const imported = ensureImports(doc.code, sample ? typeClassNames(sample) : []);
@@ -1745,7 +1746,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const wired = target.wired[event];
       // Wired: open that method, writing it when it is not yet (code).
       if (wired) {
-        const edit = writeHandler(d, wired, sample);
+        const edit = writeHandler(d, wired, sample, target.extra);
         if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
@@ -1753,7 +1754,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (running.get()) return null;
       dropPreview();
       const name = freeMethodName(d, suggestedHandlerName(object, event));
-      const edit = writeHandler(d, name, sample);
+      const edit = writeHandler(d, name, sample, target.extra);
       record(
         withCode(wireEvent(types(), d, object, event, name), edit.source),
         `${object} ${event} → ${name}`,
@@ -1788,8 +1789,23 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         : ids.length
           ? sharedSample(types(), d, ids, event)
           : (eventObjects(types(), d)[0]!.samples[event] ?? null);
+      // The extras a row's control passes (F16 § 6.4), when every selected
+      // control is in a Repeater and they agree.
+      const extras = new Set(
+        ids.map((id) =>
+          JSON.stringify(
+            eventObjects(types(), d).find((o) =>
+              doc.get().controls.some((c) => c.id === id && c.name === o.name),
+            )?.extra ?? null,
+          ),
+        ),
+      );
+      const extra =
+        !tray && ids.length && extras.size === 1
+          ? (JSON.parse([...extras][0]!) as string[] | null)
+          : null;
       // The wiring and the method it runs are one step.
-      const edit = writeHandler(next, name, sample);
+      const edit = writeHandler(next, name, sample, extra ?? []);
       record(withCode(next, edit.source), `${event} → ${name}`);
       return { caret: edit.caret };
     },

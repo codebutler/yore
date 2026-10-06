@@ -66,6 +66,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         "multiline",
                         "boolean",
                         "readonly",
+                        "formula",
                         "font",
                         "list",
                         "path",
@@ -104,6 +105,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                         ),
                       ),
                       unset: t.optional(t.string),
+                      linkable: t.optional(t.bool),
                       families: t.optional(
                         t.list(
                           t.record(
@@ -169,6 +171,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           "multiline",
                           "boolean",
                           "readonly",
+                          "formula",
                           "font",
                           "list",
                           "path",
@@ -207,6 +210,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
                           ),
                         ),
                         unset: t.optional(t.string),
+                        linkable: t.optional(t.bool),
                         families: t.optional(
                           t.list(
                             t.record(

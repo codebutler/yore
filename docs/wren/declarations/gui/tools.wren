@@ -68,7 +68,7 @@ record PropertySection {
 }
 
 record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "font" or "list" or "path"
+  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "list" or "path"
   min as Num or Null
   max as Num or Null
   step as Num or Null
@@ -80,6 +80,7 @@ record PropertySpec {
   fixedMode as String or Null
   options as List(of PropertyOption) or Null
   unset as String or Null
+  linkable as Bool or Null
   families as List(of SelectOption) or Null
   minSize as Num or Null
   maxSize as Num or Null

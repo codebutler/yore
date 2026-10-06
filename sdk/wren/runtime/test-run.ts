@@ -82,6 +82,7 @@ import {
   type EventRoute,
   type ObjectRef,
 } from "./prelude.ts";
+import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   STARTUP_MAIN,
   projectSource,
@@ -251,9 +252,10 @@ export interface TestRun {
   /** Send toolkit input into a shown window (the widget `event.id` is in),
    *  as its renderer would, then run the blocks it fired. */
   emit(event: WidgetEvent): Promise<number>;
-  /** A mouse click on a widget in a shown window (a checkbox's through the
-   *  shared check executor, as a real click), then the blocks it fired. */
-  click(widget: WidgetNode): Promise<number>;
+  /** A mouse click on a widget in a shown window, or on a loaded form's
+   *  control (by name or id) — a checkbox's through the shared check
+   *  executor, as a real click — then the blocks and handlers it fired. */
+  click(widget: WidgetNode | string): Promise<number>;
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
@@ -302,6 +304,10 @@ export interface TestRun {
   /** Property `key` (its text by default) of control `name` on run form
    *  `formId` (a copy's included). */
   controlOf(formId: string, name: string, key?: string): PropValue;
+  /** A Repeater's rows now (by the Repeater's name), in order: each row's
+   *  controls' ids by their template names (`fire(rows[0].removeButton,
+   *  "Click")`, `get(rows[1].doneBox, "checked")`). */
+  rows(repeater: string): Record<string, string>[];
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -350,42 +356,115 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   function buildForm(f: { readonly id: string; readonly doc: FormDoc }, mount = true): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
-    const built = new Map<string, Widget>();
-    const instances = new Map<string, AnyControlInstance>();
-    // Its UserControls are parts of it (runtime.ts's formControls).
-    const kinds = runControls(
-      p,
-      (unit, props, context) => embedPart(f.id, unit, props, context),
-      libraryUnits,
-    );
-    for (const c of f.doc.controls) {
-      const kind = kinds.type(c.type);
-      const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
-      instance.widget.absolute().move(c.x, c.y, c.width, c.height);
-      built.set(c.id, instance.widget);
-      instances.set(c.id, instance);
-      keep({ spec: c, instance, formId: f.id });
-      // Names belong to their form (M2): `Form2.button1` names that form's;
-      // a bare name, the first form's that has one. A copy's are reached
-      // through `copies()`.
-      if (!isDefaultCopy(f.id)) continue;
-      byName.set(`${f.doc.form.name}.${c.name}`, c);
-      if (!byName.has(c.name)) byName.set(c.name, c);
-    }
-    // A control goes in its container's slot (a SplitView's pane, a
-    // UserControl's slot, F15.6), else its container, else the form.
-    const frameOf = (c: ControlSpec): Widget => {
-      if (!c.parent) return root;
-      const slot = slotOf(controlById(f.doc, c.parent) ?? undefined, c.slot);
-      return (slot === null ? null : instances.get(c.parent)?.slot?.(slot)) ?? built.get(c.parent)!;
-    };
-    for (const c of f.doc.controls) frameOf(c).child(built.get(c.id)!);
+    // A Repeater's template controls are built per row (repeaterRows).
+    const doc = withoutTemplates(f.doc);
+    buildControls(f.id, doc, root);
     if (!mount) return;
     widgetKernel(root).mount(renderer, `form:${f.id}`);
     const tree = renderer.mounts.at(-1)!;
     trees.set(f.id, tree);
     // A part's controls are in its host's window.
     for (const part of partsOf(f.id)) trees.set(part, tree);
+  }
+  /** Build `doc`'s controls into `root` as form `formId`'s (a form's own,
+   *  or one Repeater row's). */
+  function buildControls(formId: string, doc: FormDoc, root: Box): void {
+    const built = new Map<string, Widget>();
+    const instances = new Map<string, AnyControlInstance>();
+    // Its UserControls are parts of it (runtime.ts's formControls).
+    const kinds = runControls(
+      p,
+      (unit, props, context) => embedPart(formId, unit, props, context),
+      libraryUnits,
+    );
+    for (const c of doc.controls) {
+      const kind = kinds.type(c.type);
+      const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
+      instance.widget.absolute().move(c.x, c.y, c.width, c.height);
+      built.set(c.id, instance.widget);
+      instances.set(c.id, instance);
+      keep({ spec: c, instance, formId });
+      // Names belong to their form (M2): `Form2.button1` names that form's;
+      // a bare name, the first form's that has one. A copy's are reached
+      // through `copies()`. A row's controls have no form-wide name.
+      if (!isDefaultCopy(formId) || rowOfControl.has(c.id)) continue;
+      byName.set(`${doc.form.name}.${c.name}`, c);
+      if (!byName.has(c.name)) byName.set(c.name, c);
+    }
+    // A control goes in its container's slot (a SplitView's pane, a
+    // UserControl's slot, F15.6), else its container, else the form.
+    const frameOf = (c: ControlSpec): Widget => {
+      if (!c.parent) return root;
+      const slot = slotOf(controlById(doc, c.parent) ?? undefined, c.slot);
+      return (slot === null ? null : instances.get(c.parent)?.slot?.(slot)) ?? built.get(c.parent)!;
+    };
+    for (const c of doc.controls) frameOf(c).child(built.get(c.id)!);
+  }
+  // ── Repeater rows (F16 § 6): runtime.ts's repeaterRows, over the maps ──
+  interface TestRow {
+    readonly key: number;
+    readonly host: Box;
+    readonly controls: readonly ControlSpec[];
+  }
+  interface TestRepeater {
+    readonly formId: string;
+    readonly designed: string;
+    readonly id: string;
+    readonly rows: Map<number, TestRow>;
+    order: readonly number[];
+  }
+  const repeaters = new Map<string, TestRepeater>();
+  const rowOfControl = new Map<string, { readonly state: TestRepeater; readonly key: number }>();
+  function repeaterRows(
+    formId: string,
+    designed: string,
+    keys: readonly number[],
+  ): [number, Record<string, ObjectRef>][] {
+    const id = copyObjectId(formId, designed);
+    const repeater = all.get(id);
+    const doc = forms.get(formId)?.doc;
+    if (!repeater || !doc) throw new Error("That Repeater is not on a loaded form.");
+    const stateKey = `${formId}/${id}`;
+    let state = repeaters.get(stateKey);
+    if (!state) {
+      state = { formId, designed, id, rows: new Map(), order: [] };
+      repeaters.set(stateKey, state);
+    }
+    const wanted = new Set(keys);
+    for (const [key, row] of state.rows)
+      if (!wanted.has(key)) {
+        for (const c of row.controls) {
+          all.delete(c.id);
+          rowOfControl.delete(c.id);
+        }
+        row.host.dispose();
+        state.rows.delete(key);
+      }
+    const extent = templateExtent(doc.controls, repeater.spec);
+    const across = repeater.instance.get("direction") === "row";
+    const size = across
+      ? { width: extent.width, height: repeater.spec.height }
+      : { width: repeater.spec.width, height: extent.height };
+    const made: [number, Record<string, ObjectRef>][] = [];
+    for (const key of keys) {
+      if (state.rows.has(key)) continue;
+      const row = rowDoc(doc, id, rowSuffix(key), size);
+      // Each row control is known as a row's before it is built, so it
+      // takes no form-wide name.
+      for (const c of row.controls) rowOfControl.set(c.id, { state, key });
+      const host = new Box().relative().flexNone().w(size.width).h(size.height).clip();
+      buildControls(formId, row, host);
+      const refs: Record<string, ObjectRef> = {};
+      for (const c of row.controls) {
+        wireControl(all.get(c.id)!);
+        if (c.name) refs[c.name] = widgetRef(all.get(c.id)!);
+      }
+      state.rows.set(key, { key, host, controls: row.controls });
+      made.push([key, refs]);
+    }
+    state.order = [...keys];
+    repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
+    return made;
   }
   const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
     p.forms.map((f) => [f.id, f]),
@@ -758,6 +837,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return widgetRef(all.get(id)!);
       }),
       "wrench.newInstance": json((docId: string) => newCopy(docId)),
+      "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
+        repeaterRows(fid, designed, keys),
+      ),
       // runtime.ts's forwardPart / raiseFromPart.
       "wrench.forward": json((fid: string, name: string, value?: PropValue) => {
         const part = forms.get(fid)!;
@@ -1118,6 +1200,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           ? { serial: nextSerial }
           : {};
     currentForm = formId;
+    // A Repeater row's event carries its row (F16 § 6.4).
+    const row = rowOfControl.get(c.spec.id);
+    const row_ = row
+      ? {
+          row_: {
+            repeater: row.state.designed,
+            key: row.key,
+            index: row.state.order.indexOf(row.key),
+          },
+        }
+      : {};
     runs.push(
       vm.interpret(
         eventSource(formId, rt, {
@@ -1125,6 +1218,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           sample_: sample ?? "Event",
           fields_: fields ?? null,
           ...extra,
+          ...row_,
         } as EventData),
         { library: true },
       ),
@@ -1444,13 +1538,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       shown.renderer.emit(event);
       return settled();
     },
-    async click(widget) {
+    async click(target) {
+      const widget = typeof target === "string" ? all.get(idOf(target))!.instance.widget : target;
       const shown = windows.find((w) => contains(w.window, widget.id));
-      if (!shown) throw new Error(`no shown window holds widget ${widget.id}`);
+      // A form's control: its form's tree (a row's control is in its
+      // Repeater's form).
+      const onForm = shown
+        ? null
+        : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      const emit = (event: WidgetEvent) =>
+        shown ? shown.renderer.emit(event) : renderer.emit(event, trees.get(onForm![0])!);
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
-        const inputs = shown.renderer.mounts.at(-1)!.inputs;
+        const inputs = shown ? shown.renderer.mounts.at(-1)!.inputs : trees.get(onForm![0])!.inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
           pointerId: 1,
@@ -1481,7 +1583,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
           });
       } else
-        shown.renderer.emit({
+        emit({
           type: "press",
           id: widget.id,
           button: 0,
@@ -1550,6 +1652,19 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     modalDo(action) {
       pending.push(action);
+    },
+    rows(repeater) {
+      const id = idOf(repeater);
+      const state = [...repeaters.values()].find((r) => r.id === id);
+      if (!state) return [];
+      return state.order.map((key) =>
+        Object.fromEntries(
+          state.rows
+            .get(key)!
+            .controls.filter((c) => c.name)
+            .map((c) => [c.name, c.id]),
+        ),
+      );
     },
     get(name, key) {
       const c = all.get(idOf(name))!;

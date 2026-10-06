@@ -186,6 +186,10 @@ export interface LangHandler {
    *  (`PressSample(of Button)`), or null when the event passes nothing
    *  typed. */
   readonly sample: string | null;
+  /** Parameters the event passes after its value, as a stub writes them
+   *  (`item as Todo`, `index as Num` for a Repeater row's control): a
+   *  handler may declare any prefix of them. Absent: the value alone. */
+  readonly extra?: readonly string[];
   readonly description?: string;
 }
 
@@ -530,7 +534,12 @@ export type DiagnosticRepair =
       readonly pure: boolean;
     }
   /** An event wired to a method nobody wrote: write it, taking the event. */
-  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null }
+  | {
+      readonly kind: "handler-stub";
+      readonly method: string;
+      readonly sample: string | null;
+      readonly extra?: readonly string[];
+    }
   /** Fixes the rule spelled out itself: each a title and the text spans it
    *  replaces (a guard to insert, an annotation to change, a value to wrap). */
   | {

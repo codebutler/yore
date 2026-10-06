@@ -23,10 +23,13 @@ export const REPEATER_GHOST_ROWS = 3;
 export const ROW_ITEM = "item";
 export const ROW_INDEX = "index";
 
-interface Placed {
+interface Nested {
   readonly id: string;
   readonly type: string;
   readonly parent?: string;
+}
+
+interface Placed extends Nested {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -37,7 +40,7 @@ interface Placed {
  *  a control under no Repeater is absent. A parent that is not on the form
  *  counts as the form (the form model lifts those; this is the leaf's
  *  reading of the same list). */
-export function templateMap<T extends Placed>(controls: readonly T[]): Map<string, string> {
+export function templateMap<T extends Nested>(controls: readonly T[]): Map<string, string> {
   const byId = new Map(controls.map((c) => [c.id, c]));
   const out = new Map<string, string>();
   for (const c of controls) {
@@ -57,7 +60,10 @@ export function templateMap<T extends Placed>(controls: readonly T[]): Map<strin
 }
 
 /** The ids of the Repeater's template controls (every depth), in z-order. */
-export function templateControls<T extends Placed>(controls: readonly T[], repeaterId: string): T[] {
+export function templateControls<T extends Placed>(
+  controls: readonly T[],
+  repeaterId: string,
+): T[] {
   const under = templateMap(controls);
   return controls.filter((c) => under.get(c.id) === repeaterId);
 }
@@ -131,7 +137,10 @@ export function rowDoc(
  *  written down (the language service may still infer it). */
 export function repeaterItemType(
   doc: {
-    readonly controls: readonly { readonly id: string; readonly binds?: Readonly<Record<string, { readonly formula: string }>> }[];
+    readonly controls: readonly {
+      readonly id: string;
+      readonly binds?: Readonly<Record<string, { readonly formula: string }>>;
+    }[];
     readonly tray?: readonly { readonly name: string; readonly type?: string }[];
   },
   repeaterId: string,
@@ -140,7 +149,10 @@ export function repeaterItemType(
     .find((c) => c.id === repeaterId)
     ?.binds?.[REPEATER_ITEMS_KEY]?.formula.trim();
   if (!formula || !/^[a-z_][A-Za-z0-9_]*$/.test(formula)) return null;
-  const type = doc.tray?.find((t) => t.name === formula)?.type?.replace(/\s+/g, " ").trim();
+  const type = doc.tray
+    ?.find((t) => t.name === formula)
+    ?.type?.replace(/\s+/g, " ")
+    .trim();
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
   return m ? m[1]! : null;

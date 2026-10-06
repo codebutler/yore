@@ -1,0 +1,38 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_cbb166128ff8cc 1505-1513
+docs/native-rich-text-editing.md
+  s_a6fa0e0a38c9d4::t_4e9897bdbec0dd 2715-2720
+  s_a6fa0e0a38c9d4::t_cbb166128ff8cc 2695-2707,2709-2714
+  s_a6fa0e0a38c9d4::t_aecd073bde2d2e 2708
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_a6fa0e0a38c9d4::t_43c37549bb21c8 13,28-52,55,66
+  s_a6fa0e0a38c9d4::t_f99f0f747883d1 53-54,56-65,67-71
+sdk/platform/native/skia/paragraph-jobs.test.ts
+  s_a6fa0e0a38c9d4::t_d08c5d62102bbb 17-23,25-60
+  s_a6fa0e0a38c9d4::t_92702405762d99 4,24
+  s_a6fa0e0a38c9d4::t_c43d224edf7a33 61-89
+sdk/platform/renderer/rich-text-whitespace.test.ts
+  s_a6fa0e0a38c9d4::t_2cd2b4a86dfbdc 1-43
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_a6fa0e0a38c9d4::t_43c37549bb21c8 32-34,47-51,57-62,73-77,80-85
+  s_a6fa0e0a38c9d4::t_15a78b21fc2828 1-31,35-46,52-56,63-72,78-79,86
+sdk/platform/renderer/rich-text-whitespace.ts
+  s_a6fa0e0a38c9d4::t_2cd2b4a86dfbdc 1-83
+  s_a6fa0e0a38c9d4::t_fd41d6b835ce34 84-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0b0d79213fe34016c81a2464d61ce69f556e948",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

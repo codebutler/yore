@@ -30,7 +30,7 @@ import {
   setGlueEnv,
   type EngineHost,
   type EngineBridge,
-} from "../engine-host.ts";
+} from "../renderer/dom/engine-host.ts";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";

@@ -382,13 +382,14 @@ or app to act, not just parse — are wired as follows:
 | **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |
 | **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
-| **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
-| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | **wrapper-owned** (`term-colors.js`): the WASM drops these (built without the allocator they need — `OSC 10 requires an allocator, but none was provided`), so the byte scanner feeds a set/query/reset state machine. Sets re-theme the Canvas renderer (`setTheme` + a draw-time `rgbToCSS` remap of construction-theme colors, since the wasm RGB-resolves cells against its construction config) + full redraw; queries answer `rgb:rrrr/gggg/bbbb` with the requester's BEL/ST terminator. | same `term-colors.js` state machine via the scanner; the parser-level handlers just *consume* these OSCs so xterm's native machinery doesn't double-apply/answer. Sets land via `options.theme`. |
+| **Hyperlink** OSC 8 | Native per-cell hyperlink URI lookup; the source-built browser bridge routes Ctrl/⌘-clicks through `onLinkActivate` → `onLink` → desktop dispatcher. Bare URLs use the same hook. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | Native libghostty set/query/reset handling. The canvas reads resolved render-state colors; desktop theme changes update native defaults while preserving program overrides. No draw-time RGB remapping or duplicate wrapper query replies. | `term-colors.ts` state machine via the scanner; parser handlers consume these OSCs to avoid duplicate handling. Sets land via `options.theme`. |
 | **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`sdk/platform/vendors/terminal-theme.ts` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
 | **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`sdk/lib/sh.ts`); ash/sh.wasm emits none → no gutter. |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
-| OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
+| **Kitty graphics** APC G | Direct RGB/RGBA/PNG, chunking, queries, placements, crop/offset/z layers, scrollback, replacement/deletion. Ghostty owns parsing/storage; Wuffs decodes PNG in WASM; canvas paints native placements. 64 MiB image limit per screen. Animation playback and file/shared-memory transfers are not wired. | unsupported |
+| OSC 52 **read**, Sixel/iTerm2 **graphics** | unsupported; clipboard reads remain refused | same |
 
 OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
 to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
@@ -397,20 +398,19 @@ mid-run reflow of a full-screen program still needs the §23.5 substrate work.
 Mouse/focus reporting flows back through the existing `onData` channel.
 
 This interface is deliberately the **xterm.js API subset** — `write()`,
-`onData()`, `open(el)`, `resize()` — because the real Ghostty web build,
-[coder/ghostty-web][gw], is *itself* xterm.js-API-compatible (it compiles
-Ghostty's Zig VT parser to a ~400 KB `ghostty-vt.wasm` behind
-`init()` + `new Terminal({fontSize, theme})` + `term.write/onData/open`). So
-both renderers below satisfy the same shape with no adapter gymnastics.
+`onData()`, `open(el)`, `resize()` — following ghostty-web's xterm.js-compatible
+browser API. The current build compiles the native `ghostty-org/ghostty` engine
+and a generic `codebutler/ghostty-web` bridge from source; it does not consume
+the npm package. See §22.3 and `vendor/ghostty/README.md` for source provenance
+and the update procedure. Both renderers below satisfy the same interface.
 
 - **Phase 1 — xterm.js as the dev-harness renderer.** Rather than hand-roll a
   VT emulator, vendor **xterm.js** (the JS-reimplemented incumbent ghostty-web
   mimics) as `renderer-xterm.ts`. It's a drop-in for the interface, fully
   drives/tests the stack headless, and means zero throwaway renderer code.
   (Vendored like our other third-party JS — no CDN.)
-- **Phase 2 — `renderer-ghostty.ts`.** Wrap `vendor/ghostty/` (coder/ghostty-web
-  or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
-  distribution, which ghostty-web will consume). Same `init()`/`Terminal`
+- **Phase 2 — `renderer-ghostty.ts`.** Wrap the source-built native engine and
+  browser bridge in `vendor/ghostty/` (§22.3). Same `init()`/`Terminal`
   surface → the adapter is nearly a re-export. The data path is unchanged:
   `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
   renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
@@ -582,6 +582,8 @@ interface SpawnSpec {
   cwd?: string;
   stdin?: Stream; stdout?: Stream; stderr?: Stream;
   pgid?: number;            // join an existing job, else new group
+  stdinIsTty?: boolean;     // independent of stdout redirection
+  terminal?: TerminalIO;    // controlling terminal, independent of stdio
 }
 
 // Every JS builtin is exactly this:
@@ -1096,8 +1098,15 @@ function runWasi(ctx, wasmModule, syncfs /* LazySyncVfs over SAB */): number {
 ```
 
 stdout/stderr are custom `Fd`s whose `fd_write` pushes bytes live onto the
-process Streams; stdin is drained to an in-memory `File` (true streaming stdin
-needs the worker, §15).
+process Streams. The worker uses `BlockingStdin` for streaming input; the
+synchronous test runner uses `BytesStdin`. Pipe/byte input is not reported as a
+terminal, and stream seeks return ESPIPE.
+
+The host intercepts `/dev/tty` in normal path lookup and opens a `TerminalFd`
+backed by the process's inherited terminal endpoint. It is a character device,
+not a VFS record; opening without an endpoint fails with ENXIO. Its input/output
+remain connected to the terminal even when standard streams are redirected.
+Reads, writes and polling cross the same worker futex bridge (§23.13).
 
 **cwd is a guest-side fix, not a preopen trick.** WASI has no process cwd;
 wasi-libc emulates one (`__wasilibc_cwd`, default `"/"`) and absolutizes every
@@ -1313,6 +1322,33 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 ---
 
 ## 16. The terminal app
+
+
+**Scrollback Find (shipped).** Each tab has an independent Find bar, opened by
+Cmd+F / Ctrl+Shift+F. Enter/F3 advances, Shift+Enter /
+Shift+F3 goes back, and Escape closes the bar and returns focus to the terminal.
+Navigation wraps and the bar reports the active match count or “No matches”.
+Ctrl+F remains a shell editing key. Queries are literal, case-insensitive, and
+normalized to NFC; the selected match is highlighted with the renderer's native
+selection. Closing clears that selection but retains the tab's query.
+
+`apps/terminal/find.ts` uses the semantic `TerminalSurface.search` action and
+`onSearchChange` event; it has no DOM or vendor access. Both renderers use the
+shared `ScrollbackSearch` controller over their parsed cell buffers, including
+retained history and the active alternate screen. Soft wraps join into logical
+lines; hard newlines stay separate. UTF-16 search offsets map back to physical
+cells, preserving wide and combining characters. No raw-output shadow log is
+kept, so cursor erasure and escape sequences cannot create phantom matches.
+
+Searches debounce typing/output, yield between small scan batches, and discard
+cancelled results. Resize and parsed output invalidate the results. Refreshing
+matches does not force the viewport to the active match; explicit navigation
+does. Ghostty enables its existing `preserveScrollOnWrite` option. The source
+bridge now exposes wrapped history rows/full graphemes and absolute-buffer
+programmatic selections; these generic fixes live in `codebutler/ghostty-web`.
+The engine commit and WASM are unchanged. Search covers the retained 2,000-row
+history, not output already evicted from the terminal. There is no regex mode
+or all-match decoration layer in this change.
 
 An **sdk/gui toolkit app** (`apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
@@ -1651,31 +1687,97 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
   (theirs is throwaway in-memory), **desktop handoffs** (`open calc`), and the
   **Ghostty** renderer (they use a plain textarea/xterm).
 
-### 22.3 The renderer — ghostty-web
+### 22.3 The renderer — source-built libghostty-vt
 
-[coder/ghostty-web][gw]: compiles Ghostty's battle-tested Zig VT100 parser to a
-**~400 KB `ghostty-vt.wasm`**, exposing an **xterm.js-compatible API**
-(`init()`, `new Terminal({fontSize, theme})`, `term.write()`, `term.onData()`,
-`term.open(el)`). MIT. Built with Zig+Bun (a "very minimal" patch to Ghostty);
-roadmap says it *"will eventually consume a native Ghostty WASM distribution
-once available"* (Mitchell Hashimoto's `libghostty`). Implication for us
-(§6): make `GhosttyTerminal` the xterm.js subset, use **xterm.js as the
-dev-harness renderer** and ghostty-web as the real one — no hand-rolled VT, no
-adapter friction.
+**Built-in scrollbar suppression:** Yore uses its shared scrollbar and passes
+`scrollbar: false` to Ghostty. Every bridge render path must honor that setting,
+including synchronous resize and font-change paints. Omitting the opacity
+argument on either path restored the renderer's fully visible default; toggling
+Find exposed it because the toolbar changes terminal rows.
+`scripts/e2e/ghostty-scroll-indicator.js` checks pixels immediately after each
+resize/font change, before another animation frame can conceal the flash, and
+keeps an explicitly enabled scrollbar as a positive control.
 
-**Version pin — prerelease for OSC 8.** `vendor/package.json` pins ghostty-web to
-a `0.4.0-next.*` prerelease rather than stable `0.4.0`. Reason: stable 0.4.0
-parses OSC 8 and tags cells with a `hyperlink_id`, but its `getHyperlinkUri()` is
-a hardcoded `return null` stub (the WASM exports no URI getter) **and** it reuses
-`hyperlink_id` 1 across opened-then-closed links — so the on-screen URI can't be
-recovered from JS at all (a JS-side id→URI map would resolve multiple links to
-the wrong URL). The prerelease adds the real WASM exports
-(`ghostty_terminal_get_hyperlink_uri` + a scrollback variant) and resolves the
-URI **per cell** `(row, col)`, which fixes both. Our patch then only redirects
-the resolved click from `window.open` to the `onLinkActivate` hook. The wrapper
-uses none of the prerelease-only surface beyond this; the API we depend on
-(`init`/`Terminal`/`FitAddon`, `getMode`, `onData`/`onResize`/`onBell`,
-`customWheelEventHandler`, `attachCustomKeyEventHandler`) is unchanged from 0.4.0.
+**Selection redraws:** the browser bridge schedules a coalesced animation frame
+for every selection invalidation, including drag movement and clearing. It must
+not depend on output or cursor blink to repaint. The old no-op invalidation
+waited about 540 ms in the measured browser run; the fixed path painted in
+11–18 ms. `scripts/e2e/terminal-selection.js` checks real canvas pixels with
+blinking both off and on, current drag endpoints, clearing, and event coalescing.
+For live diagnosis, set `localStorage["yore.terminal.selectionDebug"]="1"` before
+opening Terminal, then inspect `yoreTerminalSelection.dump()`. Its bounded samples
+record mouse-to-render delay, event count and visibility, never terminal text;
+listeners are removed when the renderer is disposed. The page-level
+`yore.canvas.clockDebug` probe distinguishes browser frame stalls from terminal
+invalidation delays.
+
+
+**Maintenance rule: source-only, never npm.** Follow
+[vendor/ghostty/README.md](../vendor/ghostty/README.md) to check the true native
+upstream, update the codebutler engine fork and bridge submodule, publish exact
+source commits, then rebuild and validate both artifacts. Do not reintroduce
+the npm dependency, `build.json`, or dist patches. Upstream projects are
+read-only; all publishing stays in codebutler-owned repositories.
+
+`vendor/ghostty/build.sh` builds the actual **ghostty-org/ghostty** engine at
+`35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev), with the small
+freestanding graphics change in `codebutler/ghostty` at
+`637f8efe3a25239a18d2c83f6db3fcfe2f999be5`. It uses Zig 0.16.0 and Bun;
+**no Ghostty npm package or prebuilt upstream WASM is used**. The generated
+`ghostty.mjs` loads its neighboring `ghostty-vt.wasm` on the same origin, so
+both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
+`vendor/ghostty/SOURCE.md`.
+
+The browser bridge is pinned to `codebutler/ghostty-web` at
+`14345b54fb0c7e48571a3eb5f0a1da19c008a26c`, based on the native C API work in
+`diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
+but consumes the real upstream constructor, aligned WASM allocator,
+render-state/grid APIs, and MODE get/set options. Callback trampolines route
+terminal replies back to `onData`, including DA/DSR and graphics queries.
+Host URL dispatch is a source-level hook, replacing the old npm dist patch.
+
+**The default Ghostty terminal uses the shared UI scrollbar.** Its platform
+wrapper supplies `ScrollbackViewport`, a native scroll container styled by the
+same scrollbar sheet as other toolkit controls. A sticky terminal surface and
+a virtual history extent map native `scrollTop` to Ghostty's bottom-relative
+viewport; output and programmatic navigation synchronize the thumb back to the
+engine. The stable gutter is excluded from cell fitting. No scrollbar colors,
+arrow graphics, thumb geometry, or drag behavior are duplicated in the wrapper.
+The source bridge's generic `scrollbar: false` option disables its own canvas
+bar and hit testing while keeping wheel input and scrolling APIs active.
+Mouse reporting listeners attach only to the terminal surface, so native bar
+clicks are never sent to applications. Hidden tabs skip fitting until visible,
+and rehosting moves the existing scroller and input surface together.
+
+`scripts/e2e/terminal-scrollbars.js` checks the shared skin, range updates,
+native/programmatic scroll, wheel and application mouse reporting, alternate
+screens, resize, hidden tabs, rehosting, history erase, and Kitty's last column.
+For visual/pointer checks launch agent-browser with `--hide-scrollbars false`;
+its default hides native scrollbar chrome and invalidates this comparison.
+
+**Kitty graphics now has a complete data path for still images.** Upstream
+exposes image bytes and placement geometry, but still gates graphics off on
+freestanding targets. The fork enables direct transmissions, rejects file
+and shared-memory media before compiling their host-specific code, and uses
+Ghostty's existing Wuffs PNG decoder inside WASM. The old timestamp objection
+no longer applies to image eviction: current upstream uses generations.
+Canvas rendering honors source crops, offsets, z layers and scrollback;
+generation-based texture invalidation handles same-ID retransmission.
+Image repaint clears underlying pixels before alpha compositing, and removal
+retires cached textures. Animation playback is not driven yet.
+
+**Colors also move into the engine.** Native OSC colors and palette overrides
+survive desktop theme changes, reset to current defaults, and answer queries
+once. This removes the old wrapper color remap that could recolor truecolor
+text merely because its RGB matched an initial theme slot.
+
+Regression checks load the actual vendored WASM in
+`sdk/platform/vendors/ghostty.test.ts`. For real-browser image/color pixels,
+open the app with agent-browser and run:
+
+```sh
+bunx agent-browser eval "(async () => (await import('/scripts/e2e/ghostty-graphics.js')).verifyGhosttyGraphics())()"
+```
 
 ### 22.4 The sync-over-async technique
 
@@ -2545,3 +2647,161 @@ pubkey string handed to the validator, quoted with its length and validity, so
 a malformed key is identifiable from a log line instead of a guess. The roster
 sweeps stale entries after 45s, which is precisely why after-the-fact
 inspection could not explain the original report.
+
+### 23.12 Images in the shell — `viu` (✅ shipped)
+
+Both ash and the JavaScript shell mount the real **viu 1.6.1** command at
+`/bin/viu`. Its Rust WASI binary lives in `vendor/viu/`, built from exact
+`codebutler/viu` and `codebutler/viuer` source commits. No npm package, GLib,
+ImageMagick, JavaScript image decoder, or custom image-viewer command is used.
+
+```sh
+viu /Home/Documents/photo.jpg
+viu -w 32 /Home/Documents/photo.png
+cat /Home/Documents/photo.webp | viu -
+viu -b -w 32 /Home/Documents/photo.png
+viu -s /Home/Documents/animation.gif
+```
+
+`-w` and `-h` set dimensions in terminal cells; omit them to fit the current
+terminal size. `-b` forces block-character output. `-s` selects one GIF frame.
+PNG, JPEG, GIF, WebP, BMP, ICO, PNM, TGA, TIFF, and QOI decoders are compiled in;
+SVG, AVIF, OpenEXR, and HDR are not. Static images are verified; GIF playback
+is outside this integration's guarantees.
+
+The Terminal app supplies `TERM_PROGRAM=ghostty` or `xterm.js` and
+`COLORTERM=truecolor` through session options. Both shell backends pass that
+identity and current `COLUMNS`/`LINES` to spawned commands. Existing full-screen
+TUIs retain their live winsize bridge instead of receiving fixed dimensions.
+The generic WASI viuer port uses the advertised terminal identity: Ghostty
+receives direct Kitty transfers (`t=d`), and xterm receives colored blocks.
+No file/shared-memory transport or terminal probing is needed. Small images
+correctly end their first and only transfer chunk with `m=0`; `q=2` suppresses
+unsolicited acknowledgments. These fixes live in the reusable viuer fork.
+
+The CLI runs in the existing WASI worker, reads the normal VFS or stdin, and
+honors `PWD` for relative paths. It adds no app-specific host imports. Rebuild
+and update instructions, exact pins, and licenses are in
+[`vendor/viu/README.md`](../vendor/viu/README.md) and generated `SOURCE.md`.
+Runtime coverage lives in `viu-wasi.test.ts`; the browser fixture
+`scripts/e2e/terminal-images.js` checks both shells, actual rendered pixels,
+pipes, fallback, resized dimensions, and errors through real WASI workers.
+
+### 23.13 BusyBox applets enabled by default (✅ shipped)
+
+The applet build now starts with upstream defaults, enables every applet found
+in upstream's generated table, and removes only explicit entries in
+`vendor/busybox/exclusions.json`. Every exclusion records the missing capability
+or observed runtime failure. `configure.py` validates the resolved Kconfig
+against that policy; `busybox.config` records the result. `applets.json` is
+generated from the compiled table. The separate ash build retains its existing
+shell-only configuration and process bridge.
+
+The approximately 651 KB applet binary provides 160 applets plus `busybox`,
+adding 96 names beyond the previous BusyBox/uutils inventory. Examples include
+`find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
+`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. The latest audit also enables
+`volname`, `blkid`, read-only `fdisk`, `mkfs.vfat`/`mkdosfs`, `mkfs.ext2`/`mke2fs`,
+`mkfs.minix`, `fsck.minix`, `tune2fs`, `readprofile`, `reformime`, `sync`,
+`dpkg-deb`, and `rpm2cpio`. uutils retains precedence
+for overlapping commands. `busybox --list` shows the compiled inventory.
+
+Tests must check real behavior, not compilation alone. Buffered/file stdin now
+reports a non-terminal descriptor; the worker receives `stdinIsTty` separately
+from stdout's `tty` flag. Both ash and the JS shell preserve this distinction
+through pipelines and redirects, allowing decompressors to consume piped data.
+Stream seeks report ESPIPE so archive readers can fall back to sequential reads.
+Pagers, `hexedit`, and interactive calculators join vi/vim's raw-input handling.
+The process context carries a separate inherited `TerminalIO` endpoint. The WASI
+host opens `/dev/tty` as a character device with read/write rights and ESPIPE for
+seeks; no fake VFS file is created. A process without a controlling terminal
+gets ENXIO. `READ_TTY`, `WRITE_TTY`, and `POLL_TTY` futex operations carry its I/O
+independently of stdin/stdout; terminal stdin shares read-ahead with `/dev/tty`.
+Both shells preserve the endpoint through pipelines, redirects and child
+commands, and route shell `/dev/tty` redirects to the same endpoint. BusyBox's
+`yore.poll_fd` bridge checks opened terminal descriptors. Unmodified pagers now
+work with filenames, `cat file | less`, and `less < file`. This is terminal I/O
+support, not a complete POSIX termios/session/process-group implementation.
+`ed` uses the symbolic `O_RDONLY` flag. Vectored writes share the socket bridge,
+so stdio-buffered network requests are transmitted correctly.
+
+Sequential child execution uses a generic `yore.run_command` import. It receives
+argv/environment pointer vectors and cwd, resolves the packaged `/bin` command
+through PATH, and runs a fresh WASM instance in the same worker. The child gets
+a copied descriptor table referencing the same open streams/files, so redirection,
+read offsets and `/dev/tty` work without draining or copying stdin. The parent
+resumes on child exit; terminating the worker cancels the entire execution stack.
+BusyBox's common `spawn_and_wait` is adapted at link time and `execvp` uses the
+same operation followed by `_Exit`; xargs/find/env sources remain unmodified.
+Launch failures use negative WASI errno values, distinct from child exit codes.
+This enables sequential `xargs`, both forms of `find -exec`, and `env` command
+execution. `YORE_DEBUG_COMMANDS=1` traces command/descriptor and syscall activity.
+
+`envdir` uses the same runner after loading environment variables from files.
+Its directory restoration uses generic `fchdir()` compatibility: the host's
+`yore.fd_path(fd, buffer, capacity)` returns an open directory's UTF-8 path with
+a terminating NUL (return value excludes the NUL), or negative WASI errno for
+invalid descriptors, non-directories, invalid memory or insufficient capacity.
+The C adapter grows its buffer as needed and calls libc's `chdir()` to update
+cwd. These descriptors remain path-backed across rename/removal. `cryptpw`
+uses upstream's built-in hashing algorithms with argument/stdin input; specify
+`-m sha512` to override its upstream DES default. `mkpasswd` remains excluded
+because hidden password prompting needs termios echo control and alarm support.
+Neither applet needs source changes or fork.
+
+The archive decoder boundary is also adapted at link time. `wasi_archive.c`
+runs the upstream decoder synchronously into at most 64 MiB, checks errors,
+then calls `yore.fd_replace(fd, bytes, length)` to replace the input with a
+copied, non-seekable byte stream. Preserving ESPIPE matters: an ar reader must
+not seek into decoded tar bytes using offsets from the compressed container.
+This supports tar gzip/bzip2/XZ/LZMA reading and Debian/RPM extraction without
+fork or temporary VFS files. Larger inputs can use separate streaming decoders;
+compressed tar creation and external filtering still require separate pipelines.
+
+Image commands use ordinary files and truthful failed device probes. `fdisk`
+is built read-only because its write path requires a kernel partition reread.
+The C compatibility layer parses mount-table files and moves a preopen to a
+spare descriptor when `dup2` would overwrite it, registering the new capability
+with libc so absolute paths keep working. `mkfs.minix -c` fails explicitly at
+the unsupported alarm call; ordinary formatting, file-based bad-block lists,
+and noninteractive checking/repair work. `reformime -x` extracts MIME content;
+its subprocess-filter mode remains unavailable. `readprofile` requires a supplied
+profile file. These do not create Linux devices or connect the shell to Linux.
+
+The VFS adapter now preserves real `modifiedAt` values through the stat wire
+format. The host writes a correct Preview 1 filestat (timestamp offsets
+40/48/56), enabling `find -mtime`, `-mmin`, `-newer`, and meaningful modification
+dates in `stat`/`ls`. Backings without timestamps retain zero; access/change times
+and explicit timestamp setters remain unsupported. `SYNC` (futex operation 31)
+awaits the backing's pending commits. `yore.sync`, WASI `fd_sync`/`fd_datasync`,
+`sync`, and `fsync` use it. The live adapter tracks its pending VFS
+transactions, and in-memory writes commit immediately. Missing sync support
+fails explicitly rather than reporting a completed flush. The optional
+`sync -d/-f` group is disabled because upstream ignores `syncfs` errors;
+`fsync -d FILE` remains available. Range reads slice the backing Blob before
+materializing bytes; writes/truncates compose Blob slices instead of copying
+the entire file into JavaScript memory for each small operation. This keeps
+large-file range access avoid whole-buffer copies. Each write still commits
+a VFS record, so sector-by-sector FAT formatting can take minutes on IndexedDB.
+
+Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
+futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does
+patch's temporary-file replacement. The adapter checks destination type, empty
+directories, parent existence and directory cycles before the VFS's move; the
+backing preserves its file identity and performs the namespace update. Rename
+across different preopen backings reports EXDEV. File descriptors still use paths
+for regular-file access; full POSIX open-inode lifetime across replacement/unlink
+is not implemented by this host.
+
+Remaining gaps: no fork, asynchronous child process API, `xargs -P`, arbitrary
+executable files or nested `sh -c` through the new command import. The interactive
+shell retains its separate shell/process bridge. Linux kernel, device, account
+and process-administration interfaces do not exist. VFS metadata has useful
+sizes/types/modification times, but not POSIX ownership/permissions, access/change
+times or allocation counts: use `du -b`; unsupported find predicates remain off.
+Creating compressed tar files still uses separate pipeline stages. `wget`
+handles HTTP/FTP; use curl for verified HTTPS.
+
+See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
+instructions. Regression coverage is in `busybox-applets.test.ts` and the real
+browser fixture `scripts/e2e/terminal-busybox.js`.

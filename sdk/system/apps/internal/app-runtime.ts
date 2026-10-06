@@ -155,6 +155,7 @@ export function createAppRuntime({
   interface RuntimeOperation {
     readonly generation: number;
     readonly cancellation: Promise<never>;
+    cancelled?: Error;
     cancel(error: Error): void;
   }
   const pendingOperations = new Set<RuntimeOperation>();
@@ -177,7 +178,10 @@ export function createAppRuntime({
     const operation: RuntimeOperation = {
       generation,
       cancellation,
-      cancel: rejectCancellation,
+      cancel(error) {
+        operation.cancelled ??= error;
+        rejectCancellation(error);
+      },
     };
     pendingOperations.add(operation);
     return operation;
@@ -186,6 +190,7 @@ export function createAppRuntime({
   const raceOperation = <T>(operation: RuntimeOperation, value: T | PromiseLike<T>): Promise<T> =>
     Promise.race([Promise.resolve(value), operation.cancellation]);
   const assertOperation = (operation: RuntimeOperation) => {
+    if (operation.cancelled) throw operation.cancelled;
     if (disposed || generation !== operation.generation) throw disposedError();
   };
   const scheduleOperation = (callback: () => void, milliseconds: number): RuntimeTimer => {
@@ -1266,6 +1271,11 @@ export function createAppRuntime({
     if (!rec || rec.tearingDown) return;
     rec.tearingDown = true;
     rec.operationRevision++;
+    const pending = pendingLoads.get(id);
+    if (pending?.record === rec) {
+      pendingLoads.delete(id);
+      pending.operation.cancel(new AppRuntimeStaleOperationError(id));
+    }
     try {
       if (rec.instance?.isActive?.()) rec.instance.stop?.();
     } catch (e) {
@@ -1481,8 +1491,12 @@ export function createAppRuntime({
   // Non-toggling start. Stops any currently-running visual (mutual
   // exclusion) before starting the requested one. Idempotent: if the
   // target is already running, this is a no-op.
+  const visualStarts = new Map<string, Set<RuntimeOperation>>();
   async function startApp(id: string, ...args: unknown[]) {
     const operation = beginOperation();
+    let starts = visualStarts.get(id);
+    if (!starts) visualStarts.set(id, (starts = new Set()));
+    starts.add(operation);
     let mod: AppInstance | null = null;
     try {
       const entry = APPS[id];
@@ -1491,6 +1505,7 @@ export function createAppRuntime({
         throw new Error("startApp only valid for visual kinds (game/wallpaper/saver): " + id);
       }
       mod = await raceOperation(operation, loadApp(id, operation));
+      assertOperation(operation);
       if (mod.isActive?.()) {
         commitLaunch(id, mod);
         return mod;
@@ -1502,21 +1517,26 @@ export function createAppRuntime({
         unloadVisual(otherId);
       }
       await raceOperation(operation, mod.start?.(...args));
+      assertOperation(operation);
       commitLaunch(id, mod);
       return mod;
     } catch (error) {
       rollbackLaunch(id, mod, operation);
       throw error;
     } finally {
+      starts.delete(operation);
+      if (!starts.size && visualStarts.get(id) === starts) visualStarts.delete(id);
       finishOperation(operation);
     }
   }
 
   // Non-toggling stop. No-op if the app isn't loaded or isn't active.
   function stopApp(id: string) {
+    const starts = visualStarts.get(id);
+    visualStarts.delete(id);
+    for (const operation of starts ?? []) operation.cancel(new AppRuntimeStaleOperationError(id));
     const entry = APPS[id];
     if (!entry) return;
-    if (!isLoaded(id)) return;
     if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
   }
 

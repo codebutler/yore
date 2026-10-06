@@ -9,7 +9,7 @@ import ts from "typescript-api";
 
 const ROOT = process.cwd();
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
-const IGNORED_DIRECTORIES = new Set([".git", "node_modules", "vendor"]);
+const IGNORED_DIRECTORIES = new Set(["node_modules", "vendor"]);
 
 /** @param {string} directory */
 async function sourceFiles(directory) {
@@ -17,7 +17,7 @@ async function sourceFiles(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!IGNORED_DIRECTORIES.has(entry.name))
+      if (!entry.name.startsWith(".") && !IGNORED_DIRECTORIES.has(entry.name))
         files.push(...(await sourceFiles(join(directory, entry.name))));
     } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {
       files.push(join(directory, entry.name));

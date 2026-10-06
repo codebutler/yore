@@ -1,6 +1,6 @@
 # Vendored @echogarden/svoxpico-wasm — provenance
 
-Vendored by `vendor/build.sh`.
+Vendored by `vendor/build.sh` on 2026-10-05T19:38:32.102Z.
 
 **Do not hand-edit `pico.mjs` — re-run `vendor/build.sh`.**
 
@@ -9,21 +9,11 @@ Vendored by `vendor/build.sh`.
 | `@echogarden/svoxpico-wasm` | 0.2.0 |
 
 Layout:
-- `entry.mjs`        — re-export surface (the emscripten ModuleFactory).
-- `pico.mjs`         — bundled emscripten glue, self-contained.
-- `svoxpico.wasm`    — the single-threaded SVOX Pico wasm (checked in; the
-                      engine fetches it beside the bundle via locateFile).
-- `en-US_ta.bin`     — en-US text-analysis lingware (from naggety/picotts).
-- `en-US_lh0_sg.bin` — en-US signal-generation lingware.
-- `LICENSE`          — Apache-2.0 (SVOX Pico) + lingware note.
-- `build.json`       — package list + required export symbols.
-
-A `bun patch` (see vendor/patches/) neutralises a node-only
-`import("module")` in the upstream glue so bun can bundle it for the
-browser target; it is a dead branch in-browser. The engine is
-single-threaded (no Worker / no SharedArrayBuffer), runs on a plain static
-host, and is offline once the wasm + lingware have loaded. Output is 16-bit
-PCM at 16000 Hz.
+- `entry.mjs`  — re-export surface (the API our app code uses).
+- `pico.mjs` — bundled output, self-contained (no bare imports).
+- `LICENSE`     — concatenated licenses from each upstream package.
+- `build.json`  — package list + required export symbols (for
+                  the build-time verifier).
 
 Reproduce:
 ```

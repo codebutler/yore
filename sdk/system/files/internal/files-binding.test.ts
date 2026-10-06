@@ -26,9 +26,13 @@ test("the existing public file policy reads and writes the bound real native VFS
     expect(await instance.stat("/Home/Documents/shared.txt")).not.toBeNull();
     expect(events).toContain("/Home/Documents/shared.txt");
     watch.cancel();
-    await expect(files.beginSession("/Home/Documents/shared.txt")).rejects.toThrow(
-      "Filesystem does not support beginSession",
-    );
+    const session = await files.beginSession("/Home/Documents/shared.txt");
+    await files.writeText("/Home/Documents/shared.txt", "session write", { session: session.id });
+    await session.end();
+    expect(
+      (await files.listSessions("/Home/Documents/shared.txt")).find((s) => s.sid === session.id)
+        ?.endReason,
+    ).toBe("close");
     release();
     const second = bindFileSystem(host);
     release();

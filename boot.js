@@ -39,15 +39,6 @@
 // desktop still boots) or show the error, never spin.
 
 (() => {
-  // Apply the persisted accent before CSS paints so a non-blue choice
-  // doesn't flash the default. Key MUST stay in sync with sdk/system/appearance/internal/accent-prefs.ts.
-  try {
-    const accent = localStorage.getItem("yore.accent");
-    if (accent) document.documentElement.setAttribute("data-accent", accent);
-  } catch {
-    // private-mode / blocked storage — stay at the CSS default (blue)
-  }
-
   const script = document.currentScript;
   const base = script && script.src ? script.src : document.baseURI;
   const swUrl = new URL("sw.js", base).href;
@@ -56,30 +47,9 @@
   const VITE_SW_RELOAD_FLAG = "yore.boot.viteSwRemoved";
   const viteDev = window.__YORE_VITE_DEV__ === true;
 
-  const fatal = (title, detail) => {
-    // boot.js is a <head> script, so the early failures (no serviceWorker at
-    // all; register() rejecting in a microtask) land while the parser hasn't
-    // reached <body> yet — `document.body` is still null and the panel used to
-    // die on `null.innerHTML`, leaving a blank white page. Defer until there's
-    // a body to mount into.
-    if (!document.body) {
-      document.addEventListener("DOMContentLoaded", () => fatal(title, detail), { once: true });
-      return;
-    }
-    document.body.innerHTML = "";
-    const box = document.createElement("div");
-    box.style.cssText =
-      "position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;" +
-      "justify-content:center;gap:12px;background:#000;color:#aaa;" +
-      "font-family:monospace;font-size:14px;text-align:center;padding:24px;z-index:2147483647";
-    const h = document.createElement("div");
-    h.textContent = title;
-    h.style.cssText = "color:#fff;font-size:18px";
-    const p = document.createElement("div");
-    p.textContent = detail;
-    p.style.maxWidth = "60ch";
-    box.append(h, p);
-    document.body.append(box);
+  const fatal = async (title, detail) => {
+    const { showBootFailure } = await import(new URL("sdk/platform/renderer/dom/boot-failure.js", base).href);
+    showBootFailure(title, detail);
   };
 
   const reloadOnce = () => {

@@ -178,6 +178,25 @@ export interface ToneOptions {
   readonly decay?: number;
   /** When it starts, on the `now()` clock (right away when none or past). */
   readonly at?: number;
+  /** A noise tone's colour: "white" (flat, the default) or "pink" (softer
+   *  highs: rain, paper, wind). */
+  readonly noise?: "white" | "pink";
+  /** A filter it plays through (a noise tone's then replaces the high-pass
+   *  at `freq`): a band-passed flip of a card, a low-passed vent. */
+  readonly filter?: ToneFilter;
+}
+
+/** A filter a tone plays through, gliding to `endFreq` when given one. */
+export interface ToneFilter {
+  /** "lowpass" keeps what is below `freq`, "highpass" what is above,
+   *  "bandpass" what is near it. */
+  readonly type: "lowpass" | "highpass" | "bandpass";
+  /** Its cutoff (or centre) in Hz. */
+  readonly freq: number;
+  /** Glide (exponentially) to this cutoff over the tone's length. */
+  readonly endFreq?: number;
+  /** Its resonance, 1 when none: narrower and peakier as it grows. */
+  readonly q?: number;
 }
 
 /**
@@ -193,6 +212,9 @@ export interface ToneOptions {
  * var t = Audio.now()
  * Audio.tone({"freq": 140, "endFreq": 45, "decay": 0.3, "type": "sine", "volume": 0.8, "at": t})
  * Audio.tone({"freq": 7000, "decay": 0.05, "type": "noise", "at": t + 0.25})
+ * // A card flipping: pink noise through a band-pass.
+ * Audio.tone({"type": "noise", "noise": "pink", "decay": 0.14, "volume": 0.4,
+ *   "filter": {"type": "bandpass", "freq": 3500, "q": 1.2}})
  * ```
  */
 export function tone({
@@ -203,7 +225,10 @@ export function tone({
   type = "sine",
   decay = 0,
   at,
+  noise,
+  filter,
 }: ToneOptions = {}): void {
+  if (filter && !(filter.freq > 0)) throw new Error("tone: a filter's freq must be above 0.");
   playSystemTone({
     frequency: freq,
     duration,
@@ -212,6 +237,17 @@ export function tone({
     decay,
     ...(endFreq !== undefined ? { endFrequency: endFreq } : {}),
     ...(at !== undefined ? { at } : {}),
+    ...(noise ? { noise } : {}),
+    ...(filter
+      ? {
+          filter: {
+            type: filter.type,
+            frequency: filter.freq,
+            ...(filter.endFreq !== undefined ? { endFrequency: filter.endFreq } : {}),
+            ...(filter.q !== undefined ? { q: filter.q } : {}),
+          },
+        }
+      : {}),
   });
 }
 

@@ -1,3 +1,4 @@
+import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // Shared taskbar composition: one widget tree and docking behavior for every host.
 import {
   Box,
@@ -101,7 +102,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
             hosted
               ? percent(100)
               : mobile
-                ? "calc(40px + env(safe-area-inset-top))"
+                ? calculatedLength(px(40), "add", environmentLength("safe-area-inset-top"))
                 : upright
                   ? percent(100)
                   : 28,
@@ -184,6 +185,8 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         effect(() => {
           const upright = vertical.get();
           pager
+            .h(upright ? "auto" : "100%")
+            .flexNone()
             .padY(upright ? 9 : 0)
             .padX(upright ? 0 : 9)
             .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)

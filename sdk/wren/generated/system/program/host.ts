@@ -14,6 +14,8 @@ export const bindings: readonly ServiceBinding[] = [
       end: (_a, c) => {
         M.end(c.program);
       },
+      resource: async (a, c) => await M.resource(c.program, a.name),
+      checkResourceName: (a, _c) => M.checkResourceName(a.name),
       onOpen: (a, c) => {
         M.onOpen(
           c.program,

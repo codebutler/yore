@@ -99,7 +99,18 @@ export const OP = {
   //                   "what's my IP" — pc's own gateway address, the identity an
   //                   app runtime's sockets originate from (MacTCP ipctlGetAddr,
   //                   winsock getsockname). No fd, no host.
+  READ_TTY: 28, // controlling terminal input, independent of redirected stdin
+  WRITE_TTY: 29, // controlling terminal output, independent of redirected stdout
+  POLL_TTY: 30, // buffered terminal-input readiness
+  SYNC: 31, // wait for the backing's pending writes to commit
 };
+
+/** A process's controlling terminal; inherited independently of its stdio. */
+export interface TerminalIO {
+  read: () => Promise<Uint8Array | null>;
+  write: (bytes: Uint8Array) => void | Promise<void>;
+  readable?: (ms: number) => Promise<boolean>;
+}
 
 /** Poll result bits (OP.SOCK_POLL response `wrote`). */
 export const POLL_READABLE = 1;
@@ -674,9 +685,12 @@ export class SyncVfsClient {
     return res;
   }
 
-  stat(path: string): { type: "file" | "dir"; size: number } | null {
+  stat(path: string): { type: "file" | "dir"; size: number; modifiedAt?: number } | null {
     const { bytes } = this._round(OP.STAT, { path }, path);
     return JSON.parse(dec.decode(bytes));
+  }
+  sync() {
+    this._round(OP.SYNC, {}, "");
   }
 
   list(path: string): Array<{ name: string; type: "file" | "dir" }> {
@@ -728,6 +742,17 @@ export class SyncVfsClient {
     const want = Math.min(size, this.capacity);
     const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
     return bytes;
+  }
+
+  readTty(size: number): Uint8Array {
+    return this._round(OP.READ_TTY, { argLen: Math.min(size, this.capacity) }, "/dev/tty").bytes;
+  }
+  writeTty(bytes: Uint8Array): number {
+    const data = bytes.subarray(0, this.capacity);
+    return this._round(OP.WRITE_TTY, { argLen: data.length, data }, "/dev/tty").wrote;
+  }
+  pollTty(ms = 0): number {
+    return this._round(OP.POLL_TTY, { argLen: ms }, "/dev/tty").wrote;
   }
 
   /**
@@ -1063,9 +1088,12 @@ export function createServicer(
     mkdir: Function;
     remove: Function;
     move?: Function; // present only for backings that support guest rename (#660)
+    sync?: Function;
   },
   opts: {
     stdin?: () => Promise<Uint8Array | null>;
+    terminal?: TerminalIO;
+    stdinIsTty?: boolean;
     winsize?: () => { cols: number; rows: number };
     spawn?: (argv: string[], cwd: string) => Promise<number>;
     spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>;
@@ -1105,6 +1133,8 @@ export function createServicer(
   const doStdinReadable = opts.stdinReadable;
   let stdinBuf = new Uint8Array(0) as Uint8Array; // leftover from a chunk > size
   let stdinEof = false;
+  let ttyBuf = new Uint8Array(0) as Uint8Array;
+  let ttyEof = false;
 
   async function service() {
     // Acquire barrier: pairs with the worker's Atomics.store(TURN) release so
@@ -1127,6 +1157,43 @@ export function createServicer(
           served.set(stdinBuf.subarray(0, n));
           result = { bytes: served }; // empty ⇒ EOF
           stdinBuf = stdinBuf.subarray(n);
+          break;
+        }
+        case OP.READ_TTY: {
+          if (!opts.terminal) throw new VfsError("ENXIO");
+          if (opts.stdinIsTty) {
+            if (stdinBuf.length === 0 && !stdinEof) {
+              const chunk = await opts.terminal.read();
+              if (chunk == null) stdinEof = true;
+              else stdinBuf = chunk;
+            }
+            const n = Math.min(req.argLen, stdinBuf.length);
+            result = { bytes: stdinBuf.slice(0, n) };
+            stdinBuf = stdinBuf.subarray(n);
+          } else {
+            if (ttyBuf.length === 0 && !ttyEof) {
+              const chunk = await opts.terminal.read();
+              if (chunk == null) ttyEof = true;
+              else ttyBuf = chunk;
+            }
+            const n = Math.min(req.argLen, ttyBuf.length);
+            result = { bytes: ttyBuf.slice(0, n) };
+            ttyBuf = ttyBuf.subarray(n);
+          }
+          break;
+        }
+        case OP.WRITE_TTY:
+          if (!opts.terminal) throw new VfsError("ENXIO");
+          await opts.terminal.write(v.data.slice(0, req.argLen));
+          result = { wrote: req.argLen };
+          break;
+        case OP.POLL_TTY: {
+          if (!opts.terminal) throw new VfsError("ENXIO");
+          let ready = opts.stdinIsTty
+            ? stdinBuf.length > 0 || stdinEof
+            : ttyBuf.length > 0 || ttyEof;
+          if (!ready && opts.terminal.readable) ready = await opts.terminal.readable(req.argLen);
+          result = { wrote: ready ? 1 : 0 };
           break;
         }
         case OP.POLL_STDIN_MS: {
@@ -1167,6 +1234,10 @@ export function createServicer(
         }
         case OP.STAT:
           result = { bytes: enc.encode(JSON.stringify(await vfs.stat(req.path))) };
+          break;
+        case OP.SYNC:
+          if (!vfs.sync) result = { status: ERRNO.ENOSYS };
+          else await vfs.sync();
           break;
         case OP.LIST:
           result = { bytes: enc.encode(JSON.stringify(await vfs.list(req.path))) };

@@ -94,6 +94,7 @@ record TreeNode {
   id as String
   label as String
   icon as String or Null
+  glyph as TreeNodeGlyph or Null
   count as Num or Null
   children as List(of Map) or Null
   muted as Bool or Null
@@ -101,6 +102,13 @@ record TreeNode {
   renamable as Bool or Null
   fixed as Bool or Null
   holds as Bool or Null
+}
+
+record TreeNodeGlyph {
+  base as String or Null
+  inside as String or Null
+  overlay as String or Null
+  img as String or Null
 }
 
 record TreeNodeToggle {

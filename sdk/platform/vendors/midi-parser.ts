@@ -1,3 +1,4 @@
+import { loadRuntimeBundle } from "./runtime-bundle.ts";
 // Typed boundary around the vendored @tonejs/midi classic-script global.
 
 export interface MidiNote {
@@ -38,4 +39,9 @@ export function parseMidi(buffer: ArrayBuffer): MidiFile {
     throw new Error("@tonejs/midi global Midi not loaded");
   }
   return new environment.Midi(buffer);
+}
+
+export async function ensureMidiParser(): Promise<void> {
+  if (typeof (globalThis as MidiEnvironment).Midi === "function") return;
+  await loadRuntimeBundle(new URL("../../../vendor/tonejs-midi/Midi.js", import.meta.url).href);
 }

@@ -13,11 +13,15 @@ export function formatTime(seconds: number): string {
 }
 
 export interface Track {
+  kind?: "audio";
   file: string;
   title: string;
 }
 
 export interface MusicEntry {
+  kind?: string;
+  path?: string | null;
+  name?: string;
   type?: string;
   file?: string;
   title?: string;
@@ -26,12 +30,12 @@ export interface MusicEntry {
 
 /** Shape /Home/Music entries into Amp's historical { file, "Artist · Title" }. */
 export function libraryFromEntries(entries: MusicEntry[]): Track[] {
-  return entries
-    .filter((e) => e.type === "music" && !!e.file)
-    .map((e) => ({
-      file: e.file as string,
-      title: e.artist ? `${e.artist} · ${e.title}` : (e.title ?? ""),
-    }));
+  return entries.flatMap((e): Track[] => {
+    if (e.kind === "audio" && e.path)
+      return [{ kind: "audio", file: e.path, title: nowPlayingTitle(e) }];
+    if (e.type !== "music" || !e.file) return [];
+    return [{ file: e.file, title: e.artist ? `${e.artist} · ${e.title}` : (e.title ?? "") }];
+  });
 }
 
 /** Artist · Title for a single loaded entry (openFile path). */

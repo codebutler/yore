@@ -304,3 +304,15 @@ test("asymmetric rounded hit geometry matches the normalized painted border", ()
     surface.dispose();
   }
 });
+
+test("ellipsis clips composed child paint at the cell edge", () => {
+  const child = new Box()
+    .w(80)
+    .h(20)
+    .flexNone()
+    .background(rgbColor(220, 20, 30));
+  const cell = new Box().w(40).h(20).ellipsis().child(child);
+  const pixel = render([cell], 100, 30);
+  expect(pixel(20, 10)).toEqual([220, 20, 30, 255]);
+  expect(pixel(50, 10)).toEqual([230, 230, 230, 255]);
+});

@@ -95,3 +95,51 @@ test(
   },
   { timeout: 30000 },
 );
+
+test(
+  "canceling responses keeps later local TCP connections usable",
+  async () => {
+    await vnet.enable({ persist: false });
+    let accepted = 0;
+    const port = 17925;
+    const handle = sockets.registerService({
+      port,
+      label: "canceled response regression",
+      onConnection(conn) {
+        accepted++;
+        const writer = conn.writable.getWriter();
+        // Larger than the TCP receive window: the client abandons the response
+        // after its first chunk, as a browser does when navigating away.
+        void writer
+          .write(new Uint8Array(128 * 1024))
+          .catch(() => {})
+          .finally(() => {
+            void writer.close().catch(() => {});
+          });
+      },
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      for (let i = 0; i < 8; i++) {
+        const socket = await sockets.hostConnect("10.0.2.1", port);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("response timeout")), 3000);
+            socket.onData = () => {
+              socket.close();
+              clearTimeout(timeout);
+              resolve();
+            };
+          });
+        } finally {
+          socket.close();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(accepted).toBe(8);
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 30000 },
+);

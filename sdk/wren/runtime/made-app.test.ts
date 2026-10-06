@@ -269,4 +269,14 @@ describe("a built-in made app (B1)", () => {
     const url = new URL("../../../test-fixtures/built-in-app/missing.wrench", import.meta.url).href;
     await expect(builtInProgram(url, "Gone", "/Apps")()).rejects.toThrow(/missing\.wrench/);
   });
+  test("a project with entries runs the entry's own startup form", async () => {
+    const url = new URL("../../../test-fixtures/built-in-app/twins.wrench", import.meta.url).href;
+    const desk = await builtInProgram(url, "Twin", "/Apps", "twin")();
+    expect(desk.project.project.startup).toBe("f_desk");
+    const win = await builtInProgram(url, "Twin", "/Apps", "twin-app")();
+    expect(win.project.project.startup).toBe("f_win");
+    await expect(builtInProgram(url, "Twin", "/Apps", "other")()).rejects.toThrow(
+      'it has no entry "other"',
+    );
+  });
 });

@@ -3258,3 +3258,56 @@ The host-permitted full rerun reports 10,058 pass / 63 conditional skips /
 passes with socket access. The remaining failures are the unchanged semantic
 edit comparison and all-module worker-boot budget; the prelude boot passes
 this time. Logs: `/private/tmp/yore-rich-main-{full-test,full-test-host,typecheck-4,native-tests,geometry-tests,shared-tests}.log`.
+
+
+### Native presentation lifetime and browser navigation regression
+
+`SkiaRichPresentation` owns detached native shapes for the existing shared
+controller's prepare/commit/abort protocol. Geometry is published with its
+worker revision, an old presentation's abort cannot clear its replacement,
+and late shape completion is retired before disposal resolves. Reentrant
+shaping/release observes the same disposal promise. Preparation rejection and
+shape-release failures retain their separate identities. Five lifecycle tests
+pass 27 assertions; the real native tree-geometry fixture now uses this owner
+and passes 19 assertions. This is preparation for mounting, not native Page
+capability admission.
+
+Browser production verification exposed missing vertical navigation and an
+inert-shadow selection issue: the scoped Selection had no endpoints while the
+shared projection was noneditable. Navigation now uses shared platform intent
+mapping and a synchronous, selection-only DOM geometry operation; the adapter
+restores noneditability and the input receiver before returning. It issues no
+browser editing command. Selected text and selection painting read the owned
+presentation range, rather than the hidden receiver's Selection. CSS highlights
+remain outside persisted content. Pointer clicks/drags use hit-tested tree
+positions and retain the initiating revision; document replacement mid-gesture
+rejects instead of retargeting.
+
+The pinned browser driver confirmed typing/save/exact undo/redo/awaited close/
+reopen and stable file identity. Complete before/after screenshots against
+main `cf822fb75` were inspected (`/private/tmp/yore-rich-integration-{before,after}.png`).
+Headings, lists, quotes, links, inline marks, Unicode and code blocks match.
+Keyboard extension, a measured third-paragraph click and a cross-paragraph drag
+preserve document bytes and leave history empty. The highlighted selection is
+captured in `/private/tmp/yore-rich-navigation-selection.png`. The existing
+Unicode/bidi navigation comparison reports every case matching the browser;
+normal, scaled and rotated caret geometry also matches, with exact stale-drag
+failure identity. `docs/repros/page-navigation.mjs` reproduces the production
+checks. These are browser-driver and synthetic fixture evidence, not physical
+HID/IME acceptance. Native surface mounting, block/embedded-object realization
+and native Page document journeys remain outstanding.
+
+Both timing files that failed the integration full run pass in isolation on
+exact main (594 tests) and the integrated rich branch (598 tests). This does
+not turn the failed complete test gate green.
+
+
+Selection/presentation integration gates: lint, format:check and typecheck pass.
+The focused shared suite passes 255 tests / 1,906 assertions. The standard full
+host-permitted suite reports 10,067 pass / 63 conditional skips / 2 failures /
+211,787 assertions across 937 files (78.39 s). Both failures are the unchanged
+100 ms Wren worker-boot budgets; the semantic edit comparison passes this run.
+No budgets, timeouts or CI flags changed. Logs are
+`/private/tmp/yore-rich-selection-{lint,format-check,typecheck,focused,full-test}.log`.
+The new `page-navigation.mjs` fixture verifies receiver focus and noneditable
+projection restoration in addition to unchanged document/history.

@@ -615,8 +615,10 @@ export async function probeMountedRichSurface(inputJourney = false) {
           host.style.transform = transform;
           receiver.dispatchEvent(new KeyboardEvent("keydown", { key: index % 2 ? "ArrowLeft" : "ArrowRight", bubbles: true, cancelable: true }));
           await surface.flushSharedInput();
-          const selection = getSelection(), range = document.createRange();
-          range.setStart(selection.focusNode, selection.focusOffset); range.collapse(true);
+          const snapshot = await port.flush(), range = document.createRange();
+          const point = snapshot.selection.focus;
+          const node = point.path.reduce((parent, index) => parent.childNodes[index], content);
+          range.setStart(node, point.offset); range.collapse(true);
           const expected = range.getBoundingClientRect();
           const line = document.createElement("span");
           Object.assign(line.style, { position: "absolute", left: receiver.style.left, top: receiver.style.top, width: "0", height: receiver.style.height });
@@ -627,9 +629,17 @@ export async function probeMountedRichSurface(inputJourney = false) {
           } finally { line.remove(); }
         }
         // A late pointer receipt must reject rather than retarget the new tree.
-        content.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 17, button: 0, bubbles: true }));
+        const glyph = document.createRange();
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+        let firstText;
+        do { firstText = walker.nextNode(); } while (firstText && !firstText.length);
+        if (!firstText) throw new Error("Missing pointer fixture text");
+        glyph.setStart(firstText, 0); glyph.setEnd(firstText, 1);
+        const rect = glyph.getBoundingClientRect();
+        const pointerSample = { pointerId: 17, button: 0, bubbles: true, clientX: (rect.left + rect.right) / 2, clientY: (rect.top + rect.bottom) / 2 };
+        content.dispatchEvent(new PointerEvent("pointerdown", pointerSample));
         const updated = await port.input({ type: "insert-text", text: "Z" });
-        document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 17, button: 0, bubbles: true }));
+        document.dispatchEvent(new PointerEvent("pointerup", pointerSample));
         const stale = await surface.flushSharedInput().then(() => false, error => String(error).includes("changed during pointer gesture"));
         const after = await port.flush();
         return { geometry, allMatch: geometry.every(value => value.same), stale, unchangedByStalePointer: after.state.revision === updated.state.revision && after.current.source === updated.current.source, exactReportedFailure: failures.length === 1 && String(failures[0]).includes("changed during pointer gesture") };

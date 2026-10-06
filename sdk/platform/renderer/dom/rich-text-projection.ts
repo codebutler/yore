@@ -84,6 +84,39 @@ export async function buildRichTextProjection(
     focusNode: Node | null;
     focusOffset: number;
   } | null = null;
+  const point = (node: Node, offset: number): RichTextTreePoint => {
+    let source = sources.get(node);
+    if (!source) throw new Error("Rich selection targets an unowned node");
+    const path: number[] = [];
+    const boundary = source;
+    while (source !== root) {
+      const entry = parents.get(source);
+      if (!entry || nodes.get(entry.parent)?.childNodes[entry.index] !== nodes.get(source))
+        throw new Error("Rich selection tree changed outside its owner");
+      path.push(entry.index);
+      source = entry.parent;
+    }
+    const result = { path: path.reverse(), offset };
+    resolveRichTreePoint(root, result);
+    if (
+      (boundary.nodeType === 3 || boundary.nodeType === 8) &&
+      node.nodeValue !== (boundary.data ?? "")
+    )
+      throw new Error("Rich selection text changed outside its owner");
+    if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
+      if (
+        node.childNodes.length !== boundary.childNodes.length ||
+        [offset - 1, offset].some(
+          (index) =>
+            index >= 0 &&
+            index < boundary.childNodes.length &&
+            node.childNodes[index] !== nodes.get(boundary.childNodes[index]),
+        )
+      )
+        throw new Error("Rich selection tree changed outside its owner");
+    }
+    return result;
+  };
   return Object.freeze({
     install(host: Element): void {
       check();
@@ -152,39 +185,7 @@ export async function buildRichTextProjection(
         !host.contains(selection.focusNode)
       )
         return { type: "outside" };
-      const point = (node: Node, offset: number): RichTextTreePoint => {
-        let source = sources.get(node);
-        if (!source) throw new Error("Rich selection targets an unowned node");
-        const path: number[] = [];
-        const boundary = source;
-        while (source !== root) {
-          const entry = parents.get(source);
-          if (!entry || nodes.get(entry.parent)?.childNodes[entry.index] !== nodes.get(source))
-            throw new Error("Rich selection tree changed outside its owner");
-          path.push(entry.index);
-          source = entry.parent;
-        }
-        const result = { path: path.reverse(), offset };
-        resolveRichTreePoint(root, result);
-        if (
-          (boundary.nodeType === 3 || boundary.nodeType === 8) &&
-          node.nodeValue !== (boundary.data ?? "")
-        )
-          throw new Error("Rich selection text changed outside its owner");
-        if (boundary.nodeType !== 3 && boundary.nodeType !== 8) {
-          if (
-            node.childNodes.length !== boundary.childNodes.length ||
-            [offset - 1, offset].some(
-              (index) =>
-                index >= 0 &&
-                index < boundary.childNodes.length &&
-                node.childNodes[index] !== nodes.get(boundary.childNodes[index]),
-            )
-          )
-            throw new Error("Rich selection tree changed outside its owner");
-        }
-        return result;
-      };
+
       const observed = {
         anchor: point(selection.anchorNode, selection.anchorOffset),
         focus: point(selection.focusNode, selection.focusOffset),
@@ -199,6 +200,11 @@ export async function buildRichTextProjection(
         return { type: "echo" };
       echo = null;
       return { type: "selection", selection: observed };
+    },
+    point(node: Node, offset: number): RichTextTreePoint {
+      check();
+      if (!installed) throw new Error("Rich projection is not installed");
+      return point(node, offset);
     },
     nodeFor: (source: RichTextTreeNode) => nodes.get(source),
   });

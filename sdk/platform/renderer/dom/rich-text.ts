@@ -2,7 +2,11 @@ import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
-import type { RichTextTreePresentation, RichTextTreeSelection } from "../rich-text-contract.ts";
+import type {
+  RichTextTreePoint,
+  RichTextTreePresentation,
+  RichTextTreeSelection,
+} from "../rich-text-contract.ts";
 import { applyRichTextColor } from "./rich-text-color.ts";
 import { richTextColorAttribute } from "../rich-text-color-value.ts";
 // sdk/platform/renderer/dom/rich-text.ts — the rich-text editing primitive (#627 Phase 5
@@ -280,6 +284,7 @@ export class RichTextSurface {
   private sharedView: {
     revision: number;
     caret: Range;
+    selected: Range;
     collapsed: boolean;
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
@@ -326,14 +331,31 @@ export class RichTextSurface {
           if (signal.aborted) throw signal.reason;
           if (!this.sharedView || this.sharedView.revision !== value.state.revision)
             throw new Error("Rich navigation requires the current presentation");
-          const selection = rootSelection(this.root);
-          if (!selection) throw new Error("Rich text host has no selection service");
-          this.sharedView.projection.select(selection, value.selection);
-          selection.modify(extend ? "extend" : "move", direction, granularity);
-          this.sharedView.projection.releaseSelectionEcho();
-          const observed = this.sharedView.projection.readSelection(selection);
-          if (observed.type !== "selection") throw new Error("Rich navigation left its surface");
-          return observed.selection;
+          const projection = this.sharedView.projection;
+          const editable = this.editor.getAttribute("contenteditable");
+          const focused = this.root.activeElement;
+          try {
+            // Chromium's scoped Selection has no endpoints for the inert
+            // projection. Enable its selection geometry only for this single
+            // synchronous operation. No input event can run, no edit command
+            // is issued, and the shared worker remains the document owner.
+            this.editor.setAttribute("contenteditable", "true");
+            const selection = rootSelection(this.root);
+            if (!selection) throw new Error("Rich text host has no selection service");
+            projection.select(selection, value.selection);
+            selection.modify(extend ? "extend" : "move", direction, granularity);
+            projection.releaseSelectionEcho();
+            const current = rootSelection(this.root);
+            if (!current) throw new Error("Rich text host has no selection service");
+            const observed = projection.readSelection(current);
+            if (observed.type !== "selection") throw new Error("Rich navigation left its surface");
+            return observed.selection;
+          } finally {
+            if (editable === null) this.editor.removeAttribute("contenteditable");
+            else this.editor.setAttribute("contenteditable", editable);
+            if (focused instanceof HTMLElement && focused.isConnected)
+              focused.focus({ preventScroll: true });
+          }
         }),
       (sample) => {
         for (const handler of this.sharedPasteHandlers) {
@@ -352,27 +374,73 @@ export class RichTextSurface {
     this.sharedOwner = owner;
     this.sharedInput.setEditable(this.editable);
     this.refreshSharedCaret();
-    let pointer: { id: number; revision: number } | null = null;
+    let pointer: {
+      id: number;
+      revision: number;
+      anchor: RichTextTreePoint;
+      focus: RichTextTreePoint;
+    } | null = null;
+    const hit = (event: PointerEvent): RichTextTreePoint | null => {
+      const shadowRoots: ShadowRoot[] = [];
+      for (
+        let root = this.editor.getRootNode();
+        root instanceof ShadowRoot;
+        root = root.host.getRootNode()
+      )
+        shadowRoots.push(root);
+      const doc = this.editor.ownerDocument;
+      if (!doc.caretPositionFromPoint && !doc.caretRangeFromPoint)
+        throw new Error("Rich pointer hit testing is unavailable");
+      const position = doc.caretPositionFromPoint?.(event.clientX, event.clientY, { shadowRoots });
+      const range = position ? null : doc.caretRangeFromPoint?.(event.clientX, event.clientY);
+      const node = position?.offsetNode ?? range?.startContainer;
+      if (!node || !this.editor.contains(node)) return null;
+      if (!this.sharedView) throw new Error("Rich pointer has no presentation");
+      return this.sharedView.projection.point(node, position?.offset ?? range!.startOffset);
+    };
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || !this.sharedView) return;
-      pointer = { id: event.pointerId, revision: this.sharedView.revision };
-      this.releaseSharedSelectionEcho();
+      try {
+        const focus = hit(event);
+        if (!focus) return;
+        event.preventDefault();
+        const snapshot = this.sharedSnapshot();
+        pointer = {
+          id: event.pointerId,
+          revision: this.sharedView.revision,
+          anchor: event.shiftKey ? snapshot.selection.anchor : focus,
+          focus,
+        };
+        this.paintSharedSelection(this.sharedRange(pointer));
+        this.sharedInput!.focus(false);
+      } catch (error) {
+        this.sharedInput!.observeCommand(Promise.reject(error));
+      }
+    };
+    const move = (event: PointerEvent) => {
+      if (!pointer || pointer.id !== event.pointerId) return;
+      if (this.sharedView?.revision !== pointer.revision) return;
+      try {
+        const focus = hit(event);
+        if (focus) pointer.focus = focus;
+        this.paintSharedSelection(this.sharedRange(pointer));
+      } catch (error) {
+        pointer = null;
+        this.sharedInput!.observeCommand(Promise.reject(error));
+      }
     };
     const up = (event: PointerEvent) => {
       if (!pointer || pointer.id !== event.pointerId) return;
-      const revision = pointer.revision;
+      const captured = pointer;
       pointer = null;
-      // Capture the browser's selection now. Never reinterpret these points
-      // against a newer tree after an asynchronous edit or layout completes.
       try {
-        if (this.sharedView?.revision !== revision)
+        if (this.sharedView?.revision !== captured.revision)
           throw new Error("Rich selection changed during pointer gesture");
-        const observed = this.readSharedSelection();
-        if (!observed) return;
+        const focus = hit(event) ?? captured.focus;
         const accepted = owner.apply({
           session: owner.session,
-          baseRevision: observed.revision,
-          command: { type: "select-tree", selection: observed.selection },
+          baseRevision: captured.revision,
+          command: { type: "select-tree", selection: { anchor: captured.anchor, focus } },
         });
         this.sharedInput!.observeCommand(accepted);
         this.sharedInput!.focus(false);
@@ -381,13 +449,18 @@ export class RichTextSurface {
       }
     };
     const cancel = (event: PointerEvent) => {
-      if (pointer?.id === event.pointerId) pointer = null;
+      if (pointer?.id === event.pointerId) {
+        pointer = null;
+        if (this.sharedView) this.paintSharedSelection(this.sharedView.selected);
+      }
     };
     this.editor.addEventListener("pointerdown", down);
+    this.editor.ownerDocument.addEventListener("pointermove", move);
     this.editor.ownerDocument.addEventListener("pointerup", up);
     this.editor.ownerDocument.addEventListener("pointercancel", cancel);
     this.disposers.push(() => {
       this.editor.removeEventListener("pointerdown", down);
+      this.editor.ownerDocument.removeEventListener("pointermove", move);
       this.editor.ownerDocument.removeEventListener("pointerup", up);
       this.editor.ownerDocument.removeEventListener("pointercancel", cancel);
       pointer = null;
@@ -426,10 +499,18 @@ export class RichTextSurface {
       this.clearEmbedSelection();
       projection.select(selection, value.selection);
       const caret = projection.caret(value.selection.focus);
+      const anchor = projection.caret(value.selection.anchor);
+      const selected = this.editor.ownerDocument.createRange();
+      const forward = anchor.compareBoundaryPoints(Range.START_TO_START, caret) <= 0;
+      const start = forward ? anchor : caret,
+        end = forward ? caret : anchor;
+      selected.setStart(start.startContainer, start.startOffset);
+      selected.setEnd(end.startContainer, end.startOffset);
       this.sharedView = {
         revision: value.revision,
         projection,
         caret,
+        selected,
         collapsed:
           value.selection.anchor.offset === value.selection.focus.offset &&
           value.selection.anchor.path.length === value.selection.focus.path.length &&
@@ -437,8 +518,22 @@ export class RichTextSurface {
             (index, at) => index === value.selection.focus.path[at],
           ),
       };
+      this.paintSharedSelection(selected);
       this.refreshSharedCaret(true);
     };
+  }
+
+  private sharedRange(value: RichTextTreeSelection): Range {
+    if (!this.sharedView) throw new Error("Rich selection has no presentation");
+    const anchor = this.sharedView.projection.caret(value.anchor);
+    const focus = this.sharedView.projection.caret(value.focus);
+    const forward = anchor.compareBoundaryPoints(Range.START_TO_START, focus) <= 0;
+    const start = forward ? anchor : focus,
+      end = forward ? focus : anchor;
+    const range = this.editor.ownerDocument.createRange();
+    range.setStart(start.startContainer, start.startOffset);
+    range.setEnd(end.startContainer, end.startOffset);
+    return range;
   }
 
   private refreshSharedCaret(reveal = false): void {
@@ -500,9 +595,31 @@ export class RichTextSurface {
   // (a match can straddle inline elements, so a range may need several spans).
   private hitSpans: HTMLSpanElement[][] = [];
   private readonly highlightName = `yore-rich-find-${crypto.randomUUID()}`;
+  private selectionStyle: HTMLStyleElement | null = null;
   private highlightStyle: HTMLStyleElement | null = null;
   private sharedFind: { ranges: TextRange[]; active: number; text: string } | null = null;
   private sharedFindRanges: Range[] = [];
+
+  private paintSharedSelection(range: Range): void {
+    const name = `${this.highlightName}-selection`;
+    if (range.collapsed) {
+      CSS.highlights?.delete(name);
+      return;
+    }
+    if (typeof Highlight === "undefined" || !CSS.highlights)
+      throw new Error("Rich selection highlight painting is unavailable");
+    if (!this.selectionStyle) {
+      const style = this.editor.ownerDocument.createElement("style");
+      style.textContent = `::highlight(${name}) { background: rgb(var(--c-accent) / 0.25); }`;
+      const host = this.editor.parentElement;
+      if (!host) throw new Error("Rich selection requires a mounted host");
+      host.append(style);
+      this.selectionStyle = style;
+    }
+    const highlight = new Highlight(range);
+    highlight.priority = 2;
+    CSS.highlights.set(name, highlight);
+  }
 
   private clearSharedHighlights(): void {
     CSS.highlights?.delete(this.highlightName);
@@ -964,6 +1081,11 @@ export class RichTextSurface {
   }
 
   selectedText(): string {
+    if (this.sharedOwned) {
+      this.sharedSnapshot();
+      if (!this.sharedView) throw new Error("Rich selection has no presentation");
+      return this.sharedView.selected.toString();
+    }
     const live = liveRangeWithin(this.root, this.editor);
     return live ? live.toString() : "";
   }
@@ -1873,6 +1995,9 @@ export class RichTextSurface {
   dispose(): void {
     this.disposed = true;
     this.sharedView = null;
+    CSS.highlights?.delete(`${this.highlightName}-selection`);
+    this.selectionStyle?.remove();
+    this.selectionStyle = null;
     this.clearSharedHighlights();
     this.sharedInputHandlers.clear();
     this.sharedPasteHandlers.clear();

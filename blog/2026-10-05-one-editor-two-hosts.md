@@ -1760,3 +1760,28 @@ that says the typography survived integration, not that Page is ready to use
 on native. Its mounted input surface and complete document journeys are still
 the next work. The first repository-wide run also retains its two worker
 boot timing failures and local-server sandbox failure; no budget was changed.
+
+
+## A caret test found the wrong selection owner
+
+The production Page journey typed, saved, undid and reopened correctly. A
+vertical-arrow check then found something the transaction tests had missed:
+the browser's shadow-scoped Selection was empty over the noneditable document
+projection. The hidden textarea was correctly carrying input, but navigation
+and selected-text reads still expected a browser-owned editor selection.
+
+The correction keeps the split explicit. Keyboard navigation asks the browser
+for selection geometry in one synchronous operation, then restores the inert
+projection and input focus. Pointer selection captures tree hit positions
+with their revision. The shared worker still decides which selection is
+accepted. Selected text and its highlight now come from the accepted range;
+neither requires inserting markup into the document.
+
+![Page keyboard selection across two paragraphs, painted from the shared range](assets/2026-10-05-one-editor-two-hosts/rich-keyboard-selection.png)
+
+The native counterpart is a presentation owner over the existing Skia document
+layout. A late shape cannot publish after its owner retires, and disposal waits
+for that shape even when shutdown reenters from a shaping callback. Those
+resource checks and actual native paragraph geometry pass. The mounted native
+Page surface is still unfinished; the screenshot above verifies browser
+behavior while that work continues.

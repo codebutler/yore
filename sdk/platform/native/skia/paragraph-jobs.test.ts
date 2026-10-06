@@ -1,4 +1,5 @@
 import { RichDocumentSource } from "../../renderer/rich-document-source.ts";
+import { SkiaRichPresentation } from "../../renderer/skia-rich-presentation.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
@@ -1283,16 +1284,21 @@ nativeTest(
         ),
       ).rejects.toThrow("do not match");
       expect(text.resourceCount).toBe(0);
-      const layout = await SkiaRichDocument.prepare(
-        host,
-        plans,
-        200,
-        null,
+      let layout!: SkiaRichDocument;
+      const projection = new SkiaRichPresentation(async (_value, signal) => {
+        layout = await SkiaRichDocument.prepare(host, plans, 200, null, signal, source);
+        return layout;
+      });
+      const empty = { path: [1, 0], offset: 0 };
+      const install = await projection.prepare(
+        { root, revision: 1, selection: { anchor: empty, focus: empty } },
         new AbortController().signal,
-        source,
       );
       try {
-        const empty = { path: [1, 0], offset: 0 };
+        expect(projection.view).toBeNull();
+        install();
+        expect(projection.view?.revision).toBe(1);
+        expect(projection.view?.layout).toBe(layout);
         const box = layout.treeCaret(empty);
         expect(layout.treeHit(box.left, box.top + box.height / 2)).toEqual(empty);
         const anchor = { path: [0, 0], offset: 2 },
@@ -1307,7 +1313,9 @@ nativeTest(
           layout.caret({ block: 0, offset: 5 }),
         );
         expect(() => layout.treeCaret({ path: [99], offset: 0 })).toThrow();
-        layout.dispose();
+        const disposal = projection.dispose();
+        expect(projection.dispose()).toBe(disposal);
+        await disposal;
         const caught = (action: () => unknown) => {
           try {
             action();
@@ -1320,7 +1328,7 @@ nativeTest(
         expect(caught(() => layout.treeHit(0, 0))).toBe(retired);
         expect(caught(() => layout.treeRanges({ anchor, focus }))).toBe(retired);
       } finally {
-        layout.dispose();
+        await projection.dispose();
       }
       expect(text.resourceCount).toBe(0);
     } finally {

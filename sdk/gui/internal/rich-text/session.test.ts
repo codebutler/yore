@@ -1,3 +1,4 @@
+import { richFontRuns } from "./font-state.ts";
 import { expect, test } from "bun:test";
 import { RichEditingSession, type RichEditingCommand } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
@@ -240,4 +241,68 @@ test("host structural selection is revision-bound and preserves direction", () =
     }),
   ).toThrow("path is invalid");
   expect(owner.snapshot()).toEqual(before);
+});
+
+test("caret font commands leave source and history untouched until typing", () => {
+  const owner = new RichEditingSession("<P><B>ab</B></P>", options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  const before = owner.snapshot();
+  const pending = apply(owner, { type: "typing-font", mark: "bold", enabled: false });
+  expect(pending.document).toBe(before.document);
+  expect(pending.documentChanged).toBe(false);
+  expect(pending.state.revision).toBe(before.state.revision + 1);
+  expect(pending.typingFont).toEqual({ bold: false });
+  apply(owner, { type: "typing-font", mark: "italic", enabled: true });
+  const typed = owner.input({ type: "insert-text", text: "X" });
+  expect(typed.state.text).toBe("aXb\n");
+  expect(typed.document.undo.map((entry) => entry.label)).toEqual(["Typing"]);
+  expect(richFontRuns(typed.document.current.root).map((run) => [run.weight, run.style])).toEqual([
+    [700, "normal"],
+    [400, "italic"],
+    [700, "normal"],
+  ]);
+  expect(typed.state.selection).toEqual({ anchor: 2, focus: 2 });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe("<P><B>ab</B></P>");
+  expect(owner.snapshot().typingFont).toEqual({});
+  expect(owner.input({ type: "redo" }).document.current.html).toBe(typed.document.current.html);
+});
+test("composition applies pending font provisionally and commits once", () => {
+  const owner = new RichEditingSession("<p>x</p>", options);
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  const before = owner.snapshot().document;
+  const preedit = owner.input({ type: "preedit", text: "候", start: 0, length: 1 });
+  expect(preedit.document).toBe(before);
+  expect(richFontRuns(preedit.presentation.root)[0].weight).toBe(700);
+  expect(preedit.state.composing).toEqual({ start: 0, end: 1 });
+  owner.input({ type: "cancel-composition" });
+  expect(owner.snapshot().document).toBe(before);
+  expect(owner.snapshot().typingFont).toEqual({ bold: true });
+  owner.input({ type: "preedit", text: "候補", start: 2, length: 0 });
+  const committed = owner.input({ type: "commit-composition", text: "確定" });
+  expect(committed.document.undo.map((entry) => entry.label)).toEqual(["Composition"]);
+  expect(committed.state.text).toBe("確定x\n");
+  expect(richFontRuns(committed.document.current.root)[0].weight).toBe(700);
+  expect(owner.input({ type: "undo" }).document).toMatchObject({ current: before.current });
+});
+test("moving the caret clears overrides and rejected commands publish no state", () => {
+  const owner = new RichEditingSession("abc", options);
+  apply(owner, { type: "typing-font", mark: "italic", enabled: true });
+  const before = owner.snapshot();
+  expect(() => apply(owner, { type: "typing-font", mark: "bold", enabled: true }, true)).toThrow(
+    "read only",
+  );
+  expect(owner.snapshot().typingFont).toBe(before.typingFont);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 2 } });
+  expect(owner.snapshot().typingFont).toEqual({});
+  expect(() => apply(owner, { type: "typing-font", mark: "bold", enabled: true })).toThrow(
+    "collapsed",
+  );
+});
+test("empty composition with pending font adds no style-only document edit", () => {
+  const owner = new RichEditingSession("<P>x</P>", options);
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  owner.input({ type: "preedit", text: "", start: 0, length: 0 });
+  const result = owner.input({ type: "commit-composition" });
+  expect(result.document.current.source).toBe("<P>x</P>");
+  expect(result.document.undo).toHaveLength(0);
 });

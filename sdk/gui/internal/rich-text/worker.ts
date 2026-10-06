@@ -62,6 +62,7 @@ scope.onmessage = ({ data }) => {
       ok: true,
       snapshot: {
         state: value.state,
+        typingFont: value.typingFont,
         selection:
           value.presentation.treeSelection ??
           richSelectionPoints(value.presentation.root, value.state.selection, offsets),

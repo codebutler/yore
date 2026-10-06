@@ -283,3 +283,17 @@ export function resolveRichElementFontEmphasis(
     defaults,
   );
 }
+
+/** Explicit caret overrides are semantic commands; CSS serialization stays in
+ * the renderer boundary. Omitted properties continue inheriting document style. */
+export interface RichTypingFont {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+}
+export function richTypingFontAttributes(font: RichTypingFont): Readonly<Record<string, string>> {
+  const declarations: string[] = [];
+  if (font.bold !== undefined) declarations.push(`font-weight: ${font.bold ? "bold" : "normal"}`);
+  if (font.italic !== undefined)
+    declarations.push(`font-style: ${font.italic ? "italic" : "normal"}`);
+  return declarations.length ? { style: declarations.join("; ") } : {};
+}

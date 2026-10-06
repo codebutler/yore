@@ -905,3 +905,23 @@ responsibility. Unknown CSS values remain unknown, and comment or atomic embed
 interiors are rejected. Eleven font-state tests pass (42 assertions). This is
 an insertion-context primitive, not yet production toolbar query state or
 collapsed typing-mark overrides.
+
+### Caret font overrides and composition
+
+The session now accepts revision-bound `typing-font` commands for explicit bold
+and italic values at a collapsed caret. Pending overrides are included in worker
+snapshots. They advance the editing protocol but leave document source, tree and
+history untouched. Typing and IME candidates use the same structural insertion
+path with platform-owned font attribute serialization; an explicit normal value
+can override inherited bold/italic. A typed insertion or committed composition
+is one history entry. Cancel retains pending font values and restores the exact
+committed document. An empty candidate adds no formatting-only saved span.
+Selection commands, programmatic replacement/mark commands, undo and redo clear
+the pending overrides; Enter and ordinary typing retain them.
+
+Four new session tests cover byte preservation, inherited-format overrides,
+composition, cancellation, empty commits, read-only rejection and undo/redo.
+`probeRichTypingFont` in `docs/repros/rich-text-worker.mjs` passed six real browser
+worker checks, including computed font weight/style after rendering the result.
+This is programmatic evidence, not OS IME acceptance. Toolbar toggle resolution,
+other inline marks, production host wiring and native rich rendering remain.

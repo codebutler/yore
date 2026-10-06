@@ -90,3 +90,39 @@ export async function probeRichInputOrdering() {
     await owner.dispose();
   }
 }
+
+export async function probeRichTypingFont() {
+  const { RichEditingWorker } = await import("../../sdk/gui/internal/rich-text/worker-client.ts");
+  const owner = new RichEditingWorker(() => false);
+  const host = document.createElement("div");
+  document.body.append(host);
+  try {
+    let value = await owner.open("<P><B>ab</B></P>");
+    const apply = async command => value = await owner.apply({
+      session: owner.session, baseRevision: value.state.revision, command,
+    });
+    await apply({ type: "select", selection: { anchor: 1, focus: 1 } });
+    await apply({ type: "typing-font", mark: "bold", enabled: false });
+    await apply({ type: "typing-font", mark: "italic", enabled: true });
+    const untouched = value.current.source === "<P><B>ab</B></P>" && value.undo.length === 0;
+    value = await owner.input({ type: "insert-text", text: "X" });
+    host.innerHTML = value.current.html;
+    const typed = getComputedStyle(host.querySelector("span"));
+    const typedStyle = typed.fontWeight === "400" && typed.fontStyle === "italic";
+    const singleTyping = value.undo.join() === "Typing";
+    const source = value.current.source;
+    value = await owner.input({ type: "preedit", text: "候", start: 0, length: 1 });
+    host.innerHTML = value.presentation.html;
+    const spans = [...host.querySelectorAll("span")];
+    const candidate = spans.find(el => el.textContent === "候");
+    const provisional = value.current.source === source && getComputedStyle(candidate).fontStyle === "italic";
+    value = await owner.input({ type: "cancel-composition" });
+    const canceled = value.current.source === source && value.typingFont.italic === true;
+    value = await owner.input({ type: "undo" });
+    const undone = value.current.source === "<P><B>ab</B></P>" && Object.keys(value.typingFont).length === 0;
+    return { untouched, typedStyle, singleTyping, provisional, canceled, undone };
+  } finally {
+    host.remove();
+    await owner.dispose();
+  }
+}

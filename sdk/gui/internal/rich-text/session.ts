@@ -1,3 +1,4 @@
+import type { RichTypingFont } from "../../../platform/renderer/rich-text-style.ts";
 import { breakRichDocument } from "./break.ts";
 import { deleteRichDocument } from "./deletion.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
@@ -31,6 +32,7 @@ type ReplaceCommand = Parameters<typeof replaceRichDocument>[1];
 type MarkCommand = Parameters<typeof markRichDocument>[1];
 export type RichEditingCommand =
   | { readonly type: "read" }
+  | { readonly type: "typing-font"; readonly mark: "bold" | "italic"; readonly enabled: boolean }
   | { readonly type: "insert-text"; readonly text: string }
   | { readonly type: "delete"; readonly direction: -1 | 1 }
   | { readonly type: "break"; readonly kind: "paragraph" | "line" }
@@ -79,6 +81,7 @@ export interface RichEditingRequest {
  * must be connected before replacing the retained browser capability. */
 export class RichEditingSession {
   #document: RichDocumentState;
+  #typingFont: RichTypingFont = Object.freeze({});
   #composition:
     | (ReturnType<typeof previewRichComposition> & { readonly origin: EditingState })
     | null = null;
@@ -102,6 +105,7 @@ export class RichEditingSession {
       sequence: this.#protocol.lastSequence,
       ended: this.#protocol.ended,
       document: this.#document,
+      typingFont: this.#typingFont,
       presentation: this.#composition?.document.current ?? this.#document.current,
       state: Object.freeze({ ...this.#protocol.semantic }),
     });
@@ -156,9 +160,17 @@ export class RichEditingSession {
     const previousTreeSelection = (this.#composition?.document.current ?? before.current)
       .treeSelection;
     let next = before;
+    let typingFont = this.#typingFont;
     let composition = this.#composition;
     switch (command.type) {
       case "read":
+        break;
+      case "typing-font":
+        if (before.current.selection.anchor !== before.current.selection.focus)
+          throw new Error("Typing font requires a collapsed caret");
+        if (!["bold", "italic"].includes(command.mark) || typeof command.enabled !== "boolean")
+          throw new Error("Invalid typing font command");
+        typingFont = Object.freeze({ ...typingFont, [command.mark]: command.enabled });
         break;
       case "preedit":
         composition = Object.freeze({
@@ -168,6 +180,7 @@ export class RichEditingSession {
             command.start,
             command.length,
             this.#options,
+            typingFont,
           ),
           origin: this.#composition?.origin ?? previous,
         });
@@ -178,11 +191,19 @@ export class RichEditingSession {
       case "commit-composition": {
         if (!composition) throw new Error("No rich composition is active");
         const text = command.text ?? composition.text;
-        next = previewRichComposition(before, text, text.length, 0, this.#options).document;
+        next = previewRichComposition(
+          before,
+          text,
+          text.length,
+          0,
+          this.#options,
+          typingFont,
+        ).document;
         composition = null;
         break;
       }
       case "select-tree":
+        typingFont = Object.freeze({});
         next = selectRichDocument(
           before,
           before.revision,
@@ -192,6 +213,7 @@ export class RichEditingSession {
         );
         break;
       case "select":
+        typingFont = Object.freeze({});
         next = selectRichDocument(before, before.revision, command.selection, this.#options);
         break;
       case "break":
@@ -201,6 +223,18 @@ export class RichEditingSession {
         next = deleteRichDocument(before, command.direction, this.#options);
         break;
       case "insert-text": {
+        if (Object.keys(typingFont).length && command.text.length) {
+          next = previewRichComposition(
+            before,
+            command.text,
+            command.text.length,
+            0,
+            this.#options,
+            typingFont,
+            "Typing",
+          ).document;
+          break;
+        }
         const { anchor, focus } = before.current.selection;
         next = replaceRichDocument(
           before,
@@ -219,6 +253,7 @@ export class RichEditingSession {
         break;
       }
       case "replace":
+        typingFont = Object.freeze({});
         next = replaceRichDocument(
           before,
           { ...command, baseRevision: before.revision },
@@ -226,6 +261,7 @@ export class RichEditingSession {
         );
         break;
       case "mark":
+        typingFont = Object.freeze({});
         next = markRichDocument(
           before,
           { ...command, baseRevision: before.revision },
@@ -233,15 +269,17 @@ export class RichEditingSession {
         );
         break;
       case "undo":
+        typingFont = Object.freeze({});
         next = undoRichDocument(before, before.revision);
         break;
       case "redo":
+        typingFont = Object.freeze({});
         next = redoRichDocument(before, before.revision);
         break;
       default:
         throw new Error("Unsupported rich editing command");
     }
-    if (next !== before || composition !== this.#composition) {
+    if (next !== before || composition !== this.#composition || typingFont !== this.#typingFont) {
       const presentation = composition?.document.current ?? next.current;
       const observed = acceptEditingObservation(this.#protocol, {
         type: "editing-state-observed",
@@ -258,6 +296,7 @@ export class RichEditingSession {
       // Publish both only after policy, transaction, offset and protocol checks
       // succeed. A thrown callback leaves the previous owner snapshot intact.
       this.#document = next;
+      this.#typingFont = typingFont;
       this.#composition = composition;
       this.#protocol = observed.state;
     }
@@ -280,6 +319,7 @@ export class RichEditingSession {
       ? { ...this.#composition.origin, revision: this.#protocol.semantic.revision }
       : this.#protocol.semantic;
     this.#composition = null;
+    this.#typingFont = Object.freeze({});
     this.#protocol = endEditingProtocol({ ...this.#protocol, semantic });
   }
 }

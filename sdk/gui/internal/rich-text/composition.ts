@@ -1,3 +1,8 @@
+import {
+  richTypingFontAttributes,
+  type RichTypingFont,
+} from "../../../platform/renderer/rich-text-style.ts";
+import type { RichHtmlNode } from "./html.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richTreePoint } from "./selection.ts";
 import { replaceRichRange, richTextLeaf } from "./range.ts";
@@ -16,6 +21,8 @@ export function previewRichComposition(
   start: number,
   length: number,
   options: RichDocumentOptions,
+  typingFont: RichTypingFont = {},
+  label = "Composition",
 ) {
   if (
     !Number.isInteger(start) ||
@@ -27,12 +34,22 @@ export function previewRichComposition(
     throw new Error("Rich composition selection is outside provisional text");
   const selection = base.current.selection;
   const candidate = richTextLeaf(text);
+  const attributes = richTypingFontAttributes(text.length ? typingFont : {});
+  const insertion: RichHtmlNode = Object.keys(attributes).length
+    ? {
+        nodeType: 1,
+        namespace: "http://www.w3.org/1999/xhtml",
+        tagName: "SPAN",
+        attributes,
+        childNodes: [candidate],
+      }
+    : candidate;
   const caret =
     selection.anchor === selection.focus ? base.current.treeSelection?.focus : undefined;
   const result = replaceRichRange(
     base.current.root,
     { from: selection.anchor, to: selection.focus },
-    [candidate],
+    [insertion],
     options.offsets,
     "start",
     caret
@@ -46,7 +63,7 @@ export function previewRichComposition(
     base,
     {
       baseRevision: base.revision,
-      label: "Composition",
+      label,
       edits: [
         {
           type: "children",

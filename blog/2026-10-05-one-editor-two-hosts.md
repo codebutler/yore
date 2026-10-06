@@ -821,3 +821,11 @@ font inheritance directly through its validated tree ancestry. That preserves
 bold table headers, empty italic wrappers, explicit resets, and unresolved CSS
 without borrowing a neighboring cell's formatting. This prepares shared typing
 format state; it does not yet replace Page's toolbar queries.
+
+Caret formatting now has a place in the shared session: pending bold and italic
+values advance input state without touching the saved document. Both ordinary
+typing and composition insert with those values, including turning inherited
+bold off. A candidate remains provisional, cancellation keeps the pending style,
+and undo restores original source bytes. Browser worker checks confirmed the
+rendered weight and style. The toolbar still needs to issue these commands in
+production; this does not yet make native Page editable.

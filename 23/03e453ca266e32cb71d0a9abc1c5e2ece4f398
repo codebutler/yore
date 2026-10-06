@@ -1,0 +1,70 @@
+sdk/wren/generated/gui/lists/Lists.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 22-32
+docs/wren/declarations/system/speech.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 134-135
+sdk/wren/generated/gui/engines/host.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 5,125-130,134-140
+sdk/wren/generated/gui/lists/Tree.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 53-63
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_4292a15d3b5432::t_8300336dcd3229 168,209
+  s_4292a15d3b5432::t_a615a08d5fac08 81-86,169-187,196,210-226,301
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 168-184
+docs/wren/declarations/gui/engines.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 147-159,346-358
+  s_4292a15d3b5432::t_118ac3c51e571c 359-363
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 38,47-48
+sdk/wren/generated/gui/form/Form.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 30,39-40
+sdk/wren/generated/gui/engines/TerminalSurface.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 9,70-75,78-81
+docs/wren/declarations/gui/lists.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 97,107-111
+  s_4292a15d3b5432::t_313e89c2551fbd 112-113
+sdk/wren/generated/system/speech/Voice.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 31
+docs/wren/SIGNATURES.md
+  s_4292a15d3b5432::t_8300336dcd3229 6235,6238-6239
+  s_4292a15d3b5432::t_a615a08d5fac08 1437-1439,1531-1540,2899-2900,6224,7160
+docs/wren/declarations/gui/values.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 7
+sdk/wren/generated/system/dialog/host.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 145
+  s_4292a15d3b5432::t_8300336dcd3229 123,139
+sdk/wren/generated/gui/engines/TerminalSearchResult.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 1-27
+docs/wren/declarations/gui/toolkit.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 244-250
+sdk/wren/generated/gui/values/ColorPickerPanel.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 23
+sdk/wren/generated/gui/lists/host.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 509,696
+docs/wren/declarations/system/dialog.wren
+  s_4292a15d3b5432::t_8300336dcd3229 175,184,187
+  s_4292a15d3b5432::t_a615a08d5fac08 6-10,31-42,72,137,174,176,183,185-186
+  s_4292a15d3b5432::t_bc3e8f84b9ea4f 188
+docs/wren/declarations/gui/form.wren
+  s_4292a15d3b5432::t_a615a08d5fac08 12,21-22
+sdk/wren/generated/gui/engines/index.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 15,44,64,79
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4292a15d3b5432::t_a615a08d5fac08 2507-2513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2303e453ca266e32cb71d0a9abc1c5e2ece4f398",
+  "prompts": {},
+  "sessions": {
+    "s_4292a15d3b5432": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7abdfba-1170-448f-be6d-e7bf492c2dc2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

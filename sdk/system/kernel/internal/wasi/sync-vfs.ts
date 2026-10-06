@@ -31,6 +31,7 @@ import { YoreError } from "../../../../std/errors.ts";
 
 /** errno code → POSIX number (the subset we surface across the futex wire). */
 export const ERRNO = {
+  ENXIO: 6,
   EPERM: 1,
   ENOENT: 2,
   EIO: 5,
@@ -43,6 +44,7 @@ export const ERRNO = {
   EISDIR: 21,
   EINVAL: 22,
   EROFS: 30,
+  ENOSYS: 38,
   ENOTEMPTY: 39,
   EMSGSIZE: 90,
 };
@@ -53,13 +55,15 @@ export const ERRNO_NAME = Object.fromEntries(Object.entries(ERRNO).map(([k, v]) 
 /** The synchronous filesystem interface (see the module comment) — satisfied
  * by MemVfs here and by the futex bridge's SyncVfsClient (futex.js). */
 export interface SyncVfs {
-  stat(path: string): { type: "file" | "dir"; size: number } | null;
+  stat(path: string): { type: "file" | "dir"; size: number; modifiedAt?: number } | null;
   list(path: string): Array<{ name: string; type: "file" | "dir" }>;
   read(path: string, offset: number, length: number): Uint8Array;
   write(path: string, offset: number, bytes: Uint8Array): number;
   truncate(path: string, size: number): void;
   mkdir(path: string): void;
   remove(path: string): void;
+  move?(src: string, dst: string): void;
+  sync?(): void;
 }
 
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
@@ -108,6 +112,8 @@ type MemNode = { type: "file"; data: Uint8Array } | { type: "dir" };
 export type MemTree = { [name: string]: string | Uint8Array | MemTree };
 
 export class MemVfs {
+  // Writes are already committed to this in-memory backing when they return.
+  sync() {}
   _nodes: Map<string, MemNode>;
 
   constructor() {
@@ -213,6 +219,25 @@ export class MemVfs {
     this._nodes.set(p, { type: "dir" });
   }
 
+  move(src: string, dst: string) {
+    src = normPath(src);
+    dst = normPath(dst);
+    const node = this._nodes.get(src);
+    if (!node) throw new VfsError("ENOENT", src);
+    this._requireParentDir(dst);
+    if (src === dst) return;
+    if (src === "/" || dst === "/" || dst.startsWith(src + "/")) throw new VfsError("EINVAL", dst);
+    const target = this._nodes.get(dst);
+    if (target) {
+      if (node.type === "dir" && target.type !== "dir") throw new VfsError("ENOTDIR", dst);
+      if (node.type !== "dir" && target.type === "dir") throw new VfsError("EISDIR", dst);
+      if (target.type === "dir" && this.list(dst).length) throw new VfsError("ENOTEMPTY", dst);
+    }
+    const entries = [...this._nodes].filter(([key]) => key === src || key.startsWith(src + "/"));
+    for (const [key] of entries) this._nodes.delete(key);
+    for (const [key, value] of entries) this._nodes.set(dst + key.slice(src.length), value);
+  }
+
   remove(path: string) {
     const p = normPath(path);
     const n = this._nodes.get(p);
@@ -243,5 +268,7 @@ export function toAsyncVfs(sync: SyncVfs) {
     truncate: wrap(sync.truncate.bind(sync)),
     mkdir: wrap(sync.mkdir.bind(sync)),
     remove: wrap(sync.remove.bind(sync)),
+    ...(sync.move ? { move: wrap(sync.move.bind(sync)) } : {}),
+    ...(sync.sync ? { sync: wrap(sync.sync.bind(sync)) } : {}),
   };
 }

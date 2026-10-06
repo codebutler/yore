@@ -7,11 +7,13 @@ bun run native:brush
 ```
 
 This boots the same shared desktop and requests Brush through the normal
-catalog. **The current GPU host rejects Brush document presentation** with
-`This renderer does not provide modal, sheet, or document window presentation`.
-The real launcher check exits with that error after awaited cleanup. Brush GUI
-painting, document mount and reopen are not validated by this cut; native
-byte-level restore/fill/snapshot/PNG integration tests pass.
+catalog. Document windows, modal dialogs, parent-owned sheets and grouped
+windows now use the shared semantic presentation transaction. A real Metal
+regression opens a saved Brush document, draws through synthetic shared pointer
+input, awaits quit/save, and reopens in a fresh Bun process with the same SQLite
+file ID and exact PNG bytes. The decoded PNG contains the drawn stroke.
+This is not physical HID or complete document-dialog acceptance.
+See [window presentation evidence](native-window-presentation.md).
 The host uses Bun FFI, compiled Skia and Metal GPU presentation. TypeScript and
 assets load directly from this checkout, without bundling or copying. Native
 source or toolchain changes trigger compilation; TypeScript/assets are picked up on restart.
@@ -35,8 +37,9 @@ are outside the default cache. The SDL location is remembered by the native
 build manifest after the first compilation. Missing or changed dependencies
 stop launch; there is no CPU-renderer fallback or runtime download.
 
-Native IME, text-selection clipboard and some document/modal presentation
-services remain unfinished. The rendered document close control follows normal
+Native text editing/IME, selection-aware clipboard and document version sessions
+remain unfinished. Filename-entry and rename journeys still depend on native
+editing; Text explicitly rejects its unsupported code-editor surface. The rendered document close control follows normal
 app policy, including confirmation where required; an unavailable confirmation
 service must not silently discard a draft. Outer-window shutdown saves and
 awaits cleanup.

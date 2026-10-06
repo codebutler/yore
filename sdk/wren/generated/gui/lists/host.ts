@@ -506,6 +506,7 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           a.value.map((x) =>
             ((r) => ({
               ...compact(r),
+              glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
               children:
                 r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
               toggles:
@@ -692,6 +693,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.nodes.map((x) =>
           ((r) => ({
             ...compact(r),
+            glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
             children:
               r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
             toggles:

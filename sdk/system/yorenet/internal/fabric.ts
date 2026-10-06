@@ -32,6 +32,7 @@ import type { JsonValue } from "../../../std/json-value.ts";
 import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -133,8 +134,25 @@ let connectReject: ((reason?: unknown) => void) | null = null;
 
 let trysteroMod: typeof trystero | null = null;
 
+// Persistent opt-in diagnostics for discovery without logging message payloads.
+// Enable with localStorage["yore.network.discoveryDebug"] = "1".
+function discoveryDebug(event: string, detail: Record<string, unknown> = {}) {
+  try {
+    if (readLocalStorage("yore.network.discoveryDebug") !== "1") return;
+    console.debug("[network-discovery]", event, {
+      ...detail,
+      relays: Object.fromEntries(
+        Object.entries(trystero.getRelaySockets() as Record<string, { readyState: number }>).map(
+          ([url, socket]) => [url, socket.readyState],
+        ),
+      ),
+    });
+  } catch {}
+}
+
 function setState(next: NetworkState, { error = null }: { error?: ConnectError | null } = {}) {
   if (state === next) return;
+  discoveryDebug("state", { previous: state, next });
   state = next;
   lastError = error;
   stateProp.set(next); // fires subscribers with (next, prev)
@@ -271,6 +289,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
   const mod = trysteroMod;
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
+  discoveryDebug("room-join", { appId: args[0]?.appId, roomId });
   const room = mod.joinRoom(...withTurnConfig(args));
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
@@ -288,6 +307,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const realOnPeerJoin = room.onPeerJoin.bind(room);
   const realOnPeerLeave = room.onPeerLeave.bind(room);
   realOnPeerJoin((peerId: string) => {
+    discoveryDebug("peer-join", { roomId, peerId });
     notifyPeerStats();
     for (const fn of joinSubs) {
       try {
@@ -298,6 +318,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
     }
   });
   realOnPeerLeave((peerId: string) => {
+    discoveryDebug("peer-leave", { roomId, peerId });
     notifyPeerStats();
     for (const fn of leaveSubs) {
       try {
@@ -678,6 +699,7 @@ async function probeRelays(
 ) {
   const { timeoutMs = 4000, onProgress } = opts || {};
   if (MOCK_NET) {
+    discoveryDebug("relay-probe-bypassed");
     try {
       onProgress?.({ openCount: 3, total: 3 });
     } catch {}
@@ -686,6 +708,7 @@ async function probeRelays(
   if (typeof trysteroModule.getRelaySockets !== "function") return true; // can't introspect — assume ok
   const slug = "probe-" + Math.random().toString(36).slice(2, 12);
   let probeRoom;
+  discoveryDebug("relay-probe-start", { slug });
   try {
     probeRoom = trysteroModule.joinRoom({ appId: "yore-net-probe" }, slug);
   } catch (e) {
@@ -716,6 +739,7 @@ async function probeRelays(
       }
       if (openCount > 0) {
         console.log("[network] first relay reachable after", Date.now() - start, "ms");
+        discoveryDebug("relay-probe-reachable", { openCount });
         return true;
       }
       await new Promise((r) => setTimeout(r, 100));
@@ -724,7 +748,12 @@ async function probeRelays(
     return false;
   } finally {
     try {
-      probeRoom.leave();
+      discoveryDebug("relay-probe-leaving");
+      // Trystero leaves asynchronously (including a 99 ms grace period).
+      // Finish cleanup before online subscribers join application rooms;
+      // otherwise they inherit the probe appId's relay set and offer pool.
+      await probeRoom.leave();
+      discoveryDebug("relay-probe-left");
     } catch {}
   }
 }

@@ -72,14 +72,17 @@ let run: SaverRun = {
   keyboardShieldReceipt: null,
   keyboardShieldOwner: null,
   guardTimer: null,
-  dismissedAt: 0,
+  dismissedAt: -Infinity,
   priorFocus: null,
   onDismiss: null,
   pointerListeners: null,
 };
 
+let disposing = false;
+let lifetime = 0;
 let backdrop: ScreensaverBackdrop | null = null;
-let contextmenuGuarded = false;
+let contextmenuGuard: (() => void) | null = null;
+let backdropMount: { dispose(): void } | null = null;
 
 export function isSaverActive() {
   return run.active;
@@ -102,7 +105,7 @@ function dismissSaverFromKeyboard(): boolean {
 function ensureBackdrop() {
   if (backdrop) return backdrop;
   backdrop = new ScreensaverBackdrop();
-  desktopEnvironment().mount(backdrop);
+  backdropMount = desktopEnvironment().mount(backdrop);
   return backdrop;
 }
 
@@ -110,9 +113,8 @@ function ensureBackdrop() {
 // the saver. Capture on window → runs before the desktop/app contextmenu
 // handlers. Installed once, lazily, on the first run.
 function ensureContextmenuGuard() {
-  if (contextmenuGuarded) return;
-  contextmenuGuarded = true;
-  onContextMenuShield(isInputShielded);
+  if (contextmenuGuard) return;
+  contextmenuGuard = onContextMenuShield(isInputShielded);
 }
 
 // While the saver is up, ANY pointer/wheel/touch input dismisses it (keyboard
@@ -131,12 +133,6 @@ function installPointerDismiss(): (() => void) | null {
   return dispose;
 }
 
-function removePointerDismiss() {
-  const dispose = run.pointerListeners;
-  run.pointerListeners = null;
-  dispose?.();
-}
-
 // runSaver(id, { keyboard, isPreview, onDismiss }) — take over the screen and run saver
 // `id`. onDismiss fires exactly once when the saver stops (any input, an error,
 // or stopSaver). No-op if a saver is already running or `id` is falsy.
@@ -152,7 +148,7 @@ export async function runSaver(
     onDismiss?: (() => void) | null;
   },
 ) {
-  if (run.active || !id) return;
+  if (disposing || run.active || !id) return;
   const setup = {};
   run.setup = setup;
   let receipt: ScreensaverKeyboardShieldReceipt | null = null;
@@ -319,6 +315,7 @@ export async function runSaver(
       } catch (cleanupError) {
         throw new AggregateError([err, cleanupError], "Screensaver start cleanup failed");
       }
+      throw err;
     }
   }
 }
@@ -328,28 +325,24 @@ export async function runSaver(
 export function stopSaver() {
   if (!run.active) return;
   const owner = run.activeOwner;
-  run.activeOwner = null;
-  if (run.setup === owner) run.setup = null;
   const wasPreview = run.isPreview;
   const id = run.activeId;
-  if (id) stopApp(id);
-  if (run.shellStateOwner === owner) {
-    run.shellStateOwner = null;
-    setSaverShellState(false);
-  }
-  removePointerDismiss();
+  const pointer = run.pointerListeners;
+  const restoreTarget = run.priorFocus;
+  const cb = run.onDismiss;
+  // Retire admission before callbacks. Reentrant starts must own new state.
+  run.activeOwner = null;
+  if (run.setup === owner) run.setup = null;
   run.active = false;
   run.activeId = null;
   run.isPreview = false;
   run.movedSincePicked = 0;
+  run.pointerListeners = null;
+  run.priorFocus = null;
+  run.onDismiss = null;
   run.dismissedAt = performance.now();
-  if (run.activePropertyOwner === owner) {
-    run.activePropertyOwner = null;
-    screensaverActive.set(false);
-  }
 
-  // Keep the keyboard shield installed for a brief guard window so the
-  // keystroke/click that woke the saver can't ALSO trigger a shortcut.
+  // Install the exact wake guard before cleanup can reenter and start a saver.
   if (run.guardTimer) clearTimeout(run.guardTimer);
   const shieldReceipt = run.keyboardShieldReceipt;
   const guardOwner = {};
@@ -357,7 +350,7 @@ export function stopSaver() {
   let timer: ReturnType<typeof setTimeout>;
   timer = setTimeout(() => {
     if (run.guardTimer === timer) run.guardTimer = null;
-    if (run.active) return; // re-armed during the guard window
+    if (run.active) return;
     if (
       !shieldReceipt ||
       run.keyboardShieldReceipt !== shieldReceipt ||
@@ -370,21 +363,78 @@ export function stopSaver() {
   }, DISMISS_GUARD_MS);
   run.guardTimer = timer;
 
-  if (wasPreview) {
-    // Reopen the saver config window. Lazy import to avoid a hard dependency
-    // before that app exists.
-    import("../sdk/system/apps.ts")
-      .then((m) => m.openApp("settings-screensaver"))
-      .catch(() => {
-        /* config app may not be installed yet */
-      });
+  const failures: unknown[] = [];
+  const attempt = (fn: () => void) => {
+    try {
+      fn();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
+  if (id) attempt(() => stopApp(id));
+  if (run.shellStateOwner === owner) {
+    run.shellStateOwner = null;
+    attempt(() => setSaverShellState(false));
   }
+  attempt(() => pointer?.());
+  if (run.activePropertyOwner === owner) {
+    run.activePropertyOwner = null;
+    attempt(() => screensaverActive.set(false));
+  }
+  if (!run.active) {
+    attempt(() => restoreFocus(restoreTarget));
+    if (wasPreview) {
+      const previewLifetime = lifetime;
+      import("../sdk/system/apps.ts")
+        .then((m) => {
+          if (lifetime === previewLifetime) return m.openApp("settings-screensaver");
+        })
+        .catch((error) => console.error("[screensaver] reopening settings failed", error));
+    }
+    if (cb) attempt(cb);
+  }
+  if (failures.length) throw new AggregateError(failures, "Screensaver dismissal failed");
+}
 
-  const restoreTarget = run.priorFocus;
-  run.priorFocus = null;
-  restoreFocus(restoreTarget);
-
-  const cb = run.onDismiss;
+/** The desktop owns the runner, including a dormant backdrop and wake guard. */
+export function disposeScreensaverRunner(): void {
+  if (disposing) return;
+  disposing = true;
+  lifetime++;
+  run.setup = null;
   run.onDismiss = null;
-  if (cb) cb();
+  run.isPreview = false;
+  const failures: unknown[] = [];
+  try {
+    stopSaver();
+  } catch (error) {
+    failures.push(error);
+  }
+  if (run.guardTimer) clearTimeout(run.guardTimer);
+  run.guardTimer = null;
+  run.dismissedAt = -Infinity;
+  const shield = run.keyboardShieldReceipt;
+  run.keyboardShieldReceipt = null;
+  run.keyboardShieldOwner = null;
+  const pointer = run.pointerListeners;
+  run.pointerListeners = null;
+  const context = contextmenuGuard;
+  contextmenuGuard = null;
+  const mount = backdropMount;
+  backdropMount = null;
+  backdrop = null;
+  for (const cleanup of [
+    () => shield?.release(),
+    () => pointer?.(),
+    () => context?.(),
+    () => mount?.dispose(),
+  ]) {
+    try {
+      cleanup();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  disposing = false;
+  if (failures.length) throw new AggregateError(failures, "Screensaver disposal failed");
 }

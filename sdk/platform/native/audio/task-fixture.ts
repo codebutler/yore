@@ -1,0 +1,33 @@
+// Deterministic graph task used by the host-lifetime regression suite.
+import { getAudioCtx, getMasterGain } from "../../audio.ts";
+import { readAudioAsset } from "../../audio-assets.ts";
+import type { AudioTaskDefinition } from "../../audio-task.ts";
+export async function create(options: {
+  fail?: boolean;
+  delay?: number;
+  failDispose?: boolean;
+  asset?: string;
+}): Promise<AudioTaskDefinition> {
+  if (options.delay) await new Promise((resolve) => setTimeout(resolve, options.delay));
+  if (options.asset) await readAudioAsset(options.asset);
+  if (options.fail) throw new Error("fixture initialization failed");
+  const context = getAudioCtx()!,
+    master = getMasterGain()!;
+  const oscillator = context.createOscillator();
+  oscillator.frequency.value = 440;
+  oscillator.connect(master);
+  oscillator.start();
+  return {
+    async call(method, args) {
+      if (method === "gain") master.gain.value = args[0] as number;
+      else if (method === "fail") throw new Error("fixture command failed");
+      return context.currentTime;
+    },
+    snapshot: () => context.currentTime,
+    async dispose() {
+      oscillator.stop();
+      oscillator.disconnect();
+      if (options.failDispose) throw new Error("fixture disposal failed");
+    },
+  };
+}

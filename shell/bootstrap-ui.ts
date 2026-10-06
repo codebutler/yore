@@ -1,13 +1,15 @@
 // Browser-owned realization. Application and window policy live in the common owner.
 import { bootstrapDomUi } from "../sdk/platform/renderer/dom-bootstrap.ts";
-import { installDomStyles } from "../sdk/platform/renderer/dom-styles.ts";
-import { desktopRoot } from "../sdk/platform/window.ts";
+import { installDomStyles } from "../sdk/platform/renderer/dom/dom-styles.ts";
+import { desktopRoot } from "../sdk/platform/renderer/dom/window.ts";
 import { browserWindowRoot } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
 import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
+import { closeSessionDatabases } from "../sdk/system/database.ts";
+import { closeDiskJournalDatabases } from "../sdk/system/files/internal/disk-journal-store.ts";
 import { releaseBrowserStorage } from "./bootstrap-storage.ts";
 
 async function bootstrapBrowserUi() {
@@ -22,7 +24,6 @@ async function bootstrapBrowserUi() {
       onSuspend: onPageHide,
       scrollY: host.scrollY,
       root: browserWindowRoot(host.environment, presentation),
-      browserPresentation: presentation,
     });
     const ownedHost = host;
     let disposal: Promise<void> | null = null;
@@ -35,9 +36,11 @@ async function bootstrapBrowserUi() {
           const failures: unknown[] = [];
           for (const stop of [
             owner.dispose,
+            closeSessionDatabases,
+            closeDiskJournalDatabases,
             disposeIdentityPersistence,
-            releaseBrowserStorage,
             releaseBrowserFiles,
+            releaseBrowserStorage,
             () => ownedHost.dispose(),
           ]) {
             try {
@@ -55,9 +58,11 @@ async function bootstrapBrowserUi() {
   } catch (error) {
     const failures: unknown[] = [error];
     for (const stop of [
+      closeSessionDatabases,
+      closeDiskJournalDatabases,
       disposeIdentityPersistence,
-      releaseBrowserStorage,
       releaseBrowserFiles,
+      releaseBrowserStorage,
       () => host?.dispose(),
     ]) {
       try {

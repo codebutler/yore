@@ -13,6 +13,7 @@ import { type ReadSignal, effect, root, signal, untrack } from "../../../std/sig
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
+import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
 import { Input } from "./input.ts";
 import { Span } from "./span.ts";
 import {
@@ -43,6 +44,30 @@ export interface TreeNodeToggle {
 }
 
 /** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
+/** A row glyph composed of icons (a folder with an emblem inside or over it),
+ *  or an image; icon names as for `TreeNode.icon`. */
+export interface TreeNodeGlyph {
+  /** The icon underneath. */
+  readonly base?: string;
+  /** An emblem drawn inside the base. */
+  readonly inside?: string;
+  /** An emblem drawn over the base's corner. */
+  readonly overlay?: string;
+  /** An image to draw instead of icons, by URL. */
+  readonly img?: string;
+}
+
+const glyphIcon = (name: string): GlyphIcon => `px-${name.replace(/^px-/, "")}`;
+
+function treeGlyph(glyph: TreeNodeGlyph): GlyphComposite {
+  return {
+    ...(glyph.base ? { base: glyphIcon(glyph.base) } : {}),
+    ...(glyph.inside ? { inside: glyphIcon(glyph.inside) } : {}),
+    ...(glyph.overlay ? { overlay: glyphIcon(glyph.overlay) } : {}),
+    ...(glyph.img ? { img: glyph.img } : {}),
+  };
+}
+
 export interface TreeNode {
   /** The row's id (what selection and events report). */
   readonly id: string;
@@ -50,6 +75,8 @@ export interface TreeNode {
   readonly label: string;
   /** A glyph before the label. */
   readonly icon?: string;
+  /** A composed glyph (a folder with an emblem) drawn instead of `icon`. */
+  readonly glyph?: TreeNodeGlyph;
   /** A dim count after the label. */
   readonly count?: number;
   /** The rows under this one. Present (even empty) makes it a branch. */
@@ -163,7 +190,11 @@ interface TreeRowActions {
 
 class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new Icon("").w(16).h(16).flexNone();
+  readonly #nodeIcon = new Glyph(null, { box: 16, icon: 16, inside: 8 })
+    .inheritForeground()
+    .w(16)
+    .h(16)
+    .flexNone();
   readonly #label = new Span().grow().minW(0).ellipsis();
   readonly #count = widgetKernel(new Span().opacity(0.55).size(12).tabularNums().flexNone()).layout(
     { margin: insets(0, 0, 0, 2) },
@@ -234,8 +265,10 @@ class TreeRow extends Box {
       this.#twisty.name(branch ? (expanded ? "chevron-down" : "chevron-right") : ""),
     ).semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
-      .name(node.icon?.replace(/^px-/, "") ?? "")
-      .hidden(node.icon === undefined)
+      .spec(
+        node.glyph ? treeGlyph(node.glyph) : node.icon === undefined ? null : glyphIcon(node.icon),
+      )
+      .hidden(node.icon === undefined && node.glyph === undefined)
       .opacity(node.muted ? 0.45 : 1);
     this.#label
       .text(node.label || "")

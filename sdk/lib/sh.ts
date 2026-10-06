@@ -37,7 +37,7 @@ const enc = new TextEncoder();
 // and hands them the LIVE window size via ctx.winsize (ioctl TIOCGWINSZ, #119)
 // instead of the COLUMNS/LINES env. Mirrors the ash backend's FULLSCREEN set in
 // sh-session.js.
-const FULLSCREEN = new Set(["vi", "vim"]);
+const FULLSCREEN = new Set(["vi", "vim", "less", "more", "hexedit", "ed", "bc", "dc"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
  * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
@@ -217,6 +217,21 @@ export async function createShell(opts: {
   // when it foregrounds an external command; the shell decides (FULLSCREEN)
   // whether to flip the input router to raw and returns a restore fn.
   const tty = {
+    terminal() {
+      const source = cmdStdin;
+      const read = source?.read?.bind(source);
+      return read
+        ? {
+            read,
+            write: (b: Uint8Array) => {
+              output.write(b);
+            },
+          }
+        : undefined;
+    },
+    isInput(stream: Stream) {
+      return stream === cmdStdin;
+    },
     // Full-screen TUIs read their size live via ioctl(TIOCGWINSZ) → the
     // ctx.winsize getter (#119); exec drops COLUMNS/LINES from their env
     // (BusyBox prefers the env over a successful ioctl, which would pin the

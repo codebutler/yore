@@ -47,6 +47,7 @@ export {
   type TerminalSurfaceOptions,
   type TerminalSurfaceSize,
   type TerminalViewport,
+  type TerminalSearchResult,
 } from "./internal/widgets/terminal-surface.ts";
 export { CameraSource } from "./internal/widgets/camera-source.ts";
 export type { CameraConstraints } from "../platform/renderer/camera-source-contract.ts";

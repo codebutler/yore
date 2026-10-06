@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Window } from "../../../gui/toolkit.ts";
-import { windowHandle } from "../../../platform/window.ts";
+import { windowHandle } from "../../../platform/renderer/dom/window.ts";
 import { registerSemanticWindow } from "../../../system/windows/internal/semantic-window.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 

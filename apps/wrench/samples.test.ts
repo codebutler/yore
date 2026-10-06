@@ -167,6 +167,14 @@ test("every sample is in canonical form: parse → write gives the same bytes", 
   }
 });
 
+test("every sample carries its own name, so it never opens as its draft's", async () => {
+  // A sample opens as a new draft; with no project name the Project tree and
+  // Program.title fall back to the draft's file name ("Draft").
+  const { SAMPLES } = await import("./sample-catalog.ts");
+  const unnamed = SAMPLES.filter((s) => !loadProject(s.file).project.name).map((s) => s.file);
+  expect(unnamed).toEqual([]);
+});
+
 describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
@@ -876,6 +884,17 @@ describe("Bouncer (a made game, G5)", () => {
     const sample = await run(project);
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.get("field", "animate")).toBe(true);
+    sample.vm.dispose();
+  });
+  test("each frame moves the square and draws it", async () => {
+    const sample = await run(loadProject("bouncer.wrench"));
+    const square = (drawn: readonly { op: string }[]) => drawn.find((c) => c.op === "drawRect");
+    expect(square(await sample.frame("field", 0))).toMatchObject({ x: 40, y: 40, width: 48 });
+    // 220 and 160 pixels a second, for a tenth of a second.
+    expect(square(await sample.frame("field", 0.1))).toMatchObject({ x: 62, y: 56 });
+    const drawn = await sample.paint("field", { width: 400, height: 300 });
+    expect(drawn.at(-1)).toMatchObject({ op: "drawText", text: "Escape ends the game", y: 286 });
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

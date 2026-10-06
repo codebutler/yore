@@ -205,6 +205,26 @@ describe("blank project / parse / serialize", () => {
     expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
+  test("entries: one project registered as several apps (a twin's desktop game and window)", () => {
+    const entries = [
+      { id: "twin", label: "Twin", kind: "game", category: "wallpaper", startup: "f_desk" },
+      { id: "twin-app", label: "Twin", kind: "app", category: "game-beta", startup: "f_win" },
+    ];
+    const spec = parseAppSpec({ entries });
+    expect(spec.entries).toEqual(entries as unknown as typeof spec.entries);
+    expect(appSpecRecord(spec)).toEqual({ entries });
+    expect(DEFAULT_APP_SPEC.entries).toEqual([]);
+    expect(appSpecProblem({ ...spec, entries: [spec.entries[0]!, spec.entries[0]!] })).toBe(
+      'Two entries are registered as "twin".',
+    );
+    expect(appSpecProblem({ ...spec, entries: [{ ...spec.entries[0]!, id: "Twin App" }] })).toBe(
+      '"Twin App" is not an app id (lowercase letters, digits and -).',
+    );
+    expect(() => parseAppSpec({ entries: [{ ...entries[0], kind: "widget" }] })).toThrow(
+      "project.app.entries[0].kind must be one of app, game, wallpaper, saver.",
+    );
+  });
+
   test("projectFromRead never turns a failed read into a blank project", () => {
     expect(projectFromRead({ ok: false, error: new Error("disk gone") })).toEqual({
       ok: false,

@@ -102,6 +102,46 @@ samples matched the rendered surface with zero pixel mismatches and no resizes.
 The save picker was visually checked in light and dark accent themes, including
 the settled read-only error dialog.
 
+## Native scrollbars
+
+The headless engine's default Android scrollbar backend reserves 6px gutters
+without visible desktop controls. Wrapper `2c370e93129aec638bab7f0b3c13638c3e745b14`
+selects the desktop drawing backend, 16px scrollbars, single end arrows and
+non-overlay behavior. Gecko still owns scroll layout, input and hit testing.
+
+The host's UA stylesheet styles anonymous XUL scrollbar parts using the same
+YoreUI palette, opacity values, borders and shared chevron artwork as desktop
+scrollbars. Keep the outer scrollbar's native appearance: removing it collapses
+the gutter. Theme and accent changes update existing pages and embedded frames.
+Page-authored `scrollbar-width: none` and `overflow: hidden` remain effective.
+
+```sh
+node scripts/e2e/surf-gecko-scrollbars-probe.mjs \
+  http://127.0.0.1:8847 /tmp/candidate.json /tmp/gecko-scrollbars
+```
+
+The probe explicitly disables agent-browser's scrollbar hiding, measures page,
+nested, textarea and iframe gutters, and drives real arrow, drag, wheel and
+keyboard input. Append `baseline` to capture the shipped engine for comparison.
+The [baseline](candidate-2c370e9-scrollbar-baseline.json) measured 6px gutters.
+The [early diagnostic run](candidate-2c370e9-scrollbar-diagnostic.json) passed
+18 checks using explicit temporary preferences. The
+[optimized engine build](https://github.com/codebutler/firefox-wasm/actions/runs/37499193719)
+then passed [all 18 checks from a fresh start](candidate-2c370e9-local-scrollbars.json),
+without diagnostic preference changes. The long-page screenshot confirms a
+16px minimum thumb length.
+
+The [local disc manifest](candidate-2c370e9-local.json) identifies ISO
+`f27976797e262e048fa5875a35ee3a66bab1942085fb602280a8ca13f35e2bf4`
+(70,451,200 bytes). It describes local packaging, not a published candidate.
+The same artifact passed [23 native save checks](candidate-2c370e9-local-saves.json)
+and [13 composited redraw checks](candidate-2c370e9-local-repaint.json), plus
+[55 browser and form-theme checks](candidate-2c370e9-local-browser.json).
+Use `GECKO_PROBE_ISO_URL` with a served local ISO for these local manifests; their
+content-addressed URLs have not been published.
+This change is stacked after the native save bridge (#1456), tracked by #1465,
+and is not in the live image above.
+
 ## IPv6 socket release
 
 The [IPv6 wrapper fix](https://github.com/codebutler/firefox-wasm/pull/5) corrects

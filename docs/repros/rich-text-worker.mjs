@@ -348,3 +348,31 @@ export async function probeRichAlignment() {
       noOp: unchanged.state.revision === aligned.state.revision, exactSource: undo.current.source === source, boundaryTargetsNext, boundaryPreserved, confirmed: aligned.paragraphFormat.tag === "P" && aligned.paragraphFormat.alignment === "center" };
   } finally { await controller.dispose(); host.remove(); }
 }
+
+export async function probeRichListJourney() {
+  const { RichEditingController } = await import("../../sdk/gui/internal/rich-text/controller.ts");
+  const { buildRichTextProjection } = await import("../../sdk/platform/renderer/dom/rich-text-projection.ts");
+  const host = document.createElement("div"); document.body.append(host);
+  const controller = new RichEditingController(() => false, async (value, signal) => {
+    const projection = await buildRichTextProjection(document, value.root, { signal });
+    return () => { projection.install(host); projection.select(getSelection(), value.selection); };
+  });
+  try {
+    await controller.open("");
+    await controller.input({ type: "create-list", kind: "UL" });
+    await controller.input({ type: "insert-text", text: "one" });
+    await controller.input({ type: "break", kind: "paragraph" });
+    await controller.input({ type: "insert-text", text: "two" });
+    const items = [...host.querySelectorAll("li")];
+    const twoItems = items.length === 2 && items[0].textContent === "one" && items[1].textContent === "two";
+    const caretInside = items[1].querySelector("p").contains(getSelection().focusNode);
+    await controller.input({ type: "break", kind: "paragraph" });
+    await controller.input({ type: "break", kind: "paragraph" });
+    await controller.input({ type: "insert-text", text: "outside" });
+    const exited = host.lastElementChild.tagName === "DIV" && host.lastElementChild.textContent === "outside";
+    const retainedList = host.querySelectorAll("li").length === 2;
+    const snapshot = await controller.flush();
+    const reopened = new DOMParser().parseFromString(snapshot.current.html, "text/html").body.innerHTML;
+    return { twoItems, caretInside, exited, retainedList, stableHtml: reopened === snapshot.current.html };
+  } finally { await controller.dispose(); host.remove(); }
+}

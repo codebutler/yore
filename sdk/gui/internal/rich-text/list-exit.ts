@@ -68,7 +68,13 @@ export function exitRichListItem(
       childNodes: [],
     };
     const previous = lifted;
-    lifted = { ...lifted, childNodes: [...lifted.childNodes, br] };
+    const fill = (node: RichHtmlNode): RichHtmlNode => {
+      const last = node.childNodes.at(-1);
+      return last?.nodeType === 1
+        ? { ...node, childNodes: [...node.childNodes.slice(0, -1), fill(last)] }
+        : { ...node, childNodes: [...node.childNodes, br] };
+    };
+    lifted = fill(lifted);
     replacement = replacement.map((node) => (node === previous ? lifted : node));
   }
   const replace = (node: RichHtmlNode): RichHtmlNode => ({
@@ -80,5 +86,5 @@ export function exitRichListItem(
   const next = replace(root);
   const caret = buildOffsetMap(next, offsets).spanOf(lifted)?.start;
   if (caret === undefined) throw new Error("Rich list exit lost its caret block");
-  return { root: next, caret };
+  return { root: next, caret, caretTarget: lifted };
 }

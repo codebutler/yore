@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import { RichEditingSession } from "./session.ts";
+import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
+const options = { policy: wordProcessorPolicy(() => false) };
+const select = (owner: RichEditingSession, anchor: number, focus: number) => {
+  const before = owner.snapshot();
+  return owner.apply({
+    session: before.session,
+    baseRevision: before.state.revision,
+    command: { type: "select", selection: { anchor, focus } },
+  });
+};
+
+test("list creation keeps paragraph identity, emphasis and directional selection in one undo", () => {
+  const source = '<P id="one"><b>one</b></P><h2>two</h2><p>three</p>';
+  const owner = new RichEditingSession(source, options);
+  select(owner, 7, 0);
+  const created = owner.input({ type: "create-list", kind: "OL" });
+  expect(created.document.current.html).toBe(
+    '<ol><li><p id="one"><b>one</b></p></li><li><h2>two</h2></li></ol><p>three</p>',
+  );
+  expect(created.state.selection).toEqual({ anchor: 7, focus: 0 });
+  expect(created.document.undo.map((entry) => entry.label)).toEqual(["Numbered list"]);
+  expect(owner.input({ type: "create-list", kind: "OL" }).document).toBe(created.document);
+  expect(owner.input({ type: "undo" }).document.current.source).toBe(source);
+});
+
+test("list creation stays within table cells", () => {
+  const owner = new RichEditingSession(
+    "<table><tr><td><p>one</p></td><td><p>two</p></td></tr></table>",
+    options,
+  );
+  select(owner, 0, 7);
+  const created = owner.input({ type: "create-list", kind: "UL" });
+  expect(created.document.current.html).toBe(
+    "<table><tbody><tr><td><ul><li><p>one</p></li></ul></td><td><ul><li><p>two</p></li></ul></td></tr></tbody></table>",
+  );
+});
+
+test("an empty list keeps a typing caret and conversion remains explicit", () => {
+  const owner = new RichEditingSession("", options);
+  owner.input({ type: "create-list", kind: "UL" });
+  const typed = owner.input({ type: "insert-text", text: "item" });
+  expect(typed.document.current.html).toBe("<ul><li><p>item</p></li></ul>");
+  expect(() => owner.input({ type: "create-list", kind: "OL" })).toThrow("list conversion");
+  expect(owner.snapshot().document).toBe(typed.document);
+  owner.input({ type: "undo" });
+  expect(owner.input({ type: "undo" }).document.current.source).toBe("");
+});
+
+test("Enter in a newly created list splits items and an empty item exits", () => {
+  const owner = new RichEditingSession("", options);
+  owner.input({ type: "create-list", kind: "UL" });
+  owner.input({ type: "insert-text", text: "one" });
+  owner.input({ type: "break", kind: "paragraph" });
+  const second = owner.input({ type: "insert-text", text: "two" });
+  expect(second.document.current.html).toBe("<ul><li><p>one</p></li><li><p>two<br></p></li></ul>");
+  owner.input({ type: "break", kind: "paragraph" });
+  const exited = owner.input({ type: "break", kind: "paragraph" });
+  expect(exited.document.current.html).toBe(
+    "<ul><li><p>one</p></li><li><p>two</p></li></ul><div><p><br></p></div>",
+  );
+});
+
+test("typing after leaving a paragraph-containing list stays in the new paragraph", () => {
+  const owner = new RichEditingSession("", options);
+  owner.input({ type: "create-list", kind: "UL" });
+  owner.input({ type: "break", kind: "paragraph" });
+  expect(owner.input({ type: "insert-text", text: "outside" }).document.current.html).toBe(
+    "<div><p>outside<br></p></div>",
+  );
+});

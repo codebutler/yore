@@ -1422,3 +1422,24 @@ confirmed alignment to computed styles while retaining the selection and history
 checks. The first typecheck correctly rejected raw style access in the GUI query;
 resolution moved below the existing platform boundary, without changing its
 budget. Production toolbar wiring is still outstanding.
+
+### Shared list creation and paragraph-containing item entry
+
+`create-list` groups adjacent selected paragraphs into UL/OL with LI children,
+within each existing parent. It retains paragraph tags, attributes, inline
+content and remapped structural endpoints in one Bulleted/Numbered list undo
+entry. Cross-cell selections create separate lists inside the cells; they never
+pull paragraphs out of the table. Requesting the current list kind is a no-op.
+Conversion/extension of existing lists still explicitly rejects pending the
+separate list conversion/removal commands.
+
+Enter in an item containing one paragraph now splits the LI, retaining the
+paragraph structure. The integration test caught flat caret positions placing
+subsequent text between LI elements; split and list-exit operations now retain
+an exact insertion point inside the new block's inline ancestry. Empty exits
+place their BR caret target inside retained paragraph formatting.
+
+Five browser journey checks pass: two typed list items, caret inside the second
+paragraph, empty-item exit, retained list content, and stable serialized HTML.
+List conversion/removal, indentation and multi-paragraph-item entry behavior
+remain required before production toolbar migration.

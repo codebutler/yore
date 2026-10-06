@@ -1,5 +1,5 @@
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { richCaretPoint } from "./selection.ts";
+import { richCaretPoint, richTreePoint } from "./selection.ts";
 import { exitRichListItem } from "./list-exit.ts";
 import { BLOCK_TAGS, buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { deleteRichDocument } from "./deletion.ts";
@@ -76,12 +76,22 @@ export function breakRichDocument(
       throw new Error("Rich paragraph boundary requires a structural block conversion");
     }
   }
+  const containingItem = parents.get(block)?.parent;
+  if (
+    kind === "paragraph" &&
+    containingItem?.tagName === "LI" &&
+    containingItem.childNodes.length === 1 &&
+    splitBlocks.has(block.tagName ?? "")
+  )
+    block = containingItem;
   const contentEnd = block.childNodes.reduce(
     (end, child) => Math.max(end, map.spanOf(child)?.end ?? end),
     map.spanOf(block)?.start ?? 0,
   );
   let nextRoot: RichHtmlNode;
   let caret: number;
+  let nextCaretNode: RichHtmlNode | undefined;
+  let treeSelection: RichDocumentState["current"]["treeSelection"];
   if (kind === "line" || block.tagName === "TD" || block.tagName === "TH") {
     const nodes = [lineBreak()];
     // A terminal BR alone does not paint the newly entered empty line. Keep a
@@ -105,6 +115,7 @@ export function breakRichDocument(
     const exited = exitRichListItem(root, block, options.offsets);
     nextRoot = exited.root;
     caret = exited.caret;
+    nextCaretNode = exited.caretTarget;
   } else {
     if (block !== root && !splitBlocks.has(block.tagName ?? ""))
       throw new Error("Rich paragraph break requires a structural block conversion");
@@ -199,6 +210,22 @@ export function breakRichDocument(
     const rightSpan = buildOffsetMap(nextRoot, options.offsets).spanOf(caretTarget);
     if (!rightSpan) throw new Error("Rich paragraph break lost its new block");
     caret = rightSpan.start;
+    nextCaretNode = caretTarget;
+  }
+  if (nextCaretNode) {
+    // A flat block start can also address the boundary before it. Retain an
+    // insertion point inside its inline ancestry for the next typing command.
+    let insertion = nextCaretNode;
+    while (
+      insertion.childNodes[0] &&
+      (insertion.childNodes[0].nodeType === 3 ||
+        (insertion.childNodes[0].nodeType === 1 &&
+          insertion.childNodes[0].tagName !== "BR" &&
+          !options.offsets?.isEmbed?.(insertion.childNodes[0])))
+    )
+      insertion = insertion.childNodes[0];
+    const boundary = richTreePoint(nextRoot, insertion, 0);
+    treeSelection = { anchor: boundary, focus: boundary };
   }
   return transactRichDocument(
     state,
@@ -215,6 +242,7 @@ export function breakRichDocument(
         },
       ],
       selection: { anchor: caret, focus: caret },
+      treeSelection,
     },
     options,
   );

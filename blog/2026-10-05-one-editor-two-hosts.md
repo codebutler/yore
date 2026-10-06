@@ -1038,3 +1038,12 @@ version reading style attributes in the GUI query; the CSS resolution moved
 into the existing platform syntax module instead of changing the gate. Unknown
 variables and automatic direction stay unknown. Browser computed styles and
 worker undo journeys verify that the reported state follows actual edits.
+
+List creation keeps selected paragraphs inside new list items, preserving their
+heading/emphasis/identity rather than flattening them. That exposed a real
+editing integration bug: after Enter, a flat offset could refer to the boundary
+before the new LI, and typing inserted text between items. Paragraph breaks and
+list exit now retain a structural insertion point inside the new paragraph.
+The browser journey creates two items, exits an empty one and continues typing
+outside the list; its HTML reparses unchanged. Conversion, removal and indentation
+remain separate work before the production toolbar can use this owner.

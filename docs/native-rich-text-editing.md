@@ -2692,3 +2692,29 @@ semantics. The widget test checks error object identity. The production repro's
 `rejectInput` sends a synthetic unsupported `beforeinput` intention; the event is
 prevented, Page displays its notification, and source/history stay unchanged.
 This tests the actual host-to-app reporting path, not OS IME failure acceptance.
+
+### Native rich paragraph source geometry
+
+`RichTextWhitespace` maps authored UTF-16 offsets to a paragraph's collapsed
+ASCII whitespace, retaining explicit affinity at hidden boundaries. NBSP, other
+Unicode spaces and surrogate code units stay intact. Preserved whitespace has an
+identity mapping. The representation stores contiguous segments rather than an
+entry for every code unit. Explicit BRs and block boundaries must be composed by
+the native document layout, not passed off as ordinary whitespace.
+
+`SkiaRichParagraph` shapes the projected text through the existing asynchronous
+Skia service and translates carets, hits, selection ranges and style ranges back
+to source offsets. Cancellation retires the acquired shape before returning the
+original reason. Actual native FFI paragraph tests pass (9 tests/406 assertions,
+including existing paragraph jobs), as do CanvasKit geometry comparisons and
+pure Unicode/whitespace tests (23 tests/21,387 assertions). Default tests skip the
+native suite when `YORE_SKIA_FFI_LIBRARY` is absent; the native run supplied the
+verified local library. This is shaping/resource evidence, not GPU window or
+physical input evidence. The primitive is not yet attached to native Page:
+document block/style composition, mounted presentation and input remain required.
+
+All four gates pass at this checkpoint (7,189 tests, 46 conditional skips). The
+first full run had five timeout/watchdog failures during concurrent machine load;
+after this worktree's other checks finished, the same full command passed without
+changing budgets. The enabled native run separately covers the ordinarily skipped
+paragraph suite, including cancellation after a shape has already completed.

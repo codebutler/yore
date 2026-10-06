@@ -1502,3 +1502,12 @@ the original failure through a typed widget event so Page can notify the user;
 console output alone was insufficient. A rejected browser input intention leaves
 the document and its history untouched, while the actual Page notification makes
 the failure visible.
+
+Native rich layout starts with a mismatch that a plain code editor does not have:
+three authored spaces can occupy one painted space. Keeping those source bytes
+means caret geometry needs a source/display relation, including a choice of edge
+at hidden leading and trailing whitespace. The new paragraph primitive shapes
+through the existing Skia service and translates geometry back through that
+relation. Both CanvasKit and actual native FFI checks pass, including cancellation
+without leaking a paragraph. This is groundwork for native Page, not admission of
+a partially rendered document as a working editor.

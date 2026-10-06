@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
+import { SkiaRichParagraph } from "../../renderer/skia-rich-paragraph.ts";
 import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -12,6 +13,79 @@ const nativeTest = library ? test : test.skip;
 const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
+
+nativeTest(
+  "native rich paragraph maps source whitespace and retires cancelled shaping",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const style = { family: "ui", size: 16 } as const;
+    try {
+      const rich = await SkiaRichParagraph.prepare(
+        text,
+        "  alpha \t beta  ",
+        style,
+        400,
+        owner.kit.BLACK,
+        [],
+        null,
+        new AbortController().signal,
+      );
+      const reference = text.editingLayout("alpha beta", style, 400);
+      try {
+        expect(rich.caret(2)).toEqual(reference.caret(0, 1));
+        expect(rich.caret(10)).toEqual(reference.caret(6, 1));
+        const first = reference.caret(0);
+        expect(rich.hit(first.left, first.top + first.height / 2)).toBe(2);
+        expect(rich.ranges(2, 14)).toEqual(reference.ranges(0, 10));
+      } finally {
+        rich.dispose();
+        reference.dispose();
+      }
+      const controller = new AbortController();
+      const reason = { cancelled: "rich owner retired" };
+      const pending = SkiaRichParagraph.prepare(
+        text,
+        "pending ".repeat(20000),
+        style,
+        400,
+        owner.kit.BLACK,
+        [],
+        null,
+        controller.signal,
+      );
+      controller.abort(reason);
+      expect(await pending.catch((error) => error)).toBe(reason);
+      expect(text.resourceCount).toBe(0);
+      const late = new AbortController();
+      const completing = {
+        editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) => {
+          const shape = await text.editingLayoutAsync(...args);
+          late.abort(reason);
+          return shape;
+        },
+      };
+      const rejected = SkiaRichParagraph.prepare(
+        completing,
+        "completed shape",
+        style,
+        400,
+        owner.kit.BLACK,
+        [],
+        null,
+        late.signal,
+      );
+      expect(await rejected.catch((error) => error)).toBe(reason);
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
 
 nativeTest("native bidi caret affinity selects the requested run edge", () => {
   const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });

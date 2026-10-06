@@ -10,6 +10,7 @@ import type {
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaParagraphText } from "./skia-paragraph.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
+import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 
@@ -23,6 +24,50 @@ const makeText = () => {
   const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
+
+test("rich paragraph geometry maps collapsed source boundaries through actual Skia shaping", async () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1.2 } as const;
+  // CanvasKit comparison runs synchronously; production supplies the native
+  // asynchronous service. Both return actual SkParagraph geometry.
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const source = "  alpha \t beta  ";
+  const rich = await SkiaRichParagraph.prepare(
+    host,
+    source,
+    style,
+    400,
+    kit.BLACK,
+    [],
+    null,
+    new AbortController().signal,
+  );
+  const reference = text.editingLayout("alpha beta", style, 400);
+  try {
+    expect(rich.height).toBeCloseTo(reference.height, 3);
+    for (const [sourceAt, displayAt] of [
+      [2, 0],
+      [7, 5],
+      [10, 6],
+      [14, 10],
+    ]) {
+      expect(rich.caret(sourceAt)).toEqual(reference.caret(displayAt, 1));
+    }
+    const first = reference.caret(0);
+    expect(rich.hit(first.left, first.top + first.height / 2)).toBe(2);
+    expect(rich.ranges(8, 8)).toEqual([]);
+    expect(rich.ranges(2, 14)).toEqual(reference.ranges(0, 10));
+  } finally {
+    rich.dispose();
+    reference.dispose();
+    expect(text.resourceCount).toBe(0);
+    text.dispose();
+    fonts.dispose();
+  }
+});
 
 test("editor paragraph blocks preserve exact caret and hit geometry across block boundaries", () => {
   const { fonts, text } = makeText();

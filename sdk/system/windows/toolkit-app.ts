@@ -17,7 +17,9 @@ import { on as busOn, emit as busEmit } from "../bus.ts";
 import { captureProcessScope } from "../apps.ts";
 import { setWindowCloseAction } from "./internal/window-policy-state.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
-import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
+import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
@@ -116,7 +118,7 @@ export async function mountToolkitInstanceWindow<T>(
     ...opts,
     onClose: opts.onClose,
     setup(appWindow) {
-      instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+      instanceGenerations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
       instanceValues.set(appWindow, build(appWindow));
     },
   };
@@ -125,7 +127,7 @@ export async function mountToolkitInstanceWindow<T>(
     // A cache hit on a window the dev loop released: build the NEW module's
     // view into the same frame (the old generation was disposed on release).
     rebuildPending.delete(appWindow);
-    instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+    instanceGenerations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
     instanceValues.set(appWindow, build(appWindow));
     // The document chrome (titlebar menu, close policy, rename) was installed
     // by the FIRST mount with the old module's cfg; point it at the new one.
@@ -314,6 +316,20 @@ export async function mountToolkitWindow<T>(
   return { win: appWindow, value };
 }
 
+/**
+ * Put a window that already exists (a `Form` the program made) on the
+ * desktop with a manifest's placement: a sheet on another window, centred,
+ * its content size, what its close box does. Its frame switches were fixed
+ * when it was made. Resolves once it is mounted.
+ */
+export async function presentToolkitWindow(
+  win: Window,
+  manifest: ToolkitAdHocWindowOpts,
+): Promise<void> {
+  const { mountBuiltWindow } = await import("./mount.ts");
+  await mountBuiltWindow({ ...manifest, onClose: manifest.onClose }, win);
+}
+
 // ── Floating dock panels (DockLayout D2) ──
 //
 // A DockLayout floats a panel by asking its shell for a tool window;
@@ -324,7 +340,8 @@ export async function mountToolkitWindow<T>(
 // minimized, hidden, or on another desktop, and destroyed when the owner
 // closes. The DockLayout fills the window with the panel's live content and
 // owns everything about its arrangement; this seam knows nothing about which
-// app or panel it is hosting. Wire it with `dock.floatHost(floatDockPanel)`.
+// app or panel it is hosting. It is installed below as the desktop's float
+// host, which a DockLayout with `floating()` uses.
 
 const floatTeardown = new WeakMap<Window, () => void>();
 let floatSerial = 0;
@@ -358,7 +375,7 @@ export const floatDockPanel: DockFloatHost = {
     const focus = request.focus !== false;
     let first = true;
     const stopFollowing = effect(() => {
-      const away = owner.suspended.get();
+      const away = owner.isSuspended();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
         const action = floatOwnerFollow(first, away, focus);
@@ -397,3 +414,4 @@ export const floatDockPanel: DockFloatHost = {
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };
+setDockFloatHost(floatDockPanel);

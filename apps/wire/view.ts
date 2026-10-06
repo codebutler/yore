@@ -12,9 +12,11 @@ import { each } from "../../sdk/gui/each.ts";
 import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
+  Menu,
   Box,
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   GhostButton,
   Input,
@@ -30,9 +32,10 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
@@ -98,17 +101,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     filePath?: string | null,
   ): void {
     if (!pubkey) return;
-    const items: MenuItem[] = [
-      { label: "Browse Files", action: () => void openBrowse(pubkey) },
-      { label: "Message in Buzz", action: () => void openImInBuzz(pubkey) },
-      { separator: true },
-      { label: "Add to Hot List", action: () => store.addToHotList(pubkey, screenName) },
+    const items: Menu[] = [
+      new Menu("Browse Files").onClick(() => void openBrowse(pubkey)),
+      new Menu("Message in Buzz").onClick(() => void openImInBuzz(pubkey)),
+      new Menu().separator(),
+      new Menu("Add to Hot List").onClick(() => store.addToHotList(pubkey, screenName)),
     ];
     if (filePath) {
-      items.push({ separator: true });
-      items.push({ label: "Copy Wire Link", action: () => store.copyWireLink(pubkey, filePath) });
+      items.push(new Menu().separator());
+      items.push(new Menu("Copy Wire Link").onClick(() => store.copyWireLink(pubkey, filePath)));
     }
-    openMenu({ x, y, items }, desktopEnvironment());
+    openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
   }
 
   // =========================================================================
@@ -145,14 +148,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       new Button("Cancel")
         .minW(0)
         .padX(10)
-        .bindDisabled(computed(() => !store.searchActive()))
+        .bindEnabled(computed(() => store.searchActive()))
         .onClick(() => store.cancelSearch()),
     );
-
-  const resultsTable = new DataTable<SearchRow>()
-    .rowClass((r) => (store.isSelected(r.key) ? "is-selected" : null))
-    .bindData(computed(() => store.searchRows()))
-    .onRowClick((r, _i, info) => store.toggleSelect(r.key, info.shift || info.ctrlOrMeta));
 
   function userCell(r: SearchRow): Span {
     const span = new Span(r.user).tooltip("Right-click for actions");
@@ -162,115 +160,72 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return span;
   }
 
+  const ping = (r: SearchRow) => (r.ping != null ? r.ping + " ms" : "—");
+  const resultsTable = new DataTable()
+    .bindData(
+      computed(() => {
+        const audio = store.searchKind.get() === "audio";
+        store.selected.get();
+        return store.searchRows().map((r) => ({
+          id: r.key,
+          cells: audio
+            ? [
+                r.title,
+                r.artist,
+                r.album,
+                r.durationSec ? fmtTime(r.durationSec) : "",
+                r.bitrateKbps ? r.bitrateKbps + "k" : "",
+                fmtBytes(r.size),
+                String(r.sources),
+                userCell(r),
+                ping(r),
+              ]
+            : [r.name, fmtBytes(r.size), r.type, String(r.sources), userCell(r), ping(r)],
+          sortKeys: audio
+            ? [
+                r.title,
+                r.artist,
+                r.album,
+                r.durationSec ?? 0,
+                r.bitrateKbps ?? 0,
+                r.size,
+                r.sources,
+                r.user,
+                r.ping ?? 99999,
+              ]
+            : [r.name, r.size, r.type, r.sources, r.user, r.ping ?? 99999],
+          selected: store.isSelected(r.key),
+        }));
+      }),
+    )
+    .rowSelection()
+    .onRowClick(({ id, shift, ctrlOrMeta }) => store.toggleSelect(id, shift || ctrlOrMeta));
+
   // Columns depend on the type filter (audio gets the tag columns).
   effect(() => {
     const audio = store.searchKind.get() === "audio";
     if (audio) {
       resultsTable.columns([
-        { id: "title", header: "Title", accessor: (r) => r.title, sortable: true, width: 200 },
-        { id: "artist", header: "Artist", accessor: (r) => r.artist, sortable: true, width: 130 },
-        { id: "album", header: "Album", accessor: (r) => r.album, sortable: true, width: 110 },
-        {
-          id: "time",
-          header: "Time",
-          accessor: (r) => r.durationSec ?? 0,
-          sortable: true,
-          width: 60,
-          align: "right",
-          cell: (r) => (r.durationSec ? fmtTime(r.durationSec) : ""),
-        },
-        {
-          id: "bitrate",
-          header: "Bitrate",
-          accessor: (r) => r.bitrateKbps ?? 0,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => (r.bitrateKbps ? r.bitrateKbps + "k" : ""),
-        },
-        {
-          id: "size",
-          header: "Size",
-          accessor: (r) => r.size,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => fmtBytes(r.size),
-        },
-        {
-          id: "src",
-          header: "Sources",
-          accessor: (r) => r.sources,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => String(r.sources),
-        },
-        {
-          id: "user",
-          header: "User",
-          accessor: (r) => r.user,
-          sortable: true,
-          width: 110,
-          cell: userCell,
-        },
-        {
-          id: "ping",
-          header: "Ping",
-          accessor: (r) => r.ping ?? 99999,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => (r.ping != null ? r.ping + " ms" : "—"),
-        },
+        { id: "title", header: "Title", sortable: true, width: 200 },
+        { id: "artist", header: "Artist", sortable: true, width: 130 },
+        { id: "album", header: "Album", sortable: true, width: 110 },
+        { id: "time", header: "Time", sortable: true, width: 60, align: "right" },
+        { id: "bitrate", header: "Bitrate", sortable: true, width: 70, align: "right" },
+        { id: "size", header: "Size", sortable: true, width: 70, align: "right" },
+        { id: "src", header: "Sources", sortable: true, width: 70, align: "right" },
+        { id: "user", header: "User", sortable: true, width: 110 },
+        { id: "ping", header: "Ping", sortable: true, width: 70, align: "right" },
       ]);
     } else {
       resultsTable.columns([
-        { id: "name", header: "File Name", accessor: (r) => r.name, sortable: true, width: 260 },
-        {
-          id: "size",
-          header: "Size",
-          accessor: (r) => r.size,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => fmtBytes(r.size),
-        },
-        { id: "type", header: "Type", accessor: (r) => r.type, sortable: true, width: 90 },
-        {
-          id: "src",
-          header: "Sources",
-          accessor: (r) => r.sources,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => String(r.sources),
-        },
-        {
-          id: "user",
-          header: "User",
-          accessor: (r) => r.user,
-          sortable: true,
-          width: 170,
-          cell: userCell,
-        },
-        {
-          id: "ping",
-          header: "Ping",
-          accessor: (r) => r.ping ?? 99999,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => (r.ping != null ? r.ping + " ms" : "—"),
-        },
+        { id: "name", header: "File Name", sortable: true, width: 260 },
+        { id: "size", header: "Size", sortable: true, width: 80, align: "right" },
+        { id: "type", header: "Type", sortable: true, width: 90 },
+        { id: "src", header: "Sources", sortable: true, width: 80, align: "right" },
+        { id: "user", header: "User", sortable: true, width: 170 },
+        { id: "ping", header: "Ping", sortable: true, width: 80, align: "right" },
       ]);
     }
-  });
-
-  // Re-apply the selection highlight without re-fetching row data.
-  effect(() => {
-    store.selected.get();
-    resultsTable.refresh();
   });
 
   const resultsArea = new Box()
@@ -278,7 +233,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(120)
     .border(fg(0.3))
-    .bg(input())
+    .background(input())
     .flexCol()
     .child(resultsTable);
   resultsArea.child(
@@ -295,13 +250,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexNone()
     .child(
       new Span()
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(14)
         .bindText(computed(() => countLabel(store.resultCount(), "result"))),
     )
     .child(
       new Button("Get Selected File(s)")
-        .bindDisabled(computed(() => !store.hasSelection()))
+        .bindEnabled(computed(() => store.hasSelection()))
         .onClick(() => {
           if (store.downloadSelected()) store.activeTab.set("transfer");
         }),
@@ -332,7 +287,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         computed(() => store.wishRows()),
         (w) => {
           const row = new Box().flexRow().items("center").gap(6).padX(4).padY(2);
-          if (w.hits > 0) row.bg(accent(0.18));
+          if (w.hits > 0) row.background(accent(0.18));
           row.child(
             new Span(w.label)
               .grow()
@@ -349,12 +304,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           if (w.hits > 0) {
             row.child(
-              new Span(String(w.hits)).bg(accent()).color(bgWindow()).padX(6).rounded(8).size(12),
+              new Span(String(w.hits))
+                .background(accent())
+                .foreground(bgWindow())
+                .padX(6)
+                .rounded(8)
+                .size(12),
             );
           }
           row.child(
             new GhostButton("×")
-              .color(fg(0.6))
+              .foreground(fg(0.6))
               .tooltip("Remove")
               .onClick(() => store.removeWishlist(w.id)),
           );
@@ -376,7 +336,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .items("center")
         .gap(4)
         .cursor("pointer")
-        .color(fg())
+        .foreground(fg())
         .onClick(() => wishOpen.set(!wishOpen.get()))
         .child(new Span().bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
         .child(
@@ -418,7 +378,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .minH(0)
     .scrollY()
     .border(fg(0.3))
-    .bg(input())
+    .background(input())
     .flexCol()
     .child(
       each(
@@ -431,21 +391,23 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
             .padX(8)
             .padY(4)
             .borderBottom(fg(0.08))
-            .hover((s) => s.bg(accent(0.1)));
+            .hover(new Style().background(accent(0.1)));
           row.child(
             new Box()
               .flexNone()
               .w(8)
               .h(8)
               .rounded(999)
-              .bg(c.online ? rgb(51, 187, 51) : fg(0.3))
+              .background(c.online ? rgb(51, 187, 51) : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
-          row.child(new Span(c.name).grow().color(fg()));
-          row.child(new Span(c.online ? `${c.libCount} files` : "offline").color(fg(0.6)).size(13));
+          row.child(new Span(c.name).grow().foreground(fg()));
+          row.child(
+            new Span(c.online ? `${c.libCount} files` : "offline").foreground(fg(0.6)).size(13),
+          );
           row.child(
             new GhostButton("×")
-              .color(fg(0.6))
+              .foreground(fg(0.6))
               .tooltip("Remove from Hot List")
               .onClick(() => store.removeFromHotList(c.pubkey)),
           );
@@ -471,7 +433,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       new Box()
         .flexRow()
         .justify("between")
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .child(new Span().bindText(computed(() => countLabel(store.contacts().length, "contact")))),
     )
     .child(hotListBody);
@@ -485,45 +447,37 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     libProgress.value(s.taggedTotal ? (s.tagged / s.taggedTotal) * 100 : 0);
   });
 
-  const rootsTable = new DataTable<{ path: string; count: number }>()
+  const removeRootButton = (path: string) =>
+    smallBtn("Remove", async () => {
+      if (store.rootCount() <= 1) {
+        await alertDialog("You must share at least one folder.", {
+          parent: cx.window,
+          title: "Wire",
+        });
+        return;
+      }
+      const ok = await confirmDialog(`Remove ${path} from your shared folders?`, {
+        parent: cx.window,
+        title: "Stop sharing?",
+      });
+      if (ok) store.removeShareRoot(path);
+    });
+  const rootsTable = new DataTable()
     .persist("wire.roots")
     .columns([
-      { id: "path", header: "Folder", accessor: (r) => r.path, sortable: true, width: 300 },
-      {
-        id: "count",
-        header: "Files",
-        accessor: (r) => r.count,
-        sortable: true,
-        width: 80,
-        align: "right",
-        cell: (r) => String(r.count),
-      },
-      {
-        id: "act",
-        header: "",
-        accessor: () => "",
-        sortable: false,
-        resizable: false,
-        width: 90,
-        align: "right",
-        cell: (r) =>
-          smallBtn("Remove", async () => {
-            if (store.rootCount() <= 1) {
-              await alertDialog("You must share at least one folder.", {
-                parent: cx.window,
-                title: "Wire",
-              });
-              return;
-            }
-            const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, {
-              parent: cx.window,
-              title: "Stop sharing?",
-            });
-            if (ok) store.removeShareRoot(r.path);
-          }),
-      },
+      { id: "path", header: "Folder", sortable: true, width: 300 },
+      { id: "count", header: "Files", sortable: true, width: 80, align: "right" },
+      { id: "act", header: "", sortable: false, resizable: false, width: 90, align: "right" },
     ])
-    .bindData(computed(() => store.shareRoots()));
+    .bindData(
+      computed(() =>
+        store.shareRoots().map((r) => ({
+          id: r.path,
+          cells: [r.path, String(r.count), removeRootButton(r.path)],
+          sortKeys: [r.path, r.count, ""],
+        })),
+      ),
+    );
 
   async function addFolder(): Promise<void> {
     const path = await openFolderDialog({
@@ -546,7 +500,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexRow()
     .items("center")
     .gap(6)
-    .color(fg())
+    .foreground(fg())
     .child(new Span("Tagged: "))
     .child(
       new Span()
@@ -561,7 +515,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   libStatsBox
     .child(
       new Box()
-        .color(fg())
+        .foreground(fg())
         .child(new Span("Indexed: "))
         .child(new Span().weight(700).bindText(computed(() => String(store.libraryStats().count))))
         .child(
@@ -571,12 +525,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(taggedRow)
     .child(
       new Span()
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(14)
         .bindText(computed(() => store.libraryStats().kinds)),
     )
     .child(
-      new Span().color(fg()).bindText(
+      new Span().foreground(fg()).bindText(
         computed(() => {
           const s = store.libraryStats();
           const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
@@ -607,60 +561,33 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // =========================================================================
   //  Transfer pane
   // =========================================================================
-  function transferColumns(peerHeader: string, direction: "download" | "upload") {
+  function transferColumns(peerHeader: string): DataTableColumn[] {
     return [
-      {
-        id: "name",
-        header: "File",
-        accessor: (r: TransferRow) => r.name,
-        sortable: true,
-        width: 200,
-      },
-      {
-        id: "peer",
-        header: peerHeader,
-        accessor: (r: TransferRow) => r.peerScreenName,
-        sortable: true,
-        width: 110,
-      },
-      {
-        id: "prog",
-        header: "Progress",
-        sortable: false,
-        width: 100,
-        accessor: (r: TransferRow) => r.fraction,
-        cell: (r: TransferRow) =>
-          new Progress()
-            .wFull()
-            .h(8)
-            .value(r.fraction * 100),
-      },
-      {
-        id: "speed",
-        header: "Speed",
-        accessor: (r: TransferRow) => fmtSpeed(r.speedBps),
-        sortable: true,
-        width: 80,
-        align: "right" as const,
-      },
-      {
-        id: "status",
-        header: "Status",
-        accessor: (r: TransferRow) => statusLabel(r.status, r.queuePos, r.errorCode),
-        sortable: true,
-        width: 90,
-      },
-      {
-        id: "act",
-        header: "",
-        accessor: () => "",
-        sortable: false,
-        resizable: false,
-        width: 96,
-        align: "right" as const,
-        cell: (r: TransferRow) => transferActions(r, direction),
-      },
+      { id: "name", header: "File", sortable: true, width: 200 },
+      { id: "peer", header: peerHeader, sortable: true, width: 110 },
+      { id: "prog", header: "Progress", sortable: false, width: 100 },
+      { id: "speed", header: "Speed", sortable: true, width: 80, align: "right" },
+      { id: "status", header: "Status", sortable: true, width: 90 },
+      { id: "act", header: "", sortable: false, resizable: false, width: 96, align: "right" },
     ];
+  }
+
+  function transferRows(rows: readonly TransferRow[], direction: "download" | "upload") {
+    return rows.map((r) => ({
+      id: r.reqId,
+      cells: [
+        r.name,
+        r.peerScreenName,
+        new Progress()
+          .wFull()
+          .h(8)
+          .value(r.fraction * 100),
+        fmtSpeed(r.speedBps),
+        statusLabel(r.status, r.queuePos, r.errorCode),
+        transferActions(r, direction),
+      ],
+      sortKeys: [r.name, r.peerScreenName, r.fraction],
+    }));
   }
 
   function transferActions(r: TransferRow, direction: "download" | "upload"): Box {
@@ -684,20 +611,20 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // flexNone: these stack in a column (Downloads over Uploads), so each sizes
   // to its content (header + rows) and the pane scrolls — not the fill-parent
   // behavior the DataTable constructor defaults to (which collapses to 0 here).
-  const downloadsTable = new DataTable<TransferRow>()
+  const downloadsTable = new DataTable()
     .flexNone()
     .persist("wire.downloads")
-    .columns(transferColumns("From", "download"))
-    .bindData(computed(() => store.transfers().downloads));
-  const uploadsTable = new DataTable<TransferRow>()
+    .columns(transferColumns("From"))
+    .bindData(computed(() => transferRows(store.transfers().downloads, "download")));
+  const uploadsTable = new DataTable()
     .flexNone()
     .persist("wire.uploads")
-    .columns(transferColumns("To", "upload"))
-    .bindData(computed(() => store.transfers().uploads));
+    .columns(transferColumns("To"))
+    .bindData(computed(() => transferRows(store.transfers().uploads, "upload")));
 
   function xfSection(
     title: string,
-    table: DataTable<TransferRow>,
+    table: DataTable,
     empty: string,
     key: "downloads" | "uploads",
   ): Box {
@@ -708,7 +635,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return new Box()
       .flexCol()
       .gap(4)
-      .child(new Label().text(title).size(16).color(fg()))
+      .child(new Label().text(title).size(16).foreground(fg()))
       .child(tableWrap);
   }
 
@@ -733,8 +660,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const composer = new TextArea()
     .rows(2)
     .placeholder("Say something to the room…")
-    .bg(input())
-    .color(fg())
+    .background(input())
+    .foreground(fg())
     .border(fg(0.4))
     .padX(6)
     .padY(4)
@@ -754,7 +681,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .minH(0)
     .scrollY()
     .border(fg(0.3))
-    .bg(input())
+    .background(input())
     .padX(6)
     .padY(4)
     .flexCol()
@@ -763,8 +690,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         computed(() => store.lobbyLines()),
         (line: LobbyLine) => {
           const row = new Box().padY(1);
-          row.child(new Span(line.screenName + ": ").color(accent()).weight(700));
-          row.child(new Span(line.body).color(line.kind === "self" ? fg(0.7) : fg()));
+          row.child(new Span(line.screenName + ": ").foreground(accent()).weight(700));
+          row.child(new Span(line.body).foreground(line.kind === "self" ? fg(0.7) : fg()));
           return row;
         },
         new Box().flexCol(),
@@ -776,13 +703,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .w(160)
     .scrollY()
     .border(fg(0.3))
-    .bg(input())
+    .background(input())
     .padY(4)
     .flexCol()
     .child(
       each(
         computed(() => store.lobbyMembers()),
-        (name) => new Span(name).padX(8).color(fg()),
+        (name) => new Span(name).padX(8).foreground(fg()),
         new Box().flexCol(),
       ),
     );
@@ -796,8 +723,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(
       new Box()
         .flexNone()
-        .bg(accent(0.15))
-        .color(fg())
+        .background(accent(0.15))
+        .foreground(fg())
         .padX(8)
         .padY(4)
         .border(accent(0.3))
@@ -833,7 +760,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(0)
     .relative()
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(searchPane)
     .child(hotListPane)
     .child(libraryPane)
@@ -841,7 +768,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(lobbyPane);
 
   const root = cx.window;
-  root.flexCol().fill().bg(fg(0.04)).child(new Tabs(TABS, store.activeTab)).child(body);
+  root
+    .flexCol()
+    .fill()
+    .background(fg(0.04))
+    .child(
+      new Tabs(TABS).bindValue(store.activeTab).onChange((value) => store.activeTab.set(value)),
+    )
+    .child(body);
 
   // ---- small builders -------------------------------------------------------
   function pane(key: string): Box {
@@ -852,7 +786,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       .gap(6)
       .p(8)
       .scrollY()
-      .bg(bgWindow())
+      .background(bgWindow())
       .bindVisible(computed(() => store.activeTab.get() === key));
   }
 
@@ -862,14 +796,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 function smallBtn(label: string, onClick: () => void): Button {
   return new Button()
     .text(label)
-    .bg(transparent())
+    .background(transparent())
     .border(fg(0.3))
-    .color(fg())
+    .foreground(fg())
     .size(14)
     .lineHeight(1.2)
     .minW(0)
     .padX(6)
     .padY(0)
-    .hover((style) => style.bg(accent(0.2)))
+    .hover(new Style().background(accent(0.2)))
     .onClick(() => onClick());
 }

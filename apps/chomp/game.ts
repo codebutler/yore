@@ -15,16 +15,12 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { CHOMPER_R, GHOST_R, type ChompFrame } from "./chomp-frame.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
 const GHOST_SPEED = 150;
-const CHOMPER_R = 12;
-const GHOST_R = 12;
 const COLLISION_DIST = CHOMPER_R + GHOST_R;
-const PELLET_SIZE = 20;
-const PELLET_INSET = (40 - PELLET_SIZE) / 2;
 const N_GHOSTS = 2;
 const ALIGN_TOL = 3;
 const GHOST_SAFE_DIST_CELLS = 6;
@@ -434,128 +430,34 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
   }
 
+  // The frame its painter worker (chomp-worker.ts) draws.
   function render() {
     if (!state) return;
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const dark = host.isDark();
-    const chomperColor = rgbColor(255, 220, 60, 0.95);
-    const ghostColor = dark ? rgbColor(255, 110, 110, 0.92) : rgbColor(200, 60, 60, 0.9);
-    const pelletColor = dark ? rgbColor(110, 180, 245, 0.4) : rgbColor(50, 95, 175, 0.4);
-    const textColor = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
-    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
-    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
-    const primitives: CanvasPrimitive[] = [];
-
+    const pellets: number[] = [];
     for (const key of state.pellets) {
       const ci = key.indexOf(",");
       const col = +key.slice(0, ci);
       const row = +key.slice(ci + 1);
       if (isWallCell(col, row, state.obstacles)) continue;
-      const x = col * GCELL + PELLET_INSET;
-      const y = row * GCELL + PELLET_INSET;
-      primitives.push({
-        type: "rectangle",
-        origin: [x, y],
-        size: [PELLET_SIZE, PELLET_SIZE],
-        fill: pelletColor,
-      });
+      pellets.push(col, row);
     }
-
-    primitives.push({
-      type: "circle",
-      center: [state.chomper.x, state.chomper.y],
-      radius: CHOMPER_R,
-      fill: chomperColor,
-    });
-
-    for (let i = 0; i < state.ghosts.length; i++) {
-      const g = state.ghosts[i];
-      primitives.push({ type: "circle", center: [g.x, g.y], radius: GHOST_R, fill: ghostColor });
-    }
-
-    // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
-    if (!host.isWindowed) {
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [260, 36],
-        fill: panelBg,
-        stroke: panelBorder,
-      });
-      primitives.push({
-        type: "text",
-        at: [32, 38],
-        text: "CHOMP · " + state.score + " / " + state.totalPellets,
-        color: textColor,
-        size: 20,
-        family: "display",
-        align: "left",
-        baseline: "middle",
-      });
-    }
-
-    if (state.phase === "gameover" || state.phase === "won") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: state.phase === "won" ? "CLEARED!" : "GAME OVER",
-        color: textColor,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: "Score: " + state.score,
-        color: textColor,
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Space to restart  ·  ESC to quit",
-        color: textColor,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    } else if (paused) {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 10],
-        text: "PAUSED",
-        color: textColor,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 36],
-        text: "SPACE to resume",
-        color: textColor,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const ghosts: number[] = [];
+    for (const g of state.ghosts) ghosts.push(g.x, g.y);
+    const frame: ChompFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      cell: GCELL,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      pellets,
+      chomper: [state.chomper.x, state.chomper.y],
+      ghosts,
+      score: state.score,
+      total: state.totalPellets,
+      phase: state.phase,
+      paused,
+    };
+    host.paint(frame);
   }
 
   function loop(now: number) {

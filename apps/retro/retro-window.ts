@@ -17,6 +17,7 @@ import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts"
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
   Box,
+  Menu,
   WebView,
   Icon,
   Span,
@@ -24,7 +25,7 @@ import {
   rgbColor as rgb,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import type { WebViewMessage } from "../../sdk/platform/renderer/types.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
@@ -34,9 +35,7 @@ interface SystemDef {
   exts: string[];
 }
 
-function isMessageRecord(
-  value: WebViewMessage,
-): value is { readonly [key: string]: WebViewMessage } {
+function isMessageRecord(value: JsonValue): value is { readonly [key: string]: JsonValue } {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -45,16 +44,11 @@ function isMessageRecord(
   );
 }
 
-// The sdk/gui/menu.ts `MenuItem` shape this driver produces, restated
-// locally (a structural subset) so this DOM driver stays independent of an
-// app-facing import per the driver-file convention.
-export interface RetroMenuItem {
-  label?: string;
-  action?: () => void;
-  separator?: boolean;
-  disabled?: boolean;
-  indicator?: "check" | "radio";
-  current?: boolean;
+/** The menubar's menus; the driver fills each as it opens. */
+export interface RetroMenus {
+  readonly file: Menu;
+  readonly emulation: Menu;
+  readonly help: Menu;
 }
 
 const RECENT_KEY = "yore.retro.recent";
@@ -88,9 +82,6 @@ export interface RetroSink {
 export interface RetroDriver {
   loadRom(entry: unknown): Promise<void>;
   openRomPicker(): Promise<void>;
-  fileMenuItems(): RetroMenuItem[];
-  emulationMenuItems(): RetroMenuItem[];
-  helpMenuItems(): RetroMenuItem[];
   teardown(): void;
 }
 
@@ -98,6 +89,7 @@ export function createRetroDriver(
   container: Box,
   parentWindow: Window,
   sink: RetroSink,
+  menus: RetroMenus,
 ): RetroDriver {
   // Bad-ROM / missing-file alerts are about what THIS window was asked to
   // open, so they open as sheets on it.
@@ -111,7 +103,7 @@ export function createRetroDriver(
     .items("center")
     .justify("center")
     .gap(6)
-    .color(hex("#9a9a9a"))
+    .foreground(hex("#9a9a9a"))
     .noSelect();
   const list = new Box().m(0).mT(14).p(0).size(14).align("center");
   for (const sys of Object.values(SYSTEMS) as SystemDef[]) {
@@ -120,7 +112,7 @@ export function createRetroDriver(
         .marginY(2)
         .children([
           new Span(`${sys.label} `),
-          new Span(sys.exts.map((e: string) => "." + e).join(" ")).color(hex("#6e6e6e")),
+          new Span(sys.exts.map((e: string) => "." + e).join(" ")).foreground(hex("#6e6e6e")),
         ]),
     );
   }
@@ -128,8 +120,8 @@ export function createRetroDriver(
     new Icon("gamepad")
       .w(48)
       .h(48)
-      .bg(rgb(85, 85, 85)),
-    new Span("No cartridge loaded").size(20).color(hex("#c8c8c8")),
+      .background(rgb(85, 85, 85)),
+    new Span("No cartridge loaded").size(20).foreground(hex("#c8c8c8")),
     new Span("File > Open ROM… to start a game").size(15),
     list,
   ]);
@@ -146,7 +138,7 @@ export function createRetroDriver(
     frame = null;
   }
 
-  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): WebView {
+  function bootFrame(src: string, onMessage: (message: JsonValue) => void): WebView {
     clearFrame();
     const next = new WebView()
       .absolute()
@@ -175,7 +167,7 @@ export function createRetroDriver(
     }
   }
 
-  function post(msg: WebViewMessage): void {
+  function post(msg: JsonValue): void {
     frame?.postMessage(msg);
   }
 
@@ -228,7 +220,7 @@ export function createRetroDriver(
     const thisFrame = bootFrame("sdk/platform/vendors/emulatorjs/player.html", (data) => {
       if (!isMessageRecord(data)) return;
       if (data.type === "player-ready") {
-        thisFrame.postMessage(
+        thisFrame.postMessageWithTransfer(
           { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
           [buf],
         );
@@ -269,95 +261,75 @@ export function createRetroDriver(
     await loadRom(entry);
   }
 
-  function fileMenuItems(): RetroMenuItem[] {
-    const items: RetroMenuItem[] = [{ label: "Open ROM…", action: () => void openRomPicker() }];
+  // File lists the recent ROMs as it opens.
+  menus.file.onOpen(() => {
+    const file = menus.file.clear();
+    file.add(new Menu("Open ROM…").onClick(() => void openRomPicker()));
     const recents = loadRecents();
-    if (recents.length) {
-      items.push({ separator: true });
-      for (const p of recents) {
-        items.push({ label: p.split("/").pop(), action: () => void openRecent(p) });
-      }
-      items.push({ separator: true });
-      items.push({ label: "Clear Recent ROMs", action: () => saveRecents([]) });
-    }
-    return items;
-  }
+    if (!recents.length) return;
+    file.add(new Menu().separator());
+    for (const p of recents)
+      file.add(new Menu(p.split("/").pop() ?? p).onClick(() => void openRecent(p)));
+    file
+      .add(new Menu().separator())
+      .add(new Menu("Clear Recent ROMs").onClick(() => saveRecents([])));
+  });
 
-  function emulationMenuItems(): RetroMenuItem[] {
-    const running = !!game?.started;
-    return [
-      {
-        label: game?.paused ? "Resume" : "Pause",
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.paused = !game.paused;
-          post({ cmd: game.paused ? "pause" : "resume" });
-          refreshStatus();
-        },
-      },
-      {
-        label: "Reset",
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.paused = false;
-          post({ cmd: "reset" });
-          refreshStatus();
-        },
-      },
-      { separator: true },
-      {
-        label: "Save State",
-        disabled: !running,
-        action: () => post({ cmd: "save-state", slot: 1 }),
-      },
-      {
-        label: "Load State",
-        disabled: !running,
-        action: () => post({ cmd: "load-state", slot: 1 }),
-      },
-      { separator: true },
-      {
-        label: "Mute",
-        indicator: "check",
-        current: !!game?.muted,
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.muted = !game.muted;
-          post({ cmd: "set-muted", muted: game.muted });
-          refreshStatus();
-        },
-      },
-    ];
-  }
+  // Emulation's items follow the game as the menu opens.
+  const pause = new Menu("Pause").onClick(() => {
+    if (!game) return;
+    game.paused = !game.paused;
+    post({ cmd: game.paused ? "pause" : "resume" });
+    refreshStatus();
+  });
+  const reset = new Menu("Reset").onClick(() => {
+    if (!game) return;
+    game.paused = false;
+    post({ cmd: "reset" });
+    refreshStatus();
+  });
+  const saveState = new Menu("Save State").onClick(() => post({ cmd: "save-state", slot: 1 }));
+  const loadState = new Menu("Load State").onClick(() => post({ cmd: "load-state", slot: 1 }));
+  const mute = new Menu("Mute").indicator("check").onClick(() => {
+    if (!game) return;
+    game.muted = !game.muted;
+    post({ cmd: "set-muted", muted: game.muted });
+    refreshStatus();
+  });
+  menus.emulation
+    .add(pause)
+    .add(reset)
+    .add(new Menu().separator())
+    .add(saveState)
+    .add(loadState)
+    .add(new Menu().separator())
+    .add(mute)
+    .onOpen(() => {
+      const running = !!game?.started;
+      pause.text(game?.paused ? "Resume" : "Pause");
+      for (const item of [pause, reset, saveState, loadState, mute]) item.enabled(running);
+      mute.checked(!!game?.muted);
+    });
 
-  function helpMenuItems(): RetroMenuItem[] {
-    return [
-      {
-        label: "About Retro",
-        action: () =>
-          alertDialog(
-            "Retro — multi-system console emulator.\n\n" +
-              (Object.values(SYSTEMS) as SystemDef[])
-                .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
-                .join("\n") +
-              "\n\nPowered by EmulatorJS + libretro cores (vendored).",
-            { parent: parentWindow, title: "About Retro" },
-          ),
-      },
-    ];
-  }
+  menus.help.add(
+    new Menu("About Retro").onClick(
+      () =>
+        void alertDialog(
+          "Retro — multi-system console emulator.\n\n" +
+            (Object.values(SYSTEMS) as SystemDef[])
+              .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
+              .join("\n") +
+            "\n\nPowered by EmulatorJS + libretro cores (vendored).",
+          { parent: parentWindow, title: "About Retro" },
+        ),
+    ),
+  );
 
   refreshStatus();
 
   return {
     loadRom,
     openRomPicker,
-    fileMenuItems,
-    emulationMenuItems,
-    helpMenuItems,
     teardown(): void {
       clearFrame();
       game = null;

@@ -1,4 +1,4 @@
-version: 7
+version: 9
 project:
   name: Address Book
   description: A list form and a detail form; contacts saved in Documents.
@@ -12,49 +12,60 @@ forms:
       height: 300
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_names
-        type: listbox
+        type: ListBox
         name: names
         x: 10
         y: 10
         width: 240
         height: 240
         tabIndex: 0
-        props: {}
+        handlers:
+          ItemDoubleClick: namesItemDoubleClick
+        props:
+          font: default 14px
       - id: c_add
-        type: button
+        type: Button
         name: addButton
         x: 270
         y: 10
         width: 100
         height: 30
         tabIndex: 1
+        handlers:
+          Click: addButtonClick
         props:
           text: "&Add…"
           default: true
       - id: c_edit
-        type: button
+        type: Button
         name: editButton
         x: 270
         y: 50
         width: 100
         height: 30
         tabIndex: 2
+        handlers:
+          Click: editButtonClick
         props:
           text: "&Edit…"
       - id: c_delete
-        type: button
+        type: Button
         name: deleteButton
         x: 270
         y: 90
         width: 100
         height: 30
         tabIndex: 3
+        handlers:
+          Click: deleteButtonClick
         props:
           text: "&Delete"
       - id: c_status
-        type: label
+        type: Label
         name: status
         x: 10
         y: 260
@@ -65,24 +76,27 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
+      import "gui/toolkit" for PressSample, Button
+      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
 
       class Book is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           Contacts.load()
           refresh_()
         }
 
         // The list shows every contact's name, in the module's order.
         refresh_() {
-          names.items = Contacts.all.map {|contact| contact["name"] }
+          names.options = Contacts.all.map {|contact| contact["name"] }.toList
           var count = Contacts.all.count
           status.text = count == 1 ? "1 contact" : "%(count) contacts"
         }
 
         // The card is a dialog: showDialog waits for it and returns what it
         // passed to close(result) — the contact, or null for Cancel.
-        addButton_Click() {
+        addButtonClick(e as PressSample(of Button)) {
           var blank = {"name": "", "phone": "", "email": ""}
           var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
           if (contact == null) return
@@ -90,7 +104,12 @@ forms:
           refresh_()
         }
 
-        editButton_Click() {
+        editButtonClick(e as PressSample(of Button)) { edit_() }
+
+        // A double-click on a name edits it too.
+        namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }
+
+        edit_() {
           var index = names.selectedIndex
           if (index == null) {
             Dialog.alert("Pick a contact to edit.", {"title": "Address Book"})
@@ -102,9 +121,7 @@ forms:
           refresh_()
         }
 
-        names_DblClick() { this.editButton_Click() }
-
-        deleteButton_Click() {
+        deleteButtonClick(e as PressSample(of Button)) {
           var index = names.selectedIndex
           if (index == null) return
           var name = Contacts.all[index]["name"]
@@ -127,9 +144,11 @@ forms:
       resizable: false
       minimizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_nl
-        type: label
+        type: Label
         name: nameLabel
         x: 10
         y: 14
@@ -139,17 +158,16 @@ forms:
         props:
           text: "&Name:"
       - id: c_name
-        type: textbox
+        type: Input
         name: nameText
         x: 90
         y: 10
         width: 230
         height: 30
         tabIndex: 1
-        props:
-          text: ""
+        props: {}
       - id: c_pl
-        type: label
+        type: Label
         name: phoneLabel
         x: 10
         y: 54
@@ -159,17 +177,16 @@ forms:
         props:
           text: "&Phone:"
       - id: c_phone
-        type: textbox
+        type: Input
         name: phoneText
         x: 90
         y: 50
         width: 230
         height: 30
         tabIndex: 3
-        props:
-          text: ""
+        props: {}
       - id: c_el
-        type: label
+        type: Label
         name: emailLabel
         x: 10
         y: 94
@@ -179,65 +196,71 @@ forms:
         props:
           text: "E&mail:"
       - id: c_email
-        type: textbox
+        type: Input
         name: emailText
         x: 90
         y: 90
         width: 230
         height: 30
         tabIndex: 5
-        props:
-          text: ""
+        props: {}
       - id: c_ok
-        type: button
+        type: Button
         name: okButton
         x: 120
         y: 145
         width: 95
         height: 30
         tabIndex: 6
+        handlers:
+          Click: okButtonClick
         props:
           text: OK
           default: true
       - id: c_cancel
-        type: button
+        type: Button
         name: cancelButton
         x: 225
         y: 145
         width: 95
         height: 30
         tabIndex: 7
+        handlers:
+          Click: cancelButtonClick
         props:
           text: Cancel
           cancel: true
     menus: []
     code: |
+      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
+      import "gui/toolkit" for PressSample, Button
 
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
-        Form_Load(arg) {
-          this.text = arg["title"]
-          nameText.text = arg["contact"]["name"]
-          phoneText.text = arg["contact"]["phone"]
-          emailText.text = arg["contact"]["email"]
+        formLoad(e as FormLoadEvent) {
+          var arg = e.arg
+          this.title = arg["title"]
+          nameText.value = arg["contact"]["name"]
+          phoneText.value = arg["contact"]["phone"]
+          emailText.value = arg["contact"]["email"]
         }
 
-        okButton_Click() {
-          if (nameText.text.trim() == "") {
+        okButtonClick(e as PressSample(of Button)) {
+          if (nameText.value.trim() == "") {
             Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
-            nameText.setFocus()
+            nameText.focus()
             return
           }
           close({
-            "name": nameText.text.trim(),
-            "phone": phoneText.text.trim(),
-            "email": emailText.text.trim()
+            "name": nameText.value.trim(),
+            "phone": phoneText.value.trim(),
+            "email": emailText.value.trim()
           })
         }
 
-        cancelButton_Click() { close() }
+        cancelButtonClick(e as PressSample(of Button)) { close() }
       }
 modules:
   - id: m_contacts
@@ -249,9 +272,11 @@ modules:
       import "std/json" for JSON
 
       class Contacts {
+        __all as List(of Map)
+
         static path { "/Home/Documents/Address Book.json" }
 
-        static all {
+        static all as List(of Map) {
           if (__all == null) __all = []
           return __all
         }

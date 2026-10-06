@@ -49,6 +49,8 @@ import {
 } from "./vnet/internal/proxy/index.ts";
 import {
   loadWanPrefs,
+  saveWanPrefs,
+  type WanPrefs,
   looksLikeInternetName,
   macBytes,
   ipBytes,
@@ -59,7 +61,12 @@ import {
   WAN_LAN6_PREFIX_LEN,
   WAN_DNS_UPSTREAM,
 } from "./vnet/wan/config.ts";
-import { getProvider, type ResolvedProvider } from "./vnet/internal/wan/providers.ts";
+import {
+  CUSTOM_PROVIDER_ID,
+  getProvider,
+  validateWispUrl,
+  type ResolvedProvider,
+} from "./vnet/internal/wan/providers.ts";
 import {
   encodeQuery,
   parseFirstA,
@@ -144,7 +151,6 @@ interface UdpSocket {
  * already guard on it (see `disable()`).
  */
 interface NetworkStack {
-  dispose(): Promise<void>;
   interfaces: {
     createTap(opts: { mac: string }): Promise<TapInterface>;
     createTun(opts: { ip?: string }): Promise<TunInterface>;
@@ -155,6 +161,8 @@ interface NetworkStack {
     }): Promise<BridgeInterface | undefined>;
     remove(iface: BridgeInterface): Promise<void>;
   };
+  /** Stops the stack: timers, pending work and every binding (fork #1). */
+  dispose(): Promise<void>;
   routes: {
     add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
     list(): readonly { destination: string }[];
@@ -336,6 +344,31 @@ export async function restore() {
     await enable();
   } catch (err) {
     console.warn("vnet: restore failed:", err);
+  }
+}
+
+/**
+ * Saves the Internet uplink's prefs and, when the network is up, re-cycles it
+ * so enable() re-resolves the provider and rebuilds the wan tap. Returns an
+ * error string, or null. A custom relay's URL is vetted here (a typo reads as
+ * "that isn't a URL", not "the uplink failed"; what was typed is kept).
+ */
+export async function applyWanPrefs(prefs: WanPrefs): Promise<string | null> {
+  if (prefs.enabled && prefs.provider === CUSTOM_PROVIDER_ID) {
+    const checked = validateWispUrl(prefs.custom?.url ?? "");
+    if (!checked.ok) {
+      saveWanPrefs(prefs);
+      return checked.error;
+    }
+  }
+  saveWanPrefs(prefs);
+  if (!enabled) return null;
+  try {
+    await disable({ persist: false });
+    await enable({ persist: false });
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
   }
 }
 

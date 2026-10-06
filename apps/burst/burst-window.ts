@@ -44,6 +44,7 @@ import {
 } from "./model.ts";
 import { serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathGeometry, sceneColor } from "./render.ts";
+import { Color } from "../../sdk/std/color.ts";
 import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
 import { createPanelsView, type BurstPanelsCallbacks, type BurstPanelsHandle } from "./panels.ts";
 import type {
@@ -206,7 +207,9 @@ export function createBurstDriver(
     .onVectorDoubleClick((click) => onDoubleClick(entry, click))
     .onTextEdit((edit) => onTextEdit(entry, edit));
 
-  entry.win.onKey((e) => onKey(entry, e));
+  entry.win.onKey((e) => {
+    if (onKey(entry, e)) e.consume();
+  });
 
   const ready = (async () => {
     await loadDoc(entry);
@@ -486,7 +489,7 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
   const doc = entry.doc;
   const pts = entry.pen!.points;
   const nodes: VectorCanvasNode[] = [];
-  const line = (x1: number, y1: number, x2: number, y2: number, color: string) => ({
+  const line = (x1: number, y1: number, x2: number, y2: number, color: Color) => ({
     kind: "line" as const,
     x1,
     y1,
@@ -497,16 +500,16 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
   if (pts.length) {
     const path = {
       ...pathGeometry({ points: pts, closed: false }),
-      paint: { type: "solid" as const, color: "none" },
-      stroke: { color: "#1e90ff", width: 1 },
+      paint: { type: "none" as const },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 },
     } as VectorCanvasNode;
     nodes.push(path);
     const lastPt = pts[pts.length - 1];
     const cursor = entry.pen!.cursor;
-    if (cursor) nodes.push(line(lastPt.x, lastPt.y, cursor.x, cursor.y, "#9ec5ff"));
+    if (cursor) nodes.push(line(lastPt.x, lastPt.y, cursor.x, cursor.y, Color.hex("#9ec5ff")));
     for (const p of pts) {
-      if (p.h2) nodes.push(line(p.x, p.y, p.h2[0], p.h2[1], "#1e90ff"));
-      if (p.h1) nodes.push(line(p.x, p.y, p.h1[0], p.h1[1], "#1e90ff"));
+      if (p.h2) nodes.push(line(p.x, p.y, p.h2[0], p.h2[1], Color.hex("#1e90ff")));
+      if (p.h1) nodes.push(line(p.x, p.y, p.h1[0], p.h1[1], Color.hex("#1e90ff")));
       for (const h of [p.h1, p.h2]) {
         if (!h) continue;
         nodes.push({
@@ -515,7 +518,7 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
           cy: h[1],
           radiusX: 3,
           radiusY: 3,
-          paint: { type: "solid", color: "#1e90ff" },
+          paint: { type: "solid", color: Color.hex("#1e90ff") },
         });
       }
     }
@@ -526,8 +529,8 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
         y: p.y - 3,
         width: 6,
         height: 6,
-        paint: { type: "solid", color: "#ffffff" },
-        stroke: { color: "#1e90ff", width: 1 },
+        paint: { type: "solid", color: Color.hex("#ffffff") },
+        stroke: { color: Color.hex("#1e90ff"), width: 1 },
       });
     }
   }

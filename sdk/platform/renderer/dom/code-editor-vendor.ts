@@ -111,6 +111,7 @@ import type {
   CodeEditorInlayHint,
   CodeEditorSemanticToken,
   CodeEditorSignatureHelp,
+  CodeEditorContextCompletion,
   CodeEditorTextEdit,
 } from "../code-editor-contract.ts";
 
@@ -126,17 +127,65 @@ const wrenDelim = Tag.define();
 // processing-instruction node (e.g. `<?wren var n = 1 ?>` or `<?= n ?>`), so it
 // owns the delimiters too — no host/markdown mode here, the official grammar is
 // the host.
-const wrenStreamParser: StreamParser<unknown> = {
-  token(stream: StringStream) {
+//
+// Type annotations (`total(items as List(of Item)) as Num or Null`) use three
+// words that are keywords only there: `as` always is one; `of` is one right
+// after `(` and before a name (`List(of Item)`, `class Stack(of T)`, but not
+// the parameter in `add(of)`); `or` is one inside the
+// type an `as` begins, which runs to the next `{`, `=`, `|`, `in`, an
+// unmatched `)` or `,`, or the line's end. `record` is one when it begins a
+// line followed by a name.
+export interface WrenStreamState {
+  /** Inside the type an `as` began. */
+  type: boolean;
+  /** Parentheses opened inside that type. */
+  depth: number;
+}
+
+export const wrenStreamParser: StreamParser<WrenStreamState> = {
+  startState: () => ({ type: false, depth: 0 }),
+  copyState: (state) => ({ ...state }),
+  token(stream: StringStream, state: WrenStreamState) {
+    if (stream.sol()) {
+      state.type = false;
+      state.depth = 0;
+    }
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
     if (stream.match(/^\?>/)) return "delim";
     if (stream.match(/^\/\/.*/)) return "comment";
     if (stream.match(/^\/\*[\s\S]*?(?:\*\/|$)/)) return "comment";
     if (stream.match(/^"(?:\\.|[^"\\])*(?:"|$)/)) return "string";
     if (stream.match(/^\d+(?:\.\d+)?\b/)) return "number";
-    if (stream.match(WREN_KW)) return "keyword";
-    if (stream.match(/^[A-Za-z_]\w*/)) return null;
-    stream.next();
+    if (/^\s*$/.test(stream.string.slice(0, stream.pos)) && stream.match(/^record(?=\s+[A-Za-z_])/))
+      return "keyword";
+    if (stream.match(WREN_KW)) {
+      const word = stream.current();
+      if (word === "as") {
+        state.type = true;
+        state.depth = 0;
+      } else if (word === "in") state.type = false;
+      return "keyword";
+    }
+    if (stream.match(/^[A-Za-z_]\w*/)) {
+      const word = stream.current();
+      if (word === "or" && state.type) return "keyword";
+      if (
+        word === "of" &&
+        /\(\s*$/.test(stream.string.slice(0, stream.start)) &&
+        /^\s+[A-Za-z_]/.test(stream.string.slice(stream.pos))
+      )
+        return "keyword";
+      return null;
+    }
+    const ch = stream.next();
+    if (state.type) {
+      if (ch === "(") state.depth++;
+      else if (ch === ")") {
+        if (state.depth === 0) state.type = false;
+        else state.depth--;
+      } else if ((ch === "," && state.depth === 0) || ch === "{" || ch === "=" || ch === "|")
+        state.type = false;
+    }
     return null;
   },
   tokenTable: { delim: wrenDelim },
@@ -216,6 +265,8 @@ const highlightStyle = HighlightStyle.define([
     color: "rgb(var(--c-accent))",
   },
   { tag: tags.variableName, color: "rgb(var(--c-fg))" },
+  // TypeScript's type-like names (PascalCase)
+  { tag: tags.typeName, color: "rgb(var(--c-danger))" },
 ]);
 
 // A CodeMirror theme sheet has no stylesheet URL, so a relative mask
@@ -251,17 +302,33 @@ class InlayHintWidget extends WidgetType {
   constructor(
     readonly label: string,
     readonly kind: CodeEditorInlayHint["kind"],
+    readonly insert: string | undefined,
   ) {
     super();
   }
   override eq(other: InlayHintWidget): boolean {
-    return other.label === this.label && other.kind === this.kind;
+    return other.label === this.label && other.kind === this.kind && other.insert === this.insert;
   }
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const span = document.createElement("span");
     span.className = `cm-inlay-hint cm-inlay-hint-${this.kind}`;
     span.setAttribute("aria-hidden", "true");
     span.textContent = this.label;
+    const insert = this.insert;
+    if (insert !== undefined && !view.state.readOnly) {
+      // A written-down hint: double-click puts it in the text, one edit.
+      span.classList.add("cm-inlay-hint-writable");
+      span.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        const at = view.posAtDOM(span);
+        view.dispatch({
+          changes: { from: at, insert },
+          selection: { anchor: at + insert.length },
+          userEvent: "input.annotate",
+        });
+        view.focus();
+      });
+    }
     return span;
   }
   override ignoreEvent(): boolean {
@@ -316,11 +383,24 @@ const baseTheme = EditorView.theme({
   "&.cm-command-line .cm-content": { padding: "3px 0" },
   "&.cm-command-line .cm-line": { padding: "0 6px" },
   "&.cm-command-line .cm-activeLine": { background: "transparent" },
+  // The placeholder never widens the document: long lines scroll sideways
+  // (no wrap by default), so a placeholder sized to its text gave an EMPTY
+  // editor a horizontal scrollbar (Wrench's Immediate prompt). `width: 0`
+  // makes its intrinsic contribution nothing, so the content box keeps the
+  // scroller's width; `min-width: 100%` then resolves against that final
+  // width (a cyclic percentage min-size counts as zero while sizing), and a
+  // text too long for it ends in an ellipsis. Under line wrapping it wraps
+  // within the same box instead. Typed text still scrolls as before.
   ".cm-placeholder": {
     color: "rgb(var(--c-fg) / 0.4)",
     display: "inline-block",
     verticalAlign: "top",
     pointerEvents: "none",
+    boxSizing: "border-box",
+    width: "0",
+    minWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   // Line-number gutter (opt-in via CodeEditor.lineNumbers()).
   ".cm-gutters": {
@@ -636,6 +716,13 @@ const baseTheme = EditorView.theme({
     color: "color-mix(in srgb, rgb(var(--c-accent)) 45%, rgb(var(--c-fg)))",
   },
   ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 70%, rgb(var(--c-fg)))" },
+  // A name that exists only in types (a record, a type parameter, Any):
+  // the class hue, in italic — no class name is italic, so it reads as a
+  // type with no class behind it.
+  ".cm-sem-type": {
+    color: "color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger)))",
+    fontStyle: "italic",
+  },
   ".cm-sem-parameter, .cm-sem-static": { fontStyle: "italic" },
   ".cm-sem-declaration.cm-sem-class, .cm-sem-declaration.cm-sem-method, .cm-sem-declaration.cm-sem-property":
     { fontWeight: "650" },
@@ -666,6 +753,8 @@ const baseTheme = EditorView.theme({
     pointerEvents: "none",
   },
   ".cm-inlay-hint-type": { margin: "0 0 0 1px" },
+  // One that double-clicks into the text takes the pointer.
+  ".cm-inlay-hint-writable": { pointerEvents: "auto", cursor: "var(--cursor-pointer)" },
   ".cm-diagnostic": {
     padding: "2px 0",
     borderLeft: "3px solid rgb(var(--c-fg) / 0.3)",
@@ -1004,9 +1093,39 @@ function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic
 // Wren source (there's no <?wren or ?> in a .wren file).
 const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
 
+// TypeScript, for showing code (Help's reference): the same small stream
+// tokenizer shape as Wren's — comments, strings, template literals, numbers,
+// keywords and type-like names. The bundle carries lang-javascript only
+// inside lang-html, unexported; a highlighter this size beats re-vendoring.
+const TS_KW =
+  /^(?:import|export|from|as|type|interface|class|extends|implements|const|let|var|function|return|if|else|for|of|in|while|do|switch|case|default|break|continue|new|this|super|async|await|yield|typeof|keyof|instanceof|readonly|static|public|private|protected|abstract|declare|enum|namespace|try|catch|finally|throw|void|null|undefined|true|false|satisfies|infer|is)\b/;
+const tsStreamParser: StreamParser<unknown> = {
+  token(stream: StringStream) {
+    if (stream.match(/^\/\/.*/)) return "comment";
+    if (stream.match(/^\/\*[\s\S]*?(?:\*\/|$)/)) return "comment";
+    if (stream.match(/^"(?:\\.|[^"\\])*(?:"|$)/)) return "string";
+    if (stream.match(/^'(?:\\.|[^'\\])*(?:'|$)/)) return "string";
+    if (stream.match(/^`(?:\\.|[^`\\])*(?:`|$)/)) return "string";
+    if (stream.match(/^\d+(?:\.\d+)?\b/)) return "number";
+    if (stream.match(TS_KW)) return "keyword";
+    if (stream.match(/^[A-Z]\w*/)) return "typeName";
+    if (stream.match(/^[A-Za-z_$][\w$]*/)) return null;
+    stream.next();
+    return null;
+  },
+};
+const tsLang = new LanguageSupport(StreamLanguage.define(tsStreamParser));
+
 // Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
-// 'wren' for .wren scripts, 'json' for JSON values (the official grammar).
-const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang, json: json() };
+// 'wren' for .wren scripts, 'json' for JSON values (the official grammar),
+// 'typescript' for .ts source.
+const LANGS = {
+  markdown: mdWren,
+  html: htmlWren,
+  wren: wrenLang,
+  json: json(),
+  typescript: tsLang,
+};
 type LangKey = keyof typeof LANGS;
 
 /**
@@ -1061,6 +1180,7 @@ export function createCodeEditor({
   lineNumbers: showLineNumbers = false,
   wrap = false,
   completions = null,
+  contextCompletions = null,
   diagnostics = [],
   separators = [],
   breakpoints = null,
@@ -1096,6 +1216,7 @@ export function createCodeEditor({
   /** Soft-wrap long lines; off, they scroll horizontally. */
   wrap?: boolean;
   completions?: CodeEditorCompletionScope | null;
+  contextCompletions?: CodeEditorContextCompletion | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
   separators?: readonly number[];
   breakpoints?: readonly number[] | null;
@@ -1292,6 +1413,7 @@ export function createCodeEditor({
   // The live completion vocabulary. Held in a closure the source reads on
   // every keystroke, so replacing it never reconfigures the editor.
   let scope: CodeEditorCompletionScope | null = completions;
+  let placed: CodeEditorContextCompletion | null = contextCompletions;
   // Separator lines, read by the decoration function on every view update so
   // they clamp to the live document; replacing them just forces an update.
   let separatorLines: readonly number[] = separators;
@@ -1427,7 +1549,7 @@ export function createCodeEditor({
       hintSet = Decoration.set(
         list.map((h) =>
           Decoration.widget({
-            widget: new InlayHintWidget(h.label, h.kind),
+            widget: new InlayHintWidget(h.label, h.kind, h.insert),
             // A parameter's name sits before its argument with the caret
             // after it; a type sits after its name with the caret before it.
             side: h.kind === "parameter" ? -1 : 1,
@@ -1557,15 +1679,47 @@ export function createCodeEditor({
     view.focus();
   }
 
-  function completionSource(context: CompletionContext): CompletionResult | null {
-    if (!scope || scope.symbols.length === 0) return null;
-    const line = context.state.doc.lineAt(context.pos);
-    if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
+  /** Where the app's context completions start, when the caret is at
+   *  their place: on their line, past their column, a word typed since. */
+  function placedFrom(state: EditorState, pos: number): number | null {
+    if (!placed || placed.options.length === 0) return null;
+    const line = state.doc.lineAt(pos);
+    if (line.number !== placed.line) return null;
+    const from = line.from + placed.col - 1;
+    if (from > pos || from < line.from) return null;
+    const typed = state.sliceDoc(from, pos);
+    return (placed.inString ? /^\w*$/ : /^"?\w*$/).test(typed) ? from : null;
+  }
 
-    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, and through
-    // subscripts: `controls[0].`.
+  function completionSource(context: CompletionContext): CompletionResult | null {
+    const line = context.state.doc.lineAt(context.pos);
+    const at = placedFrom(context.state, context.pos);
+    const own =
+      at === null || !placed
+        ? []
+        : placed.options.map((o, i) => ({
+            label: o.label,
+            type: o.kind === "key" ? "property" : "enum",
+            ...(o.detail ? { detail: o.detail } : {}),
+            ...(o.apply ? { apply: o.apply } : {}),
+            // Ahead of the scope's names, in the order the app gave them
+            // (an enum's declared order, not the alphabet's).
+            boost: Math.max(1, 99 - i),
+          }));
+    if (at !== null && placed?.exclusive) {
+      return { from: at, options: own, validFor: placed.inString ? /^\w*$/ : /^"?\w*$/ };
+    }
+    if (!scope || scope.symbols.length === 0) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
+    if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
+
+    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, through
+    // subscripts (`controls[0].`) and calls (`b.text("OK").`).
     const member = context.matchBefore(
-      /[A-Za-z_]\w*(?:\[[^[\]]*\])*(?:\.[A-Za-z_]\w*(?:\[[^[\]]*\])*)*\.\w*$/,
+      /[A-Za-z_]\w*(?:\[[^[\]]*\])*(?:\.[A-Za-z_]\w*(?:\([^()]*\))?(?:\[[^[\]]*\])*)*\.\w*$/,
     );
     if (member) {
       const dot = member.text.lastIndexOf(".");
@@ -1590,10 +1744,15 @@ export function createCodeEditor({
       context.pos,
       context.explicit,
     );
-    if (from === null) return null;
+    if (from === null) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
+    // The argument's values lead the names in scope, from the same word.
+    const lead = at === from ? own : [];
+    if (at !== null && at !== from) return { from: at, options: own, validFor: /^"?\w*$/ };
     return {
       from,
-      options: completionOptions(completionSymbolsAt(scope, line.number)),
+      options: [...lead, ...completionOptions(completionSymbolsAt(scope, line.number))],
       validFor: /^\w*$/,
     };
   }
@@ -1606,6 +1765,8 @@ export function createCodeEditor({
   // Escape's binding is closeCompletion (false with no list open): the
   // program's Escape closes the list through it, before a dialog's Escape.
   const closeCompletionCommand = completionKeymap.find((b) => b.key === "Escape")?.run;
+  // Ctrl-Space's binding is startCompletion (the bundle does not export it).
+  const startCompletionCommand = completionKeymap.find((b) => b.key === "Ctrl-Space")?.run;
   /** Whether the completion list is showing: the list is a tooltip of the
    *  editor's own, reported on each update that opens or closes it. */
   let completionOpen = false;
@@ -1876,6 +2037,22 @@ export function createCodeEditor({
     setWrap: (on: boolean) => view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
     setCompletions: (next: CodeEditorCompletionScope | null) => {
       scope = next;
+    },
+    setContextCompletions: (next: CodeEditorContextCompletion | null) => {
+      const moved = !placed || !next || placed.line !== next.line || placed.col !== next.col;
+      placed = next;
+      // A new place under the caret opens the list by itself (a typed `"`
+      // or `{`); a value refreshed in place leaves an open or dismissed
+      // list alone.
+      if (
+        moved &&
+        next &&
+        !completionOpen &&
+        view.hasFocus &&
+        placedFrom(view.state, view.state.selection.main.head) !== null
+      ) {
+        startCompletionCommand?.(view);
+      }
     },
     setDiagnostics: applyDiagnostics,
     setSeparators(lines: readonly number[]) {

@@ -11,7 +11,7 @@
 // ToyHost v2 API, which provides obstacle rects with stable ids but no
 // elements — the game only ever passes an id + nudge vector to
 // host.punchObstacle, never an element. All drawing goes through
-// host.surface; all input through host callbacks. No direct DOM access.
+// host.paint (a frame its painter worker draws); all input through host callbacks. No direct DOM access.
 
 import type {
   ToyHost,
@@ -20,7 +20,7 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { ArkanoidFrame } from "./arkanoid-frame.ts";
 
 type Brick = { left: number; top: number; right: number; bottom: number; row: number };
 type Ball = {
@@ -32,7 +32,13 @@ type Ball = {
   lastHitObstacleId?: string | null;
   lastHitT?: number;
 };
-type GameState = { score: number; phase: string; paddleX: number; ball: Ball; bricks: Brick[] };
+type GameState = {
+  score: number;
+  phase: ArkanoidFrame["phase"];
+  paddleX: number;
+  ball: Ball;
+  bricks: Brick[];
+};
 
 const BALL_R = 4;
 const PADDLE_W = 90;
@@ -50,12 +56,6 @@ const BRICK_H = 16;
 const BRICK_GAP = 4;
 const BRICK_TOP_PX = 70;
 const BRICK_SIDE_PAD = 24;
-const BRICK_COLORS_LIGHT = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5"];
-const BRICK_COLORS_DARK = ["#ef5350", "#ffa726", "#ffee58", "#66bb6a", "#42a5f5"];
-function hexColor(value: string) {
-  const n = Number.parseInt(value.slice(1), 16);
-  return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
-}
 
 export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
   const generateBricks = opts.bricks === true;
@@ -327,110 +327,30 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     b.y = ny;
   }
 
+  // The frame its painter worker (arkanoid-worker.ts) draws.
   function render() {
     if (!game) return;
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const dark = host.isDark();
-    const accent = dark ? rgbColor(220, 240, 255) : rgbColor(20, 50, 120);
-    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
-    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
-    const text = dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9);
-    const primitives: CanvasPrimitive[] = [];
-
-    if (game.bricks.length > 0) {
-      const palette = dark ? BRICK_COLORS_DARK : BRICK_COLORS_LIGHT;
-      for (const br of game.bricks) {
-        primitives.push({
-          type: "rectangle",
-          origin: [br.left, br.top],
-          size: [br.right - br.left, br.bottom - br.top],
-          fill: hexColor(palette[br.row % palette.length]),
-        });
-      }
+    const bricks: number[] = [];
+    for (const br of game.bricks) {
+      bricks.push(br.left, br.top, br.right - br.left, br.bottom - br.top, br.row);
     }
-
-    const paddleY = H - PADDLE_BOTTOM_PX - PADDLE_H;
-    primitives.push({
-      type: "rectangle",
-      origin: [game.paddleX, paddleY],
-      size: [PADDLE_W, PADDLE_H],
-      fill: accent,
-    });
-    primitives.push({
-      type: "circle",
-      center: [game.ball.x, game.ball.y],
-      radius: BALL_R,
-      fill: accent,
-    });
-
-    // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
-    if (!host.isWindowed) {
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [240, 36],
-        fill: panelBg,
-        stroke: panelBorder,
-      });
-      primitives.push({
-        type: "text",
-        at: [32, 38],
-        text: "ARKANOID · SCORE " + game.score,
-        color: text,
-        size: 20,
-        family: "display",
-        align: "left",
-        baseline: "middle",
-      });
-    }
-
-    if (game.phase === "gameover") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: "GAME OVER",
-        color: text,
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: "Score: " + game.score,
-        color: text,
-        size: 28,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Click to restart  ·  ESC to quit",
-        color: text,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    } else if (game.phase === "aim") {
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2],
-        text: "Move to aim · Click to launch",
-        color: text,
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const frame: ArkanoidFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      bricks,
+      paddleX: game.paddleX,
+      paddleY: host.getHeight() - PADDLE_BOTTOM_PX - PADDLE_H,
+      paddleW: PADDLE_W,
+      paddleH: PADDLE_H,
+      ballX: game.ball.x,
+      ballY: game.ball.y,
+      ballR: BALL_R,
+      score: game.score,
+      phase: game.phase,
+    };
+    host.paint(frame);
   }
 
   function loop(now: number) {

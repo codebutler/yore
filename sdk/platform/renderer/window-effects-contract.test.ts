@@ -49,7 +49,7 @@ describe("window-effects platform seam", () => {
       new URL("../../../shell/taskbar/window-identity.ts", import.meta.url),
       "utf8",
     );
-    expect(identity).toContain("`yore-task-button-${win.frameId()}`");
+    expect(identity).toContain("`yore-task-button-${windowSystem(win).frameId()}`");
   });
 
   test("reveal only pins composite alpha after the reverse fade actually ran", () => {

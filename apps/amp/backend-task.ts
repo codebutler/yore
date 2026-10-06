@@ -1,6 +1,6 @@
 // Same MIDI backends as the browser, executing inside an owned audio graph worker.
 import { createLocalBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
-import type { AudioTaskDefinition } from "../../sdk/system/audio.ts";
+import type { AudioTaskDefinition } from "../../sdk/system/audio/backends.ts";
 export async function create(options: {
   name: string;
   soundfont: string;

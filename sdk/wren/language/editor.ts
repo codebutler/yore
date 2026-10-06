@@ -16,6 +16,11 @@
 // what the service answered (`[wren-lang]`).
 
 import {
+  runQuickOpenPick,
+  type QuickOpenAction,
+  type QuickOpenActionMode,
+} from "../../gui/commands.ts";
+import {
   computed,
   effect,
   openQuickOpen,
@@ -24,9 +29,7 @@ import {
   type CodeEditor,
   type CodeEditorDiagnostic,
   type CodeEditorTextEdit,
-  type PopoverHandle,
-  type QuickOpenItem,
-  type QuickOpenMode,
+  type Popover,
   type Window,
 } from "../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -40,7 +43,8 @@ import {
   codeKeyCommand,
   type CodeKey,
 } from "./keys.ts";
-import { openContextMenu, type MenuItem } from "../../gui/menu.ts";
+import { openContextMenu } from "../../gui/menu.ts";
+import { Menu } from "../../gui/toolkit.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { wrenEditorPrefs } from "./editor-prefs.ts";
@@ -57,7 +61,9 @@ import type {
   RenamePlan,
   WorkspaceSymbol,
   WorkspaceSymbolKind,
+  TypingLevel,
 } from "./types.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Find All References' key in every Wren editor. */
 export const FIND_REFERENCES_CHORD = "shift+f12";
@@ -84,8 +90,13 @@ export interface CodeLanguageOpts {
   readonly openHelp: (help: HelpRef) => void;
   /** Break-mode values win over docs while the program is stopped. */
   readonly values?: HoverValues;
-  /** Rows after Go to Definition / Open in Help in the right-click menu. */
-  readonly moreMenuItems?: () => MenuItem[];
+  /** Items after Go to Definition / Open in Help in the right-click menu,
+   *  made fresh as it opens. */
+  readonly moreMenuItems?: () => Menu[];
+  /** The type checking level the Code menu's Type Checking rows show and
+   *  set: a Wrench project's own; else the desktop's (./editor-prefs.ts),
+   *  which Scribe's and Slide's services read. */
+  readonly typing?: { get(): TypingLevel; set(level: TypingLevel): void };
   /** Find All References: show the result (a References panel). Absent: the
    *  command is not offered. */
   readonly showReferences?: (result: ReferencesResult) => void;
@@ -118,6 +129,11 @@ export interface CodeLanguageOpts {
    *  refactorings, no formatting and no Go to Symbol in File (a prompt is
    *  one command, not a file); Go to Symbol in Project stays. */
   readonly commandLine?: boolean;
+  /** A code sample (Help's examples): hover, Go to Definition, Open in Help
+   *  and colours only. No problems, fixes, hints, completion or editing
+   *  commands: the reader cannot change it, and an example that shows a
+   *  mistake on purpose must not be marked. */
+  readonly readOnly?: boolean;
 }
 
 export interface CodeLanguage {
@@ -154,9 +170,9 @@ export interface CodeLanguage {
   /** Run the command a key stroke means in a Wren editor (./keys.ts);
    *  true when it was one — an app's key handler consumes it then. */
   handleKey(key: CodeKey): boolean;
-  /** The Code submenu's (and right-click menu's) rows for these commands,
-   *  their keys shown. */
-  commandMenuItems(): MenuItem[];
+  /** The Code submenu's (and right-click menu's) items for these commands,
+   *  their keys shown — made fresh. */
+  commandMenuItems(): Menu[];
   /** The program replaced this unit's text (a load, a REPL prompt cleared or
    *  recalled — no edit event): drop what described the old text (signature
    *  help, highlights) and ask diagnostics again. */
@@ -168,6 +184,7 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   class: "script",
   form: "window-frame",
   module: "blocks",
+  usercontrol: "package",
   method: "zap",
   constructor: "zap",
   property: "settings-cog",
@@ -176,6 +193,7 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   parameter: "text-box",
   object: "square",
   control: "square",
+  type: "script",
 };
 
 /** Go to Symbol's rows over a list of symbols; a pick goes to the symbol's
@@ -186,9 +204,10 @@ export function symbolItems(opts: {
   readonly scope: "project" | "file";
   readonly unitLabel?: (unit: string) => string;
   readonly goTo: (definition: Definition) => void;
-}): QuickOpenItem<() => void>[] {
-  return opts.symbols.map((s) => ({
-    id: () => opts.goTo(s.definition),
+}): QuickOpenAction[] {
+  return opts.symbols.map((s, index) => ({
+    id: `symbol:${index}`,
+    run: () => opts.goTo(s.definition),
     label: s.name,
     icon: SYMBOL_ICONS[s.kind],
     detail: [
@@ -216,26 +235,28 @@ export function symbolPalette(opts: {
   readonly goTo: (definition: Definition) => void;
   readonly onClose?: () => void;
   readonly placeholder?: string;
-  readonly modes?: readonly QuickOpenMode<() => void>[];
+  readonly modes?: readonly QuickOpenActionMode[];
   readonly query?: string;
-}): PopoverHandle {
+}): Popover {
   const { symbols } = opts;
   langDebug("editor goToSymbol", { scope: opts.scope, count: symbols.length });
-  return openQuickOpen(
+  const items = symbolItems(opts);
+  const actions = [...items, ...(opts.modes ?? []).flatMap((mode) => mode.items)];
+  const palette = openQuickOpen(
     {
       anchor: opts.anchor,
       placeholder:
         opts.placeholder ??
         (opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project"),
       empty: symbols.length ? "No symbol matches" : "No symbols",
-      items: symbolItems(opts),
-      onPick: (run) => run(),
-      ...(opts.onClose ? { onClose: opts.onClose } : {}),
+      items,
       ...(opts.modes ? { modes: opts.modes } : {}),
       ...(opts.query !== undefined ? { query: opts.query } : {}),
     },
     opts.environment,
-  );
+  ).onPick(({ id }) => runQuickOpenPick(actions, id));
+  if (opts.onClose) palette.onDismiss(opts.onClose);
+  return palette;
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
@@ -251,10 +272,12 @@ const DIAGNOSTICS_DELAY_MS = 300;
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
   const { service, unit } = opts;
   const prompt = opts.commandLine === true;
+  const readOnly = opts.readOnly === true;
   let caret: Position = { line: 1, col: 1 };
   editor.onSelectionChange((selection) => {
     caret = selection;
     scheduleSignature(false);
+    scheduleArguments(false);
     scheduleHighlights();
   });
 
@@ -304,6 +327,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       }
     });
   }
+  function lineBeforeCaret(): string {
+    const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
+    return line.slice(0, caret.col - 1);
+  }
   function charBeforeCaret(): string {
     const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
     return line
@@ -311,7 +338,36 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       .trimEnd()
       .slice(-1);
   }
-  editor.onUserEdit(() => scheduleSignature(true));
+  editor.onUserEdit(() => {
+    scheduleSignature(true);
+    scheduleArguments(true);
+  });
+
+  // ── Argument completions: the values a binding's parameter takes (an
+  // enum's literals, a record's keys), offered where they go — inside the
+  // string too. Typing what can start an argument, a key or a value asks;
+  // while a place is offered every edit and caret move asks again, and the
+  // service's null withdraws it. On a microtask, like signature help.
+  let argumentsPlaced = false;
+  let argumentsQueued = false;
+  let argumentsTyped = false;
+  function scheduleArguments(edit: boolean): void {
+    if (edit) argumentsTyped = true;
+    if (argumentsQueued) return;
+    argumentsQueued = true;
+    queueMicrotask(() => {
+      argumentsQueued = false;
+      // A type starts after `as`, `(of` or a type's `or` too.
+      const trigger =
+        argumentsTyped &&
+        (/[(,"{:[]/.test(charBeforeCaret()) || /\b(as|of|or) $/.test(lineBeforeCaret()));
+      argumentsTyped = false;
+      if (!argumentsPlaced && !trigger) return;
+      const found = service.argumentCompletions(unit, caret);
+      argumentsPlaced = found !== null;
+      editor.contextCompletions(found);
+    });
+  }
 
   // ── Document highlight: once the caret rests, every occurrence of its
   // symbol in this file is marked, the declaration differently.
@@ -356,7 +412,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
     diagnosticsTimer = setTimeout(() => {
       diagnosticsTimer = null;
-      own.set(service.diagnostics(unit));
+      if (!readOnly) own.set(service.diagnostics(unit));
       // Its own task: the unit's index is warm, and neither task alone holds
       // the thread long on a long module.
       if (decorateTimer) clearTimeout(decorateTimer);
@@ -391,23 +447,29 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       coloured = colours;
     }
     const hints = {
-      parameters: !prompt && prefs.parameterHints.get(),
-      types: !prompt && prefs.typeHints.get(),
+      parameters: !prompt && !readOnly && prefs.parameterHints.get(),
+      types: !prompt && !readOnly && prefs.typeHints.get(),
     };
     if (hints.parameters || hints.types || hinted) {
       editor.inlayHints(
-        service
-          .inlayHints(unit, hints)
-          .map(({ line, col, kind, label }) => ({ line, col, kind, label })),
+        service.inlayHints(unit, hints).map(({ line, col, kind, label, insert }) => ({
+          line,
+          col,
+          kind,
+          label,
+          ...(insert ? { insert } : {}),
+        })),
       );
       hinted = hints.parameters || hints.types;
     }
   }
   // A toggle (in this editor or another) takes effect at once.
+  const typing = opts.typing ?? prefs.typing;
   effect(() => {
     prefs.semanticColors.get();
     prefs.parameterHints.get();
     prefs.typeHints.get();
+    typing.get();
     scheduleDiagnostics(0);
   });
   editor.onChange(() => scheduleDiagnostics());
@@ -434,7 +496,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     ].sort((a, b) => a.line - b.line || (a.col ?? 0) - (b.col ?? 0)),
   );
   effect(() => void editor.diagnostics(problems.get()));
-  let note: PopoverHandle | null = null;
+  let note: Popover | null = null;
   function goToProblem(forward: boolean): boolean {
     const list = problems.get();
     if (list.length === 0) return false;
@@ -458,7 +520,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       if (!box) return;
       note = notePopover({
         anchor: box,
-        environment: opts.window.requireEnvironment(),
+        environment: widgetKernel(opts.window).requireEnvironment(),
         text: target.message,
         onClose: () => {
           note = null;
@@ -471,7 +533,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Code actions: lightbulbs on the lines with a fix, Ctrl+. at the caret
   // (the selection's lines, for Extract Method), a menu of what applies.
-  if (!prompt) {
+  if (!prompt && !readOnly) {
     editor.codeActions([]);
     // Lightbulbs follow the diagnostics, not every keystroke: the service
     // reads the program, which would make this effect re-run per edit.
@@ -492,7 +554,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (!box) return;
     notePopover({
       anchor: box,
-      environment: opts.window.requireEnvironment(),
+      environment: widgetKernel(opts.window).requireEnvironment(),
       text,
       onClose: () => editor.focus(),
     });
@@ -527,18 +589,17 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       renameSymbol();
     }, 0);
   }
-  function actionItems(list: readonly CodeAction[]): MenuItem[] {
-    const row = (a: CodeAction): MenuItem => ({
-      label: a.disabled ? `${a.title} (${a.disabled})` : a.title,
-      iconName: a.kind === "quickfix" ? "lightbulb" : "sparkles",
-      disabled: a.disabled !== undefined,
-      action: () => runAction(a),
-    });
+  function actionItems(list: readonly CodeAction[]): Menu[] {
+    const row = (a: CodeAction): Menu =>
+      new Menu(a.disabled ? `${a.title} (${a.disabled})` : a.title)
+        .icon(a.kind === "quickfix" ? "lightbulb" : "sparkles")
+        .enabled(a.disabled === undefined)
+        .onClick(() => void runAction(a));
     const usable = list.filter(
       (a) => (!a.command || opts.runCommand) && (!prompt || a.kind === "quickfix"),
     );
     const fixes = usable.filter((a) => a.kind === "quickfix").map(row);
-    const refactors: MenuItem[] = [];
+    const refactors: Menu[] = [];
     const groups = new Map<string, CodeAction[]>();
     for (const a of usable.filter((x) => x.kind === "refactor")) {
       if (!a.group) {
@@ -548,12 +609,15 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       let g = groups.get(a.group);
       if (!g) {
         groups.set(a.group, (g = []));
-        refactors.push({ label: a.group, iconName: "sparkles", items: () => g!.map(row) });
+        const group = new Menu(a.group).icon("sparkles");
+        const members = g;
+        group.onOpen(() => group.replaceItems(members.map(row)));
+        refactors.push(group);
       }
       g.push(a);
     }
     return fixes.length && refactors.length
-      ? [...fixes, { separator: true }, ...refactors]
+      ? [...fixes, new Menu().separator(), ...refactors]
       : [...fixes, ...refactors];
   }
   function showActionsMenu(range: { from: Position; to: Position }, x?: number, y?: number): void {
@@ -566,7 +630,12 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const box = x === undefined ? editor.caretBounds() : null;
     const left = x ?? box?.left ?? 0;
     const top = y ?? box?.bottom ?? 0;
-    openContextMenu(left, top, items, opts.window.requireEnvironment());
+    openContextMenu(
+      left,
+      top,
+      new Menu().replaceItems(items),
+      widgetKernel(opts.window).requireEnvironment(),
+    );
   }
   function showCodeActions(at?: { x: number; y: number }): void {
     const range = editor.selectionRange();
@@ -602,7 +671,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       symbols,
       scope,
       anchor: editor.measure(),
-      environment: opts.window.requireEnvironment(),
+      environment: widgetKernel(opts.window).requireEnvironment(),
       ...(unitLabel ? { unitLabel } : {}),
       goTo: opts.goTo,
       onClose: () => editor.focus(),
@@ -632,62 +701,63 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         return false;
     }
   }
-  function commandMenuItems(): MenuItem[] {
-    const all: MenuItem[] = [
-      {
-        label: "Quick Fix / Refactor…",
-        iconName: "lightbulb",
-        shortcut: formatShortcut(CODE_ACTIONS_CHORD),
-        action: () => showCodeActions(),
-      },
-      {
-        label: "Format Document",
-        iconName: "text-align-left",
-        shortcut: formatShortcut(FORMAT_DOCUMENT_CHORD),
-        action: () => void format(),
-      },
-      {
-        label: "Format Selection",
-        iconName: "text-align-left",
-        action: () => void formatSelection(),
-      },
-      {
-        label: "Go to Symbol in File…",
-        iconName: "search",
-        shortcut: formatShortcut(GO_TO_FILE_SYMBOL_CHORD),
-        action: () => goToSymbol("file"),
-      },
-      {
-        label: "Go to Symbol in Project…",
-        iconName: "search",
-        shortcut: formatShortcut(GO_TO_SYMBOL_CHORD),
-        action: () => goToSymbol("project"),
-      },
+  function commandMenuItems(codeActionsAt?: { x: number; y: number }): Menu[] {
+    const quickFix = new Menu(prompt ? "Quick Fix…" : "Quick Fix / Refactor…")
+      .icon("lightbulb")
+      .shortcutHint(formatShortcut(CODE_ACTIONS_CHORD))
+      .onClick(() => void showCodeActions(codeActionsAt));
+    const projectSymbol = new Menu("Go to Symbol in Project…")
+      .icon("search")
+      .shortcutHint(formatShortcut(GO_TO_SYMBOL_CHORD))
+      .onClick(() => void goToSymbol("project"));
+    const all: Menu[] = [
+      quickFix,
+      new Menu("Format Document")
+        .icon("text-align-left")
+        .shortcutHint(formatShortcut(FORMAT_DOCUMENT_CHORD))
+        .onClick(() => void format()),
+      new Menu("Format Selection").icon("text-align-left").onClick(() => void formatSelection()),
+      new Menu("Go to Symbol in File…")
+        .icon("search")
+        .shortcutHint(formatShortcut(GO_TO_FILE_SYMBOL_CHORD))
+        .onClick(() => void goToSymbol("file")),
+      projectSymbol,
     ];
     // What every Wren editor draws beyond the text: one setting each, for
     // all of them (./editor-prefs.ts).
     const toggle = (
       label: string,
-      iconName: string,
+      icon: string,
       flag: { get(): boolean; set(on: boolean): void },
-    ): MenuItem => ({
-      label,
-      iconName,
-      indicator: "check",
-      current: flag.get(),
-      action: () => flag.set(!flag.get()),
-    });
-    const view: MenuItem[] = [
-      { separator: true },
+    ): Menu =>
+      new Menu(label)
+        .icon(icon)
+        .indicator("check")
+        .checked(flag.get())
+        .onClick(() => flag.set(!flag.get()));
+    // How much the types are checked (§ 5.3): no level blocks a Run.
+    const levels = new Menu("Type Checking").icon("shield");
+    for (const [value, label] of [
+      ["standard", "Standard"],
+      ["strict", "Strict"],
+      ["off", "Off"],
+    ] as const)
+      levels.add(
+        new Menu(label)
+          .indicator("radio")
+          .checked(typing.get() === value)
+          .onClick(() => typing.set(value)),
+      );
+    const view: Menu[] = [
+      new Menu().separator(),
       toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
       toggle("Parameter Name Hints", "wrench-label", prefs.parameterHints),
       toggle("Type Hints", "info-box", prefs.typeHints),
+      levels,
     ];
     // A prompt keeps its quick fixes (no refactorings) and the project's
     // symbols; it shows colours, never hints.
-    return prompt
-      ? [{ ...all[0]!, label: "Quick Fix…" }, all[all.length - 1]!, ...view.slice(0, 2)]
-      : [...all, ...view];
+    return prompt ? [quickFix, projectSymbol, ...view.slice(0, 2)] : [...all, ...view];
   }
 
   editor.own(() => {
@@ -714,7 +784,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   editor.onChange(() => scheduleCompletions());
   // Now, and again when the library lands (as diagnostics do: once it is
   // in, the effect reads nothing and never runs again).
-  let completionLibrary = false;
+  let completionLibrary = readOnly;
   effect(() => {
     if (completionLibrary) return;
     completionLibrary = service.classNamed("Object") !== null;
@@ -788,7 +858,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const anchor = at
       ? { left: at.x, top: at.y, right: at.x, bottom: at.y }
       : (box ?? { left: 0, top: 0, right: 0, bottom: 0 });
-    const environment = opts.window.requireEnvironment();
+    const environment = widgetKernel(opts.window).requireEnvironment();
     const where = caret;
     const prepared = service.prepareRename(unit, where);
     if ("error" in prepared) {
@@ -812,54 +882,50 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const expression = editor.expressionAtCaret();
     const help = expression ? (service.hover(unit, expression, caret)?.help ?? null) : null;
     const symbol = opts.showReferences || opts.rename ? service.symbolAt(unit, caret) : null;
-    const items: MenuItem[] = [
-      {
-        label: "Go to Definition",
-        iconName: "arrow-right",
+    const items: Menu[] = [
+      new Menu("Go to Definition")
+        .icon("arrow-right")
         // Every Wren editor binds F12 to it (Wrench, Scribe, Slide).
-        shortcut: "F12",
-        disabled: definition === null,
-        action: () => {
+        .shortcutHint("F12")
+        .enabled(definition !== null)
+        .onClick(() => {
           if (definition) opts.goTo(definition);
-        },
-      },
+        }),
       ...(opts.showReferences
         ? [
-            {
-              label: "Find All References",
-              iconName: "bulletlist",
-              shortcut: formatShortcut(FIND_REFERENCES_CHORD),
-              disabled: symbol === null,
-              action: () => void findReferences(),
-            },
+            new Menu("Find All References")
+              .icon("bulletlist")
+              .shortcutHint(formatShortcut(FIND_REFERENCES_CHORD))
+              .enabled(symbol !== null)
+              .onClick(() => void findReferences()),
           ]
         : []),
       ...(opts.rename
         ? [
-            {
-              label: "Rename Symbol…",
-              iconName: "pencil",
-              shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
-              disabled: symbol === null,
-              action: () => renameSymbol({ x: sample.x, y: sample.y }),
-            },
+            new Menu("Rename Symbol…")
+              .icon("pencil")
+              .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
+              .enabled(symbol !== null)
+              .onClick(() => void renameSymbol({ x: sample.x, y: sample.y })),
           ]
         : []),
-      {
-        label: "Open in Help",
-        iconName: "book",
-        disabled: help === null,
-        action: () => {
+      new Menu("Open in Help")
+        .icon("book")
+        .enabled(help !== null)
+        .onClick(() => {
           if (help) opts.openHelp(help);
-        },
-      },
-      { separator: true },
-      ...commandMenuItems().map((item, i) =>
-        i === 0 ? { ...item, action: () => showCodeActions({ x: sample.x, y: sample.y }) } : item,
-      ),
+        }),
+      ...(readOnly
+        ? []
+        : [new Menu().separator(), ...commandMenuItems({ x: sample.x, y: sample.y })]),
       ...(opts.moreMenuItems?.() ?? []),
     ];
-    openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
+    openContextMenu(
+      sample.x,
+      sample.y,
+      new Menu().replaceItems(items),
+      widgetKernel(opts.window).requireEnvironment(),
+    );
   });
 
   return {
@@ -876,7 +942,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     goToSymbol,
     save,
     handleKey,
-    commandMenuItems,
+    commandMenuItems: () => commandMenuItems(),
     documentReplaced() {
       hideSignature();
       if (highlightTimer) clearTimeout(highlightTimer);

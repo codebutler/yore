@@ -12,6 +12,7 @@ import {
   Button,
   accentColor as accent,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
@@ -30,7 +31,7 @@ export const CALC_FRAME_OPTIONS = { name: "Calc", noResize: true, noMaximize: tr
 // action through the ViewContext (GPUI actions + cx.listener) — the same action
 // the keymap fires on keydown — instead of calling the engine directly.
 function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
-  return new Button()
+  const key = new Button()
     .text(k.label)
     .ariaLabel(k.label)
     .size(18)
@@ -38,26 +39,26 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
     .minW(0) // grid tracks own the width — no dialog minimum
     .padX(0)
     .padY(8)
-    .onClick(cx.listener(() => cx.dispatch(k.label)))
-    .when(k.label === "=", (b) =>
-      b
-        .bg(accent(0.18))
-        .weight("bold")
-        .hover((x) => x.bg(accent(0.28)))
-        .active((x) => x.bg(accent(0.28))),
-    )
-    .whenSome(k.op, (b, op) =>
-      b
-        .bg(accent(0.07))
-        .weight("bold")
-        .hover((x) => x.bg(accent(0.16)))
-        .active((x) => x.bg(accent(0.16)))
-        .selected(
-          computed(() => eng.pending.get() === op),
-          (x) => x.bg(accent(0.28)).color(fg(1)),
-        ),
-    )
-    .whenSome(k.span, (b, span) => b.colSpan(span));
+    .onClick(cx.listener(() => cx.dispatch(k.label)));
+  if (k.label === "=") {
+    key
+      .background(accent(0.18))
+      .weight("bold")
+      .hover(new Style().background(accent(0.28)))
+      .active(new Style().background(accent(0.28)));
+  }
+  const op = k.op;
+  if (op != null) {
+    key
+      .background(accent(0.07))
+      .weight("bold")
+      .hover(new Style().background(accent(0.16)))
+      .active(new Style().background(accent(0.16)))
+      .bindSelected(computed(() => eng.pending.get() === op))
+      .selectedStyle(new Style().background(accent(0.28)).foreground(fg(1)));
+  }
+  if (k.span != null) key.colSpan(k.span);
+  return key;
 }
 
 // Calc as a GPUI-shaped View (a setup function, run once under the View's
@@ -80,8 +81,8 @@ function calcView(cx: ViewCx, engine: Engine): { root: Window } {
 
   const display = new Label()
     .ariaLabel("Calculator display")
-    .bg(accent(0.04))
-    .color(fg(0.9))
+    .background(accent(0.04))
+    .foreground(fg(0.9))
     .border(accent(0.3))
     .rounded(0)
     .padX(10)

@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // when one fails). Split out of the fabric in issue #843 — this file knows
 // about widgets and never about Trystero; sdk/system/yorenet.ts is the reverse.
 //
-// It subscribes to the fabric's bus signals (networkState, peerStatsProp,
+// It subscribes to the fabric's bus signals (networkState, peerStats,
 // TOPIC_NETWORK_PROGRESS, TOPIC_NETWORK_ACTIVITY) and drives the fabric only
 // through its public API (ensureOnline / disconnect / cancelConnect).
 //
@@ -16,28 +16,34 @@ import {
   remove as removeTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type * as StatusWindowModule from "./yorenet-status.ts";
-import { accentColor, foregroundColor, successColor, warningColor } from "../../sdk/gui/toolkit.ts";
+import {
+  Menu,
+  accentColor,
+  foregroundColor,
+  successColor,
+  warningColor,
+} from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
   disconnect,
   cancelConnect,
   getState,
   getLastError,
-  getPeerStats,
   networkState,
-  peerStatsProp,
+  peerStats,
   TOPIC_NETWORK_ACTIVITY,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────
@@ -72,7 +78,7 @@ function updateTrayForState() {
   const state = getState();
   let label, color;
   if (state === "online") {
-    const { peerCount } = getPeerStats();
+    const { peerCount } = peerStats.get();
     color = peerCount > 0 ? TRAY_COLOR.peered : TRAY_COLOR.alone;
     label =
       peerCount === 0
@@ -126,19 +132,16 @@ function trayClick() {
 
 function trayContext(e: { x: number; y: number }) {
   const state = getState();
-  const items: MenuItem[] = [];
+  const menu = new Menu();
   if (state === "online") {
-    items.push({ label: "Disconnect", action: () => disconnect() });
+    menu.add(new Menu("Disconnect").onClick(() => void disconnect()));
   } else if (state === "connecting") {
-    items.push({ label: "Cancel", action: () => cancelConnect() });
+    menu.add(new Menu("Cancel").onClick(() => void cancelConnect()));
   } else {
-    items.push({ label: "Connect…", action: () => ensureOnline().catch(() => {}) });
+    menu.add(new Menu("Connect…").onClick(() => void ensureOnline().catch(() => {})));
   }
-  items.push({
-    label: "Status…",
-    action: () => openNetworkStatus(),
-  });
-  openContextMenu(e.x, e.y, items);
+  menu.add(new Menu("Status…").onClick(() => void openNetworkStatus()));
+  openContextMenu(e.x, e.y, menu);
 }
 
 // ── Connect toast ───────────────────────────────────────────────────────
@@ -197,13 +200,13 @@ export function initNetwork() {
     id: TRAY_ID,
     label: LABEL_PER_STATE.offline,
     icon: TRAY_ICON,
-    onClick: trayClick,
-    onContextMenu: trayContext,
   });
+  onTrayClick(TRAY_ID, trayClick);
+  onTrayContextMenu(TRAY_ID, trayContext);
   updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
   const stops = [
     networkState.on((next: string) => onStateChange(next)),
-    peerStatsProp.on(() => updateTrayForState()),
+    peerStats.on(() => updateTrayForState()),
     busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress),
     busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID)),
   ];

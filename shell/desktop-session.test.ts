@@ -1,4 +1,4 @@
-import { screensaverActive } from "../sdk/system/environment/internal/screensaver-state.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -11,7 +11,8 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "turing", profile: "blit" });
+    // A wallpaper: behind the windows, which its patterns grow around.
+    host = makeWallpaperHost({ id: "turing", kind: "wallpaper" });
     host.requestQuit = stop;
     game = createGame(host);
   }

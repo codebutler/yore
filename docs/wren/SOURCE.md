@@ -56,5 +56,7 @@ generates the member LIST from source and joins these descriptions to it;
 section names a member that does not exist.
 
 **Links** between Help pages use `help://` values: `help://wren:guide:<slug>`,
-`help://wren:core:<Class>`, `help://wren:desktop:<Class>`,
-`help://wren:model:wrench:<Class>`, `help://scripting-ref`.
+`help://wren:core:<Class>`,
+`help://scripting-ref`, and the Reference's `help://ref:<module>` /
+`help://ref:<module>:<Class>` (`help://ref:system/files`,
+`help://ref:std/signal:Signal`; module ids follow the Wren module path rule).

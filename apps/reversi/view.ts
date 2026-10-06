@@ -15,6 +15,7 @@ import {
   foregroundColor as fg,
   buttonColor as bgButton,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -35,8 +36,8 @@ export interface ReversiView {
 // border so the two read the same size (mirrors the classic CSS).
 function pip(black: boolean): Box {
   const b = new Box().flexNone().rounded(999);
-  if (black) return b.w(14).h(14).bg(fg(0.9));
-  return b.w(12).h(12).bg(background()).border(fg(0.7));
+  if (black) return b.w(14).h(14).background(fg(0.9));
+  return b.w(12).h(12).background(background()).border(fg(0.7));
 }
 
 // The classic .reversi-new button face (16px VT323, 4px 10px, accent .4 border,
@@ -51,10 +52,10 @@ function newButton(): Button {
     .padY(4)
     .lineHeight(1)
     .border(accent(0.4))
-    .bg(bgButton())
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.16)))
-    .active((s) => s.bg(accent(0.28)));
+    .background(bgButton())
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.16)))
+    .active(new Style().background(accent(0.28)));
 }
 
 type ReversiViewBody = Omit<ReversiView, "dispose">;
@@ -83,7 +84,7 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
     .grow()
     .align("center")
     .size(18)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .nowrap()
     .clip()
     .ellipsis()
@@ -97,9 +98,9 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
     .padX(6)
     .padY(4)
     .border(accent(0.3))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .size(18)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .child(
       new Box()
         .flexRow()
@@ -122,7 +123,15 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
   const boardRow = new Box().flexNone().flexRow().justify("center").child(boardHost);
 
   const root = cx.window;
-  root.flexCol().fill().gap(8).p(10).bg(bgWindow()).color(fg()).child(header).child(boardRow);
+  root
+    .flexCol()
+    .fill()
+    .gap(8)
+    .p(10)
+    .background(bgWindow())
+    .foreground(fg())
+    .child(header)
+    .child(boardRow);
 
   return {
     root,

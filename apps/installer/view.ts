@@ -15,7 +15,6 @@ import {
   Icon,
   Progress,
   ListRow,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,
@@ -24,6 +23,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 class InstallerPage extends Box {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {
@@ -155,7 +155,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           // the accent band in light mode (and flips with the theme).
           // (Was `rgb(var(--c-bg))` — a nonexistent token, and --bg-* tokens
           // are full colors so wrapping in rgb() is malformed anyway.)
-          .child(new Icon("cd").w(56).h(56).color(bgWindow())),
+          .child(new Icon("cd").w(56).h(56).foreground(bgWindow())),
       )
       .child(
         new Box()
@@ -165,7 +165,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .gap(12)
           .p(22)
           .child(new Label(title).size(em(1.4)).weight("bold"))
-          .child(new Label().color(fg(0.75)).preLine().text(text)),
+          .child(new Label().foreground(fg(0.75)).preLine().text(text)),
       );
   }
 
@@ -179,7 +179,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .gap(12)
       .padY(12)
       .padX(14)
-      .bg(bgInput())
+      .background(bgInput())
       .borderBottom(fg(0.25))
       .child(new Box().flexCol().gap(2).minW(0).child(head).child(sub))
       .child(headerIcon());
@@ -191,13 +191,13 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .justify("between")
       .gap(8)
       .tabularNums()
-      .color(fg(0.7))
+      .foreground(fg(0.7))
       .child(new Label().bindText(statsBytes))
       .child(new Label().bindText(statsPct));
     bar = new Progress().chunky().wFull();
     // Error state paints the message in full accent (.setup.is-error).
     const msg = new Label().bindText(message);
-    msg.own(effect(() => void msg.color(isError.get() ? accent(1) : fg(0.7))));
+    msg.own(effect(() => void msg.foreground(isError.get() ? accent(1) : fg(0.7))));
     return new InstallerPage("progress")
       .flexCol()
       .grow()
@@ -215,7 +215,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   }
 
   function componentsPage(title: string, text: string, rows: ComponentRow[]): InstallerPage {
-    const list = new Box().flexCol().gap(2).wFull().scrollY().border(fg(0.3)).bg(bgInput()).p(6);
+    const list = new Box()
+      .flexCol()
+      .gap(2)
+      .wFull()
+      .scrollY()
+      .border(fg(0.3))
+      .background(bgInput())
+      .p(6);
     for (const c of rows) {
       const note =
         c.state === "current"
@@ -225,7 +232,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
             : c.totalBytes
               ? fmtBytes(c.totalBytes)
               : "";
-      const check = new Checkbox().disabled(c.locked);
+      const check = new Checkbox().enabled(!c.locked);
       check.checked(c.checked.get());
       check.onChange((on) => c.checked.set(on));
       // The native <label>-wraps-<input> click-to-toggle the classic row got
@@ -233,13 +240,12 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // the checkbox's own click is stopped from also bubbling into the
       // row's onClick (which would otherwise double-toggle it back off).
       check.onClick(() => ({ type: "consume" }));
-      const row = new ListRow({
-        onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
-      })
+      const row = new ListRow()
         .cursor(c.locked ? "default" : "pointer")
         .child(check)
         .child(new Label().grow().minW(0).text(c.title))
-        .child(new Label().flexNone().color(fg(0.6)).tabularNums().text(note));
+        .child(new Label().flexNone().foreground(fg(0.6)).tabularNums().text(note));
+      if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
       list.child(row);
     }
     return new InstallerPage("components")
@@ -277,7 +283,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         .ariaLabel(`Installer ${key}`)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
-        .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))
+        .bindEnabled(computed(() => (cfg.get() || {}).enabled !== false))
         .bindText(computed(() => ((cfg.get() || {}) as FooterBtn).label ?? defLabel))
         .onClick(() => {
           cx.dispatch(key);
@@ -291,7 +297,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     .padY(8)
     .padX(12)
     .borderTop(fg(0.25))
-    .bg(bgInput())
+    .background(bgInput())
     .child(new Box().grow())
     .child(footerBtn("back", "‹ Back"))
     .child(footerBtn("next", "Next ›"))
@@ -300,7 +306,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   // ── Assembly ──────────────────────────────────────────────────────────
   // pages fills, footer pinned at the bottom (classic .setup column).
   const root = cx.window;
-  root.fill().bg(bgWindow());
+  root.fill().background(bgWindow());
   if (!mobile) root.minW(400);
   pages.flexCol().grow().minH(0);
   root.child(pages).child(footerBar);

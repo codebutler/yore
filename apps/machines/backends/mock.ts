@@ -6,12 +6,27 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { Canvas, rgbColor } from "../../../sdk/gui/toolkit.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Span, type CanvasPixels } from "../../../sdk/gui/toolkit.ts";
+import { Color } from "../../../sdk/std/color.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
+import { blitCanvasPixels } from "../../../sdk/gui/canvas-surface.ts";
+
+const MOCK_WIDTH = 320;
+const MOCK_HEIGHT = 200;
+
+/** A flat black framebuffer — this backend has no real guest pixels to draw,
+ *  and a canvas can only be painted through a drawing thread (a Wren
+ *  program's, or a dedicated painter worker), neither of which a test-only
+ *  fixture should pay for. The status text that used to be drawn into the
+ *  canvas is a plain overlaid Span instead (see `boot`). */
+function blackFrame(): CanvasPixels {
+  const data = new Uint8ClampedArray(MOCK_WIDTH * MOCK_HEIGHT * 4);
+  for (let i = 0; i < data.length; i += 4) data[i + 3] = 255;
+  return { width: MOCK_WIDTH, height: MOCK_HEIGHT, data };
+}
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {
@@ -39,9 +54,33 @@ export const mockBackend: Backend = {
     ];
   },
   async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
-    const cv = new Canvas("scene");
-    cv.setBacking(320, 200);
-    const screen = mountGuestScreen(container, cv, { width: 320, height: 200 });
+    const cv = new Canvas();
+    cv.backing(MOCK_WIDTH, MOCK_HEIGHT);
+    const frame = blackFrame();
+    cv.onResize(() => blitCanvasPixels(cv, frame, 0, 0));
+    const screen = mountGuestScreen(container, cv, { width: MOCK_WIDTH, height: MOCK_HEIGHT });
+
+    // The status lines a real guest can't draw for us (no drawing thread):
+    // plain text overlaid on the screen, not painted into the canvas.
+    const label = new Box()
+      .absolute()
+      .inset(0)
+      .flexCol()
+      .pointerEvents("none")
+      .padX(12)
+      .padY(12)
+      .gap(4);
+    const nameLine = new Span("").foreground(Color.rgb(51, 255, 102)).mono();
+    const overlayLine = new Span("")
+      .foreground(Color.rgb(51, 255, 102))
+      .mono()
+      .hidden();
+    const statusLine = new Span("")
+      .foreground(Color.rgb(51, 255, 102))
+      .mono()
+      .hidden();
+    label.children([nameLine, overlayLine, statusLine]);
+    container.child(label);
 
     // Test hook: did Start pass a persisted overlay into boot()?
     const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
@@ -49,20 +88,9 @@ export const mockBackend: Backend = {
 
     let cdStatus: string | null = null;
     function renderFrame(): void {
-      const text = (value: string, y: number) => ({
-        type: "text" as const,
-        at: [12, y] as [number, number],
-        text: value,
-        color: rgbColor(51, 255, 102),
-        size: 16,
-        family: "mono" as const,
-      });
-      cv.scene([
-        { type: "rectangle", origin: [0, 0], size: [320, 200], fill: rgbColor(0, 0, 0) },
-        text(`MOCK VM: ${profile.name}`, 30),
-        ...(overlaySize > 0 ? [text(`overlay: ${overlaySize}b`, 50)] : []),
-        ...(cdStatus ? [text(cdStatus, 70)] : []),
-      ]);
+      nameLine.text(`MOCK VM: ${profile.name}`);
+      overlayLine.text(`overlay: ${overlaySize}b`).hidden(overlaySize <= 0);
+      statusLine.text(cdStatus ?? "").hidden(!cdStatus);
     }
     renderFrame();
     let paused = false;
@@ -123,6 +151,7 @@ export const mockBackend: Backend = {
       async destroy() {
         clearInterval(pulseTimer);
         screen.dispose();
+        label.dispose();
       },
     };
   },

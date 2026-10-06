@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -37,11 +38,11 @@ test("surface composition preserves lower roots and follows explicit stacking an
   const lower = new Box()
     .w(8)
     .h(8)
-    .bg({ rgb: [255, 0, 0], opacity: 1 });
+    .background(Color.rgb(255, 0, 0));
   const upper = new Box()
     .w(8)
     .h(8)
-    .bg({ rgb: [0, 0, 255], opacity: 1 });
+    .background(Color.rgb(0, 0, 255));
   const a = lower.mount(renderer, target);
   const b = upper.mount(renderer, { ...target, left: 4 });
   const lowerTree = renderer.tree(lower.id),

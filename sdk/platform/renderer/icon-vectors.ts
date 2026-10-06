@@ -1988,6 +1988,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/card-text.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M6 8h12v2H6zm0 4h8v2H6zM4 4h16v2H4zm0 14h16v2H4zM2 6h2v12H2zm18 0h2v12h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/card.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -2073,6 +2090,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
       {
         path: "M2 18h6v2H2zm7 0h6v2H9zm7 0h6v2h-6z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/chart-bar-big.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 20h18v2H4zM2 2h2v18H2zm16 11v3h-2v-3zM8 13v3H6v-3zm8-2v2H8v-2zm0 5v2H8v-2zm4-12v3h-2V4zM8 4v3H6V4zm10-2v2H8V2zm0 5v2H8V7z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -2689,6 +2723,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/dock.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 4h16v2H4zm0 14h16v2H4zM2 6h2v12H2zm18 0h2v12h-2zM4 8h16v2H4zm2 6h12v2H6z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/download.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -3153,6 +3204,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/grid-3x3.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 2h16v2H4zm0 18h16v2H4zM2 4h2v16H2zm18 0h2v16h-2zM4 8h16v2H4zm0 6h16v2H4z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M8 4h2v16H8zm6 0h2v16h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/hash.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -3398,6 +3478,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/loader.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M13 22h-2v-6h2v6Zm-6-3H5v-2h2v2Zm12 0h-2v-2h2v2ZM9 17H7v-2h2v2Zm8 0h-2v-2h2v2Zm-9-4H2v-2h6v2Zm14 0h-6v-2h6v2ZM9 9H7V7h2v2Zm8 0h-2V7h2v2Zm-4-1h-2V2h2v6ZM7 7H5V5h2v2Zm12 0h-2V5h2v2Z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/lock.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -3631,6 +3728,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/mouse.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M8 2h8v2H8zm0 20h8v-2H8zM6 4h2v2H6zm0 16h2v-2H6zM16 4h2v2h-2zm0 16h2v-2h-2zM4 6h2v12H4zm14 0h2v12h-2zm-7 0h2v4h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/music.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -3682,6 +3796,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
       {
         path: "M2 7h6v2H2zm0 4h6v2H2zm0 4h6v2H2zM16 4h2v16h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/package.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M10 20h4v2h-4zm0-16h4V2h-4zm0 6h4v2h-4zm4 8h4v2h-4zm0-12h4V4h-4zm0 2h4v2h-4zm4 8h4v2h-4zm0-8h4V6h-4zM6 18h4v2H6zM6 6h4V4H6zm0 2h4v2H6zm-4 8h4v2H2zm0-8h4V6H2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M2 6h2v12H2zm18 0h2v12h-2zm-8 6h2v8h-2zm-2-6h4v2h-4z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -3854,6 +3997,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
       {
         path: "M6 14h2v8H6zm2 6h8v2H8zm8-6h2v8h-2zm2 4h2v2h-2zm2-10h2v10h-2zm-4 2h2v2h-2zm-4 0h2v2h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/proportions.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 4h16v2H4zM2 6h2v12H2zm2 12h16v2H4zM20 6h2v12h-2zM4 10h12v2H4zm12 2h2v6h-2zm-5 0h2v6h-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -4096,6 +4256,47 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/scroll-vertical.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M21 8h-2V4h2zM5 8H3V4h2zm16 6h-2v-4h2zM5 14H3v-4h2zm16 6h-2v-4h2zM5 20H3v-4h2zm10-2H9v2h6z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M13 2h-2v20h2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M17 16H7v2h10zM15 6H9V4h6zm2 2H7V6h10z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/search.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -4135,6 +4336,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
     shapes: [
       {
         path: "M5 21H3v-2h2v2Zm4 0H7v-2h2v2Zm4 0h-2v-2h2v2Zm6-4h2v2h-2v2h-2v-2h-2v-2h2v-2h2v2ZM5 17H3v-2h2v2Zm0-4H3v-2h2v2Zm16 0h-2v-2h2v2ZM5 9H3V7h2v2Zm16 0h-2V7h2v2ZM5 5H3V3h2v2Zm4 0H7V3h2v2Zm4 0h-2V3h2v2Zm4 0h-2V3h2v2Zm4 0h-2V3h2v2Z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/section.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M5 21H3v-2h2v2Zm4 0H7v-2h2v2Zm4 0h-2v-2h2v2Zm4 0h-2v-2h2v2Zm4 0h-2v-2h2v2ZM5 17H3v-2h2v2Zm16 0h-2v-2h2v2ZM5 13H3v-2h2v2Zm16 0h-2v-2h2v2ZM5 9H3V7h2v2Zm16 0h-2V7h2v2ZM5 5H3V3h2v2Zm4 0H7V3h2v2Zm4 0h-2V3h2v2Zm4 0h-2V3h2v2Zm4 0h-2V3h2v2Z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -4290,6 +4508,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/smile.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M6 20h12v2H6zM6 2h12v2H6zm12 2h2v2h-2zM4 4h2v2H4zm0 14h2v2H4zm14 0h2v2h-2zM2 6h2v12H2zm18 0h2v12h-2zM7 13h2v2H7zm2 2h6v2H9zm6-2h2v2h-2zM8 8h2v2H8zm6 0h2v2h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/sparkles.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -4387,6 +4622,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/star.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M5 20H8V22H3V16H5V20ZM21 22H16V20H19V16H21V22ZM10 20H8V18H10V20ZM16 20H14V18H16V20ZM14 18H10V16H14V18ZM7 16H5V13H7V16ZM19 16H17V13H19V16ZM5 13H3V11H5V13ZM21 13H19V11H21V13ZM9 9H3V11H1V7H9V9ZM23 11H21V9H15V7H23V11ZM11 7H9V3H11V7ZM15 7H13V3H15V7ZM13 3H11V1H13V3Z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/sticker.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -4421,6 +4673,40 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
     shapes: [
       {
         path: "M15 10h5v2h-5zM4 10h5v2H4zm16 2h2v5h-2zM9 12h2v5H9zm4 0h2v5h-2zM2 12h2v5H2zm13 5h5v2h-5zM4 17h5v2H4zm7-5h2v2h-2zM2 6h2v6H2zm18 0h2v6h-2zM4 4h2v2H4zm14 0h2v2h-2zM6 12h3v2H6zm11 0h3v2h-3zM4 14h2v3H4zm11 0h2v3h-2zm-9 2h3v1H6zm11 0h3v1h-3zm-9-2h1v2H8zm11 0h1v2h-1z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/tab-sharp.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 6h2v12H2zm0 12h20v2H2zM20 6h2v12h-2zM2 4h20v2H2zm10 2h8v4h-8z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/tab.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 6h2v12H2zm2 12h16v2H4zM20 6h2v12h-2zM4 4h16v2H4zm8 2h8v4h-8z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -4569,6 +4855,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/text-cursor.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M5 2h4v2H5zm0 20h4v-2H5zM9 4h2v2H9zm0 16h2v-2H9zm4-16h2v2h-2zm0 16h2v-2h-2zm2-18h4v2h-4zm0 20h4v-2h-4zM11 6h2v12h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/tool-case-sharp.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -4586,6 +4889,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
       {
         path: "M8 2h12v2H8z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/tool-case.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 11h20v2H2zm0 2h2v8H2zm2 8h16v2H4zm16-8h2v8h-2zM9 15h6v2H9zM4 8h2v3H4zm2-2h6v2H6zm6 2h2v3h-2zM8 4h2v2H8zm10 0h2v7h-2zm-8-2h8v2h-8z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -4809,11 +5129,45 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/v1/code.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M8 5h2v2H8V5zM6 7h2v2H6V7zM4 9h2v2H4V9zm-2 2h2v2H2v-2zm2 2h2v2H4v-2zm2 2h2v2H6v-2zm2 2h2v2H8v-2zm8-12h-2v2h2V5zm2 2h-2v2h2V7zm2 2h-2v2h2V9zm2 2h-2v2h2v-2zm-2 2h-2v2h2v-2zm-2 2h-2v2h2v-2zm-2 2h-2v2h2v-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/v1/dollar.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
       {
         path: "M11 2h2v4h6v2H7v3H5V6h6V2zM5 18h6v4h2v-4h6v-2H5v2zm14-7H5v2h12v3h2v-5z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/v1/edit-box.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M18 2h-2v2h2V2zM4 4h6v2H4v14h14v-6h2v8H2V4h2zm4 8H6v6h6v-2h2v-2h-2v2H8v-4zm4-2h-2v2H8v-2h2V8h2V6h2v2h-2v2zm2-6h2v2h-2V4zm4 0h2v2h2v2h-2v2h-2v2h-2v-2h2V8h2V6h-2V4zm-4 8h2v2h-2v-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -5630,6 +5984,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/data-table.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 3h20v2H2zm0 16h20v2H2zM2 5h2v14H2zm18 0h2v14h-2zM4 8h16v2H4zm7 2h2v9h-2zm-7 4h16v1H4z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/delete-col.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -5923,6 +6294,107 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
         lineJoin: "miter",
         opacity: 1.0,
         antialias: false,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/omnia-engraving.svg": {
+    viewBox: [0.0, 0.0, 400.0, 400.0],
+    shapes: [
+      {
+        path: "M58 220A92 92 0 1 0 242 220A92 92 0 1 0 58 220Z",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M9.05 271.3A150 34 -20 1 0 290.95 168.7A150 34 -20 1 0 9.05 271.3Z",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M210 220A60 60 0 0 1 209.93 223M209.17 229.95A60 60 0 0 1 208.6 232.9M206.7 239.63A60 60 0 0 1 205.65 242.44M202.65 248.77A60 60 0 0 1 201.15 251.36M197.15 257.1A60 60 0 0 1 195.24 259.41M190.34 264.41A60 60 0 0 1 188.07 266.37M182.42 270.49A60 60 0 0 1 179.85 272.05M173.59 275.17A60 60 0 0 1 170.81 276.28M164.11 278.32A60 60 0 0 1 161.18 278.95M154.24 279.85A60 60 0 0 1 151.25 279.99M144.26 279.72A60 60 0 0 1 141.28 279.36M134.43 277.94A60 60 0 0 1 131.55 277.09M125.03 274.56A60 60 0 0 1 122.34 273.24M116.33 269.66A60 60 0 0 1 113.89 267.91M108.55 263.39A60 60 0 0 1 106.44 261.26M101.93 255.91A60 60 0 0 1 100.2 253.46M96.64 247.44A60 60 0 0 1 95.34 244.74M92.83 238.2A60 60 0 0 1 91.99 235.32M90.6 228.47A60 60 0 0 1 90.25 225.49M90.02 218.5A60 60 0 0 1 90.17 215.5M91.1 208.57A60 60 0 0 1 91.74 205.64M93.81 198.95A60 60 0 0 1 94.93 196.17M98.08 189.92A60 60 0 0 1 99.65 187.37M103.79 181.73A60 60 0 0 1 105.76 179.47M110.78 174.59A60 60 0 0 1 113.1 172.69M118.86 168.71A60 60 0 0 1 121.46 167.22M127.8 164.26A60 60 0 0 1 130.61 163.22M137.35 161.35A60 60 0 0 1 140.3 160.79M147.26 160.06A60 60 0 0 1 150.26 160M157.24 160.44A60 60 0 0 1 160.21 160.87M167.02 162.46A60 60 0 0 1 169.87 163.39M176.33 166.09A60 60 0 0 1 178.99 167.47M184.91 171.2A60 60 0 0 1 187.3 173.01M192.52 177.67A60 60 0 0 1 194.58 179.85M198.95 185.31A60 60 0 0 1 200.63 187.8M204.03 193.91A60 60 0 0 1 205.27 196.64M207.61 203.24A60 60 0 0 1 208.38 206.14M209.59 213.02A60 60 0 0 1 209.87 216.01",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M120 150q30 -40 60 0",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M40 330h2M52 330h2M64 330h2M76 330h2M88 330h2M100 330h2M112 330h2M124 330h2M136 330h2M148 330h2M160 330h2M172 330h2M184 330h2M196 330h2M208 330h2M220 330h2M232 330h2M244 330h2M256 330h2",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M295 90A5 5 0 1 0 305 90A5 5 0 1 0 295 90Z",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M337 150A3 3 0 1 0 343 150A3 3 0 1 0 337 150Z",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M67 110A3 3 0 1 0 73 110A3 3 0 1 0 67 110Z",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
         clips: [],
       },
     ],
@@ -6424,6 +6896,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       {
         path: "M1.323 2.91h.794v.265h-.794zm-.265-.264h.265v.265h-.265zm1.059 0h.265v.265h-.265z",
         fill: "#fff",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/tree-view.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M3 3h6v4H3zm2 4h2v12H5zm2 3h4v2H7zm0 7h4v2H7zm4-8h10v4H11zm0 7h10v4H11z",
+        fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
         fillRule: "nonzero",

@@ -168,10 +168,10 @@ async function writeKeysProject() {
   const vfs = await import("/sdk/system/files.ts");
   let doc = fm.blankForm();
   for (const [type, id, y] of [
-    ["textbox", "t1", 20],
-    ["button", "b1", 60],
-    ["label", "l1", 100],
-    ["label", "l2", 130],
+    ["Input", "t1", 20],
+    ["Button", "b1", 60],
+    ["Label", "l1", 100],
+    ["Label", "l2", 130],
   ])
     doc = fm.addControl(doc, type, { rect: { x: 20, y, width: 260, height: 26 }, id }).doc;
   doc = fm.setProp(doc, "b1", "default", true);
@@ -179,29 +179,45 @@ async function writeKeysProject() {
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
     doc,
-    `class Form1 is Form {
-  Form_Load() {
+    `import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent
+
+class Form1 is Form {
+  formLoad(e as FormLoadEvent) {
     _clicks = 0
-    text1.text = "from code"
+    input1.value = "from code"
   }
-  // Code set the text above: this runs only for the user's typing.
-  text1_Change() { label2.text = "changed: " + text1.text }
-  text1_KeyDown(e) {
+  // Code set the value above: this runs only for the user's typing.
+  typed(e as TextControlInputEvent(of Input)) { label2.text = "changed: " + e.value }
+  keyDown(e as KeySample(of Input)) {
     if (e.key == "x") e.preventDefault()
   }
-  Form_KeyDown(e) {
+  formKeyDown(e as KeySample) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
-      label1.text = "saved " + text1.text
+      label1.text = "saved " + input1.value
     }
   }
-  button1_Click() {
+  clicked(e as PressSample(of Button)) {
     _clicks = _clicks + 1
     button1.text = "clicks %(_clicks)"
   }
 }
 `,
   );
+  // Every event runs the method its Events row wires (a method's name means
+  // nothing).
+  doc = fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown");
+  // A handler is wired through the control types the project can use.
+  const { BUILTIN_CONTROLS: types } = await import("/sdk/wren/runtime/controls/registry.ts");
+  doc = fm.setHandler(
+    types,
+    fm.setHandler(types, doc, ["t1"], "Input", "typed"),
+    ["t1"],
+    "KeyDown",
+    "keyDown",
+  );
+  doc = fm.setHandler(types, doc, ["b1"], "Click", "clicked");
   const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",
@@ -288,7 +304,7 @@ await sleep(500);
 assert.equal(evaluate(fieldValue, 0), "abc", "KeyDown's preventDefault keeps the x out");
 assert.match(evaluate(runText), /changed: abc/, "the user's typing fires Change");
 await chord("s", "KeyS", 83, 2);
-assert.match(evaluate(runText), /saved abc/, "Form_KeyDown took Ctrl+S");
+assert.match(evaluate(runText), /saved abc/, "the form's KeyDown took Ctrl+S");
 assert.equal(evaluate(fieldValue, 0), "abc", "…and the s never reached the TextBox");
 ab("press", "Enter"); // Enter in a single-line TextBox presses the Default button
 await until("one Click from Enter", () => /clicks 1(?!\d)/.test(window.__smokeRunText()));
@@ -370,7 +386,7 @@ await evaluate(async () => {
   return true;
 });
 await start("address-book.wrench");
-assert.match(evaluate(runText, "f_book"), /0 contacts/, "Form_Load lists nothing yet");
+assert.match(evaluate(runText, "f_book"), /0 contacts/, "its Load lists nothing yet");
 await click("Add…", "f_book");
 await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
 await sleep(800);
@@ -388,6 +404,51 @@ results.push(
   "address-book: Add → modal Card → OK → listed; a new run reads it back from Documents",
 );
 
+// Card File: controls in a SplitView's panes (@wren-slot) and in a
+// Toolbar and a StatusBar that lay them out themselves.
+await start("card-file.wrench");
+assert.match(evaluate(runText), /1 card\b/, "its Load opens the welcome card");
+await click("New");
+await until("the new card", () => /2 cards/.test(window.__smokeRunText()));
+results.push(
+  "card-file: a Toolbar's New adds a card to the SplitView's list; the StatusBar counts",
+);
+
+// Memo: its Toolbar lays its ToolButtons out itself (own flow): every
+// button shows, in the file's order, side by side on one row inside the bar.
+function toolbarButtons() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const found = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.getAttribute?.("data-yore-recipe") === "tool-button") {
+        const rect = child.getBoundingClientRect();
+        found.push({
+          label: child.getAttribute("aria-label") ?? child.getAttribute("title") ?? "",
+          left: rect.left,
+          top: rect.top,
+        });
+      }
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  if (win) walk(win);
+  return found;
+}
+await start("memo.wrench");
+const memoButtons = evaluate(toolbarButtons);
+assert.deepEqual(
+  memoButtons.map((b) => b.label),
+  ["Bold", "Italic", "Underline", "Bulleted list", "Numbered list"],
+  `the Toolbar's buttons: ${JSON.stringify(memoButtons)}`,
+);
+for (let i = 1; i < memoButtons.length; i++) {
+  assert.ok(memoButtons[i].left > memoButtons[i - 1].left, "left to right, in file order");
+  assert.equal(memoButtons[i].top, memoButtons[0].top, "on one row");
+}
+results.push("memo: the Toolbar lays out its five ToolButtons in order on one row");
+
 // Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
 // never opens under automation; the held print document is inspected, then
 // released.
@@ -401,7 +462,9 @@ function printedText() {
   const texts = [];
   const walk = (node) => {
     for (const child of node.children ?? []) {
-      if (child.classList?.contains("yore-print-target")) texts.push(child.textContent);
+      // A window body's content is in its shadow root.
+      if (child.classList?.contains("yore-print-target"))
+        texts.push(child.textContent + (child.shadowRoot?.textContent ?? ""));
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
@@ -423,15 +486,15 @@ await click("Print Form");
 assert.equal(
   evaluate(() => window.yorePrint?.held() === true),
   true,
-  "printForm is held",
+  "this.print() is held",
 );
-assert.match(evaluate(printedText), /Print the form|Sent the form/, "printForm prints the form");
+assert.match(evaluate(printedText), /Print the form|Sent the form/, "this.print() prints the form");
 evaluate(() => {
   window.yorePrint.release();
   delete localStorage["yore.print.hold"];
   return true;
 });
-results.push("print-demo: Printer.print sends two pages, this.printForm prints the form (held)");
+results.push("print-demo: Printer.print sends two pages, this.print() prints the form (held)");
 
 // ── F8: containers and graphics ──────────────────────────────────────────
 // The run window's client area (the form box sits at its top-left).
@@ -461,6 +524,66 @@ results.push(
   `analog-clock: Paint draws Date.now() (${first}), Timers.every refreshes it (${later})`,
 );
 
+// A Canvas paints in the program's worker (G4): the frame trace
+// (yore.wrench.frameDebug) counts the Paints the page asked for and the
+// frames the worker drew; the program's Output stays clean.
+evaluate(() => {
+  localStorage.setItem("yore.wrench.frameDebug", "1");
+  window.__smokeFrames = { paints: 0, done: 0 };
+  const log = console.log.bind(console);
+  console.log = (...a) => {
+    const line = a.join(" ");
+    if (/\[wrench-frame\].* paint frame=/.test(line)) window.__smokeFrames.paints++;
+    if (/\[wrench-frame\].* done frame=/.test(line)) window.__smokeFrames.done++;
+    log(...a);
+  };
+  return true;
+});
+for (const [file, what] of [
+  ["bouncing-shapes.wrench", "Update then Paint every frame in the worker"],
+  ["oscilloscope.wrench", "a path, a sweep gradient, a blur, dashes and a quad every frame"],
+]) {
+  evaluate(() => {
+    window.__smokeFrames.paints = 0;
+    window.__smokeFrames.done = 0;
+    return true;
+  });
+  await start(file);
+  const painted = await until("30 animated frames", () =>
+    window.__smokeFrames.done >= 30 ? { ...window.__smokeFrames } : null,
+  );
+  assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${file} run`);
+  results.push(
+    `${file.replace(".wrench", "")}: ${what} (${painted.paints} Paints, ${painted.done} frames done)`,
+  );
+}
+// Sketch Pad: a real mouse drag is a stroke; each move repaints the pad.
+evaluate(() => {
+  window.__smokeFrames.paints = 0;
+  window.__smokeFrames.done = 0;
+  return true;
+});
+await start("sketch-pad.wrench");
+await until("the pad's first Paint", () => window.__smokeFrames.paints > 0);
+const pad = evaluate(() => {
+  const r = document.querySelector('.yore-window[name^="wrench-run"]').getBoundingClientRect();
+  return { x: r.x, y: r.y };
+});
+const before = evaluate(() => window.__smokeFrames.paints);
+ab("mouse", "move", String(pad.x + 60), String(pad.y + 100));
+ab("mouse", "down");
+for (let i = 1; i <= 8; i++)
+  ab("mouse", "move", String(pad.x + 60 + i * 30), String(pad.y + 100 + (i % 2) * 40));
+ab("mouse", "up");
+const after = await until("the stroke's repaints", () =>
+  window.__smokeFrames.paints >= 4 ? window.__smokeFrames.paints : null,
+);
+// (until's probe runs in the page: `before` is only this script's.)
+assert.ok(after - before >= 3, `the drag repainted the pad (${before} → ${after} Paints)`);
+assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the Sketch Pad run");
+results.push(`sketch-pad: a mouse drag is a stroke, repainted by Paint (${after - before} Paints)`);
+evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
+
 await start("tic-tac-toe.wrench");
 assert.match(evaluate(runText), /X to move/, "a new game");
 // Cells are Labels inside the Board PictureBox at (30, 20), 80 px apart.
@@ -475,7 +598,7 @@ assert.match(evaluate(runText), /X to move/, "New Game clears the board");
 results.push("tic-tac-toe: clicks on Labels inside the PictureBox board play; X wins; New Game");
 
 await start("resizable-notes.wrench");
-await until("Form_Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
+await until("its Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
 // The run window's resize grip, dragged 120 × 80 bigger.
 function grip() {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
@@ -497,17 +620,17 @@ ab("mouse", "move", String(gx), String(gy));
 ab("mouse", "down");
 for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
 ab("mouse", "up");
-const resized = await until("Form_Resize after the drag", () =>
+const resized = await until("its Resize after the drag", () =>
   window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0] !== "480 x 320"
     ? window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0]
     : null,
 );
-results.push(`resizable-notes: Form_Resize reads 480 x 320, then ${resized} after a window drag`);
+results.push(`resizable-notes: its Resize reads 480 x 320, then ${resized} after a window drag`);
 
 // ── F11: controls made at run time, shared handlers, groups ─────────────
 await start("minesweeper.wrench");
 assert.match(evaluate(runText), /Mines: 10/, "a Beginner game");
-// The board's squares are Buttons Form_Load made with Button.new(): 26 px
+// The board's squares are Buttons its Load handler made with Button.new(): 26 px
 // apart from (10, 80). The first click is never a mine.
 await clickAt(10 + 4 * 26 + 13, 80 + 4 * 26 + 13);
 await sleep(600);
@@ -517,6 +640,24 @@ await click("Expert");
 await until("the Expert board", () => /Mines: 40/.test(window.__smokeRunText()));
 results.push(
   "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
+);
+
+// ── F15: a UserControl placed twice ──────────────────────────────────────
+await start("star-rating.wrench");
+// Service's stored value (2) was set on its object before any Load.
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*2 \/ 5/, "Food at 0, Service stored at 2");
+// Food's Rating is at (80, 20), Service's at (80, 80); inside each, the stars
+// are 20 px Icons 26 px apart from (8, 10).
+await clickAt(80 + 8 + 2 * 26 + 10, 20 + 10 + 10);
+await until("Food's own score, heard by the form", () =>
+  /3 \/ 5[\s\S]*Food: 3 of 5/.test(window.__smokeRunText()),
+);
+await clickAt(80 + 8 + 4 * 26 + 10, 80 + 10 + 10);
+await until("Service's own score, heard by the form", () =>
+  /3 \/ 5[\s\S]*5 \/ 5[\s\S]*Service: 5 of 5/.test(window.__smokeRunText()),
+);
+results.push(
+  "star-rating: a UserControl placed twice keeps its own stars; a stored value applies before Load; Changed reaches the form",
 );
 
 // ── F17: drag and drop ───────────────────────────────────────────────────
@@ -543,11 +684,56 @@ await dragAt([60, 70], [265, 110]);
 await until("Banana moved to the Basket", () =>
   /Moved Banana to basket/.test(window.__smokeRunText()),
 );
-// The note (Draggable Label at 20, 222) dropped on the form's background.
+// The Fruit list let go of it (its DragEnd ran after the Basket's Drop).
+const fruitRows = evaluate(() => {
+  const found = [];
+  const walk = (node) => {
+    for (const el of node.querySelectorAll?.("*") ?? []) {
+      if (el.getAttribute("role") === "listbox") found.push(el.textContent);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document.querySelector('.yore-window[name^="wrench-run"]'));
+  return found;
+});
+assert.equal(fruitRows.length >= 2, true, `the lists: ${JSON.stringify(fruitRows)}`);
+assert.doesNotMatch(fruitRows[0], /Banana/, `Fruit: ${fruitRows[0]}`);
+assert.match(fruitRows[1], /Banana/, `Basket: ${fruitRows[1]}`);
+// The note (Draggable Label at 20, 222, 110 x 30) dropped on the form's
+// background lands centred on the pointer.
+function noteAt() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const origin = (win.querySelector(".yore-window-body") ?? win).getBoundingClientRect();
+  let note = null;
+  const walk = (node) => {
+    for (const el of node.querySelectorAll?.("*") ?? []) {
+      if (!note && el.children.length === 0 && el.textContent === "Drag me") note = el;
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(win);
+  if (!note) return null;
+  const box = note.closest("[data-yore-widget]") ?? note;
+  const r = box.getBoundingClientRect();
+  return [Math.round(r.left - origin.left), Math.round(r.top - origin.top)];
+}
+const noteBefore = evaluate(noteAt);
 await dragAt([75, 237], [400, 285]);
 await sleep(400);
-assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
-results.push("drag-and-drop: a pressed ListBox row drags to the other list; the note drags");
+const noteAfter = evaluate(noteAt);
+assert.ok(noteBefore && noteAfter, `the note: ${noteBefore} → ${noteAfter}`);
+assert.ok(
+  noteAfter[0] - noteBefore[0] > 250 && noteAfter[1] - noteBefore[1] > 30,
+  `the note moved: ${noteBefore} → ${noteAfter}`,
+);
+// A handler's crash shows a BSOD over the desktop, not in the run window.
+assert.doesNotMatch(
+  evaluate(() => document.body.innerText),
+  /A problem has been detected/,
+);
+results.push(
+  `drag-and-drop: a pressed ListBox row drags to the other list; the note drags ${noteBefore} → ${noteAfter}`,
+);
 
 // ── Bill Splitter: people, items, tip, save / new / open, the clipboard ──
 await evaluate(async () => {
@@ -622,6 +808,270 @@ await click("Copy Summary");
 await until("copied", () => /Copied the summary|Clipboard/.test(window.__smokeRunText()));
 results.push(
   `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
+);
+
+// ── G6a: Http.fetch of the desktop's own icon catalogue ─────────────────
+await start("glyph-finder.wrench");
+const all = await until("the catalogue", () =>
+  Number(window.__smokeRunText().match(/(\d+) glyphs/)?.[1] ?? 0) > 1000
+    ? window.__smokeRunText().match(/(\d+) glyphs/)[1]
+    : null,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "search");
+const found = await until("the search", () => {
+  const n = Number(window.__smokeRunText().match(/(\d+) glyphs?/)?.[1] ?? 0);
+  return n > 0 && n < 1000 ? n : null;
+});
+results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
+
+// ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
+await start("beat-box.wrench");
+ab("press", "Enter"); // the Default button: Play
+await until("playing", () => /Stop/.test(window.__smokeRunText()));
+await sleep(1500);
+const audioState = evaluate(async () => {
+  const audio = await import("/sdk/platform/audio.ts");
+  return audio.audioState();
+});
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+ab("press", "Enter");
+await until("stopped", () => /Play/.test(window.__smokeRunText()));
+results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
+
+// ── G1.4: Todo (Code) — no designed form; Main.run() builds its window ──
+// The window has no run-window frame name: it is found by its title.
+function codeWindow(label) {
+  return [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+}
+function codeWindowText(label) {
+  const win = [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+  if (!win) return "";
+  let text = win.innerText + "\n";
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.shadowRoot) {
+        text += child.shadowRoot.textContent + "\n";
+        walk(child.shadowRoot);
+      }
+      walk(child);
+    }
+  };
+  walk(win);
+  return text;
+}
+// The centre of the n-th element in window `label` that `match` picks.
+function codeWindowPoint(label, kind, nth) {
+  const win = [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+  const found = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      const hit =
+        kind === "input"
+          ? child.tagName === "INPUT" && child.type !== "checkbox"
+          : kind === "checkbox"
+            ? child.tagName === "INPUT" && child.type === "checkbox"
+            : child.tagName === "BUTTON" && child.textContent.trim() === kind;
+      if (hit) found.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const r = found[nth]?.getBoundingClientRect();
+  return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null;
+}
+async function clickCode(label, kind, nth = 0) {
+  const at = evaluate(codeWindowPoint, label, kind, nth);
+  assert.ok(at, `no ${kind} #${nth} in ${label}`);
+  ab("mouse", "move", String(at[0]), String(at[1]));
+  ab("mouse", "down");
+  ab("mouse", "up");
+  await sleep(500);
+}
+ab("eval", `window.__smokeCodeText = ${codeWindowText}; true`);
+evaluate(killWrench);
+await sleep(500);
+await evaluate(openSample, "todo-code.wrench");
+await sleep(2500);
+ab("press", "F5");
+await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+// Earlier samples leave the window cascade low enough that the bottom row can
+// fall below the viewport: drag the window up by its titlebar first.
+{
+  const top = evaluate(() => {
+    const w = [...document.querySelectorAll(".yore-window")].find(
+      (x) => (x.getAttribute("label") ?? "") === "Todo",
+    );
+    const r = w?.getBoundingClientRect();
+    return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + 10)] : null;
+  });
+  assert.ok(top, "no Todo window");
+  ab("mouse", "move", String(top[0]), String(top[1]));
+  ab("mouse", "down");
+  ab("mouse", "move", String(top[0]), "40");
+  ab("mouse", "up");
+  await sleep(300);
+}
+await clickCode("Todo", "input");
+ab("keyboard", "type", "Buy milk");
+ab("press", "Enter");
+await until("Buy milk added", () =>
+  /Buy milk[\s\S]*4 things left/.test(window.__smokeCodeText("Todo")),
+);
+await clickCode("Todo", "checkbox", 0);
+await until("one ticked", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+await clickCode("Todo", "Clear Done");
+await until("cleared", () => !/Draw a window in code/.test(window.__smokeCodeText("Todo")));
+assert.doesNotMatch(
+  evaluate(() => document.body.innerText),
+  /A problem has been detected/,
+);
+// Closing the program's only window ends the run.
+const closeBox = evaluate(() => {
+  const w = [...document.querySelectorAll(".yore-window")].find(
+    (x) => (x.getAttribute("label") ?? "") === "Todo",
+  );
+  const r = w
+    ?.querySelector('[aria-label="Close"], [title="Close"], yore-close, .yore-close')
+    ?.getBoundingClientRect();
+  return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null;
+});
+ab("mouse", "move", String(closeBox[0]), String(closeBox[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("the Todo window gone", () => !window.__smokeCodeText("Todo"));
+assert.equal(evaluate(codeWindow, "Todo") ?? null, null);
+results.push(
+  "todo-code: Main.run() builds its window; Enter adds, a tick counts, Clear Done clears; closing the window ends the run",
+);
+
+// ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
+await start("chat-room.wrench");
+await until(
+  "joined",
+  () => /Nobody else|other (person|people)/.test(window.__smokeRunText()),
+  30000,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "hello from the smoke");
+ab("press", "Enter"); // the Default button: Send
+await until("our own line, looped back", () =>
+  /: hello from the smoke/.test(window.__smokeRunText()),
+);
+results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
+
+// ── Phone Book (F12): a project that imports the Contacts library ──────
+await evaluate(async () => {
+  const vfs = await import("/sdk/system/files.ts");
+  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Libraries"])
+    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+  const text = await (await fetch("/apps/wrench/samples/contacts-library.wrench")).text();
+  await vfs.write("/Home/Library/Wrench/Libraries/Contacts.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  if (await vfs.exists("/Home/Documents/Contacts.json"))
+    await vfs.remove("/Home/Documents/Contacts.json");
+  return true;
+});
+await start("phone-book.wrench");
+await until("the book", () => /0 contacts/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("keyboard", "type", "Ada Lovelace");
+evaluate(focusField, 1);
+ab("keyboard", "type", "555-0101");
+await click("Add");
+await until("the contact, through the library", () =>
+  /Ada Lovelace — 555-0101[\s\S]*1 contact\b/.test(window.__smokeRunText()),
+);
+results.push("phone-book: imports the Contacts library; Add stores a contact through it");
+
+// ── Dinner Review (F15.5): UserControls from a Controls pack ──────────
+await evaluate(async () => {
+  const vfs = await import("/sdk/system/files.ts");
+  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Controls"])
+    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+  const text = await (await fetch("/apps/wrench/samples/review-controls.wrench")).text();
+  await vfs.write("/Home/Library/Wrench/Controls/Review Controls.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  return true;
+});
+await start("dinner-review.wrench");
+// Service's stored value (3) and Noise's (4) reached them before Load.
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*3 \/ 5[\s\S]*Noise/, "the pack's controls, stored");
+// Food's Rating is at (80, 20); its stars are 20 px Icons 26 px apart from (8, 10).
+await clickAt(80 + 8 + 3 * 26 + 10, 20 + 10 + 10);
+await until("the form heard the pack's Rating", () =>
+  /Food 4, service 3, noise 4/.test(window.__smokeRunText()),
+);
+results.push("dinner-review: Rating and Scale from a Controls pack; Changed reaches the form");
+
+// ── Sticky Notes (G3): the made-app contract ───────────────────────────
+await start("sticky-notes.wrench");
+await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));
+// Its Load handler put an icon in the tray (under the IDE's app while it runs).
+assert.ok(
+  await evaluate(async () => {
+    const tray = await import("/sdk/system/tray/internal/model.ts");
+    return tray.trayIcons.get().some((i) => i.id === "wrench:notes");
+  }),
+  "the run's tray icon",
+);
+await click("New Note", "f_board");
+await until("a note window", () =>
+  [...document.querySelectorAll('.yore-window[name^="wrench-run"]')].some((w) =>
+    (w.getAttribute("name") ?? "").endsWith(":f_note~1"),
+  ),
+);
+evaluate(killWrench);
+await sleep(800);
+// Made into an app: its URL scheme, its own file type and its verb.
+const made = await evaluate(async () => {
+  const text = await (await fetch("/apps/wrench/samples/sticky-notes.wrench")).text();
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const dr = await import("/sdk/wren/droplets.ts");
+  const project = pm.parseProject(text);
+  const r = await dr.makeApp({
+    sourceId: "smoke-sticky",
+    name: "Sticky Notes",
+    body: text,
+    icon: "note",
+    startMenu: false,
+    desktop: false,
+    app: pm.appSpecRecord(project.project.app),
+  });
+  const urls = await import("/sdk/system/urls.ts");
+  await urls.dispatchUrl("sticky:new");
+  return r.id;
+});
+// (A page-side count: an evaluated function cannot see this script.)
+ab(
+  "eval",
+  `window.__smokeNotes = () => [...document.querySelectorAll(".yore-window")].filter((w) => /:f_note~\\d+$/.test(w.getAttribute("name") ?? "")).length; true`,
+);
+await until("sticky:new opened a note", () => window.__smokeNotes() >= 1);
+const answer = await evaluate(async (id) => {
+  const d = await import("/sdk/system/scripting/apps.ts");
+  const perms = await import("/sdk/system/scripting.ts");
+  await perms.setPermission(id, "always");
+  return d.tell(id, "newNote", { text: "from the smoke" });
+}, made);
+assert.match(String(answer), /\/Sticky Notes\/Note \d+\.sticky$/, `newNote answered ${answer}`);
+await until("the verb opened a second note", () => window.__smokeNotes() >= 2);
+await evaluate(async (id) => (await import("/sdk/system/apps.ts")).killApp(id), made);
+results.push(
+  "sticky-notes: Run puts its icon in the tray and New Note opens a copy of Note; made into an app, sticky:new and the newNote verb each open a note",
 );
 
 evaluate(killWrench);

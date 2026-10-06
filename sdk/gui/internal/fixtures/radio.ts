@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Radio } from "../widgets/radio.ts";
 import { Column } from "../widgets/column.ts";
 
@@ -7,7 +8,7 @@ export function radioFixture(multipleChecked = false) {
     .h(80)
     .gap(6)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 });
+    .background(Color.rgb(255, 255, 255));
   const radios = [new Radio(true), new Radio(multipleChecked), new Radio(), new Radio(true)];
   radios.forEach((radio, index) =>
     radio

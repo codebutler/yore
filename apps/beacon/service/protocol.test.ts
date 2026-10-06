@@ -1,12 +1,16 @@
 import { test, expect } from "bun:test";
 import { makeEvent, verifyEvent, eventId, canonicalize, EVENT_KINDS } from "./protocol.ts";
 import { generateKeypair, signBytes } from "../../../sdk/system/identity/internal/keys.ts";
+import { bytesToHex } from "../../../sdk/std/hex.ts";
 
 // Generate a throwaway secp keypair + its raw-hex public key.
 function makeKeypair() {
   const kp = generateKeypair();
   const priv = kp.nostrPrivKey;
-  return { priv: (m: Uint8Array) => signBytes(priv, m), pubHex: kp.nostrPubkey };
+  return {
+    priv: async (m: Uint8Array) => bytesToHex(await signBytes(priv, m)),
+    pubHex: kp.nostrPubkey,
+  };
 }
 
 function postFields(pubHex: string, over = {}) {

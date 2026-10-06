@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import {
   FORM_MIN,
   applyRects,
   bringToFront,
   sendToBack,
-  FormParseError,
   addControl,
   blankForm,
   controlById,
@@ -38,9 +38,10 @@ import {
   isFlowed,
   flowOfControl,
   handlerOf,
+  setFormHandler,
   setHandler,
 } from "./form-model.ts";
-import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+import { CONTROL_TYPES } from "./controls/registry.ts";
 import { readYaml, writeYaml } from "./project-yaml.ts";
 /** A file's YAML as plain values, loosely typed like JSON.parse's. */
 const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
@@ -51,8 +52,8 @@ function parseForm(text: string): FormDoc {
 }
 
 function twoControls(): FormDoc {
-  const a = addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  const b = addControl(a.doc, "label", {
+  const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
+  const b = addControl(a.doc, "Label", {
     rect: { x: 200, y: 100, width: 80, height: 40 },
     id: "c_b",
   });
@@ -78,7 +79,7 @@ describe("blankForm / parse / serialize", () => {
       allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
-    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
   });
 
   test("serialize → parse round-trips byte-identically", () => {
@@ -143,26 +144,30 @@ describe("blankForm / parse / serialize", () => {
 
   test("a changed prop is written; set back to its default it is gone", () => {
     const doc = twoControls();
-    const changed = setFormProp(setProp(doc, "c_b", "fontSize", 20), "backColor", "#336699");
+    const changed = setFormProp(
+      setProp(doc, "c_b", "font", "default 20px"),
+      "backColor",
+      "#336699",
+    );
     const record = readFile(serializeForm(changed));
-    expect(record.controls[1].props).toEqual({ fontSize: 20 });
+    expect(record.controls[1].props).toEqual({ font: "default 20px" });
     expect(record.form.backColor).toBe("#336699");
-    const reset = setFormProp(setProp(changed, "c_b", "fontSize", 14), "backColor", null);
+    const reset = setFormProp(setProp(changed, "c_b", "font", "default 14px"), "backColor", null);
     expect(serializeForm(reset)).toBe(serializeForm(doc));
     expect(readFile(serializeForm(reset)).controls[1].props).toEqual({});
   });
 
   test("a control's colour pair is a { light, dark } mapping in the file", () => {
     const doc = setProp(
-      setProp(twoControls(), "c_b", "backColor", "#336699/#88aadd"),
+      setProp(twoControls(), "c_b", "background", "#336699/#88aadd"),
       "c_b",
-      "foreColor",
+      "foreground",
       "accent",
     );
     const record = readFile(serializeForm(doc));
     expect(record.controls[1].props).toEqual({
-      backColor: { light: "#336699", dark: "#88aadd" },
-      foreColor: "accent",
+      background: { light: "#336699", dark: "#88aadd" },
+      foreground: "accent",
     });
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });
@@ -177,10 +182,25 @@ describe("blankForm / parse / serialize", () => {
     expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
-  test("unknown control types are rejected with a readable error", () => {
-    const text = serializeForm(twoControls()).replace("type: label", "type: gizmo");
-    expect(() => parseForm(text)).toThrow(FormParseError);
-    expect(() => parseForm(text)).toThrow(/Unknown control type "gizmo"/);
+  test("a type no Toolbox control has is kept as it is (F15.1)", () => {
+    // A UserControl, or one a library provides that has not resolved: the
+    // file still opens, its props stay exactly as stored, and it writes back
+    // byte for byte.
+    const base = twoControls();
+    const text = serializeForm({
+      ...base,
+      controls: base.controls.map((c) =>
+        c.type === "Label" ? { ...c, type: "Gizmo", props: { stars: 4 } } : c,
+      ),
+    });
+    const doc = parseForm(text);
+    const gizmo = doc.controls.find((c) => c.type === "Gizmo")!;
+    expect(gizmo.props).toEqual({ stars: 4 });
+    expect(serializeForm(doc)).toBe(text);
+    // A shape that is not a class name is still refused.
+    expect(() => parseForm(text.replace("type: Gizmo", "type: gizmo"))).toThrow(
+      /is not a control type name/,
+    );
   });
 
   test("bad names and shapes are rejected", () => {
@@ -196,7 +216,7 @@ describe("blankForm / parse / serialize", () => {
         controls: [
           {
             id: "x",
-            type: "button",
+            type: "Button",
             name: "go",
             x: 1,
             y: 2,
@@ -210,14 +230,14 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.form.name).toBe("Form1");
     expect(doc.form.resizable).toBe(true);
     expect(doc.form.titlebar).toBe(true);
-    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
       text: "go",
       enabled: true,
       visible: true,
-      fontSize: 14,
-      backColor: null,
+      font: "default 14px",
+      background: null,
       extra: "keep",
     });
   });
@@ -226,8 +246,8 @@ describe("blankForm / parse / serialize", () => {
     const dup = writeYaml({
       form: {},
       controls: [
-        { id: "x", type: "button", name: "a", x: 0, y: 0, width: 50, height: 25 },
-        { id: "x", type: "button", name: "b", x: 0, y: 0, width: 50, height: 25 },
+        { id: "x", type: "Button", name: "a", x: 0, y: 0, width: 50, height: 25 },
+        { id: "x", type: "Button", name: "b", x: 0, y: 0, width: 50, height: 25 },
       ],
     });
     expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
@@ -272,14 +292,14 @@ describe("blankForm / parse / serialize", () => {
 describe("naming", () => {
   test("nextName counts per stem, lowercase-first, and skips what the form uses", () => {
     const doc = twoControls();
-    expect(nextName("button", doc)).toBe("button2");
-    expect(nextName("label", doc)).toBe("label2");
-    expect(nextName("hslider", doc)).toBe("hSlider1");
+    expect(nextName("Button", doc)).toBe("button2");
+    expect(nextName("Label", doc)).toBe("label2");
+    expect(nextName("Slider", doc)).toBe("slider1");
     const renamed = renameControl(doc, "c_a", "button3");
-    expect(nextName("button", renamed)).toBe("button1");
+    expect(nextName("Button", renamed)).toBe("button1");
     // A member the form's code declares is taken too.
     const coded = setCode(doc, "class Form1 is Form {\n  button2() {}\n}\n");
-    expect(nextName("button", coded)).toBe("button3");
+    expect(nextName("Button", coded)).toBe("button3");
   });
 
   test("validateControlName: lowercase-first, per form, not a Form member or a keyword", () => {
@@ -316,20 +336,20 @@ describe("naming", () => {
 
 describe("edit operations", () => {
   test("addControl names, sizes, and clamps a click-to-place; the registry's size is the default", () => {
-    const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
+    const { doc, control } = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 } });
     expect(control.name).toBe("button1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
     expect(control.props).toMatchObject({ text: "button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
-    expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
+    expect(BUILTIN_CONTROLS.type("Button").defaultSize).toEqual({ width: 100, height: 30 });
   });
 
   test("addControl keeps a draw-to-size rect, clamped to the form and the type's minimum", () => {
-    const drawn = addControl(blankForm(), "label", {
+    const drawn = addControl(blankForm(), "Label", {
       rect: { x: 450, y: 300, width: 200, height: 2 },
     });
     expect(drawn.control).toMatchObject({ x: 280, y: 300, width: 200, height: 10 });
-    const edge = addControl(blankForm(), "button", { rect: { x: 470, y: 310 } });
+    const edge = addControl(blankForm(), "Button", { rect: { x: 470, y: 310 } });
     expect(edge.control).toMatchObject({ x: 380, y: 290, width: 100, height: 30 });
   });
 
@@ -384,7 +404,7 @@ describe("edit operations", () => {
 describe("z-order, rects, lock", () => {
   test("bring to front / send to back reorder only, keeping tabIndex and relative order", () => {
     let doc = twoControls();
-    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
     const front = bringToFront(doc, ["c_a", "c_b"]);
     expect(front.controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
     expect(front.controls.map((c) => c.tabIndex)).toEqual([2, 0, 1]);
@@ -415,34 +435,126 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES)
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
-      "picture1",
+      "pictureBox1",
+      "canvas1",
       "label1",
-      "text1",
-      "group1",
+      "input1",
+      "textArea1",
+      "groupBox1",
       "button1",
-      "check1",
+      "checkbox1",
       "radio1",
-      "combo1",
-      "list1",
-      "hSlider1",
-      "vSlider1",
+      "comboBox1",
+      "listBox1",
+      "slider1",
       "image1",
       "progress1",
-      "dir1",
-      "file1",
+      "folderList1",
+      "fileList1",
       "shape1",
       "line1",
       "row1",
       "column1",
+      "cardTableBar1",
+      "cardTableButton1",
+      "documentTabs1",
+      "labeledToolButton1",
+      "navGroup1",
+      "segmented1",
+      "statusBar1",
+      "statusToggle1",
+      "tabs1",
+      "toolbar1",
+      "toolbarSeparator1",
+      "toolButton1",
+      "toolPalette1",
+      "viewToggle1",
+      "ghostButton1",
+      "iconButton1",
+      "printHost1",
+      "searchField1",
+      "audioPlayer1",
+      "codeEditor1",
+      "console1",
+      "markdownView1",
+      "pdfPages1",
+      "pdfThumbnails1",
+      "richTextEditor1",
+      "slide1",
+      "videoPlayer1",
+      "webView1",
+      "cameraSource1",
+      "engineSurface1",
+      "flashConsole1",
+      "terminalSurface1",
+      "wasm4Console1",
+      "artboard1",
+      "box1",
+      "designSurface1",
+      "dockLayout1",
+      "fieldGroup1",
+      "fieldset1",
+      "formRow1",
+      "grid1",
+      "listDetail1",
+      "panel1",
+      "spacer1",
+      "splitView1",
+      "tabbedPane1",
+      "windowFramePreview1",
+      "dataTable1",
+      "fileTile1",
+      "iconGrid1",
+      "iconGridLabel1",
+      "listRow1",
+      "propertyGrid1",
+      "select1",
+      "selectList1",
+      "sidebar1",
+      "tree1",
+      "virtualList1",
+      "assistantCharacter1",
+      "cardTable1",
+      "glyph1",
+      "icon1",
+      "img1",
+      "lcdDevice1",
+      "vectorCanvas1",
+      "badge1",
+      "dot1",
+      "emptyState1",
+      "notice1",
+      "shareStatus1",
+      "statTile1",
+      "throbber1",
+      "sheet1",
+      "table1",
+      "tableBody1",
+      "tableCell1",
+      "tableHead1",
+      "tableHeaderCell1",
+      "tableRow1",
+      "article1",
+      "bold1",
+      "codeBlock1",
+      "fieldLabel1",
+      "heading1",
+      "inlineCode1",
+      "legend1",
+      "link1",
+      "paragraph1",
+      "sectionHeader1",
+      "span1",
+      "colorPicker1",
+      "colorPickerPanel1",
     ]);
     for (const c of doc.controls) {
-      const kind = controlType(c.type);
+      const kind = BUILTIN_CONTROLS.type(c.type);
       expect([c.width, c.height]).toEqual([kind.defaultSize.width, kind.defaultSize.height]);
       // Every prop the Properties window can edit has a stored default
-      // (geometry, name and tabIndex live on the spec; Font on its five keys).
+      // (geometry, name and tabIndex live on the spec).
       for (const spec of kind.props) {
-        if (["name", "left", "top", "width", "height", "tabIndex", "font"].includes(spec.key))
-          continue;
+        if (["name", "left", "top", "width", "height", "tabIndex"].includes(spec.key)) continue;
         expect(c.props).toHaveProperty(spec.key);
       }
       expect(kind.props.every((p) => p.description)).toBe(true);
@@ -454,10 +566,11 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES) {
       const instance = kind.build("design", kind.defaultProps(`${kind.namePrefix}1`));
       for (const [key, value] of Object.entries(kind.defaultProps("X"))) instance.set(key, value);
-      instance.set("fontName", "code");
-      instance.set("fontItalic", true);
-      instance.set("backColor", "#336699");
-      expect(instance.get("fontName")).toBe("code");
+      if (kind.props.some((p) => p.key === "font")) {
+        instance.set("font", "code 14px italic");
+        expect(instance.get("font")).toBe("code 14px italic");
+      }
+      if (kind.props.some((p) => p.key === "background")) instance.set("background", "#336699");
       instance.dispose();
     }
   });
@@ -477,37 +590,184 @@ describe("presentation", () => {
     expect(pathLabel(null)).toBe("Untitled.wrench");
   });
 
-  test("the registry ships the F1 + F3 controls in VB6's Toolbox order", () => {
+  test("the registry ships the Toolbox's controls in its order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
-      "picturebox",
-      "label",
-      "textbox",
-      "groupbox",
-      "button",
-      "checkbox",
-      "radio",
-      "combobox",
-      "listbox",
-      "hslider",
-      "vslider",
-      "image",
-      "progressbar",
-      "dirlist",
-      "filelist",
-      "shape",
-      "line",
-      "row",
-      "column",
+      "PictureBox",
+      "Canvas",
+      "Label",
+      "Input",
+      "TextArea",
+      "GroupBox",
+      "Button",
+      "Checkbox",
+      "Radio",
+      "ComboBox",
+      "ListBox",
+      "Slider",
+      "Image",
+      "Progress",
+      "FolderList",
+      "FileList",
+      "Shape",
+      "Line",
+      "Row",
+      "Column",
+      "CardTableBar",
+      "CardTableButton",
+      "DocumentTabs",
+      "LabeledToolButton",
+      "NavGroup",
+      "Segmented",
+      "StatusBar",
+      "StatusToggle",
+      "Tabs",
+      "Toolbar",
+      "ToolbarSeparator",
+      "ToolButton",
+      "ToolPalette",
+      "ViewToggle",
+      "GhostButton",
+      "IconButton",
+      "PrintHost",
+      "SearchField",
+      "AudioPlayer",
+      "CodeEditor",
+      "Console",
+      "MarkdownView",
+      "PdfPages",
+      "PdfThumbnails",
+      "RichTextEditor",
+      "Slide",
+      "VideoPlayer",
+      "WebView",
+      "CameraSource",
+      "EngineSurface",
+      "FlashConsole",
+      "TerminalSurface",
+      "Wasm4Console",
+      "Artboard",
+      "Box",
+      "DesignSurface",
+      "DockLayout",
+      "FieldGroup",
+      "Fieldset",
+      "FormRow",
+      "Grid",
+      "ListDetail",
+      "Panel",
+      "Spacer",
+      "SplitView",
+      "TabbedPane",
+      "WindowFramePreview",
+      "DataTable",
+      "FileTile",
+      "IconGrid",
+      "IconGridLabel",
+      "ListRow",
+      "PropertyGrid",
+      "Select",
+      "SelectList",
+      "Sidebar",
+      "Tree",
+      "VirtualList",
+      "AssistantCharacter",
+      "CardTable",
+      "Glyph",
+      "Icon",
+      "Img",
+      "LcdDevice",
+      "VectorCanvas",
+      "Badge",
+      "Dot",
+      "EmptyState",
+      "Notice",
+      "ShareStatus",
+      "StatTile",
+      "Throbber",
+      "Sheet",
+      "Table",
+      "TableBody",
+      "TableCell",
+      "TableHead",
+      "TableHeaderCell",
+      "TableRow",
+      "Article",
+      "Bold",
+      "CodeBlock",
+      "FieldLabel",
+      "Heading",
+      "InlineCode",
+      "Legend",
+      "Link",
+      "Paragraph",
+      "SectionHeader",
+      "Span",
+      "ColorPicker",
+      "ColorPickerPanel",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
-      textbox: "Change",
-      combobox: "Change",
-      hslider: "Change",
-      vslider: "Change",
-      dirlist: "Change",
-      shape: undefined,
-      line: undefined,
+      Canvas: "Paint",
+      Input: "Input",
+      TextArea: "Input",
+      ComboBox: "Change",
+      ListBox: "Change",
+      Slider: "Input",
+      FolderList: "Change",
+      FileList: "Change",
+      Shape: "DragStart",
+      Line: "DragStart",
+      NavGroup: "Back",
+      Segmented: "Change",
+      StatusToggle: "Toggle",
+      Tabs: "Change",
+      ToolbarSeparator: "DragStart",
+      ViewToggle: "Change",
+      PrintHost: "DragStart",
+      FieldGroup: "Submit",
+      ListDetail: "DragStart",
+      Spacer: "DragStart",
+      SplitView: "DragStart",
+      TabbedPane: "Change",
+      DataTable: "RowClick",
+      FileTile: "DragStart",
+      IconGrid: "Open",
+      IconGridLabel: "DragStart",
+      Select: "Change",
+      SelectList: "Change",
+      Sidebar: "Change",
+      Tree: "Select",
+      VirtualList: "DragStart",
+      AudioPlayer: "PlayingChange",
+      CodeEditor: "Change",
+      Console: "Submit",
+      MarkdownView: "DragStart",
+      RichTextEditor: "Input",
+      VideoPlayer: "PlayingChange",
+      WebView: "Load",
+      ColorPicker: "Change",
+      ColorPickerPanel: "Change",
+      Artboard: "SurfaceResize",
+      WindowFramePreview: "TitlebarPress",
+      PropertyGrid: "Edit",
+      ToolPalette: "Pick",
+      DockLayout: "LayoutChange",
+      DesignSurface: "Change",
+      DocumentTabs: "Activate",
+      SearchField: "Input",
+      CardTable: "Move",
+      CardTableBar: "DragStart",
+      LcdDevice: "Action",
+      VectorCanvas: "VectorPointer",
+      Sheet: "CellCommit",
+      CameraSource: "DragStart",
+      EngineSurface: "Status",
+      FlashConsole: "OpenFileRequested",
+      PdfPages: "Load",
+      PdfThumbnails: "DragStart",
+      Slide: "PlayLink",
+      TerminalSurface: "Data",
+      Wasm4Console: "OpenFileRequested",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";
@@ -515,7 +775,19 @@ describe("presentation", () => {
       expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);
       expect(kind.minSize.height).toBeLessThanOrEqual(kind.defaultSize.height);
     }
-    expect(() => controlType("gizmo")).toThrow(/Unknown control type/);
+    // A type the project does not have is a placeholder: drawn in the
+    // designer, refused when the program runs.
+    const missing = BUILTIN_CONTROLS.type("Gizmo");
+    expect([BUILTIN_CONTROLS.has("Gizmo"), missing.label, missing.props, missing.events]).toEqual([
+      false,
+      "Gizmo",
+      [],
+      [],
+    ]);
+    expect(missing.defaultProps("gizmo1")).toEqual({});
+    missing.build("design", {}).dispose();
+    expect(() => missing.build("run", {})).toThrow(/not a control this project has/);
+    expect(BUILTIN_CONTROLS.find("listbox")?.type).toBe("ListBox");
   });
 });
 
@@ -523,16 +795,16 @@ describe("F5 names and tab order", () => {
   test("a form cannot take the scripting system's app classes when reserved", () => {
     const doc = blankForm();
     expect(() => renameForm(doc, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameForm(doc, "KeyEvent")).toThrow("already a name");
+    expect(() => renameForm(doc, "Form")).toThrow("already a name");
     expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
     // A control's lowercase name can never be a class: `mail` is fine.
-    const one = addControl(doc, "button", { rect: { x: 0, y: 0 } }).doc;
+    const one = addControl(doc, "Button", { rect: { x: 0, y: 0 } }).doc;
     expect(renameControl(one, one.controls[0]!.id, "mail").controls[0]!.name).toBe("mail");
   });
 
   test("setTabIndex renumbers every control around the new place (VB6)", () => {
     let doc = blankForm();
-    for (let i = 0; i < 3; i++) doc = addControl(doc, "button", { rect: { x: i * 10, y: 0 } }).doc;
+    for (let i = 0; i < 3; i++) doc = addControl(doc, "Button", { rect: { x: i * 10, y: 0 } }).doc;
     const [a, b, c] = doc.controls.map((ctl) => ctl.id);
     doc = setTabIndex(doc, c!, 0);
     expect(tabOrder(doc).map((ctl) => ctl.id)).toEqual([c, a, b]);
@@ -544,7 +816,7 @@ describe("F5 names and tab order", () => {
 
 describe("outline, stack placement, design-time flags", () => {
   function three(): FormDoc {
-    return addControl(twoControls(), "button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
+    return addControl(twoControls(), "Button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
   }
 
   test("placeInStack moves to an index among the others, keeping tabIndex", () => {
@@ -615,16 +887,16 @@ describe("outline, stack placement, design-time flags", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    let doc = addControl(blankForm(), "groupbox", {
+    let doc = addControl(blankForm(), "GroupBox", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "c_f",
     }).doc;
-    doc = addControl(doc, "radio", {
+    doc = addControl(doc, "Radio", {
       rect: { x: 10, y: 20, width: 100, height: 24 },
       id: "c_r",
       parent: "c_f",
     }).doc;
-    doc = addControl(doc, "button", { rect: { x: 350, y: 10 }, id: "c_b" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 350, y: 10 }, id: "c_b" }).doc;
     return doc;
   }
 
@@ -634,7 +906,7 @@ describe("containers (F8)", () => {
     expect(absoluteRect(doc, "c_r")).toEqual({ x: 110, y: 70, width: 100, height: 24 });
     expect(parentOf(doc, "c_r")).toBe("c_f");
     // Drawing into something that is not a container lands on the form.
-    const onButton = addControl(doc, "label", { rect: { x: 0, y: 0 }, parent: "c_b" });
+    const onButton = addControl(doc, "Label", { rect: { x: 0, y: 0 }, parent: "c_b" });
     expect(onButton.control.parent).toBeUndefined();
   });
 
@@ -668,7 +940,7 @@ describe("containers (F8)", () => {
   });
 
   test("z-order is per container", () => {
-    let doc = addControl(framed(), "label", {
+    let doc = addControl(framed(), "Label", {
       rect: { x: 0, y: 0 },
       id: "c_l",
       parent: "c_f",
@@ -707,35 +979,35 @@ describe("containers (F8)", () => {
 });
 
 test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
-  let doc = addControl(blankForm(), "groupbox", {
+  let doc = addControl(blankForm(), "GroupBox", {
     rect: { x: 0, y: 0, width: 200, height: 150 },
     id: "g",
   }).doc;
-  doc = addControl(doc, "radio", { rect: { x: 10, y: 20 }, id: "in", parent: "g" }).doc;
-  doc = addControl(doc, "radio", { rect: { x: 300, y: 20 }, id: "out" }).doc;
-  doc = setProp(setProp(doc, "in", "value", true), "out", "value", true);
+  doc = addControl(doc, "Radio", { rect: { x: 10, y: 20 }, id: "in", parent: "g" }).doc;
+  doc = addControl(doc, "Radio", { rect: { x: 300, y: 20 }, id: "out" }).doc;
+  doc = setProp(setProp(doc, "in", "checked", true), "out", "checked", true);
   const moved = reparentControls(doc, ["out"], "g", -290, 40);
-  expect(controlById(moved, "out")!.props.value).toBe(false);
-  expect(controlById(moved, "in")!.props.value).toBe(true);
+  expect(controlById(moved, "out")!.props.checked).toBe(false);
+  expect(controlById(moved, "in")!.props.checked).toBe(true);
   // Into a container with no choice yet, it keeps it.
-  const alone = reparentControls(setProp(doc, "in", "value", false), ["out"], "g", -290, 40);
-  expect(controlById(alone, "out")!.props.value).toBe(true);
+  const alone = reparentControls(setProp(doc, "in", "checked", false), ["out"], "g", -290, 40);
+  expect(controlById(alone, "out")!.props.checked).toBe(true);
 });
 
 describe("layout containers and anchors (F8)", () => {
   test("resizing the form moves anchored controls, and the contents of anchored containers", () => {
-    let doc = addControl(blankForm(), "button", {
+    let doc = addControl(blankForm(), "Button", {
       rect: { x: 380, y: 280, width: 90, height: 30 },
       id: "ok",
     }).doc;
     doc = setProp(doc, "ok", "anchor", "bottom right");
-    doc = addControl(doc, "groupbox", {
+    doc = addControl(doc, "GroupBox", {
       rect: { x: 10, y: 10, width: 200, height: 100 },
       id: "g",
     }).doc;
     // Fill across: follows both the form's left and right edges.
     doc = setProp(doc, "g", "widthSizing", "fill");
-    doc = addControl(doc, "label", {
+    doc = addControl(doc, "Label", {
       rect: { x: 150, y: 20, width: 40, height: 20 },
       id: "l",
       parent: "g",
@@ -751,11 +1023,11 @@ describe("layout containers and anchors (F8)", () => {
   });
 
   test("a control in a Row is flowed; the Row's children do not anchor", () => {
-    let doc = addControl(blankForm(), "row", {
+    let doc = addControl(blankForm(), "Row", {
       rect: { x: 0, y: 0, width: 300, height: 40 },
       id: "r",
     }).doc;
-    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b", parent: "r" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b", parent: "r" }).doc;
     expect(isFlowed(doc, "b")).toBe(true);
     expect(isFlowed(doc, "r")).toBe(false);
     expect(flowOfControl(controlById(doc, "r"))?.direction).toBe("row");
@@ -767,39 +1039,99 @@ describe("layout containers and anchors (F8)", () => {
 describe("shared handlers", () => {
   function three(): FormDoc {
     let doc = blankForm();
-    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    doc = addControl(doc, "label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
-    return addControl(doc, "line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    doc = addControl(doc, "Label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
+    return addControl(doc, "Line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
-  test("controls of different types share one handler; the default is <Name>_<Event>", () => {
-    const doc = setHandler(three(), ["b1", "l1", "t1"], "Click", "digitClick");
-    expect(handlerOf(controlById(doc, "b1")!, "Click")).toEqual({
-      method: "digitClick",
-      shared: true,
-    });
-    expect(handlerOf(controlById(doc, "l1")!, "Click")).toEqual({
-      method: "digitClick",
-      shared: true,
-    });
+  test("controls of different types share one handler; an unwired event has none", () => {
+    const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1", "l1", "t1"], "Click", "digitClick");
+    expect(handlerOf(controlById(doc, "b1")!, "Click")).toBe("digitClick");
+    expect(handlerOf(controlById(doc, "l1")!, "Click")).toBe("digitClick");
     // A Line has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
-    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
-      method: "button1_GotFocus",
-      shared: false,
-    });
-    // Back to the default: the field goes away entirely.
-    const back = setHandler(doc, ["b1"], "Click", null);
+    // Nothing is wired by a method's name.
+    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toBeNull();
+    // Unwired: the field goes away entirely.
+    const back = setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", null);
     expect(controlById(back, "b1")!.handlers).toBeUndefined();
-    expect(setHandler(back, ["b1"], "Click", null)).toBe(back);
-    expect(() => setHandler(doc, ["b1"], "Click", "no good")).toThrow("method name");
+    expect(setHandler(BUILTIN_CONTROLS, back, ["b1"], "Click", null)).toBe(back);
+    expect(() => setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", "no good")).toThrow(
+      "method name",
+    );
+  });
+
+  test("the form's own events are wired in its handlers; they round-trip", () => {
+    const doc = setFormHandler(setFormHandler(three(), "Load", "loaded"), "Resize", "resized");
+    expect(handlerOf(doc.form, "Load")).toBe("loaded");
+    expect(serializeForm(doc)).toContain("handlers:\n    Load: loaded\n    Resize: resized");
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+    const none = setFormHandler(setFormHandler(doc, "Load", null), "Resize", null);
+    expect(none.form.handlers).toBeUndefined();
+    expect(() => setFormHandler(doc, "Load", "no good")).toThrow("method name");
   });
 
   test("handlers round-trip through the form record; a bad one is refused", () => {
-    const doc = setHandler(three(), ["b1"], "Click", "digitClick");
+    const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1"], "Click", "digitClick");
     expect(parseForm(serializeForm(doc))).toEqual(doc);
     const bad = readFile(serializeForm(doc));
     bad.controls[0].handlers.Click = "1x";
     expect(() => parseForm(writeYaml(bad))).toThrow("method name");
+  });
+});
+
+describe("slots (@wren-slot)", () => {
+  function split() {
+    let doc = blankForm();
+    doc = addControl(doc, "SplitView", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "s",
+    }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 4, y: 4 }, id: "a", parent: "s" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 4, y: 4 }, id: "b", parent: "s", slot: "b" }).doc;
+    return doc;
+  }
+
+  test("a control drawn into a container with slots sits in one: the first by default", () => {
+    const doc = split();
+    expect(controlById(doc, "a")!.slot).toBe("a");
+    expect(controlById(doc, "b")!.slot).toBe("b");
+  });
+
+  test("the slot is saved and read back; one the container lacks is its first", () => {
+    const doc = split();
+    expect(parseForm(serializeForm(doc)).controls.map((c) => c.slot)).toEqual([
+      undefined,
+      "a",
+      "b",
+    ]);
+    const bad = serializeForm(doc).replace("slot: b", "slot: nowhere");
+    expect(controlById(parseForm(bad), "b")!.slot).toBe("a");
+  });
+
+  test("moving to the other slot, or out of the container, rewrites the slot", () => {
+    const doc = reparentControls(split(), ["a"], "s", 0, 0, "b");
+    expect(controlById(doc, "a")!.slot).toBe("b");
+    const out = reparentControls(doc, ["a"], null);
+    expect(controlById(out, "a")!.slot).toBeUndefined();
+    expect(controlById(out, "a")!.parent).toBeUndefined();
+  });
+});
+
+describe("controls a container lays out (Row, Column, Toolbar)", () => {
+  test("are saved without Left/Top, and read back at 0, 0 whatever the file says", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Toolbar", {
+      rect: { x: 0, y: 0, width: 300, height: 30 },
+      id: "bar",
+    }).doc;
+    doc = addControl(doc, "ToolButton", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
+    const text = serializeForm(doc);
+    const record = text.slice(text.indexOf("id: b1"));
+    expect(record.slice(0, record.indexOf("props"))).not.toMatch(/\n\s+[xy]: /);
+    expect(controlById(parseForm(text), "b1")).toMatchObject({ x: 0, y: 0 });
+    const indent = /id: b1\n(\s+)type/.exec(text)![1];
+    const stale = text.replace("id: b1\n", `id: b1\n${indent}x: 88\n${indent}y: 7\n`);
+    expect(controlById(parseForm(stale), "b1")).toMatchObject({ x: 0, y: 0 });
   });
 });

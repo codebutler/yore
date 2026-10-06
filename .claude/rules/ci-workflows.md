@@ -72,7 +72,10 @@ run on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
 lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
 They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
 wall time there can be several times its time on an idle 2-CPU box. Size
-test timeouts for that (see the Wren tests' comments).
+test timeouts for that (see the Wren tests' comments). `bun run test`
+(`scripts/test.mjs`) reruns, once and serially, the files of tests that
+failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
+retry; an assertion failure is never retried, however slow.
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
@@ -148,19 +151,36 @@ No pin needed (no ambient-node step):
 
 ## Catalog rebuild (blog feed + help index)
 
-`rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
-job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
-a burst of merges cancels the in-flight rebuild and starts over from the
-latest main. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
-and pushes a `chore:` commit if either file changed. No-op if they are
-already current (so a bot commit does not loop).
+`rebuild-catalogs.yml` runs on `push` to `main` and `wrench-integration`
+(plus manual dispatch). One job per branch, concurrency group
+`rebuild-catalogs-<branch>` with `cancel-in-progress: true` — a burst of
+merges cancels the in-flight rebuild and starts over from the branch's
+latest commit. It regenerates `blog/feed.xml` (on `main` only) and
+`apps/help/sdk-index.json` (Help's API Reference catalog: every public module in TypeScript and Wren,
+built by `scripts/help-reference.ts` from the TypeScript source and the Wren
+bindings IR — compact JSON, ignored by oxfmt) and pushes a `chore:` commit to
+the same branch if either file changed. No-op if they are already current (so
+a bot commit does not loop). `wrench-integration` is covered because the
+reference documents the Wren bindings, which change there first; the Default
+Rules ruleset only protects the default branch, so the deploy key's push to
+`wrench-integration` needs no bypass. Both branches commit `sdk-index.json`,
+so a main → wrench-integration sync can conflict on it: take either side —
+the job regenerates it after the merge is pushed. The feed stays `main`-only
+so it never conflicts.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
 gone. Local `bun run build:blog-feed` / `bun run build:help-index` still
 exist for inspection; do not `git add` the output on a feature branch.
 
-This job pushes directly to main. The Default Rules ruleset therefore has to:
+The job also runs `bun run report:wrench-coverage`
+(`scripts/report-wrench-app-coverage.mjs`) with `continue-on-error: true`, so
+the Wrench coverage-track numbers (docs/wrench/app-coverage.json) show up in
+CI output on every push without ever gating the job — it writes nothing to
+disk and commits nothing.
+
+This job pushes directly to main (and wrench-integration). For main, the
+Default Rules ruleset therefore has to:
 
 1. **Not** require `check (check:blog-feed, xs)` or `check (check:help-index, xs)`
    — those jobs no longer exist, and leaving them required parks every PR on
@@ -217,9 +237,11 @@ needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
 the job log shows) — that reproduces the runner's apt view.
 
-`e2e.yml` runs on `pull_request_target`, so a PR executes the **default
-branch's (`main`'s)** workflow file with the PR head's scripts, whatever the
-PR's base is. Measured on #1132: base `wrench-integration`, whose e2e.yml
+`e2e.yml` (and `ci.yml`) run on `pull_request_target`, so a PR executes the
+**default branch's (`main`'s)** workflow file with the PR head's scripts,
+whatever the PR's base is. That is why every `bun test` in `ci.yml` goes
+through a package script (`bun run test`, `bun run test:renderer`, both
+`scripts/test.mjs`): the PR controls the script, not the step. Measured on #1132: base `wrench-integration`, whose e2e.yml
 already carried new job settings, yet the run received `main`'s job list.
 Anything a PR must control goes in a checked-out file, not the workflow
 (run-parallel's memory estimates live in `scripts/e2e/memory-estimates.mjs`
@@ -245,7 +267,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/presence/internal/protocol.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/yorenet/internal/**` (the fabric moved there in G6b) + `sdk/system/presence/internal/protocol.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 

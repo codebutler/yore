@@ -21,6 +21,8 @@ export interface AppRegistryEntry {
   readonly scriptClass?: string;
   readonly verbs?: Record<string, unknown>;
   readonly events?: Record<string, unknown>;
+  /** The app's own Wren module's source (AppManifest.wrenModule). */
+  readonly wrenModule?: () => Promise<string>;
 }
 export type AppsRegistry = Record<string, AppRegistryEntry>;
 

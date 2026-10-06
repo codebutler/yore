@@ -94,3 +94,68 @@ test("a fold runs from the end of its first line to its last line", () => {
   expect(doc.sliceString(all.to, all.to + 1)).toBe("}");
   expect(all.to).toBe(doc.length - 1);
 });
+
+// ── Wren syntax colouring of type annotations ──────────────────────────────
+
+import { wrenStreamParser } from "./code-editor-vendor.ts";
+import type { StringStream } from "@codemirror/language";
+
+/** The keywords the Wren tokenizer colours in `source`, line by line, driven
+ *  through the parts of CodeMirror's StringStream it uses. */
+function wrenKeywords(source: string): string[][] {
+  const state = wrenStreamParser.startState!(2);
+  return source.split("\n").map((line) => {
+    const stream = {
+      string: line,
+      pos: 0,
+      start: 0,
+      sol() {
+        return this.pos === 0;
+      },
+      next() {
+        return this.string[this.pos++];
+      },
+      match(re: RegExp) {
+        const m = re.exec(this.string.slice(this.pos));
+        if (!m || m.index !== 0) return null;
+        this.pos += m[0].length;
+        return m;
+      },
+      current() {
+        return this.string.slice(this.start, this.pos);
+      },
+    };
+    const out: string[] = [];
+    while (stream.pos < line.length) {
+      stream.start = stream.pos;
+      const style = wrenStreamParser.token(stream as unknown as StringStream, state);
+      if (style === "keyword") out.push(stream.current());
+    }
+    return out;
+  });
+}
+
+test("the annotation words are keywords in a type and names elsewhere", () => {
+  expect(wrenKeywords("  find(name as String) as Contact or Null {")).toEqual([["as", "as", "or"]]);
+  expect(wrenKeywords("class Stack(of T) is Store(of T) {")).toEqual([["class", "of", "is", "of"]]);
+  expect(wrenKeywords("  map(of U)(fn as Fn(T) as U) as List(of U) { _items }")).toEqual([
+    ["of", "as", "as", "as", "of"],
+  ]);
+  expect(wrenKeywords("list.each {|v as Num or String, i| v or i }")).toEqual([["as", "or"]]);
+  expect(wrenKeywords("for (c as Contact or Null in all) or")).toEqual([["for", "as", "or", "in"]]);
+  expect(wrenKeywords("record Contact { name as String, phone as String or Null }")).toEqual([
+    ["record", "as", "as", "or"],
+  ]);
+});
+
+test("`of`, `or` and `record` used as names stay names", () => {
+  expect(wrenKeywords("var or = 1\nvar record = or\nrecord.add(of)")).toEqual([
+    ["var"],
+    ["var"],
+    [],
+  ]);
+  expect(wrenKeywords("  add(of, or) { of + or }")).toEqual([[]]);
+  // A type ends with its line.
+  expect(wrenKeywords("var total as Num\nor")).toEqual([["var", "as"], []]);
+  expect(wrenKeywords("var n as Num = a\nb")).toEqual([["var", "as"], []]);
+});

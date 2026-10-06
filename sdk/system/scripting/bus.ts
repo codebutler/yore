@@ -28,6 +28,9 @@ import { YoreError } from "../../std/errors.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { PUBLIC_TOPICS, isEmittableByScript, isPublicTopic } from "./internal/system-events.ts";
+import { listEventTopics, validateArgs } from "./dictionary.ts";
+import { APPS } from "../apps.ts";
+import { programSpec, type Program } from "../program/internal/program.ts";
 
 /** How long a subscription lasts. */
 export interface SubscribeOptions {
@@ -120,11 +123,20 @@ export function onAny(
   }, options.signal);
 }
 
+/** Who is sending. */
+export interface EmitOptions {
+  /** The calling program (supplied for a script): an app's program may send
+   *  the topics its app declares. */
+  readonly program?: Program;
+}
+
 /**
  * Sends payload to every listener on topic (other scripts included).
  *
- * Aborts with `TOPIC_OWNED` for a topic the desktop or an app owns: those
- * events are theirs to send.
+ * Aborts with `TOPIC_OWNED` for a topic the desktop or another app owns:
+ * those events are theirs to send. A made app sends the events it declares
+ * (Project Properties ▸ Scripting), and their payload must hold what the
+ * declaration says (else `BAD_ARGS`).
  *
  * @example
  * ```wren
@@ -132,8 +144,12 @@ export function onAny(
  * Bus.emit("script.done", {"count": 3})
  * ```
  */
-export function emit(topic: string, payload?: JsonValue): void {
-  if (!isEmittableByScript(topic))
+export function emit(topic: string, payload?: JsonValue, options: EmitOptions = {}): void {
+  const app = options.program ? programSpec(options.program).app : "";
+  const own = app ? listEventTopics(APPS).get(topic) : undefined;
+  if (own && own.appId === app) {
+    validateArgs({ args: own.decl.payload }, payload ?? null, `${app} event ${own.eventName}`);
+  } else if (!isEmittableByScript(topic))
     throw new YoreError(
       `scripts cannot emit "${topic}": it is owned by the system or an app`,
       "TOPIC_OWNED",

@@ -17,7 +17,10 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "chomp", profile: "scene" });
+    host = ToyShell.makeWallpaperHost({
+      id: "chomp",
+      painter: new URL("./chomp-worker.ts", import.meta.url),
+    });
     host.requestQuit = stop;
     game = createGame(host);
   }

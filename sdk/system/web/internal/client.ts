@@ -8,7 +8,7 @@
 import { getActions, findPeerByPubkey } from "./lobby.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import {
   KIND_INFO,
   KIND_GET,

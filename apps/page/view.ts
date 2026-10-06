@@ -29,6 +29,7 @@ import {
   type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -147,10 +148,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       .icon(glyph)
       .tooltip(tip)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .selected(
-        computed(() => activeCmds.get().has(cmd)),
-        (s) => s.bg(accent(0.22)),
-      )
+      .bindSelected(computed(() => activeCmds.get().has(cmd)))
+      .selectedStyle(new Style().background(accent(0.22)))
       .onClick(() => opts.onCmd(cmd));
 
   const plainButton = (glyph: string, tip: string, fn: () => void) =>
@@ -207,7 +206,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .padX(10)
     .padY(4)
     .size(12)
-    .bg(accent(0.08))
+    .background(accent(0.08))
     .borderBottom(accent(0.3))
     .bindHidden(bannerHidden);
 
@@ -224,10 +223,10 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(editor)
     .child(floatLayer);
 
-  const statusWords = new Label().text("0 words").color(fg(0.85));
-  const statusChars = new Label().text("0 chars").color(fg(0.85));
-  const statusRead = new Label().text("0 min").color(fg(0.85));
-  const statusPath = new Label().text("").color(fg(0.55)).clip();
+  const statusWords = new Label().text("0 words").foreground(fg(0.85));
+  const statusChars = new Label().text("0 chars").foreground(fg(0.85));
+  const statusRead = new Label().text("0 min").foreground(fg(0.85));
+  const statusPath = new Label().text("").foreground(fg(0.55)).clip();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const counts = new Box().flexRow().gap(12).children([statusWords, statusChars, statusRead]);
   // Classic layout: counts left, path pushed to the right (space-between).
@@ -239,8 +238,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   root
     .flexCol()
     .fill()
-    .bg(bgWindow())
-    .color(fg())
+    .background(bgWindow())
+    .foreground(fg())
     .children([toolbar1, toolbar2, banner, editorHost, statusbar]);
 
   return {

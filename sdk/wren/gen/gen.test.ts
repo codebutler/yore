@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
 
@@ -124,6 +125,38 @@ describe("tags", () => {
     );
   });
 
+  test("@wren-slot names a Widget parameter's slot, with a label", () => {
+    const { tags, errors } = readTags(
+      [tag("wren-slot", "paneA a First pane"), tag("wren-slot", "paneB b")],
+      "member",
+      "sdk/x.ts: Split constructor",
+    );
+    expect(errors).toEqual([]);
+    expect(tags.slots).toEqual([
+      { param: "paneA", name: "a", label: "First pane" },
+      { param: "paneB", name: "b", label: "B" },
+    ]);
+    expect(readTags([tag("wren-slot", "paneA")], "member", "sdk/x.ts: f").errors[0]).toContain(
+      "takes a parameter's name, the slot's name (or key=listProperty) and a label",
+    );
+    expect(
+      readTags([tag("wren-slot", "x a"), tag("wren-slot", "y a")], "member", "sdk/x.ts: f")
+        .errors[0],
+    ).toContain('names the slot "a" twice');
+  });
+
+  test("a keyed @wren-slot names a list property whose values are the slots", () => {
+    const { tags, errors } = readTags(
+      [tag("wren-slot", "widget value=tabLabels Page")],
+      "member",
+      "sdk/x.ts: Tabbed.pane",
+    );
+    expect(errors).toEqual([]);
+    expect(tags.slots).toEqual([
+      { param: "widget", name: "", label: "Page", keyed: { param: "value", list: "tabLabels" } },
+    ]);
+  });
+
   test("@wren-tray marks a class for the component tray", () => {
     const { tags, errors } = readTags([tag("wren-tray")], "class", "sdk/x.ts: Signal");
     expect(errors).toEqual([]);
@@ -155,22 +188,51 @@ export function read(key: { a: number } | { b: string }): string {
     expect(found[0]).toContain("no one type alias names");
   });
 
-  test("a union of scalars is a oneOf; a named union of objects is one value", () => {
+  test("a union of scalars is a oneOf; a named union of objects is a record taken, a value returned", () => {
     const root = fixture({
       "sdk/greeter.ts": service(`/** A length: pixels or a unit. */
 export type Size = { readonly unit: "px"; readonly value: number } | { readonly unit: "auto" };
 /** Reads something. */
 export function read(key: string | number, size: number | Size, level: 1 | 2 | 3): string {
   return String(key) + String(size) + String(level);
+}
+/** The current size. */
+export function current(): Size {
+  return { unit: "auto" };
 }`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const fn = ir.modules[0]!.service!.functions[0]!;
-    expect(fn.params.map((p) => p.type)).toEqual([
+    const [read, current] = ir.modules[0]!.service!.functions;
+    // Taken: a Map literal of the variants' fields, each optional unless
+    // every variant has it; the variants' literals merge into an enum.
+    expect(read!.params.map((p) => p.type)).toEqual([
       { k: "oneOf", of: [{ k: "string" }, { k: "num" }] },
-      { k: "oneOf", of: [{ k: "num" }, { k: "value", cls: "Size" }] },
+      {
+        k: "oneOf",
+        of: [
+          { k: "num" },
+          {
+            k: "record",
+            fields: [
+              expect.objectContaining({
+                name: "unit",
+                type: { k: "enum", options: ["px", "auto"] },
+              }),
+              expect.objectContaining({ name: "value", type: { k: "num", optional: true } }),
+            ],
+            name: "Size",
+            union: { ts: "Size", file: "sdk/greeter.ts" },
+          },
+        ],
+      },
       { k: "int", literals: [1, 2, 3] },
     ]);
+    // The literals reach the descriptor for the editor's types; the wire
+    // stays an Int (the adapter narrows).
+    const emitted = [...emitProgram(ir).values()].join("\n");
+    expect(emitted).toContain(`"level": t.literals(t.int, [1,2,3])`);
+    // Returned: one value class.
+    expect(current!.returns).toEqual({ k: "value", cls: "Size" });
     const size = ir.modules[0]!.classes.find((c) => c.name === "Size")!;
     expect(size.union).toBe(true);
     expect(size.fields.map((f) => [f.name, f.type.optional ?? false])).toEqual([
@@ -183,12 +245,142 @@ export function read(key: string | number, size: number | Size, level: 1 | 2 | 3
     expect(
       problems({
         "sdk/greeter.ts": service(`/** Reads something.
- *  @wren-type key=text */
+ *  @wren-type key = Printable */
 export function read(key: string | number): string {
   return String(key);
 }`),
       }),
     ).toEqual([]);
+  });
+
+  test("@wren-type speaks the annotation notation (T7)", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** Reads something.
+ *  @wren-type side = "left" or "right"
+ *  @wren-type counts = Map(of String, Int)
+ *  @wren-type keys = List(of Printable) or Null */
+export function read(side: unknown, counts: unknown, keys: unknown): string {
+  return String(keys) + String(side) + String(counts);
+}`),
+    });
+    const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
+    expect(fn.params.map((p) => p.type)).toEqual([
+      { k: "enum", options: ["left", "right"] },
+      { k: "map", of: { k: "int" } },
+      { k: "list", of: { k: "text" }, optional: true },
+    ]);
+    // The retired t.* mini-language is refused, naming the notation.
+    expect(
+      problems({
+        "sdk/greeter.ts": service(`/** Reads something.
+ *  @wren-type key = list(num) */
+export function read(key: unknown): string {
+  return String(key);
+}`),
+      }).join(),
+    ).toContain("is not a type in the annotation notation");
+  });
+
+  test("an enum's options follow the source, not TypeScript's literal-creation order", () => {
+    const root = fixture({
+      // Generated first, so TypeScript makes the "padded" and "overlay"
+      // literal types before "inline" and orders any union of them that way.
+      "sdk/early.ts": service(`/** Its mode. */
+export function mode(): "padded" | "overlay" {
+  return "overlay";
+}`),
+      "sdk/greeter.ts": service(`type Variant = "inline" | "overlay" | "padded";
+/** Shows it. */
+export function show(variant?: Variant): string {
+  return variant ?? "inline";
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules.find((m) => m.module === "greeter")!.service!.functions[0]!;
+    expect(fn.params[0]!.type).toMatchObject({
+      k: "enum",
+      options: ["inline", "overlay", "padded"],
+    });
+  });
+
+  test("a String-keyed record of scalars is a map; of anything else it fails", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** Sends headers. */
+export function send(headers: Readonly<Record<string, string>>, counts: { [k: string]: number }, mixed: Record<string, string | number | boolean>, lists: Record<string, string[]>): void {
+  void headers;
+  void counts;
+  void mixed;
+  void lists;
+}`),
+    });
+    const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
+    expect(fn.params.map((p) => p.type)).toEqual([
+      { k: "map", of: { k: "string" } },
+      { k: "map", of: { k: "num" } },
+      { k: "map", of: { k: "oneOf", of: [{ k: "string" }, { k: "num" }, { k: "bool" }] } },
+      { k: "map", of: { k: "list", of: { k: "string" } } },
+    ]);
+    const found = problems({
+      "sdk/greeter.ts": service(`/** Sends mixed maps. */
+export function send(mixed: Record<string, string | string[]>): void {
+  void mixed;
+}`),
+    });
+    expect(found.length).toBe(1);
+    expect(found[0]).toContain("a Map's values must be scalars");
+  });
+
+  test("a Map of plain values converts each entry", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** A place. */
+export interface Place {
+  /** Its name. */
+  readonly name: string;
+  /** Its floor, when known. */
+  readonly floor?: number;
+}
+/** Where each person is. */
+export function where(): Record<string, Place> {
+  return {};
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules[0]!.service!.functions[0]!;
+    expect(fn.returns).toEqual({ k: "map", of: { k: "value", cls: "Place" } });
+    const emitted = [...emitProgram(ir).values()].join("\n");
+    expect(emitted).toContain("t.map(t.value(Place))");
+  });
+
+  test("a bus property is a read-only static property with an on<Name>Change function", () => {
+    const root = fixture({
+      "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "sdk/greeter.ts": service(`import { property } from "./system/bus.ts";
+/** The greeter's mood. */
+export const mood = property<"calm" | "busy">("t.mood", "calm");`),
+    });
+    const m = readProgram(root, findTaggedModules(root)).modules.find(
+      (x) => x.file === "sdk/greeter.ts",
+    )!;
+    expect(m.service!.props.map((p) => [p.name, p.type])).toEqual([
+      ["mood", { k: "enum", options: ["calm", "busy"] }],
+    ]);
+    const change = m.service!.functions.find((f) => f.name === "onMoodChange")!;
+    expect(change.busChange).toBe("mood");
+    expect(change.params.map((p) => p.context ?? p.type.k)).toEqual(["fn", "signal"]);
+    const sample = m.classes.find((c) => c.name === "MoodChangeEvent")!;
+    expect(sample.fields.map((f) => [f.name, !!f.type.optional])).toEqual([
+      ["value", false],
+      ["previous", true],
+    ]);
   });
 
   test("unknown is not a wire type", () => {
@@ -340,18 +532,28 @@ export class Label extends Base {
       ["Click", "BaseClickEvent", false],
       ["Input", "BaseInputEvent", true],
     ]);
-    expect(ui.classes.find((c) => c.name === "BaseInputEvent")!.fields.map((f) => f.name)).toEqual([
-      "value",
-    ]);
+    // Every event sample carries `source`: the object whose event it is,
+    // named (not imported) as the classes that fire it share — the sample's
+    // type parameter, bounded by that class (`BaseInputEvent(of T as Base)`).
+    const input = ui.classes.find((c) => c.name === "BaseInputEvent")!;
+    expect(input.fields.map((f) => f.name)).toEqual(["value", "source"]);
+    expect(input.typeParams).toEqual([{ name: "T", bound: "Base" }]);
+    expect(input.fields[1]!.type).toEqual({
+      k: "handle",
+      cls: "Base",
+      byName: true,
+      optional: true,
+      param: "T",
+    });
   });
 
-  test("a deferred member is left out; a stale deferral is an error", () => {
-    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.children"] });
+  test("a member on the not-generated list is left out; a stale entry is an error", () => {
+    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
     const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
     expect(base.methods.map((m) => m.name)).not.toContain("children");
-    expect(() => readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.gone"] })).toThrow(
-      '"Base.gone" matches nothing any more',
-    );
+    expect(() =>
+      readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] }),
+    ).toThrow('"Base.gone" matches nothing any more');
   });
 });
 

@@ -31,7 +31,6 @@ import {
   TabbedPane,
   each,
   foregroundColor as fg,
-  windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
@@ -80,19 +79,6 @@ function appGlyph(icon: string) {
   return icon.startsWith("data:")
     ? new Img().src(icon).w(24).h(24)
     : new Icon(icon.replace(/^px-/, "")).size(22);
-}
-
-function section(icon: string, title: string, body: Box): Panel {
-  return new Panel()
-    .gap(0)
-    .padX(0)
-    .padY(0)
-    .border(fg(0.15))
-    .rounded(3)
-    .clip()
-    .bg(bgWindow())
-    .headerBand([new Icon(icon).w(16).h(16), new Label().text(title).weight(700)])
-    .child(body);
 }
 
 function buildSettingsPane(opts: ExecutorHubOpts): Box {
@@ -171,7 +157,10 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
     .child(
-      new Para("Switching window mode restarts any running Mac.").m(0).size(12).color(fg(0.55)),
+      new Para("Switching window mode restarts any running Mac.")
+        .m(0)
+        .size(12)
+        .foreground(fg(0.55)),
     );
 
   const engineBody = new Box()
@@ -195,15 +184,15 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .scrollY()
     .gap(10)
     .p(10)
-    .child(section("monitor", "Desktop", desktopBody))
-    .child(section("cpu", "Engine", engineBody))
+    .child(new Panel().section("monitor", "Desktop").child(desktopBody))
+    .child(new Panel().section("cpu", "Engine").child(engineBody))
     .child(
       new Para(
         "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",
       )
         .m(0)
         .size(12)
-        .color(fg(0.55)),
+        .foreground(fg(0.55)),
     );
 }
 
@@ -215,19 +204,19 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
       { value: "compat", label: "Compatibility Database" },
       { value: "settings", label: "Settings" },
     ],
-    current,
-  );
+    { variant: "connected" },
+  )
+    .bindValue(current)
+    .onChange((value) => current.set(value));
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
   const list = new Box().flexCol().grow().minW(0).scrollY();
   each(
     opts.apps,
     (app) =>
-      new ListRow({
-        leading: appGlyph(app.icon),
-        borderBottom: true,
-        onClick: () => opts.onLaunch(app),
-      }).children([new Label().grow().minW(0).text(app.name)]),
+      new ListRow({ leading: appGlyph(app.icon), borderBottom: true })
+        .onClick(() => opts.onLaunch(app))
+        .children([new Label().grow().minW(0).text(app.name)]),
     list,
   );
   const hint = new Para(
@@ -237,7 +226,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .padX(10)
     .padY(6)
     .size(12)
-    .color(fg(0.55));
+    .foreground(fg(0.55));
   const appsPane = new Box().flexCol().grow().minW(0).child(list).child(hint);
 
   // ── Compatibility Database: the existing compat view (a placeable Box) ──
@@ -249,13 +238,13 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
   const footer = new StatusBar().child(
-    new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
+    new Label().text("Settings apply on next Mac launch").size(12).foreground(fg(0.55)),
   );
 
   const root = window;
   // Inset from the window edge, so the tab frame does not double the
   // window's own border.
-  const sheet = new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes);
+  const sheet = new Box().flexCol().grow().minH(0).p(8).child(tabs);
   root.fill().minH(0).child(sheet).child(footer);
   return { root };
 }

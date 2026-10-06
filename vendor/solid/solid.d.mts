@@ -20,8 +20,27 @@ export function createSignal<T>(
   options?: SignalOptions<T>,
 ): [get: Accessor<T>, set: Setter<T>];
 
-export function createMemo<T>(fn: (prev: T | undefined) => T, value?: T): Accessor<T>;
-export function createRenderEffect<T>(fn: (prev: T | undefined) => T, value?: T): void;
+export interface MemoOptions<T> {
+  equals?: false | ((prev: T, next: T) => boolean);
+  name?: string;
+}
+export interface EffectOptions {
+  name?: string;
+}
+
+export function createMemo<T>(
+  fn: (prev: T | undefined) => T,
+  value?: T,
+  options?: MemoOptions<T>,
+): Accessor<T>;
+export function createRenderEffect<T>(
+  fn: (prev: T | undefined) => T,
+  value?: T,
+  options?: EffectOptions,
+): void;
+
+/** Runs fn as one update: signals set inside it notify once, after it returns. */
+export function batch<T>(fn: Accessor<T>): T;
 
 export function createRoot<T>(fn: (dispose: () => void) => T, detachedOwner?: Owner): T;
 export function onCleanup(fn: () => void): void;

@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { ManualUiScheduler } from "../ui-scheduler.ts";
 import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { expect, test } from "bun:test";
@@ -35,7 +36,7 @@ function fixture(
     .w(size)
     .h(size)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 })
+    .background(Color.rgb(255, 255, 255))
     .child(image);
   const surface = kit.MakeSurface(size, size)!,
     text = new SkiaText(kit, {}),
@@ -213,7 +214,7 @@ test("scrolling clips child paint and input at the padding edge inside the borde
   const host = fixture(image);
   let presses = 0;
   image.onClick(() => presses++);
-  host.root.overflow("auto").border({ rgb: [0, 0, 0], opacity: 1 });
+  host.root.overflow("auto").border(Color.rgb(0, 0, 0));
   try {
     host.mounted.flush();
     await host.tree.imageJobs.get(image.id);

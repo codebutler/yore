@@ -26,7 +26,7 @@ if (!fixture) {
   });
 } else {
   const calls: string[] = [];
-  let failStage: "menus" | "mode" | "property" | null = null;
+  let failStage: "menus" | "shell" | "property" | null = null;
   let stopFailure: unknown = null;
   let replaceDuringMenus = false;
   let replaceOnActiveFalse = false;
@@ -55,13 +55,6 @@ if (!fixture) {
       calls.push(`stop-app:${id}`);
       if (stopFailure) throw stopFailure;
     },
-  }));
-  mock.module("../sdk/system/wallpaper/internal/canvas-grid.ts", () => ({
-    enterSaverMode: () => {
-      calls.push("enter-mode");
-      if (failStage === "mode") throw new Error("mode failed");
-    },
-    exitSaverMode: () => void calls.push("exit-mode"),
   }));
   mock.module("../sdk/system/bus.ts", () => ({
     property: () => ({
@@ -114,7 +107,10 @@ if (!fixture) {
   }));
   mock.module("../sdk/platform/shell-state.ts", () => ({
     requestStartMenuClose: () => void calls.push("close-start"),
-    setSaverShellState: (active: boolean) => void calls.push(`shell:${active}`),
+    setSaverShellState: (active: boolean) => {
+      calls.push(`shell:${active}`);
+      if (active && failStage === "shell") throw new Error("shell failed");
+    },
   }));
 
   const runner = await import("./screensaver-runner.ts");
@@ -147,23 +143,23 @@ if (!fixture) {
   });
 
   test("throwing takeover setup rolls back exact focus and keyboard ownership", async () => {
-    failStage = "mode";
-    await expect(runner.runSaver("matrix", { keyboard: keyboard("mode") })).rejects.toThrow(
-      "mode failed",
+    failStage = "shell";
+    await expect(runner.runSaver("matrix", { keyboard: keyboard("shell") })).rejects.toThrow(
+      "shell failed",
     );
 
     expect(runner.isSaverActive()).toBe(false);
     expect(calls).toEqual([
-      "keyboard-on:mode",
+      "keyboard-on:shell",
       "close-menus",
       "close-start",
       "capture-focus",
       "context-shield",
       "mount-backdrop",
-      "enter-mode",
-      "exit-mode",
+      "shell:true",
+      "shell:false",
       "restore-focus",
-      "keyboard-off:mode",
+      "keyboard-off:shell",
     ]);
   });
 
@@ -178,7 +174,6 @@ if (!fixture) {
     expect(calls).toContain("active:true");
     expect(calls).toContain("active:false");
     expect(calls).toContain("shell:false");
-    expect(calls).toContain("exit-mode");
     expect(calls.at(-1)).toBe("keyboard-off:property");
   });
 
@@ -196,7 +191,6 @@ if (!fixture) {
     expect(runner.isSaverActive()).toBe(true);
     expect(calls.lastIndexOf("active:true")).toBeGreaterThan(calls.lastIndexOf("active:false"));
     expect(calls.lastIndexOf("shell:true")).toBeGreaterThan(calls.lastIndexOf("shell:false"));
-    expect(calls.lastIndexOf("enter-mode")).toBeGreaterThan(calls.lastIndexOf("exit-mode"));
     expect(calls).not.toContain("keyboard-off:rollback-replacement");
     runner.stopSaver();
   });
@@ -290,7 +284,6 @@ if (!fixture) {
     expect(runner.isInputShielded()).toBe(false);
     for (const call of [
       "shell:false",
-      "exit-mode",
       "active:false",
       "pointer-off",
       "context-off",

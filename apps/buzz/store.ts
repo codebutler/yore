@@ -18,10 +18,15 @@ import {
   findPeerByPubkey,
   isProxyPeerId,
 } from "../../sdk/system/presence.ts";
-import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.ts";
-import { SELF } from "../../sdk/system/yorenet.ts";
+import {
+  getLobbyActions,
+  newMsgId,
+  selfPeerId,
+  type PeerTarget,
+} from "../../sdk/net/chat/lobby.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
 import {
   addMessage,
@@ -32,17 +37,9 @@ import {
   removeBuddy as storageRemoveBuddy,
   allBuddies,
   warningsFor,
-} from "./storage.ts";
-import {
-  roomMembers,
-  roomTopic,
-  onRoomEvent,
-  joinRoom,
-  leaveRoom,
-  sendChatMessage,
-  emitInput,
-} from "./rooms.ts";
-import { CURATED_ROOMS } from "./curated-rooms.ts";
+} from "../../sdk/net/chat/store.ts";
+import { join as joinChatRoom, curatedRooms, type ChatRoom } from "../../sdk/net/chat.ts";
+import { emit as emitBus } from "../../sdk/system/bus.ts";
 import {
   containsMentionOf,
   imScope,
@@ -114,7 +111,8 @@ export interface RoomConvo {
   messages: Signal<RoomMsg[]>;
   members: Signal<Array<{ pubkey: string; screenName?: string }>>;
   topic: Signal<string>;
-  unsub: (() => void) | null;
+  /** The room, once joined (the service's; Buzz's handle on it). */
+  room: ChatRoom | null;
 }
 
 const TYPING_THROTTLE_MS = 3000;
@@ -150,7 +148,7 @@ export interface BuzzStore {
   // IM conversations
   imConvo(pubkey: string): ImConvo;
   loadImHistory(pubkey: string): Promise<void>;
-  sendIm(pubkey: string, text: string, style: Body["style"]): Promise<void>;
+  sendIm(pubkey: string, text: string, style: MessageStyle | undefined): Promise<void>;
   receiveIm(msg: {
     pubkey: string;
     screenName?: string;
@@ -172,7 +170,9 @@ export interface BuzzStore {
   roomConvo(slug: string): RoomConvo;
   openRoom(slug: string, password: string | null): Promise<RoomConvo>;
   refreshRoom(slug: string): void;
-  roomSend(slug: string, text: string): Promise<void>;
+  /** Send a typed room line. `style` is the composer's text style, carried
+   *  like an IM's; a `/me` action goes out unstyled. */
+  roomSend(slug: string, text: string, style?: MessageStyle): Promise<void>;
   closeRoom(slug: string): Promise<void>;
   hasRoom(slug: string): boolean;
 
@@ -209,11 +209,10 @@ export function createBuzzStore(): BuzzStore {
     const all = roster();
     const out: RoomListItem[] = [];
     const seen = new Set<string>();
-    for (const [slug, info] of Object.entries(CURATED_ROOMS)) {
+    for (const { name: slug, label } of curatedRooms()) {
       const count = all.filter((r) => (r.rooms || []).includes(slug)).length;
-      // CURATED_ROOMS entries have no isPrivate field (curated-rooms.ts) — the
-      // curated room list has always been all-public.
-      out.push({ slug, label: info.label || slug, isPrivate: false, count });
+      // Curated rooms have always been all-public.
+      out.push({ slug, label: label || slug, isPrivate: false, count });
       seen.add(slug);
     }
     const active = new Map<string, number>();
@@ -410,10 +409,10 @@ export function createBuzzStore(): BuzzStore {
       if (!id) return;
       const convo = store.imConvo(pubkey);
       const isSelf = pubkey === id.pubkey;
-      const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
+      const peerId = isSelf ? selfPeerId() : findPeerByPubkey(pubkey);
       const msgId = newMsgId();
       const ts = Date.now();
-      const body: Body = { text, style: style && Object.keys(style).length ? style : undefined };
+      const body: Body = { text, style: outgoingMessageStyle(style) };
       const sc = imScope(pubkey);
       const initialState = peerId ? "sending" : "pending";
       await addMessage(sc, ts, {
@@ -562,7 +561,7 @@ export function createBuzzStore(): BuzzStore {
       const convo = imConvos.get(pubkey);
       if (!convo || convo.pendingRead.size === 0) return;
       const isSelf = pubkey === id.pubkey;
-      const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
+      const peerId = isSelf ? selfPeerId() : findPeerByPubkey(pubkey);
       if (!peerId) return;
       const msgIds = [...convo.pendingRead];
       convo.pendingRead.clear();
@@ -613,7 +612,7 @@ export function createBuzzStore(): BuzzStore {
           messages: signal<RoomMsg[]>([]),
           members: signal<Array<{ pubkey: string; screenName?: string }>>([]),
           topic: signal(""),
-          unsub: null,
+          room: null,
         };
         roomConvos.set(slug, c);
       }
@@ -637,52 +636,48 @@ export function createBuzzStore(): BuzzStore {
           })),
         );
       };
-      await joinRoom(slug, password);
-      convo.unsub = onRoomEvent(slug, (event, data) => {
-        if (event === "message") {
-          const myPub = current()?.pubkey;
-          const ts = data.ts ?? Date.now();
-          convo.messages.set([
-            ...convo.messages.get(),
-            {
-              key: ts + Math.random() * 0.001,
-              fromPubkey: data.fromPubkey,
-              screenName: data.screenName,
-              body: data.body ?? {},
-              ts,
-              fromSelf: data.fromSelf || data.fromPubkey === myPub,
+      const room = convo.room ?? (await joinChatRoom(slug, password ? { password } : {}));
+      convo.room = room;
+      const system = (text: string) =>
+        convo.messages.set([
+          ...convo.messages.get(),
+          {
+            key: Date.now() + Math.random(),
+            body: {},
+            ts: Date.now(),
+            fromSelf: false,
+            system: text,
+          },
+        ]);
+      room.onMessage((line) => {
+        convo.messages.set([
+          ...convo.messages.get(),
+          {
+            key: line.ts + Math.random() * 0.001,
+            fromPubkey: line.from,
+            screenName: line.screenName,
+            body: {
+              text: line.text,
+              ...(line.action ? { action: true } : {}),
+              ...(line.style ? { style: line.style } : {}),
             },
-          ]);
-        } else if (event === "system") {
-          const text =
-            data.kind === "joined"
-              ? `${data.screenName || "Someone"} has entered the room.`
-              : data.kind === "left"
-                ? `${data.screenName || "Someone"} has left the room.`
-                : "";
-          if (text) {
-            convo.messages.set([
-              ...convo.messages.get(),
-              {
-                key: Date.now() + Math.random(),
-                body: {},
-                ts: Date.now(),
-                fromSelf: false,
-                system: text,
-              },
-            ]);
-          }
-          store.refreshRoom(slug);
-        } else if (event === "members" || event === "meta" || event === "kick") {
-          store.refreshRoom(slug);
-        } else if (event === "topic") {
-          convo.topic.set(roomTopic(slug) || "");
-        } else if (event === "history-loaded") {
-          void loadHistory();
-        } else if (event === "kicked-self") {
-          void store.closeRoom(slug);
-        }
+            ts: line.ts,
+            fromSelf: line.fromSelf,
+          },
+        ]);
       });
+      room.onJoin((m) => {
+        system(`${m.screenName || "Someone"} has entered the room.`);
+        store.refreshRoom(slug);
+      });
+      room.onLeave((m) => {
+        system(`${m.screenName || "Someone"} has left the room.`);
+        store.refreshRoom(slug);
+      });
+      room.onMembersChange(() => store.refreshRoom(slug));
+      room.onTopic((t) => convo.topic.set(t.text));
+      room.onHistory(() => void loadHistory());
+      room.onKicked(() => void store.closeRoom(slug));
       await loadHistory();
       store.refreshRoom(slug);
       return convo;
@@ -698,40 +693,41 @@ export function createBuzzStore(): BuzzStore {
           pubkey: mine.pubkey,
           screenName: mine.screenName ?? undefined,
         });
-      for (const m of roomMembers(slug)) byPubkey.set(m.pubkey, m);
+      for (const m of convo.room?.members() ?? []) byPubkey.set(m.pubkey, m);
       convo.members.set([...byPubkey.values()]);
-      convo.topic.set(roomTopic(slug) || "");
+      convo.topic.set(convo.room?.topic ?? "");
     },
 
-    async roomSend(slug, text) {
+    async roomSend(slug, text, style) {
       // Notify scripts of the typed line (mIRC ON INPUT) first.
-      emitInput(slug, text);
+      emitBus("buzz.input", { chan: slug, nick: current()?.screenName ?? "", text });
+      const room = roomConvos.get(slug)?.room;
+      if (!room) return;
       const scripts = await import("./scripts/index.ts");
       const action = /^\/me\s+([\s\S]+)$/.exec(text);
       if (action) {
         const t = await scripts.applyTransforms(slug, action[1]);
         if (t == null) return;
-        await sendChatMessage(slug, t, { action: true });
+        await room.send(t, { action: true });
         return;
       }
       if (await scripts.maybeRunAlias(slug, text)) return;
       const finalText = await scripts.applyTransforms(slug, text);
       if (finalText == null) return;
-      await sendChatMessage(slug, finalText, {});
+      await room.send(finalText, style ? { style } : {});
     },
 
     async closeRoom(slug) {
       const convo = roomConvos.get(slug);
       if (!convo) return;
-      if (convo.unsub) convo.unsub();
       roomConvos.delete(slug);
-      await leaveRoom(slug);
+      await convo.room?.leave();
     },
 
     revokeAll() {
       for (const c of imConvos.values()) if (c.typingHideTimer) clearTimeout(c.typingHideTimer);
       imConvos.clear();
-      for (const c of roomConvos.values()) if (c.unsub) c.unsub();
+      for (const c of roomConvos.values()) void c.room?.leave();
       roomConvos.clear();
     },
   };

@@ -19,8 +19,9 @@
  * A theme colour (`Color.accent`, `Color.foreground`, …) is painted in the
  * accent the user chose and the current light or dark mode, every time it is
  * painted, so it never goes stale. `Color.hex` is the same in both modes;
- * `Color.adaptive` has one hex for each. `Color.parse` reads the text form
- * `toString` writes: `accent`, `#336699`, `#336699/#88aadd`.
+ * `Color.adaptive` has one hex for each; `withOpacity` makes any of them
+ * translucent. `Color.parse` reads the text form `toString` writes:
+ * `accent`, `#336699`, `#336699/#88aadd`, `accent@0.12`.
  *
  * @example
  * ```wren
@@ -31,7 +32,17 @@
  * System.print(Color.parse("danger").isTheme) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { Color } from "../../sdk/std/color.ts";
+ * const border = Color.accent; // follows the user's accent and dark mode
+ * const brand = Color.adaptive("#336699", "#88aadd");
+ * const saved = brand.toString(); // "#336699/#88aadd": store the text
+ * const restored = Color.parse(saved) ?? border;
+ * ```
+ *
  * @wren-service Color
+ * @wren-thread vm
  */
 
 /** A theme palette token a colour can follow. */
@@ -73,6 +84,13 @@ const TOKENS: readonly ColorToken[] = [
  * System.print(Color.normalizeHex("F00")) //> #ff0000
  * System.print(Color.normalizeHex("red")) //> null
  * ```
+ *
+ * @example
+ * ```ts
+ * import { normalizeHex } from "../../sdk/std/color.ts";
+ * normalizeHex("F00"); // "#ff0000"
+ * normalizeHex("red"); // null
+ * ```
  */
 export function normalizeHex(input: string): string | null {
   const text = input.trim().toLowerCase();
@@ -98,7 +116,13 @@ function byte(value: number, what: string): string {
   return Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0");
 }
 
-let make: (token: string, light: string, dark: string) => Color;
+let make: (token: string, light: string, dark: string, opacity?: number) => Color;
+
+function unit(value: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new Error("Color: opacity must be a number from 0 to 1.");
+  return Math.max(0, Math.min(1, n));
+}
 
 /**
  * A colour: a theme colour, a fixed hex, or a light/dark pair.
@@ -116,17 +140,20 @@ export class Color {
   readonly isTheme: boolean;
   /** true when this colour has a different hex in dark mode. */
   readonly isAdaptive: boolean;
+  /** How opaque the colour is, from 0 (invisible) to 1 (solid, the default). */
+  readonly opacity: number;
 
   static {
-    make = (token, light, dark) => new Color(token, light, dark);
+    make = (token, light, dark, opacity = 1) => new Color(token, light, dark, opacity);
   }
 
-  private constructor(token: string, light: string, dark: string) {
+  private constructor(token: string, light: string, dark: string, opacity: number) {
     this.token = token;
     this.light = light;
     this.dark = dark;
     this.isTheme = token !== "";
     this.isAdaptive = token === "" && light !== dark;
+    this.opacity = opacity;
   }
 
   /** The names of the theme colours, in the order pickers offer them. */
@@ -173,6 +200,11 @@ export class Color {
   /** The desktop's colour for shared things. */
   static get share(): Color {
     return Color.theme("share");
+  }
+
+  /** No colour at all: black at opacity 0. */
+  static get transparent(): Color {
+    return make("", "#000000", "#000000", 0);
   }
 
   /** Black, #000000. */
@@ -257,7 +289,15 @@ export class Color {
     return make(token, "", "");
   }
 
-  /** A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb". */
+  /**
+   * A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb".
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * Color.hex("#369").toString(); // "#336699"
+   * ```
+   */
   static hex(value: string): Color {
     const hex = requireHex(value, "hex");
     return make("", hex, hex);
@@ -277,14 +317,24 @@ export class Color {
     return make("", hex, hex);
   }
 
-  /** A colour that is light in light mode and dark in dark mode (each "#rrggbb"). */
+  /**
+   * A colour that is light in light mode and dark in dark mode (each "#rrggbb").
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * const link = Color.adaptive("#336699", "#88aadd");
+   * link.hexIn("dark"); // "#88aadd"
+   * ```
+   */
   static adaptive(light: string, dark: string): Color {
     return make("", requireHex(light, "light"), requireHex(dark, "dark"));
   }
 
   /**
    * The colour a text names, or null: a theme colour ("accent"), a hex
-   * ("#336699") or an adaptive pair ("#336699/#88aadd") — what toString writes.
+   * ("#336699") or an adaptive pair ("#336699/#88aadd"), optionally followed
+   * by "@" and an opacity ("accent@0.12") — what toString writes.
    *
    * @example
    * ```wren
@@ -292,18 +342,55 @@ export class Color {
    * System.print(Color.parse("#fff/#000").dark) //> #000000
    * System.print(Color.parse("nope")) //> null
    * ```
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * const pair = Color.parse("#fff/#000");
+   * if (pair) console.log(pair.dark); // "#000000"
+   * ```
    */
   static parse(text: string): Color | null {
-    const value = String(text).trim();
-    if (isToken(value)) return Color.theme(value);
+    const whole = String(text).trim();
+    const at = whole.lastIndexOf("@");
+    let value = whole;
+    let opacity = 1;
+    if (at >= 0) {
+      const amount = whole.slice(at + 1).trim();
+      opacity = Number(amount);
+      if (amount === "" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) return null;
+      value = whole.slice(0, at).trim();
+    }
+    if (isToken(value)) return make(value, "", "", opacity);
     const halves = value.split("/");
     if (halves.length === 2) {
       const light = normalizeHex(halves[0]);
       const dark = normalizeHex(halves[1]);
-      return light && dark ? make("", light, dark) : null;
+      return light && dark ? make("", light, dark, opacity) : null;
     }
     const hex = normalizeHex(value);
-    return hex ? make("", hex, hex) : null;
+    return hex ? make("", hex, hex, opacity) : null;
+  }
+
+  /**
+   * This colour at another opacity, from 0 (invisible) to 1 (solid). A theme
+   * colour stays a theme colour: it still follows the accent and dark mode.
+   *
+   * @example
+   * ```wren
+   * import "std/color" for Color
+   * System.print(Color.accent.withOpacity(0.12)) //> accent@0.12
+   * System.print(Color.parse("accent@0.12").opacity) //> 0.12
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * const wash = Color.accent.withOpacity(0.12); // a light accent tint
+   * ```
+   */
+  withOpacity(opacity: number): Color {
+    return make(this.token, this.light, this.dark, unit(opacity));
   }
 
   /** The hex this colour paints in mode ("light" or "dark"), or null for a theme colour, which only the desktop can resolve. */
@@ -312,14 +399,20 @@ export class Color {
     return mode === "dark" ? this.dark : this.light;
   }
 
-  /** Whether other is the same theme colour, or has the same light and dark hex. */
+  /** Whether other is the same theme colour, or has the same light and dark hex, at the same opacity. */
   equals(other: Color): boolean {
-    return other.token === this.token && other.light === this.light && other.dark === this.dark;
+    return (
+      other.token === this.token &&
+      other.light === this.light &&
+      other.dark === this.dark &&
+      other.opacity === this.opacity
+    );
   }
 
-  /** The theme colour's name, the hex, or "light/dark" for an adaptive colour. */
+  /** The theme colour's name, the hex, or "light/dark" for an adaptive colour; "@0.5" follows when it is not solid. */
   toString(): string {
-    if (this.token) return this.token;
-    return this.light === this.dark ? this.light : `${this.light}/${this.dark}`;
+    const base =
+      this.token || (this.light === this.dark ? this.light : `${this.light}/${this.dark}`);
+    return this.opacity === 1 ? base : `${base}@${this.opacity}`;
   }
 }

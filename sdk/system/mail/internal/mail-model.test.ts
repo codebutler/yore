@@ -8,13 +8,15 @@ import {
   replyBody,
   forwardBody,
   isMailPubkey,
+  publicEnvelope,
   type MailItem,
+  type StoredEnvelope,
 } from "./mail-model.ts";
 
 const HEX = "a".repeat(64);
 
-function item(env: Partial<MailItem["envelope"]>): MailItem {
-  return { id: "x", envelope: env };
+function item(env: StoredEnvelope): MailItem {
+  return { id: "x", envelope: publicEnvelope(env) };
 }
 
 test("shortPub truncates with an ellipsis", () => {
@@ -32,7 +34,7 @@ test("fromText shows sender in Inbox, recipient elsewhere", () => {
 
 test("relTime buckets by age", () => {
   const now = 10_000_000_000;
-  expect(relTime(undefined, now)).toBe("");
+  expect(relTime(0, now)).toBe("");
   expect(relTime(now - 30_000, now)).toBe("just now");
   expect(relTime(now - 5 * 60_000, now)).toBe("5m ago");
   expect(relTime(now - 3 * 3_600_000, now)).toBe("3h ago");
@@ -52,14 +54,20 @@ test("reply/forward subjects don't double-prefix", () => {
 });
 
 test("replyBody quotes the original with attribution", () => {
-  const out = replyBody({ from: HEX, fromName: "Alice", body: "line1\nline2" }, "Jan 1");
+  const out = replyBody(
+    publicEnvelope({ from: HEX, fromName: "Alice", body: "line1\nline2" }),
+    "Jan 1",
+  );
   expect(out).toContain("On Jan 1, Alice wrote:");
   expect(out).toContain("> line1");
   expect(out).toContain("> line2");
 });
 
 test("forwardBody builds the forwarded header block", () => {
-  const out = forwardBody({ from: HEX, fromName: "Alice", subject: "Hi", body: "orig" }, "Jan 1");
+  const out = forwardBody(
+    publicEnvelope({ from: HEX, fromName: "Alice", subject: "Hi", body: "orig" }),
+    "Jan 1",
+  );
   expect(out).toContain("Forwarded message");
   expect(out).toContain("From: Alice <" + HEX + ">");
   expect(out).toContain("Subject: Hi");

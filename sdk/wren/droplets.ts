@@ -9,8 +9,9 @@
 // a made app: a Start-menu app with its own icon that runs its forms with no
 // IDE (sdk/wren/runtime/made-app.ts owns that lifecycle).
 //
-// Wren script lifecycle mapping (runner ↔ script's `class Main` statics, detected
-// by droplet-manifest.js's source scan):
+// Wren script lifecycle mapping (runner ↔ script's `class Main is Droplet`
+// statics, detected by droplet-manifest.ts's source scan; a Main that is not
+// a Droplet is refused with its one-line fix, `dropletProblem`):
 //   show()           → run the script top-to-bottom once, then Main.onRun()
 //   openFile(entry)  → run once, then Main.onOpen(path) — files dropped
 //                      onto the droplet's tile route here
@@ -60,13 +61,16 @@ import {
   dropletIdForStem,
   dropletIdForEntry,
   detectHandlers,
+  dropletProblem,
   dropletKind,
   dropletRegistration,
   isRegistrableDroplet,
   findMadeApp,
   madeAppRecord,
   type DropletRecord,
+  type MadeAppDecl,
 } from "../system/scripting/internal/droplet-manifest.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
 // synthetic {id, name, type} records saveAsDroplet builds).
@@ -138,7 +142,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
             minimized: true,
           },
           (consoleWindow) => {
-            conOut = new Console({ prompt: false, appearance: "transcript" });
+            conOut = new Console({ prompt: null, appearance: "transcript" });
             dropletConsoles.set(consoleWindow, conOut);
             consoleWindow
               .flexCol()
@@ -160,6 +164,12 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       return (runPromise ||= (async () => {
         const rec = await readById(inode as string).catch(() => null);
         const source = rec?.body || "";
+        // Main must be a Droplet; the message gives the fixed line.
+        const problem = dropletProblem(source);
+        if (problem) {
+          append(problem, "error");
+          return 1;
+        }
         handlers = detectHandlers(source);
         append(`// running ${stem}.wren`, "info");
         // A worker VM, so a runaway script cannot freeze the desktop, and the
@@ -172,6 +182,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         vm = await createVM({
           thread: "worker",
           stdlib: true,
+          program: { title: () => stem },
           watchdog: {
             ...sheet,
             onNotResponding(control) {
@@ -233,7 +244,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function isVisible() {
       // frameState() throws once the console window is detached.
       if (!conWin || conWin.lifecycle !== "mounted") return false;
-      const state = conWin.frameState();
+      const state = windowSystem(conWin).frameState();
       return !state.closed && !state.minimized;
     }
 
@@ -291,23 +302,35 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
 // same id replaces the row in place (a re-made app's new icon) without
 // touching a running instance.
 function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
-  const { kind, ...row } = dropletRegistration(entry, hidden);
+  const { kind, ...fields } = dropletRegistration(entry, hidden);
+  const { appKind, ...row } = "appKind" in fields ? fields : { ...fields, appKind: "app" as const };
   const stem = row.label;
   const inode = entry.id as string;
+  const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
   registerDynamicApp(id, {
     ...row,
-    kind: "app",
+    // A made game, wallpaper or screensaver is a desktop visual (G5): the
+    // registry starts and stops it instead of showing windows.
+    kind: appKind,
     module:
       kind === "wrench"
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
-          () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+          appKind === "app"
+          ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+          : () =>
+              import("./runtime/made-app.ts").then((m) =>
+                m.madeVisualFileModule(id, appKind, inode),
+              )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).
     ...(kind === "wrench"
       ? { contextItems: () => [{ label: "Open in Wrench", action: () => openMadeAppSource(id) }] }
       : {}),
+    // Its verbs (Apps.tell) run in its program: the dispatcher finds each
+    // one here and the app starts on the first.
+    ...(verbNames.length ? { scripting: () => Promise.resolve(madeAppVerbs(id, verbNames)) } : {}),
   });
   registered.set(id, { inode, hidden });
 }
@@ -326,7 +349,13 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
       // A re-made app keeps its id; its row (icon, Start menu) follows the file.
       const now = dropletRegistration(entry, hidden);
       const app = APPS[prior];
-      if (app && (app.icon !== now.icon || app.category !== now.category))
+      if (
+        app &&
+        (app.icon !== now.icon ||
+          app.category !== now.category ||
+          app.kind !== ("appKind" in now ? now.appKind : "app") ||
+          claimsChanged(app, now))
+      )
         registerAs(prior, entry, hidden);
       return prior;
     }
@@ -337,6 +366,41 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
   while (APPS[id]) id = dropletIdForStem(`${stem}-${n++}`);
   registerAs(id, entry, hidden);
   return id;
+}
+
+/** A made app's verb handlers, for the scripting dispatcher: each runs in
+ *  the app's program (made-app.ts callVerb). */
+export function madeAppVerbs(id: string, names: readonly string[]) {
+  return Object.fromEntries(
+    names.map((verb) => [
+      verb,
+      async (args: unknown) => {
+        const app = (await loadAppModule(id)) as {
+          callVerb?: (verb: string, args: unknown) => Promise<unknown>;
+        };
+        if (!app.callVerb) throw new Error(`${id} cannot answer ${verb}`);
+        return app.callVerb(verb, args);
+      },
+    ]),
+  );
+}
+
+/** Whether a re-made app's declarations (file types, scheme, New ▸ rows,
+ *  packages, verbs, events) differ from its registered row's. */
+function claimsChanged(app: object, now: object): boolean {
+  const claims = (row: object) => {
+    const r = row as Record<string, unknown>;
+    return JSON.stringify([
+      r.scheme,
+      r.opens,
+      r.openExts,
+      r.creates,
+      r.packages,
+      r.verbs,
+      r.events,
+    ]);
+  };
+  return claims(app) !== claims(now);
 }
 
 function unregisterDroplet(id: string) {
@@ -483,6 +547,15 @@ export interface MakeAppRequest {
   readonly icon: string;
   readonly startMenu: boolean;
   readonly desktop: boolean;
+  /** The project's app block as stored (project-model's appSpecRecord,
+   *  validated there; null: every default): its file types, scheme, New ▸
+   *  rows and packages, stamped on the record for registration to read. */
+  readonly app: object | null;
+  /** The project's own file (its relative imports resolve against it). */
+  readonly sourcePath?: string;
+  /** The libraries it imports, by absolute path (libraries.ts
+   *  snapshotLibraries): the app runs these, not the files as they are later. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 async function madeAppEntry(sourceId: string): Promise<VfsEntryLike | null> {
@@ -531,6 +604,9 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     icon: req.icon,
     startMenu: req.startMenu,
     sourceId: req.sourceId,
+    app: req.app as MadeAppDecl | null,
+    ...(req.sourcePath ? { sourcePath: req.sourcePath } : {}),
+    ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${DROPLETS_DIR}/${fileName}`;
   let inode: string;

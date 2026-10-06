@@ -1,10 +1,7 @@
 // sdk/platform/canvas.ts — closed canvas values and platform capabilities.
 //
-// A retained Canvas exposes scene values, pixel blits, and an opaque worker
-// transfer token. Native drawing surfaces remain entirely inside the renderer.
+// A retained Canvas exposes pixel blits and an opaque worker transfer token. Native drawing surfaces remain entirely inside the renderer.
 
-import type { Rect } from "./renderer/dom/dom.ts";
-import type { CanvasPrimitive } from "./renderer/types.ts";
 import type {
   CanvasImage,
   CanvasPixels,
@@ -72,39 +69,6 @@ export function postCanvasBindingsToWorker<T extends object>(
     transferables.push(canvas);
   }
   worker.postMessage(attached, transferables);
-}
-
-/** The on-screen box of a canvas, in CSS pixels, plus the `devicePixelRatio`
- *  in effect — the two numbers a caller multiplies to pick a crisp backing-store
- *  resolution (`round(width * dpr)` device pixels). The DOM-free read of
- *  `clientWidth`/`clientHeight` + `devicePixelRatio` a canvas driver hand-rolls
- *  at every resize. */
-export interface CanvasBox {
-  readonly width: number;
-  readonly height: number;
-  readonly dpr: number;
-}
-
-/** DOM-free drawing subset implemented by the GUI `Canvas` Widget. */
-export interface CanvasSurface {
-  scene(primitives: readonly CanvasPrimitive[], width: number, height: number): void;
-  blitPixels(
-    data: CanvasPixels,
-    x: number,
-    y: number,
-    dirty?: readonly [number, number, number, number],
-  ): void;
-  dpr(): number;
-  setBacking(w: number, h: number): void;
-  clientBox(): CanvasBox;
-  clientRect(): Rect;
-  fitBackingToClientBox(): CanvasBox;
-  measureText(
-    text: string,
-    size: number,
-    family?: "ui" | "mono" | "display",
-    weight?: "normal" | "bold" | number,
-  ): number;
 }
 
 /** Encode `data` as a `data:` URL via a detached scratch `<canvas>` — for

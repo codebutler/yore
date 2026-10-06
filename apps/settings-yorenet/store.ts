@@ -5,7 +5,7 @@
 // with Chirp — today's sole consumer of public Nostr relays and Blossom —
 // not here.
 
-import { ensureNostr } from "../../sdk/system/nostr/internal/ensure.ts";
+import { account } from "../../sdk/system/nostr.ts";
 
 export interface IdentityInfo {
   npub: string;
@@ -13,8 +13,8 @@ export interface IdentityInfo {
 }
 
 export async function loadIdentity(): Promise<IdentityInfo> {
-  const h = await ensureNostr();
-  return { npub: h.npub, mock: !!h.mock };
+  const h = await account();
+  return { npub: h.npub, mock: h.mock };
 }
 
 // ── pure formatting ──

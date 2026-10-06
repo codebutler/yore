@@ -25,7 +25,7 @@ import {
   type KeyStrokeSample,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync.ts";
+import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
@@ -115,16 +115,12 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     selected: string | null,
     target: NewProjectTab,
   ): IconGrid {
-    const grid = new IconGrid().gridAutoFill(TILE_WIDTH).ariaLabel(`${target} projects`);
+    const grid = new IconGrid().tileWidth(TILE_WIDTH).ariaLabel(`${target} projects`);
     for (const item of items) {
       const id = idOf(item);
-      grid.tile(tileContent(iconOf(item), titleOf(item)), {
-        id,
-        selected: id === selected,
-        configure: (tile) => tile.w(TILE_WIDTH),
-        onOpen: () => opts.onOpen(),
-      });
+      grid.tile(tileContent(iconOf(item), titleOf(item)), { id, selected: id === selected });
     }
+    grid.onOpen(() => opts.onOpen());
     grid.onSelectionChange((ids) => {
       const [id] = ids;
       choices[target].set(id ? choiceOf(id) : null);
@@ -151,7 +147,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
         // Two lines' room, so a longer line wraps instead of being cut.
-        new Label().h(40).lineHeight(1.25).color(fg(0.8)).bindText(computed(description)),
+        new Label().h(40).lineHeight(1.25).foreground(fg(0.8)).bindText(computed(description)),
       ]);
   }
 
@@ -218,30 +214,32 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       grid.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text(`Cannot list ${path}: ${error instanceof Error ? error.message : String(error)}`),
       );
     }
+    const byPath = new Map<string, ExistingListEntry>();
     for (const tile of existingTiles(entries)) {
       const { entry } = tile;
+      byPath.set(entry.path, entry);
       grid.tile(folderTile(entry, tile.title), {
         id: entry.path,
         selectable: tile.selectable,
         dimmed: tile.dimmed,
-        configure: (widget) => widget.w(80),
-        onOpen: () => {
-          if (entry.type === "folder") {
-            void browse(entry.path);
-            return;
-          }
-          if (entry.type !== "wrench") return;
-          choices.existing.set({ kind: "file", path: entry.path });
-          opts.onOpen();
-        },
       });
     }
+    grid.onOpen((path) => {
+      const entry = byPath.get(path);
+      if (entry?.type === "folder") {
+        void browse(entry.path);
+        return;
+      }
+      if (entry?.type !== "wrench") return;
+      choices.existing.set({ kind: "file", path: entry.path });
+      opts.onOpen();
+    });
     grid.onSelectionChange((ids) => {
       const [id] = ids;
       choices.existing.set(id ? { kind: "file", path: id } : null);
@@ -260,7 +258,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   function folderTile(entry: ExistingListEntry, title: string): Widget {
     const sync = (state: string): FileTileSync =>
       state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
-    const tile = new FileTile(glyphForEntry(entry), title, {
+    const tile = new FileTile(title, glyphForEntry(entry), {
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.shared === true,
       syncing: sync(getSyncStatus(entry.path)),
@@ -278,7 +276,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     .icon("arrow-up")
     .tooltip("Up one folder")
     .ariaLabel("Up one folder")
-    .bindDisabled(computed(() => parentFolder(folder.get()) === null))
+    .bindEnabled(computed(() => parentFolder(folder.get()) !== null))
     .onClick(() => {
       const parent = parentFolder(folder.get());
       if (parent) void browse(parent);
@@ -293,12 +291,12 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         .flexRow()
         .items("center")
         .gap(6)
-        .children([up, new Label().ellipsis().color(fg(0.8)).bindText(folder)]),
+        .children([up, new Label().ellipsis().foreground(fg(0.8)).bindText(folder)]),
       folderHost,
       new Label()
         .h(40)
         .lineHeight(1.25)
-        .color(fg(0.8))
+        .foreground(fg(0.8))
         .text("Double-click a folder to open it, a project to load it."),
     ]);
 
@@ -307,21 +305,20 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     const c = choices.recent.get();
     return c?.kind === "file" ? c.path : null;
   });
-  const recentList = new SelectList<string>(
-    signal(
-      opts.recents.map((row) => ({
-        id: row.path,
-        label: `${row.name}   —   ${row.folder}`,
-        leading: new Icon("wrench").w(16).h(16),
-      })),
-    ),
-    recentId,
-    {
-      onChange: (path) => choices.recent.set({ kind: "file", path }),
-      onDblClick: () => opts.onOpen(),
-      empty: "No recent projects yet. Saved projects appear here.",
-    },
-  )
+  const recentList = new SelectList<string>()
+    .bindRows(
+      signal(
+        opts.recents.map((row) => ({
+          id: row.path,
+          label: `${row.name}   —   ${row.folder}`,
+          leading: new Icon("wrench").w(16).h(16),
+        })),
+      ),
+    )
+    .bindValue(recentId)
+    .onChange((path) => choices.recent.set({ kind: "file", path }))
+    .onItemDoubleClick(() => opts.onOpen())
+    .empty("No recent projects yet. Saved projects appear here.")
     .grow()
     .minH(0)
     .scrollY();
@@ -330,7 +327,9 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   // ── Tabs, and the startup checkbox under them ─────────────────────────
   // Connected tabs: the panes' frame is the only border around each tab's
   // content, so the grids and lists inside it carry none of their own.
-  const tabs = new TabbedPane<NewProjectTab>(NEW_PROJECT_TABS, tab)
+  const tabs = new TabbedPane<NewProjectTab>(NEW_PROJECT_TABS, { variant: "connected" })
+    .bindValue(tab)
+    .onChange((value) => tab.set(value))
     .pane("new", newPane)
     .pane("examples", examplesPane)
     .pane("existing", existingPane)
@@ -351,10 +350,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     startup = checked;
   });
 
-  // The strip and its panes touch (a gap would open the join); the gap is
-  // only above the checkbox.
-  const sheet = new Box().flexCol().grow().minH(0).children([tabs, tabs.panes]);
-  const body = new Box().flexCol().grow().minH(0).gap(8).children([sheet, startupBox]);
+  const body = new Box().flexCol().grow().minH(0).gap(8).children([tabs, startupBox]);
 
   const stop = effect(() => opts.onChoiceChange(current.get()));
   let first = true;

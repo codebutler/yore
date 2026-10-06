@@ -18,7 +18,6 @@ import {
   Label,
   Span,
   Tree,
-  bindWidget,
   computed,
   dangerColor,
   effect,
@@ -26,12 +25,13 @@ import {
   openPopover,
   signal,
   windowColor,
-  type PopoverHandle,
+  type Popover,
   type TreeNode,
 } from "../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { pushHandler } from "../../system/keyboard.ts";
 import type { ReferencesResult, RenamePlan, SymbolInfo, SymbolReference } from "./types.ts";
+import { bindWidget } from "../../gui/reactive.ts";
 
 const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {
   class: "class",
@@ -42,6 +42,7 @@ const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {
   variable: "variable",
   parameter: "parameter",
   object: "object",
+  type: "type",
 };
 
 // ── Rename ─────────────────────────────────────────────────────────────────
@@ -68,12 +69,12 @@ function previewLine(plan: Extract<RenamePlan, { ok: true }>, unit: string, line
   return (u.after.split("\n")[line - 1] ?? "").trim();
 }
 
-export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
+export function renamePrompt(opts: RenamePromptOptions): Popover {
   const { symbol } = opts;
   const name = signal(symbol.name);
   const result = computed(() => opts.plan(name.get()));
   const error = signal<string | null>(null);
-  let handle: PopoverHandle | null = null;
+  let handle: Popover | null = null;
 
   const input = new Input()
     .value(symbol.name)
@@ -119,7 +120,7 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
           .map((row) =>
             row.unit !== null
               ? new Label(row.text).size(12).weight("bold").mT(4)
-              : new Span(row.text).codeFont().size(12).color(fg(0.8)).padX(8).nowrap().clip(),
+              : new Span(row.text).codeFont().size(12).foreground(fg(0.8)).padX(8).nowrap().clip(),
           ),
       ),
   )
@@ -157,18 +158,18 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
 
   const renameButton = new Button("Rename")
     .onClick(() => run())
-    .bindDisabled(computed(() => !result.get().ok));
+    .bindEnabled(computed(() => result.get().ok));
   const content = new Box()
     .flexCol()
     .gap(6)
     .p(8)
     .w(420)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(`Rename ${symbol.name}`)
     .children([
-      new Label(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).color(fg(0.7)),
+      new Label(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).foreground(fg(0.7)),
       new Box().flexRow().gap(6).children([input, renameButton]),
       new Label("")
         .bindText(summary)
@@ -183,13 +184,12 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   input.focus();
   input.selectAll();
   return handle;
@@ -202,11 +202,11 @@ export function notePopover(opts: {
   environment: UiEnvironment;
   text: string;
   onClose?(): void;
-}): PopoverHandle {
+}): Popover {
   const content = new Box()
     .p(8)
     .maxW(420)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(opts.text)
@@ -222,13 +222,12 @@ export function notePopover(opts: {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   setTimeout(() => handle.close(), 4000);
   return handle;
 }
@@ -301,17 +300,11 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
         byId.set(id, ref);
         const text = ref.lineText.trim();
         const shown = text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text;
-        const note = ref.declaration
-          ? " — declaration"
-          : ref.handler
-            ? " — handler"
-            : ref.possible
-              ? " — untyped send"
-              : "";
+        const note = ref.declaration ? " — declaration" : ref.possible ? " — untyped send" : "";
         return {
           id,
           label: `${ref.line}: ${shown}${note}`,
-          icon: ref.declaration ? "flag" : ref.handler ? "zap" : "arrow-right",
+          icon: ref.declaration ? "flag" : "arrow-right",
           muted: ref.possible,
         };
       }),
@@ -339,7 +332,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     .minH(0)
     .ariaLabel("References")
     .children([
-      new Label("").bindText(heading).size(12).color(fg(0.7)).padX(6).padY(4).flexNone(),
+      new Label("").bindText(heading).size(12).foreground(fg(0.7)).padX(6).padY(4).flexNone(),
       tree,
     ]);
   /** The places a result lists, for telling a real change from none. */
@@ -394,8 +387,8 @@ export function referencesPopover(opts: {
   unitLabel: (unit: string) => string;
   reveal(reference: SymbolReference, focus: boolean): void;
   onClose?(): void;
-}): PopoverHandle {
-  let handle: PopoverHandle | null = null;
+}): Popover {
+  let handle: Popover | null = null;
   const view = createReferencesView({
     unitLabel: opts.unitLabel,
     reveal(ref, focus) {
@@ -418,7 +411,7 @@ export function referencesPopover(opts: {
     .flexCol()
     .w(420)
     .h(220)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .child(view.root);
@@ -428,12 +421,11 @@ export function referencesPopover(opts: {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   return handle;
 }

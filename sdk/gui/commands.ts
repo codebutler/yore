@@ -5,8 +5,9 @@
 // headless (commands.test.ts); `openQuickOpen`'s `>` mode shows the result
 // (`commandItems`), and `sdk/system/command-palette.ts` gathers a window's set.
 
-import type { MenuItem } from "./menu.ts";
-import type { QuickOpenItem } from "./internal/widgets/quick-open.ts";
+import type { MenuItem } from "./internal/menu-engine.ts";
+import { sourceRows, type Menu } from "./internal/menu-tree.ts";
+import type { QuickOpenItem, QuickOpenMode } from "./internal/widgets/quick-open.ts";
 
 export interface Command {
   /** The row's text ("Step Into"). */
@@ -18,29 +19,27 @@ export interface Command {
   run(): void;
 }
 
-/** A submenu's rows, however the menu declares them. */
-async function rowsOf(item: MenuItem): Promise<readonly MenuItem[]> {
-  const items = item.items;
-  if (!items) return [];
-  return typeof items === "function" ? await items() : items;
+/** Every item of `menu` that runs something, submenus walked (their items
+ *  carry the submenu's path; a submenu that fills itself as it opens is
+ *  filled). Separators, headers and disabled items are left out: a palette
+ *  lists what can run now — and so is an item out of the palette
+ *  (`inCommandPalette(false)`: a submenu of recent files or saved
+ *  versions). A trailing "…" stays in the label (the item still opens a
+ *  dialog). */
+export async function menuCommands(menu: Menu, path: readonly string[] = []): Promise<Command[]> {
+  return rowCommands(await sourceRows(menu), path);
 }
 
-/** Every row of `items` that runs something, submenus walked (their rows
- *  carry the submenu's path). Separators, headers and disabled rows are left
- *  out: a palette lists what can run now — and so is a row marked
- *  `noPalette` (a submenu of recent files or saved versions). A trailing "…"
- *  stays in the label
- *  (the row still opens a dialog). */
-export async function menuCommands(
+async function rowCommands(
   items: readonly MenuItem[],
-  path: readonly string[] = [],
+  path: readonly string[],
 ): Promise<Command[]> {
   const out: Command[] = [];
   for (const item of items) {
     if (item.separator || item.header !== undefined || item.disabled || !item.label) continue;
     if (item.noPalette) continue;
     if (item.items) {
-      out.push(...(await menuCommands(await rowsOf(item), [...path, item.label])));
+      out.push(...(await rowCommands(await sourceRows(item.items), [...path, item.label])));
       continue;
     }
     const run = item.action ?? item.run;
@@ -80,12 +79,30 @@ export function mergeCommands(...lists: readonly (readonly Command[])[]): Comman
   return out;
 }
 
+/** A palette row that does something when picked. */
+export interface QuickOpenAction extends QuickOpenItem {
+  /** What a pick of the row runs. */
+  readonly run: () => void;
+}
+
+/** A palette mode whose rows do something when picked. */
+export interface QuickOpenActionMode extends QuickOpenMode {
+  /** The mode's rows. */
+  readonly items: readonly QuickOpenAction[];
+}
+
+/** Runs the action a palette pick names (by its row's id), if there is one. */
+export function runQuickOpenPick(actions: readonly QuickOpenAction[], id: string): void {
+  actions.find((action) => action.id === id)?.run();
+}
+
 /** Commands as palette rows: the label matched, the menu path as detail,
- *  the key hint at the end. The id is what a pick runs, so a palette can mix
- *  them with other rows of the same shape (symbols that go somewhere). */
-export function commandItems(commands: readonly Command[]): QuickOpenItem<() => void>[] {
-  return commands.map((command) => ({
-    id: () => command.run(),
+ *  the key hint at the end, and what a pick runs. Ids are `command:<n>`, so
+ *  a palette can mix them with other rows (symbols that go somewhere). */
+export function commandItems(commands: readonly Command[]): QuickOpenAction[] {
+  return commands.map((command, index) => ({
+    id: `command:${index}`,
+    run: () => command.run(),
     label: command.label,
     ...(command.path ? { detail: command.path } : {}),
     ...(command.shortcut ? { shortcut: command.shortcut } : {}),

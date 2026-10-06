@@ -23,6 +23,7 @@ import { listOwnedTopics } from "../dictionary.ts";
 import { vfsScriptEvents } from "./vfs-script-events.ts";
 import { TOPIC_WINDOW_OPENED } from "../../windows/internal/index.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -93,7 +94,7 @@ function snapshotSemanticWindow(appWindow: Window) {
   return {
     app: appWindow.app() || null,
     label: appWindow.label() || null,
-    group: appWindow.group() || null,
+    group: windowSystem(appWindow).group() || null,
   };
 }
 
@@ -116,7 +117,7 @@ export function installScriptingBridges() {
         busEmit("window.closed", {
           app: appWindow.app() || null,
           label: appWindow.label() || null,
-          group: appWindow.group() || null,
+          group: windowSystem(appWindow).group() || null,
         });
       }),
     );

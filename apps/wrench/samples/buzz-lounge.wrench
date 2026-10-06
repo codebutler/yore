@@ -1,0 +1,120 @@
+version: 9
+project:
+  name: Buzz Lounge
+  description: "A Buzz chat room from Wren: Chat.join, its history, members and topic — the same room Buzz shows."
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: BuzzLounge
+      text: "#wren-lounge"
+      width: 380
+      height: 340
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_topic
+        type: Label
+        name: topicLabel
+        x: 10
+        y: 10
+        width: 360
+        height: 24
+        tabIndex: 0
+        props:
+          text: ""
+      - id: c_log
+        type: ListBox
+        name: log
+        x: 10
+        y: 40
+        width: 360
+        height: 200
+        tabIndex: 1
+        props:
+          font: default 14px
+      - id: c_message
+        type: Input
+        name: message
+        x: 10
+        y: 250
+        width: 270
+        height: 30
+        tabIndex: 2
+        props:
+          placeholder: Say something (/me for an action)
+      - id: c_send
+        type: Button
+        name: sendButton
+        x: 290
+        y: 250
+        width: 80
+        height: 30
+        tabIndex: 3
+        handlers:
+          Click: sendButtonClick
+        props:
+          text: "&Send"
+          default: true
+      - id: c_status
+        type: Label
+        name: status
+        x: 10
+        y: 290
+        width: 360
+        height: 30
+        tabIndex: 4
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "net/chat" for Chat
+      import "gui/toolkit" for PressSample, Button
+
+      // #wren-lounge is a Buzz room: open it in Buzz (Join a Chat) and the
+      // same lines show there. Lines are signed as you; the room remembers
+      // them, so what was said before shows first.
+      class BuzzLounge is Form {
+        formLoad(e as FormLoadEvent) {
+          _lines = []
+          _room = Chat.join("wren-lounge")
+          for (line in _room.history(50)) show_(line)
+          _room.onMessage {|e| show_(e) }
+          _room.onJoin {|e| note_("%(e.screenName) came in") }
+          _room.onLeave {|e| note_("%(e.screenName) left") }
+          _room.onMembersChange {|e| showMembers_() }
+          _room.onTopic {|e| topicLabel.text = "Topic: " + e.text }
+          topicLabel.text = _room.topic == "" ? "(no topic)" : "Topic: " + _room.topic
+          showMembers_()
+        }
+
+        sendButtonClick(e as PressSample(of Button)) {
+          var text = message.value.trim()
+          if (text == "") return
+          if (text.startsWith("/me ")) {
+            _room.send(text[4..-1], {"action": true})
+          } else {
+            _room.send(text)
+          }
+          message.value = ""
+        }
+
+        show_(line) {
+          _lines.add(line.action ? "* %(line.screenName) %(line.text)" : "%(line.screenName): %(line.text)")
+          log.options = _lines
+        }
+
+        note_(text) {
+          _lines.add("— " + text)
+          log.options = _lines
+        }
+
+        showMembers_() {
+          var n = _room.members().count
+          status.text = n == 0 ? "Nobody else here yet." : n == 1 ? "1 other person here" : "%(n) other people here"
+        }
+      }
+modules: []

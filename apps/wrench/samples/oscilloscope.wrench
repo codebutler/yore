@@ -1,0 +1,73 @@
+version: 9
+project:
+  name: Oscilloscope
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Oscilloscope
+      width: 420
+      height: 280
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_scope
+        type: Canvas
+        name: scope
+        x: 0
+        y: 0
+        width: 420
+        height: 280
+        tabIndex: 0
+        handlers:
+          Paint: scopePaint
+          Update: scopeUpdate
+        props: {}
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/drawing" for Paint, Path, Gradient, Blur, Bounds, Border, Dash
+      import "std/color" for Color
+      import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
+
+      class Oscilloscope is Form {
+        // Update moves time on; Paint draws the trace for that time only, so
+        // a theme change repaints the same moment in the new accent.
+        formLoad(e as FormLoadEvent) {
+          _t = 0
+          _grid = Paint.new().stroke(1).color(Color.accent).alpha(0.35)
+          _axis = Paint.new().stroke(1).color(Color.accent).alpha(0.6).pathEffect(Dash.new([4, 4]))
+          _dot = Paint.new().color(Color.danger)
+          _label = Paint.new().color(Color.foreground)
+          scope.animate = true
+        }
+
+        scopeUpdate(e as CanvasUpdateEvent(of Canvas)) { _t = _t + e.elapsed }
+
+        scopePaint(e as CanvasPaintEvent(of Canvas)) {
+          var c = e.painter
+          c.clear(Color.window)
+          for (x in 0...(c.width / 20).ceil) c.drawLine(x * 20, 0, x * 20, c.height, _grid)
+          for (y in 0...(c.height / 20).ceil) c.drawLine(0, y * 20, c.width, y * 20, _grid)
+          c.drawLine(0, c.height / 2, c.width, c.height / 2, _axis)
+
+          var glow = Paint.new().stroke(3)
+            .shader(Gradient.sweep(c.width / 2, c.height / 2, [Color.accent, Color.share, Color.accent]))
+            .maskFilter(Blur.new(4))
+          var trace = Path.new().moveTo(0, c.height / 2)
+          for (x in 0..c.width) trace.lineTo(x, c.height / 2 + (x / 17 + _t * 3).sin * 40 * (x / 90 + _t).cos)
+          c.drawPath(trace, glow)
+          c.drawPath(trace, Paint.new().stroke(1).color(Color.foreground))
+
+          c.save()
+          c.translate(c.width - 40, 40)
+          c.rotate(_t * 90)
+          c.drawCircle(18, 0, 5, _dot)
+          c.restore()
+
+          c.drawQuad(Bounds.new(10, 10, 132, 26), 6, Color.button, Border.new(1, Color.accent))
+          c.drawText("t = %((_t * 10).round / 10) s", 20, 28, _label)
+        }
+      }
+modules: []

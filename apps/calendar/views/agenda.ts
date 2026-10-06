@@ -15,6 +15,7 @@ import {
   px,
   autoLength,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
@@ -43,7 +44,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
     return root.child(
       new Box()
         .p(16)
-        .color(fg(0.55))
+        .foreground(fg(0.55))
         .align("center")
         .text("Nothing scheduled in the next " + WINDOW_DAYS + " days."),
     );
@@ -63,9 +64,9 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
         .borderBottom(accent(0.3))
         .size(13)
         .weight(700)
-        .color(fg(0.85))
+        .foreground(fg(0.85))
         .text(formatDateLong(d));
-      if (sameDay(d, today)) head.color(accent());
+      if (sameDay(d, today)) head.foreground(accent());
       root.child(head);
       firstHead = false;
     }
@@ -77,9 +78,9 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category ?? "other");
-  const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(hex(color));
+  const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color));
   const timeCell = new Box()
-    .color(fg(0.75))
+    .foreground(fg(0.75))
     .size(12)
     .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay));
   const titleCell = new Box().weight(700).text(ev.title || "(untitled)");
@@ -87,7 +88,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   if (ev.location) {
     children.push(
       new Box()
-        .color(fg(0.6))
+        .foreground(fg(0.6))
         .size(12)
         .text(" @ " + ev.location),
     );
@@ -101,7 +102,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .size(13)
     .cursor("pointer")
     .rounded(2)
-    .hover((s) => s.bg(accent(0.08)))
+    .hover(new Style().background(accent(0.08)))
     .children(children)
     .onClick(() => onEdit(ev));
 }

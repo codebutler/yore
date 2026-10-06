@@ -9,27 +9,20 @@
 import * as music from "./audio.ts";
 import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { TetrisFrame } from "./tetris-frame.ts";
 
 const COLS = 10;
 const ROWS = 20;
-const PLAYFIELD_W = 220; // 22px cells × 10
-const PLAYFIELD_H = 440; // 22px cells × 20
-const PANEL_W = 140;
-const PANEL_GAP = 10;
-const DESIGN_W = PLAYFIELD_W + PANEL_GAP + PANEL_W; // 370
-const DESIGN_H = PLAYFIELD_H; // 440
-const CELL = 22;
 
 const LOCK_DELAY_MS = 500;
 const MOVE_RESET_LIMIT = 15; // SRS-ish: limit moves that refresh lock delay
 
-// Piece shapes — each is { color, rots: [4 rotations of 4 cells each as [x,y]] }.
+// Piece shapes — each is { id, rots: [4 rotations of 4 cells each as [x,y]] }; the
+// id is the code the well holds, and picks the colour (tetris-frame.ts PIECE_COLORS).
 // Origin is the top-left of each piece's bounding box.
 const PIECES = {
   I: {
     id: 1,
-    color: "#22d3ee",
     rots: [
       [
         [0, 1],
@@ -59,7 +52,6 @@ const PIECES = {
   },
   O: {
     id: 2,
-    color: "#fde047",
     rots: [
       [
         [1, 0],
@@ -89,7 +81,6 @@ const PIECES = {
   },
   T: {
     id: 3,
-    color: "#c084fc",
     rots: [
       [
         [1, 0],
@@ -119,7 +110,6 @@ const PIECES = {
   },
   S: {
     id: 4,
-    color: "#4ade80",
     rots: [
       [
         [1, 0],
@@ -149,7 +139,6 @@ const PIECES = {
   },
   Z: {
     id: 5,
-    color: "#f87171",
     rots: [
       [
         [0, 0],
@@ -179,7 +168,6 @@ const PIECES = {
   },
   J: {
     id: 6,
-    color: "#60a5fa",
     rots: [
       [
         [0, 0],
@@ -209,7 +197,6 @@ const PIECES = {
   },
   L: {
     id: 7,
-    color: "#fb923c",
     rots: [
       [
         [2, 0],
@@ -240,8 +227,6 @@ const PIECES = {
 };
 type PieceName = keyof typeof PIECES;
 const PIECE_NAMES = Object.keys(PIECES) as PieceName[];
-const COLORS_BY_ID: Record<number, string> = {};
-for (const name of PIECE_NAMES) COLORS_BY_ID[PIECES[name].id] = PIECES[name].color;
 
 // Wall-kick offsets to try after a rotation (simple, not full SRS tables).
 const KICKS = [
@@ -505,342 +490,34 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   }
 
   // ── Rendering ─────────────────────────────────────────────────────────
-  function layout() {
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const scale = Math.min(W / DESIGN_W, H / DESIGN_H);
-    const drawW = DESIGN_W * scale;
-    const drawH = DESIGN_H * scale;
-    const offX = (W - drawW) / 2;
-    const offY = (H - drawH) / 2;
-    return { W, H, scale, offX, offY };
-  }
-
-  function drawBlock(
-    primitives: CanvasPrimitive[],
-    color: string,
-    px: number,
-    py: number,
-    size: number,
-    alpha = 1,
-  ) {
-    const n = Number.parseInt(color.slice(1), 16);
-    const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, alpha);
-    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
-    // Inset highlight + shadow for a chunky 3d feel.
-    primitives.push({
-      type: "rectangle",
-      origin: [px, py],
-      size: [size, Math.max(1, size * 0.18)],
-      fill: rgbColor(255, 255, 255, 0.28 * alpha),
-    });
-    primitives.push({
-      type: "rectangle",
-      origin: [px, py],
-      size: [Math.max(1, size * 0.18), size],
-      fill: rgbColor(255, 255, 255, 0.28 * alpha),
-    });
-    primitives.push({
-      type: "rectangle",
-      origin: [px, py + size - Math.max(1, size * 0.18)],
-      size: [size, Math.max(1, size * 0.18)],
-      fill: rgbColor(0, 0, 0, 0.28 * alpha),
-    });
-    primitives.push({
-      type: "rectangle",
-      origin: [px + size - Math.max(1, size * 0.18), py],
-      size: [Math.max(1, size * 0.18), size],
-      fill: rgbColor(0, 0, 0, 0.28 * alpha),
-    });
-  }
-
-  function drawGhostBlock(
-    primitives: CanvasPrimitive[],
-    color: string,
-    px: number,
-    py: number,
-    size: number,
-  ) {
-    const n = Number.parseInt(color.slice(1), 16);
-    const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.22);
-    const stroke = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.9);
-    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
-    primitives.push({
-      type: "path",
-      commands: [
-        { type: "move", to: [px + 1, py + 1] },
-        { type: "line", to: [px + size - 1, py + 1] },
-        { type: "line", to: [px + size - 1, py + size - 1] },
-        { type: "line", to: [px + 1, py + size - 1] },
-        { type: "close" },
-      ],
-      stroke,
-      strokeWidth: 1.5,
-    });
-  }
-
-  function drawPiecePreview(
-    primitives: CanvasPrimitive[],
-    name: PieceName,
-    originX: number,
-    originY: number,
-    boxW: number,
-    boxH: number,
-    alpha = 1,
-  ) {
-    // Compute the piece's tight bounding box from rotation 0 so we can
-    // center it in the preview box regardless of which rotation table
-    // entry has the cells.
-    const cells = cellsFor(name, 0);
-    let minX = 4,
-      maxX = -1,
-      minY = 4,
-      maxY = -1;
-    for (const [cx, cy] of cells) {
-      if (cx < minX) minX = cx;
-      if (cx > maxX) maxX = cx;
-      if (cy < minY) minY = cy;
-      if (cy > maxY) maxY = cy;
-    }
-    const w = maxX - minX + 1;
-    const h = maxY - minY + 1;
-    const cell = Math.min(boxW / 4.5, boxH / 4.5);
-    const px = originX + (boxW - w * cell) / 2 - minX * cell;
-    const py = originY + (boxH - h * cell) / 2 - minY * cell;
-    const color = PIECES[name].color;
-    for (const [cx, cy] of cells) {
-      drawBlock(primitives, color, px + cx * cell, py + cy * cell, cell, alpha);
-    }
-  }
-
+  // The frame its painter worker (tetris-worker.ts) draws.
   function render() {
-    const { W, H, scale, offX, offY } = layout();
-    // Palette mirrors tokens.css (--c-fg / --c-accent / --bg-window) so
-    // Tetris reads as part of the same theme as the rest of the desktop.
-    const dark = host.isDark();
-    const color = (value: string, opacity = 1) => {
-      const n = Number.parseInt(value.slice(1), 16);
-      return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity);
+    const flat = (cells: readonly number[][]) => cells.flatMap(([x, y]) => [x, y]);
+    const live = current && phase !== "gameover" ? current : null;
+    ensureQueue();
+    const nextName = queue[0];
+    const frame: TetrisFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      cols: COLS,
+      rows: ROWS,
+      well: Array.from(board),
+      piece: live ? PIECES[live.name].id : 0,
+      pieceCells: live
+        ? cellsFor(live.name, live.rot).flatMap(([cx, cy]) => [live.x + cx, live.y + cy])
+        : [],
+      ghostDrop: live ? ghostY() - live.y : 0,
+      next: nextName ? PIECES[nextName].id : 0,
+      nextCells: nextName ? flat(cellsFor(nextName, 0)) : [],
+      hold: hold ? PIECES[hold].id : 0,
+      holdCells: hold ? flat(cellsFor(hold, 0)) : [],
+      holdLocked,
+      phase,
+      score,
     };
-    const primitives: CanvasPrimitive[] = [
-      {
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: color(dark ? "#0b1220" : "#f2f6fa"),
-      },
-      {
-        type: "rectangle",
-        origin: [offX, offY],
-        size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
-        fill: color(dark ? "#020617" : "#e1e8f1"),
-      },
-    ];
-
-    const gridColor = color(dark ? "#94a3b8" : "#283c78", 0.1);
-    for (let x = 1; x < COLS; x++) {
-      primitives.push({
-        type: "line",
-        from: [offX + x * CELL * scale, offY],
-        to: [offX + x * CELL * scale, offY + PLAYFIELD_H * scale],
-        color: gridColor,
-        width: 1,
-      });
-    }
-    for (let y = 1; y < ROWS; y++) {
-      primitives.push({
-        type: "line",
-        from: [offX, offY + y * CELL * scale],
-        to: [offX + PLAYFIELD_W * scale, offY + y * CELL * scale],
-        color: gridColor,
-        width: 1,
-      });
-    }
-
-    // Locked blocks.
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        const id = board[y * COLS + x];
-        if (id)
-          drawBlock(
-            primitives,
-            COLORS_BY_ID[id],
-            offX + x * CELL * scale,
-            offY + y * CELL * scale,
-            CELL * scale,
-          );
-      }
-    }
-
-    // Ghost piece + current piece.
-    if (current && phase !== "gameover") {
-      const color = PIECES[current.name].color;
-      const gy = ghostY();
-      const cells = cellsFor(current.name, current.rot);
-      for (const [cx, cy] of cells) {
-        const bx = current.x + cx;
-        const by = gy + cy;
-        if (by >= 0)
-          drawGhostBlock(
-            primitives,
-            color,
-            offX + bx * CELL * scale,
-            offY + by * CELL * scale,
-            CELL * scale,
-          );
-      }
-      for (const [cx, cy] of cells) {
-        const bx = current.x + cx;
-        const by = current.y + cy;
-        if (by >= 0)
-          drawBlock(
-            primitives,
-            color,
-            offX + bx * CELL * scale,
-            offY + by * CELL * scale,
-            CELL * scale,
-          );
-      }
-    }
-
-    primitives.push({
-      type: "rectangle",
-      origin: [offX - 0.75, offY - 0.75],
-      size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
-      fill: color(dark ? "#020617" : "#e1e8f1", 0),
-      stroke: color(dark ? "#94a3b8" : "#283c78", 0.35),
-      strokeWidth: 1.5,
-    });
-
-    // ── Side panel ──
-    const panelX = PLAYFIELD_W + PANEL_GAP;
-    const previewBoxH = 80;
-    const labelGap = 18;
-
-    function drawPanelSection(yTop: number, label: string, drawInside: (innerY: number) => void) {
-      primitives.push({
-        type: "rectangle",
-        origin: [offX + panelX * scale, offY + yTop * scale],
-        size: [PANEL_W * scale, (previewBoxH + labelGap) * scale],
-        fill: color(dark ? "#0f172a" : "#ffffff", 0.85),
-      });
-      primitives.push({
-        type: "rectangle",
-        origin: [offX + panelX * scale + (scale - 1) / 2, offY + yTop * scale + (scale - 1) / 2],
-        size: [(PANEL_W - 1) * scale, (previewBoxH + labelGap - 1) * scale],
-        fill: color(dark ? "#0f172a" : "#ffffff", 0),
-        stroke: color(dark ? "#94a3b8" : "#283c78", 0.35),
-      });
-      primitives.push({
-        type: "text",
-        at: [offX + (panelX + 8) * scale, offY + (yTop + 4) * scale],
-        text: label,
-        color: color(dark ? "#e2e8f0" : "#1e3a5f", 0.65),
-        size: 12 * scale,
-        family: "display",
-        baseline: "top",
-      });
-      drawInside(yTop + labelGap);
-    }
-
-    drawPanelSection(0, "NEXT", (innerY: number) => {
-      ensureQueue();
-      const nextName = queue[0];
-      if (nextName)
-        drawPiecePreview(
-          primitives,
-          nextName,
-          offX + panelX * scale,
-          offY + innerY * scale,
-          PANEL_W * scale,
-          previewBoxH * scale,
-        );
-    });
-
-    drawPanelSection(previewBoxH + labelGap + 8, "HOLD", (innerY: number) => {
-      if (hold) {
-        const a = holdLocked ? 0.4 : 1;
-        drawPiecePreview(
-          primitives,
-          hold,
-          offX + panelX * scale,
-          offY + innerY * scale,
-          PANEL_W * scale,
-          previewBoxH * scale,
-          a,
-        );
-      }
-    });
-
-    // SCORE / LINES / LEVEL used to live here as a third panel section.
-    // They now ride in the surrounding yore-statusbar so the side panel
-    // only carries piece previews — which are play-area data, not chrome.
-
-    if (phase === "paused" || phase === "gameover") {
-      const cx = offX + (PLAYFIELD_W * scale) / 2;
-      const cy = offY + (PLAYFIELD_H * scale) / 2;
-      const text = color(dark ? "#e2e8f0" : "#1e3a5f");
-      primitives.push({
-        type: "rectangle",
-        origin: [offX, offY],
-        size: [PLAYFIELD_W * scale, PLAYFIELD_H * scale],
-        fill: color(dark ? "#020617" : "#ffffff", 0.65),
-      });
-      if (phase === "paused") {
-        primitives.push({
-          type: "text",
-          at: [cx, cy - 10 * scale],
-          text: "PAUSED",
-          color: text,
-          size: 40 * scale,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [cx, cy + 18 * scale],
-          text: "Press P to resume",
-          color: text,
-          size: 16 * scale,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-      } else {
-        primitives.push({
-          type: "text",
-          at: [cx, cy - 14 * scale],
-          text: "GAME OVER",
-          color: text,
-          size: 40 * scale,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [cx, cy + 14 * scale],
-          text: "Score: " + score,
-          color: text,
-          size: 18 * scale,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-        primitives.push({
-          type: "text",
-          at: [cx, cy + 38 * scale],
-          text: "Press R to restart",
-          color: text,
-          size: 14 * scale,
-          family: "display",
-          align: "center",
-          baseline: "middle",
-        });
-      }
-    }
-    host.surface.scene(primitives, W, H);
+    host.paint(frame);
   }
 
   // ── Input ────────────────────────────────────────────────────────────

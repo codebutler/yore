@@ -61,6 +61,8 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -217,15 +219,15 @@ export function createExecutorDriver(
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(hex("#000"))
+      .background(hex("#000"))
       .clip();
-    const canvas = new Canvas("worker")
+    const canvas = new Canvas()
       .controlId("canvas")
       .tabIndex(-1)
       .display("block")
       .w(SCREEN_W)
       .h(SCREEN_H)
-      .bg(hex("#000"))
+      .background(hex("#000"))
       .noOutline()
       .keepFocused();
     stage.child(canvas);
@@ -373,7 +375,7 @@ export function createExecutorDriver(
     };
     // Hover/press stay canvas-scoped (fire only while the pointer is over the
     // canvas), matching the original mousemove/mousedown wiring.
-    cv.onPointerStream({
+    pointerStream(cv, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         if (!active) return;
@@ -398,7 +400,7 @@ export function createExecutorDriver(
     // Keyboard is delegated from the focused retained Canvas. keepFocused()
     // restores focus after window-chrome interaction, preserving the old
     // window-wide SDL behavior without exposing the native element.
-    cv.onKeyEvent((k) => {
+    cv.onKeyStroke((k) => {
       if (!active) return;
       w.postMessage({
         type: "input",
@@ -406,13 +408,13 @@ export function createExecutorDriver(
         kind: k.kind === "down" ? "keydown" : "keyup",
         key: k.key,
         code: k.code,
-        keyCode: k.keyCode ?? 0,
-        location: k.location ?? 0,
+        keyCode: k.keyCode,
+        location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });
@@ -608,7 +610,7 @@ export function createExecutorDriver(
             w.postMessage({ type: "servicers-ready" });
             break;
           case "frame":
-            canvasEl?.workerFrameCommitted();
+            if (canvasEl) commitCanvasWorkerFrame(canvasEl);
             break;
           case "ready":
             if (rootless) {
@@ -660,9 +662,9 @@ export function createExecutorDriver(
         vfsDebug: debugFlag("yore.executor.vfsDebug"),
         scrapText: getClipboardText(),
       };
-      let canvasTransfer: ReturnType<Canvas["transferToWorker"]> | null = null;
+      let canvasTransfer: ReturnType<typeof transferCanvasToWorker> | null = null;
       if (canvasEl) {
-        canvasTransfer = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
+        canvasTransfer = transferCanvasToWorker(canvasEl, SCREEN_W, SCREEN_H);
       }
       if (canvasTransfer) bootMsg.displayPaced = canvasTransfer.displayPaced;
       if (canvasTransfer) postCanvasToWorker(w, canvasTransfer, bootMsg);

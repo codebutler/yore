@@ -12,7 +12,7 @@
 // never pull the full vnet/tcpip graph (which has been flaky under CI's
 // namespace-profile-sm with webstreams).
 
-import type { HostSocket } from "../../net/socket.ts";
+import type { HostSocket } from "../../system/vnet/internal/host-socket.ts";
 
 export interface TcpTransportHandlers {
   onData: (chunk: Uint8Array) => void;
@@ -32,7 +32,7 @@ const ECONNREFUSED = 111;
 type ConnectFn = (host: string, port: number) => Promise<HostSocket>;
 
 async function defaultConnect(host: string, port: number): Promise<HostSocket> {
-  const { hostConnect } = await import("../../net/socket.ts");
+  const { hostConnect } = await import("../../system/vnet.ts");
   return hostConnect(host, port);
 }
 

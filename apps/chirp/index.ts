@@ -1,4 +1,4 @@
-// Chirp — Nostr microblog (NDK via sdk/system/nostr/internal/). DOM-free lifecycle over the
+// Chirp — Nostr microblog (over the system Nostr service, sdk/system/nostr.ts). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive
 // domain model, chirp-window.ts is the small DOM driver for the media
 // <input> + @mention popover.
@@ -8,14 +8,13 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { start as netStart, stop as netStop } from "./service/net.ts";
-import { onDm } from "./service/dm.ts";
 import {
   TOPIC_BLOCKS_CHANGED,
   TOPIC_FOLLOWS_CHANGED,
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
 } from "./service/lists.ts";
-import { decodeNpubOrHex, parseNostrUri } from "../../sdk/system/nostr/internal/ensure.ts";
+import { decodeNpubOrHex, parseNostrUri, watchDms } from "../../sdk/system/nostr.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 
@@ -35,8 +34,8 @@ export function create(context: AppFactoryContext) {
       id: TRAY_ID,
       label: "Chirp",
       icon: "px-twitter",
-      onClick: show,
     });
+    tray.onClick(TRAY_ID, show);
   }
 
   function updateTrayBadge(): void {
@@ -57,12 +56,11 @@ export function create(context: AppFactoryContext) {
     cleanups.push(busOn(TOPIC_BLOCKS_CHANGED, () => store.refreshBlocks()));
     cleanups.push(busOn(TOPIC_MUTES_CHANGED, () => store.refreshMutes()));
     cleanups.push(busOn(TOPIC_LISTS_CHANGED, () => view.refreshLists()));
-    cleanups.push(
-      onDm(() => {
-        updateTrayBadge();
-        view.bumpStatus();
-      }),
-    );
+    const dms = watchDms(() => {
+      updateTrayBadge();
+      view.bumpStatus();
+    });
+    cleanups.push(() => void dms.then((sub) => sub.cancel()));
   }
 
   const app = toolkitApp<ChirpViewHandle>(

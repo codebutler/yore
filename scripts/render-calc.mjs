@@ -21,6 +21,7 @@ import { Engine } from "../apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../apps/calc/view.ts";
 import { SkiaText } from "../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../sdk/platform/renderer/skia-renderer.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 assert.equal(typeof window, "undefined");
 assert.equal(typeof document, "undefined");
@@ -172,9 +173,9 @@ export async function renderCalculatorScenario({
   try {
     const engine = new Engine();
     mountCalc(root, engine);
-    root.selectInputLead(true);
+    windowSystem(root).selectInputLead(true);
     root.flush();
-    const tree = renderer.tree(root.frameId());
+    const tree = renderer.tree(windowSystem(root).frameId());
     const capture = async (name) => {
       root.flush();
       renderer.draw(tree);
@@ -292,15 +293,20 @@ export async function renderCalculatorScenario({
         }
         if (name === "expanded") assert.equal(root.frame().height, original.height);
         if (name === "minimized" || name === "closed") {
-          assert.equal(root.frameState().visible, false);
+          assert.equal(windowSystem(root).frameState().visible, false);
           assert.equal(policy.state[name], true);
           assert.equal(renderer.key(tree, "7"), false);
         }
         await capture(`${name}.png`);
-        trace.push({ type: "host-state", name, state: policy.state, frame: root.frameState() });
+        trace.push({
+          type: "host-state",
+          name,
+          state: policy.state,
+          frame: windowSystem(root).frameState(),
+        });
         if (name === "minimized" || name === "closed") {
           policy.restore();
-          assert.equal(root.frameState().visible, true);
+          assert.equal(windowSystem(root).frameState().visible, true);
           await capture(`${name}-restored.png`);
         }
       }

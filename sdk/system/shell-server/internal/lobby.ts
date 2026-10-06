@@ -1,7 +1,8 @@
 // Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep
 // a roster of peers offering a shell. Mirrors net-web/lobby.ts.
 
-import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
+import { noteActivity } from "../../yorenet.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";

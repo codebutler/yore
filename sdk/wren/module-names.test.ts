@@ -1,0 +1,47 @@
+// A `.wrench` import names a library by its path; the bridge's
+// resolveModuleFn makes it absolute, so one library is one module however
+// it was written, and relative paths follow the file that wrote them.
+
+import { expect, test } from "bun:test";
+import { normalizePath, resolveLibraryPath, resolveModuleName } from "./module-names.ts";
+import { createTestVM } from "./test-vm.ts";
+
+test("names resolve against the importing file; other modules are left alone", () => {
+  expect(normalizePath("/Home//A/./b/../c.wrench")).toBe("/Home/A/c.wrench");
+  expect(resolveLibraryPath("/Home/Apps/app.wrench", "../Lib/c.wrench")).toBe("/Home/Lib/c.wrench");
+  expect(resolveModuleName("main", "Lib/c.wrench", "/Home/app.wrench")).toBe("/Home/Lib/c.wrench");
+  expect(resolveModuleName("/Home/Lib/c.wrench", "u.wrench", "/Home/app.wrench")).toBe(
+    "/Home/Lib/u.wrench",
+  );
+  expect(resolveModuleName("main", "/X/y.wrench", undefined)).toBe("/X/y.wrench");
+  expect(resolveModuleName("main", "y.wrench", undefined)).toBeNull();
+  expect(resolveModuleName("main", "std/json", "/Home/app.wrench")).toBeNull();
+});
+
+test("the VM loads a library by its absolute path, and a library's own imports by theirs", async () => {
+  const vm = await createTestVM({
+    mainPath: "/Home/Apps/app.wrench",
+    modules: {
+      "/Home/Lib/contacts.wrench": `import "util/names.wrench" for Names
+class Contacts {
+  static all { [Names.tidy("ada"), Names.tidy("grace")] }
+}
+`,
+      "/Home/Lib/util/names.wrench": `class Names {
+  static tidy(s) { s[0].bytes[0] >= 97 ? String.fromByte(s[0].bytes[0] - 32) + s[1..-1] : s }
+}
+`,
+    },
+  });
+  const rc = await vm.interpret(`import "../Lib/contacts.wrench" for Contacts
+import "/Home/Lib/contacts.wrench" for Contacts as Same
+System.print(Contacts.all)
+System.print(Same == Contacts)`);
+  expect([rc, vm.errors()]).toEqual([0, []]);
+  // Two spellings of one file are one module.
+  expect(vm.output()).toBe("[Ada, Grace]\ntrue\n");
+  // A library that is not there says which file.
+  expect(await vm.interpret(`import "missing.wrench" for X`)).not.toBe(0);
+  expect(JSON.stringify(vm.errors())).toContain("/Home/Apps/missing.wrench");
+  vm.dispose();
+});

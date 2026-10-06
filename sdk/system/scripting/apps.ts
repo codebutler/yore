@@ -26,6 +26,13 @@
  * System.print(Apps.windowCount("calc")) //> 1
  * ```
  *
+ * @example
+ * ```ts
+ * import { isRunning, launch, windowCount } from "../../sdk/system/scripting/apps.ts";
+ * if (!(await isRunning("calc"))) await launch("calc");
+ * console.log(await windowCount("calc")); // 1
+ * ```
+ *
  * @wren-service
  */
 
@@ -125,6 +132,12 @@ const json = (value: unknown): JsonValue => (value ?? null) as JsonValue;
  * import "system/scripting/apps" for Apps
  * for (a in Apps.list()) if (a.id == "calc") System.print(a.label) //> Calculator
  * ```
+ *
+ * @example
+ * ```ts
+ * import { list } from "../../sdk/system/scripting/apps.ts";
+ * for (const app of await list()) if (app.isRunning) console.log(app.label);
+ * ```
  */
 export async function list(): Promise<AppInfo[]> {
   return (await dispatcher(undefined)).listApps() as AppInfo[];
@@ -183,6 +196,12 @@ export async function isVisible(id: string): Promise<boolean> {
  * import "system/scripting/apps" for Apps
  * for (w in Apps.windows("calc")) System.print(w.label) //> Calculator
  * ```
+ *
+ * @example
+ * ```ts
+ * import { windows } from "../../sdk/system/scripting/apps.ts";
+ * for (const w of await windows("calc")) console.log(w.label); // "Calculator"
+ * ```
  */
 export async function windows(id: string): Promise<AppWindow[]> {
   const d = await dispatcher(undefined);
@@ -211,6 +230,16 @@ export async function windowCount(id: string): Promise<number> {
  * var fiber = Fiber.new { Apps.tell("calc", "press", {"key": "7"}) }
  * fiber.try()
  * if (fiber.error != null) System.print("Couldn't use Calc: %(fiber.error)")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tell } from "../../sdk/system/scripting/apps.ts";
+ * try {
+ *   await tell("calc", "press", { key: "7" }, { timeout: 2000 });
+ * } catch (error) {
+ *   console.log(`Couldn't use Calc: ${String(error)}`); // TIMEOUT: …
+ * }
  * ```
  */
 export async function tell(
@@ -248,6 +277,13 @@ let windowFor: (snapshot: WindowSnapshot) => AppWindow;
  * var w = Apps.windows("calc")[0]
  * w.setBounds([40, 40, 300, 400])
  * System.print(w.bounds) //> [40, 40, 300, 400]
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { windows } from "../../sdk/system/scripting/apps.ts";
+ * const [calc] = await windows("calc");
+ * if (calc) await calc.setBounds([40, 40, 300, 400]);
  * ```
  */
 export class AppWindow {

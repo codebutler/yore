@@ -5,7 +5,7 @@
 // off. Writes flow through sdk/system/neighbors/identity.ts (sharing) and
 // sdk/system/shell-server/config.ts (remote shell); a folder add/remove re-
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
-// Model ops live in ./sharing-store.ts; this file is widgets + signals only.
+// Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
@@ -23,6 +23,7 @@ import {
   foregroundColor as fg,
   successColor as success,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -37,7 +38,10 @@ import {
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
 } from "../../sdk/system/shell-server/config.ts";
-import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
+import {
+  shareFolder as addSharedFolder,
+  unshareFolder as removeSharedFolder,
+} from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
 
 export interface SharingTabsHandle {
@@ -61,16 +65,16 @@ function iconTile(name: string, size: number, iconSize: number): Box {
     .items("center")
     .w(size)
     .h(size)
-    .bg(accent(0.1))
+    .background(accent(0.1))
     .border(accent(0.35))
-    .child(new Icon(name).w(iconSize).h(iconSize).color(accent(0.9)));
+    .child(new Icon(name).w(iconSize).h(iconSize).foreground(accent(0.9)));
 }
 
 // An LED that lights green (with a soft glow) when its signal is on and
 // rests as a hollow dim ring when off.
 function led(on: ReadSignal<boolean>): Dot {
   return new Dot(8)
-    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>
         on.get()
@@ -84,7 +88,7 @@ function led(on: ReadSignal<boolean>): Dot {
 }
 
 const hint = (text: string): Span =>
-  new Span().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
+  new Span().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
 // The header band shared by every service tab (File Sharing, Remote Shell,
 // and Web Site — see ./server-view.ts): icon + name + description on the
@@ -108,7 +112,7 @@ export function serviceHeader(opts: {
     .items("center")
     .padX(14)
     .padY(12)
-    .bg(accent(0.08))
+    .background(accent(0.08))
     .borderBottom(accent(0.25))
     .child(iconTile(opts.icon, 40, 22))
     .child(
@@ -118,7 +122,7 @@ export function serviceHeader(opts: {
         .grow()
         .minW(0)
         .child(new Bold().size(18).letterSpacing(0.04).text(opts.name))
-        .child(new Span().size(14).lineHeight(1.35).color(fg(0.6)).text(opts.desc)),
+        .child(new Span().size(14).lineHeight(1.35).foreground(fg(0.6)).text(opts.desc)),
     )
     .child(led(opts.on))
     .child(
@@ -222,9 +226,9 @@ export function buildSharingTabs(): SharingTabsHandle {
             .padY(4)
             .padL(14)
             .padR(10)
-            .hover((s) => s.bg(accent(0.08)))
-            .child(new Icon("folder").w(16).h(16).color(accent(0.8)).flexNone())
-            .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
+            .hover(new Style().background(accent(0.08)))
+            .child(new Icon("folder").w(16).h(16).foreground(accent(0.8)).flexNone())
+            .child(new Span().grow().foreground(fg(0.95)).ellipsis().text(path))
             .child(
               new GhostButton()
                 .size(16)
@@ -232,8 +236,10 @@ export function buildSharingTabs(): SharingTabsHandle {
                 .rounded(0)
                 .padY(0)
                 .padX(5)
-                .color(fg(0.6))
-                .hover((s) => s.color(accent(1)).border(accent(0.5)).bg(accent(0.1)))
+                .foreground(fg(0.6))
+                .hover(
+                  new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)),
+                )
                 .tooltip("Stop sharing")
                 .onClick(() => void removeFolder(path))
                 .child(new Icon("cancel")),

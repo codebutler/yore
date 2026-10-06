@@ -13,7 +13,8 @@
 //
 // Every generated class's JSDoc `@example` runs too (Help's generated
 // pages are built from those): `generatedDocs()` hands them over as the
-// same markdown.
+// same markdown. A ```ts `@example` is not one of them — the generator
+// leaves it out, and ts-examples.test.ts compiles it instead.
 //
 // Host calls are answered by the real generated bindings where they are
 // headless and deterministic (Time, Date, Timers, Font, Bus), and by a
@@ -21,11 +22,18 @@
 // apps), typed against the generated descriptors so it cannot drift.
 
 import { describe, expect, test } from "bun:test";
+import "../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { implement, stub } from "../../sdk/wren/bindings/define.ts";
+import {
+  implement,
+  stub,
+  type ServiceBinding,
+  type ServiceDesc,
+} from "../../sdk/wren/bindings/define.ts";
+import { GENERATED_BINDINGS } from "../../sdk/wren/generated/host.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
@@ -34,6 +42,32 @@ import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressD
 import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
 import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
+import { Audio } from "../../sdk/wren/generated/system/audio/Audio.ts";
+import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
+import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
+import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
+import { Midi } from "../../sdk/wren/generated/system/midi/Midi.ts";
+import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
+import { YoreNet } from "../../sdk/wren/generated/system/yorenet/YoreNet.ts";
+import { Packages } from "../../sdk/wren/generated/system/packages/Packages.ts";
+import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
+import {
+  generateKeypair,
+  signBytes,
+  verifyBytes,
+} from "../../sdk/system/identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
+import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
+import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
+import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
+import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
+import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
+import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
+import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
+import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
+import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
+import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
+import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
 import { ProgressNotification } from "../../sdk/wren/generated/system/notify/ProgressNotification.ts";
@@ -111,13 +145,23 @@ interface FakeEntry {
   icon?: { base: string; inside?: string };
 }
 
+/** A service's generated host implementation, to override a few members of. */
+function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
+  const found = GENERATED_BINDINGS.find((b) => b.desc === desc);
+  if (!found) throw new Error(`no generated binding for ${desc.name}`);
+  return found.impl as ServiceBinding<D>["impl"];
+}
+
 function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
   setWindowPresenter({ present: () => {} });
   const enc = new TextEncoder();
-  // cat.png/dot.png are just a PNG signature and an IHDR chunk header —
-  // enough for examples that look at bytes.
-  const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  // cat.png/dot.png are just a PNG signature and the start of a 16 × 16
+  // IHDR chunk — enough for examples that look at bytes or a Bitmap's size.
+  const png = () =>
+    new Uint8Array([
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16,
+    ]);
   const entries = new Map<string, FakeEntry>();
   // A burst of writes keeps no version in the fake; checkpoints keep one.
   type FakeVersion = { vid: number; ts: number; size: number; type: string; label: string | null };
@@ -145,12 +189,26 @@ function fakeDesktop() {
     entries.set(path, e);
     return e;
   };
-  for (const f of ["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures", "/Home/Trash"])
+  for (const f of [
+    "/Home",
+    "/Home/Documents",
+    "/Home/Desktop",
+    "/Home/Downloads",
+    "/Home/Music",
+    "/Home/Pictures",
+    "/Home/Trash",
+  ])
     put(f, { type: "folder" });
   put("/Home/Documents/hello.txt", { type: "note", body: "Hello from the VFS" });
   put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
-  put("/Home/Pictures/cat.png", { type: "image", bytes: png() });
-  put("/Home/Pictures/dot.png", { type: "image", bytes: png() });
+  put("/Home/Pictures/cat.png", { type: "Image", bytes: png() });
+  put("/Home/Pictures/dot.png", { type: "Image", bytes: png() });
+  // A WAV's and a MIDI file's signatures: the Audio stub plays anything.
+  put("/Home/Music/chime.wav", { type: "file", bytes: new Uint8Array([82, 73, 70, 70]) });
+  put("/Home/Music/theme.mid", { type: "file", bytes: new Uint8Array([77, 84, 104, 100]) });
+  // A zip's signature: the Archive stub below lists the same two notes
+  // whatever bytes it is given (the real backends need a Worker).
+  put("/Home/Downloads/notes.zip", { type: "file", bytes: new Uint8Array([80, 75, 3, 4]) });
 
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
   const writable = (path: string) => path.startsWith("/Home/");
@@ -359,6 +417,7 @@ function fakeDesktop() {
 
   let clipboard = "copied text";
   let lastCopied = "";
+  let clipboardImage: Uint8Array | null = null;
   const board = stub(Clipboard, {
     read: () => clipboard,
     write: ({ text: t }) => {
@@ -366,6 +425,8 @@ function fakeDesktop() {
       lastCopied = t;
     },
     lastCopied: () => lastCopied,
+    writeImage: ({ png }) => void (clipboardImage = png),
+    readImage: () => clipboardImage,
   });
 
   // The user always answers: OK, the first button, the starting text (or
@@ -407,10 +468,22 @@ function fakeDesktop() {
     keys: ({ app }) => [...bucket(app).keys()].sort(),
   });
 
-  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
+  // A throwaway key: sign and verify run the real Schnorr code, headless
+  // and with no permission prompt.
+  const keys = generateKeypair();
+  const card = { pubkey: keys.nostrPubkey, screenName: "Ada", profile: "" };
   const identity = stub(Identity, {
     me: () => card,
     current: () => card,
+    sign: async ({ message }) =>
+      bytesToHex(await signBytes(keys.nostrPrivKey, new Uint8Array(message))),
+    verify: async ({ pubkey, message, signature }) => {
+      try {
+        return await verifyBytes(pubkey, new Uint8Array(message), hexToBytes(signature));
+      } catch {
+        return false;
+      }
+    },
   });
 
   const note = () => implement(Notification, { methods: { dismiss: () => {} } });
@@ -485,7 +558,273 @@ function fakeDesktop() {
     },
   });
 
-  return { hosts: { bindings: [vfs, board, dialog, prefs, identity, notify, app] } };
+  // Sound with no speakers: the clock stands still, tones and notes go
+  // nowhere, a sound "plays" until stopped, a voice says nothing at once.
+  type Fire = (args: Record<string, unknown>) => void;
+  const sound = () => {
+    let playing = true;
+    const fires: Fire[] = [];
+    return implement(Sound, {
+      props: { duration: { get: () => 1.5 }, playing: { get: () => playing } },
+      methods: {
+        stop: () => {
+          playing = false;
+          for (const fire of fires.splice(0)) fire({ e: {} });
+        },
+      },
+      events: { Ended: (fire) => void fires.push(fire) },
+    });
+  };
+  const synth = () => {
+    let song = 0;
+    return implement(Synth, {
+      props: {
+        playing: { get: () => song > 0 },
+        position: { get: () => 0 },
+        duration: { get: () => song },
+      },
+      methods: {
+        noteOn: () => {},
+        noteOff: () => {},
+        program: () => {},
+        allNotesOff: () => {},
+        playSong: () => void (song = 60),
+        pauseSong: () => {},
+        resumeSong: () => {},
+        stopSong: () => void (song = 0),
+        close: () => {},
+      },
+      events: { SongEnded: () => {} },
+    });
+  };
+  const audio = stub(Audio, {
+    // The desktop's own volume, mute, beep and SoundFont answer as they do.
+    ...realImpl(Audio),
+    now: () => 0,
+    tone: () => {},
+    spectrum: () => Array.from({ length: 64 }, () => 0),
+    waveform: () => Array.from({ length: 2048 }, () => 128),
+    play: () => sound(),
+    stream: ({ sampleRate, channels }) =>
+      implement(SoundStream, {
+        props: { sampleRate: { get: () => sampleRate }, channels: { get: () => channels } },
+        methods: { write: () => {}, close: () => {} },
+      }),
+    synth: () => synth(),
+  });
+  // The vendored @tonejs/midi global isn't loaded headless, so a fake but
+  // shaped result stands in for a real parse (docs/wren.md § "One public
+  // API": every real path is generated, only the vendor call is faked).
+  const midi = stub(Midi, {
+    parse: () => ({
+      duration: 1.5,
+      tracks: [
+        {
+          name: "Theme",
+          instrument: 0,
+          instrumentName: "Acoustic Grand Piano",
+          percussion: false,
+          notes: [{ time: 0, duration: 0.5, note: 60, name: "C4", velocity: 0.8 }],
+        },
+      ],
+    }),
+  });
+  const voice = () => {
+    let id = "espeak";
+    let rate = 1;
+    const starts: Fire[] = [];
+    return implement(Voice, {
+      props: {
+        voice: { get: () => id, set: (v) => void (id = v) },
+        rate: { get: () => rate, set: (v) => void (rate = Math.min(2, Math.max(0.5, v))) },
+        speaking: { get: () => false },
+      },
+      methods: {
+        speak: ({ text }) => {
+          for (const fire of starts) fire({ e: { duration: text.length / 12 } });
+          return text.trim() !== "";
+        },
+        unlock: () => {},
+        stop: () => {},
+        progress: () => 1,
+        waveform: () => [],
+        dispose: () => {},
+      },
+      events: {
+        Prepare: () => {},
+        Start: (fire) => void starts.push(fire),
+        End: () => {},
+      },
+    });
+  };
+  const speech = stub(Speech, {
+    // The voice list, preferences and chunking are pure: the real ones.
+    ...realImpl(Speech),
+    say: ({ text }) => text.trim() !== "",
+    createVoice: () => voice(),
+  });
+
+  // A web of small fixtures, never the network or the checkout: a relative
+  // URL is the page's origin, and anything not here is a 404. The icon
+  // catalogue is a stand-in the size of an example (the real one is 60 KB,
+  // and a reply that large takes seconds to cross into the VM as text).
+  const web = new Map<string, string>([
+    [
+      "img/icons/manifest.json",
+      JSON.stringify({
+        pixelarticons: Array.from({ length: 120 }, (_, i) => `glyph-${i}.svg`),
+        yore: ["menu-caret.svg"],
+      }),
+    ],
+  ]);
+  const reply = (url: string) => {
+    const found = web.get(url.replace(/^\.?\//, ""));
+    const body = found === undefined ? null : new TextEncoder().encode(found);
+    const type = url.endsWith(".json") ? "application/json" : "text/plain";
+    const headers: Record<string, string> = body ? { "content-type": type } : {};
+    const bytes = body ?? new TextEncoder().encode("Not found");
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => (body ? 200 : 404) },
+        statusText: { get: () => (body ? "OK" : "Not Found") },
+        ok: { get: () => !!body },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: ({ name }) => headers[name.toLowerCase()] ?? null,
+        headerNames: () => Object.keys(headers).sort(),
+        text: () => new TextDecoder().decode(bytes),
+        json: () => JSON.parse(new TextDecoder().decode(bytes)),
+        bytes: () => bytes,
+      },
+    });
+  };
+  const http = stub(Http, {
+    fetch: ({ url }) => reply(url),
+    upload: ({ url }) => reply(url),
+  });
+
+  // A YoreNet that comes online at once and has nobody else on it.
+  let netState: "offline" | "connecting" | "online" = "offline";
+  const netWatchers: ((args: { e: { value: string; previous: string | null } }) => void)[] = [];
+  const setNet = (next: typeof netState) => {
+    const previous = netState;
+    netState = next;
+    for (const fire of netWatchers) fire({ e: { value: next, previous } });
+  };
+  const stats = { peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 };
+  // A catalog of two: one installed, one not (the real one reads IndexedDB).
+  const packages = stub(Packages, {
+    packages: () => [
+      {
+        id: "omnia",
+        title: "Omnia Reference",
+        icon: "px-book",
+        kind: "disc",
+        bytes: 180_000_000,
+        version: "4",
+        state: "current",
+        installedVersion: "4",
+        owner: "omnia",
+        ownerTitle: "Omnia",
+        running: false,
+      },
+      {
+        id: "linux",
+        title: "Linux",
+        icon: "px-cd",
+        kind: "disc",
+        bytes: 420_000_000,
+        version: "abc",
+        state: "missing",
+        installedVersion: null,
+        owner: "linux",
+        ownerTitle: "Linux",
+        running: false,
+      },
+    ],
+  });
+  const yorenet = stub(YoreNet, {
+    ...realImpl(YoreNet),
+    props: { networkState: { get: () => netState }, peerStats: { get: () => stats } },
+    onNetworkStateChange: ({ fn }) => void netWatchers.push(fn),
+    onPeerStatsChange: () => {},
+    getState: () => netState,
+    getLastError: () => null,
+    ensureOnline: () => {
+      if (netState === "online") return;
+      setNet("connecting");
+      setNet("online");
+    },
+    disconnect: () => setNet("offline"),
+    getRelayCount: () => 0,
+    getConnections: () => [],
+    getMessageLog: () => [],
+    clearMessageLog: () => {},
+  });
+
+  // A mailbox in memory, with the welcome letter in it.
+  const mailbox = createTestMailbox(card);
+  mailbox.receive({ fromName: "Yore", subject: "Welcome to Yore Mail", body: "Hello." });
+
+  const zipped = new Map([
+    ["notes/a.txt", "first note"],
+    ["notes/b.txt", "second note"],
+  ]);
+  const zip = implement(ArchiveReader, {
+    methods: {
+      entries: () =>
+        [...zipped].map(([path, body]) => ({
+          name: path.slice(path.lastIndexOf("/") + 1),
+          size: body.length,
+          mtime: 0,
+          dir: path.slice(0, path.lastIndexOf("/")),
+          path,
+        })),
+      read: ({ path }) => {
+        const body = zipped.get(path);
+        if (body === undefined) throw new Error(`No file "${path}" in the archive.`);
+        return enc.encode(body);
+      },
+      resourceFork: () => null,
+      isEncrypted: () => false,
+      unlock: () => {},
+      close: () => {},
+    },
+  });
+  const archive = stub(Archive, { open: () => zip });
+
+  return {
+    hosts: {
+      bindings: [
+        vfs,
+        board,
+        dialog,
+        prefs,
+        identity,
+        notify,
+        app,
+        http,
+        archive,
+        audio,
+        midi,
+        speech,
+        yorenet,
+        packages,
+        // One synced folder (the real list reads IndexedDB).
+        createTestShelf().bindings[1],
+        // A YoreNet with this desktop alone on it.
+        createTestRoomHub().peer("me"),
+        // A virtual network whose connections loop back to this desktop.
+        createTestSockets(),
+        mailbox.binding,
+        createTestNostr(card.pubkey),
+        createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
+        createTestSessionHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
+      ],
+    },
+  };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────

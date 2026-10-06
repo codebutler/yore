@@ -19,14 +19,7 @@ import { encodeQuery } from "./wan/dns.ts";
 
 let tcpip;
 beforeAll(async () => {
-  // Same vendored-bundle node-loader dodge as tap-pool.test / integration.test.
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../vendor/tcpip/tcpip.mjs");
 });
 
 const enc = createEthEncoderBuf();

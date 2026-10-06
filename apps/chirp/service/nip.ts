@@ -1,7 +1,7 @@
 // apps/chirp/service/nip.ts — map between NIP-01 events and Chirp's UI event shape.
 // Keeps view/store on string kinds ("post"/"like"/…) while the wire is numeric.
 
-import type { NostrNote } from "../../../sdk/system/nostr/internal/ensure.ts";
+import type { NostrNote } from "../../../sdk/system/nostr.ts";
 import type { ChirpEvent, ProfileEvent } from "../store.ts";
 import { parseHashtags, parseMentions, sanitizeProfile } from "./protocol.ts";
 
@@ -18,14 +18,14 @@ export const NIP = {
   BLOSSOM_LIST: 10063,
 } as const;
 
-function tagValues(tags: string[][], name: string): string[] {
+function tagValues(tags: readonly (readonly string[])[], name: string): string[] {
   return tags
     .filter((t) => t[0] === name)
     .map((t) => t[1])
     .filter(Boolean);
 }
 
-function replyToId(tags: string[][]): string | undefined {
+function replyToId(tags: readonly (readonly string[])[]): string | undefined {
   // NIP-10: prefer marked "reply", else last "e".
   const marked = tags.find((t) => t[0] === "e" && t[3] === "reply");
   if (marked?.[1]) return marked[1];
@@ -33,14 +33,14 @@ function replyToId(tags: string[][]): string | undefined {
   return es.length ? es[es.length - 1] : undefined;
 }
 
-function rootId(tags: string[][]): string | undefined {
+function rootId(tags: readonly (readonly string[])[]): string | undefined {
   const marked = tags.find((t) => t[0] === "e" && t[3] === "root");
   if (marked?.[1]) return marked[1];
   const es = tagValues(tags, "e");
   return es[0];
 }
 
-function imetaFromTags(tags: string[][]): ChirpEvent["media"] | undefined {
+function imetaFromTags(tags: readonly (readonly string[])[]): ChirpEvent["media"] | undefined {
   // imeta tag: ["imeta", "url https://…", "m image/jpeg", "x <sha256>", "dim WxH"]
   const imeta = tags.find((t) => t[0] === "imeta");
   if (!imeta) return undefined;
@@ -74,7 +74,7 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
       id: note.id,
       kind: "post",
       author: note.pubkey,
-      ts: note.created_at * 1000,
+      ts: note.createdAt * 1000,
       text: note.content,
       replyTo,
       rootId: rootId(note.tags),
@@ -89,7 +89,7 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
       id: note.id,
       kind: "repost",
       author: note.pubkey,
-      ts: note.created_at * 1000,
+      ts: note.createdAt * 1000,
       target,
       comment: note.content || undefined,
       tags: note.tags,
@@ -105,7 +105,7 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
         id: note.id,
         kind: "like",
         author: note.pubkey,
-        ts: note.created_at * 1000,
+        ts: note.createdAt * 1000,
         target,
         content: c || "+",
         tags: note.tags,
@@ -115,7 +115,7 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
       id: note.id,
       kind: "reaction",
       author: note.pubkey,
-      ts: note.created_at * 1000,
+      ts: note.createdAt * 1000,
       target,
       content: c,
       tags: note.tags,
@@ -141,7 +141,7 @@ export function noteToProfile(note: NostrNote): ProfileEvent | null {
   const nip05 = typeof raw.nip05 === "string" ? raw.nip05 : undefined;
   return {
     author: note.pubkey,
-    ts: note.created_at * 1000,
+    ts: note.createdAt * 1000,
     ...sanitized,
     picture,
     nip05,

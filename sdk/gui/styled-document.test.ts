@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { documentText, markdownDocument, type Block } from "./styled-document.ts";
 import { MarkdownView } from "./internal/widgets/markdown-view.ts";
+import { run } from "./styled-text.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
 
@@ -26,7 +27,7 @@ describe("markdownDocument", () => {
     expect(
       list.kind === "list" && list.items.map((item) => documentText({ blocks: item.blocks })),
     ).toEqual(["one", "two"]);
-    expect(code).toEqual({ kind: "code", language: "wren", text: "System.print(1)" });
+    expect(code).toEqual({ kind: "code", language: "wren", code: "System.print(1)" });
     expect(quote.kind === "quote" && kinds(quote.blocks)).toEqual(["paragraph"]);
     expect(table.kind === "table" && table.align).toEqual(["left", "right"]);
     expect(table.kind === "table" && table.rows[0].map((cell) => cell.text)).toEqual(["1", "2"]);
@@ -68,8 +69,58 @@ describe("MarkdownView", () => {
   test("a rule's space above collapses with the block before it", () => {
     const view = new MarkdownView(markdownDocument("para\n\n---\n\nnext"));
     const [paragraph, rule] = view.childNodes;
-    expect(paragraph.state.layout.margin?.bottom).toBe(14);
-    expect(rule.state.layout.margin?.top).toBe(6);
+    // One margin per gap: the rule's 20 above raises the paragraph's 14.
+    expect(paragraph.state.layout.margin?.bottom).toBe(20);
+    expect(rule.state.layout.margin?.top ?? 0).toBe(0);
+    view.dispose();
+  });
+
+  test("floating images float right in a flow box; the text after them wraps", () => {
+    const image = (source: string, width: number) =>
+      ({ kind: "image", source, alt: source, float: { width } }) as const;
+    const paragraph = (text: string) => ({ kind: "paragraph", text: run(text) }) as const;
+    const view = new MarkdownView({
+      blocks: [
+        paragraph("Title"),
+        image("flag", 200),
+        image("map", 200),
+        paragraph("Beside"),
+        { kind: "rule" },
+        paragraph("Below"),
+        image("seal", 120),
+        paragraph("Later"),
+      ],
+    });
+    const [title, flow] = view.childNodes;
+    expect(title.kind).toBe("paragraph");
+    expect(flow.state.layout.mode).toBe("flow");
+    const [side, beside, rule, below, later, after] = flow.childNodes;
+    // A run of floats is one column, floated right, in the flow's order.
+    expect(side.state.layout.float).toBe("right");
+    expect(side.state.layout.clear).toBeUndefined();
+    expect(side.childNodes).toHaveLength(2);
+    expect(texts(beside)).toEqual(["Beside"]);
+    // The rule is its own column, so it stops short of a float beside it.
+    expect(rule.state.layout.mode).toBe("column");
+    expect(texts(below)).toEqual(["Below"]);
+    // A later run stacks under the earlier one instead of beside it.
+    expect(later.state.layout.float).toBe("right");
+    expect(later.state.layout.clear).toBe("right");
+    expect(texts(after)).toEqual(["Later"]);
+    // Spacing skips the floats: the text before a float gap carries it.
+    expect(below.state.layout.margin?.bottom).toBe(14);
+    expect(beside.state.layout.margin?.bottom).toBe(20);
+    view.dispose();
+  });
+
+  test("a document without floats has no flow box", () => {
+    const view = new MarkdownView(markdownDocument("# Hi\n\nOne.\n\n---\n\nTwo."));
+    expect(view.childNodes.map((child) => child.state.layout.mode ?? null)).toEqual([
+      null,
+      null,
+      "column",
+      null,
+    ]);
     view.dispose();
   });
 
@@ -94,22 +145,33 @@ describe("MarkdownView", () => {
     const frame = view.childNodes[0];
     const image = frame.childNodes[0];
     const missing = frame.childNodes[1];
-    view.resources(new Map([["figure:0", { state: "loading" }]]));
+    view.resources([{ key: "figure:0", state: "loading" }]);
     expect(image.state.layout.hidden).toBe(true);
-    view.resources(new Map([["figure:0", { state: "ready", source: "blob:x" }]]));
+    view.resources([{ key: "figure:0", state: "ready", source: "blob:x" }]);
     expect(image.state.layout.hidden).toBe(false);
     expect(image.state.content.imageSource).toBe("blob:x");
-    view.resources(new Map([["figure:0", { state: "missing" }]]));
+    view.resources([{ key: "figure:0", state: "missing" }]);
     expect(missing.state.layout.hidden).toBe(false);
     view.dispose();
   });
 
-  test("embed blocks are the host's widgets", async () => {
+  test("embed blocks show the widget given for their key, which the view owns", async () => {
     const { Label } = await import("./internal/widgets/label.ts");
-    const view = new MarkdownView({ blocks: [{ kind: "embed", key: "cta" }] }).embed((key) =>
-      key === "cta" ? new Label("Install") : null,
-    );
+    const view = new MarkdownView({ blocks: [{ kind: "embed", key: "cta" }] });
+    expect(texts(view)).toEqual([]);
+    // Given after the document: the block fills in.
+    const first = new Label("Install");
+    view.embed("cta", first);
     expect(texts(view)).toEqual(["Install"]);
+    // A new widget for the key replaces (and disposes) the old one.
+    view.embed("cta", new Label("Open"));
+    expect(texts(view)).toEqual(["Open"]);
+    expect(first.lifecycle).toBe("disposed");
+    // A rebuild keeps the embed; clearEmbeds empties the block.
+    view.document({ blocks: [{ kind: "embed", key: "cta" }] });
+    expect(texts(view)).toEqual(["Open"]);
+    view.clearEmbeds();
+    expect(texts(view)).toEqual([]);
     view.dispose();
   });
 });

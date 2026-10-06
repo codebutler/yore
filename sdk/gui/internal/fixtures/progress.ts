@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Column } from "../widgets/column.ts";
 import { Progress } from "../widgets/progress.ts";
 
@@ -7,7 +8,7 @@ export function progressFixture() {
     .h(80)
     .gap(6)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 });
+    .background(Color.rgb(255, 255, 255));
   const bars = [new Progress(0), new Progress(50), new Progress(100), new Progress(50).chunky()];
   bars.forEach((bar, index) => bar.controlId(`progress-fixture-${index}`));
   root.children(bars);

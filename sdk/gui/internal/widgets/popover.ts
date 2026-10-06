@@ -8,14 +8,19 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import type { WidgetId } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
+/** What a popover shows and where it hangs. */
 export interface PopoverOptions {
+  /** The rectangle it hangs from, in screen pixels. */
   readonly anchor: Bounds;
+  /** What it shows. */
   readonly content: Widget;
+  /** Which side of the anchor it opens on ("bottom-start" by default). */
   readonly placement?: Placement;
+  /** It is at least as wide as the anchor. */
   readonly matchWidth?: boolean;
+  /** The layer it floats in ("modal" by default). */
   readonly band?: ZBand;
   /** The widget that opened this popover, when that widget TOGGLES it. An
    *  outside press is delivered on pointer-down and a click on pointer-up, so
@@ -23,19 +28,31 @@ export interface PopoverOptions {
    *  click that follows immediately reopens it — the popover flickers and
    *  stays up. Naming the trigger lets a press on it fall through to that
    *  trigger's own handler, which is the one that knows it means "close". */
-  readonly anchorId?: WidgetId;
-  readonly onDismiss?: () => void;
+  readonly trigger?: Widget;
 }
 
-export interface PopoverHandle {
-  close(): void;
-}
-
+/**
+ * A floating panel hung from a rectangle — a picker, a note, a small form.
+ * It closes on Escape and on a press outside it, and reports that with
+ * `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Popover, Label
+ * var tip = Popover.new({
+ *   "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},
+ *   "content": Label.new("Saved")
+ * })
+ * tip.onDismiss {|e| System.print("gone") }
+ * ```
+ */
 export class Popover extends Widget {
   readonly #options: PopoverOptions;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
+  readonly #dismiss: (() => void)[] = [];
 
+  /** A popover showing `options.content`, hung from `options.anchor`. */
   constructor(options: PopoverOptions) {
     super("popover");
     this.#options = options;
@@ -46,15 +63,15 @@ export class Popover extends Widget {
       .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
-      .onOutsidePress((event) => {
-        if (options.anchorId !== undefined && event.targetWidgets.includes(options.anchorId)) {
+      .onOutsidePressEvent((event) => {
+        if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;
         }
         this.close();
       });
   }
 
-  /** Mount and reveal this standalone popover through the renderer boundary. */
+  /** Opens the popover on the desktop's floating layer (it must not be in a tree). */
   openOverlay(environment: UiEnvironment): this {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root popover can open as an overlay");
@@ -72,6 +89,13 @@ export class Popover extends Widget {
     return this;
   }
 
+  /** The popover closed: Escape, a press outside it, or `close()`. */
+  onDismiss(handler: () => void): this {
+    this.#dismiss.push(handler);
+    return this;
+  }
+
+  /** Closes the popover. */
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
@@ -88,7 +112,7 @@ export class Popover extends Widget {
       this.motion(["opacity", "transform"], 100, "ease").opacity(0).scale(0.94);
       this.own(environment.services.scheduler.delay(100, finalize));
     }
-    this.#options.onDismiss?.();
+    for (const handler of this.#dismiss) handler();
   }
 
   #place(): void {
@@ -130,7 +154,20 @@ export class Popover extends Widget {
   }
 }
 
-export function openPopover(options: PopoverOptions, environment: UiEnvironment): PopoverHandle {
-  const popover = new Popover(options).openOverlay(environment);
-  return { close: () => popover.close() };
+/**
+ * Opens a popover on the desktop's floating layer.
+ *
+ * @example
+ * ```ts
+ * import { Label, openPopover } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
+ * const anchor = new Label("Here");
+ * openPopover(
+ *   { anchor: anchor.measure(), content: new Label("Saved") },
+ *   environmentOf(anchor),
+ * ).onDismiss(() => console.log("gone"));
+ * ```
+ */
+export function openPopover(options: PopoverOptions, environment: UiEnvironment): Popover {
+  return new Popover(options).openOverlay(environment);
 }

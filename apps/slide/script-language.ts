@@ -10,6 +10,7 @@
 // this provider.
 
 import { memberHead, outline } from "../../sdk/wren/outline.ts";
+import { memberTypes } from "../../sdk/wren/language/declared.ts";
 import type {
   LangClass,
   LangGlobal,
@@ -39,20 +40,24 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   last: "Go to the last card.",
 };
 
-const NUMBERS = new Set(["count", "index", "current"]);
-
 function slideClass(): LangClass {
   const cls = outline(SLIDE_PRELUDE).classes.find((c) => c.name === "Slide");
-  const members = (cls?.members ?? []).map(
-    (m): LangMember => ({
+  // The prelude's annotations are the types (count as Num, goTo(n as Num)).
+  const members = (cls?.members ?? []).map((m): LangMember => {
+    const types = memberTypes(cls!, m);
+    return {
       name: m.name,
       kind: m.parens ? "method" : "getter",
       isStatic: m.isStatic,
       display: memberHead(SLIDE_PRELUDE, m).replace(/^static /, ""),
       ...(DESCRIPTIONS[m.name] ? { description: DESCRIPTIONS[m.name] } : {}),
-      ...(NUMBERS.has(m.name) ? { returns: { className: "Num" } } : {}),
-    }),
-  );
+      params: m.params.map((name, i) => {
+        const type = types.params[i];
+        return type ? { name, type } : { name };
+      }),
+      ...(types.returns ? { returns: types.returns } : {}),
+    };
+  });
   return {
     name: "Slide",
     origin: "model",
@@ -67,8 +72,12 @@ function slideClass(): LangClass {
 const DECK_GLOBALS: readonly LangGlobal[] = [
   {
     name: "G",
-    type: { className: "Map" },
-    detail: "G: Map",
+    type: {
+      kind: "class",
+      name: "Map",
+      args: [{ kind: "class", name: "String" }, { kind: "any" }],
+    },
+    detail: "G as Map(of String, Any)",
     description:
       "The deck's globals: a map that keeps its values across clicks for one Play or Present run.",
     kind: "variable",

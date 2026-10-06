@@ -60,7 +60,11 @@ async function boot(label, iid) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       const reach = await import("/sdk/system/vnet/internal/reach-policy.ts");
       reach.setReachPolicy(mac, null);
-      const sockets = await import("/sdk/net/socket.ts");
+      const sockets = {
+        // The stack itself: these probes test it, below the program-facing Socket.
+        ...(await import("/sdk/system/vnet.ts")),
+        ...(await import("/sdk/system/vnet/internal/services.ts")),
+      };
       window.__meshPc = { vnet, sockets, addr, guest, reach, pubkey: me.pubkey, mac };
       return {
         pubkey: me.pubkey,

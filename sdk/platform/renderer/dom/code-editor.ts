@@ -88,6 +88,9 @@ export class CodeEditorSurface {
     if (state.lineNumbers !== previous.lineNumbers) handle.setLineNumbers(state.lineNumbers);
     if (state.wrap !== previous.wrap) handle.setWrap(state.wrap);
     if (state.completions !== previous.completions) handle.setCompletions(state.completions);
+    if (state.contextCompletions !== previous.contextCompletions) {
+      handle.setContextCompletions(state.contextCompletions);
+    }
     // Scribe clears diagnostics on every user edit, so the common transition is
     // empty → empty: skip it rather than dispatch a no-op lint transaction per
     // keystroke.
@@ -273,6 +276,7 @@ export class CodeEditorSurface {
         lineNumbers: state.lineNumbers,
         wrap: state.wrap,
         completions: state.completions,
+        contextCompletions: state.contextCompletions,
         diagnostics: state.diagnostics,
         separators: state.separators,
         breakpoints: state.breakpoints,

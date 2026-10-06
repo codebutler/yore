@@ -1,37 +1,36 @@
-// Egg's 48×32 LCD scene builder. Application state becomes a closed list of
-// retained Canvas primitives; no drawing context or native canvas crosses the
-// capability boundary.
+// Egg's 48×32 LCD pixel-grid builder. Application state becomes a flat list
+// of fixed-colour rectangles, rasterized and blitted — the whole picture is
+// an LCD's on/off cells, so it needs no drawing thread (sdk/std/pixel.ts's
+// rasterizeRects) rather than a Painter.
 
-import { rgbColor as rgb, type CanvasPrimitive, type LcdDevice } from "../../sdk/gui/toolkit.ts";
+import { rgbColor as rgb, type LcdDevice } from "../../sdk/gui/toolkit.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
 import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
 import { getMinigame } from "./minigame.ts";
 import { drawGraveyardScreen, type PixelWriter } from "./graveyard.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { rasterizeRects, type PixelRect } from "../../sdk/std/pixel.ts";
 
 function px(rows: string[]): number[][] {
   return rows.map((row) => row.split("").map((cell) => (cell === "#" ? 1 : 0)));
 }
 
 const LCD_W = 48;
+const LCD_H = 32;
 const INK = rgb(34, 34, 34);
 const FRAME_PERIOD_MS = 600;
 
 interface SceneWriter extends PixelWriter {
-  readonly primitives: CanvasPrimitive[];
+  readonly rects: PixelRect[];
 }
 
 function sceneWriter(): SceneWriter {
-  const primitives: CanvasPrimitive[] = [];
+  const rects: PixelRect[] = [];
   return {
-    primitives,
+    rects,
     rect(x, y, width, height) {
-      primitives.push({
-        type: "rectangle",
-        origin: [x, y],
-        size: [width, height],
-        fill: INK,
-      });
+      rects.push({ x, y, width, height, color: INK });
     },
   };
 }
@@ -53,7 +52,7 @@ function blit(
   }
 }
 
-export function lcdScene(state: EggState | null, now = Date.now()): CanvasPrimitive[] {
+export function lcdScene(state: EggState | null, now = Date.now()): PixelRect[] {
   if (!state) return [];
   const writer = sceneWriter();
 
@@ -62,17 +61,17 @@ export function lcdScene(state: EggState | null, now = Date.now()): CanvasPrimit
   const minigame = getMinigame();
   if (minigame.active) {
     drawMinigame(writer, minigame);
-    return writer.primitives;
+    return writer.rects;
   }
 
   if (getMenu().screen === "stats") {
     drawStats(writer, state, now);
-    return writer.primitives;
+    return writer.rects;
   }
 
   if (getMenu().screen === "graveyard") {
     drawGraveyard(writer, state);
-    return writer.primitives;
+    return writer.rects;
   }
 
   const frames = spriteFor(state, now);
@@ -95,11 +94,11 @@ export function lcdScene(state: EggState | null, now = Date.now()): CanvasPrimit
     }
   }
 
-  return writer.primitives;
+  return writer.rects;
 }
 
 export function drawLCD(device: LcdDevice, state: EggState | null, now = Date.now()): void {
-  device.scene(lcdScene(state, now));
+  blitCanvasPixels(device.screen(), rasterizeRects(LCD_W, LCD_H, lcdScene(state, now)), 0, 0);
 }
 
 function drawIconStrip(writer: PixelWriter, state: EggState, now: number): void {

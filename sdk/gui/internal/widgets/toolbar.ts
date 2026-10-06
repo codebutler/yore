@@ -19,11 +19,11 @@
 // keeps writing `hidden` without the two fighting over it.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { MenuItem } from "../../menu.ts";
+import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Spacer } from "./spacer.ts";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton, toolButtonMenuRow, toolButtonRows } from "./tool-button.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import type { Widget } from "./widget.ts";
 
@@ -48,6 +48,24 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
     .filter((item) => !(item instanceof ToolButton || item instanceof ToolbarSeparator));
 }
 
+/**
+ * A row of tool buttons along the top of a window. When the window is too
+ * narrow, the trailing buttons move into a » menu at its end and come back
+ * when there is room.
+ *
+ * @example
+ * ```wren
+ * import "gui/bars" for Toolbar, ToolButton, ToolbarSeparator
+ * var bar = Toolbar.new()
+ *   .child(ToolButton.new().icon("play").tooltip("Run"))
+ *   .child(ToolbarSeparator.new())
+ *   .child(ToolButton.new("Stop"))
+ * ```
+ *
+ * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
+ * @wren-category Bars
+ * @wren-container flow row own
+ */
 export class Toolbar extends Box {
   /** The hidden box overflowed buttons wait in, and the » button — made the
    *  first time the toolbar overflows, so one that never does holds exactly
@@ -62,6 +80,7 @@ export class Toolbar extends Box {
   #laidOut = { width: -1, shown: "" };
   #measuring = false;
 
+  /** Makes an empty toolbar. */
   constructor() {
     super("toolbar");
     this.semantics({ role: "toolbar" });
@@ -100,12 +119,10 @@ export class Toolbar extends Box {
   #overflowChrome(): { holder: Box; more: ToolButton } {
     if (!this.#holder || !this.#more) {
       this.#holder = new Box().hidden();
-      this.#more = new ToolButton()
-        .icon("overflow")
-        .tooltip("More")
-        .ariaLabel("More")
-        .hidden()
-        .menu(() => this.#overflowItems());
+      this.#more = toolButtonRows(
+        new ToolButton().icon("overflow").tooltip("More").ariaLabel("More").hidden(),
+        () => this.#overflowItems(),
+      );
       super.insert(this.#holder, this.childNodes.length);
       super.insert(this.#more, this.childNodes.length);
     }
@@ -210,7 +227,7 @@ export class Toolbar extends Box {
       if (widget instanceof ToolbarSeparator) {
         if (rows.length && !rows.at(-1)!.separator) rows.push({ separator: true });
       } else if (widget instanceof ToolButton) {
-        const row = widget.asMenuRow();
+        const row = toolButtonMenuRow(widget);
         // Shared button policy only activates a button that is on screen, so
         // the row puts its button back, presses it, and lets the toolbar
         // reflow — one executor, the button's own.

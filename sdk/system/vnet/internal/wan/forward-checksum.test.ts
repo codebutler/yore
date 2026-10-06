@@ -12,7 +12,7 @@
 // (Windows XP, Linux) failed. This test closes that gap: it validates the actual
 // IP + TCP checksum bytes of the forwarded SYN/ACK the guest receives.
 //
-// Same node-loader dodge + fake-Wisp shape as integration.test.ts.
+// Same fake-Wisp shape as integration.test.ts.
 
 import { test, expect, beforeAll } from "bun:test";
 import { enableWan, type WispClientLike, type WanDeps } from "./wan.ts";
@@ -53,14 +53,7 @@ interface TestStack {
 let tcpip: { createStack: () => Promise<TestStack> };
 
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  // @ts-expect-error — deleting an optional property for the loader dodge
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
 });
 
 class FakeStream implements WispStream {

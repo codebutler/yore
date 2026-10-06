@@ -9,20 +9,10 @@
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
 import type { ObstacleRect, ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { minesCellCode, type MinesFrame } from "./mines-frame.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
-
-function parseColor(value: string) {
-  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-  if (match) return rgbColor(+match[1], +match[2], +match[3], match[4] ? +match[4] : 1);
-  if (value.startsWith("#")) {
-    const n = Number.parseInt(value.slice(1), 16);
-    return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
-  }
-  return rgbColor(0, 0, 0);
-}
 
 interface MinesCell {
   wall: boolean;
@@ -239,250 +229,34 @@ export function createGame(
     return true;
   }
 
-  const NUMBER_COLORS_LIGHT = [
-    null,
-    "rgb(31, 95, 191)",
-    "rgb(47, 138, 58)",
-    "rgb(201, 48, 48)",
-    "rgb(91, 42, 140)",
-    "rgb(138, 58, 31)",
-    "rgb(42, 140, 140)",
-    "rgb(20, 30, 50)",
-    "rgb(80, 80, 90)",
-  ];
-  const NUMBER_COLORS_DARK = [
-    null,
-    "rgb(122, 180, 255)",
-    "rgb(111, 208, 120)",
-    "rgb(255, 133, 133)",
-    "rgb(195, 155, 255)",
-    "rgb(255, 174, 124)",
-    "rgb(123, 228, 228)",
-    "rgb(225, 235, 250)",
-    "rgb(170, 180, 200)",
-  ];
-
   function elapsedSec() {
     if (!state!.startedAt) return 0;
     const end = state!.endedAt || performance.now();
     return Math.min(999, Math.floor((end - state!.startedAt) / 1000));
   }
 
-  function drawGlyph(
-    primitives: CanvasPrimitive[],
-    cx: number,
-    cy: number,
-    text: string,
-    color: string | null,
-    sizePx: number,
-    bold: boolean,
-  ) {
-    const value = color ? parseColor(color) : rgbColor(0, 0, 0);
-    primitives.push({
-      type: "text",
-      at: [cx, cy],
-      text,
-      color: value,
-      size: sizePx,
-      family: "display",
-      weight: bold ? "bold" : "normal",
-      align: "center",
-      baseline: "middle",
-    });
-  }
-
-  function drawPixelBomb(
-    primitives: CanvasPrimitive[],
-    cx: number,
-    cy: number,
-    size: number,
-    color: string,
-  ) {
-    const s = size / 24;
-    const x0 = cx - size / 2;
-    const y0 = cy - size / 2;
-    const px = (x: number, y: number, w: number, h: number) =>
-      primitives.push({
-        type: "rectangle",
-        origin: [x0 + x * s, y0 + y * s],
-        size: [w * s, h * s],
-        fill: parseColor(color),
-      });
-    px(8, 8, 8, 2);
-    px(8, 18, 8, 2);
-    px(6, 10, 2, 8);
-    px(16, 10, 2, 8);
-    px(8, 10, 8, 8);
-    px(13, 6, 2, 2);
-    px(14, 4, 2, 2);
-    px(16, 2, 2, 2);
-    px(18, 0, 2, 2);
-  }
-
-  function drawPixelFlag(
-    primitives: CanvasPrimitive[],
-    cx: number,
-    cy: number,
-    size: number,
-    color: string,
-  ) {
-    const s = size / 24;
-    const x0 = cx - size / 2;
-    const y0 = cy - size / 2;
-    const px = (x: number, y: number, w: number, h: number) =>
-      primitives.push({
-        type: "rectangle",
-        origin: [x0 + x * s, y0 + y * s],
-        size: [w * s, h * s],
-        fill: parseColor(color),
-      });
-    px(4, 2, 2, 20);
-    px(4, 4, 16, 2);
-    px(16, 6, 2, 2);
-    px(14, 8, 2, 2);
-    px(16, 10, 2, 2);
-    px(4, 12, 16, 2);
-  }
-
+  // The frame its painter worker (mines-worker.ts) draws: each cell one
+  // number (minesCellCode), so the whole field crosses cheaply every frame.
   function render() {
     if (!state) return;
-    const W = host.getWidth();
-    const H = host.getHeight();
-    const dark = host.isDark();
-    const numberColors = dark ? NUMBER_COLORS_DARK : NUMBER_COLORS_LIGHT;
-    const unrevealedFill = dark ? rgbColor(120, 180, 255, 0.1) : rgbColor(50, 95, 175, 0.07);
-    const unrevealedStroke = dark ? rgbColor(120, 180, 255, 0.22) : rgbColor(50, 95, 175, 0.18);
-    const revealedFill = dark ? rgbColor(120, 180, 255, 0.03) : rgbColor(50, 95, 175, 0.025);
-    const flagColor = dark ? "rgba(255, 133, 133, 0.95)" : "rgba(201, 48, 48, 0.9)";
-    const mineHitFill = "rgba(201, 48, 48, 0.85)";
-    const textColor = dark ? "rgba(200, 225, 255, 0.95)" : "rgba(40, 60, 120, 0.9)";
-    const panelBg = dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9);
-    const panelBorder = dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55);
-    const primitives: CanvasPrimitive[] = [];
-
-    for (let r = 0; r < state!.rows; r++) {
-      for (let c = 0; c < state!.cols; c++) {
-        const cell = state!.cells[idx(c, r)];
-        if (cell.wall) continue;
-        const x = c * GCELL;
-        const y = r * GCELL;
-
-        if (cell.revealed) {
-          if (cell.mine) {
-            primitives.push({
-              type: "rectangle",
-              origin: [x, y],
-              size: [GCELL, GCELL],
-              fill: idx(c, r) === state!.losingIdx ? parseColor(mineHitFill) : unrevealedFill,
-            });
-            drawPixelBomb(primitives, x + GCELL / 2, y + GCELL / 2, 22, textColor);
-          } else {
-            primitives.push({
-              type: "rectangle",
-              origin: [x, y],
-              size: [GCELL, GCELL],
-              fill: revealedFill,
-            });
-            if (cell.n > 0) {
-              drawGlyph(
-                primitives,
-                x + GCELL / 2,
-                y + GCELL / 2,
-                String(cell.n),
-                numberColors[cell.n],
-                22,
-                true,
-              );
-            }
-          }
-        } else {
-          primitives.push({
-            type: "rectangle",
-            origin: [x, y],
-            size: [GCELL, GCELL],
-            fill: unrevealedFill,
-          });
-          primitives.push({
-            type: "rectangle",
-            origin: [x, y],
-            size: [GCELL - 1, GCELL - 1],
-            fill: rgbColor(0, 0, 0, 0),
-            stroke: unrevealedStroke,
-          });
-          if (cell.flagged) {
-            drawPixelFlag(primitives, x + GCELL / 2, y + GCELL / 2, 22, flagColor);
-          }
-        }
-      }
-    }
-
     const sec = elapsedSec();
-    // HUD: wallpaper mode only — windowed mode uses yore-statusbar. The
-    // statusbar gets a periodic tick via publishState() in the loop so
-    // the timer keeps advancing while the windowed game is open.
-    if (!host.isWindowed) {
-      const remaining = state!.totalMines - state!.flagCount;
-      const hud = `MINES · ${String(remaining).padStart(3, "0")}  TIME ${String(sec).padStart(3, "0")}  R restart · ESC quit`;
-      const padX = 12;
-      const w = host.surface.measureText(hud, 20, "display") + padX * 2;
-      primitives.push({
-        type: "rectangle",
-        origin: [20, 20],
-        size: [w, 36],
-        fill: panelBg,
-        stroke: panelBorder,
-      });
-      primitives.push({
-        type: "text",
-        at: [20 + padX, 38],
-        text: hud,
-        color: parseColor(textColor),
-        size: 20,
-        family: "display",
-        align: "left",
-        baseline: "middle",
-      });
-    } else if (sec !== lastPublishedSec) {
-      // Timer ticked while playing — push to the statusbar.
-      publishState();
-    }
-
-    if (state!.phase === "won" || state!.phase === "lost") {
-      primitives.push({
-        type: "rectangle",
-        origin: [0, 0],
-        size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 - 30],
-        text: state!.phase === "won" ? "CLEARED!" : "BOOM",
-        color: parseColor(textColor),
-        size: 64,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 16],
-        text: `Time: ${sec}s`,
-        color: parseColor(textColor),
-        size: 24,
-        family: "display",
-        align: "center",
-      });
-      primitives.push({
-        type: "text",
-        at: [W / 2, H / 2 + 56],
-        text: "Click anywhere · R · ESC",
-        color: parseColor(textColor),
-        size: 20,
-        family: "display",
-        align: "center",
-      });
-    }
-    host.surface.scene(primitives, W, H);
+    const s = state;
+    // The statusbar's timer ticks with the frames (windowed mode).
+    if (host.isWindowed && sec !== lastPublishedSec) publishState();
+    const frame: MinesFrame = {
+      width: host.getWidth(),
+      height: host.getHeight(),
+      cell: GCELL,
+      dark: host.isDark(),
+      windowed: host.isWindowed,
+      cols: s.cols,
+      rows: s.rows,
+      cells: s.cells.map((cell, i) => minesCellCode(cell, i === s.losingIdx)),
+      remaining: s.totalMines - s.flagCount,
+      seconds: sec,
+      phase: s.phase,
+    };
+    host.paint(frame);
   }
 
   function loop() {

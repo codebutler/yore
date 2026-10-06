@@ -1,3 +1,4 @@
+import { Color } from "../../sdk/std/color.ts";
 import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../sdk/platform/font-assets.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -14,6 +15,8 @@ import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts
 import { SkiaCapabilityAdmissionError } from "../../sdk/platform/renderer/skia-capability-admission.ts";
 import type { ThemePalette } from "../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../sdk/gui/internal/window-frame/frame-node.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 // Real CanvasKit software rendering, one shared kit per file. Measured on a
 // loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
@@ -77,8 +80,8 @@ function calculator() {
   const mounted = root.mount(renderer, target);
   const engine = new Engine();
   mountCalc(root, engine);
-  root.reveal().setActive(true).selectInputLead(true).flush();
-  const tree = renderer.tree(root.frameId());
+  windowSystem(windowSystem(root).reveal(false).setActive(true)).selectInputLead(true).flush();
+  const tree = renderer.tree(windowSystem(root).frameId());
   const button = (label: string) => {
     let id: typeof root.id | undefined;
     tree.scene.walk((node) => {
@@ -200,7 +203,7 @@ test("Skia rejects unsupported domain surfaces without poisoning later valid con
     expect(app.invalidations()).toBe(invalidations);
 
     let presses = 0;
-    const later = new Button("Later valid").onPress(() => presses++);
+    const later = widgetKernel(new Button("Later valid")).onPressEvent(() => presses++);
     app.root.append(later).flush();
     later.activate();
     expect(presses).toBe(1);
@@ -255,7 +258,7 @@ test("Skia body sizing targets the owned body and preserves collapsed presentati
   const app = calculator();
   try {
     const decoy = new WindowBody();
-    app.root.boxContent().w(60).h(40).p(5).border({ token: "accent" }, 2);
+    app.root.boxContent().w(60).h(40).p(5).border(Color.accent, 2);
     app.root.child(decoy).flush();
     const decoyWidth = app.tree.scene.get(decoy.id).state.layout.width;
     const authoredBodyLayout = app.tree.scene.get(app.root.id).state.layout;
@@ -269,11 +272,11 @@ test("Skia body sizing targets the owned body and preserves collapsed presentati
     expect(sizedFrame.width).toBeCloseTo(182.5, 1);
     expect(sizedFrame.height).toBeCloseTo(141.5, 1);
     expect(app.tree.scene.get(decoy.id).state.layout.width).toEqual(decoyWidth);
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     const collapsed = app.root.frame();
     app.root.setBodySize(200, 140).flush();
     expect(app.root.frame().height).toBe(collapsed.height);
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     expect(app.tree.layout.windowBodyViewport(app.root.id).width).toBeCloseTo(200, 2);
     expect(app.tree.layout.windowBodyViewport(app.root.id).height).toBeCloseTo(140, 2);
     expect(app.tree.scene.get(app.root.id).state.layout).toEqual(authoredBodyLayout);
@@ -326,20 +329,24 @@ test("Skia body sizing targets the owned body and preserves collapsed presentati
     expect(app.root.frame().height).toBeCloseTo(22, 1);
     frameOf(app.root).maxW(100).flush();
     const constrainedFrame = app.root.frame();
-    const constrainedRootLayout = app.tree.scene.get(app.root.frameId()).state.layout;
+    const constrainedRootLayout = app.tree.scene.get(windowSystem(app.root).frameId()).state.layout;
     const constrainedBodyLayout = app.tree.scene.get(app.root.id).state.layout;
     expect(() => app.root.setBodySize(300, 100)).toThrow("cannot be realized");
     expect(app.root.frame()).toEqual(constrainedFrame);
-    expect(app.tree.scene.get(app.root.frameId()).state.layout).toEqual(constrainedRootLayout);
+    expect(app.tree.scene.get(windowSystem(app.root).frameId()).state.layout).toEqual(
+      constrainedRootLayout,
+    );
     expect(app.tree.scene.get(app.root.id).state.layout).toEqual(constrainedBodyLayout);
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     const constrainedCollapsed = app.root.frame();
     expect(() => app.root.setBodySize(300, 100)).toThrow("cannot be realized");
     expect(app.root.frame()).toEqual(constrainedCollapsed);
-    expect(app.root.frameState().collapsed).toBe(true);
-    expect(app.tree.scene.get(app.root.frameId()).state.layout).toEqual(constrainedRootLayout);
+    expect(windowSystem(app.root).frameState().collapsed).toBe(true);
+    expect(app.tree.scene.get(windowSystem(app.root).frameId()).state.layout).toEqual(
+      constrainedRootLayout,
+    );
     expect(app.tree.scene.get(app.root.id).state.layout).toEqual(constrainedBodyLayout);
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
   } finally {
     app.dispose();
   }
@@ -376,7 +383,7 @@ test("Skia body sizing requires one current direct body and rejects retired life
 
     const retired = new Window({ frame: { name: "retired-body", width: 120, height: 80 } });
     const retiredMount = retired.mount(app.renderer, app.target);
-    const retiredTree = app.renderer.tree(retired.frameId());
+    const retiredTree = app.renderer.tree(windowSystem(retired).frameId());
     retiredMount.dispose();
     expect(() =>
       app.renderer.command(retiredTree, {
@@ -395,7 +402,7 @@ test("Skia body sizing requires one current direct body and rejects retired life
 test("real calculator uses Skia pointer hit testing and its window keymap", () => {
   const app = calculator();
   try {
-    const before = app.tree.rect(app.root.frameId());
+    const before = app.tree.rect(windowSystem(app.root).frameId());
     // Browser reference: 202 × 290.296875 logical pixels with the same font.
     expect(before.width).toBe(202);
     expect(Math.abs(before.height - 290.296875)).toBeLessThan(1);
@@ -411,14 +418,14 @@ test("real calculator uses Skia pointer hit testing and its window keymap", () =
       app.root.flush();
     }
     expect(app.engine.display.get()).toBe("56");
-    expect(app.tree.rect(app.root.frameId())).toEqual(before);
+    expect(app.tree.rect(windowSystem(app.root).frameId())).toEqual(before);
     app.renderer.draw(app.tree);
     expect(app.tree.scene.size).toBe(29);
   } finally {
     app.dispose();
   }
   expect(app.tree.stopped).toBe(true);
-  expect(() => app.renderer.tree(app.root.frameId())).toThrow("No Skia tree");
+  expect(() => app.renderer.tree(windowSystem(app.root).frameId())).toThrow("No Skia tree");
 });
 
 test("pointer release outside and cancellation do not activate calculator keys", () => {
@@ -448,13 +455,13 @@ test("collapsed or detached calculator content cannot retain focus or activate",
     app.click("7");
     expect(app.tree.focus).toBe(id);
     expect(app.tree.focusVisible).toBe(false);
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     expect(app.tree.focus).toBeNull();
     expect(app.renderer.key(app.tree, "Tab")).toBe(false);
     app.node(id).activate();
     app.root.flush();
     expect(app.engine.display.get()).toBe("7");
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     app.click("7");
     expect(app.engine.display.get()).toBe("77");
     const detached = app.node(id);
@@ -559,7 +566,7 @@ test("frame placement moves input bounds and collapse preserves authored geometr
     const original = app.root.frame();
     const key = app.tree.rect(app.button("7"));
     const settled: unknown[] = [];
-    const stop = app.root.onFrameEvent((event) => {
+    const stop = windowSystem(app.root).onFrameEvent((event) => {
       if (event.type === "geometry-settled") settled.push(event.frame);
     });
     const authoredLeft = { unit: "percent" as const, value: 10 };
@@ -570,7 +577,7 @@ test("frame placement moves input bounds and collapse preserves authored geometr
       height: 320,
     });
     authoredLeft.value = 90;
-    expect(app.root.authoredGeometry()).toEqual({
+    expect(windowSystem(app.root).authoredGeometry()).toEqual({
       left: { unit: "percent", value: 10 },
       top: 24,
       width: { unit: "percent", value: 50 },
@@ -583,11 +590,11 @@ test("frame placement moves input bounds and collapse preserves authored geometr
     expect(app.root.frame()).toMatchObject({ left: 40, top: 24, width: 200, height: 320 });
     expect(app.tree.rect(app.button("7")).left - key.left).toBe(40 - original.left);
     const expanded = app.root.frame();
-    app.root.toggleCollapse();
+    windowSystem(app.root).toggleCollapse();
     expect(app.root.frame().width).toBe(expanded.width);
     expect(app.root.frame().height).toBeLessThan(expanded.height);
-    expect(app.root.authoredGeometry().height).toBe(320);
-    app.root.toggleCollapse();
+    expect(windowSystem(app.root).authoredGeometry().height).toBe(320);
+    windowSystem(app.root).toggleCollapse();
     expect(app.root.frame()).toEqual(expanded);
     await app.root.moveTo(48, 50);
     expect(app.root.frame()).toMatchObject({ left: 48, top: 50 });
@@ -596,7 +603,11 @@ test("frame placement moves input bounds and collapse preserves authored geometr
     expect(app.root.frame()).toMatchObject({ left: 48, top: 50, width: 210 });
     app.root.setGeometry({ left: undefined, top: undefined });
     expect(app.root.frame()).toMatchObject({ left: 16, top: 16, width: 210 });
-    expect(app.root.authoredGeometry()).toMatchObject({ left: null, top: null, width: 210 });
+    expect(windowSystem(app.root).authoredGeometry()).toMatchObject({
+      left: null,
+      top: null,
+      width: 210,
+    });
     app.root.setGeometry({ left: -12, top: -8 });
     expect(app.root.frame()).toMatchObject({ left: -12, top: -8, width: 210 });
     expect(() => app.root.setGeometry({ left: 99, width: "unsupported" } as never)).toThrow(
@@ -631,14 +642,14 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
       pinned: false,
     } as const;
     const collapse = app.renderer.prepareWindowFrameProjection(app.tree, {
-      id: app.root.frameId(),
+      id: windowSystem(app.root).frameId(),
       revision: accepted + 1,
       expectedAcceptedRevision: accepted,
       state,
     });
     collapse.commit();
     collapse.publish();
-    const collapsedHeight = app.tree.rect(app.root.frameId()).height;
+    const collapsedHeight = app.tree.rect(windowSystem(app.root).frameId()).height;
 
     const replacement = new WindowBody().hidden().child(new Label("replacement"));
     const children = original.children.map((child) =>
@@ -647,15 +658,15 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
     app.renderer.apply(app.tree, [
       {
         type: "layout",
-        id: app.root.frameId(),
+        id: windowSystem(app.root).frameId(),
         changes: {
           width: { unit: "px", value: 240 },
           height: { unit: "px", value: 330 },
         },
       },
-      { type: "children", id: app.root.frameId(), children },
+      { type: "children", id: windowSystem(app.root).frameId(), children },
     ]);
-    expect(app.tree.rect(app.root.frameId())).toMatchObject({
+    expect(app.tree.rect(windowSystem(app.root).frameId())).toMatchObject({
       width: 240,
       height: collapsedHeight,
     });
@@ -665,27 +676,30 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
     expect(() => app.tree.layout.get(app.root.id)).toThrow("not laid out");
 
     const expand = app.renderer.prepareWindowFrameProjection(app.tree, {
-      id: app.root.frameId(),
+      id: windowSystem(app.root).frameId(),
       revision: accepted + 2,
       expectedAcceptedRevision: accepted + 1,
       state: { ...state, collapsed: false },
     });
     expand.commit();
     expand.publish();
-    expect(app.tree.rect(app.root.frameId())).toMatchObject({ width: 240, height: 330 });
+    expect(app.tree.rect(windowSystem(app.root).frameId())).toMatchObject({
+      width: 240,
+      height: 330,
+    });
     expect(app.tree.layout.get(replacement.id).layout.hidden).toBe(true);
     expect(app.tree.scene.get(replacement.id).state.layout.hidden).toBe(true);
 
     app.renderer.apply(app.tree, [
       {
         type: "children",
-        id: app.root.frameId(),
+        id: windowSystem(app.root).frameId(),
         children: children.filter((child) => child.id !== replacement.id),
       },
     ]);
     expect(() =>
       app.renderer.prepareWindowFrameProjection(app.tree, {
-        id: app.root.frameId(),
+        id: windowSystem(app.root).frameId(),
         revision: accepted + 3,
         expectedAcceptedRevision: accepted + 2,
         state: { ...state, collapsed: false },
@@ -695,10 +709,10 @@ test("projected Skia collapse refreshes authored geometry and replaced body iden
     app.renderer.apply(app.tree, [
       {
         type: "layout",
-        id: app.root.frameId(),
+        id: windowSystem(app.root).frameId(),
         changes: { width: original.state.layout.width, height: original.state.layout.height },
       },
-      { type: "children", id: app.root.frameId(), children: original.children },
+      { type: "children", id: windowSystem(app.root).frameId(), children: original.children },
     ]);
     app.dispose();
   }
@@ -721,14 +735,14 @@ test("Skia frame projections roll back and superseded publication is inert", () 
       pinned: false,
     } as const;
     const older = app.renderer.prepareWindowFrameProjection(app.tree, {
-      id: app.root.frameId(),
+      id: windowSystem(app.root).frameId(),
       revision: accepted + 1,
       expectedAcceptedRevision: accepted,
       state: { ...base, collapsed: true },
     });
     older.commit();
     const newer = app.renderer.prepareWindowFrameProjection(app.tree, {
-      id: app.root.frameId(),
+      id: windowSystem(app.root).frameId(),
       revision: accepted + 2,
       expectedAcceptedRevision: accepted + 1,
       state: base,
@@ -741,9 +755,9 @@ test("Skia frame projections roll back and superseded publication is inert", () 
     newer.publish();
     expect(app.invalidations()).toBe(beforePublish + 1);
 
-    const frame = app.tree.rect(app.root.frameId());
+    const frame = app.tree.rect(windowSystem(app.root).frameId());
     const rollback = app.renderer.prepareWindowFrameProjection(app.tree, {
-      id: app.root.frameId(),
+      id: windowSystem(app.root).frameId(),
       revision: accepted + 3,
       expectedAcceptedRevision: accepted + 2,
       state: { ...base, visible: false, minimized: true },
@@ -752,10 +766,10 @@ test("Skia frame projections roll back and superseded publication is inert", () 
     expect(app.tree.visible).toBe(false);
     rollback.rollback();
     expect(app.tree.visible).toBe(true);
-    expect(app.tree.rect(app.root.frameId())).toEqual(frame);
+    expect(app.tree.rect(windowSystem(app.root).frameId())).toEqual(frame);
     expect(() =>
       app.renderer.prepareWindowFrameProjection(app.tree, {
-        id: app.root.frameId(),
+        id: windowSystem(app.root).frameId(),
         revision: accepted + 3,
         expectedAcceptedRevision: accepted + 2,
         state: base,

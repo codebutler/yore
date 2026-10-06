@@ -2,7 +2,7 @@
 // classic Mac OS "Speech" panel: an Options popup switching between the
 // Voice page (voice picker + test button + rate slider) and the Talking
 // Alerts page (phrase/text checkboxes + delay slider). All state persists
-// through the sdk/system/speech/internal prefs (preferredEngine/preferredRate/alertPrefs);
+// through the sdk/system/speech/internal prefs (preferredVoice/preferredRate/alertPrefs);
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
@@ -24,35 +24,33 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   createVoice,
-  preferredEngine,
-  setPreferredEngine,
+  DEFAULT_VOICE,
+  preferredVoice,
+  setPreferredVoice,
   preferredRate,
   setPreferredRate,
   RATE_MIN,
   RATE_MAX,
-} from "../../sdk/system/speech.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
-import {
-  ALERT_PHRASES,
+  voiceGroups,
+  alertPhrases,
   alertPrefs,
   setAlertPrefs,
-} from "../../sdk/system/speech/internal/alerts.ts";
+  type Voice,
+} from "../../sdk/system/speech.ts";
+
+const ALERT_PHRASES = alertPhrases();
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.
 const DELAY_STEPS = [0, 2, 5, 10, 30, 60];
 
-interface EngineGroup {
-  group: string;
-  engines: ReadonlyArray<{ id: string; label: string; short: string; demo?: string }>;
-}
-const ENGINE_GROUPS = groupedEngines() as ReadonlyArray<EngineGroup>;
+const VOICE_GROUPS = voiceGroups();
 
 // A voice's ORIGINAL demo phrase (the MacinTalk voices carry the classic
 // Speech-panel texts in the registry); generic sample otherwise.
 function demoFor(id: string): string {
-  for (const g of ENGINE_GROUPS) {
-    for (const e of g.engines) if (e.id === id) return e.demo ?? SAMPLE_SENTENCE;
+  for (const g of VOICE_GROUPS) {
+    for (const e of g.voices) if (e.id === id) return e.demo ?? SAMPLE_SENTENCE;
   }
   return SAMPLE_SENTENCE;
 }
@@ -68,22 +66,22 @@ function speechView(
 ): { root: Window; disposeVoice(): void } & Omit<SpeechView, "dispose"> {
   // ── state (mirrors the tts prefs; refresh() re-reads them) ──
   const page = signal<"voice" | "alerts">("voice");
-  const engineId = signal(preferredEngine());
+  const engineId = signal(preferredVoice());
   const rate = signal(preferredRate());
   const alerts = signal(alertPrefs());
 
   function refresh(): void {
-    engineId.set(preferredEngine());
+    engineId.set(preferredVoice());
     rate.set(preferredRate());
     alerts.set(alertPrefs());
   }
 
   // One voice for the panel's test buttons; disposed with the view.
-  let voice: ReturnType<typeof createVoice> | null = null;
+  let voice: Voice | null = null;
   function testSpeak(text: string): void {
     if (!voice) voice = createVoice();
-    voice.setEngine(engineId.get());
-    voice.setRate(rate.get());
+    voice.voice = engineId.get();
+    voice.rate = rate.get();
     voice.unlock(); // button click = user gesture
     void voice.speak(text).catch((error) => {
       console.error("[speech] playback failed", error);
@@ -117,12 +115,12 @@ function speechView(
     // names the family, so no "MacinTalk — " prefix per row. The factory
     // default carries a right-aligned star.
     new Select(
-      ENGINE_GROUPS.flatMap(({ group, engines }) => [
+      VOICE_GROUPS.flatMap(({ group, voices }) => [
         { header: group },
-        ...engines.map((e) => ({
+        ...voices.map((e) => ({
           value: e.id,
           label: e.short,
-          trailingIcon: e.id === DEFAULT_ENGINE ? "star-solid" : undefined,
+          trailingIcon: e.id === DEFAULT_VOICE ? "star-solid" : undefined,
         })),
       ]),
     )
@@ -130,7 +128,7 @@ function speechView(
       .bindValue(engineId)
       .onChange((id) => {
         engineId.set(id);
-        setPreferredEngine(id);
+        setPreferredVoice(id);
       }),
     speakerButton(() => testSpeak(demoFor(engineId.get()))),
   ]);
@@ -296,7 +294,7 @@ function speechView(
     // window.
     .minW(480)
     .maxW(480)
-    .color(fg(0.9));
+    .foreground(fg(0.9));
   root.child(optionsRow).child(pages);
 
   // Stop any test utterance (hide); disposeVoice drops the audio graph too

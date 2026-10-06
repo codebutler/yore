@@ -652,7 +652,46 @@ export class RichTextSurface {
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwned) return standalone ? this.getStandaloneHtml() : this.getHtml();
     if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
-    if (standalone) throw new Error("Shared rich standalone checkpoint is not implemented");
+    if (standalone)
+      return this.sharedOwner.checkpoint(async (snapshot, signal) => {
+        const projection = await buildRichTextProjection(
+          this.editor.ownerDocument,
+          snapshot.current.root,
+          { signal },
+        );
+        if (this.disposed) throw this.retiredError;
+        const host = this.editor.parentElement;
+        if (!host) throw new Error("Rich standalone export requires a mounted host");
+        const clone = this.editor.cloneNode(false) as HTMLElement;
+        clone.removeAttribute("id");
+        clone.setAttribute("aria-hidden", "true");
+        clone.setAttribute("contenteditable", "false");
+        Object.assign(clone.style, {
+          position: "fixed",
+          visibility: "hidden",
+          pointerEvents: "none",
+          width: "1px",
+          height: "1px",
+          left: "0",
+          top: "0",
+          overflow: "hidden",
+        });
+        projection.install(clone);
+        host.append(clone);
+        try {
+          // Resolve the captured tree in the same inherited theme context. It
+          // never becomes the editing surface and is removed synchronously.
+          for (const element of clone.querySelectorAll<HTMLElement>("[style]")) {
+            if (LIVE_COLOR.test(element.style.color))
+              element.style.color = getComputedStyle(element).color;
+          }
+          for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
+            element.removeAttribute(richTextColorAttribute);
+          return this.serializeClone(clone);
+        } finally {
+          clone.remove();
+        }
+      });
     const checkpoint = this.sharedOwner.flush();
     const snapshot = await checkpoint;
     if (this.disposed) throw this.retiredError;
@@ -665,7 +704,7 @@ export class RichTextSurface {
     if (this.disposed) throw this.retiredError;
     if (!this.sharedOwned) return this.getNodes();
     if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
-    return this.sharedOwner.checkpointNodes(async (snapshot, signal) => {
+    return this.sharedOwner.checkpoint(async (snapshot, signal) => {
       if (this.disposed) throw this.retiredError;
       const projection = await buildRichTextProjection(
         this.editor.ownerDocument,

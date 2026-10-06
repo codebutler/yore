@@ -422,14 +422,14 @@ test("structured checkpoint captures source and retirement awaits host serializa
     const failure = { kind: "export unavailable" };
     expect(
       await port
-        .checkpointNodes(async () => {
+        .checkpoint(async () => {
           throw failure;
         })
         .catch((error) => error),
     ).toBe(failure);
     let captured = "";
     const checkpoint = port
-      .checkpointNodes(async (snapshot, lifetime) => {
+      .checkpoint(async (snapshot, lifetime) => {
         signal = lifetime;
         captured = snapshot.current.source;
         entered();

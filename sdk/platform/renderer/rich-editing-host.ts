@@ -7,7 +7,6 @@ import type {
 import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
 import type {
-  RichTextHtmlNode,
   RichTextFormatCommand,
   RichTextTreePresentation,
   RichTextTreeSelection,
@@ -24,10 +23,10 @@ export type PrepareRichSelection = (
   signal: AbortSignal,
 ) => Promise<RichTextTreeSelection>;
 
-export type PrepareRichNodes = (
+export type PrepareRichCheckpoint<T> = (
   snapshot: RichWorkerSnapshot,
   signal: AbortSignal,
-) => Promise<readonly RichTextHtmlNode[]>;
+) => Promise<T>;
 
 /** Mounted shared editing port. The host owns projection/input services; the
  * toolkit owns the worker, editability, generation checks and awaited retirement. */
@@ -53,6 +52,6 @@ export interface RichEditingHost {
     ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
   ): Promise<void>;
   selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot>;
-  checkpointNodes(prepare: PrepareRichNodes): Promise<readonly RichTextHtmlNode[]>;
+  checkpoint<T>(prepare: PrepareRichCheckpoint<T>): Promise<T>;
   flush(): Promise<RichWorkerSnapshot>;
 }

@@ -1,5 +1,5 @@
 import type {
-  PrepareRichNodes,
+  PrepareRichCheckpoint,
   PrepareRichSelection,
 } from "../../../platform/renderer/rich-editing-host.ts";
 import { richFormatInput } from "./format-command.ts";
@@ -238,7 +238,7 @@ export class RichEditingController {
     );
   }
 
-  checkpointNodes(prepare: PrepareRichNodes) {
+  checkpoint<T>(prepare: PrepareRichCheckpoint<T>) {
     const captured = this.flush();
     const work = captured.then(async (snapshot) => {
       if (this.#lifetime.signal.aborted) throw this.#disposedError;

@@ -65,6 +65,45 @@ export async function probeMountedRichSurface(inputJourney = false) {
         return { ready: true };
       }
       const receiver = host.querySelector('textarea[aria-label="Rich text input"]');
+      if (inputJourney === "standalone" || inputJourney === "standalone-failure") {
+        host.style.setProperty("--c-accent", "12 34 56");
+        host.style.colorScheme = "dark";
+        const source = `<p><span data-yore-text-color='{"token":"accent","opacity":1}'>Theme</span><span style="color:light-dark(red,blue)">Pair</span></p>`;
+        let value = await port.flush();
+        value = await port.apply({session:port.session,baseRevision:value.state.revision,command:{type:"receive-document",source}});
+        const expected = Array.from(content.querySelectorAll("span"), e => getComputedStyle(e).color);
+        const domBefore = content.innerHTML, children = host.childNodes.length;
+        if (inputJourney === "standalone-failure") {
+          const failure = new Error("export color resolution failed");
+          const original = window.getComputedStyle;
+          window.getComputedStyle = function(element, ...args) {
+            if (element.closest('[aria-hidden="true"]')) throw failure;
+            return original.call(this,element,...args);
+          };
+          let caught;
+          try { caught = await surface.checkpointHtml(true).catch(error => error); }
+          finally { window.getComputedStyle = original; }
+          return {exact:caught === failure,cleaned:host.childNodes.length === children,unchanged:content.innerHTML === domBefore && await surface.checkpointHtml() === source};
+        }
+        const exported = surface.checkpointHtml(true);
+        const later = port.input({type:"insert-text",text:"Later"});
+        const html = await exported;
+        const parsed = new DOMParser().parseFromString(html,"text/html");
+        const spans = Array.from(parsed.querySelectorAll("span"));
+        const captured = parsed.body.textContent === "ThemePair";
+        const colors = spans.every((element,index) => element.style.color === expected[index]);
+        const portable = !html.includes("data-yore-text-color") && !html.includes("var(") && !html.includes("light-dark(");
+        await later;
+        const current = await port.flush();
+        const laterRetained = current.current.source.includes("Later");
+        await port.input({type:"undo"});
+        const sourceUnchanged = await surface.checkpointHtml() === source && content.innerHTML === domBefore;
+        await port.input({type:"preedit",text:"仮",start:1,length:0});
+        const provisional = content.textContent.includes("仮");
+        const committed = !(await surface.checkpointHtml(true)).includes("仮");
+        await port.input({type:"cancel-composition"});
+        return {captured,colors,portable,laterRetained,sourceUnchanged,provisional,committed,cleaned:host.childNodes.length === children,noFailures:failures.length === 0};
+      }
       if (inputJourney === "checkpoint") {
         let value = await port.flush();
         const original = "<p data-note='authored' >abc</p>";

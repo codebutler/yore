@@ -2322,3 +2322,25 @@ shared activation and standalone shared HTML export remain unfinished.
 
 Structured checkpoint gates: lint, format check, typecheck and configured tests
 pass; 7,173 tests passed, 45 conditional skips, zero failures.
+
+### Standalone shared HTML checkpoints
+
+Shared standalone HTML export now uses the same lifetime-owned snapshot operation
+as structured export. The host checkpoint callback is generic over its export
+result, retaining the same captured-source, abort and awaited-retirement contract.
+The DOM adapter projects committed content into a hidden temporary sibling with
+the editor's inherited theme context, resolves live inline color values, removes
+semantic color attributes from that export copy, serializes it and removes the
+copy in `finally`. It does not serialize the current editing view or mutate saved
+source. This supersedes the earlier explicit unsupported standalone-checkpoint gap.
+
+Nine browser checks pass for captured text, concrete semantic/light-dark colors,
+portable markup, later input retention, unchanged original source/live DOM,
+provisional composition exclusion and temporary-node cleanup. Three injected
+color-resolution failure checks prove exact error identity, cleanup and unchanged
+source. Nine source/structured-checkpoint regressions and three production Page
+HTML/Markdown export checks also pass. These are browser adapter checks, not native
+export or physical IME acceptance; production shared activation remains unfinished.
+
+Standalone checkpoint gates: lint, formatting, typecheck and configured tests pass;
+7,173 tests passed, 45 conditional skips, zero failures.

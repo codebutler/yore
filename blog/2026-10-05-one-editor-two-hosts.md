@@ -1344,3 +1344,10 @@ the live view happens to show. Because that projection can yield, its serializer
 belongs to the session lifetime: closing aborts it and waits for it to settle.
 The held-serializer test lets typing continue, then unmounts the editor, proving
 both snapshot isolation and the awaited teardown obligation.
+
+Standalone HTML adds one host responsibility to a committed snapshot: resolve the
+colors that depend on the desktop theme. The export copy temporarily inherits the
+editor's theme context, resolves those colors, and disappears in a `finally` block.
+A forced color-resolution failure verifies cleanup and preserves the same error.
+Neither the saved source nor the live document is rewritten to manufacture the
+portable HTML; later typing and provisional composition remain outside its capture.

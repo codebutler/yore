@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-10-01-document-layout-design.md
+  s_c4b48ba8b8282d::t_55d263ac7f3769 19-20,37-41,355-392,407-411,429-441,455-457
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bbfd68deab1c3c12297a86ef9eb7b9a11d1e771",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

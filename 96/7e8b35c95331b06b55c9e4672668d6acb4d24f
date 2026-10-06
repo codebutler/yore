@@ -1,0 +1,39 @@
+apps/wrench/language-provider.ts
+  s_a86c290019038f::t_9dbcc1c5397132 550-552,644-650
+apps/wrench/props.ts
+  s_a86c290019038f::t_d3ad7dd4064411 427-428
+sdk/wren/runtime/form-model.ts
+  s_a86c290019038f::t_9d07ba8445ee4a 522-524,527
+sdk/wren/runtime/prelude.ts
+  s_a86c290019038f::t_1f64215b5fe7c7 87-88,114-116,131-149,170,501-503,508,511-527,547-564,570-585,609-610,865-876,920,989-994,1062-1063,1069-1071,1395-1405
+sdk/wren/runtime/repeater-model.ts
+  s_a86c290019038f::t_dd8b6aa7200d13 144-149,156-165
+sdk/wren/runtime/repeater.test.ts
+  s_a86c290019038f::t_42548c0bb9e75c 67,75,91,94
+sdk/wren/runtime/runtime.ts
+  s_a86c290019038f::t_15fddf304fbf66 117,127,129-130,212,564-578,667,673-749,1415,1500-1502,1506-1519,1521,1523,1768,2265-2270,2767
+sdk/wren/runtime/test-run.ts
+  s_a86c290019038f::t_95b56dee168dd7 20,220-225,623-626,927-932,1017-1026,1520-1530
+sdk/wren/runtime/tray-model.test.ts
+  s_a86c290019038f::t_d609e0d81cc81f 104
+sdk/wren/runtime/tray-model.ts
+  s_a86c290019038f::t_f0df046ad9997e 26-27,104-141,208-214,232,282
+sdk/wren/typing/infer.ts
+  s_a86c290019038f::t_68138762dc2043 66-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "967e8b35c95331b06b55c9e4672668d6acb4d24f",
+  "prompts": {},
+  "sessions": {
+    "s_a86c290019038f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "902121cf-d22e-4540-9a9e-95434871055e",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

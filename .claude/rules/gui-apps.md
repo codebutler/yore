@@ -795,11 +795,33 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
   REQUEST — the widget never removes a tab, so dirty-close prompts stay app
   policy. Tabs past the strip's edge go into the shared » menu (above; it
-  lists the hidden tabs, and the active tab always shows). Terminal's tab
-  bar, incl. its cross-window tab adoption, is the
-  reference consumer), `Widget.reorderable` / `.reorderItem`
+  lists the hidden tabs, and the active tab always shows). It is the
+  Wren-scriptable strip (`import "gui/tools" for DocumentTabs`); TypeScript
+  apps with document tabs use `DocumentLayout`), `DocumentLayout`
+  (`sdk/gui/document-layout.ts` — a public module that is not a Wren
+  service; the grid form of the dynamic tab well: document tabs over an app-owned, identity-retained tab
+  list, arranged in a grid of GROUPS the user splits side by side or stacked —
+  by dragging a tab to a pane's edge band or from the tab menu (Split Right /
+  Split Down / Move to Group ▸ / Move to New Window), plus the panes it hosts.
+  `bindTabs`/`bindActive` (the focused group's active tab; the layout writes
+  it back, so closing a tab activates a neighbour IN ITS GROUP — the store
+  must not pick a flat-list neighbour)/`pane(tab => Widget)` (built once per
+  id in a permanent host, MOVED — never rebuilt — between groups and windows,
+  hidden not disposed when inactive, disposed when the id leaves)/`onClose`
+  (a REQUEST — dirty-close prompts stay app policy)/`onEmpty`/`onActivate`/
+  `trailing`/`emptyState`/`tabMenuItems`, and commands (`splitTab`,
+  `moveTabToGroup`, `moveTabToNeighbour`, `focusGroup`, `focusedTabs`,
+  `groups()`). Across windows: layouts with one `key` accept each other's
+  tabs — a drop calls the receiving app's `onAdopt({ tab, from })`, which
+  moves the RECORD between windows' lists, and the live pane follows on its
+  own (`sdk/gui/internal/document-drag.ts`); a drop on the bare desktop or
+  another app tears the tab off through the app's `windowHost`. Inside its
+  window a tab never leaves the layout (never joins dock panels). Wrench's
+  document area and Terminal's windows are the consumers; the model is
+  `document-layout-model.ts`, the splits Phase 1's `split-tree.ts` /
+  `split-shell.ts`, shared with `DockLayout`), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
-  strip — `DocumentTabs`'s strip is built on it; put the primitive on the host
+  strip — `DocumentTabs`'s and `DockPanelFrame`'s strips are built on it; put the primitive on the host
   + each item, mutate the signal in `onItemReorder` (`onItemAdopt` takes items from
   strips sharing its `mime`), don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed

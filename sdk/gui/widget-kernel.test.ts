@@ -2210,6 +2210,24 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("an editor re-parented under its root keeps taking input from its live surface", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = renderer.mounts[0].inputs;
+    const before = inputs.editing(editor.id, { input: { type: "read" } });
+    // A document tab moved to another split group: the same editor, a new
+    // attachment, and its surface still holds the session it was given.
+    second.append(editor);
+    expect(() =>
+      inputs.editing(editor.id, { session: before.session, input: { type: "read" } }),
+    ).not.toThrow();
+    mounted.dispose();
+  });
+
   test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
     const renderer = new RecordingRenderer();
     const editor = new CodeEditor();

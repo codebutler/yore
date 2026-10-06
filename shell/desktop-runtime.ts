@@ -1,4 +1,6 @@
 import { shellViewport } from "../sdk/platform/viewport.ts";
+import { installWindowStack } from "../sdk/platform/window-stack.ts";
+import { frontmostAt, stackedWindow } from "../sdk/system/windows/internal/window-stack-query.ts";
 import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
 import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
 import { bindAppRuntime, registerAppProvider } from "../sdk/system/apps.ts";
@@ -91,6 +93,12 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(() => desktopWindows.dispose());
     const unbindWindows = bindDesktopWindowSystem(desktopWindows);
     cleanup.splice(1, 0, unbindWindows);
+    // Cross-window drags (DocumentLayout's tabs) ask which window is under
+    // the pointer; the answer is the window system's own stacking.
+    const releaseWindowStack = installWindowStack((x, y) =>
+      frontmostAt(desktopWindows.windows().map(stackedWindow), x, y),
+    );
+    cleanup.unshift(releaseWindowStack);
     const windowMounts = createDesktopWindowMounts({
       environment: options.environment,
       windowSystem: desktopWindows,

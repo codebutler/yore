@@ -12,26 +12,14 @@ test("tab ids are unique across windows (tabs move between them)", () => {
   expect(a.mintId(a.nextNumber())).not.toBe(b.mintId(b.nextNumber()));
 });
 
-test("insertTab lands before/after a target, or appends when targetless", () => {
+test("an adopted tab appends once — the document layout places it", () => {
   const s = createTerminalStore("w1");
-  const t1 = tab(1, "w1t1");
-  const t2 = tab(2, "w1t2");
-  s.addTab(t1);
-  s.addTab(t2);
-
-  s.insertTab(tab(9, "adopted"), "w1t1", true);
-  expect(s.ids()).toEqual(["w1t1", "adopted", "w1t2"]);
-
-  s.insertTab(tab(8, "second"), "w1t1", false);
-  expect(s.ids()).toEqual(["second", "w1t1", "adopted", "w1t2"]);
-
-  // Dropped on the strip's empty space — append at the end.
-  s.insertTab(tab(7, "last"), null, false);
-  expect(s.ids()).toEqual(["second", "w1t1", "adopted", "w1t2", "last"]);
-
-  // An id already present moves rather than duplicating.
-  s.insertTab(s.getTab("last")!, "second", false);
-  expect(s.ids()).toEqual(["last", "second", "w1t1", "adopted", "w1t2"]);
+  s.addTab(tab(1, "w1t1"));
+  s.adoptTab(tab(9, "adopted"));
+  expect(s.ids()).toEqual(["w1t1", "adopted"]);
+  // An id already present is not duplicated.
+  s.adoptTab(s.getTab("adopted")!);
+  expect(s.ids()).toEqual(["w1t1", "adopted"]);
 });
 
 test("reserveNumber keeps an adopted tab's number from being reissued", () => {

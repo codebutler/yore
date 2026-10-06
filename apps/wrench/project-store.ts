@@ -24,7 +24,14 @@ import {
 import type { Library, ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
 import { packImport } from "./library-watch.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
-import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import {
+  computed,
+  root,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../sdk/std/signal.ts";
 import {
   ensureMember,
   findClass,
@@ -59,6 +66,9 @@ import {
   type WrenchStore,
   type WrenchStoreOptions,
 } from "./store.ts";
+
+/** The project window itself; editor windows have keys of their own. */
+export const MAIN_WINDOW = "main";
 
 /** A tab in the document well: a form's designer, a form's or module's
  *  code, or the read-only declaration of a class with no user source (the
@@ -137,15 +147,30 @@ export interface ProjectStore {
 
   // ── Document well ────────────────────────────────────────────────────
   readonly tabs: ReadSignal<readonly ProjectTab[]>;
+  /** The tab in front: the front window's active tab. Writing an id
+   *  activates it in its window and brings that window to the front. */
   readonly activeTab: Signal<string | null>;
+  /** The tabs of one window (`MAIN_WINDOW`, or an editor window's key). */
+  tabsIn(win: string): ReadSignal<readonly ProjectTab[]>;
+  /** One window's active tab — what that window's document layout binds. */
+  activeIn(win: string): Signal<string | null>;
+  /** The window the user last worked in. */
+  readonly frontWindow: ReadSignal<string>;
+  focusWindow(win: string): void;
+  /** A tab dropped into another window: its record moves there. */
+  moveTabToWindow(tabId: string, win: string): void;
+  /** An editor window closed: its tabs come back to the main window. */
+  windowClosed(win: string): void;
   /** Open (or bring forward) a form's designer / a form's or module's code. */
   openDesign(formId: string): void;
   openCode(unitId: string): void;
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
-  /** Keep the tabs' order as the user dragged it. */
-  reorderTabs(ids: readonly string[]): void;
+  /** Reopen stored tab ids (a saved layout): the design and code tabs whose
+   *  form or module still exists, replacing the open ones. Declarations are
+   *  not reopened. Returns the ids opened; none opened changes nothing. */
+  restoreTabs(ids: readonly string[]): string[];
 
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
@@ -231,19 +256,71 @@ export function createProjectStore(
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
-  const activeTabRaw = signal<string | null>(null);
   const lastForm = signal<string>(initial.forms[0]?.id ?? "");
-  // The well writes this directly (a tab click): a form's tab also makes
-  // that form the one the panels keep showing behind a module's tab.
+  // Which window each tab is in (absent: the main window), the window the
+  // user last worked in, and each window's active tab.
+  const placement = signal<ReadonlyMap<string, string>>(new Map());
+  const front = signal(MAIN_WINDOW);
+  const actives = new Map<string, Signal<string | null>>();
+  const windowOf = (tabId: string) => untrack(() => placement.get()).get(tabId) ?? MAIN_WINDOW;
+  // Each window's layout writes its own (a tab click): a form's tab also
+  // makes that form the one the panels keep showing behind a module's tab.
+  function activeIn(win: string): Signal<string | null> {
+    let active = actives.get(win);
+    if (!active) {
+      const raw = signal<string | null>(null);
+      active = {
+        get: () => raw.get(),
+        set(id) {
+          raw.set(id);
+          const tab = parseTabId(id ?? "");
+          if (tab && untrack(() => entries.get()).some((e) => e.id === tab.unit))
+            lastForm.set(tab.unit);
+        },
+      };
+      actives.set(win, active);
+    }
+    return active;
+  }
   const activeTab: Signal<string | null> = {
-    get: () => activeTabRaw.get(),
+    get: () => activeIn(front.get()).get(),
     set(id) {
-      activeTabRaw.set(id);
-      const tab = parseTabId(id ?? "");
-      if (tab && untrack(() => entries.get()).some((e) => e.id === tab.unit))
-        lastForm.set(tab.unit);
+      if (id === null) {
+        activeIn(untrack(() => front.get())).set(null);
+        return;
+      }
+      const win = windowOf(id);
+      front.set(win);
+      activeIn(win).set(id);
     },
   };
+  const windowTabs = new Map<string, ReadSignal<readonly ProjectTab[]>>();
+  function tabsIn(win: string): ReadSignal<readonly ProjectTab[]> {
+    let list = windowTabs.get(win);
+    if (!list) {
+      // Owned by the store, not by whichever view asked first: a view that is
+      // disposed (a reload into this store) must not take the list with it.
+      list = root(() =>
+        computed(() => {
+          const where = placement.get();
+          return tabs.get().filter((tab) => (where.get(tab.id) ?? MAIN_WINDOW) === win);
+        }),
+      );
+      windowTabs.set(win, list);
+    }
+    return list;
+  }
+  /** Forget tabs that left, clearing a window's active tab when it went. */
+  function forgetTabs(removed: readonly string[]): void {
+    if (!removed.length) return;
+    const where = new Map(untrack(() => placement.get()));
+    for (const id of removed) {
+      const win = where.get(id) ?? MAIN_WINDOW;
+      if (untrack(() => activeIn(win).get()) === id) activeIn(win).set(null);
+      where.delete(id);
+    }
+    placement.set(where);
+  }
   const listeners = new Set<(project: ProjectDoc, info: EditInfo) => void>();
   const unlistens = new Map<string, () => void>();
   const runningFlag = signal(false);
@@ -359,6 +436,8 @@ export function createProjectStore(
    *  project with no forms starts on the code of the module that declares
    *  Main (or the first module). */
   function openInitialTabs(p: ProjectDoc): void {
+    placement.set(new Map());
+    front.set(MAIN_WINDOW);
     const first = formById(p, p.project.startup) ?? p.forms[0];
     if (!first) {
       const main = p.modules.find((m) => findClass(outline(m.code), "Main")) ?? p.modules[0];
@@ -393,8 +472,12 @@ export function createProjectStore(
   function closeTabsOf(unit: string): void {
     const left = tabs.get().filter((t) => t.unit !== unit);
     if (left.length === tabs.get().length) return;
+    const removed = tabs
+      .get()
+      .filter((t) => t.unit === unit)
+      .map((t) => t.id);
     tabs.set(left);
-    if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left.at(-1)?.id ?? null);
+    forgetTabs(removed);
   }
 
   const followStore = createFollowStore(active);
@@ -470,21 +553,65 @@ export function createProjectStore(
 
     tabs,
     activeTab,
+    tabsIn,
+    activeIn,
+    frontWindow: front,
+    focusWindow: (win) => front.set(win),
+    moveTabToWindow(tabId, win) {
+      if (!tabs.get().some((t) => t.id === tabId)) return;
+      const where = new Map(placement.get());
+      if (win === MAIN_WINDOW) where.delete(tabId);
+      else where.set(tabId, win);
+      placement.set(where);
+      front.set(win);
+      activeIn(win).set(tabId);
+    },
+    windowClosed(win) {
+      if (win === MAIN_WINDOW) return;
+      const where = new Map(placement.get());
+      for (const [id, home] of where) if (home === win) where.delete(id);
+      placement.set(where);
+      actives.delete(win);
+      windowTabs.delete(win);
+      if (front.get() === win) front.set(MAIN_WINDOW);
+    },
     openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
     openDeclaration: (className) =>
       open({ id: declTabId(className), kind: "decl", unit: className }),
+    restoreTabs(ids) {
+      const known = new Set([
+        ...untrack(() => entries.get()).map((e) => e.id),
+        ...untrack(() => modules.get()).map((m) => m.id),
+      ]);
+      const reopen: ProjectTab[] = [];
+      for (const id of ids) {
+        const tab = parseTabId(id);
+        if (!tab || tab.kind === "decl" || !known.has(tab.unit)) continue;
+        if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
+          continue;
+        if (!reopen.some((t) => t.id === id)) reopen.push(tab);
+      }
+      if (!reopen.length) return [];
+      const keep = new Set(reopen.map((t) => t.id));
+      const removed = untrack(() => tabs.get())
+        .map((t) => t.id)
+        .filter((id) => !keep.has(id));
+      tabs.set(reopen);
+      forgetTabs(removed);
+      front.set(MAIN_WINDOW);
+      activeTab.set(reopen[0]!.id);
+      const form = reopen.find((t) => untrack(() => entries.get()).some((e) => e.id === t.unit));
+      if (form) lastForm.set(form.unit);
+      return reopen.map((t) => t.id);
+    },
     closeTab(tabId) {
       const left = tabs.get().filter((t) => t.id !== tabId);
       if (left.length === tabs.get().length) return;
-      const at = tabs.get().findIndex((t) => t.id === tabId);
       tabs.set(left);
-      if (activeTab.get() === tabId) activeTab.set((left[at] ?? left[at - 1])?.id ?? null);
-    },
-    reorderTabs(ids) {
-      const byId = new Map(tabs.get().map((t) => [t.id, t]));
-      const next = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-      if (next.length === tabs.get().length) tabs.set(next);
+      // The document layout picks the next tab — a neighbour in the closed
+      // tab's own group — and writes it back.
+      forgetTabs([tabId]);
     },
 
     addForm() {
@@ -633,7 +760,12 @@ export function createProjectStore(
       const units = new Set([...designed.map((f) => f.id), ...next.modules.map((m) => m.id)]);
       const left = tabs.get().filter((t) => units.has(t.unit));
       if (left.length) {
+        const removed = tabs
+          .get()
+          .filter((t) => !units.has(t.unit))
+          .map((t) => t.id);
         tabs.set(left);
+        forgetTabs(removed);
         if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]!.id);
       } else openInitialTabs(next);
     },

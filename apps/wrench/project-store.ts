@@ -126,6 +126,10 @@ export interface ProjectStore {
   /** A class's read-only declaration tab. */
   openDeclaration(className: string): void;
   closeTab(tabId: string): void;
+  /** Reopen stored tab ids (a saved layout): the design and code tabs whose
+   *  form or module still exists, replacing the open ones. Declarations are
+   *  not reopened. Returns the ids opened; none opened changes nothing. */
+  restoreTabs(ids: readonly string[]): string[];
 
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
@@ -442,6 +446,32 @@ export function createProjectStore(
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
     openDeclaration: (className) =>
       open({ id: declTabId(className), kind: "decl", unit: className }),
+    restoreTabs(ids) {
+      const known = new Set([
+        ...untrack(() => entries.get()).map((e) => e.id),
+        ...untrack(() => modules.get()).map((m) => m.id),
+      ]);
+      const reopen: ProjectTab[] = [];
+      for (const id of ids) {
+        const tab = parseTabId(id);
+        if (!tab || tab.kind === "decl" || !known.has(tab.unit)) continue;
+        if (tab.kind === "design" && !untrack(() => entries.get()).some((e) => e.id === tab.unit))
+          continue;
+        if (!reopen.some((t) => t.id === id)) reopen.push(tab);
+      }
+      if (!reopen.length) return [];
+      const keep = new Set(reopen.map((t) => t.id));
+      const removed = untrack(() => tabs.get())
+        .map((t) => t.id)
+        .filter((id) => !keep.has(id));
+      tabs.set(reopen);
+      forgetTabs(removed);
+      front.set(MAIN_WINDOW);
+      activeTab.set(reopen[0]!.id);
+      const form = reopen.find((t) => untrack(() => entries.get()).some((e) => e.id === t.unit));
+      if (form) lastForm.set(form.unit);
+      return reopen.map((t) => t.id);
+    },
     closeTab(tabId) {
       const left = tabs.get().filter((t) => t.id !== tabId);
       if (left.length === tabs.get().length) return;

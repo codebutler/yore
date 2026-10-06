@@ -281,3 +281,41 @@ test("a window's tab list outlives the view scope that first asked for it", () =
       .map((t) => t.id),
   ).toEqual(["design:f_1"]);
 });
+
+describe("reopening stored tabs", () => {
+  const ids = (store: ReturnType<typeof createProjectStore>) => store.tabs.get().map((t) => t.id);
+
+  test("reopens the stored tabs the project still has, and only those", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    const form = store.addForm();
+    store.closeTab(codeTabId(mod));
+    store.closeTab(designTabId(form));
+    store.closeTab(designTabId("f_1"));
+    const opened = store.restoreTabs([
+      codeTabId(mod),
+      "design:f_gone",
+      designTabId(form),
+      "decl:Timer",
+      "nonsense",
+    ]);
+    expect(opened).toEqual([codeTabId(mod), designTabId(form)]);
+    expect(ids(store)).toEqual([codeTabId(mod), designTabId(form)]);
+    expect(store.frontWindow.get()).toBe(MAIN_WINDOW);
+  });
+
+  test("the startup designer closes when the stored tabs do not include it", () => {
+    const store = createProjectStore(blankProject());
+    const mod = store.addModule();
+    store.closeTab(codeTabId(mod));
+    expect(ids(store)).toEqual(["design:f_1"]);
+    store.restoreTabs([codeTabId(mod)]);
+    expect(ids(store)).toEqual([codeTabId(mod)]);
+  });
+
+  test("nothing restorable leaves the initial tabs alone", () => {
+    const store = createProjectStore(blankProject());
+    expect(store.restoreTabs(["design:f_gone"])).toEqual([]);
+    expect(ids(store)).toEqual(["design:f_1"]);
+  });
+});

@@ -157,6 +157,9 @@ export interface WrenchViewOpts {
   /** The document grid's drag key: one per project window, so its tabs move
    *  between that project's windows (main and editor windows) only. */
   dragKey: string;
+  /** Persist the document grid (tabs, splits, editor windows) under this key,
+   *  and reopen what it stored. Omit for a window with no file (a peer). */
+  layoutKey?: string;
   /** Help at a class's page (a code hover's Open in Help). */
   onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
@@ -1718,19 +1721,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const key = editorKeys.get(editor);
       if (key) project.moveTabToWindow(request.tab, key);
     },
-    closed: (editor) => {
+    closed: (editor, info) => {
       const key = editorKeys.get(editor);
       if (!key) return;
       editorKeys.delete(editor);
       layouts.delete(key);
-      project.windowClosed(key);
+      // Closing with the IDE window: leave the tabs where they were, so the
+      // stored layout still has this window (the store goes with the IDE).
+      if (!info.ownerClosed) project.windowClosed(key);
     },
   });
   // Each window's layout by its store key, so a command acts in the window
   // in front.
   const layouts = new Map<string, DocumentLayout>();
-  function documentLayoutFor(win: string): DocumentLayout {
-    const layout = new DocumentLayout({ key: opts.dragKey })
+  function documentLayoutFor(win: string, persistKey?: string): DocumentLayout {
+    const layout = new DocumentLayout({ key: opts.dragKey, persistKey })
       .grow()
       .minH(0)
       .bindTabs(tabListFor(win))
@@ -1757,9 +1762,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     }, "capture");
     return layout;
   }
-  const tabs = documentLayoutFor(MAIN_WINDOW).emptyState(
+  const tabs = documentLayoutFor(MAIN_WINDOW, opts.layoutKey).emptyState(
     new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
   );
+  // Reopen the tabs, splits and editor windows the project had last time;
+  // the panels then follow the main window again.
+  if (project.restoreTabs(tabs.restoredTabs()).length)
+    void tabs.restore().then(() => project.focusWindow(MAIN_WINDOW));
   // Only a press among the main window's documents brings it to the front.
   // The docked panels serve whichever window is in front, so pressing
   // Properties to edit an editor window's form must leave that window there.

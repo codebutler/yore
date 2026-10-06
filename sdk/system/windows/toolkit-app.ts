@@ -427,10 +427,13 @@ export interface EditorWindowSpec<T extends DocumentTab> {
   readonly label?: string;
   /** Fill the new window; return its DocumentLayout (same key as the source). */
   build(editor: Window, request: DocumentWindowRequest): DocumentLayout<T>;
-  /** Move the dragged tab's record into the new window. */
+  /** Move the dragged tab's record into the new window (once per tab when
+   *  a stored window is reopened: `request.tab` names each in turn). */
   adopt(editor: Window, request: DocumentWindowRequest): void;
-  /** The window is closing; any tabs still in it are the app's to rehome. */
-  closed?(editor: Window): void;
+  /** The window is closing; any tabs still in it are the app's to rehome.
+   *  `ownerClosed`: it goes because its owner closed — leave the tabs where
+   *  they are, so a persisted layout still lists this window. */
+  closed?(editor: Window, info: { readonly ownerClosed: boolean }): void;
 }
 
 let editorSerial = 0;
@@ -468,36 +471,45 @@ export function editorWindowHost<T extends DocumentTab>(
         const away = owner.suspended.get();
         untrack(() => {
           if (win.lifecycle !== "mounted") return;
-          const action = floatOwnerFollow(first, away, true);
+          // A reopened (restored) window must not take the owner's focus.
+          const action = floatOwnerFollow(first, away, !request.restore);
           if (action === "hide") hideSingleWindow(win);
-          else if (action === "show" || action === "show-and-restore-owner") showSingleWindow(win);
+          else if (action === "show" || action === "show-and-restore-owner") {
+            showSingleWindow(win);
+            if (action === "show-and-restore-owner") desktopWindowSystem().bringToFront(owner);
+          }
           first = false;
         });
       });
       // Once, however the window goes: its own close, its owner's, or a
       // destroy that skips close.
       let torn = false;
-      const teardown = () => {
+      const teardown = (ownerClosed = false) => {
         if (torn) return;
         torn = true;
         stopFollowing();
         stopOwnerClose();
-        spec.closed?.(win);
+        spec.closed?.(win, { ownerClosed });
       };
       // Destroyed, not closed, with its owner: closeWindow refuses a window
       // still animating (fading in, or out with a minimized owner), and an
       // editor window must never outlive the window that owns it.
       const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
         if (closing !== owner) return;
-        teardown();
+        teardown(true);
         if (win.lifecycle === "mounted") destroyWindowGroup(win);
       });
-      onWindowClose(win, teardown);
-      win.own(teardown);
-      (layout as DocumentLayout<T> | null)?.onEmpty(() => {
+      onWindowClose(win, () => teardown());
+      win.own(() => teardown());
+      const built = layout as DocumentLayout<T> | null;
+      built?.onEmpty(() => {
         if (win.lifecycle === "mounted") closeWindow(win);
       });
-      spec.adopt(win, request);
+      const restore = request.restore;
+      if (restore) {
+        for (const tab of restore.tabs) spec.adopt(win, { ...request, tab });
+        built?.arrange(restore.value);
+      } else spec.adopt(win, request);
     },
   };
 }

@@ -578,6 +578,7 @@ export function create() {
             pause,
             false,
             "wrench:" + id,
+            "wrench.layout." + id,
           ),
         ),
     );
@@ -689,11 +690,13 @@ export function create() {
     pause: Signal<RunPause | null>,
     isPeer: boolean,
     dragKey: string,
+    layoutKey?: string,
   ): WrenchViewOpts {
     const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       dragKey,
+      layoutKey,
       runState,
       appliedCode,
       onApplyCode: () => {

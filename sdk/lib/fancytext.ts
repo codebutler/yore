@@ -1,14 +1,10 @@
 // FancyText picker and semantic renderer entry points shared by document apps.
-// Native SVG realization lives in sdk/platform/renderer/dom/fancy-text.ts.
+// Artwork is serialized by a renderer-neutral scene writer.
 
 import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
-import { Box, Button, Input, VectorCanvas, Text } from "../gui/toolkit.ts";
-import {
-  FANCY_TEXT_STYLES,
-  renderFancyText,
-  type FancyTextStyle,
-} from "../platform/renderer/dom/fancy-text.ts";
+import { Box, Button, Input, Image, Text } from "../gui/toolkit.ts";
+import { FANCY_TEXT_STYLES, renderFancyText, type FancyTextStyle } from "./internal/fancy-text.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export { FANCY_TEXT_STYLES };
@@ -51,10 +47,10 @@ export async function openFancyTextPicker(
   function buildTile(style: FancyTextStyle): void {
     const rendered = renderFancyText(input.getValue(), style.id);
     if (!rendered) return;
-    const canvas = new VectorCanvas(rendered.preview)
+    const canvas = new Image(`data:image/svg+xml,${encodeURIComponent(rendered.markup)}`)
       .flexNone()
-      .w(rendered.preview.width)
-      .h(rendered.preview.height);
+      .w(300)
+      .h((300 * rendered.height) / rendered.width);
     const tile = new Button()
       .controlId(`ft-tile-${style.id}`)
       .tooltip(style.name)
@@ -62,7 +58,7 @@ export async function openFancyTextPicker(
       .lineAlign("top");
     tile.child(canvas);
     widgetKernel(tile).onPressEvent(() => selectTile(style.id));
-    canvas.onVectorDoubleClick(() => {
+    canvas.onDoubleClick(() => {
       selectTile(style.id);
       acceptDialog();
     });
@@ -80,10 +76,13 @@ export async function openFancyTextPicker(
     for (const style of FANCY_TEXT_STYLES) {
       const tile = tiles.get(style.id);
       const canvas = tile?.childNodes[0];
-      if (!(canvas instanceof VectorCanvas)) continue;
+      if (!(canvas instanceof Image)) continue;
       const rendered = renderFancyText(value, style.id);
       if (rendered)
-        canvas.scene(rendered.preview).w(rendered.preview.width).h(rendered.preview.height);
+        canvas
+          .source(`data:image/svg+xml,${encodeURIComponent(rendered.markup)}`)
+          .w(300)
+          .h((300 * rendered.height) / rendered.width);
     }
   });
 

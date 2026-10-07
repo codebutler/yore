@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { canvasBlitTarget, claimCanvasSkia } from "../../gui/canvas-surface.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
+import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
@@ -73,4 +74,15 @@ test("Skia admits unclaimed canvases and fixed Skia surfaces, while rejecting ot
   );
   for (const canvas of [blit, unfixedPixels])
     expect(admitSkiaSnapshots([canvas.snapshot()], "initial-snapshot").type).toBe("rejected");
+});
+
+test("Skia admits a word-processor rich-text editor; its layout refuses documents itself", () => {
+  const editor = new RichTextEditor("word-processor");
+  expect(admitSkiaSnapshots([editor.snapshot()], "initial-snapshot")).toEqual({
+    type: "admitted-for-current-checks",
+  });
+  // A rich-text editor with no profile has nothing the native layout realizes.
+  const bare = new WidgetNode("rich-text-editor");
+  const result = admitSkiaSnapshots([bare.snapshot()], "inserted-subtree");
+  expect(result.type === "rejected" && result.issue.required).toBe("rich-text-surface");
 });

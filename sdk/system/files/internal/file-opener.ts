@@ -195,7 +195,10 @@ function entryName(entry: OpenableEntry) {
 // and degrades to a centered screen modal.
 function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
   console.warn("[file-opener]", message, entry);
-  alertDialog(message, { parent, title: "Can’t open" });
+  // A notice still open when the session ends rejects; that is not news.
+  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) =>
+    console.warn("[file-opener] notice closed:", error),
+  );
 }
 
 async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {
@@ -217,7 +220,17 @@ async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogPar
     );
     return;
   }
-  return mod.openFile(entry);
+  try {
+    return await mod.openFile(entry);
+  } catch (error) {
+    // The app could not open it (unreadable, or a document its editor cannot
+    // show here): say so like the two refusals above, rather than letting the
+    // rejection reach the crash screen. A cancelled install is the user's own
+    // choice, not a failure.
+    if (error && typeof error === "object" && "code" in error && error.code === "CANCELLED") return;
+    const reason = error instanceof Error ? error.message : String(error);
+    showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
+  }
 }
 
 /** `parent` is the window the open was requested from (a Filer folder), so any

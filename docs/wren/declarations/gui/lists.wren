@@ -116,7 +116,7 @@ record TreeSortOptions {
 // Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`,
 // `FileList`… — the Toolbox's Lists group.
 class Lists {
-  // Above this many rows a list windows its rows by itself.
+  // Above this many rows a list of default rows windows itself.
   static AUTO_VIRTUAL_ROWS = 400
 
   // The ids of every node with children, at any depth (for a tree opened all

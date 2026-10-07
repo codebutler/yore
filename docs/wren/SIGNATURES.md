@@ -1706,7 +1706,7 @@ What a Form's Unload event carries.
 
 Lists, pickers and trees: `ListView`, `ComboBox`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
 
-- `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list windows its rows by itself.
+- `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list of default rows windows itself.
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
 
 ## DataTable (class is Box, import "gui/lists")

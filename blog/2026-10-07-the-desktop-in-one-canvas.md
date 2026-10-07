@@ -177,6 +177,38 @@ That was the point of the work, and it found these on the first afternoon:
 
 ![The save sheet: a full-height name field on the DOM, a sliver on Skia](./assets/web-canvas-mode/dom-vs-skia-saveas.png)
 
+## Review, and the native run
+
+The PR's review asked for two more things. The first was a run of the native
+suites against the extracted ingress, obstacles and bounds. The shared native
+library on disk predated a newer clipboard symbol, so I built one from this
+checkout against a Skia cache whose patch matched main's (fifteen seconds of
+`build-skia-ffi.mjs`). Fifty-eight native tests passed. Three failed, and all
+three failed identically on main: a screensaver star count, a Brush
+history test and a Metal frame receipt. One stale assertion, which still expected
+Text to be refused on Skia, now uses Sheet.
+
+The second: a missing glyph must never throw. The ⌘ problem above was one
+character; an emoji in a file name or CJK in a document is the general case,
+and on a Skia host without OS fallback it took the frame down. Simply not
+throwing was not enough, because what Skia draws for an unknown character is
+the first face's `.notdef` glyph, and VT323's is blank. Krypton's is a box. So when a
+paragraph reports unresolved code points, it is laid out once more with
+exactly those characters in Krypton. The text and every offset stay the same,
+so the editor's caret math never notices, and each character is reported
+once as a `[skia-text]` line.
+
+Codex's review found three more real bugs in the host:
+
+- **Enter in a dialog's text area accepted the dialog.** The ingress never
+  said whether the focused editor was multi-line.
+- **Every right click in canvas mode looked like a click on the bare
+  desktop**, because the page's desktop-menu listeners classify by DOM target,
+  and the target is always the one canvas.
+- **A failed asynchronous clipboard write still let a cut delete its text.**
+  The clipboard chords now go through the browser's own `copy` and `cut`
+  events, which carry the text synchronously.
+
 ## Lessons
 
 - **A host that borrows from the OS hides dependencies.** Native Skia's system

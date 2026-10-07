@@ -40,7 +40,7 @@ export async function verifyTerminalImages() {
     const noop = () => {};
     const term = new TerminalSurface(
       host,
-      { mode: "interactive" },
+      { fontSize: 16, cursorBlink: false, convertEol: true, scrollback: 2000 },
       {
         onReady: ready,
         onData: (bytes) => session?.write(bytes),

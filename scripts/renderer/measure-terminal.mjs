@@ -15,4 +15,9 @@ function browser(args, input) {
   return result.stdout;
 }
 browser(["open", url]);
-process.stdout.write(browser(["eval", "--stdin"], `(${measureTerminal.toString()})()`));
+process.stdout.write(
+  browser(
+    ["eval", "--stdin"],
+    `(async () => { await import("/shell/main.ts"); return (${measureTerminal.toString()})(); })()`,
+  ),
+);

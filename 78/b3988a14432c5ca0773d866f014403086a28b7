@@ -1,0 +1,19 @@
+blog/2026-10-07-the-desktop-in-one-canvas.md
+  s_ab19cae79f3b41::t_26580a27a5428d 102-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78b3988a14432c5ca0773d866f014403086a28b7",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

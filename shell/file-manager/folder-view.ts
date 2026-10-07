@@ -1,6 +1,6 @@
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename } from "../../sdk/gui/desktop.ts";
-import { commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
+import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
 // Miller columns (the NeXT/Finder column browser).
@@ -56,15 +56,13 @@ import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-mani
 import {
   Box,
   DataTable,
-  FileTile,
   Glyph,
   Icon,
   IconGrid,
-  IconGridLabel,
   accentColor,
   dangerColor,
   signal,
-  type IconGridLabel as IconGridLabelWidget,
+  type FileTile,
   type FileTileSync,
   type IconGridKeyInput,
   type Widget,
@@ -120,7 +118,7 @@ interface FolderColumn {
   box: Box;
   entries: FolderEntry[];
   rows: Map<string, Widget>;
-  labels: Map<string, IconGridLabelWidget>;
+  labels: Map<string, IconGridLabel>;
 }
 
 interface ColumnListing {
@@ -497,24 +495,25 @@ export function createFolderView(opts: {
 
     const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
     for (const entry of entries) {
-      const tile = new FileTile((entry.label || entry.name) as string, glyphForEntry(entry), {
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
-        isShared: entry.type === "folder" && isSharedPath(entry.path),
-        syncing: tileSync(getSyncStatus(entry.path)),
-      });
+      const tile = grid.fileTile(
+        {
+          id: entry.path,
+          selected: selectionSet.has(entry.path),
+          selectable: isGridEntrySelectable(entry),
+          dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
+          title: (entry.label || entry.name) as string,
+          isAlias: entry.type === "alias" || entry.type === "shortcut",
+          isShared: entry.type === "folder" && isSharedPath(entry.path),
+          syncing: tileSync(getSyncStatus(entry.path)),
+        },
+        glyphForEntry(entry),
+      );
       tile.own(
         subscribeSyncStatus((path, state) => {
           if (path === entry.path) tile.syncing(tileSync(state));
         }),
       );
       upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
-
-      grid.tile(tile, {
-        id: entry.path,
-        selected: selectionSet.has(entry.path),
-        selectable: isGridEntrySelectable(entry),
-        dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-      });
       configureGridTile(entry, grid.tileWidget(entry.path)!, grid);
       tiles.set(entry.path, { entry, tile });
     }
@@ -679,7 +678,7 @@ export function createFolderView(opts: {
       break;
     }
     const rowWidgets = new Map<string, Widget>();
-    const rowLabels = new Map<string, IconGridLabelWidget>();
+    const rowLabels = new Map<string, IconGridLabel>();
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
     // The Name cell is built once per entry and kept across selection

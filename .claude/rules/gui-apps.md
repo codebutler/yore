@@ -346,7 +346,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   so `window.onKeyStroke` hears every key in its content. `Window.onKey`
   stays the frame-level keymap hook.
 
-- **`DesignSurface`** hosts real inert widgets on a retained artboard, with
+- **`DesignSurface`** (made by `Artboard.designSurface()`, which shows it as
+  the artboard's surface; it is not a Toolbox control) hosts real inert
+  widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. Its state is values: `designItems`/`bindDesignItems`,
   `surfaceSize`, `tool`, `selection` + `onSelectionChange`; each item's
@@ -572,9 +574,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
     DesignSurface no longer has a surface grip of its own (`surfaceResizable`
     and the `resizeSurface` change are gone): the Artboard's handles are the
     one surface-resize implementation.
-  - **`WindowFramePreview`** (`sdk/gui/internal/widgets/window-frame-preview.ts`) — a
-    PICTURE of an application window's frame around one client widget, for
-    designers. The titlebar, caption buttons and grip are built by the same
+  - **`WindowFramePreview`** (`sdk/gui/internal/widgets/window-frame-preview.ts`;
+    made by `Artboard.windowFrame()`, which wraps the artboard's surface in
+    it and follows its insets itself) — a PICTURE of an application window's
+    frame around one client widget, for designers. The titlebar, caption buttons and grip are built by the same
     `buildWindowChrome` real windows use, the box wears `FRAME_DEFAULTS` and
     the bottom rule is `FRAME_EDGE`, so a chrome/theme change reaches both —
     never hand-roll a titlebar lookalike. `.bindLook(signal<WindowFrameLook>)`
@@ -582,8 +585,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
     "dialog" | "tool" | "none"`, `utility?`, `close?`/`minimize?`/`maximize?`/
     `collapse?`); a title-only change retitles in place, anything else rebuilds
     the chrome while the client subtree stays live. `.bindClientSize(signal)`
-    is the BODY size (the frame is drawn around it); `.insets` is a signal of
-    the frame's metrics — feed it to `Artboard.bindSurfaceInsets`.
+    is the BODY size (the frame is drawn around it); `getInsets()` is the
+    frame's metrics (the artboard that made it makes room for them).
     `windowFrameFlags(look)` returns the mount flags (`noResize`, `noTitlebar`,
     `noClose`, …) for the same look: mount the real window with them so the
     two cannot disagree (Wrench's run window does, via `form-chrome.ts`). It
@@ -1055,22 +1058,25 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Window.onKey`. Every render rebuilds the rows, so when one disposes a
   focused cell widget (Internals' per-row Quit button) focus returns to the
   table rather than the page),
-  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label:
-  selection, marquee, arrow-key tile navigation and the empty-area context
-  menu. Tile CONTENT is the caller's widget — `.tile(content, { id,
-  selected?, selectable?, dimmed? })` — because it varies per surface; the
+  `IconGrid` (the icon-tile grid: selection, marquee, arrow-key tile
+  navigation and the empty-area context menu. A tile is a file
+  (`.fileTile({ id, title, isAlias?, isShared?, syncing?, … }, glyph)`, which
+  returns the `FileTile`), an icon over its name (`.iconTile({ id, icon,
+  label })`), or the caller's own widget (`.tile(content, { id, selected?,
+  selectable?, dimmed? })`); the
   grid reports `onOpen(id)`, `onTileContextMenu({ id, x, y })` and
   `onSelectionChange(ids)`, sizes tiles with `tileWidth(px)` (80 by
   default), and `tileWidget(id)` reaches a tile's box (Filer's drag wiring). The free-positioned
   desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
   `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
   shared by Filer and the file picker),
-  `FileTile` (the content of one icon-view tile: a file's `Glyph` over its
-  `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
-  the content-type upgrade, `.syncing("up" | "down" | null)` and
-  `.beginRename()`. The caller resolves the glyph and badges (glyphForEntry,
-  the VFS, folder-sync) and places the tile in an `IconGrid`;
-  `beginRename()` resolves with the new name, or null. Filer's icon mode and Wrench's New Project
+  `FileTile` (one icon-view file tile, made only by `IconGrid.fileTile`: a
+  file's `Glyph` over its editable name, with the alias/shared/syncing
+  badges, `.spec()` for the content-type upgrade, `.syncing("up" | "down" |
+  null)` and `.beginRename()`. The caller resolves the glyph and badges
+  (glyphForEntry, the VFS, folder-sync); `beginRename()` resolves with the
+  new name, or null. The editable name, `IconGridLabel`, is the desktop's
+  (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode and Wrench's New Project
   Existing tab draw it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
@@ -1279,9 +1285,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
   modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
-  (deck/history/persist/sfx). The strip over the table is `CardTableBar`
-  and its commands `CardTableButton` (the same file), never a hand-styled
-  Box and Button.
+  (deck/history/persist/sfx). The strip over the table is `cardTableBar()`
+  and its commands `bar.button(label)` (a `CardTableBar` and its
+  `CardTableButton`s, made only there), never a hand-styled Box and Button.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is
@@ -1440,18 +1446,19 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
   pixels and a list scrolled past its window all print as shown — and the live
   UI is untouched (the rules exist only inside `@media print`; measured at 0
   differing pixels across an apply/revert cycle, with focus preserved).
-- **Print-only documents go in a `PrintHost`.** Content composed only for
-  paper (a code listing, a report, Wrench's `Printer` pages) is built into a
-  `PrintHost` — a 0×0, clipped, inert box the app places anywhere in its
-  window — with `host.printContent(content, options)`. On screen nothing shows;
-  when printed the host is an ancestor of the target, so the shared sheet
-  un-clamps it and the content flows at page width. The last content stays
-  until the next print (the hold flag needs it) or `clearContent()`. Start a
-  later page with `widget.pageBreakBefore()` (a layout fragmentation hint,
-  `break-before: page`; nothing changes on screen) — on a child in BLOCK flow,
-  not a flex item. A monospace listing is `new Text(text).style("codeBlock")
-  .codeFont().preWrap()` (a `<pre>` that wraps at the page edge). Wrench's Print… and its
-  `Printer` object are the consumers.
+- **Print-only documents go through `Window.printContent`.** Content
+  composed only for paper (a code listing, a report, Wrench's `Printer` pages)
+  is printed with `window.printContent(content, options)`: the window keeps it
+  in a host of its own — a 0×0, clipped, inert box (`PrintHost`, internal) —
+  so on screen nothing shows; when printed the host is an ancestor of the
+  target, so the shared sheet un-clamps it and the content flows at page
+  width. The last content stays until the next print (the hold flag needs
+  it). Start a later page with `widget.pageBreakBefore()` (a layout
+  fragmentation hint, `break-before: page`; nothing changes on screen) — on a
+  child in BLOCK flow, not a flex item. A monospace listing is
+  `new Text(text).style("codeBlock").codeFont().preWrap()` (a `<pre>` that
+  wraps at the page edge). Wrench's Print… and its `Printer` object are the
+  consumers.
 - **Choose the subtree, not the window.** Tasks prints its list, not its
   toolbar/filter tabs/status bar. An app may still hide one thing inside the
   printed subtree from a profile sheet it already owns (Page hides its find

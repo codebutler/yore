@@ -4,6 +4,7 @@
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { CardSlotPos } from "./CardSlotPos.ts";
+import { CardTableBar } from "./CardTableBar.ts";
 
 export const Cards = defineService("Cards", {
   module: "gui/card-table",
@@ -23,6 +24,14 @@ export const Cards = defineService("Cards", {
     MOVE_MS: constant(200, "How long a card's move takes, in milliseconds."),
   },
   methods: {
+    cardTableBar: method(
+      {},
+      t.handle(CardTableBar),
+      "Makes the strip that goes across the top of a card game, over its table (place it above the table in the window).",
+      {
+        docs: '```wren\nimport "gui/card-table" for Cards\nvar bar = Cards.cardTableBar()\nbar.button("Undo")\n```',
+      },
+    ),
     pyramidSlotPos: method(
       {
         layout: t.record(

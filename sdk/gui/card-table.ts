@@ -118,17 +118,42 @@ export interface CardRemoveOptions {
   readonly fade?: boolean;
 }
 
+let makeBar: () => CardTableBar;
+let makeButton: (label?: string) => CardTableButton;
+
+/**
+ * Makes the strip that goes across the top of a card game, over its table
+ * (place it above the table in the window).
+ *
+ * @example
+ * ```wren
+ * import "gui/card-table" for Cards
+ * var bar = Cards.cardTableBar()
+ * bar.button("Undo")
+ * ```
+ */
+export function cardTableBar(): CardTableBar {
+  return makeBar();
+}
+
 /**
  * The strip across the top of a card game, over its table: the game's
- * title or game buttons, a Spacer, then its commands (CardTableButton).
+ * title or game buttons, a Spacer, then its commands. `cardTableBar()`
+ * makes one; `button(label)` adds a command to it.
  *
- * @wren-control icon=gamepad size=320x34 min=80x24
- * @wren-category Bars
- * @wren-container
+ * @example
+ * ```wren
+ * import "gui/card-table" for Cards
+ * var bar = Cards.cardTableBar()
+ * bar.button("New")
+ * ```
  */
 export class CardTableBar extends Box {
-  /** An empty bar: give it children. */
-  constructor() {
+  static {
+    makeBar = () => new CardTableBar();
+  }
+
+  private constructor() {
     super();
     this.flexNone()
       .flexRow()
@@ -139,19 +164,27 @@ export class CardTableBar extends Box {
       .borderBottom(accentColor(0.3))
       .paintBackground(accentColor(0.06));
   }
+
+  /** Adds a command button reading `label` (or nothing yet: give it an
+   *  icon or bind its text) at the end of the bar, and returns it. */
+  button(label?: string): CardTableButton {
+    const button = makeButton(label);
+    this.child(button);
+    return button;
+  }
 }
 
 /**
- * A command on a card game's CardTableBar (New, Undo, Mute): a compact
- * button with an accent border, larger text than a dialog's, the standard
- * hover and press washes.
- *
- * @wren-control icon=heart size=128x26 min=24x20 event=Click
- * @wren-category Bars
+ * A command on a card game's bar (New, Undo, Mute): a compact button with
+ * an accent border, larger text than a dialog's, the standard hover and
+ * press washes. `CardTableBar.button` makes one.
  */
 export class CardTableButton extends Button {
-  /** A command button reading `label`. */
-  constructor(label?: string) {
+  static {
+    makeButton = (label) => new CardTableButton(label);
+  }
+
+  private constructor(label?: string) {
     super();
     this.minW(0)
       .size(16)

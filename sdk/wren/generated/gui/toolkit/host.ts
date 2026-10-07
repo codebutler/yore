@@ -1608,26 +1608,6 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
   };
 };
 export const wrapTextControl = handleClass(D.TextControl, M.TextControl, membersTextControl);
-export const membersPrintHost = (o: M.PrintHost): ClassImpl<typeof D.PrintHost> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      printContent: (a, _c) => {
-        o.printContent(
-          wrapWidgetNode.unwrap(a.content),
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
-        );
-      },
-      clearContent: (_a, _c) => {
-        o.clearContent();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapPrintHost = handleClass(D.PrintHost, M.PrintHost, membersPrintHost);
 export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
   const base = membersBox(o);
   return {
@@ -2515,7 +2495,6 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.CheckControl, {}),
   constructorsOf(D.TextControl, {}),
-  constructorsOf(D.PrintHost, { new: (_a, _c) => wrapPrintHost.wrap(new M.PrintHost()) }),
   constructorsOf(D.FormRow, {
     new: (a, _c) =>
       wrapFormRow.wrap(

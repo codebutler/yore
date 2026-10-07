@@ -15,7 +15,17 @@ import { membersButton } from "../toolkit/host.ts";
 
 export const membersCardTableBar = (o: M.CardTableBar): ClassImpl<typeof D.CardTableBar> => {
   const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      button: (a, _c) => {
+        const r = o.button(opt(a.label));
+        return wrapCardTableButton.wrap(r);
+      },
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapCardTableBar = handleClass(D.CardTableBar, M.CardTableBar, membersCardTableBar);
 export const membersCardTableButton = (
@@ -158,11 +168,13 @@ export const wrapCardTable = handleClass(D.CardTable, M.CardTable, membersCardTa
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Cards, {
+    cardTableBar: (_a, _c) => {
+      const r = M.cardTableBar();
+      return wrapCardTableBar.wrap(r);
+    },
     pyramidSlotPos: (a, _c) => M.pyramidSlotPos(compact(a.layout), a.row, a.col),
   }),
-  constructorsOf(D.CardTableBar, { new: (_a, _c) => wrapCardTableBar.wrap(new M.CardTableBar()) }),
-  constructorsOf(D.CardTableButton, {
-    new: (a, _c) => wrapCardTableButton.wrap(new M.CardTableButton(opt(a.label))),
-  }),
+  constructorsOf(D.CardTableBar, {}),
+  constructorsOf(D.CardTableButton, {}),
   constructorsOf(D.CardTable, { new: (_a, _c) => wrapCardTable.wrap(new M.CardTable()) }),
 ];

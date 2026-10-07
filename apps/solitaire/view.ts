@@ -7,7 +7,7 @@
 // Zero app CSS: fluent styles + token colors only; the felt fill is the
 // Window bg and the card styling is the widget's own sheet.
 
-import { CardTable, CardTableBar, CardTableButton } from "../../sdk/gui/card-table.ts";
+import { CardTable, cardTableBar } from "../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -90,49 +90,47 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     "4": "game-3",
   });
 
-  const gameButtons = GAME_ORDER.map((id) =>
-    new CardTableButton(GAME_LABELS[id])
+  const menu = cardTableBar();
+  for (const id of GAME_ORDER)
+    menu
+      .button(GAME_LABELS[id])
       .bindSelected(computed(() => activeGame.get() === id))
       .selectedStyle(new Style().background(accent(0.22)).foreground(fg()).weight(600))
-      .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
-  );
+      .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`));
+  menu.child(new Spacer());
 
-  const diffBtn = new CardTableButton()
+  menu
+    .button()
     .tooltip("Spider difficulty")
     .bindText(computed(() => difficultyLabel(difficulty.get())))
     .bindVisible(computed(() => difficulty.get() !== null))
     .onClick(() => opts.onDifficulty());
 
-  const statsBtn = new CardTableButton()
+  const statsBtn = menu
+    .button()
     .ariaLabel("Statistics")
     .tooltip("Stats")
     .onClick(() => opts.onStats())
     .child(new Icon("trophy"));
 
-  const undoBtn = new CardTableButton()
+  menu
+    .button()
     .tooltip("Undo (⌘Z)")
     .bindEnabled(computed(() => canUndo.get()))
     .onClick(() => void cx.dispatch("undo"))
     .child(new Icon("undo"));
 
-  const newBtn = new CardTableButton("New")
+  menu
+    .button("New")
     .tooltip("New game (N)")
     .onClick(() => void cx.dispatch("new"));
 
-  const muteBtn = new CardTableButton()
+  menu
+    .button()
     .tooltip("Mute (M)")
     .bindPressed(muted)
     .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
-
-  const menu = new CardTableBar()
-    .children(gameButtons)
-    .child(new Spacer())
-    .child(diffBtn)
-    .child(statsBtn)
-    .child(undoBtn)
-    .child(newBtn)
-    .child(muteBtn);
 
   // The felt board — fixed-size (index sizes it per game), sits top-left
   // (classic layout); the felt Window bg fills the rest.

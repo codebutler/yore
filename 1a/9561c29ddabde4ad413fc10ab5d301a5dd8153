@@ -1,0 +1,21 @@
+blog/2026-10-07-one-tone-renderer.md
+  s_282bde6ee11cbc::t_5eb70eb8442077 29-32,72-75,82-113
+docs/native-audio-output.md
+  s_282bde6ee11cbc::t_d4abc6c3826a59 23-25,33-37,43-50,55-58,87-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a9561c29ddabde4ad413fc10ab5d301a5dd8153",
+  "prompts": {},
+  "sessions": {
+    "s_282bde6ee11cbc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-7abe-72f0-982d-7cc64b447525",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

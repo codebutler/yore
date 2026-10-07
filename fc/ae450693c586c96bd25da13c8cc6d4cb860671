@@ -1,0 +1,25 @@
+docs/superpowers/plans/2026-10-07-wrench-testing.md
+  s_6a0096c796d23b::t_de61864c1b070d 2144-2329
+  s_6a0096c796d23b::t_5698387a3c1dc8 865-1480
+  s_6a0096c796d23b::t_c8b250c73da6fc 2330-2473
+  s_6a0096c796d23b::t_bbdbdd93fdb62f 1-864
+  s_6a0096c796d23b::t_096223890d7ed9 1481-1697
+  s_6a0096c796d23b::t_7035818e677a6a 1698-2143
+  s_6a0096c796d23b::t_1c70cf23a6140f 2474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcae450693c586c96bd25da13c8cc6d4cb860671",
+  "prompts": {},
+  "sessions": {
+    "s_6a0096c796d23b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56b5a171-7397-457a-9c6d-714bc2b664b0",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

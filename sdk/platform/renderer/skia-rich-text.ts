@@ -340,7 +340,11 @@ export class SkiaRichText {
 
   /** Find's marks as the word processor paints them: accent at 0.25, the
    * current one at 0.5. */
-  #highlightRects(): { readonly rect: Rect; readonly color: InputColor }[] {
+  #highlightRects(): {
+    readonly rect: Rect;
+    readonly color: InputColor;
+    readonly text?: InputColor;
+  }[] {
     const find = this.#find;
     const snapshot = this.#owner.presented;
     if (!find || !snapshot) return [];
@@ -353,13 +357,16 @@ export class SkiaRichText {
       const root = snapshot.presentation.root;
       find.tree = { root, selections: this.#treeRanges(root, find.ranges) };
     }
-    const marks: { rect: Rect; color: InputColor }[] = [];
+    const marks: { rect: Rect; color: InputColor; text?: InputColor }[] = [];
+    // The current match also repaints its text in the foreground, as the
+    // word processor's active highlight does, so a match coloured near the
+    // accent stays readable.
+    const foreground = this.services.color({ token: "foreground", opacity: 1 });
     find.tree.selections.forEach((selection, index) => {
-      const color = this.services.color({
-        token: "accent",
-        opacity: index === find.active ? 0.5 : 0.25,
-      });
-      for (const rect of this.#surface.rangeRects(selection)) marks.push({ rect, color });
+      const active = index === find.active;
+      const color = this.services.color({ token: "accent", opacity: active ? 0.5 : 0.25 });
+      for (const rect of this.#surface.rangeRects(selection))
+        marks.push(active ? { rect, color, text: foreground } : { rect, color });
     });
     return marks;
   }

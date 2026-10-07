@@ -228,6 +228,7 @@ export class CanvasPainting {
     const transfer = canvasModes(this.#canvas).transferToWorker(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),
+      "offscreen",
     );
     this.#displayPaced = transfer.displayPaced;
     // A canvas that only shows a retained picture is drawn in software: no

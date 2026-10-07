@@ -7,7 +7,10 @@ import { createHash } from "node:crypto";
 import { verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
-export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
+export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCache }) {
+  // ANGLE headers come from the verified ANGLE cache's pinned checkout; the
+  // libraries are verified again by the desktop before it loads them.
+  const angleSource = angleCache ? join(resolve(angleCache), "angle") : undefined;
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("The native Metal binding currently requires macOS arm64");
   cache = resolve(cache);
@@ -43,6 +46,32 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
     "../macos-helper/native-input-sdl.h",
     "../macos-helper/native-input-codec.h",
   ].map((name) => join(native, name));
+  if (angleSource)
+    inputs.push(
+      join(native, "../webgl/angle.mm"),
+      join(native, "../webgl/frames.h"),
+      join(native, "../webgl/skia-image.mm"),
+    );
+  let angle = null;
+  if (angleSource) {
+    const pinPath = join(repository, "vendor/angle/manifest.json");
+    const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+    const revision = spawnSync("git", ["-C", resolve(angleSource), "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    });
+    const clean = spawnSync("git", ["-C", resolve(angleSource), "status", "--porcelain"], {
+      encoding: "utf8",
+    });
+    if (
+      revision.status !== 0 ||
+      revision.stdout.trim() !== pin.commit ||
+      clean.status !== 0 ||
+      clean.stdout.trim()
+    )
+      throw new Error("ANGLE headers require the exact clean pinned source revision");
+    inputs.push(pinPath);
+    angle = { cache: resolve(angleCache), source: resolve(angleSource), commit: pin.commit };
+  }
   const inputHashes = Object.fromEntries(inputs.map((path) => [path, hash(path)]));
   mkdirSync(output, { recursive: true });
   const library = join(output, "libyore-skia.dylib");
@@ -74,6 +103,12 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
     "-lSDL3",
     "-Wl,-rpath," + join(sdl, "lib"),
   ];
+  if (angleSource)
+    args.push(
+      "-I" + join(resolve(angleSource), "include"),
+      join(native, "../webgl/angle.mm"),
+      join(native, "../webgl/skia-image.mm"),
+    );
   for (const framework of [
     "Metal",
     "MetalKit",
@@ -106,6 +141,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
     schema: 1,
     abi: 1,
     skia: manifest.sourceCommit,
+    ...(angle ? { angle } : {}),
     patch: manifest.patchSha256,
     inputs: inputHashes,
     archives,
@@ -125,7 +161,18 @@ if (import.meta.main) {
     sdl = option("--sdl");
   if (!cache || !sdl)
     throw new Error(
-      "Usage: bun scripts/native/build-skia-ffi.mjs --cache <verified-native-cache> --sdl <SDL-install> [--output <directory>]",
+      "Usage: bun scripts/native/build-skia-ffi.mjs --cache <verified-native-cache> --sdl <SDL-install> [--output <directory>] [--angle-cache <verified-ANGLE-cache>]",
     );
-  console.log(JSON.stringify(buildSkiaFfi({ cache, sdl, output: option("--output") }), null, 2));
+  console.log(
+    JSON.stringify(
+      buildSkiaFfi({
+        cache,
+        sdl,
+        output: option("--output"),
+        angleCache: option("--angle-cache"),
+      }),
+      null,
+      2,
+    ),
+  );
 }

@@ -76,7 +76,8 @@ function dimension(value: Length | undefined, metrics: LayoutMetrics, axis: "x" 
     case "auto":
       return "auto";
     case "fill":
-      return "stretch";
+      // Shared fill is 100% in the DOM backend, not Yoga stretch sizing.
+      return "100%";
     case "content":
       return "fit-content";
     case "max-content":

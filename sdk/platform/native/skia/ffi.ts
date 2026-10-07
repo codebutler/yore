@@ -352,6 +352,9 @@ export interface NativeTextAccessibility {
   readonly composing: boolean;
 }
 export interface NativeSkiaWindow {
+  /** ANGLE-enabled libraries only. Borrows a worker WebGL surface's newest
+   *  published frame (GPU-synchronised), or null when nothing new arrived. */
+  importWorkerSurface(surface: number): API.SkiaImage | null;
   textAccessibilityGeometry(
     query:
       | ((
@@ -1262,12 +1265,27 @@ export function createNativeSkia(
       if (errors.length === 1) throw errors[0];
       throw new AggregateError(errors, "Native text geometry queries failed");
     }
+    let workerImport: {
+      symbols: { ys_worker_surface_import(host: number, surface: number): number };
+      close(): void;
+    } | null = null;
     function assertWindow() {
       live();
       if (!h) throw new Error("Native window disposed");
       checkGeometryFailure();
     }
     const window: NativeSkiaWindow = {
+      importWorkerSurface(surface) {
+        assertWindow();
+        const extension = (workerImport ??= runtimeDlopen(path, {
+          ys_worker_surface_import: { args: ["u32", "u32"], returns: "u32" },
+        }));
+        const image = extension.symbols.ys_worker_surface_import(h, surface);
+        if (image) return new Image(image);
+        const failure = String(s.ys_error());
+        if (failure) throw new Error(failure);
+        return null;
+      },
       exportFile(name, bytes) {
         assertWindow();
         const encoded = encoder.encode(name);
@@ -1478,6 +1496,8 @@ export function createNativeSkia(
         status(s.ys_host_close(h));
         h = 0;
         windows.delete(window);
+        workerImport?.close();
+        workerImport = null;
         geometryCallback?.close();
         geometryCallback = null;
         checkGeometryFailure();

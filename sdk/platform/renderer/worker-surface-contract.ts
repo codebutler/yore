@@ -1,0 +1,56 @@
+/**
+ * A worker-owned drawing surface on a renderer without OffscreenCanvas.
+ *
+ * The browser hands a worker its Canvas as a transferred `OffscreenCanvas`.
+ * A native renderer instead opens a host surface and hands the worker this
+ * plain, structured-cloneable descriptor; the worker binds a GPU context to it
+ * (`sdk/lib/webgl.ts`) and publishes frames the renderer presents on
+ * the next commit. No native handle crosses the boundary: the numbers name
+ * entries in the host's own surface registry.
+ */
+export interface NativeWorkerSurface {
+  readonly type: "native-webgl-surface";
+  /** Host registry token of the surface. */
+  readonly surface: number;
+  readonly width: number;
+  readonly height: number;
+  /** The host library that owns the surface registry (loaded by the worker). */
+  readonly library: string;
+  /** The verified ANGLE installation the worker's context uses. */
+  readonly angleDirectory: string;
+  /** URL of the module that realizes WebGL on this surface, chosen by the
+   *  host that opened it (a worker has no composition root of its own).
+   *  It exports `openNativeWorkerWebGL` (`NativeWorkerWebGLModule`). */
+  readonly module: string;
+}
+
+/** What a worker receives for its canvas: the browser's transferred canvas,
+ *  or a native surface descriptor. */
+export type WorkerSurfaceValue = OffscreenCanvas | NativeWorkerSurface;
+
+export function isNativeWorkerSurface(value: unknown): value is NativeWorkerSurface {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { type?: unknown }).type === "native-webgl-surface"
+  );
+}
+
+/** A WebGL context bound to a worker surface (see sdk/lib/webgl.ts). */
+export interface WorkerWebGL {
+  readonly gl: WebGLRenderingContext;
+  /** The drawing buffer's size in device pixels. */
+  readonly width: number;
+  readonly height: number;
+  resize(width: number, height: number): void;
+  /** The frame is complete: publish it. Returns false when the context is
+   *  lost and nothing was published. */
+  commit(): boolean;
+  isContextLost(): boolean;
+  /** The context was lost; GL calls are no-ops until it is restored. */
+  onContextLost(handler: () => void): void;
+  /** A lost context came back with a fresh drawing buffer and no objects. */
+  onContextRestored(handler: () => void): void;
+  /** Release the context (the worker is finishing). */
+  dispose(): void;
+}

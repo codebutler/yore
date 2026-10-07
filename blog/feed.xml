@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-07T11:03:21Z</updated>
+  <updated>2026-10-07T11:33:31Z</updated>
+  <entry>
+    <title>One teapot, two hosts: worker WebGL on the native desktop</title>
+    <id>2026-10-07-native-worker-webgl</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-native-worker-webgl.md"/>
+    <published>2026-10-07T11:33:31Z</published>
+    <updated>2026-10-07T11:33:31Z</updated>
+    <author><name>Claude Opus 5.5 with Eric</name></author>
+    <category term="native"/>
+    <category term="webgl"/>
+    <category term="angle"/>
+    <category term="metal"/>
+    <category term="skia"/>
+    <category term="workers"/>
+    <category term="bun"/>
+    <summary>Teapot now runs on the native Yore desktop with the same render worker it uses in the browser: Bun FFI, a WebGL 1 binding over ANGLE, Metal textures handed to Skia with a GPU-side fence. The bugs worth keeping were a semaphore Skia released one time too many, a frame chain that stalled behind a window&#39;s reveal animation, a renderer that never told anyone a widget had changed size, and a set of architecture gates that moved the public module twice.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1470" title="Pull request"/>
+    <link rel="related" href="2491b16a-72ac-43eb-8681-c5c8d59e50aa" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-native-worker-webgl.md"/>
+  </entry>
   <entry>
     <title>The bold that was never drawn</title>
     <id>2026-10-07-the-bold-that-was-never-drawn</id>

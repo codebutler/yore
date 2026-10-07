@@ -6,8 +6,14 @@ import { resolve } from "node:path";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** App source/assets remain live. Only compiled native inputs invalidate this cache. */
-export async function nativeDesktopBuildFingerprint({ repository, cache, sdl, toolchain }) {
-  const inputs = { toolchain, platform: process.platform, arch: process.arch };
+export async function nativeDesktopBuildFingerprint({
+  repository,
+  cache,
+  sdl,
+  toolchain,
+  angleCache = null,
+}) {
+  const inputs = { toolchain, platform: process.platform, arch: process.arch, angleCache };
   const add = async (path) => {
     inputs[path] = hash(await readFile(path));
   };
@@ -37,6 +43,15 @@ export async function nativeDesktopBuildFingerprint({ repository, cache, sdl, to
     assert.equal(inputs[path], artifact.sha256, `Native archive changed: ${path}`);
   }
   await add(resolve(sdl, "lib/libSDL3.dylib"));
+  if (angleCache) {
+    // The native WebGL bridge compiles against the pinned ANGLE headers;
+    // the libraries are verified again at every desktop start.
+    for (const name of (await readdir(resolve(repository, "sdk/platform/native/webgl"))).sort())
+      if (/\.(?:mm|h)$/.test(name))
+        await add(resolve(repository, "sdk/platform/native/webgl", name));
+    await add(resolve(repository, "vendor/angle/manifest.json"));
+    await add(resolve(angleCache, "verified-manifest.json"));
+  }
   return hash(JSON.stringify(inputs));
 }
 

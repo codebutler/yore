@@ -1,0 +1,21 @@
+sdk/wren/share-vm.test.ts
+  s_a3f7d33098bbd5::t_801d1b19f4a663 177-178,218-220
+blog/2026-10-07-live-cords-and-shared-stores.md
+  s_a3f7d33098bbd5::t_82ba785f915017 142-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5942b07483e909d8e9f9f545570fccf7f9ddfe2",
+  "prompts": {},
+  "sessions": {
+    "s_a3f7d33098bbd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0211bc5-ede3-4773-8f58-5a26c75c7ff2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

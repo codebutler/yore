@@ -40,7 +40,7 @@ beforeAll(async () => {
 function form(code: string, edit?: (p: ProjectDoc) => ProjectDoc): ProjectDoc {
   const p = blankProject();
   let doc = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
-  doc = addControl(doc, "ListBox", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
+  doc = addControl(doc, "ListView", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
   doc = renameControl(doc, "c_l", "entries");
   const out = replaceForm(p, "f_1", setCode(doc, code));
   return edit ? edit(out) : out;
@@ -74,7 +74,7 @@ class Form1 is Form {
 }
 `;
     expect(problems(form(code))).toEqual([
-      "3:3 warning hidden-member entries is a ListBox on Form1; this member is hidden by it and never runs.",
+      "3:3 warning hidden-member entries is a ListView on Form1; this member is hidden by it and never runs.",
       // Wren calls each's block with one value; two parameters fail at run.
       "7:18 warning not-callable each calls its block with 1 value; this block takes 2.",
       "8:5 error unknown-name Form1 has no member named status; this line fails when it runs.",
@@ -94,7 +94,7 @@ class Form1 is Form {
 `;
     expect(problems(form(code))).toEqual([
       "4:13 error unknown-member Button has no member named txet. Did you mean text?",
-      "5:13 error unknown-member ListBox has no member named itms. Did you mean items?",
+      "5:13 error unknown-member ListView has no member named itms. Did you mean items?",
       "6:25 error unknown-member Button has no member named subtitle.",
     ]);
     // Renamed in the designer, the code still says button1.

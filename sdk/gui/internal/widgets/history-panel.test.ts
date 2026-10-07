@@ -6,7 +6,7 @@ import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { HistoryPanel, type HistoryPanelSaved } from "./history-panel.ts";
 import { Text } from "./text.ts";
-import { SelectList } from "./select-list.ts";
+import { ListView } from "./list-view.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 const bounds = { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 };
@@ -102,8 +102,8 @@ function setup() {
   });
   const renderer = new RecordingRenderer();
   panel.mount(renderer, "root");
-  const lists = all(panel).filter((n): n is SelectList<string> => n instanceof SelectList);
-  const [list, savedList] = lists as [SelectList<string>, SelectList<string>];
+  const lists = all(panel).filter((n): n is ListView<string> => n instanceof ListView);
+  const [list, savedList] = lists as [ListView<string>, ListView<string>];
   const textOf = (row: WidgetNode) =>
     all(row).find((n) => n.state.content.text !== undefined)?.state.content.text;
   const rowText = () => list.childNodes.map(textOf);

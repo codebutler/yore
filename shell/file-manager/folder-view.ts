@@ -61,7 +61,6 @@ import {
   Icon,
   IconGrid,
   IconGridLabel,
-  ListRow,
   accentColor,
   dangerColor,
   signal,
@@ -70,6 +69,8 @@ import {
   type IconGridKeyInput,
   type Widget,
   Text,
+  ListView,
+  type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
@@ -1051,12 +1052,28 @@ export function createFolderView(opts: {
             .normalWhitespace()
             .text("Cannot list " + listing.path + ": " + listing.err.message),
         ]
-      : listing.entries.map((entry) => buildColumnRow(entry, column));
+      : [
+          new ListView<string>()
+
+            .picking(false)
+            .onRowNeeded(({ index, row }) => {
+              const entry = listing.entries[index];
+              if (entry) buildColumnRow(entry, column, row);
+            })
+            .rows(
+              listing.entries.map((entry) => ({
+                id: entry.path,
+                label: (entry.label || entry.name || "") as string,
+              })),
+            )
+            .grow()
+            .minH(0),
+        ];
     column.box.replaceChildren(children);
     for (const node of old) node.dispose();
   }
 
-  function buildColumnRow(entry: FolderEntry, column: FolderColumn): Widget {
+  function buildColumnRow(entry: FolderEntry, column: FolderColumn, host: ListViewRow): Widget {
     const selectable = isGridEntrySelectable(entry);
     const label = new IconGridLabel((entry.label || entry.name || "") as string)
       .grow()
@@ -1079,7 +1096,9 @@ export function createFolderView(opts: {
       },
     };
     const row = widgetKernel(
-      new ListRow({ leading: rowGlyph(entry), trailing: chevron })
+      host
+        .leading(rowGlyph(entry))
+        .trailing(chevron ?? null)
         .bindSelected(highlighted)
         .padY(2)
         .padX(6)

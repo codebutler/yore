@@ -21,6 +21,7 @@
 //   wrenchTypes?: Map<oldType, newType>  Wrench control-type strings
 //   wrenchStems?: Map<oldStem, newStem>  their default name stems (label1)
 //   wrenchScope?: string[]               path prefixes where those apply
+//   renames?: Map<old, new>              whole-word identifier renames (type aliases)
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -136,8 +137,9 @@ export function createMigration(spec) {
     return { args: result.args, chain: result.chain ?? "" };
   }
 
-  function migrateCode(path, source) {
+  function migrateCode(path, original) {
     const notes = [];
+    const source = renameWords(original);
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
     const locals = new Map();
     const imports = [];
@@ -229,7 +231,10 @@ export function createMigration(spec) {
           );
           return;
         }
-        edit(parent.getStart(), parent.end, `new ${target}(${made.args})${made.chain}`);
+        const typeArgs = parent.typeArguments
+          ? source.slice(parent.typeArguments.pos - 1, parent.typeArguments.end + 1)
+          : "";
+        edit(parent.getStart(), parent.end, `new ${target}${typeArgs}(${made.args})${made.chain}`);
         return;
       }
       edit(node.getStart(), node.end, target);
@@ -488,6 +493,15 @@ export function createMigration(spec) {
       .join("\n");
   }
 
+  /** Plain identifier renames (a type alias that followed its widget):
+   *  whole words, everywhere in a code file. */
+  function renameWords(source) {
+    let out = source;
+    for (const [from, to] of spec.renames ?? [])
+      out = out.replace(new RegExp(`\\b${from}\\b`, "g"), to);
+    return out;
+  }
+
   function migrateFile(path, source) {
     if (CODE_EXT.test(path)) {
       const result = migrateCode(path, migrateDocExamples(source));
@@ -500,8 +514,8 @@ export function createMigration(spec) {
       }
       return { source: out, notes: result.notes };
     }
-    if (path.endsWith(".wrench")) return { source: migrateWrench(source), notes: [] };
-    return { source: migrateWren(source), notes: [] };
+    if (path.endsWith(".wrench")) return { source: migrateWrench(renameWords(source)), notes: [] };
+    return { source: migrateWren(renameWords(source)), notes: [] };
   }
 
   function run(argv, scriptName) {

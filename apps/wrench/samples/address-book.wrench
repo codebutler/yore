@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_names
-        type: ListBox
+        type: ListView
         name: names
         x: 10
         y: 10
@@ -79,7 +79,7 @@ forms:
       import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
       import "gui/toolkit" for PressSample, Button
-      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
+      import "gui/lists" for ListViewItemDoubleClickEvent, ListView
 
       class Book is Form {
         formLoad(e as FormLoadEvent) {
@@ -107,7 +107,7 @@ forms:
         editButtonClick(e as PressSample(of Button)) { edit_() }
 
         // A double-click on a name edits it too.
-        namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }
+        namesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) { edit_() }
 
         edit_() {
           var index = names.selectedIndex

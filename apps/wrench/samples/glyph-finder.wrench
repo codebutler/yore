@@ -37,7 +37,7 @@ forms:
           Input: queryInput
         props: {}
       - id: c_results
-        type: ListBox
+        type: ListView
         name: results
         x: 10
         y: 50
@@ -64,7 +64,7 @@ forms:
       import "net/http" for Http
       import "system/clipboard" for Clipboard
       import "gui/toolkit" for TextControlInputEvent, Input
-      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
+      import "gui/lists" for ListViewItemDoubleClickEvent, ListView
 
       // The icon catalogue is a JSON file the desktop serves: a Map from each
       // icon set to its file names. Http.fetch reads it the way any page's
@@ -98,7 +98,7 @@ forms:
         }
 
         // A double-click copies the glyph's name: what a toolbar's icon takes.
-        resultsItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) {
+        resultsItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
           var index = results.selectedIndex
           if (index == null) return
           var name = _shown[index]

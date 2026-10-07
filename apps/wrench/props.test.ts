@@ -220,7 +220,7 @@ test("typeToEditKey prefers a text-shaped sticky key, then Caption, then the fir
 describe("F3 property kinds", () => {
   const withKinds = () => {
     let d = blankForm();
-    d = addControl(d, "ListBox", { rect: { x: 0, y: 0 }, id: "l" }).doc;
+    d = addControl(d, "ListView", { rect: { x: 0, y: 0 }, id: "l" }).doc;
     d = addControl(d, "Image", { rect: { x: 0, y: 100 }, id: "i" }).doc;
     d = addControl(d, "Radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
     d = addControl(d, "Radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;

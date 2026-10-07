@@ -1,12 +1,12 @@
 import { Style } from "../style.ts";
 import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
-import { signal } from "../../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
 import { Text } from "./text.ts";
-import { VirtualList } from "./virtual-list.ts";
+import { ListView } from "./list-view.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -83,7 +83,7 @@ export class Console extends Box {
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
   readonly #options: ConsoleOptions;
-  #virtual: VirtualList | null = null;
+  #virtual: ListView<string> | null = null;
   #history: string[] = [];
   #recordHistory = true;
   #copyMenu: MenuHandle | null = null;
@@ -382,7 +382,7 @@ export class Console extends Box {
     this.#source.set(keys);
   }
 
-  #observeScroll(output: Box | VirtualList): void {
+  #observeScroll(output: Box | ListView<string>): void {
     // Per scroller. The padded output box must not overwrite the virtual list.
     let viewportHeight = 0;
     let contentHeight = 0;
@@ -458,15 +458,15 @@ export class Console extends Box {
       }
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const stale = this.#output.childNodes.slice();
-        const virtual: VirtualList = new VirtualList({
-          estimateSize: ROW_ESTIMATE,
-          measureRows: true,
-        })
-          .bindKeys(this.#source)
-          .onRowNeeded(({ key }) => {
+        const virtual = new ListView<string>()
+          .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
+          .onRowNeeded(({ key, row }) => {
+            // A transcript line is the row: no row padding, wash or pointer.
+            row.plain().items("stretch");
             const entry = this.#byId.get(key);
-            if (entry) virtual.setRow(key, this.#line(entry));
-          });
+            if (entry) row.child(this.#line(entry).grow().minW(0));
+          })
+          .bindRows(computed(() => this.#source.get().map((id) => ({ id, label: "" }))));
         this.#virtual = virtual
           .grow()
           .minH(0)

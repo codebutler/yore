@@ -1,6 +1,11 @@
 import { richReplacementRanges } from "../rich-text-replacements.ts";
 import { RichTextInputReceiver } from "./rich-text-input.ts";
 import { richContextMenuTarget } from "../rich-context-target.ts";
+import {
+  RICH_TEXT_COLOR_INPUT_TYPE,
+  richFormatInputType,
+  richHistoryInputType,
+} from "../rich-text-input-type.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
 import { buildRichTextProjection } from "./rich-text-projection.ts";
 import type {
@@ -1001,11 +1006,7 @@ export class RichTextSurface {
     const snapshot = await this.sharedOwner!.input({ type: action });
     if (this.disposed) throw this.retiredError;
     for (const handler of this.sharedInputHandlers)
-      handler({
-        inputType: action === "undo" ? "historyUndo" : "historyRedo",
-        data: null,
-        composing: false,
-      });
+      handler({ inputType: richHistoryInputType(action), data: null, composing: false });
     return snapshot.current.source;
   }
 
@@ -1111,18 +1112,7 @@ export class RichTextSurface {
         cmd === "insertText"
           ? this.sharedOwner!.input({ type: "insert-text", text: value ?? "" })
           : this.sharedOwner!.format(cmd as RichTextFormatCommand, value);
-      const inputType =
-        cmd === "insertText"
-          ? "insertText"
-          : cmd === "undo"
-            ? "historyUndo"
-            : cmd === "redo"
-              ? "historyRedo"
-              : cmd === "insertOrderedList" ||
-                  cmd === "insertUnorderedList" ||
-                  cmd === "formatBlock"
-                ? cmd
-                : `format${cmd.charAt(0).toUpperCase()}${cmd.slice(1)}`;
+      const inputType = richFormatInputType(cmd);
       this.sharedInput!.observeCommand(
         work.then(() => {
           if (this.disposed) throw this.retiredError;
@@ -1154,7 +1144,7 @@ export class RichTextSurface {
         this.sharedOwner!.input({ type: "text-color", color }).then(() => {
           if (this.disposed) throw this.retiredError;
           for (const handler of this.sharedInputHandlers)
-            handler({ inputType: "formatFontColor", data: null, composing: false });
+            handler({ inputType: RICH_TEXT_COLOR_INPUT_TYPE, data: null, composing: false });
         }),
       );
       return;

@@ -11,7 +11,6 @@ import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { WidgetId } from "../../../gui/widget-kernel.ts";
-import { semanticWindowHandle } from "./semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {
   getWindowClosePrompt,
@@ -175,10 +174,6 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   ): void {
     const semanticMembers = [...operation.windows];
     if (!semanticMembers.length || !operation.current()) return;
-    const members = semanticMembers.map((appWindow) => ({
-      appWindow,
-      frame: semanticWindowHandle(appWindow),
-    }));
     const leadRegistration = windowSystem.registration(semanticMembers[0]);
     if (!leadRegistration?.current()) return;
     const host = effects();
@@ -200,20 +195,18 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         settled = true;
         stopWatching();
       };
-      for (let index = 0; index < members.length; index++) {
-        const member = members[index];
-        const semantic = semanticMembers[index];
-        if (member.frame) stops.push(member.frame.onDisconnect(settleAfterEveryMount));
-        const registration = windowSystem.registration(semantic);
+      for (const member of semanticMembers) {
+        const registration = windowSystem.registration(member);
         if (registration) stops.push(registration.onTerminal(settleAfterEveryMount));
       }
-      for (const member of members) {
+      for (const member of semanticMembers) {
         if (!operation.current()) {
           stopWatching();
           return;
         }
-        if (member.frame) member.frame.remove();
-        else member.appWindow.dispose();
+        // Disposal is the close on every renderer: the registration ends with
+        // the Window, and the renderer takes the frame off the desktop.
+        member.dispose();
         settleAfterEveryMount();
       }
       settleAfterEveryMount();

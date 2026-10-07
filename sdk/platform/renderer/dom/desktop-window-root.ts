@@ -81,6 +81,14 @@ export function createDomWindowRoot(
       win.own(() => frames.delete(win));
       presentation.register(win, frame);
       frame.onDisconnect(() => mounted.dispose());
+      // Disposing the semantic Window takes its frame off the desktop, as it
+      // does on every renderer. After the dispose returns: the removal's
+      // disconnect observers must not re-enter a tree that is still disposing.
+      win.own(() =>
+        queueMicrotask(() => {
+          if (frame.isConnected()) frame.remove();
+        }),
+      );
       if (!destination && hostsEnabled()) wrapWindow(frame);
       return mounted;
     },

@@ -6,8 +6,11 @@ import { applyWindowFrameDetach } from "../../../platform/renderer/dom/window-fr
 import { windowHandle } from "../../../platform/renderer/dom/window.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "./window-close-events.ts";
-import { registerSemanticWindow } from "./semantic-window.ts";
-import { bindWindowFrame } from "./index.ts";
+import {
+  bindWindowFrame,
+  installBrowserFrameBridges,
+  registerSemanticWindow,
+} from "./semantic-window.ts";
 
 test("adapter disconnect simulation settles once after the Recording mount is disposed", () => {
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -36,6 +39,7 @@ test("adapter disconnect simulation settles once after the Recording mount is di
   appWindow.configure({ app: "probe" });
   registerSemanticWindow(appWindow, frame);
   frame.onDisconnect(() => mounted.dispose());
+  installBrowserFrameBridges();
   bindWindowFrame(appWindow, frame);
 
   const settlements: Array<{ lifecycle: string; roots: number; unmounts: number }> = [];

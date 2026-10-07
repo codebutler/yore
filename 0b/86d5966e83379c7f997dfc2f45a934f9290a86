@@ -1,0 +1,19 @@
+docs/native-webgl.md
+  s_5ac5b0d67399de::t_4b13e1624b3059 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b86d5966e83379c7f997dfc2f45a934f9290a86",
+  "prompts": {},
+  "sessions": {
+    "s_5ac5b0d67399de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2491b16a-72ac-43eb-8681-c5c8d59e50aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

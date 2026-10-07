@@ -13,6 +13,7 @@ import { VideoPlayer } from "./VideoPlayer.ts";
 import { PdfPages } from "./PdfPages.ts";
 import { PdfThumbnails } from "./PdfThumbnails.ts";
 import { Slide } from "./Slide.ts";
+import { RichTextFailure } from "./RichTextFailure.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
 import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorHistory } from "./CodeEditorHistory.ts";
@@ -21,6 +22,7 @@ import { CodeEditorBounds } from "./CodeEditorBounds.ts";
 import { ConsoleSubmission } from "./ConsoleSubmission.ts";
 import { ConsoleEntry } from "./ConsoleEntry.ts";
 import { RichTextHtmlNode } from "./RichTextHtmlNode.ts";
+import { RichTextHistory } from "./RichTextHistory.ts";
 import { RichTextSelection } from "./RichTextSelection.ts";
 import { RichTextFormatState } from "./RichTextFormatState.ts";
 import { RichTextLinkInfo } from "./RichTextLinkInfo.ts";
@@ -37,6 +39,7 @@ import { SlideDocument } from "./SlideDocument.ts";
 import { SlidePlayLink } from "./SlidePlayLink.ts";
 import { SlidePlayNavigation } from "./SlidePlayNavigation.ts";
 import { CodeEditorHistoryStep } from "./CodeEditorHistoryStep.ts";
+import { RichTextHistoryStep } from "./RichTextHistoryStep.ts";
 import { PdfOutlineEntry } from "./PdfOutlineEntry.ts";
 import { PdfFindMatch } from "./PdfFindMatch.ts";
 import { SlideBackground } from "./SlideBackground.ts";
@@ -53,6 +56,7 @@ import { CodeEditorCompletionChangeEvent } from "./CodeEditorCompletionChangeEve
 import { CodeEditorCodeActionClickEvent } from "./CodeEditorCodeActionClickEvent.ts";
 import { ConsoleHistoryChangeEvent } from "./ConsoleHistoryChangeEvent.ts";
 import { ConsolePromptChangeEvent } from "./ConsolePromptChangeEvent.ts";
+import { RichTextEditorErrorEvent } from "./RichTextEditorErrorEvent.ts";
 import { RichTextEditorKeysEvent } from "./RichTextEditorKeysEvent.ts";
 import { WebViewFormEvent } from "./WebViewFormEvent.ts";
 import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
@@ -75,6 +79,7 @@ export {
   PdfPages,
   PdfThumbnails,
   Slide,
+  RichTextFailure,
   CodeEditorSelection,
   CodeEditorSelectionRange,
   CodeEditorHistory,
@@ -83,6 +88,7 @@ export {
   ConsoleSubmission,
   ConsoleEntry,
   RichTextHtmlNode,
+  RichTextHistory,
   RichTextSelection,
   RichTextFormatState,
   RichTextLinkInfo,
@@ -99,6 +105,7 @@ export {
   SlidePlayLink,
   SlidePlayNavigation,
   CodeEditorHistoryStep,
+  RichTextHistoryStep,
   PdfOutlineEntry,
   PdfFindMatch,
   SlideBackground,
@@ -115,6 +122,7 @@ export {
   CodeEditorCodeActionClickEvent,
   ConsoleHistoryChangeEvent,
   ConsolePromptChangeEvent,
+  RichTextEditorErrorEvent,
   RichTextEditorKeysEvent,
   WebViewFormEvent,
   WebViewLoadEvent,
@@ -127,7 +135,7 @@ export {
   SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, PdfThumbnails, Slide, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, PdfThumbnails, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -143,6 +151,7 @@ export const MODULE = {
     PdfPages,
     PdfThumbnails,
     Slide,
+    RichTextFailure,
     CodeEditorSelection,
     CodeEditorSelectionRange,
     CodeEditorHistory,
@@ -151,6 +160,7 @@ export const MODULE = {
     ConsoleSubmission,
     ConsoleEntry,
     RichTextHtmlNode,
+    RichTextHistory,
     RichTextSelection,
     RichTextFormatState,
     RichTextLinkInfo,
@@ -167,6 +177,7 @@ export const MODULE = {
     SlidePlayLink,
     SlidePlayNavigation,
     CodeEditorHistoryStep,
+    RichTextHistoryStep,
     PdfOutlineEntry,
     PdfFindMatch,
     SlideBackground,
@@ -183,6 +194,7 @@ export const MODULE = {
     CodeEditorCodeActionClickEvent,
     ConsoleHistoryChangeEvent,
     ConsolePromptChangeEvent,
+    RichTextEditorErrorEvent,
     RichTextEditorKeysEvent,
     WebViewFormEvent,
     WebViewLoadEvent,

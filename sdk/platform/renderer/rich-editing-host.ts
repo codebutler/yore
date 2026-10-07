@@ -1,0 +1,70 @@
+import type {
+  RichEditingCommand,
+  RichEditingInput,
+  RichEditingRequest,
+  RichSelectionFragment,
+} from "./rich-editing-contract.ts";
+import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
+import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
+import type {
+  RichTextFormatCommand,
+  RichTextTreePresentation,
+  RichTextTreeSelection,
+} from "./rich-text-contract.ts";
+
+/** Host preparation is detached; its commit runs only in the mounted lifetime. */
+export type PrepareRichEditingHost = (
+  value: RichTextTreePresentation,
+  signal: AbortSignal,
+) => Promise<() => void>;
+
+export type PrepareRichSelection = (
+  value: RichWorkerSnapshot,
+  signal: AbortSignal,
+) => Promise<RichTextTreeSelection>;
+
+export type PrepareRichCheckpoint<T> = (
+  snapshot: RichWorkerSnapshot,
+  signal: AbortSignal,
+) => Promise<T>;
+
+/** Mounted shared editing port. The host owns projection/input services; the
+ * toolkit owns the worker, editability, generation checks and awaited retirement. */
+export interface RichEditingHost {
+  readonly session: EditingSessionId;
+  /** Last installed worker state; synchronous reads may lag accepted input. */
+  readonly presented: RichWorkerSnapshot | null;
+  open(source: string): Promise<RichWorkerSnapshot>;
+  load(source: string): Promise<RichWorkerSnapshot>;
+  input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
+  apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
+  format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;
+  /** Immediate copy/cut captures after preceding accepted input. */
+  copyInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  cutInput(
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  /** Clipboard work retains the initiating revision and participates in retirement. */
+  copySelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  cutSelection(
+    baseRevision: number,
+    write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
+  ): Promise<void>;
+  pasteSelection(
+    baseRevision: number,
+    read: (
+      signal: AbortSignal,
+    ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
+  ): Promise<void>;
+  selectFromHost(prepare: PrepareRichSelection): Promise<RichWorkerSnapshot>;
+  /** Rebuild host geometry after resize/theme changes, ordered with editing.
+   * Preserves document revision, selection and history. */
+  refreshPresentation(): Promise<RichWorkerSnapshot>;
+  checkpoint<T>(prepare: PrepareRichCheckpoint<T>): Promise<T>;
+  flush(): Promise<RichWorkerSnapshot>;
+}

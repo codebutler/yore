@@ -1,0 +1,220 @@
+import {
+  buildOffsetMap,
+  type OffsetMapOpts,
+  type OffsetNode,
+  type OffsetPoint,
+} from "../../../platform/text-offsets.ts";
+import type { RichHtmlNode } from "./html.ts";
+
+interface MutableNode extends Omit<RichHtmlNode, "childNodes" | "data"> {
+  data?: string;
+  childNodes: MutableNode[];
+}
+interface Position {
+  node: MutableNode;
+  offset: number;
+}
+interface Order {
+  before: number;
+  after: number;
+  points: readonly number[];
+}
+
+/** Structural equivalent of Range.deleteContents()/insertNode(), for retained
+ * offset-range replacement and paste. This deliberately does not implement
+ * keyboard block joining: typing/backspace have their own structural commands.
+ * The input is untouched; callers admit the resulting tree in one transaction. */
+export function replaceRichRange(
+  root: RichHtmlNode,
+  range: { readonly from: number; readonly to: number },
+  replacement: readonly RichHtmlNode[],
+  options: OffsetMapOpts = {},
+  startBias: "start" | "end" = "start",
+  collapsedPoint?: OffsetPoint,
+  // Keyboard replacement retains the start's typing context. Programmatic
+  // Range replacement keeps the DOM Range collapse rule by default.
+  collapseAtStart = false,
+): {
+  readonly root: RichHtmlNode;
+  /** Structural commands can identify surviving copies without guessing paths. */
+  readonly copyOf: (source: RichHtmlNode) => RichHtmlNode | undefined;
+  readonly caret: number;
+  /** Inserted nodes' offset span, distinct from an element-boundary caret. */
+  readonly inserted: { readonly start: number; readonly end: number } | null;
+} {
+  const offsetMap = buildOffsetMap(root, options);
+  if (
+    ![range.from, range.to].every(
+      (value) => Number.isInteger(value) && value >= 0 && value <= offsetMap.length,
+    )
+  )
+    throw new Error("Rich replacement range is outside document offsets");
+  if (
+    collapsedPoint &&
+    (range.from !== range.to ||
+      !Number.isInteger(collapsedPoint.offset) ||
+      collapsedPoint.offset < 0 ||
+      collapsedPoint.offset >
+        (collapsedPoint.node.nodeType === 3 || collapsedPoint.node.nodeType === 8
+          ? (collapsedPoint.node.data ?? "").length
+          : (collapsedPoint.node.childNodes?.length ?? 0)) ||
+      offsetMap.offsetOf(collapsedPoint.node, collapsedPoint.offset) !== range.from)
+  )
+    throw new Error("Rich replacement collapse point does not match its range");
+  const copies = new Map<OffsetNode, MutableNode>();
+  const parents = new Map<MutableNode, MutableNode>();
+  const originals = new Map<OffsetNode, RichHtmlNode>();
+  const clone = (node: RichHtmlNode, parent?: MutableNode): MutableNode => {
+    const copy: MutableNode = { ...node, childNodes: [] };
+    copies.set(node, copy);
+    originals.set(copy, node);
+    if (parent) parents.set(copy, parent);
+    copy.childNodes = node.childNodes.map((child) => clone(child, copy));
+    return copy;
+  };
+  const result = clone(root);
+  const position = (point: OffsetPoint): Position => ({
+    node: copies.get(point.node)!,
+    offset: point.offset,
+  });
+  let start = position(
+    collapsedPoint ?? offsetMap.pointAt(Math.min(range.from, range.to), startBias),
+  );
+  const end = position(collapsedPoint ?? offsetMap.pointAt(Math.max(range.from, range.to), "end"));
+
+  // Order structural boundary points, including zero-length text, comments and
+  // empty elements. Flat-text spans alone cannot distinguish these boundaries.
+  let cursor = 0;
+  const order = new Map<MutableNode, Order>();
+  const index = (node: MutableNode, before: number): number => {
+    const points: number[] = [++cursor];
+    if (node.nodeType === 3 || node.nodeType === 8) {
+      cursor += (node.data ?? "").length;
+    } else
+      for (const child of node.childNodes) {
+        index(child, cursor);
+        points.push(cursor);
+      }
+    const after = ++cursor;
+    order.set(node, { before, after, points });
+    return after;
+  };
+  index(result, cursor);
+  const rank = (point: Position): number => {
+    const location = order.get(point.node)!;
+    return point.node.nodeType === 3 || point.node.nodeType === 8
+      ? location.points[0] + point.offset
+      : location.points[point.offset];
+  };
+  // Range.setEnd before its start collapses at end, as the existing host does.
+  if (rank(start) > rank(end)) start = end;
+  const from = rank(start);
+  const to = rank(end);
+  const contains = (ancestor: MutableNode, node: MutableNode): boolean => {
+    for (
+      let candidate: MutableNode | undefined = node;
+      candidate;
+      candidate = parents.get(candidate)
+    )
+      if (candidate === ancestor) return true;
+    return false;
+  };
+  let collapsed = { ...start };
+  if (!collapseAtStart && start.node !== end.node && !contains(start.node, end.node)) {
+    let branch = start.node;
+    while (parents.get(branch) && !contains(parents.get(branch)!, end.node))
+      branch = parents.get(branch)!;
+    const parent = parents.get(branch)!;
+    collapsed = { node: parent, offset: parent.childNodes.indexOf(branch) + 1 };
+  }
+  const remove = (node: MutableNode): void => {
+    if (node.nodeType === 3) {
+      const text = node.data ?? "";
+      const a = node === start.node ? start.offset : 0;
+      const b = node === end.node ? end.offset : text.length;
+      if (node === start.node || node === end.node) node.data = text.slice(0, a) + text.slice(b);
+      return;
+    }
+    const kept: MutableNode[] = [];
+    node.childNodes.forEach((child) => {
+      const span = order.get(child)!;
+      if (!(from < to && from <= span.before && span.after <= to)) {
+        remove(child);
+        kept.push(child);
+      }
+    });
+    node.childNodes = kept;
+  };
+  // Track the collapse boundary against original indices, not a progressively
+  // decremented offset while inspecting later siblings.
+  const collapsedIndex = collapsed.offset;
+  const collapsedChildren = collapsed.node.childNodes;
+  if (from < to) {
+    remove(result);
+    if (collapsed.node.nodeType !== 3) {
+      const retained = new Set(collapsed.node.childNodes);
+      collapsed.offset = collapsedChildren
+        .slice(0, collapsedIndex)
+        .filter((child) => retained.has(child)).length;
+    }
+  }
+  let inserted: MutableNode[] = [];
+  if (replacement.length) {
+    if (collapsed.node.nodeType === 3) {
+      const textNode = collapsed.node;
+      const parent = parents.get(textNode)!;
+      const index = parent.childNodes.indexOf(textNode);
+      const tail: MutableNode = {
+        ...textNode,
+        data: (textNode.data ?? "").slice(collapsed.offset),
+        childNodes: [],
+      };
+      textNode.data = (textNode.data ?? "").slice(0, collapsed.offset);
+      parents.set(tail, parent);
+      parent.childNodes.splice(index + 1, 0, tail);
+      collapsed = { node: parent, offset: index + 1 };
+    }
+    inserted = replacement.map((node) => clone(node, collapsed.node));
+    collapsed.node.childNodes.splice(collapsed.offset, 0, ...inserted);
+    collapsed.offset += inserted.length;
+  }
+  const mapped = buildOffsetMap(result, {
+    ...options,
+    ...(options.isEmbed
+      ? { isEmbed: (node: OffsetNode) => options.isEmbed!(originals.get(node) ?? node) }
+      : {}),
+  });
+  const caret = mapped.offsetOf(collapsed.node, collapsed.offset);
+  if (caret === null) throw new Error("Rich replacement lost its collapse boundary");
+  const first = inserted.length ? mapped.spanOf(inserted[0]) : null;
+  const last = inserted.length ? mapped.spanOf(inserted[inserted.length - 1]) : null;
+  return {
+    root: result,
+    copyOf: (source) => copies.get(source),
+    caret,
+    inserted: first && last ? { start: first.start, end: last.end } : null,
+  };
+}
+
+export function richTextLeaf(data: string): RichHtmlNode {
+  return { nodeType: 3, data, namespace: null, attributes: {}, childNodes: [] };
+}
+/** Plain paste normalizes OS line endings and emits explicit line breaks. */
+export function richPasteNodes(text: string): readonly RichHtmlNode[] {
+  const nodes: RichHtmlNode[] = [];
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .forEach((line, i) => {
+      if (i)
+        nodes.push({
+          nodeType: 1,
+          tagName: "BR",
+          namespace: "http://www.w3.org/1999/xhtml",
+          attributes: {},
+          childNodes: [],
+        });
+      if (line) nodes.push(richTextLeaf(line));
+    });
+  return nodes;
+}

@@ -404,8 +404,15 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `static new(_)` (Wren) — `new(profile as "word-processor")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
+- `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
+- `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
+- `checkpointNodes()` → `gui/content.RichTextEditor.checkpointNodes` — `checkpointNodes() as List(of RichTextHtmlNode)`. Await a plain-data tree snapshot for structured export.
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() as String`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() as String`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
+- `loadHtml(_)` → `gui/content.RichTextEditor.loadHtml` — `loadHtml(html as String) as String`. Await document admission and presentation before establishing a save baseline.
+- `receiveHtml(_)` → `gui/content.RichTextEditor.receiveHtml` — `receiveHtml(html as String) as String`. Await remote document admission without resetting an equivalent baseline.
+- `historyAction(_)` → `gui/content.RichTextEditor.historyAction` — `historyAction(action as "undo" or "redo") as String`. Undo or redo one accepted edit and await its presentation.
+- `history()` → `gui/content.RichTextEditor.history` — `history() as RichTextHistory or Null`. Null identifies the legacy browser owner, which does not expose its stack.
 - `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html as String)`. Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
 - `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() as StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
 - `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document as StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
@@ -419,30 +426,32 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `format(_,_)` → `gui/content.RichTextEditor.format` — `format(command as "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor", value as String)`. Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).
 - `textColor(_)` → `gui/content.RichTextEditor.textColor` — `textColor(color as ThemeColor)`. Colour the selection. Pass `colorPaint(color)`: a theme colour or a light/dark pair stays live in the document, following the accent and the mode; a fixed colour is stored as itself.
 - `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands as List(of "bold" or "italic" or "underline" or "strikeThrough" or "subscript" or "superscript" or "justifyLeft" or "justifyCenter" or "justifyRight" or "insertUnorderedList" or "insertOrderedList" or "outdent" or "indent" or "undo" or "redo" or "cut" or "copy" or "formatBlock" or "fontName" or "fontSize" or "foreColor")) as RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
-- `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String)`. Inserts inline HTML at the selection (or over `at`).
-- `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String, at as RichTextRange)`. Inserts inline HTML at the selection (or over `at`).
+- `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
+- `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html as String, at as RichTextRange) as String`. Insert inline HTML at the selection (or over `at`) and await presentation.
 - `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at as Num) as RichTextLinkInfo or Null`. The link at a text position, or null.
-- `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange)`. Links a range to an address (null: unlinks it), optionally replacing its text.
-- `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String)`. Links a range to an address (null: unlinks it), optionally replacing its text.
-- `setLink(_,_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String, text as String)`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
+- `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
+- `setLink(_,_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range as RichTextRange, href as String, text as String) as String`. Link a range to an address (null unlinks it), optionally replacing its text.
 - `setHighlights(_,_)` → `gui/content.RichTextEditor.setHighlights` — `setHighlights(ranges as List(of RichTextRange), activeIndex as Num)`. Marks ranges (a find's matches), one of them as the current.
 - `clearHighlights()` → `gui/content.RichTextEditor.clearHighlights` — `clearHighlights()`. Removes the marks `setHighlights` made.
 - `revealHighlight(_)` → `gui/content.RichTextEditor.revealHighlight` — `revealHighlight(index as Num)`. Scrolls a marked range into view and makes it the current.
+- `replaceRanges(_,_)` → `gui/content.RichTextEditor.replaceRanges` — `replaceRanges(ranges as List(of RichTextRange), text as String) as String`. Await one replacement batch before refreshing search or persisting it.
 - `replaceRange(_,_)` → `gui/content.RichTextEditor.replaceRange` — `replaceRange(range as RichTextRange, text as String)`. Replaces a range with plain text.
-- `pasteText(_,_)` → `gui/content.RichTextEditor.pasteText` — `pasteText(range as RichTextRange, text as String)`. Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.
+- `pasteText(_,_)` → `gui/content.RichTextEditor.pasteText` — `pasteText(range as RichTextRange, text as String) as String`. Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.
 - `selectedEmbed()` → `gui/content.RichTextEditor.selectedEmbed` — `selectedEmbed() as RichTextEmbedInfo or Null`. The embed that is selected, or null.
 - `embedRect(_)` → `gui/content.RichTextEditor.embedRect` — `embedRect(embedId as String) as Rect or Null`. Where an embed is on screen, or null when it is gone.
 - `embedLayout(_)` → `gui/content.RichTextEditor.embedLayout` — `embedLayout(embedId as String) as "left" or "right" or "inline"`. How an embed sits: floated left or right, or inline in the text.
 - `embedAttr(_,_)` → `gui/content.RichTextEditor.embedAttr` — `embedAttr(embedId as String, name as "data-text" or "data-style") as String or Null`. An embed's stored text or style (a FancyText's), or null.
-- `replaceEmbed(_,_)` → `gui/content.RichTextEditor.replaceEmbed` — `replaceEmbed(embedId as String, html as String) as String or Null`. Replaces an embed with new HTML; the new embed's id, or null when the old one is gone.
-- `removeEmbed(_)` → `gui/content.RichTextEditor.removeEmbed` — `removeEmbed(embedId as String)`. Deletes an embed.
+- `replaceEmbed(_,_)` → `gui/content.RichTextEditor.replaceEmbed` — `replaceEmbed(embedId as String, html as String) as String or Null`. Replace an embed, returning its new id or null when the original is gone.
+- `removeEmbed(_)` → `gui/content.RichTextEditor.removeEmbed` — `removeEmbed(embedId as String) as String`. Delete an embed and await the resulting document.
 - `setEmbedSelected()` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected()`. Selects an embed (null: none).
 - `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId as String)`. Selects an embed (null: none).
-- `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline")`. Floats an embed left or right, or puts it inline.
+- `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String`. Float an embed left or right, or put it inline, then await presentation.
 - `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable as Bool)`. Whether the text can be edited.
 - `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() as Rect`. Where the editor's page is on screen.
 - `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() as Bytes`. The content as a PDF file's bytes.
 - `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn as Fn(RichTextInputSample))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.
+- `onError(_)` → `gui/content.RichTextEditor.onError` — `onError(fn as Fn(RichTextEditorErrorEvent))`. Failed host input retains the original rejection value.
 - `onSelectionChange(_)` → `gui/content.RichTextEditor.onSelectionChange` — `onSelectionChange(fn as Fn(RichTextSelection or Null))`. The selection changed.
 - `onContextMenu(_)` → `gui/content.RichTextEditor.onContextMenu` — `onContextMenu(fn as Fn(RichTextContextMenuRequest))`. Show the program's own menu for a right-click (or the menu key) in the editor; the browser's native menu is suppressed while a handler is set. Open it with `openContextMenu(request.x, request.y, …)`.
 - `onEmbedClick(_)` → `gui/content.RichTextEditor.onEmbedClick` — `onEmbedClick(fn as Fn(RichTextEmbedClick or Null))`. An embed was clicked or double-clicked (null: a click outside every embed).
@@ -579,6 +588,13 @@ A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (
 - `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (arrows or a click).
 - `onPlayStop(_)` → `gui/content.Slide.onPlayStop` — `onPlayStop(fn as Fn(SlidePlayStopEvent))`. The presentation or play asked to end (Escape).
 
+## RichTextFailure (class, import "gui/content")
+
+An editor operation's failure, with a readable message and its original rejection.
+
+- `message` → `gui/content.RichTextFailure.message` — `message as String (read-only)`. The failure's message for display.
+- `raise()` → `gui/content.RichTextFailure.raise` — `raise()`. Throw the exact original rejection, including non-Error values.
+
 ## CodeEditorSelection (value, import "gui/content")
 
 A place in the text: a line and column, 1-based.
@@ -647,6 +663,13 @@ One node of the content's HTML, as plain data (`getNodes`).
 - `children` — `children as List(of RichTextHtmlNode)`. Its element children.
 - `attrs` — `attrs as Map(of String, String)`. Its attributes, by name.
 - `outerHTML` — `outerHTML as String`. Its HTML, itself included.
+
+## RichTextHistory (value, import "gui/content")
+
+Accepted edit history, ordered for undo and redo.
+
+- `undo` — `undo as List(of RichTextHistoryStep)`. Accepted undo steps, oldest first.
+- `redo` — `redo as List(of RichTextHistoryStep)`. Next redo first.
 
 ## RichTextSelection (value, import "gui/content")
 
@@ -793,6 +816,13 @@ One named step of the editor's undo history (the History panel).
 - `id` — `id as Num`. The step's id (what `jumpTo` names).
 - `label` — `label as String`. What the step did ("Typing", "Paste", a rename).
 
+## RichTextHistoryStep (value, import "gui/content")
+
+One accepted edit in the rich-text history.
+
+- `id` — `id as Num`. Stable edit identifier.
+- `label` — `label as String`. Human-readable operation label.
+
 ## PdfOutlineEntry (value, import "gui/content")
 
 One entry of a document's table of contents.
@@ -926,6 +956,13 @@ What a Console's PromptChange event carries.
 
 - `text` — `text as String`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
 - `replaced` — `replaced as Bool`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEditorErrorEvent (value, import "gui/content")
+
+What a RichTextEditor's Error event carries.
+
+- `error` — `error as RichTextFailure`. Failed host input retains the original rejection value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## RichTextEditorKeysEvent (value, import "gui/content")

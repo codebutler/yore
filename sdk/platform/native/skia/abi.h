@@ -166,6 +166,7 @@ inline void span(const void *data, size_t length, int w, int h, size_t stride) {
 #define YORE_NOEXCEPT
 #endif
 YORE_EXPORT const char *ys_error(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_color_named(const char *name, uint8_t *rgba, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_version(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_live(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_release(uint32_t h) YORE_NOEXCEPT;
@@ -307,6 +308,8 @@ YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create_system(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
                                   const char *family) YORE_NOEXCEPT;
+YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
+                                         const char *alias) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_count(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
                                        const double *v, size_t n,

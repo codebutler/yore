@@ -182,10 +182,10 @@ System.print(c.call())
 
   test("a user constructor: its parameters from the source, the one being typed marked", () => {
     expect(shown(help('var c = Contact.new("Ada", "555")', "("))).toBe(
-      "Contact.new([name], phone)",
+      "Contact.new([name], phone) as Contact",
     );
     expect(shown(help('var c = Contact.new("Ada", "555")', ", "))).toBe(
-      "Contact.new(name, [phone])",
+      "Contact.new(name, [phone]) as Contact",
     );
   });
 

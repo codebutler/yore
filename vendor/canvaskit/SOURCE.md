@@ -14,6 +14,8 @@ Refresh from a clean pinned source checkout with `vendor/canvaskit/build-source.
 The script verifies source and DEPS emsdk commits, applies the recorded patches,
 uses the immutable toolchain image and regenerates loader, WASM, declarations,
 manifest and this artifact set. Exact inputs and hashes are in manifest.json.
+See [CSS-LINE-HEIGHT-PATCH.md](CSS-LINE-HEIGHT-PATCH.md) for root cause,
+metric policy, regression coverage and refresh requirements.
 The .cjs extension exposes the upstream UMD loader to the CPU host.
 The loader supports locateFile and (memory.patch) instantiateWasm; it does not
 expose wasmBinary. Browser presentation needs its own loader adapter.

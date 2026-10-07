@@ -27,6 +27,8 @@ function isFontFamily(value: string): value is FontFamily {
 export class NativeFontCollection {
   readonly provider: TypefaceFontProvider;
   readonly #stacks = new Map<FontFamily, readonly string[]>();
+  readonly #registered = new Set<string>();
+  readonly #systemFamilies = new Map<string, readonly string[] | null>();
   #disposed = false;
 
   constructor(kit: CanvasKit, assets: NativeFontAssets<FontFamily>) {
@@ -44,7 +46,7 @@ export class NativeFontCollection {
     }
     this.provider = kit.TypefaceFontProvider.Make();
     try {
-      const registered = new Set<string>();
+      const registered = this.#registered;
       for (const [role, stack] of entries) {
         for (const id of stack) {
           if (registered.has(id)) continue;
@@ -74,10 +76,40 @@ export class NativeFontCollection {
     return stack;
   }
 
+  /** Resolve an installed document family without changing semantic toolkit roles. */
+  resolveSystemFamily(family: string): readonly string[] | null {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    if (!family || family.includes("\0")) throw new Error("Invalid system font family");
+    const cached = this.#systemFamilies.get(family);
+    if (cached !== undefined) return cached;
+    if (!this.provider.registerSystemFamily)
+      throw new Error("System font family resolution is unavailable");
+    let index = this.#systemFamilies.size;
+    let alias = `yore-document-font-${index}`;
+    while (this.#registered.has(alias)) alias = `yore-document-font-${++index}`;
+    const found = this.provider.registerSystemFamily(family, alias);
+    const stack = found ? Object.freeze([alias]) : null;
+    if (found) this.#registered.add(alias);
+    this.#systemFamilies.set(family, stack);
+    return stack;
+  }
+
+  /** Capture only aliases owned by this provider before a layout is admitted. */
+  captureFamilies(families: readonly string[]): readonly string[] {
+    if (this.#disposed) throw new Error("Native font collection is disposed");
+    if (!families.length) throw new Error("Document font stack is empty");
+    for (const family of families)
+      if (!this.#registered.has(family))
+        throw new Error(`Document font family ${family} is not registered`);
+    return Object.freeze([...families]);
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#stacks.clear();
+    this.#systemFamilies.clear();
+    this.#registered.clear();
     this.provider.delete();
   }
 }

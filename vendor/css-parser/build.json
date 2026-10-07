@@ -1,0 +1,5 @@
+{
+  "packages": ["css-tree", "mdn-data", "source-map-js"],
+  "expects": ["parse", "generate", "walk", "decodeIdentifier", "encodeIdentifier", "matchProperty"],
+  "tsNoCheck": true
+}

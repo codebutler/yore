@@ -60,6 +60,7 @@ import type {
 /** What the index needs from the language service: its resolver. */
 export interface IndexHost {
   readonly provider: LanguageProvider;
+  trace?(phase: string, details: Readonly<Record<string, unknown>>): void;
   readonly library: () => WrenLibrary | null;
   units(): readonly SourceUnit[];
   unitNamed(id: string): SourceUnit | null;
@@ -526,6 +527,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
 
   function indexUnit(unit: SourceUnit, worldSig: string): UnitIndex {
     stats.reindexed++;
+    const started = performance.now();
     const scopes = host.analyze(unit.source);
     const infos = new Map<string, SymbolInfo>();
     const occurrences: Occurrence[] = [];
@@ -548,6 +550,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     }
     for (const l of scopes.locals) declared.set(l.at.start, localOf(unit.id, l, scopes));
 
+    const declaredAt = performance.now();
     const inClass = (offset: number) =>
       scopes.outline.classes.some((c) => offset >= c.open && offset <= (c.close ?? c.end));
     const hasReceiver = host.receiver(unit.id) !== null;
@@ -633,15 +636,27 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
             bare: !dotted,
           });
       }
+    const resolvedAt = performance.now();
     occurrences.sort((a, b) => a.start - b.start);
 
+    host.trace?.("indexUnit", {
+      unit: unit.id,
+      tokens: scopes.tokens.length,
+      declarations: declared.size,
+      occurrences: occurrences.length,
+      declarationsMs: declaredAt - started,
+      resolveMs: resolvedAt - declaredAt,
+      finishMs: performance.now() - resolvedAt,
+    });
     return { source: unit.source, world: worldSig, occurrences, infos };
   }
 
   /** Every program unit's index, brought up to date — or `only`'s, which
    *  may be a scratch unit (the program-wide set leaves those out). */
   function upToDate(only?: string): Map<string, UnitIndex> {
+    const worldStarted = performance.now();
     const worldSig = world();
+    host.trace?.("world", { unit: only, ms: performance.now() - worldStarted });
     const out = new Map<string, UnitIndex>();
     const live = new Set<string>();
     for (const unit of host.units()) {

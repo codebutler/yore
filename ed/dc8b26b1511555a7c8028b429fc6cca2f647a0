@@ -1,0 +1,19 @@
+blog/2026-10-07-page-opens-on-skia.md
+  s_adb950252e8aae::t_a0b23ab4b71e34 1-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eddc8b26b1511555a7c8028b429fc6cca2f647a0",
+  "prompts": {},
+  "sessions": {
+    "s_adb950252e8aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "73616cf1-069d-4c51-b9d9-9c3465c86623",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

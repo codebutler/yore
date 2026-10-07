@@ -834,12 +834,15 @@ export async function prepareSkiaRichProfile(
         const owner = shaped[para];
         const baseline = tops[para] + owner.paragraph.firstBaseline;
         const contentLeft = box.left + box.border.left + box.padding.left;
+        // A right-to-left item's marker sits outside its right edge, mirrored.
+        const rtl = style.direction === "rtl";
+        const contentRight = width - box.right - box.border.right - box.padding.right;
         if (marker.kind === "text") {
           paints.push({
             kind: "text",
             layer: "foreground",
             paragraph: shape,
-            left: contentLeft - shape.caret(label.length).left,
+            left: rtl ? contentRight : contentLeft - shape.caret(label.length).left,
             top: baseline - shape.firstBaseline,
           });
           continue;
@@ -853,7 +856,7 @@ export async function prepareSkiaRichProfile(
         const offset = Math.floor((ascent * 2) / 3);
         const bullet = Math.floor((offset + 1) / 2);
         const rect = {
-          left: contentLeft - (offset + 8) + 1,
+          left: rtl ? contentRight + offset + 8 - 1 - bullet : contentLeft - (offset + 8) + 1,
           top: baseline - ascent + Math.floor((3 * (ascent - offset)) / 2),
           width: bullet,
           height: bullet,

@@ -72,8 +72,8 @@ export function skiaRichParagraphPlan(
     if (lines.length === 2 && JSON.stringify(lines[0]) !== JSON.stringify(lines[1]))
       throw new Error("Rich underline and line-through in different colours");
     const decorationColor = lines[0];
-    if (text.background)
-      backgrounds.push({ start: run.start, end: run.end, color: paint.color(text.background) });
+    for (const color of text.backgrounds)
+      backgrounds.push({ start: run.start, end: run.end, color: paint.color(color) });
     return Object.freeze({
       start: run.start,
       end: run.end,

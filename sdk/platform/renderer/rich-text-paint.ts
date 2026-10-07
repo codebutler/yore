@@ -11,9 +11,10 @@ export interface RichTextPaint {
   /** The colour of the nearest box that introduced an underline, or null. */
   readonly underline: ThemeColor | null;
   readonly strike: ThemeColor | null;
-  /** The innermost inline background around the run (block backgrounds are
-   * box paint), or null. */
-  readonly background: ThemeColor | null;
+  /** The inline backgrounds painted behind the run, outermost first (a
+   * translucent one shows the ones around it; block backgrounds are box
+   * paint). */
+  readonly backgrounds: readonly ThemeColor[];
   /** Pixels, positive lowering the run (CSS vertical-align sub/super). */
   readonly baselineShift: number;
   /** The recipe's letter spacing in pixels; null keeps the document's. */
@@ -24,7 +25,7 @@ export interface RichTextPaint {
 export const RICH_TEXT_PAINT: RichTextPaint = Object.freeze({
   underline: null,
   strike: null,
-  background: null,
+  backgrounds: [],
   baselineShift: 0,
   letterSpacing: null,
   whitespace: "normal",
@@ -77,7 +78,16 @@ export function resolveRichTextPaint(
     const color = context.css(value);
     if (!("opacity" in color) || color.opacity > 0) ownBackground = color;
   }
-  const background = context.block ? null : (ownBackground ?? parent.background);
+  // An opaque background hides the ones around it; a translucent one is
+  // painted over them, as nested inline boxes paint in CSS.
+  const opaque = (color: ThemeColor) => !("opacity" in color) || color.opacity >= 1;
+  const backgrounds = context.block
+    ? []
+    : ownBackground
+      ? opaque(ownBackground)
+        ? [ownBackground]
+        : [...parent.backgrounds, ownBackground]
+      : parent.backgrounds;
   // Sub/superscript: Chromium shifts the baseline by the parent's font size
   // (sub: size / 5 + 1 down; super: size / 3 + 1 up), once per element, so
   // nested scripts add up. Authored vertical alignment is not resolved here.
@@ -90,7 +100,7 @@ export function resolveRichTextPaint(
   return Object.freeze({
     underline,
     strike,
-    background,
+    backgrounds,
     baselineShift: parent.baselineShift + shift,
     letterSpacing: pre ? 0 : parent.letterSpacing,
     whitespace: pre ? "pre-wrap" : parent.whitespace,

@@ -3,6 +3,7 @@ title: "Who decides where Tab goes? Moving Tab stops out of the browser"
 date: 2026-10-07T22:06:05Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: e22e9aa5-4a5c-4278-98e2-12545fec0237
+pr: https://github.com/codebutler/pc/pull/1541
 tags: [toolkit, renderer, skia, focus, accessibility]
 summary: >
   Under the Skia renderer, Tab skipped dropdowns, links, trees and tabs. The

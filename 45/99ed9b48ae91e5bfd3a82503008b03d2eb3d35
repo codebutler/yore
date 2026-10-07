@@ -1,0 +1,51 @@
+scripts/migrate-text-widgets.test.js
+  s_14381e875138e7::t_5f8670feaa3fce 8-9,21-24,59-60,62-63
+  s_14381e875138e7::t_843bc85e0f483e 61,64
+  s_14381e875138e7::t_65a501e9e0c11d 1-7,10-20,25-58,65-70
+sdk/gui/toolkit.ts
+  s_14381e875138e7::t_a838904985a8d6 24
+  s_14381e875138e7::t_b955f6e59e3f7a 31,36
+  s_14381e875138e7::t_35c405f81df9d0 131
+sdk/gui/internal/widgets/text.test.ts
+  s_14381e875138e7::t_e9c2d2934c72e9 1-57
+sdk/platform/renderer/types.ts
+  s_14381e875138e7::t_09b0f21d6e2407 322-338,1120-1122
+sdk/gui/internal/widgets/text.ts
+  s_14381e875138e7::t_5f8670feaa3fce 149-152
+  s_14381e875138e7::t_0af221fbc1ed2d 1-4,6-12,14-90,92-100,102-148,153-214
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_14381e875138e7::t_09b0f21d6e2407 1164-1183,1288-1289
+  s_14381e875138e7::t_35c405f81df9d0 78
+scripts/check-retained-boundary.mjs
+  s_14381e875138e7::t_767822ea2a3507 148-153
+scripts/migrate-text-widgets.mjs
+  s_14381e875138e7::t_b955f6e59e3f7a 320-327,332-362,365
+  s_14381e875138e7::t_5f8670feaa3fce 152,303-308
+  s_14381e875138e7::t_d4fde55777b27e 243,369
+  s_14381e875138e7::t_e8a33789aee6ee 46,198,203
+  s_14381e875138e7::t_df7932c580b97c 1-45,47-151,153-162,164,166-174,177-197,199-202,204-242,245-262,264-271,280-302,309-310,363,372-401
+  s_14381e875138e7::t_57697644b35d1c 163,165
+  s_14381e875138e7::t_843bc85e0f483e 263,272-273
+  s_14381e875138e7::t_65a501e9e0c11d 175-176
+  s_14381e875138e7::t_de1e31c2ce051a 274-276
+  s_14381e875138e7::t_a838904985a8d6 311-319,364,366-368,370-371
+  s_14381e875138e7::t_5a059fc72771ae 328-331
+  s_14381e875138e7::t_40ed3d942af7c4 244
+  s_14381e875138e7::t_5e452f42df5d18 277-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4599ed9b48ae91e5bfd3a82503008b03d2eb3d35",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

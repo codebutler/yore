@@ -154,13 +154,14 @@ else makes lands in the records in place (nothing is recorded: the document
 changed under you); a change made here is written to the list once the host
 is there — `state` is `"loading"` until then, and nothing can be added or
 removed — and the last writer of a record wins. Undo stays this program's
-own steps. A Store may `persist` and `share` both: the host keeps the file.
-Returns the Store.
+own steps. A Store may `persist` and `share` both: the host keeps the file,
+and a session it hosts starts with the file's records (in either order —
+`persist` then `share`, or `share` then `persist`). Returns the Store.
 
 ### ids
 
 The records' ids, in order: the stable `id` each record carries in the file
-and the shared list.
+and the shared list. A record undo or redo puts back keeps its id.
 
 ### path
 

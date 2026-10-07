@@ -248,6 +248,7 @@ export const Dialog = defineService("Dialog", {
         opts: t.optional(
           t.record(
             {
+              description: t.optional(t.string),
               title: t.optional(t.string),
               folder: t.optional(t.string),
               name: t.optional(t.string),

@@ -141,8 +141,15 @@ export function createGeckoEngine(
     }
   }
 
+  // A parked surface (a hidden tab) polls nothing. The engine itself keeps
+  // running: the disc has no command to make its browser inactive yet (it
+  // forces layout.testing.top-level-always-active), so a hidden tab that has
+  // loaded a page still costs a live engine.
+  let parked = false;
+
   function startPoll(): void {
     stopPoll();
+    if (parked) return;
     pollTimer = setInterval(() => {
       void tickPoll();
     }, POLL_MS);
@@ -213,6 +220,8 @@ export function createGeckoEngine(
         },
         onPicker: (request, { signal }) =>
           services.onPicker?.(request as GeckoPickerRequest, signal) ?? Promise.resolve(null),
+        onSave: (request, { signal }) =>
+          services.onSave?.(request, signal) ?? Promise.resolve(null),
         onPrompt: (req) =>
           services.onPrompt?.(req as GeckoPromptReq, lifetime.signal) ??
           Promise.resolve({ ok: false }),
@@ -280,8 +289,17 @@ export function createGeckoEngine(
                 void navigate(engineUrl, "Loading…");
               }
             },
-            saveUrl: (displayUrl) => {
-              dbg("saveUrl (no picker yet)", displayUrl);
+            saveUrl: (displayUrl, options) => {
+              const url =
+                (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) ||
+                (displayUrl === info.imageUrl ? info.imageEngineUrl : undefined) ||
+                (displayUrl === info.mediaUrl ? info.mediaEngineUrl : undefined) ||
+                (displayUrl === info.pageUrl ? info.pageEngineUrl : undefined) ||
+                displayUrl;
+              dbg("save", url);
+              void engine?.save(url, options).catch((error) => {
+                if (!disposed) void services.onSaveError?.(String(error), lifetime.signal);
+              });
             },
           };
           const w = Math.max(1, canvas.clientWidth || canvas.width || 1);
@@ -410,6 +428,21 @@ export function createGeckoEngine(
       await g.evalChrome('history.forward(); ""');
       dbg("history forward dispatched", { href: poll.href });
       await tickPoll();
+    },
+    park() {
+      if (parked) return;
+      parked = true;
+      dbg("park: poll stopped");
+      stopPoll();
+    },
+    unpark() {
+      if (!parked) return;
+      parked = false;
+      dbg("unpark: poll resumed");
+      if (!engine || disposed) return;
+      startPoll();
+      // Catch up on a navigation or title change made while hidden.
+      void tickPoll();
     },
     async resize(width, height) {
       if (!engine || disposed) return;

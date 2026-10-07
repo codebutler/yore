@@ -1,4 +1,5 @@
 import { richCssColor } from "../../renderer/rich-css-color.ts";
+import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
 // All owners share the native library's four outstanding paragraph-job slots.
@@ -246,6 +247,10 @@ const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_files_export: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
@@ -380,6 +385,7 @@ export interface NativeSkiaWindow {
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
+  exportFiles(files: readonly FileDragEntry[]): boolean;
   fileExportPending(): boolean;
   dispose(): void;
 }
@@ -1266,6 +1272,26 @@ export function createNativeSkia(
         assertWindow();
         const encoded = encoder.encode(name);
         return status(s.ys_host_file_export(h, encoded, encoded, bytes, bytes)) === 1;
+      },
+      exportFiles(files) {
+        assertWindow();
+        const chunks: Uint8Array[] = [];
+        type Entry = { name: string; size?: number; children?: Entry[] };
+        function encode(files: readonly FileDragEntry[]): Entry[] {
+          return files.map((file) => {
+            if ("children" in file) return { name: file.name, children: encode(file.children) };
+            chunks.push(file.bytes);
+            return { name: file.name, size: file.bytes.length };
+          });
+        }
+        const metadata = encoder.encode(JSON.stringify(encode(files)));
+        const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.length;
+        }
+        return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
       },
       fileExportPending() {
         assertWindow();

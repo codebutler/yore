@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baseline": {
-    "commit": "d80663c2e34c3a15940d0933695b19c74fc1d050",
+    "commit": "20b586371ffccfdcf9a0cdf6cdddbf515e59490e",
     "registry": {
       "path": "shell/app-table.ts",
       "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
@@ -24,7 +24,7 @@
         ]
       }
     ],
-    "provenance": "Rebaselined after the third main\u2192wrench-integration sync (merge d80663c2e34c3a15940d0933695b19c74fc1d050); dependency evidence only, not native capability acceptance. The previous baselines and their reviews remain in git history."
+    "provenance": "Rebaselined after the fourth main\u2192wrench-integration sync (merge 20b586371ffccfdcf9a0cdf6cdddbf515e59490e), absorbing main's integrate-document-layout-tabs review (terminal, wrench, surf) and the F16 slices; dependency evidence only, not native capability acceptance. The d80663c2e34c3a15940d0933695b19c74fc1d050 baseline and its reviews remain in git history."
   },
   "reviews": [
     {

@@ -1,5 +1,12 @@
 import { CORE_FONT_FACES } from "../../font-assets.ts";
-import { themeAccent, themePalette, type AccentId, type ThemeMode } from "../../theme-palette.ts";
+import {
+  themeAccent,
+  themePalette,
+  themeSurfaces,
+  type AccentId,
+  type ThemeMode,
+} from "../../theme-palette.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
 import { webControlCss } from "./web-theme.ts";
 import { onAccentChange } from "./theme-observations.ts";
 
@@ -10,7 +17,7 @@ export interface GeckoTheme {
   readonly selection: { readonly background: string; readonly text: string };
 }
 
-/** UA defaults: the author cascade can override every declaration. */
+/** UA defaults for page controls and YoreUI chrome for native scrollbars. */
 export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string): GeckoTheme {
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>
@@ -27,7 +34,10 @@ export function geckoTheme(mode: ThemeMode, accent: AccentId, fontData: string):
       ),
       text: hex(palette.foreground.rgb),
     },
-    contentCss: webControlCss(mode, accent, fontData),
+    contentCss:
+      '@namespace xul url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");\n' +
+      webControlCss(mode, accent, fontData) +
+      geckoScrollbarCss(mode, accent),
     // Mozilla's select actor still supplies page-authored option fonts/colors.
     // These chrome defaults (and selection colors) also update an open popup.
     popupCss: `
@@ -41,6 +51,31 @@ menuitem[_moz-menuactive="true"] { background-color: ${color("accent", 0.18)}; c
 menuitem[disabled="true"] { color: ${fg}; opacity: .4; }
 `,
   };
+}
+
+/** Native anonymous parts keep Gecko scrolling and layout; colors match SCROLLBAR_CSS. */
+function geckoScrollbarCss(mode: ThemeMode, accent: AccentId): string {
+  const palette = themePalette(mode, accent);
+  const rgba = (opacity: number) => `rgba(${palette.accent.rgb.join(",")},${opacity})`;
+  const track = `rgb(${themeSurfaces(mode, accent).scrollTrack.join(",")})`;
+  const arrow = (direction: keyof typeof SCROLLBAR_CHEVRONS) =>
+    scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS[direction]);
+  return `
+:root { scrollbar-color: ${rgba(0.25)} ${track}; }
+/* Keep the outer scrollbar's native appearance: removing it collapses the gutter. */
+xul|scrollbar { background-color: ${track}; }
+xul|scrollbar > xul|slider { border-top: 1px solid ${rgba(0.3)}; }
+xul|scrollbar[vertical] > xul|slider { border-top: 0; border-left: 1px solid ${rgba(0.3)}; }
+xul|scrollbar xul|thumb { appearance: none; background: ${rgba(0.25)}; min-width: 16px; }
+xul|scrollbar[vertical] xul|thumb { min-width: 0; min-height: 16px; }
+xul|scrollbar xul|thumb:hover { background: ${rgba(0.35)}; }
+xul|scrollcorner { appearance: none; background: ${track}; border-top: 1px solid ${rgba(0.3)}; border-left: 1px solid ${rgba(0.3)}; }
+xul|scrollbar > xul|scrollbarbutton { appearance: none; width: 16px; height: 16px; min-width: 16px; min-height: 16px; background: ${rgba(0.08)} ${arrow("right")} center / 16px 16px no-repeat; border-top: 1px solid ${rgba(0.4)}; border-left: 1px solid ${rgba(0.4)}; }
+xul|scrollbar > xul|scrollbarbutton:hover { background-color: ${rgba(0.18)}; }
+xul|scrollbar > xul|scrollbarbutton[type="decrement"] { background-image: ${arrow("left")}; border-left: 0; border-right: 1px solid ${rgba(0.4)}; }
+xul|scrollbar[vertical] > xul|scrollbarbutton { background-image: ${arrow("down")}; border-right: 0; border-left: 1px solid ${rgba(0.4)}; }
+xul|scrollbar[vertical] > xul|scrollbarbutton[type="decrement"] { background-image: ${arrow("up")}; border-top: 0; border-bottom: 1px solid ${rgba(0.4)}; }
+`;
 }
 
 /** Owns the font request and theme subscriptions for one engine's lifetime. */

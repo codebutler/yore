@@ -1,4 +1,5 @@
 import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../../theme-palette.ts";
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
 import { MONO_FONT_STACK, CORE_FONT_FACES } from "../../font-assets.ts";
 
 /** Reader defaults; authored properties retain precedence. Also used by Gecko's UA sheet. */
@@ -11,16 +12,8 @@ export function webThemeCss(mode: ThemeMode, accent: AccentId): string {
         `--bg-${name === "scrollTrack" ? "scroll-track" : name}: rgb(${rgb.join(" ")});`,
     )
     .join(" ");
-  const arrows = Object.entries({
-    up: "M 5 9 L 8 6 L 11 9",
-    down: "M 5 7 L 8 10 L 11 7",
-    left: "M 9 5 L 6 8 L 9 11",
-    right: "M 7 5 L 10 8 L 7 11",
-  })
-    .map(
-      ([name, path]) =>
-        `--scrollbar-arrow-${name}: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="rgb(${p.foreground.rgb.join(",")})" stroke-width="1.3" stroke-linecap="square" d="${path}"/></svg>`)}");`,
-    )
+  const arrows = Object.entries(SCROLLBAR_CHEVRONS)
+    .map(([name, path]) => `--scrollbar-arrow-${name}: ${scrollbarArrow(p.foreground.rgb, path)};`)
     .join(" ");
   return `:root { --c-accent: ${p.accent.rgb.join(" ")}; --c-fg: ${p.foreground.rgb.join(" ")}; --c-bg: ${p.background.rgb.join(" ")}; ${surfaceVars} ${arrows} --font-mono: ${MONO_FONT_STACK}; color-scheme: ${mode}; }`;
 }

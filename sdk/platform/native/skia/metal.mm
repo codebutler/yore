@@ -531,6 +531,43 @@ YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t name
     }
   });
 }
+YORE_EXPORT int ys_host_files_export(uint32_t h, const uint8_t *metadata, size_t metadataSize,
+                                     const uint8_t *bytes, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      NSData *json = [NSData dataWithBytes:metadata length:metadataSize];
+      id entries = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+      require([entries isKindOfClass:[NSArray class]], "invalid export metadata");
+      size_t offset = 0;
+      std::function<NSArray *(NSArray *, unsigned)> decode = [&](NSArray *items, unsigned depth) -> NSArray * {
+        require(depth < 256, "export tree is too deep");
+        NSMutableArray *result = [NSMutableArray array];
+        for (id entry in items) {
+          require([entry isKindOfClass:[NSDictionary class]], "invalid export entry");
+          NSString *name = entry[@"name"];
+          require([name isKindOfClass:[NSString class]], "invalid export name");
+          id children = entry[@"children"];
+          if (children) {
+            require([children isKindOfClass:[NSArray class]] && !entry[@"size"], "invalid export directory");
+            [result addObject:@{@"name": name, @"children": decode(children, depth + 1)}];
+          } else {
+            NSNumber *size = entry[@"size"];
+            require([size isKindOfClass:[NSNumber class]], "invalid export size");
+            double length = size.doubleValue;
+            require(length >= 0 && length <= count - offset && length == (size_t)length, "invalid export span");
+            [result addObject:@{@"name": name, @"data": [NSData dataWithBytes:bytes + offset length:(size_t)length]}];
+            offset += (size_t)length;
+          }
+        }
+        return result;
+      };
+      NSArray *files = decode(entries, 0);
+      require(offset == count, "unclaimed export bytes");
+      return [host->fileDrag beginEntries:files] ? 1 : 0;
+    }
+  });
+}
 YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);

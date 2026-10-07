@@ -75,3 +75,97 @@ test("Filer rename protects collisions and duplicate/trash/restore preserve exac
     await rm(root, { recursive: true });
   }
 });
+
+test("folder duplication preserves nested bytes, forks, aliases and empty folders with new identities", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-folder-copy-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  const files = applicationVfs(owner);
+  try {
+    await owner.init();
+    await files.mkdir("/Home/Documents/Project.v1", { icon: "px-folder" });
+    await files.mkdir("/Home/Documents/Project.v1/empty");
+    const source = await files.write("/Home/Documents/Project.v1/é.bin", {
+      type: "file",
+      blob: new Blob([new Uint8Array([0, 255, 1])]),
+      forks: { rsrc: new Blob(["resource"]) },
+    });
+    await files.write("/Home/Documents/Project.v1/link", {
+      type: "alias",
+      target: "/Home/Documents/Project.v1",
+    });
+    await expect(files.copy("/", "/Home/Documents/root copy")).rejects.toThrow("itself");
+    await duplicateFile("/Home/Documents/Project.v1", files);
+    const copied = await files.read("/Home/Documents/Project.v1 copy/é.bin");
+    expect(copied.id).not.toBe(source.id);
+    expect(new Uint8Array(await (copied.blob as Blob).arrayBuffer())).toEqual(
+      new Uint8Array([0, 255, 1]),
+    );
+    expect(await (copied.forks!.rsrc as Blob).text()).toBe("resource");
+    expect(await files.list("/Home/Documents/Project.v1 copy/empty")).toEqual([]);
+    expect((await files.read("/Home/Documents/Project.v1 copy/link")).target).toBe(
+      "/Home/Documents/Project.v1",
+    );
+    await expect(
+      files.copy("/Home/Documents/Project.v1", "/Home/Documents/Project.v1/sub"),
+    ).rejects.toThrow("itself");
+    await expect(
+      files.copy("/Home/Documents/Project.v1", "/Home/Documents/Project.v1 copy"),
+    ).rejects.toThrow("exists");
+    expect(
+      (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".copy-")),
+    ).toBe(false);
+  } finally {
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test("a collision created during duplicate preparation survives, and the unpublished copy is removed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-copy-collision-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  const files = applicationVfs(owner);
+  try {
+    await owner.init();
+    await files.write("/Home/Documents/a", { type: "txt", body: "source" });
+    await expect(
+      duplicateFile("/Home/Documents/a", {
+        ...files,
+        async uniqueName(parent, name) {
+          await files.write(`${parent}/${name}`, { type: "txt", body: "concurrent creation" });
+          return name;
+        },
+      }),
+    ).rejects.toThrow("EEXIST");
+    expect((await files.read("/Home/Documents/a copy")).body).toBe("concurrent creation");
+    expect(
+      (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".duplicate-")),
+    ).toBe(false);
+  } finally {
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test("a failed child read removes the incomplete directory without changing the source", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-copy-failure-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  const files = applicationVfs(owner);
+  try {
+    await owner.init();
+    await files.mkdir("/Home/Documents/source");
+    await files.write("/Home/Documents/source/first", { type: "txt", body: "keep" });
+    await files.write("/Home/Documents/source/unreadable", {
+      type: "file",
+      file: "invalid-file-source",
+    });
+    await expect(files.copy("/Home/Documents/source", "/Home/Documents/copied")).rejects.toThrow();
+    expect(await files.stat("/Home/Documents/copied")).toBeNull();
+    expect((await files.read("/Home/Documents/source/first")).body).toBe("keep");
+    expect(
+      (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".copy-")),
+    ).toBe(false);
+  } finally {
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
+});

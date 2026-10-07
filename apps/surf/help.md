@@ -23,6 +23,25 @@ Type an address into the bar at the top and press `Enter`:
 - The sidebar lists peers whose sites you can browse; toggle it with the
   sidebar button.
 
+## Tabs
+
+Each page is a tab. The address bar, the arrows and the window title follow
+the tab in front.
+
+- `+` at the end of the tab strip opens a new tab. A link that asks for a new
+  window opens a tab right after the current one, in the background.
+- Links from other apps, files you open and `yore://` addresses open as a new
+  tab in the frontmost Surf window. Starting Surf from the Start menu opens a
+  new window.
+- Drag a tab to reorder it, onto the edge of a page to show two pages side by
+  side, into another Surf window to move it there, or onto the desktop to
+  give it a window of its own. The page moves with it, history and all. A
+  tab's right-click menu has the same moves.
+- Closing a window's last tab closes the window.
+- Keys (in an installed Yore app — a browser tab keeps these for itself):
+  `Ctrl`+`T` new tab, `Ctrl`+`W` close tab, `Ctrl`+`N` new window,
+  `Ctrl`+`Tab` / `Ctrl`+`Shift`+`Tab` next and previous tab.
+
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as

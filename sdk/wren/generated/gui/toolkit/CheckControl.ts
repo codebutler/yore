@@ -38,7 +38,7 @@ export const CheckControl = defineClass("CheckControl", {
       t.void,
       "Links checked both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
       {
-        wren: "Signal.link_(this, cell, Fn.new {|v| this.checked(v) }, Fn.new { this.isChecked() }) {|fn| this.onChange(fn) }\nreturn this",
+        wren: 'Signal.link_(this, "checked", cell, Fn.new {|v| this.checked(v) }, Fn.new { this.isChecked() }) {|fn| this.onChange(fn) }\nreturn this',
         fluent: true,
       },
     ),

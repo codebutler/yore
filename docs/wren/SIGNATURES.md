@@ -2017,6 +2017,37 @@ A selectable list row: leading and trailing slots around its content, the hover 
 - `static new()` (Wren) — `new()`. Makes a row with its slots.
 - `static new(_)` (Wren) — `new(opts as ListRowOptions)`. Makes a row with its slots.
 
+## Repeater (class is Widget, import "gui/lists")
+
+A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
+
+- `static new()` (Wren) — `new()`. Makes an empty list.
+- `direction` (Wren) — `direction as "row" or "column"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction=(_)` (Wren) — `direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
+- `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "row" or "column")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "row" or "column"`. Which way the rows stack.
+- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Follows a signal with the direction.
+- `empty(_)` → `gui/lists.Repeater.empty` — `empty(text as String)`. Sets the note shown while there are no rows.
+- `getEmpty()` → `gui/lists.Repeater.getEmpty` — `getEmpty() as String`. The note shown while there are no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the note shown while there are no rows.
+- `rowsSelectable()` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable()`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsSelectable(_)` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable(value as Bool)`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `isRowsSelectable()` → `gui/lists.Repeater.isRowsSelectable` — `isRowsSelectable() as Bool`. Whether the user may pick a row.
+- `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
+- `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `getSelectedIndex()` → `gui/lists.Repeater.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
+- `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
+- `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
+- `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
+- `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
+
 ## VirtualList (class is Widget, import "gui/lists")
 
 A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
@@ -2316,6 +2347,20 @@ What a Tree's RowToggle event carries.
 - `id` — `id as String`. A row toggle was pressed: `on` is the state it asks for.
 - `toggle` — `toggle as String`. A row toggle was pressed: `on` is the state it asks for.
 - `on` — `on as Bool`. A row toggle was pressed: `on` is the state it asks for.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterSelectionChangeEvent (value, import "gui/lists")
+
+What a Repeater's SelectionChange event carries.
+
+- `selectedIndex` — `selectedIndex as Num or Null`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterItemActivateEvent (value, import "gui/lists")
+
+What a Repeater's ItemActivate event carries.
+
+- `index` — `index as Num`. The user activated a row: Enter on the picked row, or a double-click.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## VirtualListContentHeightChangeEvent (value, import "gui/lists")
@@ -3071,7 +3116,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `hidden` (Wren) — `hidden as Bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible as Bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
-- `visible=(_)` (Wren) — `visible=(value as Bool)`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
 - `background` (Wren) — `background as Color or Null`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `background=(_)` (Wren) — `background=(value as Color or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
 - `foreground` (Wren) — `foreground as Color or Null`. Paints the widget's text a colour (null: its own default again).
@@ -4725,6 +4770,10 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `defaults()` → `gui/tools.PropertyGrid.defaults` — `defaults()`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
 - `defaults(_)` → `gui/tools.PropertyGrid.defaults` — `defaults(values as Map(of String, String or Num or Bool))`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
 - `bindDefaults(_)` (Wren) — `bindDefaults(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool)))`. Follows a signal of defaults (see `defaults`).
+- `bound(_)` → `gui/tools.PropertyGrid.bound` — `bound(bindings as List(of PropertyBinding))`. The rows a formula drives (F16 § 5): each shows its binding in place of its editor.
+- `bindBound(_)` (Wren) — `bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding)))`. Follows a signal of bindings (see `bound`).
+- `editFormula(_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
+- `editFormula(_,_)` → `gui/tools.PropertyGrid.editFormula` — `editFormula(key as String, typed as String) as Bool`. Ask the host to edit `key`'s formula (Edit Formula… from a menu).
 - `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key as String, path as String)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
 - `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys as List(of String))`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
 - `bindMixed(_)` (Wren) — `bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of mixed keys (see `mixed`).
@@ -4738,6 +4787,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `setNameWidth(_)` → `gui/tools.PropertyGrid.setNameWidth` — `setNameWidth(width as Num)`. Set the name column's width (clamped) and persist it.
 - `focusRow(_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
 - `focusRow(_,_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key as String, typed as String) as Bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
+- `onEditFormula(_)` → `gui/tools.PropertyGrid.onEditFormula` — `onEditFormula(fn as Fn(PropertyFormulaRequest))`. The host edits a row's formula: a bound cell clicked, `=` typed on the selected row, or `editFormula(key)`.
 - `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn as Fn(PropertyEdit))`. A value was previewed, committed or cancelled in a row's editor.
 - `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn as Fn(PropertyPathRequest))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
 - `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn as Fn(PropertyGridSelectEvent))`. The user moved to another row (or a rebuild dropped the selected one: null).
@@ -4946,6 +4996,9 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() as DesignTool`. The current tool.
 - `bindTool(_)` (Wren) — `bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. Follows a signal of the tool (see `tool`).
+- `previewed()` → `gui/tools.DesignSurface.previewed` — `previewed() as List(of DesignItem)`. `placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.
+- `highlight(_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String))`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
+- `highlight(_,_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String), active as String)`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
 - `placed()` → `gui/tools.DesignSurface.placed` — `placed() as List(of DesignItem)`. Items as laid out. A child of a flow container carries the rectangle its container measured, in that container's frame; every other item is unchanged. An overlay that hit-tests or positions against the artboard (tab order) uses this — a flowed child's stored x/y is not where it sits.
 - `overlay()` → `gui/tools.DesignSurface.overlay` — `overlay()`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
 - `overlay(_)` → `gui/tools.DesignSurface.overlay` — `overlay(widget as Widget)`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
@@ -4957,6 +5010,8 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `onDismiss(_)` → `gui/tools.DesignSurface.onDismiss` — `onDismiss(fn as Fn(DesignSurfaceDismissEvent))`. A press landed outside the `interact` item: leave it.
 - `onGesture(_)` → `gui/tools.DesignSurface.onGesture` — `onGesture(fn as Fn(DesignSurfaceGestureEvent))`. A drag gesture began or ended (an app batches its undo steps).
 - `onContextMenu(_)` → `gui/tools.DesignSurface.onContextMenu` — `onContextMenu(fn as Fn(DesignContextMenu))`. The surface was right-clicked, over an item or not.
+- `onPreview(_)` → `gui/tools.DesignSurface.onPreview` — `onPreview(fn as Fn(DesignSurfacePreviewEvent))`. A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).
+- `onConnect(_)` → `gui/tools.DesignSurface.onConnect` — `onConnect(fn as Fn(DesignConnect))`. A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.
 
 ## DocumentTabs (class is Box, import "gui/tools")
 
@@ -4991,6 +5046,56 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `onReorder(_)` → `gui/tools.DocumentTabs.onReorder` — `onReorder(fn as Fn(DocumentTabsReorderEvent))`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
 - `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
 - `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+
+## DocumentLayout (class is Box, import "gui/tools")
+
+Document tabs in a grid of groups that split side by side or stacked, as in an editor: the app owns the tab list (`tabs`) and every close (a request), the layout owns where each tab sits (`value`). A tab dragged to a group's edge, or split from its menu, starts a new group; each tab's pane is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving with its tab, while it is hidden.
+
+- `static new()` (Wren) — `new()`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
+- `static new(_)` (Wren) — `new(options as DocumentLayoutOptions)`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
+- `activeTab` (Wren) — `activeTab as String or Null`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `activeTab=(_)` (Wren) — `activeTab=(value as String or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `key` → `gui/tools.DocumentLayout.key` — `key as String or Null (read-only)`. The drag key this layout was made with.
+- `tabs(_)` → `gui/tools.DocumentLayout.tabs` — `tabs(list as List(of DocumentLayoutTab))`. The app's tab records, in any order. Rows are kept by id (reuse a record to keep its row), and where each tab sits is the layout's.
+- `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentLayoutTab)) or Computed(of List(of DocumentLayoutTab)) or (Fn() as List(of DocumentLayoutTab)))`. Follows a signal of the tab records (see `tabs`).
+- `activeTab()` → `gui/tools.DocumentLayout.activeTab` — `activeTab()`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `activeTab(_)` → `gui/tools.DocumentLayout.activeTab` — `activeTab(id as String)`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `getActiveTab()` → `gui/tools.DocumentLayout.getActiveTab` — `getActiveTab() as String or Null`. The focused group's shown tab, or null.
+- `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the focused group's tab (see `activeTab`); the layout writes it back when the user activates a tab or one closes.
+- `paneContent(_,_)` → `gui/tools.DocumentLayout.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it had. The layout keeps it while the tab is hidden or moves.
+- `emptyState(_)` → `gui/tools.DocumentLayout.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while there are no tabs.
+- `trailing()` → `gui/tools.DocumentLayout.trailing` — `trailing()`. A widget pinned at the end of the focused group's strip (Terminal's "+").
+- `trailing(_)` → `gui/tools.DocumentLayout.trailing` — `trailing(widget as Widget)`. A widget pinned at the end of the focused group's strip (Terminal's "+").
+- `value()` → `gui/tools.DocumentLayout.value` — `value() as DocumentLayoutValue`. Where every tab sits now: the groups and the focused one.
+- `groups()` → `gui/tools.DocumentLayout.groups` — `groups() as List(of DocumentLayoutGroup)`. The groups, depth-first, as menus and commands name them. Read inside a computed or effect, it follows the arrangement.
+- `focusedTabs()` → `gui/tools.DocumentLayout.focusedTabs` — `focusedTabs() as List(of String)`. The focused group's tabs, in strip order (Ctrl+Tab cycles these).
+- `restoredTabs()` → `gui/tools.DocumentLayout.restoredTabs` — `restoredTabs() as List(of String)`. Every tab the stored arrangement holds (this window's, then its editor windows'); empty when nothing is stored. The app reopens the ones that still exist, then calls `restore()`.
+- `restore()` → `gui/tools.DocumentLayout.restore` — `restore()`. Place the reopened tabs as stored, and reopen the stored editor windows through the window host once mounted. Resolves when every window has opened; a tab whose window did not take it lands in this grid.
+- `arrange(_)` → `gui/tools.DocumentLayout.arrange` — `arrange(value as DocumentLayoutValue)`. Place this layout's tabs as `value` arranges them (a restored window).
+- `placeNext(_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
+- `placeNext(_,_)` → `gui/tools.DocumentLayout.placeNext` — `placeNext(id as String, options as DocumentPlacement)`. Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.
+- `moveTabToNewWindow(_)` → `gui/tools.DocumentLayout.moveTabToNewWindow` — `moveTabToNewWindow(id as String)`. Open a new window (through the window host) and move the tab into it.
+- `paneFor(_)` → `gui/tools.DocumentLayout.paneFor` — `paneFor(id as String) as Widget or Null`. The live pane for a tab id, once built.
+- `splitTab(_,_)` → `gui/tools.DocumentLayout.splitTab` — `splitTab(id as String, side as "left" or "right" or "top" or "bottom")`. Move a tab into a new group on `side` of its own.
+- `moveTabToGroup(_,_)` → `gui/tools.DocumentLayout.moveTabToGroup` — `moveTabToGroup(id as String, group as String)`. Move a tab to the end of the group `group` (an id from `groups`).
+- `moveTabToNeighbour(_,_)` → `gui/tools.DocumentLayout.moveTabToNeighbour` — `moveTabToNeighbour(id as String, direction as "left" or "right" or "up" or "down")`. Move a tab into the group beside its own (a new one when there is none).
+- `focusGroup(_)` → `gui/tools.DocumentLayout.focusGroup` — `focusGroup(direction as "left" or "right" or "up" or "down")`. Give the focus to the group beside the focused one.
+- `tabMenu(_)` → `gui/tools.DocumentLayout.tabMenu` — `tabMenu(tab as String) as Menu`. A tab's right-click menu.
+- `onPaneNeeded(_)` → `gui/tools.DocumentLayout.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentLayoutPaneNeededEvent))`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `onClose(_)` → `gui/tools.DocumentLayout.onClose` — `onClose(fn as Fn(DocumentLayoutCloseEvent))`. A close REQUEST — the layout never removes a tab itself.
+- `onEmpty(_)` → `gui/tools.DocumentLayout.onEmpty` — `onEmpty(fn as Fn(DocumentLayoutEmptyEvent))`. The last tab left the layout.
+- `onActivate(_)` → `gui/tools.DocumentLayout.onActivate` — `onActivate(fn as Fn(DocumentLayoutActivateEvent))`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
+- `onAdopt(_)` → `gui/tools.DocumentLayout.onAdopt` — `onAdopt(fn as Fn(DocumentAdoptRequest))`. A tab from another window's layout (same key) was dropped here.
+- `onPress(_)` → `gui/tools.DocumentLayout.onPress` — `onPress(fn as Fn(DocumentLayoutPressEvent))`. A press landed anywhere in the layout — a strip, a pane, a divider — even one a pane consumes (capture phase). An app whose panels follow "the window you are working in" listens here.
+
+## PropertyFormulaRequest (value, import "gui/tools")
+
+The grid asking its host to edit a row's formula: a click on a bound cell, `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are the row's value cell, to hang a popover from.
+
+- `key` — `key as String`. The row's key: the property whose formula is asked for.
+- `bounds` — `bounds as ScreenBounds`. The value cell's box, where a popover anchors.
+- `typed` — `typed as String or Null`. A character typed on the selected row that started the edit (`=`), if one did.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## PropertyEdit (value, import "gui/tools")
 
@@ -5089,6 +5194,17 @@ A right-click on a design surface.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DesignConnect (value, import "gui/tools")
+
+A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag from an item pulls a rope the app binds with. Points are in the surface's frame.
+
+- `from` — `from as String`. The item the drag started on.
+- `phase` — `phase as "begin" or "move" or "end" or "cancel"`. "begin" once the drag passes the threshold, "move" while it goes, "end" on release, "cancel" when the pointer is lost.
+- `x` — `x as Num`. Where the pointer is, in pixels from the surface's left edge.
+- `y` — `y as Num`. Where the pointer is, in pixels from the surface's top edge.
+- `over` — `over as String or Null`. The item under the pointer (not `from`), or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentTab (value, import "gui/tools")
 
 One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a changed record for the same id (a shell's OSC title, an editor's dirty bit) updates that row in place, and any drag in flight survives.
@@ -5099,6 +5215,42 @@ One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a chan
 - `dirty` — `dirty as Bool or Null`. Shows the unsaved-changes dot.
 - `closable` — `closable as Bool or Null`. Default true. A non-closable tab shows no close affordance and ignores middle-click.
 - `tooltip` — `tooltip as String or Null`. Shown when the pointer rests on the tab.
+
+## DocumentAdoptRequest (value, import "gui/tools")
+
+A tab dropped here from another layout with the same key: the app moves its record from `from`'s list to this window's (its pane follows).
+
+- `tab` — `tab as String`. The dropped tab's id.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutValue (value, import "gui/tools")
+
+Where every tab sits: a tree of groups, and the group with the focus.
+
+- `version` — `version as Num`. The value's format: 1.
+- `root` — `root as DocTree`. The groups, split side by side or stacked.
+- `focusedGroup` — `focusedGroup as String`. The group new tabs land in and the commands act on.
+
+## DocumentLayoutGroup (value, import "gui/tools")
+
+One group, for menus and commands.
+
+- `id` — `id as String`. The group's id.
+- `label` — `label as String`. "Group N", by position.
+- `tabs` — `tabs as List(of String)`. Its tab ids, in strip order.
+- `active` — `active as String or Null`. The group's shown tab (null only for the lone empty group).
+
+## DocTree (value, import "gui/tools")
+
+One node of a document arrangement: a split or a group.
+
+- `kind` — `kind as String`. What the node is.
+- `axis` — `axis as "x" or "y" or Null`. `x` side by side, `y` stacked.
+- `children` — `children as List(of DocTree) or Null`. The nodes it lays out.
+- `sizes` — `sizes as List(of Num) or Null`. One weight per child.
+- `id` — `id as String or Null`. The group's id, stable while it exists.
+- `tabs` — `tabs as List(of String) or Null`. Its tab ids, in strip order.
+- `active` — `active as String or Null`. The shown tab (null only for the lone empty group).
 
 ## PropertyGridSelectEvent (value, import "gui/tools")
 
@@ -5169,6 +5321,12 @@ What a DesignSurface's Gesture event carries.
 - `phase` — `phase as "begin" or "end"`. A drag gesture began or ended (an app batches its undo steps).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DesignSurfacePreviewEvent (value, import "gui/tools")
+
+What a DesignSurface's Preview event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DocumentTabsPaneNeededEvent (value, import "gui/tools")
 
 What a DocumentTabs's PaneNeeded event carries.
@@ -5206,6 +5364,39 @@ What a DocumentTabs's Adopt event carries.
 What a DocumentTabs's Activate event carries.
 
 - `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutPaneNeededEvent (value, import "gui/tools")
+
+What a DocumentLayout's PaneNeeded event carries.
+
+- `id` — `id as String`. The tab `id` is shown for the first time and has no pane yet: answer with `paneContent(id, widget)`. Not called for a tab `pane` builds.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutCloseEvent (value, import "gui/tools")
+
+What a DocumentLayout's Close event carries.
+
+- `id` — `id as String`. A close REQUEST — the layout never removes a tab itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutEmptyEvent (value, import "gui/tools")
+
+What a DocumentLayout's Empty event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutActivateEvent (value, import "gui/tools")
+
+What a DocumentLayout's Activate event carries.
+
+- `id` — `id as String`. The user activated a tab (press, drag, menu, command) — fired after its pane is shown, the moment it can measure and focus itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentLayoutPressEvent (value, import "gui/tools")
+
+What a DocumentLayout's Press event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Progress (class is Widget, import "gui/values")
@@ -6351,7 +6542,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static patch(_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord, opts as PatchOptions) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
-- `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.

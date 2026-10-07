@@ -1,0 +1,143 @@
+version: 9
+project:
+  name: Todo (Form)
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: TodoForm
+      text: Todo
+      width: 380
+      height: 300
+    controls:
+      - id: c_entry
+        type: Input
+        name: entry
+        x: 20
+        y: 16
+        width: 340
+        height: 26
+        tabIndex: 0
+        handlers:
+          KeyDown: entryKeyDown
+        props:
+          placeholder: What needs doing? Enter adds it
+      - id: c_list
+        type: Repeater
+        name: list
+        x: 20
+        y: 54
+        width: 340
+        height: 186
+        tabIndex: 1
+        binds:
+          items: todos
+        props:
+          gap: 4
+      - id: c_done
+        type: Checkbox
+        name: doneBox
+        x: 0
+        y: 0
+        width: 240
+        height: 24
+        tabIndex: 2
+        parent: c_list
+        binds:
+          checked:
+            formula: item.done
+            twoWay: true
+          text: item.text
+        props: {}
+      - id: c_remove
+        type: Button
+        name: removeButton
+        x: 260
+        y: 0
+        width: 80
+        height: 24
+        tabIndex: 3
+        parent: c_list
+        handlers:
+          Click: removeClick
+        props:
+          text: Remove
+      - id: c_status
+        type: Label
+        name: status
+        x: 20
+        y: 258
+        width: 200
+        height: 24
+        tabIndex: 4
+        binds:
+          text: "left.value == 1 ? \"1 thing left\" : \"%(left.value) things left\""
+        props:
+          verticalAlignment: middle
+      - id: c_clear
+        type: Button
+        name: clearButton
+        x: 250
+        y: 254
+        width: 110
+        height: 28
+        tabIndex: 5
+        handlers:
+          Click: clearClick
+        binds:
+          enabled: left.value < todos.value.count
+        props:
+          text: Clear Done
+    tray:
+      - id: t_todos
+        kind: Signal
+        name: todos
+        type: List(of Todo)
+        value: "[]"
+      - id: t_left
+        kind: Computed
+        name: left
+        type: Num
+        formula: "todos.value.where {|t| !t.done.value }.count"
+    menus: []
+    code: |
+      import "gui/form" for Form
+
+      // Todo (Code), designed instead of coded. todos is a tray Signal holding
+      // the project's Todo records (the Records folder); the Repeater list
+      // repeats its row template — a Checkbox linked two ways to item.done with
+      // its Text bound to item.text, and a Remove button — once per item, keyed
+      // by identity, so ticking one never rebuilds its row. status's Text and
+      // Clear Done's Enabled follow the tray Computed left. Only the handlers
+      // are code; a row's handler gets the row's item after the event.
+      import "gui/toolkit" for Button, Input, KeySample, PressSample
+
+      class TodoForm is Form {
+        entryKeyDown(e as KeySample(of Input)) {
+          if (e.key != "Enter") return
+          e.preventDefault()
+          var text = entry.value.trim()
+          if (text == "") return
+          todos.set(todos.value + [Todo.new(text)])
+          entry.value = ""
+        }
+
+        removeClick(e as PressSample(of Button), item as Todo) {
+          todos.set(todos.value.where {|t| t != item }.toList)
+        }
+
+        clearClick(e as PressSample(of Button)) {
+          todos.set(todos.value.where {|t| !t.done.value }.toList)
+        }
+      }
+modules: []
+records:
+  - id: r_todo
+    name: Todo
+    fields:
+      - name: text
+        type: String
+      - name: done
+        type: Bool
+        default: "false"

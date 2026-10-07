@@ -1185,6 +1185,7 @@ export function readProgram(
         : undefined;
     const ir: ClassBuilder = {
       ...(control ? { control } : {}),
+      ...(tags.tray !== undefined ? { tray: { spec: tags.tray.trim() } } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -1682,7 +1683,24 @@ export function readProgram(
         );
         continue;
       }
-      ir.props.push({ name: tags.name ?? tsName, tsName, type: mapped, readOnly: !set, ...doc });
+      ir.props.push({
+        name: tags.name ?? tsName,
+        tsName,
+        type: mapped,
+        readOnly: !set,
+        // `@wren-design` / `@wren-default` on an accessor (a tray kind's
+        // rows, F16 § 4): the same design facts a fluent setter's tags give.
+        ...(tags.design !== undefined || tags.default !== undefined
+          ? {
+              design: {
+                row: tags.design !== undefined,
+                tag: (tags.design ?? "").trim(),
+                ...(tags.default !== undefined ? { default: tags.default.trim() } : {}),
+              },
+            }
+          : {}),
+        ...doc,
+      });
     }
   }
 

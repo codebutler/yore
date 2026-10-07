@@ -3,7 +3,11 @@ import type {
   PrepareRichEditingHost,
   RichEditingHost,
 } from "../platform/renderer/rich-editing-host.ts";
-import { TextEditingSession, editingPosition } from "./internal/text-editing.ts";
+import {
+  TextEditingSession,
+  editingPosition,
+  type TextEditingCarry,
+} from "./internal/text-editing.ts";
 import type { EditingRequest, EditingPresentation } from "../platform/renderer/editing-contract.ts";
 // Renderer-independent widget kernel (#950).
 //
@@ -94,7 +98,7 @@ import type {
   TextSelection,
   WidgetId,
   WidgetKind,
-  FileDragExport,
+  FileDragSnapshot,
   FileDragSource,
   FileDropTarget,
   ButtonControlInput,
@@ -144,6 +148,7 @@ export type {
   TextSelection,
   WidgetId,
   WidgetKind,
+  FileDragSnapshot,
   FileDragExport,
   FileDragSource,
   FileDropTarget,
@@ -450,6 +455,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "pdf-page") return "pdfPage";
   if (type === "pdf-zoom") return "pdfZoom";
   if (type === "pdf-find") return "pdfFind";
+  if (type === "file-drop-error") return "fileDropTarget";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
   return type;
@@ -526,7 +532,9 @@ export class WidgetNode {
   #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDropRevision = 0;
-  #fileDragExport: FileDragExport | null = null;
+  #fileDragExport: FileDragSnapshot | null = null;
+  #fileDragPaths: readonly string[] = [];
+  #fileDragFailure: { error: unknown } | null = null;
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
@@ -1311,6 +1319,7 @@ export class WidgetNode {
     this.#fileDragOwner = null;
     this.#fileDragRevision++;
     this.#fileDragExport = null;
+    this.#fileDragFailure = null;
     this.#fileDragPrepared = false;
     this.#fileDragPreparing = false;
     this.#fileDragGeneration++;
@@ -1953,7 +1962,7 @@ export class WidgetNode {
   ): WidgetEventResponse {
     let response: WidgetEventResponse = { type: "ignored" };
     if (
-      event.type === "file-drop" &&
+      (event.type === "file-drop" || event.type === "file-drop-error") &&
       event.id === this.id &&
       event.targetRevision !== undefined &&
       event.targetRevision !== this.#fileDropRevision
@@ -1971,11 +1980,23 @@ export class WidgetNode {
       if (event.type === "file-drag-prepare") {
         const source = this.#fileDragSource;
         if (source) {
+          const paths = [...source.paths()];
+          if (
+            paths.length !== this.#fileDragPaths.length ||
+            paths.some((path, index) => path !== this.#fileDragPaths[index])
+          ) {
+            this.#fileDragPaths = paths;
+            this.#fileDragExport = null;
+            this.#fileDragFailure = null;
+            this.#fileDragPrepared = false;
+            this.#fileDragPreparing = false;
+            this.#fileDragGeneration++;
+          }
           if (source.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
             const generation = this.#fileDragGeneration;
             this.#fileDragPreparing = true;
             void source
-              .prepareExport()
+              .prepareExport(paths)
               .then(
                 (value) => {
                   if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
@@ -1983,7 +2004,10 @@ export class WidgetNode {
                     this.#fileDragPrepared = true;
                   }
                 },
-                () => undefined,
+                (error) => {
+                  if (this.#fileDragSource === source && this.#fileDragGeneration === generation)
+                    this.#fileDragFailure = { error };
+                },
               )
               .finally(() => {
                 if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
@@ -2008,6 +2032,13 @@ export class WidgetNode {
             this.#fileDragRevision !== revision
           )
             return response;
+          if (this.#fileDragFailure) source.onExportError?.(this.#fileDragFailure.error);
+          if (
+            !isCurrent() ||
+            this.#fileDragSource !== source ||
+            this.#fileDragRevision !== revision
+          )
+            return response;
           source.onStart?.(paths);
           if (
             !isCurrent() ||
@@ -2020,7 +2051,11 @@ export class WidgetNode {
             type: "file-drag-start",
             paths,
             ...(source.itemId ? { itemId: source.itemId } : {}),
-            export: this.#fileDragExport,
+            export:
+              paths.length === this.#fileDragPaths.length &&
+              paths.every((path, index) => path === this.#fileDragPaths[index])
+                ? this.#fileDragExport
+                : null,
           });
         }
       } else if (event.type === "file-drag-end") {
@@ -2029,6 +2064,7 @@ export class WidgetNode {
         this.#fileDragRevision++;
         if (source && this.#fileDragSource === source) {
           this.#fileDragExport = null;
+          this.#fileDragFailure = null;
           this.#fileDragPrepared = false;
           this.#fileDragPreparing = false;
           this.#fileDragGeneration++;
@@ -2050,6 +2086,11 @@ export class WidgetNode {
             ...(event.external ? { targetRevision: this.#fileDropRevision } : {}),
             effect: accepted ? (target.dropEffect ?? "copy") : "none",
           });
+        }
+      } else if (event.type === "file-drop-error") {
+        if (this.#fileDropTarget?.onExternalDropError) {
+          this.#fileDropTarget.onExternalDropError(event.error);
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-leave") {
         this.#fileDropTarget?.onLeave?.();
@@ -2082,6 +2123,12 @@ export class WidgetNode {
     }
   }
 }
+
+// An editor's undo history and selection, kept on its node between the
+// session a move ended and the one its new group or window starts (a
+// DocumentLayout tab split or torn off). Keyed weakly: an editor that never
+// returns is collected with its node.
+const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
@@ -3094,6 +3141,22 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     merge(widgetKernel(node).state.control, ordinary);
     const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
     const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
+    // A write of the value it already has, while no check operation is in
+    // flight, changes nothing anyone could see: no revision (which walks the
+    // whole tree for the contract's values — 200 bound rows each writing
+    // their cell's value walked it 200 times, F16.5). During an operation
+    // the same write is an authored veto and must bump the revision.
+    const current = widgetKernel(node).state.control;
+    if (
+      !this.#checkInput.busy &&
+      this.#checkOperationRevisions.size === 0 &&
+      (!hasChecked || (current.checked ?? false) === (checked ?? false)) &&
+      (!hasGroup || (current.group ?? "") === (group ?? ""))
+    ) {
+      if (Object.keys(ordinary).length)
+        this.queue({ type: "control", id: node.id, changes: ordinary });
+      return true;
+    }
     merge(widgetKernel(node).state.control, {
       ...(hasChecked ? { checked } : {}),
       ...(hasGroup ? { group } : {}),
@@ -3584,11 +3647,17 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       }
       if (releasedFocus !== null) this.#releaseHostFocus(releasedFocus);
     } finally {
-      for (const id of ids) {
-        this.#editors.get(id)?.session.dispose();
-        this.#editors.delete(id);
-        this.#retireRichEditor(id);
-        this.#retiringInput.delete(id);
+      for (const current of nodes) {
+        const owner = this.#editors.get(current.id);
+        if (owner) {
+          // The editor may be on its way to another group or window; the
+          // session that takes it there continues this one's history.
+          carriedEditing.set(current, owner.session.carry());
+          owner.session.dispose();
+        }
+        this.#editors.delete(current.id);
+        this.#retireRichEditor(current.id);
+        this.#retiringInput.delete(current.id);
       }
     }
   }
@@ -4502,6 +4571,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const authored = code?.document ?? widgetKernel(node).state.control.value ?? "";
     let owner = this.#editors.get(id);
     if (!owner || owner.generation !== node._attachmentGeneration) {
+      // A new session for this widget. Its surface may be the same live one
+      // that was attached before (a pane re-parented, or moved to another
+      // window's root with its tab), still holding the replaced session's
+      // token: its request is current input, so it starts the new session.
+      request = { ...request, session: undefined };
+      const carried = owner?.session.carry() ?? carriedEditing.get(node);
+      carriedEditing.delete(node);
       owner?.session.dispose();
       const generation = node._attachmentGeneration;
       owner = {
@@ -4522,6 +4598,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             : undefined,
         ),
       };
+      if (carried) owner.session.adopt(carried);
       this.#editors.set(id, owner);
     }
     if (authored !== owner.authored) {

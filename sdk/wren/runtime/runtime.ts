@@ -114,6 +114,7 @@ import {
   createDraft,
   installAuxiliaryTitleMenu,
   isDraftPath,
+  showDocumentHistory,
   markDocumentEdited,
   noteDocumentParticipants,
   restoreDrafts,
@@ -123,7 +124,10 @@ import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
+  type WindowHistory,
 } from "../../system/windows/internal/window-policy-state.ts";
+import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
+import { standardShortcut } from "../../gui/shortcuts.ts";
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
@@ -185,6 +189,8 @@ import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   FORM_EVENTS,
   bootSource,
@@ -198,11 +204,13 @@ import {
   verbMethods,
   verbsSource,
   formObjects,
+  bootFormParts,
   eventSource,
   eventTuple,
   type EventData,
   type EventRoute,
   closeFormSource,
+  storeHistorySource,
   type ObjectRef,
   preludeForms,
   preludeSource,
@@ -276,6 +284,23 @@ export interface RunDiagnostic {
   readonly message: string;
 }
 
+/** What a tray Share's session is now, as the VM posts it (`wrench.share`). */
+export interface TrayShareInfo {
+  readonly invite: string;
+  readonly role: string;
+  readonly state: string;
+  readonly hostName: string;
+  readonly members: readonly {
+    readonly name: string;
+    readonly role: string;
+    readonly isSelf: boolean;
+  }[];
+}
+interface TrayShareState extends TrayShareInfo {
+  /** The tray item's id. */
+  readonly id: string;
+}
+
 export interface RunCallbacks {
   /** Run log: lifecycle and errors (the Output panel). */
   output(entry: RunOutput): void;
@@ -296,6 +321,13 @@ export interface RunCallbacks {
   /** Break mode began (or the stop moved: a step, Set Next Statement), or
    *  ended (null) when the program resumed or the run ended. */
   paused?(pause: RunPause | null): void;
+  /** A bound row pushed a value to its control (F16 § 8.1: the designer
+   *  pulses the cord): the designer's form and control ids and the row's
+   *  key (`text`). */
+  bindingPushed?(formId: string, controlId: string, key: string): void;
+  /** A bound row's formula failed (§ 8.1: the cord turns amber): the
+   *  designer's form id and the binding's label (`status.Text`). */
+  bindingFailed?(formId: string, label: string): void;
 }
 
 /** One frame of a stopped program, innermost first. */
@@ -559,6 +591,24 @@ interface RunForm {
   /** The UserControls on it, while it is loaded (F15): each a run form of
    *  its own, embedded in one of this form's containers (or itself). */
   parts: RunForm[];
+  /** Its first tray Store's history, mirrored from the VM for the window's
+   *  History panel and Ctrl+Z (F16 § 10.5); null until the Store posts. */
+  storeHistory: StoreHistoryMirror | null;
+  /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
+   *  the titlebar's Share… sheet shows. */
+  share: TrayShareState | null;
+}
+
+/** A tray Store's history as the page holds it (F16 § 10.5): the VM posts
+ *  the timeline after every change (wrench.storeHistory); undo, redo and
+ *  jumpTo go back into the VM, which answers with the next timeline. */
+interface StoreHistoryMirror {
+  readonly trayId: string;
+  timeline: HistoryTimeline;
+  readonly listeners: Set<() => void>;
+  readonly history: WindowHistory;
+  /** setWindowHistory has been given it (the window existed). */
+  installed: boolean;
 }
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
@@ -647,10 +697,145 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       inode: null,
       userClose: false,
       parts: [],
+      storeHistory: null,
+      share: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
+  }
+  /** A tray Store posted its history (F16 § 10.5): the first Store of a form
+   *  is the window's history; a second one's posts are not shown (one panel
+   *  per window). */
+  function storeHistoryPost(f: RunForm, trayId: string, timeline: HistoryTimeline): void {
+    let m = f.storeHistory;
+    if (m && m.trayId !== trayId) return;
+    if (!m) {
+      const step = (op: "undo" | "redo" | "jumpTo", arg: number | null = null) => {
+        if (state !== "running") return;
+        void interpret(storeHistorySource(f.id, trayId, op, arg), true);
+      };
+      const mirror: StoreHistoryMirror = {
+        trayId,
+        timeline,
+        listeners: new Set(),
+        installed: false,
+        history: {
+          canUndo: () => mirror.timeline.position > 0,
+          canRedo: () => mirror.timeline.position < mirror.timeline.steps.length,
+          undo: () => step("undo"),
+          redo: () => step("redo"),
+          timeline: () => mirror.timeline,
+          jumpTo: (position) => step("jumpTo", position),
+          subscribe: (listener) => {
+            mirror.listeners.add(listener);
+            return () => void mirror.listeners.delete(listener);
+          },
+        },
+      };
+      m = f.storeHistory = mirror;
+    } else {
+      m.timeline = timeline;
+    }
+    installStoreHistory(f);
+    for (const listener of Array.from(m.listeners)) listener();
+  }
+  function installStoreHistory(f: RunForm): void {
+    const m = f.storeHistory;
+    if (!m || m.installed || !f.win || f.document) return;
+    m.installed = true;
+    setWindowHistory(f.win, m.history);
+  }
+  function hasTrayStore(f: RunForm): boolean {
+    return (f.doc.tray ?? []).some((t) => t.kind === "Store");
+  }
+  function hasTrayShare(f: RunForm): boolean {
+    return (f.doc.tray ?? []).some((t) => t.kind === "Share");
+  }
+  /** The invite sheet of each form with a tray Share (makeShareInfo). */
+  const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
+  /** The titlebar menu's Share… row for a form with a tray Share: the
+   *  invite sheet (who is here, Copy link, Stop — which leaves the session). */
+  function trayShareRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
+    const row = new Menu("Share…").onClick(() => {
+      const share = f.share;
+      if (!share || !f.win) return;
+      let sheet = trayShareSheets.get(f);
+      if (!sheet) {
+        sheet = makeShareInfo({
+          app: info.app,
+          role: share.role === "host" ? "host" : "peer",
+          link: share.invite,
+          parentWin: f.win,
+          onStop: () => {
+            trayShareSheets.get(f)?.close();
+            trayShareSheets.delete(f);
+            void interpret(trayShareLeaveSource(f.id, share.id), true);
+          },
+        });
+        trayShareSheets.set(f, sheet);
+      }
+      updateTrayShareSheet(f);
+      void sheet.toggle();
+    });
+    const refresh = () => row.enabled(!!f.share);
+    refresh();
+    return { rows: [row], refresh };
+  }
+  function updateTrayShareSheet(f: RunForm): void {
+    const sheet = trayShareSheets.get(f);
+    const share = f.share;
+    if (!sheet || !share) return;
+    sheet.update({
+      participants: share.members.map((m) => ({
+        name: m.name,
+        role: m.role,
+        isSelf: m.isSelf,
+        pubkey: null,
+      })),
+      state: share.state,
+      hostName: share.hostName,
+    });
+  }
+  /** An invite the launch asked to open, for a form's tray Share to join
+   *  (a made app opened with its invite); null once taken, or when the
+   *  program was not launched by one. */
+  let pendingTrayInvite: string | null = null;
+  function hasAnyTrayShare(): boolean {
+    return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
+  }
+  /** Stop in the Share… sheet: the tray Share leaves its session. */
+  function trayShareLeaveSource(fid: string, id: string): string {
+    return `WrenchTray_.own_(WrenchForms_.byId_(${JSON.stringify(fid)}), ${JSON.stringify(id)}).leave()`;
+  }
+  /** The titlebar menu's Undo / Redo / History rows for a form with a tray
+   *  Store (what a document window's menu carries); `refresh` reads their
+   *  enabled state, for the menu's onOpen. */
+  function storeHistoryRows(f: RunForm): { rows: Menu[]; refresh: () => void } {
+    const h = () => f.storeHistory?.history ?? null;
+    const undo = new Menu("Undo").shortcutHint(standardShortcut("undo")).onClick(() => h()?.undo());
+    const redo = new Menu("Redo").shortcutHint(standardShortcut("redo")).onClick(() => h()?.redo());
+    const history = new Menu("History").onClick(() => {
+      if (f.win) showDocumentHistory(f.win);
+    });
+    const refresh = () => {
+      undo.enabled(h()?.canUndo() ?? false);
+      redo.enabled(h()?.canRedo() ?? false);
+      history.enabled(!!h());
+    };
+    refresh();
+    return { rows: [undo, redo, history], refresh };
+  }
+  /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on a form with a tray Store, outside a
+   *  text field (its own undo wins there). */
+  function storeHistoryKey(f: RunForm, sample: KeyStrokeSample): boolean {
+    const h = f.storeHistory?.history;
+    if (!h || sample.inText || !(sample.ctrl || sample.meta)) return false;
+    const k = (sample.key || "").toLowerCase();
+    if (k !== "z" && k !== "y") return false;
+    if (k === "y" || sample.shift) h.redo();
+    else h.undo();
+    return true;
   }
   /** How many copies each designer form's class has made (`Note.new()`). */
   const copies = new Map<string, number>();
@@ -1149,10 +1334,153 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f.parts.flatMap((p) => [p, ...partsOf(p)]);
   }
 
+  // ── Repeater rows (F16 § 6, § 10.2) ──────────────────────────────────────
+  // The VM owns the items and keys them by identity (the prelude's
+  // WrenchRepeat_); the host owns the row widgets. Each flush of a
+  // Repeater's Items brings the keys in order: a new key gets a template
+  // copy (a run view over rowDoc, attached into a row box of the Repeater's),
+  // a gone key's row is dropped, kept rows are reordered, and the new rows'
+  // controls go back by name for rowBindings_. A row control's event fires on
+  // the form with the row's key and index (RowEventData).
+  interface RepeaterRow {
+    readonly key: number;
+    readonly view: RunView;
+    readonly host: Box;
+    readonly controls: readonly string[];
+  }
+  interface RepeaterState {
+    readonly form: RunForm;
+    /** The Repeater's id as designed (what the VM names it by) and on this form. */
+    readonly designed: string;
+    readonly id: string;
+    readonly rows: Map<number, RepeaterRow>;
+    order: readonly number[];
+  }
+  /** Each loaded Repeater's rows, by `<form>/<control>`. */
+  const repeaters = new Map<string, RepeaterState>();
+  /** `localStorage["yore.wrench.rowsDebug"]="1"`: time each rows reconcile
+   *  (`[wrench-rows]`: build, wire, children, the frame after). */
+  const rowsDbg = storage.get("yore.wrench.rowsDebug") === "1";
+  /** Which row a row control belongs to, by the control's id. */
+  const rowOfControl = new Map<string, { state: RepeaterState; key: number }>();
+  function dropRow(row: RepeaterRow): void {
+    for (const id of row.controls) {
+      formOfControl.delete(id);
+      rowOfControl.delete(id);
+      wiredRows.delete(id);
+    }
+    row.view.dispose();
+    row.host.dispose();
+  }
+  const wiredRows = new Set<string>();
+  /** The rows of Repeater `designed` on form `f` now hold `keys` in that
+   *  order: build, drop and reorder, answering the new rows' controls. */
+  function repeaterRows(
+    f: RunForm,
+    designed: string,
+    keys: readonly number[],
+  ): [number, Record<string, ObjectRef>][] {
+    const id = copyObjectId(f.id, designed);
+    const repeater = f.view?.controls.get(id);
+    if (!f.view || !repeater) throw new Error("That Repeater is not on a loaded form.");
+    const stateKey = `${f.id}/${id}`;
+    let state = repeaters.get(stateKey);
+    if (!state) {
+      state = { form: f, designed, id, rows: new Map(), order: [] };
+      repeaters.set(stateKey, state);
+    }
+    const wanted = new Set(keys);
+    for (const [key, row] of state.rows)
+      if (!wanted.has(key)) {
+        dropRow(row);
+        state.rows.delete(key);
+      }
+    const extent = templateExtent(f.doc.controls, repeater.spec);
+    const across = repeater.instance.get("direction") === "row";
+    const size = across
+      ? { width: extent.width, height: repeater.rect.height }
+      : { width: repeater.rect.width, height: extent.height };
+    const made: [number, Record<string, ObjectRef>][] = [];
+    const t0 = rowsDbg ? performance.now() : 0;
+    let building = 0;
+    let wiring = 0;
+    const kinds = formControls(f);
+    for (const key of keys) {
+      if (state.rows.has(key)) continue;
+      const b0 = rowsDbg ? performance.now() : 0;
+      const view = buildRunView(kinds, rowDoc(f.doc, id, rowSuffix(key), size));
+      if (rowsDbg) building += performance.now() - b0;
+      // The row's box: the view fills it with the form's own paint; it keeps
+      // the row's size in the Repeater's flow.
+      const host = new Box();
+      view.attach(host);
+      host.flexNone().w(size.width).h(size.height).minW(0).minH(0).clip();
+      const refs: Record<string, ObjectRef> = {};
+      const controls: string[] = [];
+      const w0 = rowsDbg ? performance.now() : 0;
+      for (const c of view.controls.values()) {
+        controls.push(c.spec.id);
+        formOfControl.set(c.spec.id, f);
+        byWidget.set(c.instance.widget, c);
+        rowOfControl.set(c.spec.id, { state, key });
+        wireRowControl(f, c);
+        if (c.spec.name) refs[c.spec.name] = widgetRef(c);
+      }
+      if (rowsDbg) wiring += performance.now() - w0;
+      state.rows.set(key, { key, view, host, controls });
+      made.push([key, refs]);
+    }
+    state.order = [...keys];
+    const r0 = rowsDbg ? performance.now() : 0;
+    repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
+    if (rowsDbg) {
+      console.log(
+        `[wrench-rows] ${f.form.name}.${repeater.spec.name}: ${keys.length} keys, ${made.length} new; build ${building.toFixed(1)} ms, wire ${wiring.toFixed(1)} ms, children ${(performance.now() - r0).toFixed(1)} ms, total ${(performance.now() - t0).toFixed(1)} ms`,
+      );
+      // What follows on the page: the VM's rowBindings_ posts and the
+      // renderer's realization of the new rows, up to the next frame.
+      const done = performance.now();
+      requestAnimationFrame(() =>
+        console.log(`[wrench-rows] next frame ${(performance.now() - done).toFixed(0)} ms after`),
+      );
+    }
+    return made;
+  }
+  /** A row control's events reach the form's handlers like a form control's
+   *  (wireControl), carrying which row they came from. */
+  function wireRowControl(f: RunForm, c: RunControl): void {
+    if (wiredRows.has(c.spec.id)) return;
+    wiredRows.add(c.spec.id);
+    const kind = types.type(c.spec.type);
+    for (const { name } of kind.events) {
+      if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
+      c.instance.on(
+        name,
+        (args) => {
+          const row = rowOfControl.get(c.spec.id);
+          if (!row || !f.view || state !== "running") return;
+          if (name.startsWith("Drag") || name === "Drop") return;
+          const press =
+            name === "Click" || name === "DoubleClick" ? presses.get(c.spec.id) : undefined;
+          fire(f, c, name, {
+            ...sampleData(c, name, args, press === undefined ? {} : { press }),
+            row_: {
+              repeater: row.state.designed,
+              key: row.key,
+              index: row.state.order.indexOf(row.key),
+            },
+          });
+        },
+        { drawing: vm?.drawing ?? null },
+      );
+    }
+  }
+
   function loadForm(f: RunForm): void {
     if (f.view) return;
     dbg("load", f.form.name);
-    f.view = buildRunView(formControls(f), f.doc);
+    // A Repeater's template controls are built per row (repeaterRows).
+    f.view = buildRunView(formControls(f), withoutTemplates(f.doc));
     f.menus = buildFormMenus(f.doc);
     for (const [item, spec] of f.menus.specOf)
       if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
@@ -1174,7 +1502,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // window's is the document menu, with the form's menus in it.
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
-          : f.doc.menus.length
+          : f.doc.menus.length || hasTrayStore(f) || hasTrayShare(f)
             ? { titleMenu: true }
             : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
@@ -1259,14 +1587,44 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setWindowHistory(win, f.document.history);
       setWindowRevert(win, f.document.revert);
     }
+    // A tray Store's history (F16 § 10.5): the window's history, so the
+    // titlebar menu's Undo / Redo / History and Ctrl+Z reach it.
+    installStoreHistory(f);
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (f.doc.menus.length && f.menus && !f.document)
-      installAuxiliaryTitleMenu(win, f.menus.root, {
+    if (!f.document && (hasTrayStore(f) || hasTrayShare(f) || (f.doc.menus.length && f.menus))) {
+      // The form's own menus, with a tray Store's Undo / Redo / History
+      // rows and a tray Share's Share… in front of them (a document
+      // window's menu has the same).
+      let root = f.menus?.root ?? new Menu();
+      const lead: Menu[] = [];
+      const refreshes: (() => void)[] = [];
+      if (hasTrayStore(f)) {
+        const { rows, refresh } = storeHistoryRows(f);
+        lead.push(...rows);
+        refreshes.push(refresh);
+      }
+      if (hasTrayShare(f)) {
+        const { rows, refresh } = trayShareRows(f);
+        if (lead.length) lead.push(new Menu().separator());
+        lead.push(...rows);
+        refreshes.push(refresh);
+      }
+      if (lead.length) {
+        if (f.menus) {
+          lead.forEach((row, i) => root.add(row, i));
+          root.add(new Menu().separator(), lead.length);
+        } else {
+          root = new Menu().replaceItems(lead);
+        }
+        root.onOpen(() => refreshes.forEach((fn) => fn()));
+      }
+      installAuxiliaryTitleMenu(win, root, {
         // A modal form elsewhere blocks this one's menu too.
-        blocked: () => activeModalBlocks(f) || !f.menus,
+        blocked: () => activeModalBlocks(f) || (!f.menus && !f.storeHistory && !f.share),
       });
+    }
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =
@@ -1484,6 +1842,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Its UserControls go with it.
     for (const part of f.parts) if (part.view) unloadForm(part);
     f.parts = [];
+    // Its Repeaters' rows go with it (the VM dropped their bindings).
+    for (const [key, state] of repeaters)
+      if (state.form === f) {
+        for (const row of state.rows.values()) dropRow(row);
+        repeaters.delete(key);
+      }
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
@@ -1509,6 +1873,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.lastFrame = null;
     f.pointer = null;
     f.menus = null;
+    f.storeHistory = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -1694,6 +2059,51 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Every control this run knows, by its widget. */
   const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
+
+  /** A setter's post (`gui/toolkit.Widget.text` — the fluent setter a bound
+   *  row's computed calls — or `…text=`, with its `self` ref): the designed
+   *  control it landed on, for the designer's cord pulse (F16 § 8.1). A row
+   *  control's id carries its row key (`c_1@3`) and a copy's its copy number
+   *  (`c_1~2`): both are the designed control's. */
+  function bindingPost(member: string, json: string): void {
+    // Only a widget's setter lands on a control: a Timer's `enabled`, a
+    // Store's posts and the rest name no row (and `wrapWidget.unwrap`
+    // throws on a handle that is not a widget — that ended Stopwatch's run).
+    if (!bindings || !member.startsWith("gui/")) return;
+    let ref: unknown;
+    try {
+      ref = (JSON.parse(json) as { self?: unknown }).self;
+    } catch {
+      return;
+    }
+    if (typeof ref !== "string") return;
+    // A post's `self` is the bare handle id; resolve takes the wire ref.
+    const instance = bindings.resolve({ __ref: ["", ref] });
+    if (!instance) {
+      dbg("post: no instance for", member, json);
+      return;
+    }
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance);
+    } catch {
+      return;
+    }
+    const c = byWidget.get(widget);
+    const f = c && formOfControl.get(c.spec.id);
+    if (!c || !f) {
+      dbg("post: no control for", member, !!c, !!f);
+      return;
+    }
+    const name = member.endsWith("=") ? member.slice(0, -1) : member;
+    const setter = name.slice(name.lastIndexOf(".") + 1);
+    // The row the setter belongs to (its key is what the designer binds by).
+    const key =
+      DESIGNER_CONTROLS.find((d) => d.widget === c.spec.type)?.rows.find((r) => r.setter === setter)
+        ?.key ?? setter;
+    const designed = c.spec.id.split(/[@~]/)[0]!;
+    cb.bindingPushed?.(docFormId(f.id), designed, key);
+  }
 
   /** The running control a widget Wren handed back is: one on a form, or —
    *  a widget code made with `Button.new()` — a new one around it. */
@@ -2000,6 +2410,39 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
+    // A Repeater's rows now hold these item keys (F16 § 6): the new rows'
+    // controls by name, for the form's rowBindings_.
+    "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
+      repeaterRows(formById(fid), designed, keys),
+    ),
+    // A tray Store's history changed (F16 § 10.5): its timeline, for the
+    // form window's History panel.
+    "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
+      storeHistoryPost(formById(fid), trayId, timeline);
+      return null;
+    }),
+    // A bound row's formula failed (F16 § 8.1): the designer's form and the
+    // binding's label, for the amber cord.
+    "wrench.bindingFailed": json((fid: string, label: string) => {
+      cb.bindingFailed?.(docFormId(fid), label);
+      return null;
+    }),
+    // A tray Share was made, or its session changed (F16 § 7.5): what the
+    // form window's Share… sheet shows.
+    "wrench.share": json((fid: string, id: string, state: TrayShareInfo) => {
+      const f = forms.get(fid);
+      if (!f) return null;
+      f.share = { id, ...state };
+      updateTrayShareSheet(f);
+      return null;
+    }),
+    // A tray Share with no invite of its own asks whether the program was
+    // opened with one (a made app's invite); the first form's Share takes it.
+    "wrench.invite": json(() => {
+      const invite = pendingTrayInvite;
+      pendingTrayInvite = null;
+      return invite;
+    }),
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
     // (the form's getter for it).
@@ -2496,6 +2939,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (f.document && !sample.inText)
         if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
           return true;
+      if (!f.document && storeHistoryKey(f, sample)) return true;
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
@@ -2842,15 +3286,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // A new, removed or re-aritied handler: the form's base class's raise_
       // table must list them.
       if (changed) {
+        // The base class compiles with the project's text (projectSource),
+        // so it is swapped as a user class is: on fresh lines past the text.
+        const baseStart = nextSwapLine;
+        const base = formBaseSource({
+          id: f.id,
+          name: f.form.name,
+          handlers: [...next].map(([method, arity]) => ({ method, arity })),
+          // The getters, the tray, the bound rows and the Repeaters (F16)
+          // stay on the swapped base.
+          ...bootFormParts(f.doc),
+        });
+        nextSwapLine = baseStart + base.split("\n").length + 1;
         const raise = await running.hotSwap(
-          formBaseSource({
-            id: f.id,
-            name: f.form.name,
-            handlers: [...next].map(([method, arity]) => ({ method, arity })),
-            objects: formObjects(f.doc),
-          }),
+          "\n".repeat(baseStart - 1) + base,
           formBaseName(f.form.name),
-          { library: true },
         );
         if (raise.status !== "ok" && !over())
           cb.output({
@@ -2905,12 +3355,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const at = f.library ? null : place(f.line);
       const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
       const inLib = lib ? locateLibraryLine(lib, f.line) : null;
+      // A line of the project's text that is no unit's — a form's generated
+      // base class (projectSource's prefix) — is library code to the user.
+      const library = f.library || (!at && !inLib);
       return {
         index,
         function: f.function,
         unit: at?.unit ?? null,
         line: inLib?.line ?? at?.line ?? f.line,
-        library: f.library,
+        library,
         ...(lib && inLib
           ? {
               imported: {
@@ -2963,6 +3416,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     }
     const next = toRunPause(raw);
+    // A step that landed in a form's generated base class — lines of the
+    // project's text no unit owns — steps on, as the engine does through
+    // the bootstrap's lines, until it reaches the program's own.
+    if (next.reason === "step" && next.unit === null && !libraryFrame(raw.frames)) {
+      vm?.debugger?.resume("stepInto");
+      return;
+    }
     // An import of a library that does not compile: its compile error, not
     // this stop, says why (errorReports), so let the import fail.
     if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {
@@ -3188,7 +3648,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // The project's run-time type checks: an IDE run only, never a made app.
         ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),
-        library: preludeSource(preludeForms(project.forms), preludeForms(project.userControls)),
+        library: preludeSource(
+          preludeForms(project.forms),
+          preludeForms(project.userControls),
+          project.records,
+        ),
         methods,
         hosts: {
           bindings: [],
@@ -3209,6 +3673,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
+        ...(cb.bindingPushed ? { onPost: bindingPost } : {}),
         ...(debugging
           ? {
               debug: {
@@ -3353,6 +3818,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
         if (launchPaths) launchJoins.push(intent.url);
         else enqueue(async () => void (await joinDocumentNow(intent.url)));
+        return;
+      }
+      // An invite for a form's tray Share (F16 § 7.5): the first Share made
+      // after this joins it instead of hosting. One that arrives once the
+      // form has loaded is reported, not joined (the Share was made at Load).
+      if (intent.kind === "url" && intent.rest.startsWith("join?") && hasAnyTrayShare()) {
+        pendingTrayInvite = intent.url;
+        if (!launchPaths)
+          cb.output({
+            kind: "error",
+            text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",
+          });
         return;
       }
       deliverIntent(program, intent);

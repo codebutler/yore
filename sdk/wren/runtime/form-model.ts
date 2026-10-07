@@ -36,6 +36,14 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
+import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import {
+  newTrayId,
+  parseTrayItem,
+  trayItemRecord,
+  trayKindDefaults,
+  type TrayItemSpec,
+} from "./tray-model.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
@@ -51,18 +59,10 @@ export const FORM_MIN = { width: 100, height: 60 } as const;
 export const USER_CONTROL_MIN = { width: 16, height: 16 } as const;
 export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
-/** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
- *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
-export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+// The name shapes and the parse error live in names.ts (a leaf; see there).
+export { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError };
 /** A stored control type: a Toolbox control's class, or a UserControl's. */
 const CONTROL_NAME_TYPE_RE = CLASS_NAME_RE;
-
-/** Controls and menu items belong to their form (M2): inside the form's code
- *  a lowercase bare name is a send to `this`, and the form's run class has
- *  one getter per control (`button1`), so `button1.text` reaches it; from
- *  anywhere else it is `Forms.Main.button1`. So their names start
- *  lowercase. A trailing `_` marks Wrench's own members (`raise_`, `id_`). */
-export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 export type PropValue = string | number | boolean | null;
 
@@ -207,6 +207,17 @@ export interface ControlSpec {
    *  nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
+  /** Its bound rows (F16 § 5): row key → the formula that drives it. A
+   *  bound row has no stored value (`props` and `binds` are disjoint by
+   *  key); absent: none (the file leaves the key out). */
+  readonly binds?: Readonly<Record<string, BindSpec>>;
+}
+
+/** One bound row: the formula as written (one line, no leading `=`), and
+ *  whether the row writes back to it (`↔`, a cell only). */
+export interface BindSpec {
+  readonly formula: string;
+  readonly twoWay?: true;
 }
 
 /** One item of the form's titlebar menu (F6). The menu is a flat list, like
@@ -247,6 +258,10 @@ export interface FormDoc {
   readonly controls: readonly ControlSpec[];
   /** The titlebar menu's items (F6), flat; siblings in list order. */
   readonly menus: readonly MenuItemSpec[];
+  /** The form's component tray (F16 § 4): the Signals, Computeds and Timers
+   *  it owns, made when it loads and reached from its code by name. Absent:
+   *  none (the file leaves the key out). */
+  readonly tray?: readonly TrayItemSpec[];
   /** The form's whole Wren module. */
   readonly code: string;
 }
@@ -256,10 +271,6 @@ export interface Rect {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-}
-
-export class FormParseError extends Error {
-  override readonly name = "FormParseError";
 }
 
 export function defaultCode(formName: string): string {
@@ -325,6 +336,8 @@ export function validateControlName(
     return `There is already a control named ${name} on ${doc.form.name}.`;
   if (doc.menus.some((m) => !m.separator && m.name === name && m.id !== selfId))
     return `There is already a menu item named ${name} on ${doc.form.name}.`;
+  if ((doc.tray ?? []).some((t) => t.name === name && t.id !== selfId))
+    return `There is already a component named ${name} in ${doc.form.name}'s tray.`;
   if (members.has(name)) return `${doc.form.name}'s code already declares a member named ${name}.`;
   return null;
 }
@@ -449,6 +462,101 @@ export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
   const reason = validateControlName(doc, name, id);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+}
+
+// ── The component tray (F16 § 4) ──────────────────────────────────────────
+// Items share the controls' namespace and are edited like controls: one
+// mutator per Properties row, each returning the same document when nothing
+// changed, so a preview that lands on the current value is no step.
+
+export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined {
+  return doc.tray?.find((t) => t.id === id);
+}
+
+/** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
+ *  can take (a control, menu item or code member already using it skips). */
+export function nextTrayName(kind: string, doc: FormDoc): string {
+  const stem = kind[0]!.toLowerCase() + kind.slice(1);
+  const members = formCodeMembers(doc);
+  for (let n = 1; ; n++) {
+    const name = `${stem}${n}`;
+    if (validateControlName(doc, name, null, members) === null) return name;
+  }
+}
+
+/** A new item of `kind` at the end of the tray, at its rows' defaults. */
+export function addTrayItem(
+  doc: FormDoc,
+  kind: string,
+  options: { readonly name?: string; readonly id?: string } = {},
+): { doc: FormDoc; item: TrayItemSpec } {
+  const name = options.name ?? nextTrayName(kind, doc);
+  const reason = validateControlName(doc, name);
+  if (reason) throw new Error(reason);
+  const item: TrayItemSpec = {
+    id: options.id ?? newTrayId(),
+    kind,
+    name,
+    props: trayKindDefaults(kind),
+  };
+  return { doc: { ...doc, tray: [...(doc.tray ?? []), item] }, item };
+}
+
+function mapTrayItem(doc: FormDoc, id: string, fn: (item: TrayItemSpec) => TrayItemSpec): FormDoc {
+  let changed = false;
+  const tray = (doc.tray ?? []).map((t) => {
+    if (t.id !== id) return t;
+    const next = fn(t);
+    if (next !== t) changed = true;
+    return next;
+  });
+  return changed ? { ...doc, tray } : doc;
+}
+
+export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc {
+  const reason = validateControlName(doc, name, id);
+  if (reason) throw new Error(reason);
+  return mapTrayItem(doc, id, (t) => (t.name === name ? t : { ...t, name }));
+}
+
+/** One row's value: `type`, `of`, `value` and `formula` are the item's own
+ *  text (an empty text drops the key); any other key is one of its kind's
+ *  props. */
+export function setTrayField(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
+  return mapTrayItem(doc, id, (t) => {
+    if (key === "type" || key === "of" || key === "value" || key === "formula") {
+      const text = value === null ? "" : String(value);
+      if ((t[key] ?? "") === text) return t;
+      const { [key]: _was, ...rest } = t;
+      return text ? { ...rest, [key]: text } : rest;
+    }
+    return t.props[key] === value ? t : { ...t, props: { ...t.props, [key]: value } };
+  });
+}
+
+/** Wire `event` of a tray item to `method` (null = unwire it). */
+export function setTrayHandler(
+  doc: FormDoc,
+  id: string,
+  event: string,
+  method: string | null,
+): FormDoc {
+  if (method !== null && !HANDLER_RE.test(method))
+    throw new Error(`${method} is not a method name: letters, digits and underscores.`);
+  return mapTrayItem(doc, id, (t) => {
+    if ((t.handlers?.[event] ?? null) === method) return t;
+    const handlers = withHandler(t.handlers, event, method);
+    const { handlers: _old, ...base } = t;
+    return handlers ? { ...base, handlers } : base;
+  });
+}
+
+export function removeTrayItems(doc: FormDoc, ids: readonly string[]): FormDoc {
+  const wanted = new Set(ids);
+  const tray = (doc.tray ?? []).filter((t) => !wanted.has(t.id));
+  if (tray.length === (doc.tray ?? []).length) return doc;
+  const { tray: _old, ...rest } = doc;
+  return tray.length ? { ...rest, tray } : rest;
 }
 
 // ── Shared handlers ───────────────────────────────────────────────────────
@@ -935,6 +1043,38 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
   );
 }
 
+/** The formula bound to a control's row, or null. */
+export function bindOf(control: ControlSpec, key: string): BindSpec | null {
+  return control.binds?.[key] ?? null;
+}
+
+/** Bind a control's row to a formula (its stored value goes back to the
+ *  type's default: a bound row has none), or unbind it (`null`: the row
+ *  keeps the default, as Unbind restores it). */
+export function setBind(doc: FormDoc, id: string, key: string, bind: BindSpec | null): FormDoc {
+  return mapControl(doc, id, (c) => {
+    const was = c.binds?.[key] ?? null;
+    if (bind === null) {
+      if (!was) return c;
+      const { [key]: _gone, ...rest } = c.binds ?? {};
+      const { binds: _old, ...base } = c;
+      return Object.keys(rest).length ? { ...base, binds: rest } : base;
+    }
+    const next: BindSpec = bind.twoWay
+      ? { formula: bind.formula, twoWay: true }
+      : { formula: bind.formula };
+    if (was && was.formula === next.formula && (was.twoWay ?? false) === (next.twoWay ?? false))
+      return c;
+    const fallback = builtinControlType(c.type)?.defaultProps(c.name)[key];
+    const { [key]: _value, ...props } = c.props;
+    return {
+      ...c,
+      props: fallback === undefined ? props : { ...props, [key]: fallback },
+      binds: { ...c.binds, [key]: next },
+    };
+  });
+}
+
 export type FormPropKey = keyof FormSpec;
 
 /** Width/height are clamped to `FORM_MIN`; controls that no longer fit are
@@ -1321,6 +1461,18 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
     ...(c.handlers && Object.keys(c.handlers).length
       ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
       : {}),
+    ...(c.binds && Object.keys(c.binds).length
+      ? {
+          binds: Object.fromEntries(
+            Object.entries(c.binds)
+              .sort()
+              .map(([key, b]) => [
+                key,
+                b.twoWay ? { formula: b.formula, twoWay: true } : b.formula,
+              ]),
+          ),
+        }
+      : {}),
     props: yamlProps(c),
   };
 }
@@ -1343,6 +1495,7 @@ export function formRecord(doc: FormDoc): YamlRecord {
   return {
     form: formSpecRecord(doc.form),
     controls: doc.controls.map((c) => controlRecord(c, isFlowed(doc, c.id))),
+    ...(doc.tray?.length ? { tray: doc.tray.map(trayItemRecord) } : {}),
     menus: doc.menus.map(menuRecord),
     code: doc.code,
   };
@@ -1447,8 +1600,26 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
     ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
+    ...parseBinds(raw.binds, `${at}.binds`),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
   };
+}
+
+/** `binds:` — a one-way formula as a string, a two-way one as a map. */
+function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSpec> } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const binds: Record<string, BindSpec> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") binds[key] = { formula: value };
+    else if (isRecord(value) && typeof value.formula === "string")
+      binds[key] =
+        value.twoWay === true
+          ? { formula: value.formula, twoWay: true }
+          : { formula: value.formula };
+    else throw new FormParseError(`${what}.${key} must be a formula, or { formula, twoWay }.`);
+  }
+  return Object.keys(binds).length ? { binds } : {};
 }
 
 function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
@@ -1588,8 +1759,20 @@ export function parseFormRecord(
     const { parent: _dropped, ...rest } = m;
     return rest;
   });
+  // The component tray (F16 § 4): ids and names share the controls'.
+  const rawTray = raw.tray ?? [];
+  if (!Array.isArray(rawTray)) throw new FormParseError(`${at}tray must be an array.`);
+  const tray: TrayItemSpec[] = rawTray.map((entry: unknown, i) =>
+    parseTrayItem(entry, `${at}tray[${i}]`),
+  );
+  for (const t of tray) {
+    if (ids.has(t.id)) throw new FormParseError(`Duplicate id "${t.id}".`);
+    ids.add(t.id);
+    if (controls.some((c) => c.name === t.name) || tray.some((o) => o !== t && o.name === t.name))
+      throw new FormParseError(`Two things on ${form.name} are named "${t.name}".`);
+  }
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return { form, controls, menus, code };
+  return { form, controls, ...(tray.length ? { tray } : {}), menus, code };
 }
 
 // ── Presentation helpers (pure) ───────────────────────────────────────────
@@ -1632,9 +1815,9 @@ export function sameRecord(a: object, b: object): boolean {
 }
 
 function sameControl(a: ControlSpec, b: ControlSpec): boolean {
-  const { props: pa, ...ra } = a;
-  const { props: pb, ...rb } = b;
-  return sameRecord(ra, rb) && sameRecord(pa, pb);
+  const { props: pa, binds: ba, ...ra } = a;
+  const { props: pb, binds: bb, ...rb } = b;
+  return sameRecord(ra, rb) && sameRecord(pa, pb) && JSON.stringify(ba) === JSON.stringify(bb);
 }
 
 export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
@@ -1657,12 +1840,22 @@ export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
     menuList.length === prev.menus.length && menuList.every((m, i) => m === prev.menus[i])
       ? prev.menus
       : menuList;
+  const trayBefore = new Map((prev.tray ?? []).map((t) => [t.id, t]));
+  const trayList = (next.tray ?? []).map((t) => {
+    const was = trayBefore.get(t.id);
+    return was && sameRecord(was, t) ? was : t;
+  });
+  const tray =
+    trayList.length === (prev.tray ?? []).length && trayList.every((t, i) => t === prev.tray![i])
+      ? prev.tray
+      : trayList;
   if (
     form === prev.form &&
     controls === prev.controls &&
     menus === prev.menus &&
+    tray === prev.tray &&
     next.code === prev.code
   )
     return prev;
-  return { ...next, form, controls, menus };
+  return { ...next, form, controls, menus, ...(tray?.length ? { tray } : {}) };
 }

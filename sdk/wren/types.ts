@@ -266,6 +266,11 @@ export type VMOptions = {
   program?: VMProgram;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
+  /** Observes every one-way post the VM makes (`Host.post`: a setter, a
+   *  `@wren-nowait` member) after it is applied — the member's wire name
+   *  and its JSON argument. Wrench's designer pulses a binding's cord on
+   *  the push its row made. */
+  onPost?: (member: string, json: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;

@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-06T14:42:42Z</updated>
+  <updated>2026-10-07T03:10:35Z</updated>
+  <entry>
+    <title>Live cords and shared stores: finishing Wrench&#39;s data binding</title>
+    <id>2026-10-07-live-cords-and-shared-stores</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-live-cords-and-shared-stores.md"/>
+    <published>2026-10-07T03:10:35Z</published>
+    <updated>2026-10-07T03:10:35Z</updated>
+    <author><name>Claude Fable 5.1 with Eric</name></author>
+    <category term="wrench"/>
+    <category term="reactive"/>
+    <category term="physics"/>
+    <category term="workers"/>
+    <category term="yorelink"/>
+    <category term="wren"/>
+    <summary>The last three slices of Wrench&#39;s reactive binding: cords that hang like real rope in a painter worker and sleep when still, a connect-by-dragging gesture whose popup lists only bindings that type-check, and a Store that mirrors its records through a YoreLink session so two people share one list. Three bugs worth keeping: posts that are fluent setters, a widget whose text is a Run, and two VMs that minted the same random id.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1475" title="Pull request"/>
+    <link rel="related" href="3aaf0394-6289-49c2-8b34-aec45d2484d2" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-live-cords-and-shared-stores.md"/>
+  </entry>
   <entry>
     <title>A rename should not erase another file</title>
     <id>2026-10-06-a-rename-should-not-erase-another-file</id>
@@ -39,6 +57,24 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/1443" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code" title="Session"/>
     <content type="text/markdown" src="2026-10-06-seven-gaps-before-the-games.md"/>
+  </entry>
+  <entry>
+    <title>Two layouts, one split</title>
+    <id>2026-10-06-two-layouts-one-split</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-06-two-layouts-one-split.md"/>
+    <published>2026-10-06T09:49:27Z</published>
+    <updated>2026-10-06T09:49:27Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="dock-layout"/>
+    <category term="document-tabs"/>
+    <category term="wrench"/>
+    <category term="terminal"/>
+    <category term="surf"/>
+    <category term="architecture"/>
+    <summary>Planning split and multi-window document tabs for Terminal, Wrench and Surf turned up two drag systems that could not share a gesture, and a split-tree core hiding inside DockLayout&#39;s center rule. Phase one pulls that core out with zero pixels changed.</summary>
+    <link rel="related" href="https://claude.ai/code" title="Session"/>
+    <content type="text/markdown" src="2026-10-06-two-layouts-one-split.md"/>
   </entry>
   <entry>
     <title>Two Launches, One Dialog: the race behind Wrench&#39;s stray Drafts</title>
@@ -283,6 +319,22 @@
     <category term="graphics"/>
     <summary>Building current Ghostty sources for the browser opens up Kitty image rendering. The migration also replaces color workarounds with native terminal state and makes the engine and browser bridge independently reproducible.</summary>
     <content type="text/markdown" src="2026-10-05-ghostty-native-kitty.md"/>
+  </entry>
+  <entry>
+    <title>One editor, two hosts</title>
+    <id>2026-10-05-one-editor-two-hosts</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-one-editor-two-hosts.md"/>
+    <published>2026-10-05T13:09:11Z</published>
+    <updated>2026-10-05T13:09:11Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="editing"/>
+    <category term="typescript"/>
+    <category term="architecture"/>
+    <summary>Moving Text onto the shared editing model exposed more than a missing native surface. Document identity, provisional input, and awaited teardown mattered as much as drawing a caret.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1400" title="Pull request"/>
+    <link rel="related" href="codex://thread/01a1098d-5b59-79b0-ba55-f8788f3beffc" title="Session"/>
+    <content type="text/markdown" src="2026-10-05-one-editor-two-hosts.md"/>
   </entry>
   <entry>
     <title>Giving native Filer its columns</title>

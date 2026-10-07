@@ -2261,7 +2261,7 @@ export class Widget extends WidgetNode {
 
   /** Follows a signal with whether the widget shows (true) or is hidden. */
   bindVisible(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.hidden(!value.get())));
+    return this.own(effect(() => this.visible(value.get())));
   }
 
   /** Follows a signal with whether the widget is hidden. */

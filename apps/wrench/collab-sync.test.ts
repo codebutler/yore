@@ -181,6 +181,29 @@ describe("Wrench collaboration — sync", () => {
     converged(host, peer);
   });
 
+  test("a bound row and a tray item sync: bind, two-way, unbind, and a component added (F16)", () => {
+    const { host, peer } = session();
+    const label = place(form(host), "Label");
+    const id = form(host).addTrayItem("Signal", "count")!;
+    expect(form(peer).doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "count" }]);
+    form(host).selectObject(id);
+    form(host).editProperty({ key: "value", value: "0", phase: "commit" });
+    expect(form(peer).doc.get().tray![0]!.value).toBe("0");
+    form(host).selection.set([label.id]);
+    expect(form(host).bindFormula("text", '"%(count.value) left"', false)).toBeNull();
+    expect(control(form(peer), "label1").binds).toEqual({
+      text: { formula: '"%(count.value) left"' },
+    });
+    expect(form(host).bindFormula("text", "count", true)).toBeNull();
+    expect(control(form(peer), "label1").binds).toEqual({
+      text: { formula: "count", twoWay: true },
+    });
+    form(peer).selection.set([control(form(peer), "label1").id]);
+    expect(form(peer).unbind("text")).toBeNull();
+    expect(control(form(host), "label1").binds).toBeUndefined();
+    converged(host, peer);
+  });
+
   test("a remote code edit does not cancel a local Properties preview", () => {
     const { host, peer } = session();
     const button = place(form(host), "Button");
@@ -561,5 +584,42 @@ describe("Wrench collaboration — menus (F6)", () => {
     expect(form(peer).history.undo()).toBe(true);
     expect(menu(form(host), "file").enabled).toBe(true);
     converged(host, peer);
+  });
+});
+
+describe("Records in the shared document (F16 § 3, decision 12)", () => {
+  test("a Record's name, fields and rules round-trip through the Y.Doc; a remove drops it", () => {
+    const { host } = session();
+    const todo = {
+      id: "r_todo",
+      name: "Todo",
+      fields: [
+        { name: "text", type: "String" },
+        { name: "done", type: "Bool", default: "false" },
+      ],
+      rules: [{ when: 'text.value.trim() != ""', message: "A todo needs text." }],
+    };
+    const withRecord: ProjectDoc = { ...host.snapshot(), records: [todo] };
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, withRecord);
+    expect(readProject(ydoc)!.records).toEqual([todo]);
+    // A field edit rewrites only the Record's fields; the order stays.
+    const edited: ProjectDoc = {
+      ...withRecord,
+      records: [
+        {
+          ...todo,
+          fields: [...todo.fields, { name: "due", type: "String or Null", default: "null" }],
+        },
+      ],
+    };
+    writeProject(ydoc, withRecord, edited);
+    expect(readProject(ydoc)!.records[0]!.fields.map((f) => f.name)).toEqual([
+      "text",
+      "done",
+      "due",
+    ]);
+    writeProject(ydoc, edited, { ...edited, records: [] });
+    expect(readProject(ydoc)!.records).toEqual([]);
   });
 });

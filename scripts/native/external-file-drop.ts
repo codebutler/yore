@@ -1,12 +1,19 @@
-import { open } from "node:fs/promises";
+import { open, readdir, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import type { ExternalDropFile } from "../../sdk/platform/renderer/file-transfer-contract.ts";
 
 export async function readDroppedFile(path: string): Promise<ExternalDropFile> {
+  const info = await lstat(path);
+  if (info.isSymbolicLink()) throw new Error(`Symbolic links cannot be imported: ${path}`);
+  if (info.isDirectory()) {
+    const children: ExternalDropFile[] = [];
+    for (const name of await readdir(path)) children.push(await readDroppedFile(join(path, name)));
+    return { name: basename(path), children };
+  }
   // Validate and read the same descriptor. O_NONBLOCK prevents a raced-in
   // FIFO from hanging admission before fstat can reject it.
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     if (!(await file.stat()).isFile())
       throw new Error(`Only regular file drops are supported: ${path}`);

@@ -817,7 +817,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return move(srcPath, dstPath);
   }
 
-  // Copy a single file from src to dst. Unlike move, copy works across
+  // Copy a file or directory from src to dst. Unlike move, copy works across
   // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
   // Box. Source need not be writable (read-only mounts are valid sources);
   // destination must be writable.
@@ -829,8 +829,56 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
     }
     if (rec.type === "folder") {
-      // Folder copy would require recursion. Not in scope yet.
-      throw new YoreError("Cannot copy folders", "EISDIR");
+      if (srcPath === "/" || dstPath === srcPath || dstPath.startsWith(srcPath + "/"))
+        throw new YoreError("Cannot copy a folder into itself", "EINVAL");
+      if (await stat(dstPath)) throw new YoreError(`Destination exists: ${dstPath}`, "EEXIST");
+      // Build a private sibling first. Publication uses the destination backend's
+      // no-overwrite rename, so an intervening creator cannot lose its data.
+      const parent = dstPath.slice(0, dstPath.lastIndexOf("/")) || "/";
+      const staging = `${parent === "/" ? "" : parent}/.copy-${crypto.randomUUID()}`;
+      const rootPayload = { ...rec };
+      for (const key of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"])
+        delete rootPayload[key];
+      const root = await write(staging, rootPayload);
+      try {
+        async function populate(source: string, destination: string): Promise<void> {
+          for (const child of await list(source)) {
+            if (!child.path) throw new YoreError("Directory child has no path", "EINVAL");
+            const name = child.path.slice(source.length + (source === "/" ? 0 : 1));
+            if (!name || name.includes("/") || name === "." || name === "..")
+              throw new YoreError(`Invalid directory child: ${child.path}`, "EINVAL");
+            const target = `${destination}/${name}`;
+            if (child.type === "folder") {
+              const payload = { ...child };
+              for (const key of [
+                "id",
+                "path",
+                "parent",
+                "parentId",
+                "writable",
+                "modifiedAt",
+                "name",
+              ])
+                delete payload[key];
+              await write(target, payload);
+              await populate(child.path, target);
+            } else await copy(child.path, target);
+          }
+        }
+        await populate(srcPath, staging);
+        return await renameById(root.id!, {
+          name: dstPath.slice(dstPath.lastIndexOf("/") + 1),
+          overwrite: false,
+        });
+      } catch (error) {
+        try {
+          const ownedPath = await pathFor(root.id!);
+          if (ownedPath === staging) await remove(staging);
+        } catch (cleanup) {
+          throw new AggregateError([error, cleanup], "Directory copy and cleanup failed");
+        }
+        throw error;
+      }
     }
     // Strip dispatcher-stamped + inode-specific fields. Keep the actual
     // payload (body, type, creator, icon, etc.).
@@ -842,12 +890,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // folders) carry no blob/body/file on the record — fetch the bytes so
     // the copy actually has content.
     if (
+      payload.type !== "alias" &&
       !(payload.blob instanceof Blob) &&
       !Array.isArray(payload.blobs) &&
-      payload.body == null &&
-      !payload.file
+      payload.body == null
     ) {
-      payload.blob = await readBlob(srcPath);
+      const blob = await readBlob(srcPath);
+      if (!blob) throw new YoreError(`Cannot read file bytes: ${srcPath}`, "EIO");
+      payload.blob = blob;
+      delete payload.file;
     }
     return write(dstPath, payload);
   }

@@ -13,10 +13,11 @@ import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
+import { constructorsOf, implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
+import { FileWatch } from "../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
@@ -82,6 +83,7 @@ import {
   type EventRoute,
   type ObjectRef,
 } from "./prelude.ts";
+import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   STARTUP_MAIN,
   projectSource,
@@ -208,13 +210,22 @@ export interface TestRun {
    *  whose code made it). Nothing ticks by itself: see `tick`. */
   timers(): {
     readonly id: number;
-    readonly kind: "every" | "after";
+    readonly kind: "every" | "after" | "timer";
     readonly ms: number;
     readonly enabled: boolean;
     readonly formId: string | null;
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
+  /** Another program writes a file: `files` takes it and every Files.watch
+   *  over its folder hears a write at the path. */
+  writeFile(path: string, text: string): Promise<void>;
+  /** A tray Store's history as its window's History panel last heard it
+   *  (F16 § 10.5): null until the Store posted one. */
+  storeHistory(formId: string, trayId: string): unknown;
+  /** A tray Share's session as the VM last posted it (`wrench.share`):
+   *  invite, role, state, hostName, members. */
+  share(formId: string, trayId: string): unknown;
   /** A PictureBox's picture as it last committed it (the PictureCommand[]
    *  its canvas shows), by control name: its drawing is committed a moment
    *  after the last draw call, so this waits for it. */
@@ -251,9 +262,10 @@ export interface TestRun {
   /** Send toolkit input into a shown window (the widget `event.id` is in),
    *  as its renderer would, then run the blocks it fired. */
   emit(event: WidgetEvent): Promise<number>;
-  /** A mouse click on a widget in a shown window (a checkbox's through the
-   *  shared check executor, as a real click), then the blocks it fired. */
-  click(widget: WidgetNode): Promise<number>;
+  /** A mouse click on a widget in a shown window, or on a loaded form's
+   *  control (by name or id) — a checkbox's through the shared check
+   *  executor, as a real click — then the blocks and handlers it fired. */
+  click(widget: WidgetNode | string): Promise<number>;
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
@@ -271,6 +283,10 @@ export interface TestRun {
   ref(name: string): ObjectRef;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
+  /** The user types `text` into a text control (by name or id): its value,
+   *  then the input event its widget reports — what a linked cell hears —
+   *  then the blocks and handlers it fired. */
+  input(name: string, text: string): Promise<number>;
   /** Pick a menu item (by name) on its form, the way a titlebar click or
    *  its shortcut does; returns the interpret's result code. */
   menu(name: string): Promise<number>;
@@ -302,6 +318,10 @@ export interface TestRun {
   /** Property `key` (its text by default) of control `name` on run form
    *  `formId` (a copy's included). */
   controlOf(formId: string, name: string, key?: string): PropValue;
+  /** A Repeater's rows now (by the Repeater's name), in order: each row's
+   *  controls' ids by their template names (`fire(rows[0].removeButton,
+   *  "Click")`, `get(rows[1].doneBox, "checked")`). */
+  rows(repeater: string): Record<string, string>[];
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -350,42 +370,115 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   function buildForm(f: { readonly id: string; readonly doc: FormDoc }, mount = true): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
-    const built = new Map<string, Widget>();
-    const instances = new Map<string, AnyControlInstance>();
-    // Its UserControls are parts of it (runtime.ts's formControls).
-    const kinds = runControls(
-      p,
-      (unit, props, context) => embedPart(f.id, unit, props, context),
-      libraryUnits,
-    );
-    for (const c of f.doc.controls) {
-      const kind = kinds.type(c.type);
-      const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
-      instance.widget.absolute().move(c.x, c.y, c.width, c.height);
-      built.set(c.id, instance.widget);
-      instances.set(c.id, instance);
-      keep({ spec: c, instance, formId: f.id });
-      // Names belong to their form (M2): `Form2.button1` names that form's;
-      // a bare name, the first form's that has one. A copy's are reached
-      // through `copies()`.
-      if (!isDefaultCopy(f.id)) continue;
-      byName.set(`${f.doc.form.name}.${c.name}`, c);
-      if (!byName.has(c.name)) byName.set(c.name, c);
-    }
-    // A control goes in its container's slot (a SplitView's pane, a
-    // UserControl's slot, F15.6), else its container, else the form.
-    const frameOf = (c: ControlSpec): Widget => {
-      if (!c.parent) return root;
-      const slot = slotOf(controlById(f.doc, c.parent) ?? undefined, c.slot);
-      return (slot === null ? null : instances.get(c.parent)?.slot?.(slot)) ?? built.get(c.parent)!;
-    };
-    for (const c of f.doc.controls) frameOf(c).child(built.get(c.id)!);
+    // A Repeater's template controls are built per row (repeaterRows).
+    const doc = withoutTemplates(f.doc);
+    buildControls(f.id, doc, root);
     if (!mount) return;
     widgetKernel(root).mount(renderer, `form:${f.id}`);
     const tree = renderer.mounts.at(-1)!;
     trees.set(f.id, tree);
     // A part's controls are in its host's window.
     for (const part of partsOf(f.id)) trees.set(part, tree);
+  }
+  /** Build `doc`'s controls into `root` as form `formId`'s (a form's own,
+   *  or one Repeater row's). */
+  function buildControls(formId: string, doc: FormDoc, root: Box): void {
+    const built = new Map<string, Widget>();
+    const instances = new Map<string, AnyControlInstance>();
+    // Its UserControls are parts of it (runtime.ts's formControls).
+    const kinds = runControls(
+      p,
+      (unit, props, context) => embedPart(formId, unit, props, context),
+      libraryUnits,
+    );
+    for (const c of doc.controls) {
+      const kind = kinds.type(c.type);
+      const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
+      instance.widget.absolute().move(c.x, c.y, c.width, c.height);
+      built.set(c.id, instance.widget);
+      instances.set(c.id, instance);
+      keep({ spec: c, instance, formId });
+      // Names belong to their form (M2): `Form2.button1` names that form's;
+      // a bare name, the first form's that has one. A copy's are reached
+      // through `copies()`. A row's controls have no form-wide name.
+      if (!isDefaultCopy(formId) || rowOfControl.has(c.id)) continue;
+      byName.set(`${doc.form.name}.${c.name}`, c);
+      if (!byName.has(c.name)) byName.set(c.name, c);
+    }
+    // A control goes in its container's slot (a SplitView's pane, a
+    // UserControl's slot, F15.6), else its container, else the form.
+    const frameOf = (c: ControlSpec): Widget => {
+      if (!c.parent) return root;
+      const slot = slotOf(controlById(doc, c.parent) ?? undefined, c.slot);
+      return (slot === null ? null : instances.get(c.parent)?.slot?.(slot)) ?? built.get(c.parent)!;
+    };
+    for (const c of doc.controls) frameOf(c).child(built.get(c.id)!);
+  }
+  // ── Repeater rows (F16 § 6): runtime.ts's repeaterRows, over the maps ──
+  interface TestRow {
+    readonly key: number;
+    readonly host: Box;
+    readonly controls: readonly ControlSpec[];
+  }
+  interface TestRepeater {
+    readonly formId: string;
+    readonly designed: string;
+    readonly id: string;
+    readonly rows: Map<number, TestRow>;
+    order: readonly number[];
+  }
+  const repeaters = new Map<string, TestRepeater>();
+  const rowOfControl = new Map<string, { readonly state: TestRepeater; readonly key: number }>();
+  function repeaterRows(
+    formId: string,
+    designed: string,
+    keys: readonly number[],
+  ): [number, Record<string, ObjectRef>][] {
+    const id = copyObjectId(formId, designed);
+    const repeater = all.get(id);
+    const doc = forms.get(formId)?.doc;
+    if (!repeater || !doc) throw new Error("That Repeater is not on a loaded form.");
+    const stateKey = `${formId}/${id}`;
+    let state = repeaters.get(stateKey);
+    if (!state) {
+      state = { formId, designed, id, rows: new Map(), order: [] };
+      repeaters.set(stateKey, state);
+    }
+    const wanted = new Set(keys);
+    for (const [key, row] of state.rows)
+      if (!wanted.has(key)) {
+        for (const c of row.controls) {
+          all.delete(c.id);
+          rowOfControl.delete(c.id);
+        }
+        row.host.dispose();
+        state.rows.delete(key);
+      }
+    const extent = templateExtent(doc.controls, repeater.spec);
+    const across = repeater.instance.get("direction") === "row";
+    const size = across
+      ? { width: extent.width, height: repeater.spec.height }
+      : { width: repeater.spec.width, height: extent.height };
+    const made: [number, Record<string, ObjectRef>][] = [];
+    for (const key of keys) {
+      if (state.rows.has(key)) continue;
+      const row = rowDoc(doc, id, rowSuffix(key), size);
+      // Each row control is known as a row's before it is built, so it
+      // takes no form-wide name.
+      for (const c of row.controls) rowOfControl.set(c.id, { state, key });
+      const host = new Box().relative().flexNone().w(size.width).h(size.height).clip();
+      buildControls(formId, row, host);
+      const refs: Record<string, ObjectRef> = {};
+      for (const c of row.controls) {
+        wireControl(all.get(c.id)!);
+        if (c.name) refs[c.name] = widgetRef(all.get(c.id)!);
+      }
+      state.rows.set(key, { key, host, controls: row.controls });
+      made.push([key, refs]);
+    }
+    state.order = [...keys];
+    repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
+    return made;
   }
   const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
     p.forms.map((f) => [f.id, f]),
@@ -534,6 +627,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  /** Files.watch blocks: fired by `writeFile` (an outside write). */
+  const watches: {
+    prefix: string;
+    fn: WrenCallback<{ change: { path: string } }>;
+    active: boolean;
+  }[] = [];
+  /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
+  const storeHistories = new Map<string, unknown>();
+  /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
+  const shares = new Map<string, unknown>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
   /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
   const fileTypes = new Map<string, string>(
@@ -575,41 +678,52 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   // A Timers double on a clock that never fires by itself: `tick` runs one
   // (sdk/std/timers.ts's semantics: an `after` runs once, a cancelled or paused
   // timer does not tick). Each timer belongs to the form whose code made it.
+  // A `Timer.new` (a form's component tray, F16 § 4) is one too — kind
+  // "timer" — and its Tick reaches the blocks `onTick` was given.
   interface FakeTimer {
     readonly id: number;
-    readonly kind: "every" | "after";
+    readonly kind: "every" | "after" | "timer";
     ms: number;
     enabled: boolean;
     live: boolean;
     readonly formId: string | null;
-    readonly fn: WrenCallback<Record<string, never>>;
+    readonly fn: WrenCallback<Record<string, never>> | null;
+    readonly ticks: ((args: Record<string, unknown>) => void)[];
+    instance?: Instance<typeof Timer>;
   }
   const userTimers: FakeTimer[] = [];
   let timerSerial = 0;
   let blockForm: string | null = null;
   const makeTimer = (
-    kind: "every" | "after",
+    kind: FakeTimer["kind"],
     ms: number,
-    fn: WrenCallback<Record<string, never>>,
+    fn: WrenCallback<Record<string, never>> | null,
+    enabled = true,
   ): Instance<typeof Timer> => {
     const t: FakeTimer = {
       id: ++timerSerial,
       kind,
       ms,
-      enabled: true,
+      enabled,
       live: true,
       formId: currentForm,
       fn,
+      ticks: [],
     };
     userTimers.push(t);
-    return instanceOf(Timer, {
+    t.instance = instanceOf(Timer, {
       props: {
         interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
         enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
       methods: { cancel: () => void (t.live = false) },
-      events: {},
+      events: {
+        Tick: (fire: (args: Record<string, unknown>) => void) => {
+          t.ticks.push(fire);
+        },
+      },
     });
+    return t.instance;
   };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
   let blockRun: Promise<number> = Promise.resolve(0);
@@ -724,18 +838,27 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       : {}),
   });
   let debug: WrenDebugger | undefined;
+  /** The generated lines before the project's first unit (the forms' base
+   *  classes): a step that lands there steps on, as runtime.ts does. */
+  let prefixLines = 0;
   const vm = await createTestVM({
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),
     ...(stepInto
       ? {
           thread: "worker" as const,
-          debug: { onPause: (pause: WrenDebugPause) => stepInto(pause, debug!) },
+          debug: {
+            onPause: (pause: WrenDebugPause) => {
+              if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
+                debug!.resume("stepInto");
+              else stepInto(pause, debug!);
+            },
+          },
         }
       : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls)),
+    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
@@ -747,6 +870,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return widgetRef(all.get(id)!);
       }),
       "wrench.newInstance": json((docId: string) => newCopy(docId)),
+      "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
+        repeaterRows(fid, designed, keys),
+      ),
       // runtime.ts's forwardPart / raiseFromPart.
       "wrench.forward": json((fid: string, name: string, value?: PropValue) => {
         const part = forms.get(fid)!;
@@ -820,6 +946,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return null;
       }),
       "wrench.hostStep": json(() => null),
+      // A tray Store's history timeline (F16 § 10.5): kept per form and tray
+      // item, for a test to read (storeHistory).
+      "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
+        storeHistories.set(`${fid}/${id}`, timeline);
+        return null;
+      }),
+      // A tray Share's session as the VM posts it (F16 § 7.5): kept per
+      // form and tray item, for a test to read (share).
+      "wrench.share": json((fid: string, id: string, state: unknown) => {
+        shares.set(`${fid}/${id}`, state);
+        return null;
+      }),
+      // A tray Share with no invite of its own: a test run is never opened
+      // with one, so it hosts.
+      "wrench.invite": json(() => null),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
@@ -904,6 +1045,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             fileTypes.set(path, "txt");
             return { path, id: "v_1", type: "txt", body: text };
           },
+          // A watch hears what `writeFile` (the test's "another program")
+          // writes under its prefix; the run's own writes are not reported.
+          watch: ({ prefix, fn }) => {
+            const w = { prefix, fn, active: true };
+            watches.push(w);
+            return instanceOf(FileWatch, {
+              props: { active: { get: () => w.active } },
+              methods: { cancel: () => void (w.active = false) },
+            });
+          },
           // A record written whole (a made app's own file type), a folder,
           // and a folder's listing: what Sticky Notes uses.
           write: ({ path, record }) => {
@@ -958,6 +1109,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         stub(Timers, {
           every: ({ ms, fn }) => makeTimer("every", ms, fn),
           after: ({ ms, fn }) => makeTimer("after", ms, fn),
+        }),
+        constructorsOf(Timer, {
+          new: ({ spec }) =>
+            makeTimer(spec.once ? "after" : "timer", spec.interval, null, spec.enabled ?? true),
         }),
         stub(AppsDesc, {
           tell: ({ id, verb, args }) => {
@@ -1103,6 +1258,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           ? { serial: nextSerial }
           : {};
     currentForm = formId;
+    // A Repeater row's event carries its row (F16 § 6.4).
+    const row = rowOfControl.get(c.spec.id);
+    const row_ = row
+      ? {
+          row_: {
+            repeater: row.state.designed,
+            key: row.key,
+            index: row.state.order.indexOf(row.key),
+          },
+        }
+      : {};
     runs.push(
       vm.interpret(
         eventSource(formId, rt, {
@@ -1110,6 +1276,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           sample_: sample ?? "Event",
           fields_: fields ?? null,
           ...extra,
+          ...row_,
         } as EventData),
         { library: true },
       ),
@@ -1299,7 +1466,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       },
     })),
   };
-  const compiled = await vm.interpret(projectSource(runnable).source);
+  const source = projectSource(runnable);
+  prefixLines = source.prefixLines;
+  const compiled = await vm.interpret(source.source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
     const cls = findClass(outline(f.doc.code), f.doc.form.name);
@@ -1381,6 +1550,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     clipboard,
     calls,
+    async writeFile(path, text) {
+      files.set(path, text);
+      fileTypes.set(path, /\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "txt");
+      const folder = path.slice(0, path.lastIndexOf("/")) || "/";
+      for (const w of watches.slice())
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
+          await w.fn({ change: { path } });
+      await settled();
+    },
+    share(formId, trayId) {
+      return shares.get(`${formId}/${trayId}`) ?? null;
+    },
+    storeHistory(formId, trayId) {
+      return storeHistories.get(`${formId}/${trayId}`) ?? null;
+    },
     printed,
     tones,
     audio,
@@ -1429,13 +1613,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       shown.renderer.emit(event);
       return settled();
     },
-    async click(widget) {
+    async click(target) {
+      const widget = typeof target === "string" ? all.get(idOf(target))!.instance.widget : target;
       const shown = windows.find((w) => contains(w.window, widget.id));
-      if (!shown) throw new Error(`no shown window holds widget ${widget.id}`);
+      // A form's control: its form's tree (a row's control is in its
+      // Repeater's form).
+      const onForm = shown
+        ? null
+        : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      const emit = (event: WidgetEvent) =>
+        shown ? shown.renderer.emit(event) : renderer.emit(event, trees.get(onForm![0])!);
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
-        const inputs = shown.renderer.mounts.at(-1)!.inputs;
+        const inputs = shown ? shown.renderer.mounts.at(-1)!.inputs : trees.get(onForm![0])!.inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
           pointerId: 1,
@@ -1466,7 +1658,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
           });
       } else
-        shown.renderer.emit({
+        emit({
           type: "press",
           id: widget.id,
           button: 0,
@@ -1499,7 +1691,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       if (t.kind === "after") t.live = false;
       blockRun = Promise.resolve(0);
       blockForm = t.formId;
-      t.fn({});
+      t.fn?.({});
+      for (const fire of t.ticks) fire({ e: { source: t.instance } });
       blockForm = null;
       return blockRun;
     },
@@ -1535,6 +1728,19 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     modalDo(action) {
       pending.push(action);
     },
+    rows(repeater) {
+      const id = idOf(repeater);
+      const state = [...repeaters.values()].find((r) => r.id === id);
+      if (!state) return [];
+      return state.order.map((key) =>
+        Object.fromEntries(
+          state.rows
+            .get(key)!
+            .controls.filter((c) => c.name)
+            .map((c) => [c.name, c.id]),
+        ),
+      );
+    },
     get(name, key) {
       const c = all.get(idOf(name))!;
       const w = c.instance.widget;
@@ -1547,6 +1753,20 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     ref: (name) => widgetRef(all.get(idOf(name))!),
     type(name, key, value) {
       all.get(idOf(name))!.instance.set(key, value);
+    },
+    async input(name, text) {
+      const control = all.get(idOf(name))!;
+      control.instance.set("value", text);
+      const widget = control.instance.widget;
+      const shown = windows.find((w) => contains(w.window, widget.id));
+      const onForm = shown
+        ? null
+        : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      const event = { type: "input" as const, id: widget.id, value: text };
+      if (shown) shown.renderer.emit(event);
+      else renderer.emit(event, trees.get(onForm![0])!);
+      return settled();
     },
     popups,
     async menu(name) {

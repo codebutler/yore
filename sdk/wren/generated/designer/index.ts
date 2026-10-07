@@ -26,6 +26,7 @@ import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
 import { DesignSurfaceDesign } from "./DesignSurface.ts";
 import { DockLayoutDesign } from "./DockLayout.ts";
+import { DocumentLayoutDesign } from "./DocumentLayout.ts";
 import { DocumentTabsDesign } from "./DocumentTabs.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
@@ -72,6 +73,7 @@ import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
+import { RepeaterDesign } from "./Repeater.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
 import { SearchFieldDesign } from "./SearchField.ts";
@@ -102,6 +104,7 @@ import { TabsDesign } from "./Tabs.ts";
 import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
+import { TimerDesign } from "./Timer.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
@@ -141,6 +144,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   DataTableDesign,
   DesignSurfaceDesign,
   DockLayoutDesign,
+  DocumentLayoutDesign,
   DocumentTabsDesign,
   DotDesign,
   EmptyStateDesign,
@@ -187,6 +191,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ProgressDesign,
   PropertyGridDesign,
   RadioDesign,
+  RepeaterDesign,
   RichTextEditorDesign,
   RowDesign,
   SearchFieldDesign,
@@ -217,6 +222,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TerminalSurfaceDesign,
   TextAreaDesign,
   ThrobberDesign,
+  TimerDesign,
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,

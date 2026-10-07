@@ -68,6 +68,22 @@ export interface DesignHandleDoubleClick {
   /** Whether the handle sizes the height. */
   readonly height: boolean;
 }
+/** A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag
+ *  from an item pulls a rope the app binds with. Points are in the surface's
+ *  frame. */
+export interface DesignConnect {
+  /** The item the drag started on. */
+  readonly from: string;
+  /** "begin" once the drag passes the threshold, "move" while it goes, "end"
+   *  on release, "cancel" when the pointer is lost. */
+  readonly phase: "begin" | "move" | "end" | "cancel";
+  /** Where the pointer is, in pixels from the surface's left edge. */
+  readonly x: number;
+  /** Where the pointer is, in pixels from the surface's top edge. */
+  readonly y: number;
+  /** The item under the pointer (not `from`), or null. */
+  readonly over: string | null;
+}
 /** A right-click on a design surface. */
 export interface DesignContextMenu extends RightClickSample {
   /** The item under the pointer, or null for the empty surface. */
@@ -214,6 +230,25 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #gestures: ((phase: "begin" | "end") => void)[] = [];
   #contexts: ((sample: DesignContextMenu) => void)[] = [];
   #handleDoubleClicks: ((sample: DesignHandleDoubleClick) => void)[] = [];
+  #previews: (() => void)[] = [];
+  #connects: ((sample: DesignConnect) => void)[] = [];
+  /** A secondary-shaped press (right button, or Ctrl + primary) on an item:
+   *  a connect drag once it moves, else the click it was — the context menu
+   *  the platform sent meanwhile is held until then. */
+  #connect: {
+    pointer: number;
+    from: string;
+    origin: { x: number; y: number };
+    left: number;
+    top: number;
+    ctrl: boolean;
+    dragged: boolean;
+    held: DesignContextMenu | null;
+  } | null = null;
+  /** A context menu that follows a connect drag's release (platforms that
+   *  send it after the up) is not a right-click: swallowed once. */
+  #swallowContext = false;
+  #highlight: { ids: readonly string[]; active: string | null } = { ids: [], active: null };
 
   /** An empty 640×400 surface: give it `designItems`. */
   constructor() {
@@ -245,9 +280,19 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
       for (const fn of this.#activate) fn(id);
     });
     this.#capture.onRightClick((sample) => {
+      if (this.#swallowContext) {
+        this.#swallowContext = false;
+        return;
+      }
       const rect = this.measure();
       const itemId = this.#hit(sample.x - rect.left, sample.y - rect.top)?.id ?? null;
-      for (const fn of this.#contexts) fn({ ...sample, itemId });
+      const menu = { ...sample, itemId };
+      // A press that may become a connect drag keeps its menu for its release.
+      if (this.#connect && !this.#connect.dragged) {
+        this.#connect.held = menu;
+        return;
+      }
+      for (const fn of this.#contexts) fn(menu);
     });
     this.onPointer((event) => {
       if (event.phase !== "down" || this.#tool.kind !== "interact") return;
@@ -710,6 +755,41 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     return this;
   }
 
+  /** A drag is previewing: the items it moves or resizes sit where
+   *  `previewed()` says, not where they are stored (a layer that follows
+   *  them live — the cords — re-places on it). */
+  onPreview(fn: () => void): this {
+    this.#previews.push(fn);
+    return this;
+  }
+
+  /** `placed()`, with a drag's preview applied: the items it moves or
+   *  resizes carry the rectangle they show at this moment. */
+  previewed(): readonly DesignItem[] {
+    this.#viewCache = null;
+    return this.#view()
+      .filter((item) => !this.#frameHosts.has(item.id))
+      .map((item) => this.#outside({ ...item, ...this.#preview(item) }));
+  }
+
+  /** A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an
+   *  item, past the drag threshold, reported as it begins, moves and ends.
+   *  A Ctrl-click that does not drag selects as a click does; a right-click
+   *  that does not drag opens the context menu on release. */
+  onConnect(fn: (sample: DesignConnect) => void): this {
+    this.#connects.push(fn);
+    return this;
+  }
+
+  /** Rings the items that could take what a connect drag carries (its
+   *  valid targets); `active` is the one under the pointer, drawn brighter.
+   *  An empty list clears them. */
+  highlight(ids: readonly string[], active: string | null = null): this {
+    this.#highlight = { ids: [...ids], active };
+    this.#paintChrome();
+    return this;
+  }
+
   /** A layer above the artboard's own chrome and capture layer, filling the
    *  surface — for a designer MODE that takes over the pointer (a tab-order
    *  view numbering the items). While it is set, it receives every press;
@@ -898,6 +978,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     return modes;
   }
   #realize(): void {
+    if (this.#gesture?.dragged) for (const fn of this.#previews) fn();
     const interacting = this.#tool.kind === "interact";
     // The designated item may need room outside the artboard (an in-place
     // editor's format bar); nothing else can overflow while it has the input.
@@ -954,6 +1035,24 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #buildChrome(): void {
     while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
     if (this.#tool.kind === "interact") return;
+    for (const id of this.#highlight.ids) {
+      const item = this.#viewed(id);
+      if (!item || !this.#shown(item)) continue;
+      const rect = this.#absolute(item);
+      const active = id === this.#highlight.active;
+      this.#chrome.child(
+        new Box()
+          .absolute()
+          .left(rect.x - 3)
+          .top(rect.y - 3)
+          .w(rect.width + 6)
+          .h(rect.height + 6)
+          .rounded(4)
+          .border(accentColor(active ? 1 : 0.45), 2)
+          .background(accentColor(active ? 0.12 : 0.04))
+          .noPointer(),
+      );
+    }
     const selected = this.#items.filter(
       (item) => this.#selection.get().includes(item.id) && this.#shown(item),
     );
@@ -1104,6 +1203,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   }
   #pointer(event: PointerSample) {
     if (this.#tool.kind === "interact") return;
+    const connecting = this.#connectPointer(event);
+    if (connecting !== undefined) return connecting;
     if (event.phase === "down") {
       if (event.button !== 0 || this.#gesture) return;
       // Take keyboard focus without scrolling: on a surface taller than its
@@ -1359,6 +1460,89 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     }
     this.#realize();
     return this.#finish(event, gesture, operation);
+  }
+  /** The connect drag's own pointer handling (F16 § 8.4). A right-button or
+   *  Ctrl + primary press on an item is held: moved past the threshold it is
+   *  a connect drag (begin / move / end, the item under the pointer as
+   *  `over`); released in place it is the click it looked like — a Ctrl-click
+   *  selects, a right-click opens the menu the platform sent meanwhile.
+   *  Undefined when the event is not the connect's. */
+  #connectPointer(event: PointerSample): { type: "prevent-default" } | undefined {
+    if (event.phase === "down") {
+      if (this.#gesture || this.#connect) return undefined;
+      const secondary = event.button === 2 || (event.button === 0 && event.modifiers.ctrl);
+      if (!secondary) return undefined;
+      const bounds = this.measure();
+      const x = event.clientX - bounds.left,
+        y = event.clientY - bounds.top;
+      const hit = this.#hit(x, y);
+      if (!hit) return undefined;
+      this.focus(true);
+      this.#connect = {
+        pointer: event.pointerId,
+        from: hit.id,
+        origin: { x, y },
+        left: bounds.left,
+        top: bounds.top,
+        ctrl: event.button === 0,
+        dragged: false,
+        held: null,
+      };
+      this.#capture.capturePointer(event.pointerId);
+      return { type: "prevent-default" };
+    }
+    const connect = this.#connect;
+    if (!connect || event.pointerId !== connect.pointer) return undefined;
+    const x = event.clientX - connect.left,
+      y = event.clientY - connect.top;
+    const over = () => {
+      const hit = this.#hit(x, y);
+      return hit && hit.id !== connect.from ? hit.id : null;
+    };
+    const report = (phase: DesignConnect["phase"]) => {
+      const sample: DesignConnect = { from: connect.from, phase, x, y, over: over() };
+      for (const fn of this.#connects) fn(sample);
+    };
+    if (event.phase === "move") {
+      if (!connect.dragged) {
+        const dx = x - connect.origin.x,
+          dy = y - connect.origin.y;
+        if (Math.abs(dx) + Math.abs(dy) < 3) return { type: "prevent-default" };
+        connect.dragged = true;
+        connect.held = null;
+        report("begin");
+      }
+      report("move");
+      return { type: "prevent-default" };
+    }
+    if (event.phase !== "up" && event.phase !== "cancel") return undefined;
+    this.#connect = null;
+    this.#capture.releasePointer(connect.pointer);
+    if (connect.dragged) {
+      report(event.phase === "up" ? "end" : "cancel");
+      // A platform that sends the context menu after the release sends it now.
+      this.#swallowContext = true;
+      queueMicrotask(() => void setTimeout(() => (this.#swallowContext = false), 0));
+      return { type: "prevent-default" };
+    }
+    if (event.phase === "up") {
+      if (connect.held) {
+        const held = connect.held;
+        for (const fn of this.#contexts) fn(held);
+      } else if (connect.ctrl) {
+        // A Ctrl-click: the selection a click makes.
+        const selection = [...this.#selection.get()];
+        if (event.modifiers.shift)
+          this.#select(
+            selection.includes(connect.from)
+              ? selection.filter((id) => id !== connect.from)
+              : [...selection, connect.from],
+          );
+        else this.#select([connect.from]);
+        this.#paintChrome();
+      }
+    }
+    return { type: "prevent-default" };
   }
   #finish(event: PointerSample, gesture: Gesture, operation: Gesture["operation"]) {
     if (event.phase === "up") {

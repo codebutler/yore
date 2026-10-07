@@ -1110,11 +1110,8 @@ describe("widget kernel", () => {
       paths: () => ["/Home/readme.txt"],
       prepareExport: async () => {
         prepareCount++;
-        return {
-          name: "readme.txt",
-          mime: "text/plain",
-          bytes: new Uint8Array([1, 2]),
-        };
+        const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
+        return { files: [file], download: file };
       },
       onStart: (paths: readonly string[]) => void (started = paths),
       onEnd: () => void (ended = true),
@@ -1161,7 +1158,7 @@ describe("widget kernel", () => {
     expect(renderer.emit({ type: "file-drag-start", id: widget.id })).toMatchObject({
       type: "file-drag-start",
       paths: ["/Home/readme.txt"],
-      export: { name: "readme.txt", mime: "text/plain" },
+      export: { download: { name: "readme.txt", mime: "text/plain" } },
     });
     expect(started).toEqual(["/Home/readme.txt"]);
     renderer.emit({ type: "file-drag-end", id: widget.id });
@@ -2210,6 +2207,49 @@ describe("widget kernel", () => {
     ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("an editor re-parented under its root keeps taking input from its live surface", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = renderer.mounts[0].inputs;
+    const before = inputs.editing(editor.id, { input: { type: "read" } });
+    // A document tab moved to another split group: the same editor, a new
+    // attachment, and its surface still holds the session it was given.
+    second.append(editor);
+    expect(() =>
+      inputs.editing(editor.id, { session: before.session, input: { type: "read" } }),
+    ).not.toThrow();
+    mounted.dispose();
+  });
+
+  test("an editor's undo history survives a move to another group or window", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const first = new WidgetNode("column").append(editor);
+    const second = new WidgetNode("column");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "desktop");
+    const inputs = () => renderer.mounts.at(-1)!.inputs;
+    const type = (text: string) => inputs().editing(editor.id, { input: { type: "text", text } });
+    const undo = () =>
+      inputs().editing(editor.id, { input: { type: "command", action: { type: "undo" } } });
+    type("one");
+    // Split into another group: a new attachment under the same root.
+    second.append(editor);
+    expect(undo().document).toBe("");
+    type("two");
+    // Torn off into another window: another root takes the same editor.
+    const otherRoot = new WidgetNode("column");
+    const other = otherRoot.mount(renderer, "desktop");
+    otherRoot.append(editor);
+    expect(undo().document).toBe("");
+    other.dispose();
     mounted.dispose();
   });
 

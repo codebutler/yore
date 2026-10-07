@@ -37,3 +37,89 @@ return a promise. The conflict resolution keeps those public APIs. A shell-only
 commit helper connects the promise to storage settlement and label rollback;
 asynchronous action rejection is observed in the Menu tree. Browser collision
 and Duplicate checks and the real Metal workflow were repeated after integration.
+
+## The next copy has children
+
+The next pass takes on the folder restriction described above. A directory copy
+looks like a loop until one child fails. At that point, a folder with the intended
+name can sit in Filer containing only some of the source. A user cannot tell
+whether it is complete by looking at its icon.
+
+The shared filesystem now constructs the directory in a temporary sibling and
+publishes it through the same no-overwrite rename used for safe filename changes.
+A failed child read removes the temporary tree. A destination created during the
+copy survives. Cleanup failures retain both errors rather than disguising the
+first failure. The records keep their payloads and resource forks, empty folders
+remain empty folders, and aliases remain aliases instead of recursively walking
+their targets. The same publication guard now covers ordinary Duplicate too.
+
+Import needed a different correction. Native ingress already rejected a failed
+batch of file reads. The browser path logged a warning and continued with the
+files it could read. Bringing in a directory made that difference unacceptable:
+a missing child should not quietly become a successful folder import. Both hosts
+now produce a value-only tree before shared import begins. Browser enumeration
+must keep asking its directory reader for batches until it returns an empty one;
+reading only the first batch would lose files in larger folders.
+
+Storage is still not a transaction over every top-level dropped item. Each item
+is built and published separately. If a later item fails, the error reports the
+item and the paths already imported. That is a useful distinction: it tells the
+user what happened without promising rollback across unrelated mounted backends.
+
+![Browser Filer after folder duplication, with two regular files selected for export](./assets/filer-safe-operations/directory-transfers.png)
+
+Export exposed another mismatch. The drag's internal path list could contain a
+whole selection, while its prepared external bytes described only the tile
+where the gesture started. The shared snapshot now captures every selected
+regular file. Selection changes invalidate old preparations, including late
+asynchronous completions. Native AppKit gets one promise provider per file. A
+browser has only one DownloadURL slot, so its portable representation is a ZIP
+containing the same files. The ZIP is assembled in a module worker; shutdown waits
+for acquired reads and worker termination before releasing storage.
+
+The browser check used Filer's marquee to select two files, then inspected the
+production dragstart's ZIP. A separate decoder checked names and exact bytes.
+The native test imported a folder into the actual Metal Filer and activated its
+Duplicate menu through retained input. Both copied bytes and empty children
+survived, and disposal left zero tracked native resources. The OS promise tests
+also verify that a batch remains pending until all its members finish.
+
+These checks still do not establish physical Finder input. Directory export,
+inbound virtual promises and security-scoped grants remain separate work. The
+boundary is more useful now: file selection, hierarchy, naming and publication
+are shared policy; browser entry enumeration and AppKit promise delivery are
+host mechanisms. The next host should not need to invent another way to copy a
+folder.
+
+
+## Letting the folder leave
+
+Import and Duplicate could handle a directory before export could. The missing
+piece was the prepared snapshot: it still described a flat list of files. A
+folder cannot become that list without losing its hierarchy or its empty
+children.
+
+The snapshot now carries named directory nodes alongside file bytes. Shared
+code captures the selected filesystem and reads the complete tree before either
+host gets it. Browser export turns that same tree into a ZIP in its existing
+worker; native export gives AppKit a folder promise. Descendant names stay
+literal. A file called `notes` inside a project does not gain an extension just
+because a standalone download would.
+
+Writing the native promise adds another publication boundary. The provider
+builds an owned sibling directory, then uses macOS's exclusive rename to publish
+it. A conflicting destination stays untouched. A child that cannot be written
+fails the folder and removes the staging directory. Tests force that failure
+with an overlong child name, after an earlier child has already been written.
+They also mutate the original snapshot after constructing the promise to check
+that the eventual write still uses its own bytes.
+
+The first native GUI run found an unrelated assumption in our earlier test:
+Rename was expected to be disabled forever. Native editing had landed on main
+while this work continued. The expectation now follows the host's explicit
+text-input capability. Folder export itself passed through the rebuilt Bun FFI,
+and direct AppKit callbacks wrote the complete tree. Browser drag-handler
+verification produced a ZIP that an independent decoder read back exactly.
+Physical Finder dragging remains a separate, deferred check. Aliases and VFS
+resource forks still need a deliberate portable representation; this export is
+ordinary file content, not a backup of every Yore record.

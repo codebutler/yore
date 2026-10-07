@@ -1,3 +1,4 @@
+import { snapshotExternalDrop } from "./external-drop.ts";
 import { flagLog, perfPhase } from "../../perf-debug.ts";
 import { noteWindowFrame } from "./window-frame-ids.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "../progress-defaults.ts";
@@ -78,7 +79,6 @@ import type {
   WidgetId,
   WidgetKind,
   Wasm4ConsoleAction,
-  ExternalDropFile,
   GlyphSpec,
   WebViewMessage,
 } from "../types.ts";
@@ -726,6 +726,13 @@ class DomTree {
    *  forwards those events to the widget's current tree. */
   readonly forwarded = new Map<WidgetId, DomTree>();
   readonly events: WidgetEventSink;
+
+  /** The tree that owns `id` now: this one, or the one it was adopted into
+   *  (and on, if that tree passed it along again). Calls a native peer bound
+   *  at creation makes — a code editor's editing requests — go there. */
+  ownerOf(id: WidgetId): DomTree {
+    return this.forwarded.get(id)?.ownerOf(id) ?? this;
+  }
 
   constructor(
     readonly rootId: WidgetId,
@@ -2909,19 +2916,34 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           tree.events({ type: "code-editor-history", id: attachment.id, direction });
         },
       },
+      // Resolved per call: the editor's pane may have moved to another
+      // window's tree (a document tab torn off), whose kernel owns it now.
       (request) => {
-        if (!tree.inputs.editing)
+        const owner = tree.ownerOf(attachment.id);
+        if (!owner.inputs.editing)
           throw new Error("DOM code editor requires shared editing ownership");
-        return tree.inputs.editing(attachment.id, request);
+        return owner.inputs.editing(attachment.id, request);
       },
       {
         prepareNavigation: tree.inputs.prepareEditingNavigation
           ? (session, right, extend) =>
-              tree.inputs.prepareEditingNavigation!(attachment.id, session, right, extend)
+              tree.ownerOf(attachment.id).inputs.prepareEditingNavigation!(
+                attachment.id,
+                session,
+                right,
+                extend,
+              )
           : undefined,
-        retire: tree.inputs.retireEditingWork,
+        retire: tree.inputs.retireEditingWork
+          ? (work) => tree.ownerOf(attachment.id).inputs.retireEditingWork!(work)
+          : undefined,
         preparePointer: tree.inputs.prepareEditingPointer
-          ? (session, offset) => tree.inputs.prepareEditingPointer!(attachment.id, session, offset)
+          ? (session, offset) =>
+              tree.ownerOf(attachment.id).inputs.prepareEditingPointer!(
+                attachment.id,
+                session,
+                offset,
+              )
           : undefined,
       },
     );
@@ -4374,7 +4396,7 @@ function installEventRouting(
       data.setData(FILE_PATHS_TYPE, paths.join("\n"));
       data.setData("text/plain", paths.join("\n"));
     }
-    const exported = result.export;
+    const exported = result.export?.download;
     if (exported) {
       const blob = new Blob([Uint8Array.from(exported.bytes).buffer], {
         type: exported.mime,
@@ -4472,19 +4494,9 @@ function installEventRouting(
     event.stopPropagation();
     const data = event.dataTransfer;
     const point = { x: event.clientX, y: event.clientY };
+    const snapshot = snapshotExternalDrop(data);
     void (async () => {
-      const files: ExternalDropFile[] = [];
-      for (const file of Array.from(data?.files ?? [])) {
-        try {
-          files.push({
-            name: file.name,
-            mime: file.type || "application/octet-stream",
-            bytes: new Uint8Array(await file.arrayBuffer()),
-          });
-        } catch (error) {
-          console.warn("[file-drop] could not read external file", file.name, error);
-        }
-      }
+      const files = await snapshot;
       if (files.length && tree.attachments.get(target.id) === target) {
         tree.events({
           type: "file-drop",
@@ -4494,7 +4506,15 @@ function installEventRouting(
           drop: { type: "external", files },
         });
       }
-    })();
+    })().catch((error) => {
+      if (tree.attachments.get(target.id) === target)
+        tree.events({
+          type: "file-drop-error",
+          id: target.id,
+          error,
+          targetRevision: over.targetRevision,
+        });
+    });
   });
   const outsidePress = (nativeEvent: Event): void => {
     const pointer = nativeEvent as PointerEvent;

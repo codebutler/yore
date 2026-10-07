@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gecko native save probe</title>
+<style>
+  body { font: 16px sans-serif; margin: 20px; }
+  h1 { font-size: 24px; }
+  a { display: inline-block; margin: 8px 12px 8px 0; }
+  img { display: block; width: 96px; height: 64px; margin-top: 12px; }
+</style>
+<h1>Native save destinations</h1>
+<p id="page-text">Saved page: café 🌊. Resources retain absolute links.</p>
+<a id="binary" download="payload.bin">Download binary</a>
+<a id="empty" download="empty.bin">Download empty</a>
+<a id="large" download="large.bin">Download large</a>
+<br>
+<a id="text" href="save-source.txt">Text resource</a>
+<a id="attachment" href="save-source.bin">Binary attachment</a>
+<img id="image" alt="Save this blue image">
+<script>
+  const payload = new Uint8Array([0, 255, 128, 65, 13, 10]);
+  document.querySelector('#binary').href = URL.createObjectURL(new Blob([payload], {type: 'application/octet-stream'}));
+  document.querySelector('#empty').href = URL.createObjectURL(new Blob([], {type: 'application/octet-stream'}));
+  document.querySelector('#large').href = URL.createObjectURL(new Blob([Uint8Array.from({length: 8 * 1024 * 1024}, (_, i) => i % 256)], {type: 'application/octet-stream'}));
+  document.querySelector('#image').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><rect width="96" height="64" fill="#336699"/></svg>');
+</script>

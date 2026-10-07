@@ -490,14 +490,15 @@ export async function rename(srcPath: string, dstPath: string): Promise<FileEntr
   return fileOperation("rename")(srcPath, dstPath);
 }
 
-// Copy a single file from src to dst. Unlike move, copy works across
+// Copy a file or directory from src to dst. Unlike move, copy works across
 // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
 // Box. Source need not be writable (read-only mounts are valid sources);
 // destination must be writable.
 /**
- * Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
+ * Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
  *
- * Folders cannot be copied yet (`EISDIR`).
+ * Directory copies preserve nested records and empty folders; they require a new
+ * destination and a backend supporting no-overwrite directory rename.
  *
  * @example
  * ```wren

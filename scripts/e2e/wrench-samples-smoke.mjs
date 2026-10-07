@@ -57,6 +57,62 @@ async function chord(key, code, keyCode, modifiers) {
   await sleep(400);
 }
 
+// A pointer drag with a held button (a right-button connect drag), through
+// raw CDP: agent-browser's `mouse down` takes a button but sends no
+// intermediate moves with it held as the browser would.
+async function mouseDrag([x1, y1], [x2, y2], button = "left") {
+  const cdp = ab("get", "cdp-url").cdpUrl ?? ab("get", "cdp-url").url;
+  const base = String(cdp)
+    .replace(/^ws/, "http")
+    .replace(/\/devtools\/.*$/, "");
+  const pages = await (await fetch(`${base}/json`)).json();
+  const page = pages.find((t) => t.type === "page" && /\?user=/.test(t.url)) ?? pages[0];
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve) => (ws.onopen = resolve));
+  let id = 0;
+  const send = (method, params) =>
+    new Promise((resolve) => {
+      const n = ++id;
+      ws.addEventListener("message", function on(m) {
+        if (JSON.parse(m.data).id === n) {
+          ws.removeEventListener("message", on);
+          resolve();
+        }
+      });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const buttons = button === "right" ? 2 : 1;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x1, y: y1 });
+  await send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: x1,
+    y: y1,
+    button,
+    clickCount: 1,
+    buttons,
+  });
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12;
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: Math.round(x1 + (x2 - x1) * t),
+      y: Math.round(y1 + (y2 - y1) * t),
+      button,
+      buttons,
+    });
+    await sleep(16);
+  }
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: x2,
+    y: y2,
+    button,
+    clickCount: 1,
+  });
+  ws.close();
+  await sleep(400);
+}
+
 async function until(what, fn, ms = 15000) {
   for (let i = 0; i < ms / 250; i++) {
     const value = evaluate(fn);
@@ -272,9 +328,32 @@ async function click(label, form) {
 }
 
 const results = [];
+// The designer's tray strip and cords need the room (the default viewport is
+// too short for the strip under the Artboard).
+ab("set", "viewport", "1440", "900");
 // Page-side copies of the text probes, for the inline waits below (an
 // evaluated function cannot see this script's own functions).
 ab("eval", `window.__smokeRunText = ${runText}; window.__smokeDialogText = ${dialogText}; true`);
+// The designer's visible text (the surface paints a bound row's formula).
+function collectAllShadowText(node) {
+  let text = "";
+  for (const child of node.children ?? []) {
+    if (child.shadowRoot) {
+      text += child.shadowRoot.textContent + "\n";
+      text += collectAllShadowText(child.shadowRoot);
+    }
+    text += collectAllShadowText(child);
+  }
+  return text;
+}
+function designText() {
+  const win = document.querySelector('.yore-window[app="wrench"]');
+  return win ? win.innerText + "\n" + window.__smokeCollectShadowText(win) : "";
+}
+ab(
+  "eval",
+  `window.__smokeCollectShadowText = ${collectAllShadowText}; window.__smokeDesignText = ${designText}; true`,
+);
 
 await start("hello.wrench");
 evaluate(focusField, 0);
@@ -332,7 +411,134 @@ const ticked = evaluate(runText);
 assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
 ab("press", "Escape"); // the Cancel button: Reset
 await sleep(400);
-results.push("stopwatch: Enter (Default) starts Timers.every, it ticks, Escape (Cancel) resets");
+results.push(
+  "stopwatch: Enter (Default) enables the tray Timer, the bound readout counts, Escape (Cancel) resets",
+);
+
+await start("todo-form.wrench");
+evaluate(focusField, 0);
+ab("keyboard", "type", "Write the Repeater");
+ab("press", "Enter");
+await until("a row", () => /Write the Repeater/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("keyboard", "type", "Bind its rows");
+ab("press", "Enter");
+await until("two rows", () => /2 things left/.test(window.__smokeRunText()));
+// The second row's Remove: the handler gets the row's item.
+const remove = evaluate(() => {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const hits = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.tagName === "BUTTON" && child.textContent.trim() === "Remove") hits.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const r = hits[1].getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+});
+ab("mouse", "move", String(remove[0]), String(remove[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("one row", () => /1 thing left/.test(window.__smokeRunText()));
+assert.doesNotMatch(evaluate(runText), /Bind its rows/, "the removed row is gone");
+results.push(
+  "todo-form: Enter adds a Repeater row per Todo, the bound status counts, a row's Remove gets its item",
+);
+
+await start("rolodex.wrench");
+// A tray Store: Add makes a contact and selects it; the linked Name box
+// writes its cell, so the Repeater row shows the name.
+ab("press", "Enter"); // Add is the Default button
+await until("a row", () => /\(no name\)/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("keyboard", "type", "Ada Lovelace");
+await until("the row follows the cell", () => /Ada Lovelace/.test(window.__smokeRunText()));
+assert.match(evaluate(runText), /1 contact/, "the status counts the Store");
+results.push(
+  "rolodex: Add selects a new contact; a linked detail box writes its cell; the row follows",
+);
+
+// ── F16.8 cords: a right-drag from the Store chip onto the Add button pulls a
+// rope, drops into the compatible-bindings popup, and a pick binds the row.
+// The drag goes through raw CDP (a right-button drag with the pointer held).
+evaluate(killWrench);
+await sleep(500);
+await evaluate(openSample, "rolodex.wrench");
+await sleep(2500);
+const designRect = (match) =>
+  evaluate((matcher) => {
+    const win = document.querySelector('.yore-window[app="wrench"]');
+    const re = new RegExp(matcher);
+    let found = null;
+    const walk = (node) => {
+      for (const child of node.children ?? []) {
+        if (
+          !found &&
+          child.tagName === "BUTTON" &&
+          re.test(child.getAttribute("aria-label") ?? child.textContent.trim())
+        )
+          found = child;
+        walk(child);
+        if (child.shadowRoot) walk(child.shadowRoot);
+      }
+    };
+    walk(win);
+    if (!found) return null;
+    const r = found.getBoundingClientRect();
+    return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+  }, match);
+const chip = designRect("^rolodex — Store$");
+const addButton = designRect("^Add$");
+assert.ok(
+  chip && addButton,
+  `the Store chip and the Add button are on screen: ${chip} ${addButton}`,
+);
+await mouseDrag(chip, addButton, "right");
+await until("the compatible-bindings popup", () =>
+  /Text ← rolodex\.state/.test(
+    document.body.innerText + window.__smokeCollectShadowText(document.body),
+  ),
+);
+const row = evaluate(() => {
+  let found = null;
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (
+        !found &&
+        child.children.length === 0 &&
+        child.textContent.trim() === "Text ← rolodex.state"
+      )
+        found = child;
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(document.body);
+  if (!found) return null;
+  const r = found.getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+});
+assert.ok(row, "the popup lists Text ← rolodex.state");
+ab("mouse", "move", String(row[0]), String(row[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("the bound row painted on the surface", () =>
+  /= rolodex\.state/.test(window.__smokeDesignText()),
+);
+results.push(
+  "rolodex: a right-drag from the Store chip onto Add opens the bindings popup; a pick binds Text ← rolodex.state",
+);
+
+await start("habits.wrench");
+evaluate(focusField, 0);
+ab("keyboard", "type", "Stretch");
+ab("press", "Enter");
+await until("a row", () => /Stretch/.test(window.__smokeRunText()));
+assert.match(evaluate(runText), /0 of 1 done today/, "the status counts a query");
+results.push("habits: Enter adds a habit row over the Store; the status counts a query");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start

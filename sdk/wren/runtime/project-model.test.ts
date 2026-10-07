@@ -1,3 +1,4 @@
+import * as pm from "./project-model.ts";
 import { formatParams, parseParams } from "./params.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
@@ -313,18 +314,25 @@ describe("one compile for the project", () => {
   test("modules first, then forms; lines map back to each unit", () => {
     let p = twoForms();
     p = setModuleCode(p, "m_1", "class Module1 {\n  static x { 1 }\n}");
-    const { source, units } = projectSource(p);
+    const { source, units, prefixLines } = projectSource(p);
+    // The forms' generated base classes come first (prefixLines of them),
+    // so a form's tray and bound rows can name a module's class.
+    const n = prefixLines;
+    expect(n).toBeGreaterThan(0);
+    expect(source.split("\n")[0]).toBe("class Form1__Form_ is Form {");
     expect(units.map((u) => [u.name, u.startLine, u.lineCount])).toEqual([
-      ["Module1", 1, 3],
-      ["Form1", 4, 4],
-      ["Form2", 8, 4],
+      ["Module1", n + 1, 3],
+      ["Form1", n + 4, 4],
+      ["Form2", n + 8, 4],
     ]);
-    expect(source.split("\n")[5]).toBe("class Form1 is Form {");
-    expect(locateLine(units, 2)).toEqual({ unit: units[0]!, line: 2 });
-    expect(locateLine(units, 5)).toEqual({ unit: units[1]!, line: 2 });
-    expect(locateLine(units, 8)).toEqual({ unit: units[2]!, line: 1 });
+    expect(source.split("\n")[n + 5]).toBe("class Form1 is Form {");
+    expect(locateLine(units, n + 2)).toEqual({ unit: units[0]!, line: 2 });
+    expect(locateLine(units, n + 5)).toEqual({ unit: units[1]!, line: 2 });
+    expect(locateLine(units, n + 8)).toEqual({ unit: units[2]!, line: 1 });
     // Past the end (an unterminated string): the last unit's last line.
-    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 4 });
+    expect(locateLine(units, 999)).toEqual({ unit: units[2]!, line: 4 });
+    // A generated line before the first unit belongs to no unit.
+    expect(locateLine(units, n)).toBeNull();
     expect(locateLine(units, 0)).toBeNull();
   });
 });
@@ -488,5 +496,52 @@ describe("project.checkTypes (T11, § 5.4)", () => {
     expect(serializeProject(setProjectInfo(checked, { checkTypes: false }))).not.toContain(
       "checkTypes",
     );
+  });
+});
+
+describe("Records (F16 § 3)", () => {
+  const todo = {
+    id: "r_todo",
+    name: "Todo",
+    fields: [
+      { name: "text", type: "String" },
+      { name: "done", type: "Bool", default: "false" },
+    ],
+    rules: [{ when: 'text.value.trim() != ""', message: "A todo needs text." }],
+  };
+
+  test("a project with none writes no records key; with one, it round-trips", () => {
+    const plain = pm.blankProject();
+    expect(pm.serializeProject(plain)).not.toContain("records");
+    const withRecord = { ...plain, records: [todo] };
+    const text = pm.serializeProject(withRecord);
+    expect(text).toContain("records:");
+    expect(pm.parseProject(text).records).toEqual([todo]);
+    expect(pm.serializeProject(pm.parseProject(text))).toBe(text);
+  });
+
+  test("add, rename, set and remove; a Record's name and its Data shape are project names", () => {
+    const { project: p, id } = pm.addRecord(pm.blankProject());
+    expect(pm.recordById(p, id)?.name).toBe("Record1");
+    const named = pm.renameRecord(p, id, "Todo");
+    expect(pm.recordById(named, id)?.name).toBe("Todo");
+    expect(pm.projectNames(named).get("Todo")).toBe("the Record Todo");
+    expect(pm.projectNames(named).get("TodoData")).toContain("plain shape");
+    expect(() => pm.renameRecord(named, id, "Form1")).toThrow(/already the form Form1/);
+    expect(() => pm.renameRecord(named, id, "todo")).toThrow(/capital letter/);
+    expect(() => pm.renameRecord(named, id, "ItemData")).toThrow(/ends in Data/);
+    // A module may not take the Record's Data name either.
+    expect(pm.validateModuleName(named, "m_x", "TodoData")).toMatch(/plain shape/);
+    const spec = pm.setRecordSpec(named, id, todo.fields, todo.rules);
+    expect(pm.recordById(spec, id)).toEqual({ ...todo, id });
+    expect(pm.removeRecord(spec, id).records).toEqual([]);
+    expect(pm.removeRecord(spec, "nope")).toBe(spec);
+  });
+
+  test("two Records with one name, or a Record named like a form, is a file Wrench never wrote", () => {
+    const p = { ...pm.blankProject(), records: [todo, { ...todo, id: "r_2" }] };
+    expect(() => pm.parseProject(pm.serializeProject(p))).toThrow(/are named "Todo"/);
+    const clash = { ...pm.blankProject(), records: [{ ...todo, name: "Form1" }] };
+    expect(() => pm.parseProject(pm.serializeProject(clash))).toThrow(/are named "Form1"/);
   });
 });

@@ -6,11 +6,10 @@
 // widget strip binds to — id / number / shell / renderer kind / live title.
 
 import { signal, type Signal } from "../../sdk/std/signal.ts";
-import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
-/** The reactive record the `DocumentTabs` strip renders (it satisfies the
+/** The reactive record the `DocumentLayout` strips render (it satisfies the
  *  toolkit's `DocumentTab` shape: id + live title + icon + tooltip). */
 export interface TerminalTab {
   id: string;
@@ -38,11 +37,10 @@ export interface TerminalStore {
    *  never mints a duplicate fallback label for it. */
   reserveNumber(n: number): void;
   addTab(tab: TerminalTab): void;
-  /** Insert an adopted tab before/after `targetId` (null → append). */
-  insertTab(tab: TerminalTab, targetId: string | null, after: boolean): void;
+  /** Add a tab arriving from another window. Where it lands is the document
+   *  layout's (the drop point), so it simply joins the list. */
+  adoptTab(tab: TerminalTab): void;
   removeTab(id: string): void;
-  /** Drag-reorder: move `srcId` before/after `targetId` (see applyReorder). */
-  reorderTab(srcId: string, targetId: string, after: boolean): void;
   getTab(id: string): TerminalTab | undefined;
   count(): number;
   ids(): string[];
@@ -75,16 +73,10 @@ export function createTerminalStore(uid: string): TerminalStore {
       if (n > counter) counter = n;
     },
     addTab: (tab) => tabs.set([...tabs.get(), tab]),
-    insertTab: (tab, targetId, after) => {
-      const list = tabs.get().filter((t) => t.id !== tab.id);
-      const at = targetId ? list.findIndex((t) => t.id === targetId) : -1;
-      if (at < 0) list.push(tab);
-      else list.splice(after ? at + 1 : at, 0, tab);
-      tabs.set(list);
+    adoptTab: (tab) => {
+      if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
     },
     removeTab: (id) => tabs.set(tabs.get().filter((t) => t.id !== id)),
-    reorderTab: (srcId, targetId, after) =>
-      tabs.set(applyReorder(tabs.get(), (t) => t.id, srcId, targetId, after)),
     getTab: (id) => tabs.get().find((t) => t.id === id),
     count: () => tabs.get().length,
     ids: () => tabs.get().map((t) => t.id),

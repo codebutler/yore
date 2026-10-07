@@ -20,6 +20,7 @@ import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
+import type { DocumentWindowHost } from "../../sdk/gui/document-layout.ts";
 import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
 
 // `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
@@ -32,24 +33,31 @@ export function create() {
   // a dragged tab keeps its id when it lands in another window's store).
   let windowSeq = 0;
 
-  // A tab dropped on `dest`'s strip after being dragged out of another Terminal
-  // window: find the window that still owns it, lift it out alive (its shell
-  // keeps running — nothing is re-spawned), and land it here. Emptying the
-  // source window closes it, the way dragging out a browser's last tab does.
-  function adoptTab(
-    dest: TerminalDriver,
-    srcId: string,
-    targetId: string | null,
-    after: boolean,
-  ): void {
-    if (dest.hasTab(srcId)) return; // same window — a plain reorder, not an adopt
-    const src = [...drivers].find((d) => d.hasTab(srcId));
+  // A tab dropped in `dest` after being dragged out of another Terminal window:
+  // find the window that still owns it, lift its record out (its shell keeps
+  // running — nothing is re-spawned, and the layout carries the live pane
+  // across), and land it here. Emptying the source window closes it, the way
+  // dragging out a browser's last tab does.
+  function adoptTab(dest: TerminalDriver, id: string): void {
+    if (dest.hasTab(id)) return;
+    const src = [...drivers].find((d) => d.hasTab(id));
     if (!src) return;
-    const det = src.detachTab(srcId);
-    if (det) dest.adoptTab(det, targetId, after);
+    const det = src.detachTab(id);
+    if (det) dest.adoptTab(det);
   }
 
-  async function makeTerminalWindow(firstShell?: string): Promise<unknown> {
+  // A tab torn off onto the desktop: a new Terminal window, at the drop
+  // point, whose only tab is the dragged one — still running.
+  const windowHost: DocumentWindowHost = {
+    async open(request) {
+      await makeTerminalWindow(undefined, { tab: request.tab, rect: request.rect });
+    },
+  };
+
+  async function makeTerminalWindow(
+    firstShell?: string,
+    adopt?: { tab: string; rect: { x: number; y: number; width: number; height: number } },
+  ): Promise<unknown> {
     // Assigned synchronously inside build (view.withHost runs immediately).
     let driver!: TerminalDriver;
     let store!: TerminalStore;
@@ -118,7 +126,8 @@ export function create() {
         store = createTerminalStore(`w${++windowSeq}`);
         const view = buildTerminalView(window, store, {
           onCloseTab: (id) => driver.closeTab(id),
-          onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),
+          onAdoptTab: (request) => adoptTab(driver, request.tab),
+          windowHost,
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
@@ -151,6 +160,18 @@ export function create() {
       drivers.delete(inst.driver);
     });
 
+    if (adopt) {
+      win.setGeometry({
+        left: adopt.rect.x,
+        top: adopt.rect.y,
+        width: adopt.rect.width,
+        height: adopt.rect.height,
+      });
+      showWindowGroup(win);
+      adoptTab(inst.driver, adopt.tab);
+      if (!inst.store.count()) closeWindow(win); // the tab was gone already
+      return win;
+    }
     showWindowGroup(win);
     void inst.driver.newTab({ shell: firstShell }); // the first tab
     return win;

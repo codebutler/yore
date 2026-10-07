@@ -2,16 +2,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { THEME_PALETTES, ACCENT_IDS, themePalette, themeSurfaces } from "../../theme-palette.ts";
 
+import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "./scrollbar-art.ts";
+
 const triplet = (value) => value.join(" ");
 const hex = (value) => `#${value.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
-const CHEVRONS = {
-  up: "M 5 9 L 8 6 L 11 9",
-  down: "M 5 7 L 8 10 L 11 7",
-  left: "M 9 5 L 6 8 L 9 11",
-  right: "M 7 5 L 10 8 L 7 11",
-};
-const chevron = (rgb, d) =>
-  `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23${hex(rgb).slice(1)}' stroke-width='1.3' stroke-linecap='square' d='${d}'/></svg>")`;
 const accentVars = (mode, id) => {
   const palette = themePalette(mode, id);
   const surfaces = themeSurfaces(mode, id);
@@ -25,10 +19,10 @@ const accentVars = (mode, id) => {
     `--bg-scroll-track: ${hex(surfaces.scrollTrack)}`,
     `--bg-desktop: ${hex(surfaces.desktop)}`,
     `--bg-start: ${hex(surfaces.start)}`,
-    `--scrollbar-arrow-up: ${chevron(palette.foreground.rgb, CHEVRONS.up)}`,
-    `--scrollbar-arrow-down: ${chevron(palette.foreground.rgb, CHEVRONS.down)}`,
-    `--scrollbar-arrow-left: ${chevron(palette.foreground.rgb, CHEVRONS.left)}`,
-    `--scrollbar-arrow-right: ${chevron(palette.foreground.rgb, CHEVRONS.right)}`,
+    `--scrollbar-arrow-up: ${scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS.up)}`,
+    `--scrollbar-arrow-down: ${scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS.down)}`,
+    `--scrollbar-arrow-left: ${scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS.left)}`,
+    `--scrollbar-arrow-right: ${scrollbarArrow(palette.foreground.rgb, SCROLLBAR_CHEVRONS.right)}`,
   ];
 };
 const rules = (mode) => {

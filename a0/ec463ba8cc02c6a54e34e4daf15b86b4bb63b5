@@ -1,0 +1,29 @@
+scripts/migrate-toolkit-class-imports.test.js
+  s_14381e875138e7::t_4cedc42e15c26f 350,353,450,459
+apps/butler/view.test.ts
+  s_14381e875138e7::t_4cedc42e15c26f 48
+apps/buzz/scripts/console-view.test.ts
+  s_14381e875138e7::t_7779c70c99549b 20-22
+apps/archiver/view.test.ts
+  s_14381e875138e7::t_7779c70c99549b 111-113,129-133
+scripts/render-calc.mjs
+  s_14381e875138e7::t_4cedc42e15c26f 242
+scripts/renderer/compare-calculator-geometry.mjs
+  s_14381e875138e7::t_4cedc42e15c26f 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a0ec463ba8cc02c6a54e34e4daf15b86b4bb63b5",
+  "prompts": {},
+  "sessions": {
+    "s_14381e875138e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c00a6c-4ec7-44f5-a6ae-6cf73f148b6d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

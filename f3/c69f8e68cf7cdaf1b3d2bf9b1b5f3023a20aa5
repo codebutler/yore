@@ -1,0 +1,19 @@
+package.json
+  s_a6da46ca6a289a::t_79ca874bc9119e 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3c69f8e68cf7cdaf1b3d2bf9b1b5f3023a20aa5",
+  "prompts": {},
+  "sessions": {
+    "s_a6da46ca6a289a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6d1d0e6-3dee-4454-ada8-931c3e7dc6a8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

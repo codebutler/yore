@@ -226,6 +226,7 @@ export class PdfPages extends Widget {
       clearTimeout(this.#resizeTimer);
       this.#loadSeq++;
       this.#searchSeq++;
+      this.#abandonPassword();
       this.#document.get()?.close();
     });
   }
@@ -309,6 +310,14 @@ export class PdfPages extends Widget {
   cancelPassword(): this {
     this.#answerPassword(null);
     return this;
+  }
+
+  /** A load still waiting for its password is given up: answering null
+   *  lets the engine release it (its failure is stale, so not reported). */
+  #abandonPassword(): void {
+    const asked = this.#password;
+    this.#password = null;
+    asked?.answer(null);
   }
 
   #answerPassword(value: string | null): void {
@@ -461,7 +470,7 @@ export class PdfPages extends Widget {
   }
 
   #teardown(): void {
-    this.#password = null;
+    this.#abandonPassword();
     this.#pendingNavigation = null;
     this.#revealPage = null;
     this.#matches = [];

@@ -115,6 +115,27 @@ test("a password is asked for, retried, and a refusal is a load error", async ()
   expect(document.closed).toBe(true); // the first document went with the second open
 });
 
+test("closing or reopening while a password is asked gives the load up quietly", async () => {
+  engine(fakeDocument(["x"]), true);
+  const errors: PdfLoadError[] = [];
+  let asked = 0;
+  const pdf = new PdfPages()
+    .onPasswordRequest(() => asked++)
+    .onLoadError((error) => errors.push(error));
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(asked).toBe(1);
+  pdf.close(); // the engine's password promise settles (null): its load ends
+  await settle();
+  expect(errors).toEqual([]);
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(asked).toBe(3);
+  expect(errors).toEqual([]);
+});
+
 test("an unreadable file is an invalid load error with the engine's message", async () => {
   engine(fakeDocument([]));
   const errors: PdfLoadError[] = [];

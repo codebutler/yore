@@ -3837,6 +3837,11 @@ Still to do in step 2, stated plainly: rich clipboard (HTML both ways, and the
 right-click Cut/Copy/Paste menu — plain-text copy, cut and paste work from the
 keyboard now), find/replace highlighting, link open, Tab in lists and tables,
 embed insert/select/resize/delete, and drag and drop of text and files. Those
-are refused or absent today, not approximated. BiDi: word and character steps
-move in logical order; a right-to-left paragraph moves logically, not visually.
+are refused or absent today, not approximated. BiDi: Left and Right are
+resolved by each paragraph's base direction, as Chromium does (measured: in a
+right-to-left paragraph Left moves forward; a left-to-right paragraph moves
+through a right-to-left run in logical order); Cmd+Left/Right reach the
+logical line end the paragraph's direction puts there. Copy and cut with
+nothing selected leave the clipboard alone, as the browser's do (review
+follow-ups on #1489).
 No physical keyboard, mouse or IME hardware was used.

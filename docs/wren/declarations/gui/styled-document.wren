@@ -5,14 +5,19 @@
 
 // One piece of a document's inline content.
 class DocumentInline {
+  // What this inline piece contains: text or image.
   kind as String
 
+  // The styled text of a text piece.
   text as Run or Null
 
+  // The image address, or a key resolved by MarkdownView.resources.
   source as String or Null
 
+  // The image description, retained in the text-only projection.
   alt as String or Null
 
+  // An enclosing link's address, when the image is clickable.
   href as String or Null
 }
 

@@ -16,5 +16,11 @@ export const DocumentInline = defineValue("DocumentInline", {
     alt: t.optional(t.string),
     href: t.optional(t.string),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    kind: "What this inline piece contains: text or image.",
+    text: "The styled text of a text piece.",
+    source: "The image address, or a key resolved by MarkdownView.resources.",
+    alt: "The image description, retained in the text-only projection.",
+    href: "An enclosing link's address, when the image is clickable.",
+  },
 });

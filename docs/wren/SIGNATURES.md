@@ -2829,11 +2829,11 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 
 One piece of a document's inline content.
 
-- `kind` — `kind as String`.
-- `text` — `text as Run or Null`.
-- `source` — `source as String or Null`.
-- `alt` — `alt as String or Null`.
-- `href` — `href as String or Null`.
+- `kind` — `kind as String`. What this inline piece contains: text or image.
+- `text` — `text as Run or Null`. The styled text of a text piece.
+- `source` — `source as String or Null`. The image address, or a key resolved by MarkdownView.resources.
+- `alt` — `alt as String or Null`. The image description, retained in the text-only projection.
+- `href` — `href as String or Null`. An enclosing link's address, when the image is clickable.
 
 ## Block (value, import "gui/styled-document")
 

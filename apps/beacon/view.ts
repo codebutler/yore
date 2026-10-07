@@ -121,6 +121,30 @@ const TRAY_ID = "beacon";
 // inherit the sandbox flags and cannot re-enable scripting.
 const ARTICLE_SANDBOX = "allow-same-origin";
 
+/** The same rendering choice serves received articles and the author preview. */
+function articleBody(body: string, format: string | undefined, baseUrl?: string): Widget {
+  // Authored HTML (including HTML embedded in Markdown) keeps the sandboxed
+  // reader. Markdown without HTML is a shared widget document.
+  const needsHtml = format === "html" || markdownContainsHtml(body);
+  const html = needsHtml ? (format === "html" ? body : mdToHtml(body)) : "";
+  const resolvedHtml = baseUrl
+    ? absolutizeItemHtml(html, (relative) => new URL(relative, baseUrl).href)
+    : html;
+  return needsHtml
+    ? new WebView()
+        .sandbox(ARTICLE_SANDBOX)
+        .document(wrapMarkdownHtml(resolvedHtml, ARTICLE_CSS))
+        .grow()
+        .wFull()
+        .noBorder()
+        .background(bgWindow())
+    : new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .child(new MarkdownView(markdownDocument(body, baseUrl)));
+}
+
 import type { BeaconEvent } from "./service/feed-store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 interface RosterPeer {
@@ -788,27 +812,7 @@ function beaconView(
           }),
       );
     }
-    // Authored HTML (including HTML embedded in Markdown) keeps the sandboxed
-    // reader. Markdown without HTML is a shared widget document.
-    const body = ev.body || "";
-    const needsHtml = ev.format === "html" || markdownContainsHtml(body);
-    const html = needsHtml ? (ev.format === "html" ? body : mdToHtml(body)) : "";
-    const resolvedHtml = ev.baseUrl
-      ? absolutizeItemHtml(html, (relative) => new URL(relative, ev.baseUrl).href)
-      : html;
-    const frame = needsHtml
-      ? new WebView()
-          .sandbox(ARTICLE_SANDBOX)
-          .document(wrapMarkdownHtml(resolvedHtml, ARTICLE_CSS))
-          .grow()
-          .wFull()
-          .noBorder()
-          .background(bgWindow())
-      : new Box()
-          .grow()
-          .minH(0)
-          .scrollY()
-          .child(new MarkdownView(markdownDocument(ev.body || "", ev.baseUrl)));
+    const frame = articleBody(ev.body || "", ev.format, ev.baseUrl);
 
     return (
       new Box()
@@ -847,10 +851,8 @@ function beaconView(
       .resize("none")
       .foreground(fg(0.9))
       .placeholder("Write your post… Markdown supported.");
-    const previewDocument = new MarkdownView();
     const preview = new Box()
-      .scrollY()
-      .child(previewDocument)
+      .flexCol()
       .grow()
       .minH(0)
       .wFull()
@@ -885,8 +887,9 @@ function beaconView(
     preview.own(
       effect(() => {
         if (composeTab.get() === "preview") {
-          // The same document widgets serve the reader and preview.
-          previewDocument.document(markdownDocument(body.getValue() || ""));
+          // Dispose the previous reader when switching between Markdown and HTML.
+          for (const child of preview.childNodes.slice()) child.dispose();
+          preview.replaceChildren([articleBody(body.getValue() || "", "md")]);
         } else {
           queueMicrotask(() => {
             if (body.lifecycle === "mounted") body.focus();

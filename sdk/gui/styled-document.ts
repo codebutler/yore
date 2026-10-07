@@ -36,14 +36,25 @@ import { inlineRuns } from "./internal/markdown-runs.ts";
 
 /** An image in a paragraph, heading or table cell, optionally inside a link. */
 export interface InlineImage {
+  /** The inline piece is an image. */
   readonly kind: "image";
+  /** The image address, or a key resolved by MarkdownView.resources. */
   readonly source: string;
+  /** The image description, retained in the text-only projection. */
   readonly alt: string;
+  /** An enclosing link's address, when the image is clickable. */
   readonly href?: string;
 }
 
 /** One piece of a document's inline content. */
-export type DocumentInline = { readonly kind: "text"; readonly text: Run } | InlineImage;
+export type DocumentInline =
+  | {
+      /** What this inline piece contains: text or image. */
+      readonly kind: "text";
+      /** The styled text of a text piece. */
+      readonly text: Run;
+    }
+  | InlineImage;
 
 // A Run remains the text-only projection (including image descriptions).
 // Document readers additionally consume its retained inline content. Keeping

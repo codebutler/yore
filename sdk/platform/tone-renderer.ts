@@ -1,4 +1,32 @@
-import type { PcmSource } from "./audio-host.ts";
+export interface ToneRenderer {
+  readonly sampleRate: number;
+  readonly frames: number;
+  readonly done: boolean;
+  read(frames: number): Float32Array<ArrayBuffer>;
+}
+
+export function toneDuration(options: ToneRenderOptions): number {
+  return options.decay > 0
+    ? (options.attack ?? 0.004) + options.decay + (options.tail ?? 0.02)
+    : options.duration;
+}
+
+/** Render the complete finite effect before handing ownership to an output. */
+export function renderTone(
+  options: ToneRenderOptions,
+  sampleRate = 48000,
+  random: () => number = Math.random,
+): Float32Array<ArrayBuffer> {
+  const source = createToneRenderer(options, sampleRate, 0, random);
+  const data = new Float32Array(source.frames);
+  let offset = 0;
+  while (!source.done) {
+    const chunk = source.read(2048);
+    data.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return data;
+}
 
 export interface SystemToneOptions {
   readonly frequency: number;
@@ -111,11 +139,11 @@ export function createToneRenderer(
   sampleRate = 48000,
   now = 0,
   random: () => number = Math.random,
-): PcmSource {
+): ToneRenderer {
   const { frequency, waveform, volume, duration, decay } = options;
   const attack = options.attack ?? 0.004;
   const tail = options.tail ?? 0.02;
-  const length = decay > 0 ? attack + decay + tail : duration;
+  const length = toneDuration(options);
   const delay = Math.max(0, options.at !== undefined ? options.at - now : (options.delay ?? 0));
   const end = options.endFrequency ?? frequency;
   const glideLength = options.glideDuration ?? (decay > 0 ? attack + decay : duration);
@@ -171,7 +199,10 @@ export function createToneRenderer(
   )
     throw new RangeError("Invalid system tone");
   if (length + delay > 30) throw new RangeError("System tone exceeds thirty seconds");
-  const noise = waveform === "noise" ? new Float32Array(sampleRate) : null;
+  const noise =
+    waveform === "noise"
+      ? new Float32Array(Math.min(sampleRate, Math.ceil(length * sampleRate)))
+      : null;
   if (noise) fillNoise(noise, options.noise ?? "white", random);
   const start = Math.ceil(delay * sampleRate);
   const count = length === 0 ? 0 : start + Math.ceil(length * sampleRate);
@@ -183,6 +214,7 @@ export function createToneRenderer(
     y2 = 0;
   return {
     sampleRate,
+    frames: count,
     get done() {
       return index >= count;
     },

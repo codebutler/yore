@@ -1,6 +1,6 @@
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
 import type { AudioHost } from "../../audio-host.ts";
-import type { PcmSource } from "../../audio-host.ts";
+import type { PcmClip } from "../../audio-host.ts";
 
 export interface AudioDriver {
   ensure(): void;
@@ -15,7 +15,7 @@ export interface AudioDriver {
   dispose(): void;
 }
 
-/** SDL owns consumption on its audio thread. The desktop pump feeds bounded tone chunks. */
+/** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
 export function createAudioOutput(driver: AudioDriver, now = () => performance.now() / 1000) {
   let disposed = false;
   let started = false;
@@ -63,7 +63,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       started = true;
     }
   }
-  function createPlayer() {
+  function createPlayer(queueSeconds = 2) {
     alive();
     if (players.size >= 64) throw new Error("Native audio stream capacity exceeded");
     let closed = false;
@@ -97,8 +97,8 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           channels.length > 8
         )
           throw new RangeError("Invalid PCM format");
-        if (frames > rate * 2 || channels.some((channel) => channel.length !== frames))
-          throw new RangeError("Invalid PCM frame count (maximum two seconds per write)");
+        if (frames > rate * queueSeconds || channels.some((channel) => channel.length !== frames))
+          throw new RangeError("Invalid PCM frame count");
         if (!frames) return;
         const data = new Float32Array(frames * channels.length);
         for (let c = 0; c < channels.length; c++)
@@ -126,49 +126,62 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           owner.rate = rate;
           owner.channels = channels.length;
         }
-        if (queued + data.byteLength > rate * channels.length * 4 * 2)
+        if (queued + data.byteLength > rate * channels.length * 4 * queueSeconds)
           throw new Error("Native PCM queue exceeds two seconds");
         driver.put(owner.handle, data);
         owner.history.write(data, rate, channels.length, queued / (4 * channels.length), now());
       },
     };
   }
-  function playPcm(source: PcmSource) {
+  function playPcm({ sampleRate, data, at }: PcmClip) {
     alive();
-    if (source.done) return;
-    ensure();
-    const player = createPlayer();
+    if (
+      !Number.isFinite(at) ||
+      !Number.isInteger(sampleRate) ||
+      sampleRate < 4000 ||
+      sampleRate > 192000
+    )
+      throw new RangeError("Invalid finite PCM format or start time");
+    const delay = Math.ceil(Math.max(0, at - host.time) * sampleRate);
+    if (delay + data.length > sampleRate * 30)
+      throw new RangeError("Finite PCM exceeds thirty seconds");
+    if (!data.length) return;
+    // Streaming players retain their two-second queue limit. A finite clip has
+    // a known end and a separate thirty-second bound, including scheduled silence.
+    const player = createPlayer(30);
     let drainedAt: number | null = null;
-    const owner = player.owner;
     const tick = () => {
       try {
-        const queued = owner.handle ? driver.queued(owner.handle) : 0;
-        if (source.done) {
-          if (queued) {
-            drainedAt = null;
-            return;
-          }
-          drainedAt ??= now();
-          // Allow the final device quantum to play before destroying its logical device.
-          if (now() - drainedAt >= 0.1) {
-            tones.delete(tick);
-            player.close();
-          }
+        if (player.queuedFrames()) {
+          drainedAt = null;
           return;
         }
-        if (queued >= source.sampleRate * 0.1 * 4) return;
-        player.play(source.sampleRate, [source.read(2048)]);
-        if (source.done) driver.flush(owner.handle);
+        drainedAt ??= now();
+        // Allow the final device quantum to play before destroying its logical device.
+        if (now() - drainedAt >= 0.1) {
+          tones.delete(tick);
+          player.close();
+        }
       } catch (error) {
         tones.delete(tick);
         failAfterCleanup(error, player.close);
       }
     };
-    tones.add(tick);
-    tick();
+    try {
+      let samples = data;
+      if (delay) {
+        samples = new Float32Array(delay + data.length);
+        samples.set(data, delay);
+      }
+      player.play(sampleRate, [samples]);
+      player.flush();
+      tones.add(tick);
+    } catch (error) {
+      failAfterCleanup(error, player.close);
+    }
   }
   const host: Omit<AudioHost, "createPlayer"> & {
-    createPlayer: typeof createPlayer;
+    createPlayer: () => ReturnType<typeof createPlayer>;
     subscribe(callback: () => void): () => void;
     pump(): void;
     dispose(): void;
@@ -186,7 +199,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       };
     },
     playPcm,
-    createPlayer,
+    createPlayer: () => createPlayer(),
     setGain(value) {
       alive();
       if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Invalid gain");

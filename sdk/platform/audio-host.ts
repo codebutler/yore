@@ -5,17 +5,17 @@ export interface PcmOutput {
   play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
   close(): void;
 }
-/** A finite, bounded PCM producer. Hosts only schedule and drain it. */
-export interface PcmSource {
+/** A complete finite mono clip, scheduled on the host's audio clock. */
+export interface PcmClip {
   readonly sampleRate: number;
-  readonly done: boolean;
-  read(frames: number): Float32Array<ArrayBuffer>;
+  readonly data: Float32Array<ArrayBuffer>;
+  readonly at: number;
 }
 export interface AudioHost {
   readonly analysis?: AudioAnalysisReader;
   ensure(): void;
   setGain(value: number): void;
-  playPcm(source: PcmSource): void;
+  playPcm(clip: PcmClip): void;
   createPlayer(): PcmOutput;
   readonly state: "running" | "closed" | null;
   readonly time: number;

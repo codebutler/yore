@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createToneRenderer } from "../../tone-renderer.ts";
+import { renderTone } from "../../tone-renderer.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 
 function fixture() {
@@ -35,7 +35,7 @@ function fixture() {
       expect(streams.size).toBe(0);
     },
   };
-  return { driver, streams, host: createAudioOutput(driver) };
+  return { driver, streams, host: createAudioOutput(driver, () => 0) };
 }
 
 test("native PCM owns independent streams, interleaves exact spans, changes queued gain and refuses stale writes", () => {
@@ -80,36 +80,44 @@ test("PCM bounds, malformed samples and queued format changes fail explicitly wi
   host.dispose();
 });
 
-test("tone synthesis is chunk bounded, honors delay, overlaps, and retires on failure", () => {
+test("finite PCM is queued completely, honors delay, overlaps, and retires on failure", () => {
   const { host, driver, streams } = fixture();
-  host.playPcm(
-    createToneRenderer({
+  host.playPcm({
+    sampleRate: 48000,
+    at: 0.02,
+    data: renderTone({
       frequency: 440,
       duration: 0.1,
       volume: 0.2,
       waveform: "sine",
-      delay: 0.02,
       decay: 0,
     }),
-  );
+  });
   const first = [...streams.values()][0].data[0];
-  expect(first.length).toBe(2048);
+  expect(first.length).toBe(5760);
   expect(first.slice(0, 960).every((x) => x === 0)).toBe(true);
   expect(first.slice(960).some((x) => x !== 0)).toBe(true);
-  host.playPcm(
-    createToneRenderer({
+  host.playPcm({
+    sampleRate: 48000,
+    at: 0,
+    data: renderTone({
       frequency: 880,
       duration: 0.1,
       volume: 0,
       waveform: "triangle",
       decay: 0.1,
     }),
-  );
+  });
   expect([...streams.values()][1].data[0].every((x) => x === 0)).toBe(true);
+  host.pump();
+  expect([...streams.values()].every((s) => s.data.length === 1)).toBe(true);
   driver.put = () => {
     throw new Error("device write failed");
   };
-  expect(() => host.pump()).toThrow("device write failed");
+  expect(() => host.playPcm({ sampleRate: 48000, at: 0, data: first })).toThrow(
+    "device write failed",
+  );
+  expect(host.resources).toBe(2);
   host.dispose();
   expect(host.resources).toBe(0);
 });
@@ -191,7 +199,7 @@ test("system noise and every card effect reach native PCM with the shared sample
       expect(stream.data[0].every(Number.isFinite)).toBe(true);
     }
     expect([...streams.values()][1].data[0]).toEqual(
-      createToneRenderer({
+      renderTone({
         frequency: 440,
         duration: 0.1,
         decay: 0.1,
@@ -199,9 +207,7 @@ test("system noise and every card effect reach native PCM with the shared sample
         waveform: "sine",
         attack: 0.005,
         linearAttack: true,
-      })
-        .read(2048)
-        .map((x) => x * 0.6),
+      }).map((x) => x * 0.6),
     );
     setMasterGainValue(0);
     expect([...streams.values()].every((s) => s.gain === 0)).toBe(true);
@@ -220,9 +226,17 @@ test("finite PCM flushes once, drains, allows a device quantum and releases its 
     flushed++;
   };
   const host = createAudioOutput(driver, () => time);
-  host.playPcm(
-    createToneRenderer({ frequency: 440, duration: 0.01, decay: 0, volume: 0.2, waveform: "sine" }),
-  );
+  host.playPcm({
+    sampleRate: 48000,
+    at: 0,
+    data: renderTone({
+      frequency: 440,
+      duration: 0.01,
+      decay: 0,
+      volume: 0.2,
+      waveform: "sine",
+    }),
+  });
   expect(flushed).toBe(1);
   host.pump();
   expect(host.resources).toBe(1);
@@ -232,5 +246,22 @@ test("finite PCM flushes once, drains, allows a device quantum and releases its 
   host.pump();
   expect(flushed).toBe(1);
   expect(host.resources).toBe(0);
+  host.dispose();
+});
+
+test("long finite clips queue fully without relaxing streaming limits or losing early analysis", () => {
+  const { host, streams } = fixture();
+  const data = new Float32Array(48000 * 5).fill(0.1);
+  host.playPcm({ sampleRate: 48000, at: 0, data });
+  const stream = [...streams.values()][0];
+  expect(stream.data).toHaveLength(1);
+  expect(stream.data[0]).toEqual(data);
+  stream.queued -= 8192 * 4;
+  expect(host.analysis.wave().some((x) => x > 128)).toBe(true);
+  host.pump();
+  expect(stream.data).toHaveLength(1);
+  const player = host.createPlayer();
+  expect(() => player.play(48000, [data])).toThrow("frame count");
+  expect(() => host.playPcm({ sampleRate: 48000, at: 26, data })).toThrow("thirty seconds");
   host.dispose();
 });

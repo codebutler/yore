@@ -1,10 +1,10 @@
 import { AUDIO_ANALYSIS } from "./audio-analysis.ts";
 import {
-  createToneRenderer,
+  renderTone,
+  toneDuration,
   type SystemToneOptions,
   type ToneRenderOptions,
 } from "./tone-renderer.ts";
-import type { PcmSource } from "./audio-host.ts";
 import { audioHost } from "./audio-host.ts";
 import type { LegacyAudioWindow } from "./types/browser.ts";
 
@@ -80,24 +80,20 @@ export function playSynthTone(
   try {
     ensureAudio();
     const now = audioNow();
-    const renderer = createToneRenderer(options, audioSampleRate(), now);
-    const source: PcmSource = {
-      sampleRate: renderer.sampleRate,
-      get done() {
-        return renderer.done;
-      },
-      read(frames) {
-        const data = renderer.read(frames);
-        const gain = outputGain();
-        if (!Number.isFinite(gain) || gain < 0 || gain > 1)
-          throw new RangeError("Invalid effect gain");
-        for (let i = 0; i < data.length; i++) data[i] *= gain;
-        return data;
-      },
-    };
+    const at = Math.max(now, options.at ?? now + Math.max(0, options.delay ?? 0));
+    if (!Number.isFinite(at) || toneDuration(options) + at - now > 30)
+      throw new RangeError("System tone exceeds thirty seconds");
+    const sampleRate = audioSampleRate();
+    // Scheduling belongs to the output. Do not synthesize leading silence in
+    // the browser, or move the requested start by the time spent rendering.
+    const data = renderTone({ ...options, at: undefined, delay: undefined }, sampleRate);
+    const gain = outputGain();
+    if (!Number.isFinite(gain) || gain < 0 || gain > 1) throw new RangeError("Invalid effect gain");
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+    if (!data.length) return;
     const host = audioHost();
-    if (host) host.playPcm(source);
-    else playBrowserPcm(source, now);
+    if (host) host.playPcm({ sampleRate, data, at });
+    else createBrowserPcmPlayer(at).play(sampleRate, [data]);
   } catch {
     // One-shot effects are best effort, including unavailable native devices.
   }
@@ -350,43 +346,6 @@ function createBrowserPcmPlayer(at?: number) {
       sources.clear();
     },
   };
-}
-
-/** Browser scheduling only: the PCM producer owns every synthesis decision. */
-function playBrowserPcm(source: PcmSource, at: number): void {
-  if (source.done) return;
-  const player = createBrowserPcmPlayer(at);
-  const context = audioCtx!;
-  let end = at;
-  const tick = () => {
-    try {
-      if (context.state === "closed") {
-        player.close();
-        return;
-      }
-      if (context.state !== "running") {
-        context.addEventListener("statechange", tick, { once: true });
-        void context.resume().catch(() => {});
-        return;
-      }
-      if (source.done) {
-        if (audioNow() >= end) player.close();
-        else setTimeout(tick, 20);
-        return;
-      }
-      // At most one bounded DSP chunk per turn. Start immediately; queue ahead
-      // via zero-delay turns, then sleep while the device consumes it.
-      if (end - audioNow() < 0.1) {
-        const data = source.read(2048);
-        player.play(source.sampleRate, [data]);
-        end += data.length / source.sampleRate;
-      }
-      setTimeout(tick, end - audioNow() < 0.1 && !source.done ? 0 : 20);
-    } catch {
-      player.close();
-    }
-  };
-  tick();
 }
 
 // audioWorklet.addModule throws if called twice for the same URL on the same

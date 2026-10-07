@@ -1,0 +1,39 @@
+blog/2026-10-07-workers-do-not-need-a-document.md
+  s_7d96605db072cb::t_71d557fc2835be 80-101
+sdk/lib/linux/internal/state-baseline.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 48,51,54-55,71
+scripts/native/background-workers.test.ts
+  s_7d96605db072cb::t_c07ae8c850289f 28-30,33-36,88-90,102-104,108,113-116,130-134,137-139,147
+  s_7d96605db072cb::t_76dcd1f9d118ce 17,42,82-87,91,96-101,105-107,109-112,117-129,135-136,140,145-146,148-151
+  s_7d96605db072cb::t_29eafc0a5cb61c 92-95,141-144
+  s_7d96605db072cb::t_719088dd63cd1b 11-13,23-27,32,46,49
+  s_7d96605db072cb::t_415cc5a29fa6dd 2,44,47,214
+  s_7d96605db072cb::t_ab7bd0f21fa107 21-22,31
+  s_7d96605db072cb::t_e92ac420447abf 152
+sdk/system/packages/internal/verify.test.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 36
+sdk/platform/worker-host.test.ts
+  s_7d96605db072cb::t_ba81cac9cf9093 21
+  s_7d96605db072cb::t_415cc5a29fa6dd 5,8,10,12-14,16,18-19
+sdk/system/packages/internal/verify.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 193-194,197-198,214
+sdk/platform/worker-host.ts
+  s_7d96605db072cb::t_415cc5a29fa6dd 7-13,15-17,19-21,26,29-73,75,77-82
+  s_7d96605db072cb::t_6e43af50b8e636 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7713a5515eeb027cb246b0b6547ca6381a0e0445",
+  "prompts": {},
+  "sessions": {
+    "s_7d96605db072cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a117e6-9cd8-7c73-b30c-2b5e3049b5a6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

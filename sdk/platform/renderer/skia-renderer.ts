@@ -256,6 +256,7 @@ interface SkiaHostPointerSnapshot {
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
   readonly sample: SkiaPointerSample | undefined;
+  readonly terminal: SkiaTree["terminalDrag"];
   readonly button: ReturnType<SkiaTree["buttonPointerOperations"]["get"]>;
   readonly check: ReturnType<SkiaTree["checkPointerOperations"]["get"]>;
   readonly slider: ReturnType<SkiaTree["sliderPointerOperations"]["get"]>;
@@ -4088,6 +4089,7 @@ export class SkiaWidgetRenderer
           ? this.#fileDrag
           : null,
       sample: tree.pointerSamples.get(pointerId),
+      terminal: tree.terminalDrag?.pointerId === pointerId ? tree.terminalDrag : null,
       button: tree.buttonPointerOperations.get(pointerId),
       check: tree.checkPointerOperations.get(pointerId),
       slider: tree.sliderPointerOperations.get(pointerId),
@@ -4137,6 +4139,7 @@ export class SkiaWidgetRenderer
       pointerId,
       lifetime,
       fileDrag,
+      terminal,
       sample,
       button,
       check,
@@ -4163,6 +4166,10 @@ export class SkiaWidgetRenderer
       }
     };
 
+    if (terminal && tree.terminalDrag === terminal) {
+      tree.terminalDrag = null;
+      attempt(() => tree.terminals.get(terminal.id)?.cancelPointer());
+    }
     attempt(() => this.#finishFrameResize(tree, lifetime));
     attempt(() => this.#finishFrameDrag(tree, lifetime, false));
     if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
@@ -4492,7 +4499,11 @@ export class SkiaWidgetRenderer
       return delivered();
     this.#pdfSelectionPointer(tree, sample, id, targetWidgets);
     const terminalHit = targetWidgets.find((candidate) => tree.isTerminal(candidate));
-    if (terminalHit !== undefined || tree.terminalDrag?.pointerId === id) {
+    const frameGesture =
+      lifetime?.frameResize ||
+      lifetime?.frameDrag ||
+      presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize");
+    if (!frameGesture && (terminalHit !== undefined || tree.terminalDrag?.pointerId === id)) {
       const terminalId = tree.terminalDrag?.id ?? terminalHit!;
       if (this.#eligible(tree, terminalId)) {
         if (sample.type === "down") {
@@ -4504,13 +4515,21 @@ export class SkiaWidgetRenderer
           tree
             .terminal(terminalId)
             .pointer(
-              sample.type === "cancel" ? "up" : sample.type,
+              sample.type,
               point.x,
               point.y,
               sample.type === "move" ? (sample.buttons ? 0 : 3) : (sample.button ?? 0),
               sample.modifiers ?? modifiers,
             );
-        if (sample.type === "up" || sample.type === "cancel") tree.terminalDrag = null;
+        if (sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0)) {
+          tree.terminalDrag = null;
+          if (tree.pointerLifetimes.get(id) === lifetime) {
+            tree.pointerLifetimes.delete(id);
+            tree.pointerStreamCaptures.delete(id);
+            tree.pointerSamples.delete(id);
+            tree.activePointers.delete(id);
+          }
+        }
         return delivered({ type: "consume" });
       }
     }
@@ -5059,6 +5078,11 @@ export class SkiaWidgetRenderer
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
     tree.lastPress = null;
+    if (tree.terminalDrag?.pointerId === pointerId) {
+      const terminal = tree.terminalDrag;
+      tree.terminalDrag = null;
+      tree.terminals.get(terminal.id)?.cancelPointer();
+    }
     const lifetime = tree.pointerLifetimes.get(pointerId);
     const drag =
       this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
@@ -5246,7 +5270,11 @@ export class SkiaWidgetRenderer
     }
     const terminal = this.#focusedTerminal();
     if (terminal && (input.type === "text" || input.type === "preedit")) {
-      terminal.port.textInput(input.text, input.type === "preedit");
+      terminal.port.textInput(
+        input.text,
+        input.type === "preedit",
+        input.type === "text" && input.source === "paste",
+      );
       terminal.tree.target.invalidate?.();
       return true;
     }
@@ -5950,6 +5978,7 @@ export class SkiaWidgetRenderer
     for (const editor of tree.editors.values()) editor.dispose();
     tree.editors.clear();
     tree.editorDrag = null;
+    tree.terminalDrag = null;
     for (const terminal of tree.terminals.values()) terminal.dispose();
     tree.terminals.clear();
     for (const port of tree.richTexts.values()) this.#retireRichText(tree, port);

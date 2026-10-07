@@ -109,7 +109,7 @@ export type TerminalInput =
   | { readonly type: "search"; readonly query: string; readonly direction: -1 | 0 | 1 }
   | {
       readonly type: "pointer";
-      readonly kind: "down" | "up" | "move" | "wheel";
+      readonly kind: "down" | "up" | "move" | "wheel" | "cancel";
       readonly time?: number;
       readonly column: number;
       readonly row: number;

@@ -39,14 +39,24 @@ export class SkiaTerminal {
     identity: TerminalSessionId = Symbol(),
   ) {
     this.#blink = new CaretBlink(invalidate);
-    const lease = acquireTerminalSession(identity, state, events, () => invalidate(), {
-      foreground: packed(palette.foreground),
-      background: packed(palette.input),
-      cursor: packed(palette.accent),
-      palette: Object.values(dark ? ANSI_DARK : ANSI_LIGHT).map((hex) =>
-        parseInt(hex.slice(1), 16),
-      ),
-    });
+    const lease = acquireTerminalSession(
+      identity,
+      state,
+      events,
+      (grid) => {
+        this.#blink.enable(this.focused && grid.cursor.blinking);
+        this.#blink.reset();
+        invalidate();
+      },
+      {
+        foreground: packed(palette.foreground),
+        background: packed(palette.input),
+        cursor: packed(palette.accent),
+        palette: Object.values(dark ? ANSI_DARK : ANSI_LIGHT).map((hex) =>
+          parseInt(hex.slice(1), 16),
+        ),
+      },
+    );
     this.session = lease.session;
     this.#release = lease.release;
   }
@@ -90,7 +100,7 @@ export class SkiaTerminal {
       this.preedit = "";
       this.#scrollDrag = null;
     }
-    this.#blink.enable(focused);
+    this.#blink.enable(focused && (this.session.grid?.cursor.blinking ?? false));
     this.session.send({ type: "focus", focused });
   }
   key(key: TerminalKey): boolean {
@@ -104,7 +114,7 @@ export class SkiaTerminal {
     this.session.send({ type: "key", key });
     return true;
   }
-  textInput(text: string, preedit = false) {
+  textInput(text: string, preedit = false, paste = false) {
     if (preedit) {
       this.preedit = text;
       this.#pendingKey = null;
@@ -113,23 +123,29 @@ export class SkiaTerminal {
     const key = this.#pendingKey;
     this.#pendingKey = null;
     this.preedit = "";
-    if (key && [...text].length === 1)
+    if (!paste && key && [...text].length === 1)
       this.session.send({ type: "key", key: { ...key, key: text } });
-    else this.session.send({ type: "text", text, paste: false });
+    else this.session.send({ type: "text", text, paste });
   }
   pointer(
-    kind: "down" | "up" | "move" | "wheel",
+    kind: "down" | "up" | "move" | "wheel" | "cancel",
     x: number,
     y: number,
     button: number,
     keys: { shift: boolean; alt: boolean; ctrl: boolean; meta?: boolean },
   ) {
+    if (kind === "cancel") {
+      this.cancelPointer();
+      return;
+    }
+    x -= this.#box.left;
+    y -= this.#box.top;
     const grid = this.session.grid;
     if (grid && grid.scrollback && kind !== "wheel") {
       const h = Math.max(8, (this.#box.height * grid.rows) / (grid.scrollback + grid.rows));
       const travel = this.#box.height - h;
       const top = (travel * grid.top) / grid.scrollback;
-      if (kind === "down" && x >= this.#box.width - 12)
+      if (kind === "down" && button === 0 && x >= this.#box.width - 12)
         this.#scrollDrag = y >= top && y <= top + h ? y - top : h / 2;
       if (this.#scrollDrag !== null) {
         this.session.send({
@@ -139,7 +155,7 @@ export class SkiaTerminal {
               grid.scrollback,
           ),
         });
-        if (kind === "up") this.#scrollDrag = null;
+        if (kind === "up" && button === 0) this.#scrollDrag = null;
         return;
       }
     }
@@ -164,6 +180,19 @@ export class SkiaTerminal {
       ),
       button,
       ...keys,
+    });
+  }
+  cancelPointer() {
+    this.#scrollDrag = null;
+    this.session.send({
+      type: "pointer",
+      kind: "cancel",
+      column: 0,
+      row: 0,
+      button: 0,
+      shift: false,
+      alt: false,
+      ctrl: false,
     });
   }
   draw(canvas: SkiaCanvas, box: Rect) {

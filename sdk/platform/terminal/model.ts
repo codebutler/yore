@@ -396,6 +396,11 @@ export class TerminalModel {
         return;
       }
       case "pointer": {
+        if (input.kind === "cancel") {
+          this.#anchor = null;
+          this.#click = null;
+          return;
+        }
         const mode = mouseTrackingMode((m) => this.vt.getMode(m));
         if (mode && !input.shift) {
           if (input.kind !== "move" || mode === 1003 || (mode === 1002 && input.button !== 3))
@@ -430,7 +435,7 @@ export class TerminalModel {
           this.#anchor = count === 1 ? point : null;
           if (count === 1) this.#select(point, point);
           else this.input({ type: "select-unit", point, unit: count === 2 ? "word" : "line" });
-        } else if (this.#anchor) {
+        } else if (this.#anchor && (input.kind === "move" || input.button === 0)) {
           this.#select(this.#anchor, { row: this.top + input.row, column: input.column });
           if (input.kind === "up") this.#anchor = null;
         }

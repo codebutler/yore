@@ -147,6 +147,26 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     port.textInput("日本");
     await until(() => data.includes("日本"));
     expect(port.composing).toBe(false);
+    terminal.write(new TextEncoder().encode("\x1b[?2004h"));
+    // The host's paste provenance must survive the text-input boundary.
+    port.textInput("pasted", false, true);
+    await until(() => data.includes("\x1b[200~pasted\x1b[201~"));
+
+    renderer.pointer(tree, { type: "down", x: 2 * port.session.cellWidth, y: 2, button: 0 });
+    renderer.pointer(tree, { type: "up", x: 7 * port.session.cellWidth, y: 2, button: 0 });
+    expect(tree.pointerLifetimes.size).toBe(0);
+    renderer.pointer(tree, { type: "down", x: 2 * port.session.cellWidth, y: 2, button: 0 });
+    renderer.cancelHostInput(tree, { type: "pointer", pointerId: 1 });
+    expect(tree.terminalDrag).toBeNull();
+    expect(tree.pointerLifetimes.size).toBe(0);
+    port.sync({ left: 30, top: 20, width: 250, height: 100, right: 280, bottom: 120 });
+    await until(() => port.session.grid?.cols === port.session.size.cols);
+    const modifiers = { shift: false, alt: false, ctrl: false };
+    const y = 20 + port.session.cellHeight / 2;
+    port.pointer("down", 30 + 2 * port.session.cellWidth, y, 0, modifiers);
+    port.pointer("move", 30 + 7 * port.session.cellWidth, y, 0, modifiers);
+    port.pointer("up", 30 + 7 * port.session.cellWidth, y, 0, modifiers);
+    await until(() => port.session.grid?.selection?.text === "hello");
   } finally {
     mounted.dispose();
     text.dispose();

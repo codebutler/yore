@@ -1370,10 +1370,10 @@ new Text(markdown("**Saved** `x`"))                    // explicit; strings are 
   word wider than the room beside a float overflows into it (a browser
   moves the line below the float), and a box too wide for the room beside
   a float is squeezed rather than moved below it.
-  `MarkdownView` itself does not yet render under Skia (its text asks for
-  `wordBreak("break-word")` and code blocks for `pre`, which the Skia
-  paragraph refuses); the flow contract is proven there with
-  `scripts/e2e/fixtures/float-flow.html`.
+  `MarkdownView` renders under Skia, including plain preformatted code
+  blocks; `skia-markdown.test.ts` exercises the real document tree. Tab stops
+  in preformatted paragraphs and styled preformatted runs remain unsupported
+  and are explicitly refused.
 
 ## The cx contract (GPUI patterns)
 

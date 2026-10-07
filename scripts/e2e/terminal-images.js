@@ -1,9 +1,9 @@
 // Run in the repository-pinned agent-browser after opening the app with
 // ?user=ViuTest&saver=0&welcome=0:
 // (await import('/scripts/e2e/terminal-images.js')).verifyTerminalImages()
-// Real shell -> WASI worker -> Ghostty renderer. No synthetic image protocol.
+// Real shell -> WASI worker -> shared VT worker -> DOM cell painter.
 export async function verifyTerminalImages() {
-  const { init, Terminal } = await import("/vendor/ghostty/ghostty.mjs");
+  const { TerminalSurface } = await import("/sdk/platform/renderer/dom/terminal-surface.ts");
   const { openShSession } = await import("/sdk/lib/sh/internal/ash/sh-session.ts");
   const { openSession } = await import("/apps/terminal/session.ts");
   const { writeBlob } = await import("/sdk/system/files.ts");
@@ -19,7 +19,6 @@ export async function verifyTerminalImages() {
     "/Home/Documents/viu-test.webp",
     new Uint8Array(await (await fetch("/img/comity.webp")).arrayBuffer()),
   );
-  await init();
   const checks = [];
   const assert = (ok, label) => {
     if (!ok) throw new Error(label);
@@ -33,25 +32,45 @@ export async function verifyTerminalImages() {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:0;top:0;width:640px;height:480px;z-index:20000";
     document.body.append(host);
-    const term = new Terminal({
-      cols: 60,
-      rows: 24,
-      fontSize: 16,
-      cursorBlink: false,
-      convertEol: true,
-      theme: { background: "#ffffff", foreground: "#000000" },
+    let ready;
+    const opened = new Promise((resolve) => {
+      ready = resolve;
     });
-    term.open(host);
+    let session = null;
+    const noop = () => {};
+    const term = new TerminalSurface(
+      host,
+      { mode: "interactive" },
+      {
+        onReady: ready,
+        onData: (bytes) => session?.write(bytes),
+        onResize: (size) => session?.resize(size.cols, size.rows),
+        onError: (message) => {
+          throw Error(message);
+        },
+        onSearch: noop,
+        onTitle: noop,
+        onBell: noop,
+        onCwd: noop,
+        onClipboard: noop,
+        onNotification: noop,
+        onLink: noop,
+        onMarks: noop,
+        onViewport: noop,
+        onKey: () => true,
+      },
+    );
+    const size = await opened;
     let output = "";
     const decoder = new TextDecoder();
-    const session = await open({
-      winsize: { cols: 60, rows: 24 },
+    session = await open({
+      winsize: { cols: size.cols, rows: size.rows },
       cwd: "/Home/Documents",
-      env: { TERM: "xterm-256color", TERM_PROGRAM: "ghostty", COLORTERM: "truecolor" },
+      env: { TERM: "xterm-kitty", TERM_PROGRAM: "Yore", COLORTERM: "truecolor" },
     });
     session.onData((bytes) => {
       output += decoder.decode(bytes, { stream: true });
-      term.write(bytes);
+      term.command({ type: "write", bytes });
     });
     const run = async (command) => {
       output = "";
@@ -97,7 +116,7 @@ export async function verifyTerminalImages() {
       host.remove();
     }
   }
-  const fallback = await openShSession({ env: { TERM_PROGRAM: "xterm.js" } });
+  const fallback = await openShSession({ env: { TERM: "xterm-256color", TERM_PROGRAM: "Yore" } });
   let output = "";
   fallback.onData((b) => {
     output += new TextDecoder().decode(b);
@@ -114,7 +133,7 @@ export async function verifyTerminalImages() {
     }
     assert(
       !output.includes("\x1b_G") && /[▀▄]/.test(output),
-      "xterm identity selects block output",
+      "text-only protocol selects block output",
     );
   } finally {
     fallback.kill();

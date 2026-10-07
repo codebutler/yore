@@ -1302,6 +1302,8 @@ export interface ParagraphStyle {
     textHeightBehavior?: TextHeightBehavior;
     textStyle?: TextStyle;
     applyRoundingHack?: boolean;
+    /** False preserves oversized words at Unicode line-break boundaries. */
+    allowEmergencyWrap?: boolean;
 }
 
 export interface PositionWithAffinity {
@@ -3252,6 +3254,8 @@ export interface StrutStyle {
     forceStrutHeight?: boolean;
     /** Explicit CSS line height in pixels, using Blink-compatible metric distribution. */
     cssLineHeight?: number;
+    /** CSS font metrics and fractional line heights, including natural struts. */
+    cssMetrics?: boolean;
 }
 
 export interface TextFontFeatures {

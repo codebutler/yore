@@ -1,3 +1,7 @@
+import { richBlockFlow } from "./rich-block-flow.ts";
+import { parseRichHtml } from "../../gui/internal/rich-text/html.ts";
+import { wordProcessorPolicy } from "./rich-text-policy.ts";
+import { RichDocumentSource } from "./rich-document-source.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -10,6 +14,8 @@ import type {
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaParagraphText } from "./skia-paragraph.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
+import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichDocument } from "./skia-rich-document.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 
@@ -23,6 +29,153 @@ const makeText = () => {
   const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
+
+test("rich document keeps empty paragraph identity and maps geometry across gaps", async () => {
+  const { fonts, text } = makeText();
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const plans = ["  alpha  ", "", "beta gamma delta epsilon"].map((source) => ({
+    source,
+    style: { family: "ui", size: 20, lineHeight: 1.2 } as const,
+    color: kit.BLACK,
+    ranges: [],
+    whitespace: "normal" as const,
+    gapBefore: 12,
+    insetLeft: 8,
+    insetRight: 8,
+  }));
+  const layout = await SkiaRichDocument.prepare(
+    host,
+    plans,
+    100,
+    null,
+    new AbortController().signal,
+  );
+  const paragraphs = await Promise.all(
+    plans.map((plan) =>
+      SkiaRichParagraph.prepare(
+        host,
+        plan.source,
+        plan.style,
+        84,
+        kit.BLACK,
+        [],
+        null,
+        new AbortController().signal,
+      ),
+    ),
+  );
+  try {
+    let top = 0;
+    for (let block = 0; block < paragraphs.length; block++) {
+      const paragraph = paragraphs[block];
+      top += 12;
+      const offset = block === 0 ? 2 : 0;
+      const caret = paragraph.caret(offset);
+      const box = layout.caret({ block, offset });
+      expect(box).toEqual({
+        ...caret,
+        left: 8 + caret.left,
+        top: top + caret.top,
+        right: 8 + caret.left + caret.width,
+        bottom: top + caret.top + caret.height,
+      });
+      expect(layout.hit(box.left, box.top + box.height / 2)).toEqual({ block, offset });
+      top += paragraph.height;
+    }
+    expect(layout.height).toBe(top);
+    const a = { block: 0, offset: 2 },
+      b = { block: 2, offset: 4 };
+    const rectangles = layout.ranges(a, b);
+    expect(rectangles).toEqual(layout.ranges(b, a));
+    expect(rectangles).toContainEqual(layout.caret({ block: 1, offset: 0 }));
+    expect(layout.ranges(b, b)).toEqual([]);
+    expect(() => layout.hit(NaN, 0)).toThrow(RangeError);
+    expect(() => layout.caret({ block: 3, offset: 0 })).toThrow(RangeError);
+    const overflow = await SkiaRichDocument.prepare(
+      host,
+      [
+        {
+          ...plans[0],
+          source: "long unwrapped paragraph ".repeat(10),
+          style: { ...plans[0].style, nowrap: true },
+        },
+      ],
+      100,
+      null,
+      new AbortController().signal,
+    );
+    try {
+      expect(overflow.width).toBeGreaterThan(100);
+    } finally {
+      overflow.dispose();
+    }
+    layout.dispose();
+    let retired: unknown;
+    try {
+      layout.caret(a);
+    } catch (error) {
+      retired = error;
+    }
+    try {
+      layout.hit(0, 0);
+    } catch (error) {
+      expect(error).toBe(retired);
+    }
+  } finally {
+    layout.dispose();
+    for (const paragraph of paragraphs) paragraph.dispose();
+    expect(text.resourceCount).toBe(0);
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("rich paragraph geometry maps collapsed source boundaries through actual Skia shaping", async () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1.2 } as const;
+  // CanvasKit comparison runs synchronously; production supplies the native
+  // asynchronous service. Both return actual SkParagraph geometry.
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const source = "  alpha \t beta  ";
+  const rich = await SkiaRichParagraph.prepare(
+    host,
+    source,
+    style,
+    400,
+    kit.BLACK,
+    [],
+    null,
+    new AbortController().signal,
+  );
+  const reference = text.editingLayout("alpha beta", style, 400);
+  try {
+    expect(rich.height).toBeCloseTo(reference.height, 3);
+    for (const [sourceAt, displayAt] of [
+      [2, 0],
+      [7, 5],
+      [10, 6],
+      [14, 10],
+    ]) {
+      expect(rich.caret(sourceAt)).toEqual(reference.caret(displayAt, 1));
+    }
+    const first = reference.caret(0);
+    expect(rich.hit(first.left, first.top + first.height / 2)).toBe(2);
+    expect(rich.ranges(8, 8)).toEqual([]);
+    expect(rich.ranges(2, 14)).toEqual(reference.ranges(0, 10));
+  } finally {
+    rich.dispose();
+    reference.dispose();
+    expect(text.resourceCount).toBe(0);
+    text.dispose();
+    fonts.dispose();
+  }
+});
 
 test("editor paragraph blocks preserve exact caret and hit geometry across block boundaries", () => {
   const { fonts, text } = makeText();
@@ -202,28 +355,6 @@ test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {
     expect(() => text.measure("🙂", { family: "ui", size: 20 })).toThrow("Missing glyph");
-    const typography = { size: 20 };
-    let failure: unknown;
-    try {
-      text.measure("alpha beta", typography, 10);
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toContain("min-content");
-    expect((failure as Error).message).toContain('"text":"alpha beta"');
-    expect((failure as Error).message).toContain('"width":10');
-    expect((failure as Error).cause).toEqual({
-      text: "alpha beta",
-      content: "alpha beta",
-      style: typography,
-      width: 10,
-      inlineWidth: 10,
-      minContentWidth: 40,
-      maxContentWidth: 80,
-      styled: null,
-      canvasText: false,
-    });
     expect(text.resourceCount).toBe(0);
     expect(() => text.measure("text", { family: "display", size: 20 })).toThrow("not registered");
     expect(() => text.measure("text", { size: 20 }, -1)).toThrow("width");
@@ -233,6 +364,28 @@ test("paragraph failures release transient native handles", () => {
     fonts.dispose();
   }
   expect(text.resourceCount).toBe(0);
+});
+
+test("CSS normal wrapping overflows a word wider than the line instead of splitting it", () => {
+  const { fonts, text } = makeText();
+  try {
+    // "alpha" is 40px and "alpha beta" 80px at this size.
+    const normal = text.measure("alpha beta", { size: 20 }, 10);
+    expect(normal.lines).toBe(2);
+    expect(normal.width).toBeCloseTo(40, 4);
+    expect(normal.minContentWidth).toBeCloseTo(40, 4);
+    const unbroken = text.measure("supercalifragilistic", { size: 20 }, 10);
+    expect(unbroken.lines).toBe(1);
+    expect(unbroken.width).toBeGreaterThan(10);
+    // break-word keeps SkParagraph's emergency breaks inside the line.
+    const emergency = text.measure("alpha beta", { size: 20, wordBreak: "break-word" }, 10);
+    expect(emergency.lines).toBeGreaterThan(2);
+    expect(emergency.width).toBeLessThanOrEqual(10.001);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
 });
 
 test("provider setup failure releases its native handle", () => {
@@ -905,4 +1058,287 @@ test("glyph range hit testing identifies both halves of a painted glyph and excl
   }
   expect(() => shape.hitRange(0, 0)).toThrow("disposed");
   expect(text.resourceCount).toBe(0);
+});
+
+test("styled ranges retain inherited numeric font weight and exact caret geometry", () => {
+  const { fonts, text } = makeText();
+  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const weights: number[] = [];
+  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+    const builder = make(...args);
+    const push = builder.pushStyle.bind(builder);
+    builder.pushStyle = (style) => {
+      for (const variation of style.fontVariations ?? [])
+        if (variation.axis === "wght") weights.push(variation.value);
+      push(style);
+    };
+    return builder;
+  };
+  const source = "Hamburgefonts 0123456789";
+  try {
+    for (const weight of [600, 800, 950]) {
+      const style = { family: "ui", size: 30, weight, nowrap: true } as const;
+      const plain = text.editingLayout(source, style, 1000, kit.BLACK);
+      weights.length = 0;
+      const decorated = text.editingLayout(source, style, 1000, kit.BLACK, {
+        state: {
+          text: source,
+          ranges: [{ start: 0, end: source.length, format: { underline: true } }],
+          links: [],
+        },
+      });
+      try {
+        expect(weights).toContain(weight);
+        expect(weights.every((value) => value === weight)).toBe(true);
+        const explicit = text.editingLayout(
+          source,
+          { ...style, weight: "normal" },
+          1000,
+          kit.BLACK,
+          {
+            state: {
+              text: source,
+              ranges: [{ start: 0, end: source.length, format: { weight } }],
+              links: [],
+            },
+          },
+        );
+        try {
+          expect(explicit.width).toBeCloseTo(plain.width, 4);
+          expect(weights.every((value) => value === weight)).toBe(true);
+        } finally {
+          explicit.dispose();
+        }
+        expect(decorated.width).toBeCloseTo(plain.width, 4);
+        for (let at = 0; at <= source.length; at++)
+          expect(decorated.caret(at)).toEqual(plain.caret(at));
+      } finally {
+        decorated.dispose();
+        plain.dispose();
+      }
+    }
+  } finally {
+    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("Skia range slants distinguish oblique, italic and an explicit normal reset", () => {
+  const { fonts, text } = makeText();
+  const make = kit.ParagraphBuilder.MakeFromFontProvider;
+  const slants: unknown[] = [];
+  kit.ParagraphBuilder.MakeFromFontProvider = (...args) => {
+    const builder = make(...args),
+      push = builder.pushStyle.bind(builder);
+    builder.pushStyle = (style) => {
+      slants.push(style.fontStyle?.slant);
+      push(style);
+    };
+    return builder;
+  };
+  try {
+    for (const [fontStyle, expected] of [
+      ["normal", kit.FontSlant.Upright],
+      ["italic", kit.FontSlant.Italic],
+      ["oblique", kit.FontSlant.Oblique],
+    ] as const) {
+      slants.length = 0;
+      const layout = text.editingLayout(
+        "abc",
+        { family: "ui", size: 20, italic: true },
+        300,
+        kit.BLACK,
+        {
+          state: { text: "abc", ranges: [{ start: 0, end: 3, format: { fontStyle } }], links: [] },
+        },
+      );
+      try {
+        expect(slants).toEqual([expected]);
+        expect(layout.width).toBeGreaterThan(0);
+      } finally {
+        layout.dispose();
+      }
+    }
+  } finally {
+    kit.ParagraphBuilder.MakeFromFontProvider = make;
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("rich run line heights distinguish absolute inheritance from multipliers", () => {
+  const { fonts, text } = makeText();
+  const shape = (lineHeight: number | { unit: "px"; value: number } | "normal", scale = 1) =>
+    text.editingLayout("word", { family: "ui", size: 20, lineHeight: 1.2 }, 500, kit.BLACK, {
+      state: {
+        text: "word\u200b",
+        links: [],
+        ranges: [{ start: 0, end: 4, format: { scale, lineHeight } }],
+      },
+    });
+  try {
+    const fixed = shape({ unit: "px", value: 80 }, 2),
+      multiplied = shape(4, 2),
+      ordinary = shape("normal", 2),
+      base = shape(1.2);
+    try {
+      expect(fixed.height).toBeCloseTo(80, 4);
+      expect(multiplied.height).toBeCloseTo(160, 4);
+      expect(ordinary.height).toBeLessThan(fixed.height);
+      expect(base.height).toBeCloseTo(24, 4);
+      expect(fixed.width).toBe(multiplied.width);
+    } finally {
+      fixed.dispose();
+      multiplied.dispose();
+      ordinary.dispose();
+      base.dispose();
+    }
+    expect(() => shape({ unit: "px", value: -1 })).toThrow("run line height");
+    const zero = shape(0, 2);
+    try {
+      expect(zero.height).toBe(24);
+    } finally {
+      zero.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("shared rich shaping matches CSS mixed-run metrics under natural and explicit parents", () => {
+  const physicalFace = new Uint8Array(
+    readFileSync(new URL("../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: physicalFace }));
+  const text = new SkiaParagraphText(kit, fonts);
+  try {
+    for (const parent of [1.2, "normal"] as const) {
+      const cases: readonly [readonly (number | "normal")[], number][] = [
+        [[0], parent === "normal" ? 25 : 24],
+        [[2], 80],
+        [[2.0125], 80.5],
+        [[4], 160],
+        [[1, "normal"], 50],
+        [["normal", 1], 50],
+        [[0, "normal"], 50],
+        [["normal", 0], 50],
+      ];
+      for (const [heights, expected] of cases) {
+        const value = "word".repeat(heights.length) + "\u200b";
+        const shape = text.editingLayout(
+          value,
+          { family: "ui", size: 20, lineHeight: parent },
+          500,
+          kit.BLACK,
+          {
+            state: {
+              text: value,
+              links: [],
+              ranges: heights.map((lineHeight, index) => ({
+                start: index * 4,
+                end: (index + 1) * 4,
+                format: { scale: 2, lineHeight },
+              })),
+            },
+          },
+        );
+        try {
+          expect(shape.height).toBe(expected);
+        } finally {
+          shape.dispose();
+        }
+      }
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("rich document tree geometry preserves empty blocks and selection direction", async () => {
+  const { fonts, text } = makeText();
+  const host = {
+    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+  };
+  const color = kit.BLACK;
+  const root = parseRichHtml(
+    "<p>alpha</p><blockquote><p></p><p>beta</p></blockquote>",
+    wordProcessorPolicy(() => false),
+  ).root;
+  const source = new RichDocumentSource(
+    richBlockFlow(root, () => false),
+    () => false,
+  );
+  const plans = source.paragraphs.map(({ source }) => ({
+    source: source.text,
+    hardBreaks: source.hardBreaks,
+    style: { family: "ui", size: 20 } as const,
+    color,
+    ranges: [],
+    whitespace: "normal" as const,
+    gapBefore: 8,
+    insetLeft: 4,
+    insetRight: 4,
+  }));
+  try {
+    await expect(
+      SkiaRichDocument.prepare(
+        host,
+        plans.slice(1),
+        200,
+        null,
+        new AbortController().signal,
+        source,
+      ),
+    ).rejects.toThrow("do not match");
+    expect(text.resourceCount).toBe(0);
+    const layout = await SkiaRichDocument.prepare(
+      host,
+      plans,
+      200,
+      null,
+      new AbortController().signal,
+      source,
+    );
+    try {
+      const empty = { path: [1, 0], offset: 0 };
+      const box = layout.treeCaret(empty);
+      expect(layout.treeHit(box.left, box.top + box.height / 2)).toEqual(empty);
+      const anchor = { path: [0, 0], offset: 2 },
+        focus = { path: [1, 1, 0], offset: 2 };
+      const rects = layout.treeRanges({ anchor, focus });
+      expect(rects).toEqual(layout.treeRanges({ anchor: focus, focus: anchor }));
+      expect(rects).toContainEqual(box);
+      expect(rects).toEqual(layout.ranges({ block: 0, offset: 2 }, { block: 2, offset: 2 }));
+      expect(layout.treeRanges({ anchor: empty, focus: empty })).toEqual([]);
+      expect(layout.treeCaret({ path: [], offset: 1 }, 1)).toEqual(box);
+      expect(layout.treeCaret({ path: [], offset: 1 }, -1)).toEqual(
+        layout.caret({ block: 0, offset: 5 }),
+      );
+      expect(() => layout.treeCaret({ path: [99], offset: 0 })).toThrow();
+      layout.dispose();
+      const caught = (action: () => unknown) => {
+        try {
+          action();
+        } catch (error) {
+          return error;
+        }
+      };
+      const retired = caught(() => layout.treeCaret(empty));
+      expect(retired).toBeInstanceOf(Error);
+      expect(caught(() => layout.treeHit(0, 0))).toBe(retired);
+      expect(caught(() => layout.treeRanges({ anchor, focus }))).toBe(retired);
+    } finally {
+      layout.dispose();
+    }
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
 });

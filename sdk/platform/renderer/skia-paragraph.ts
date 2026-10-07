@@ -17,9 +17,26 @@ import type {
   TypographyState,
 } from "./types.ts";
 
+/** Host-resolved aliases, private to paragraph rendering (not toolkit styles). */
+export type ParagraphTypography = TypographyState & {
+  readonly fontFamilies?: readonly string[];
+  /** Resolved base direction; auto-direction belongs to document style resolution. */
+  readonly direction?: "ltr" | "rtl";
+};
+export type ParagraphRangeFormat = TextRangeFormat & {
+  readonly fontFamilies?: readonly string[];
+  readonly lineHeight?: TypographyState["lineHeight"];
+};
+export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
+  readonly format: ParagraphRangeFormat;
+};
+type ParagraphTextState = Omit<StyledTextState, "ranges"> & {
+  readonly ranges: readonly ParagraphRangeState[];
+};
+
 /** Styled ranges over a paragraph's text (sdk/gui/styled-text.ts). */
 export interface StyledParagraph {
-  readonly state: StyledTextState;
+  readonly state: ParagraphTextState;
   /** The link the pointer is over; its hover style applies. */
   readonly hoverLink?: number | null;
 }
@@ -38,16 +55,16 @@ export interface StyledParagraphPaint {
  *  icon, or a raised/lowered run (both inline boxes, i.e. placeholders). */
 interface Piece {
   readonly text: string;
-  readonly range: TextRangeState | null;
-  readonly format: TextRangeFormat;
+  readonly range: ParagraphRangeState | null;
+  readonly format: ParagraphRangeFormat;
   readonly kind: "text" | "icon" | "shift";
 }
 
 /** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
 const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
 
-function collapsePieces(state: StyledTextState, uppercase: boolean, preserve = false): Piece[] {
-  const raw: { text: string; range: TextRangeState | null }[] = [];
+function collapsePieces(state: ParagraphTextState, uppercase: boolean, preserve = false): Piece[] {
+  const raw: { text: string; range: ParagraphRangeState | null }[] = [];
   let at = 0;
   for (const range of state.ranges) {
     if (range.start > at) raw.push({ text: state.text.slice(at, range.start), range: null });
@@ -185,7 +202,7 @@ export class SkiaParagraphText {
 
   #prepare(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number | undefined,
     color: InputColor,
     paintEllipsis: boolean,
@@ -195,9 +212,13 @@ export class SkiaParagraphText {
     range: IndexRange | null = null,
   ) {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    if (style.direction !== undefined && style.direction !== "ltr" && style.direction !== "rtl")
+      throw new Error("Paragraph base direction must be resolved to ltr or rtl");
     const family = style.family ?? "ui",
       size = style.size;
-    const fontFamilies = this.fonts.familiesFor(family);
+    const fontFamilies = style.fontFamilies
+      ? this.fonts.captureFamilies(style.fontFamilies)
+      : this.fonts.familiesFor(family);
     if (typeof size !== "number" || !Number.isFinite(size) || size <= 0)
       throw new Error("Paragraph size must be resolved to positive pixels");
     if (width !== undefined && (!Number.isFinite(width) || width < 0))
@@ -248,9 +269,17 @@ export class SkiaParagraphText {
       throw new Error("Paragraph line height must be resolved to non-negative pixels");
     const lineHeight = cssLineHeight === undefined ? undefined : cssLineHeight / size;
     const fontStyle = {
-      slant: style.italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
+      slant:
+        style.fontStyle === "oblique"
+          ? this.kit.FontSlant.Oblique
+          : (style.fontStyle ? style.fontStyle === "italic" : style.italic)
+            ? this.kit.FontSlant.Italic
+            : this.kit.FontSlant.Upright,
+      // Faux bold draws its own stroke; like the DOM's
+      // `font-synthesis-weight: none`, Skia must not also embolden the face.
       weight:
-        style.weight === "bold" || (typeof style.weight === "number" && style.weight >= 600)
+        isBoldWeight(style.weight) &&
+        !this.#isFauxBold(style.fontFamilies ? null : family, style.weight)
           ? this.kit.FontWeight.Bold
           : this.kit.FontWeight.Normal,
     };
@@ -260,22 +289,26 @@ export class SkiaParagraphText {
     // axes. Italic stays `fontStyle`'s synthetic oblique: CanvasKit adds that
     // oblique on top of a `slnt` variation too (measured: double slant).
     const fontVariations = [{ axis: "wght", value: numericWeight(style.weight) }];
-    const strutStyle =
-      cssLineHeight === undefined
-        ? undefined
-        : {
-            strutEnabled: true,
-            forceStrutHeight: true,
-            fontFamilies: [...fontFamilies],
-            fontSize: size,
-            fontStyle,
-            heightMultiplier: lineHeight,
-            cssLineHeight,
-          };
-    // Mixed sizes grow their line (CSS inline boxes): the strut becomes a
-    // minimum instead of the one height every line is forced to.
-    if (strutStyle && pieces?.some((piece) => (piece.format.scale ?? 1) > 1))
-      Object.assign(strutStyle, { forceStrutHeight: false });
+    // Uniform explicit-height text keeps fixed rows even when individual glyphs
+    // use system fallback. Rich inline boxes with their own metrics can grow
+    // the parent strut; natural parents also retain the CSS metric policy.
+    const mixedMetrics = pieces?.some(
+      ({ format }) =>
+        (format.scale ?? 1) > 1 ||
+        format.lineHeight !== undefined ||
+        format.fontFamilies !== undefined ||
+        (format.family !== undefined && format.family !== style.family),
+    );
+    const strutStyle = {
+      strutEnabled: true,
+      forceStrutHeight: cssLineHeight !== undefined && !mixedMetrics,
+      fontFamilies: [...fontFamilies],
+      fontSize: size,
+      fontStyle,
+      heightMultiplier: lineHeight,
+      cssLineHeight,
+      cssMetrics: true,
+    };
     const decoration =
       (style.underline ? this.kit.UnderlineDecoration : 0) |
       (style.strike ? this.kit.LineThroughDecoration : 0);
@@ -285,7 +318,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
-      ...this.#fauxBold(family, style.weight, color as InputColor),
+      ...this.#fauxBold(style.fontFamilies ? null : family, style.weight, color as InputColor),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -295,6 +328,12 @@ export class SkiaParagraphText {
       new this.kit.ParagraphStyle({
         disableHinting: true,
         applyRoundingHack: false,
+        // CSS normal wrapping keeps a word wider than the line whole (it
+        // overflows). Editors default to breaking it; rich documents and
+        // ordinary text ask for normal, break-word text for emergency breaks.
+        // An ellipsis truncates inside a word, which needs the emergency cut.
+        allowEmergencyWrap:
+          paintEllipsis || (editing ? style.wordBreak !== "normal" : emergencyWrap),
         maxLines: paintEllipsis ? 1 : undefined,
         ellipsis: paintEllipsis ? "…" : undefined,
         textAlign:
@@ -305,6 +344,8 @@ export class SkiaParagraphText {
               : style.align === "justify"
                 ? this.kit.TextAlign.Justify
                 : this.kit.TextAlign.Left,
+        textDirection:
+          style.direction === "rtl" ? this.kit.TextDirection.RTL : this.kit.TextDirection.LTR,
         textStyle: baseTextStyle,
         strutStyle,
       }),
@@ -325,7 +366,7 @@ export class SkiaParagraphText {
 
   #layout(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number | undefined,
     color: InputColor,
     use: (
@@ -387,35 +428,6 @@ export class SkiaParagraphText {
           ? paragraph.getLongestLine()
           : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
-      // SkParagraph emergency-breaks long words. CSS normal wrapping must
-      // overflow them instead; reject this case until its line-break lowering
-      // is implemented rather than silently changing authored word boundaries.
-      if (
-        !editing &&
-        !emergencyWrap &&
-        !singleLine &&
-        !unbreakable &&
-        inlineWidth !== undefined &&
-        inlineWidth + 0.001 < minContentWidth
-      ) {
-        const diagnostic = {
-          text: value,
-          content,
-          style,
-          width,
-          inlineWidth,
-          minContentWidth,
-          maxContentWidth,
-          styled: styled?.state ?? null,
-          canvasText,
-        };
-        // Native error printers may omit an object's cause. Keep the exact
-        // rejected layout inputs in the message as well as structured data.
-        throw new Error(
-          `Paragraph overflow below min-content requires explicit line-break lowering: ${JSON.stringify(diagnostic)}`,
-          { cause: diagnostic },
-        );
-      }
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)
@@ -601,7 +613,7 @@ export class SkiaParagraphText {
 
   measure(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
@@ -610,7 +622,7 @@ export class SkiaParagraphText {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     if (this.#wraps(style, width, wrap))
       return this.#measureWrapped(value, style, width!, styled, wrap);
-    // Every TypographyState field is a primitive or a plain value, so JSON is a
+    // Every ParagraphTypography field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
     const key = `${canvasText ? "canvas" : "css"}\u0000${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
       styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
@@ -696,7 +708,7 @@ export class SkiaParagraphText {
   draw(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     y: number,
     width: number,
@@ -840,7 +852,7 @@ export class SkiaParagraphText {
    * the owner must dispose it before replacing the text or unmounting. */
   editingLayout(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -869,7 +881,7 @@ export class SkiaParagraphText {
   /** Native background shaping; callers must await before retiring their fonts. */
   async editingLayoutAsync(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -878,6 +890,29 @@ export class SkiaParagraphText {
   ) {
     const factory = this.kit.ParagraphBuilder;
     if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    style = {
+      ...style,
+      fontFamilies: style.fontFamilies && this.fonts.captureFamilies(style.fontFamilies),
+    };
+    if (styled)
+      styled = {
+        ...styled,
+        state: {
+          ...styled.state,
+          ranges: styled.state.ranges.map((range) => ({
+            ...range,
+            format: {
+              ...range.format,
+              lineHeight:
+                typeof range.format.lineHeight === "object"
+                  ? { ...range.format.lineHeight }
+                  : range.format.lineHeight,
+              fontFamilies:
+                range.format.fontFamilies && this.fonts.captureFamilies(range.format.fontFamilies),
+            },
+          })),
+        },
+      };
     return factory.runAsync(async () => {
       const prepared = this.#prepare(
         value + "\u200b",
@@ -944,7 +979,7 @@ export class SkiaParagraphText {
 
   #editingResult(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     paragraph: Paragraph,
     metrics: Pick<ParagraphMetrics, "width" | "height">,
   ) {
@@ -1027,7 +1062,7 @@ export class SkiaParagraphText {
    *  at width exactly as draw lays it out; null off every link. */
   linkAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph,
     x: number,
@@ -1112,7 +1147,7 @@ export class SkiaParagraphText {
    *  and hyphens, like the DOM's word lookup. */
   wordAt(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
@@ -1188,14 +1223,36 @@ export class SkiaParagraphText {
 
   #rangeTextStyle(
     base: TextStyle,
-    style: TypographyState,
-    range: TextRangeFormat,
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
     paint: StyledParagraphPaint | null,
   ): TextStyle {
     const size = (base.fontSize ?? 16) * (range.scale ?? 1);
+    const lineHeight = range.lineHeight;
+    const runHeight =
+      typeof lineHeight === "number"
+        ? lineHeight * size
+        : typeof lineHeight === "object"
+          ? lineHeight.unit === "px"
+            ? lineHeight.value
+            : NaN
+          : undefined;
+    if (runHeight !== undefined && (!Number.isFinite(runHeight) || runHeight < 0))
+      throw new Error("Paragraph run line height must be resolved to non-negative pixels");
     const weight = range.weight ?? style.weight;
     const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
-    const italic = range.italic ?? style.italic;
+    // The role decides faux bold unless authored families replace its face.
+    const role =
+      (range.fontFamilies ?? (range.family ? undefined : style.fontFamilies))
+        ? null
+        : (range.family ?? style.family);
+    const fontStyle =
+      range.fontStyle ??
+      (range.italic !== undefined
+        ? range.italic
+          ? "italic"
+          : "normal"
+        : (style.fontStyle ?? (style.italic ? "italic" : "normal")));
     const baseColor = base.color as InputColor;
     let color: InputColor = range.foreground && paint ? paint.color(range.foreground) : baseColor;
     if (range.opacity !== undefined) {
@@ -1210,17 +1267,30 @@ export class SkiaParagraphText {
     const mono = range.family === "mono" || range.family === "code";
     return {
       ...base,
-      fontFamilies: range.family
-        ? [...this.fonts.familiesFor(this.#family(range.family))]
-        : base.fontFamilies,
+      fontFamilies: range.fontFamilies
+        ? [...this.fonts.captureFamilies(range.fontFamilies)]
+        : range.family
+          ? [...this.fonts.familiesFor(this.#family(range.family))]
+          : base.fontFamilies,
       fontSize: size,
+      ...(lineHeight === undefined
+        ? {}
+        : { heightMultiplier: runHeight === undefined ? undefined : runHeight / size }),
       color,
       fontStyle: {
-        slant: italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
-        weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
+        slant:
+          fontStyle === "oblique"
+            ? this.kit.FontSlant.Oblique
+            : fontStyle === "italic"
+              ? this.kit.FontSlant.Italic
+              : this.kit.FontSlant.Upright,
+        weight:
+          bold && !this.#isFauxBold(role, weight)
+            ? this.kit.FontWeight.Bold
+            : this.kit.FontWeight.Normal,
       },
-      fontVariations: [{ axis: "wght", value: bold ? 700 : numericWeight(weight) }],
-      shadows: this.#fauxBold(range.family ?? style.family, weight, color).shadows ?? [],
+      fontVariations: [{ axis: "wght", value: numericWeight(weight) }],
+      shadows: this.#fauxBold(role, weight, color).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
       decorationColor: color,
@@ -1234,24 +1304,35 @@ export class SkiaParagraphText {
 
   /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
    *  bold cut is the glyph drawn again one pixel to the right, in its own
-   *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. */
+   *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. A run
+   *  whose authored families replace its role (`null`: a document's Times New
+   *  Roman) draws the face's own bold instead. */
   #fauxBold(
-    family: TypographyState["family"],
+    family: TypographyState["family"] | null,
     weight: TypographyState["weight"],
     color: InputColor,
   ): Pick<TextStyle, "shadows"> {
-    if (!isBoldWeight(weight) || !fauxBold(family)) return {};
+    if (!this.#isFauxBold(family, weight)) return {};
     return { shadows: [{ color, offset: [1, 0], blurRadius: 0 }] };
+  }
+
+  #isFauxBold(
+    family: TypographyState["family"] | null,
+    weight: TypographyState["weight"],
+  ): boolean {
+    return family !== null && isBoldWeight(weight) && fauxBold(family);
   }
 
   /** "code" is the program-text spelling of the one monospace face
    *  (dom-fonts.ts); a host that registers no separate code stack draws it
    *  in mono. */
-  #family(family: NonNullable<TypographyState["family"]>): NonNullable<TypographyState["family"]> {
+  #family(
+    family: NonNullable<ParagraphTypography["family"]>,
+  ): NonNullable<ParagraphTypography["family"]> {
     return family === "code" && !this.fonts.has("code") ? "mono" : family;
   }
 
-  #effective(piece: Piece, styled: StyledParagraph | null): TextRangeFormat {
+  #effective(piece: Piece, styled: StyledParagraph | null): ParagraphRangeFormat {
     const link = piece.range?.link;
     const hover =
       link !== undefined && styled?.hoverLink === link
@@ -1264,7 +1345,7 @@ export class SkiaParagraphText {
     builder: ParagraphBuilder,
     pieces: readonly Piece[],
     base: TextStyle,
-    style: TypographyState,
+    style: ParagraphTypography,
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint | null,
   ): void {
@@ -1302,7 +1383,11 @@ export class SkiaParagraphText {
   }
 
   /** Typography for a raised/lowered run drawn as its own paragraph. */
-  #shiftTypography(style: TypographyState, range: TextRangeFormat, size: number): TypographyState {
+  #shiftTypography(
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
+    size: number,
+  ): ParagraphTypography {
     return {
       ...style,
       size,
@@ -1311,8 +1396,12 @@ export class SkiaParagraphText {
       lineHeight: undefined,
       align: "left",
       family: range.family ? this.#family(range.family) : style.family,
+      fontFamilies: range.fontFamilies ?? (range.family ? undefined : style.fontFamilies),
       weight: range.weight ?? style.weight,
       italic: range.italic ?? style.italic,
+      fontStyle:
+        range.fontStyle ??
+        (range.italic !== undefined ? (range.italic ? "italic" : "normal") : style.fontStyle),
       underline: range.underline ?? style.underline,
       strike: range.strike ?? style.strike,
       ...(range.family === "mono" || range.family === "code" ? { letterSpacing: 0 } : {}),
@@ -1323,7 +1412,7 @@ export class SkiaParagraphText {
     canvas: Canvas,
     paragraph: Paragraph,
     boxes: readonly Piece[],
-    style: TypographyState,
+    style: ParagraphTypography,
     color: InputColor,
     styled: StyledParagraph | null,
     paint: StyledParagraphPaint,

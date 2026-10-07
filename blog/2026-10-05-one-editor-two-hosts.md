@@ -596,3 +596,1246 @@ main, and a Help-example timeout passes in isolation. Those are recorded failure
 not a reason to raise a budget or label the local suite green. The code editor can
 be reviewed separately from the rich-text work, with both its evidence and its
 remaining limits visible.
+
+
+
+Rich text starts at a different boundary from plain text. Page persists HTML,
+recognizes atomic SVG/image embeds and relies on browser fragment repair. The
+stacked follow-on begins with a shared DOM-free codec, using a new pinned
+parse5/entities bundle rebuilt through the repository recipe. Its mandatory
+ingress policy and offset projection are tested before it becomes an editing
+authority. Seven Chromium comparisons match repaired HTML, tables, SVG, lists,
+entities and comments. Page is deliberately still on its existing backend
+while structural transactions and native realization are built.
+
+The first rich-text transaction layer now edits structural paths rather than
+HTML character positions. Text, attribute and child-list changes form one atomic
+transaction; serialization repairs and sanitizes the result before selection and
+history accept it. Undo keeps the original source spelling as well as the
+selection, so opening a file and moving the caret need not rewrite its markup.
+The tests also reject stale revisions and verify that a failing later edit cannot
+leave the earlier edits half-applied. This is still model work: Page's browser
+input authority and native rendering have not yet been switched over.
+
+Comparing the codec with the actual import path caught a useful mistake in the
+initial investigation: the old editor uses DOMParser's body, not a DIV fragment.
+Metadata routing and noscript handling differ. The codec now distinguishes source
+import from structural serialization and parses inert content explicitly. Ten
+real Chromium comparisons match; the IMG policy callback also keeps its existing
+uppercase HTML tag convention. A parser library's HTML compliance alone would
+not have caught either integration mismatch.
+
+Range replacement supplied the next compatibility trap. Deleting a programmatic
+range across two paragraphs is not the same operation as typing over a selection:
+the former can retain both partial paragraphs. The shared structural operation
+keeps that distinction. A browser probe now compares all ranges in representative
+fixtures, including empty elements, comments and atomic artwork. Its 1,224 cases
+agree with Chromium on tree structure, markup and caret offsets. That gives the
+command layer an observed reference while keyboard joins and native rendering
+remain separate work.
+
+Partial unformatting is where a tag-based model gets interesting. Removing bold
+from the middle of a link must preserve the link and its other formatting, and
+splitting an attributed wrapper must not create two identical HTML IDs. The
+semantic mark transform now handles those cases and keeps artwork opaque. A
+computed-style probe compares six marks with the current browser commands; all
+144 cases agree. This establishes the semantic-tag operation, while imported CSS
+and the marks attached to future typing still need their shared command owner.
+
+The browser's word-processor policy is now the shared policy. Moving its link
+and clipart decisions out of the DOM recipe avoids giving native editing a
+second allowlist to drift from. A mounted-surface comparison against the Text
+branch returns identical markup, text offsets and callback decisions for six
+import fixtures. The codec's custom-link failure test also checks the original
+error object, so policy failures cannot turn into successful empty imports.
+
+Imported style attributes need a parser before they need a toolbar answer.
+Splitting on semicolons would break quoted font names; taking the final property
+would ignore importance and invalid declarations. A new isolated CSS Tree bundle
+provides the syntax and grammar layer. Inspecting and comparing it also exposed
+limits: escaped keywords need normalization, font angles need range validation,
+and variable expressions are not computed values. The shared reader keeps
+unresolved results explicit instead of reporting stale or default formatting.
+Twenty-two focused CSSOM comparisons now agree with Chromium; this is the start
+of style resolution, not a replacement for the rest of the rich command owner.
+
+Font shorthand makes inheritance observable: `font:16px serif` must reset an
+inherited bold or italic setting even though neither word appears in the value.
+The shared projection now expands the shorthand by grammar roles and separates
+semantic tag defaults from the profile's author rules. A `revert` on a blockquote
+can consequently remove the profile's italic rule without losing the ancestor's
+state. Twenty-four mounted-browser fixtures agree on per-character weight and
+style, including the relative-weight endpoints that a simple 100–900 lookup
+would get wrong. Selection queries and the remaining format properties are next.
+
+The boundary gate caught the first projection reading a raw style attribute in
+the GUI layer. Moving that interpretation into the platform style module kept
+the document traversal semantic and the gate unchanged. A fresh browser reload
+still matches all 24 fixtures; the full suite passes with 6,960 tests and 45
+conditional skips.
+
+Page's persistence path also needed to become safe for the shared editor. A read
+failure used to display an empty document, and a caught save failure looked like
+a fulfilled save to close callers. The controller now retains those failures,
+orders writes and awaits saves before close or quit. Comparing a real browser
+journey against Text exposed another visible-to-storage difference: opening and
+saving unchanged HTML normalized its original quoting. Remembering the admitted
+projection avoids that unnecessary write while leaving original bytes alone.
+The Unicode edit/close/reopen journey preserves the inode and edited content;
+source-preserving undo and the rest of Page's lifetime still need integration.
+
+A rejected read should not merely keep an empty buffer from saving: it should
+never publish that buffer as a document window. Page now acquires source before
+mounting, while reopening an existing editor keeps its current buffer. A damaged
+test record rejects with no registered window and opens normally after repair.
+The same ownership audit gave delayed picker/clipboard callbacks and the
+awareness/focus timers a concrete editor lifetime to check or clean up.
+
+The next command integration overturned an assumption in the first transaction
+layer. Reparsing after every edit seemed like a way to keep HTML canonical, but
+the browser does not do it: a Range insertion at a table boundary stays in the
+live table until a later import parses its serialization. Reparsing immediately
+would move the text and invalidate the caret. Structural admission now shares
+the exact sanitizer with HTML import while keeping live edits intact. The
+replacement command can consequently enter named history with its actual caret;
+1,224 full-transaction comparisons agree with browser Range behavior.
+
+The rich owner now shares Text's lifetime protocol rather than inventing another
+notion of a mounted editor. Its offset text is derived from the tree, commands
+carry the session and revision that produced them, and disposal invalidates
+those commands. This gives delayed clipboard or geometry work a place to be
+rejected before it can modify a replacement editor. Failure tests also verify
+that a policy exception changes neither the document nor its protocol view.
+
+Composition needs two views of one document: the source that can be saved and
+the candidate currently shown to the user. The rich owner keeps candidate
+updates out of committed history, builds each from the original selection, and
+commits exactly one undo step. A table-boundary test exposed a subtle geometry
+difference: the Range collapse position can include a synthetic block newline,
+while the IME underline must cover only inserted text. Tracking the inserted
+span solves that without changing the existing programmatic Range caret. Host
+IME adapters and real candidate-window acceptance are still separate work.
+
+Moving the rich owner into a worker exposed a boundary that ordinary message
+passing cannot copy: Page's custom-link policy is a synchronous callback. The
+worker now sends each policy question to that callback's existing owner and
+waits on a small shared-memory reply. Only the worker waits; parsing and editing
+stay off the UI thread. A thrown callback is retained on the client and rejects
+with the exact original object after the worker abandons the transaction. Bun
+and Chromium both exercise composition/history through this path, while delayed
+termination and crash tests ensure disposal is awaited and lost state is never
+hidden by respawning a new editor.
+
+The browser now has a structural projection for the worker's admitted tree. It
+creates nodes directly, keeping SVG attributes and template contents intact and
+avoiding the table repair that HTML re-import would introduce. Construction is
+cancelable before installation, so a retired editor cannot replace a newer
+view's content. A real Page fixture renders the same headings, emphasis, Unicode,
+quote, list, table and vector artwork as the Text revision's existing surface.
+That comparison validates projection; it does not yet switch Page's editing
+authority or claim native Page is ready.
+
+Selection projection exposed another distinction between logical state and
+browser presentation. The worker can request the synthetic newline after a
+paragraph, or a UTF-16 boundary inside an emoji, but Chromium normalizes the
+visible selection. Comparing against an independently parsed browser reference
+confirmed 139 normalizations rather than treating them as offset-map failures.
+The worker now sends structural endpoints; the host resolves those paths without
+rescanning the document and preserves direction. Its eventual input adapter
+must recognize projection echoes so those normalized positions do not silently
+replace the logical selection.
+
+Moving editing off-thread also changes what a keystroke means. If three characters
+arrive before the first worker reply, calculating all three insertion ranges on
+the host would use the same old caret. Immediate typing now reaches the worker as
+an intention, and the worker resolves it after preceding messages. Delayed paste
+and hit-test results keep their original revision instead: they cannot turn into
+instructions to edit whichever selection exists later. Bun and Chromium probes
+queue Unicode typing and composition without awaiting intermediate replies and
+verify both the resulting caret and rejection of a stale replacement.
+
+Selection feedback now has the reverse path as well. The host records the browser's
+actual endpoints after projecting a worker selection, recognizes its own echoes,
+and releases that expectation when the user starts navigation. A new user selection
+travels back as structural paths tied to the installed revision. The worker resolves
+those paths into logical offsets; stale paths cannot accidentally select different
+text after an edit. Endpoint ownership checks also reject foreign DOM nodes rather
+than silently treating browser mutations as authoritative document state.
+
+An off-thread edit has two completion points: the document can be committed while
+the host is still preparing its display. The new coordinator keeps those facts
+separate and makes a checkpoint await the accepted edits and their presentation.
+If rendering fails, the confirmed bytes remain available, but further editing and
+successful flush are blocked by the original error. It never claims that the
+worker rolled back. Closing cancels every projection and waits for both pending
+host work and worker termination—even when termination itself fails. A reentrant
+close during installation is checked again before publishing a displayed snapshot.
+
+Page's real save path now awaits an editor checkpoint. The ordering belongs at
+the save queue's entrance: awaiting each checkpoint first and only then enqueueing
+a write would let a faster, newer checkpoint overtake an older one. The queue
+instead takes both promises in request order. A browser journey held the first
+checkpoint, resolved the second, and verified that neither could overwrite the
+other out of order. It also injected a failure, confirmed the stored document was
+unchanged, then closed with another checkpoint held and verified that close waited
+before saving and reopening the retry. The browser still owns Page's current
+editing surface; this integrates its persistence boundary ahead of the ownership
+migration.
+
+Backspace is not a string splice in a rich document. The offset map includes a
+synthetic newline at a paragraph end; passing that range to an ordinary structural
+delete can remove the paragraph itself. Keyboard deletion now recognizes that
+boundary and joins compatible sibling paragraphs while retaining their inline
+marks. Other block conversions still reject before changing the document.
+
+The browser comparison caught two less obvious assumptions. Bun's grapheme
+`containing` query included the preceding ASCII character at one emoji boundary,
+although iteration returned the right segments. And Chromium Backspace peels an
+accent off a decomposed letter instead of deleting the entire grapheme. Using
+iterated boundaries and comparing the actual backward/forward behavior fixed both
+cases. Empty bold paragraphs reveal another distinction: Chromium removes the
+bold element but retains a hidden typing style; the shared tree keeps the mark
+around its caret line. The probe checks text, caret and bold state and records
+the serialization difference rather than hiding it as identical HTML.
+
+The same distinction between text offsets and paragraph structure matters when
+a selection crosses several paragraphs. The deletion now retains the partial
+first and last blocks, removes the selected blocks between them, and joins the
+two surviving fragments in one transaction. Starting exactly on a synthetic
+newline needed end affinity: start affinity would select the preceding paragraph
+itself. The expanded browser comparison covers reverse selections, quotes, list
+items and selecting the entire document, while undo restores the original source
+and selection direction. Different surviving block styles and table cells still
+need their own conversion rules before this can replace Page's keyboard owner.
+
+Enter now splits the document tree rather than inserting a newline into a flat
+buffer. Copying inline ancestry preserves bold text on both sides of a split;
+Shift+Enter instead inserts a line break and, at the end, a second BR for the new
+caret line. Replacing a selection and splitting are one undo step. An empty
+paragraph exposed why offsets alone are insufficient: offset zero also names the
+fragment before that paragraph, so insertion needs the validated structural caret
+boundary. The browser comparison also exposed two deliberate differences: the
+shared split keeps IDs unique, and Enter establishes a usable line in an empty P
+where Chromium's command API declines the operation. Both differences are recorded
+instead of being counted as browser parity.
+
+Empty-list Enter now exits or outdents the item while preserving the fragments
+around it. The interesting failure was not the list rewrite: a parent item's text
+and the beginning of its empty nested item shared the same numeric offset. Losing
+the host's structural side made Enter split the parent. Rich caret feedback now
+keeps that following-side affinity even when the browser reports an enclosing
+container instead of the BR's immediate parent. The default offset mapping stays
+unchanged. Eleven browser comparisons cover the list rewrites, and the wider
+selection matrix confirms that projection echoes still retain logical selections.
+
+Tables made the limits of a numeric caret unavoidable. An empty cell and the text
+in its neighbor can occupy the same offset, even after keeping boundary affinity.
+The rich snapshot now retains the exact validated tree selection and restores it
+through undo. That keeps typing and empty IME candidates in the intended cell.
+A second test caught typing's generic range-collapse caret landing beyond the
+cell's synthetic newline; keyboard typing now places it after the inserted text
+node, while programmatic range replacement keeps its established contract.
+
+Enter inside bare cell text uses line breaks; inside a paragraph it splits that
+paragraph without splitting the cell. Twenty-two browser comparisons cover those
+structures and cell attributes. The empty-cell journey also verifies that Delete
+at the boundary cannot consume the neighboring cell, and that canceling composition
+restores the original structural target. These are shared-worker capabilities;
+Page's production ownership migration and native realization remain ahead.
+
+An empty cell brought out another distinction: there may be no text run from
+which to read the next character's font. The insertion boundary now resolves
+font inheritance directly through its validated tree ancestry. That preserves
+bold table headers, empty italic wrappers, explicit resets, and unresolved CSS
+without borrowing a neighboring cell's formatting. This prepares shared typing
+format state; it does not yet replace Page's toolbar queries.
+
+Caret formatting now has a place in the shared session: pending bold and italic
+values advance input state without touching the saved document. Both ordinary
+typing and composition insert with those values, including turning inherited
+bold off. A candidate remains provisional, cancellation keeps the pending style,
+and undo restores original source bytes. Browser worker checks confirmed the
+rendered weight and style. The toolbar still needs to issue these commands in
+production; this does not yet make native Page editable.
+
+The shared caret command can now toggle, rather than requiring the toolbar to
+supply a browser-derived boolean. I measured the weight threshold and oblique
+behavior in Chromium, then kept that interpretation below the renderer boundary.
+Unknown CSS values stay explicit instead of becoming guesses; a rejected toggle
+leaves both the document and editing sequence untouched.
+
+Removing a B tag is insufficient when the paragraph itself supplies bold through
+CSS. Range font commands now check the resulting inherited font and override only
+selected leaves that still disagree. That also fixes the opposite case: a normal
+span inside B when Bold is requested. The browser checks verify rendered styles,
+and the entire operation remains one undo step with original source restoration.
+
+The font command now chooses between caret style and selected-text formatting
+inside the shared owner. That keeps selection-dependent decisions out of the
+host adapter and gives keyboard shortcuts an ordered input intention. Mixed
+ranges follow the first selected text's formatting in either direction; direct
+Chromium comparisons matched all four cases tested.
+
+The production adapter review found a second asynchronous boundary after saving:
+HTML and Markdown export still read the surface synchronously. They now await
+captured export snapshots. In the browser, changing the document after requesting
+the checkpoints left both exports on the captured content and preserved the later
+edit. This is groundwork for the worker switch, not a claim that the switch has
+already happened.
+
+Formatting state now travels back from the rich worker with each presentation.
+The toolbar-facing values and command toggles use the same resolver, including
+pending caret styles and unknown CSS. The browser probe checked the returned
+values against the rendered result, while worker tests exercised cancellation
+and undo. Production toolbar wiring remains the next integration boundary.
+
+A repeated Bold command exposed a subtle bug in combining semantic tags with
+CSS: a redundant B inside weight 700 can become weight 900. The command now
+leaves already-satisfied text alone, including original source bytes and redo.
+Mixed-range formatting changes the plain portion without making the bold portion
+heavier. A browser probe verifies the actual weights, not just a boolean flag.
+
+Tracing the native paragraph path exposed a related weight mismatch: styling a
+range replaced inherited numeric weights with 700, while an unstyled paragraph
+kept the original value. A regression captured the real Skia builder request and
+failed on 600 becoming 700. The shared path now preserves the numeric variation
+value. CanvasKit geometry tests and the native wrapping regression pass; native
+Page still requires its document layout and editing integration.
+
+The styled-range contract itself was the next bottleneck: it only admitted normal
+and bold, although rich HTML and base paragraph typography retain numeric weights.
+It now carries numbers through DOM styles, HTML round-trip and Skia shaping.
+Browser checks preserved 450, 650 and 950 rather than reducing them to a boolean;
+the Skia test checks explicit range overrides as well as inherited weights.
+
+Oblique now stays distinct from italic through the styled-range path. The native
+API already accepts Skia's oblique enum; the host contract simply did not expose
+it. The browser, toolkit codec and Skia range builder now preserve explicit
+normal, italic and oblique values, including a normal reset under italic text.
+The native test checks accepted shapes and resource retirement. It also led to a
+codec repair for numeric weights that had survived renderer output but were lost
+when raised back into toolkit Run values.
+
+The next nesting check caught a regression in my codec change: copying absent
+font fields as undefined made an imported underlined run erase its parent's
+bold and italic. The failing test made the distinction clear—absence should
+inherit, while an explicit normal value should reset. The codec now retains that
+distinction, and the browser probe checks the combined rendered formatting.
+
+Rich clipboard extraction starts with an exact tree fragment rather than HTML
+string slicing. The shared clone now matches Chromium's Range.cloneContents in
+179 cases, including partial ancestors and tables. That also makes an important
+limit visible: selecting text entirely within B clones just the text, because B
+is outside the range's common ancestor. Clipboard-specific inherited styling
+still needs to be materialized before this becomes the copy command.
+
+The copied fragment can now recover inline ancestors excluded by Range cloning.
+A substring within a link and nested B/I keeps the link and emphasis, but copying
+text from a cell does not copy the surrounding table. The original structural
+comparison remains unchanged; a separate browser probe verifies the contextual
+fragment's link and painted emphasis. Block-inherited styles still need their
+own clipboard treatment.
+
+Clipboard preparation can now ask the document worker for a revision-bound
+selection fragment. The response remains tied to that selection even when typing
+is queued immediately afterward, and stale requests fail rather than copying a
+replacement selection. The query is read-only and leaves history alone. A test
+runner stall was traced to the asynchronous rejection matcher; awaiting the
+rejection first restored the same assertion without extending its timeout.
+
+Copy preparation should not repaint the document. The controller previously
+prepared a host projection for every worker reply, including reads at the same
+revision. It now keeps the installed projection for those replies. A real-browser
+probe verifies that capture preserves node identity and selection, while the next
+edit still replaces the projection and retires the previous lifetime.
+
+Clipboard publication now has an owned lifetime in the existing rich controller.
+A host writer receives the captured selection and cancellation signal, while the
+user can keep typing. Writes publish in order so an earlier slow copy cannot
+overwrite a newer one. Closing aborts the signal and waits for the host operation
+to finish. Tests and the browser probe use injected writers, leaving the system
+clipboard untouched.
+
+Cut now follows copy publication with a version-bound deletion. If the writer
+fails, the document stays intact. If the user types or the editor becomes
+read-only while publication is pending, the deletion is rejected rather than
+retargeted. A successful cut is one undo step that restores the original source.
+The browser probe uses an injected writer and checks visible deletion and undo;
+actual platform clipboard wiring is still separate.
+
+Paste now carries its original selection through an asynchronous host read and
+returns to the worker's policy/history path. Testing exposed a checkpoint gap:
+cut and paste accepted before Save could still be waiting on clipboard work when
+the old flush returned. Checkpoints now await those accepted mutations, while
+later input remains outside the captured result. Browser checks verify sanitized
+markup and original-source undo with an injected reader, not the OS clipboard.
+
+Paste exposed another distinction that a generic replacement API concealed.
+An empty replacement can intentionally delete a range. Clipboard HTML can also
+become empty because admission removes unsafe nodes. Treating those as the same
+operation would delete the user's selection when pasting script-only HTML. The
+shared session now owns a separate paste intention: admit once, preserve the
+selection when nothing survives, and otherwise record one Paste transaction.
+The browser worker/projection regression confirms that the selected DOM text
+survives; a subsequent mixed safe/unsafe paste inserts only the safe content.
+
+The same checkpoint boundary matters when starting a shared Page. The old host
+seed read HTML immediately, which would miss edits already accepted by an
+asynchronous editor. Host startup now awaits the captured snapshot before
+creating its transport. That wait also exposed a lifetime obligation: closing
+while the snapshot is pending must wait and cancel startup, not allow the room
+to appear after the window is gone. A browser probe holds the seed, requests
+shutdown, then releases it and verifies destruction without joining a room.
+Live rich collaboration still uses the older coarse HTML synchronization model;
+its ordering and shared editing ownership remain work ahead.
+
+Live publication needs a little more than awaiting a snapshot. Two captures can
+finish in reverse order; a remote document can arrive while either is pending;
+and closing can happen before both settle. Page now captures at request time
+and orders publication separately. A remote update invalidates older local
+captures explicitly, and retirement waits for captures while preventing late
+publication. This makes the existing coarse HTML sharing boundary compatible
+with asynchronous local editing. It is not yet rich-text CRDT collaboration:
+remote application still needs to move into shared document transactions.
+
+Receiving a remote document also needs an explicit meaning for undo. Replaying
+local tree snapshots after adopting a different remote tree would overwrite the
+remote work. The shared editor now admits a revision-bound remote snapshot as
+a new history baseline. Equivalent admitted HTML does nothing, while a changed
+tree clears the old local history and retains only clamped flat selection
+positions. Stale updates and updates during composition reject before mutation.
+This is deliberately the semantics of coarse snapshot synchronization; it does
+not claim to transform positions through concurrent rich-text operations.
+
+The ownership cutover also depends on moving toolbar operations. Paragraph and
+heading changes now run as shared tree transactions: retag a leaf paragraph,
+retain its inline children and attributes, and record one undo entry. The same
+structural caret that distinguishes empty table cells selects the right empty
+paragraph here. Root inline text and bare list items still require normalization;
+the command rejects those cases rather than quietly formatting only the part
+it already understands. That remaining behavior is part of the production
+migration, not a reason to leave browser formatting as a second owner.
+
+Adding paragraph wrappers made offset preservation concrete: a new block can
+introduce a newline in the editor's flat offset space even though none of the
+selected characters changed. Normalization now maps the structural endpoints
+through the rewrite, then derives the new offsets. Browser comparison caught
+another detail: a root BR separates formatting runs, so selecting the first
+line must not format the following one. It also exposed a behavior we still
+need to reconcile: Chromium wraps a bare list in a heading, while the shared
+implementation currently keeps the list and inserts the heading inside its
+item. Production has not switched, and that difference remains explicit.
+
+Line splitting now follows BRs through nested inline wrappers. The text nodes
+stay intact while their wrapper ancestry splits, so selection mapping can keep
+following the same text instead of guessing from serialized HTML. Element
+boundary carets need their own mapping too: after-BR and end-of-root positions
+are not text offsets inside a leaf. Browser comparison again exposed behavior
+we should not copy blindly—Chromium duplicated an authored ID across two split
+spans. The shared splitter assigns the ID to the first piece only, and the
+remaining markup differences are recorded for the production parity review.
+
+Existing paragraphs exposed a persistence problem in the browser reference:
+formatting the first line of a P containing BR produced an H2 inside that P.
+The live DOM can hold it, but saving and parsing the HTML repairs the nesting
+into a different tree. Shared formatting instead produces sibling blocks and
+checks that the saved result reopens unchanged. Empty pieces get a BR caret
+target so a blank line does not disappear. This keeps the operation's history
+and persistence semantics explicit while the production browser remains on its
+current owner until the full migration is ready.
+
+Paragraph alignment now uses that same shared paragraph selection machinery.
+The less obvious part was CSS priority: simply appending `text-align:center`
+does not defeat an existing important alignment or an important `all` reset.
+The style boundary now replaces the alignment declaration at the winning inline
+priority, preserving other declarations. The browser probe checks computed
+alignment and retained color, rather than trusting the serialized style string.
+Repeating the command does not create another history entry or rewrite source.
+
+A caret between paragraphs is a container boundary, not a text leaf with a
+paragraph ancestor. Toolbar targeting now handles that shape explicitly: prefer
+the following paragraph, or the preceding one at the container's end, while
+leaving the actual caret where it was. The same rule stays inside a table cell.
+The browser probe verifies both which paragraph paints centered and that the
+selection still points to the boundary between nodes afterward.
+
+Toolbar state must come from the same owner that accepts its commands. Worker
+snapshots now report the selected paragraph's tag and alignment, using the same
+paragraph targeting routine as formatting. The boundary gate caught an early
+version reading style attributes in the GUI query; the CSS resolution moved
+into the existing platform syntax module instead of changing the gate. Unknown
+variables and automatic direction stay unknown. Browser computed styles and
+worker undo journeys verify that the reported state follows actual edits.
+
+List creation keeps selected paragraphs inside new list items, preserving their
+heading/emphasis/identity rather than flattening them. That exposed a real
+editing integration bug: after Enter, a flat offset could refer to the boundary
+before the new LI, and typing inserted text between items. Paragraph breaks and
+list exit now retain a structural insertion point inside the new paragraph.
+The browser journey creates two items, exits an empty one and continues typing
+outside the list; its HTML reparses unchanged. Conversion, removal and indentation
+remain separate work before the production toolbar can use this owner.
+
+Whole-list conversion now changes the original list containers, preserving bare
+items instead of publishing the temporary paragraphs used to resolve selection.
+That distinction mattered for nested lists: grouping preceding inline siblings
+changes their child paths. Conversion now uses the preserved order of existing
+lists to identify the original containers, and a nested regression proves it
+does not rewrite item contents. Partial selection still needs list splitting;
+it currently rejects rather than converting unselected items.
+
+Partial conversion now splits lists while preserving the numbering of untouched
+fragments, including reversed lists and item-level value resets. Selection
+verification initially failed for an unexpected reason: its endpoints covered
+exactly the right text, but Selection.toString returned nothing. Computed styles
+showed the temporary fixture's list items still had the desktop's universal
+user-select:none rule. Giving the fixture the existing selectable-surface class
+made the text check pass; no editor workaround was needed. Keeping endpoint and
+style diagnostics made the distinction visible instead of turning a fixture
+problem into a selection patch.
+
+Removing a list now uses the same structural splitting machinery as converting
+one. Selected items lose their markers without losing their IDs, formatting or
+contents; untouched numbered fragments keep their original ordinals. Retaining
+container and item identity means using ordinary block wrappers rather than
+flattening everything into text. Browser verification follows removal with
+replacement typing and two undos, so it checks the selected content still belongs
+to the intended item and the authored source can be recovered exactly. The shared
+command is ready for integration; Page's production toolbar still has its old
+owner until that migration is complete.
+
+The list button now has a shared toggle intention and confirmed worker state.
+Clicking the active kind removes selected markers; choosing the other kind
+converts them. The same selection targeting drives the reported kind, including
+bare and nested list items. A browser journey checks both the projected elements
+and the worker's state after every toggle and undo. This prepares the toolbar
+migration without letting DOM formatting queries become a second authority.
+
+A broader test run also caught a missing dependency review for Page. The new
+runtime edges were ordinary shared error imports used by the persistence fixes,
+not a new renderer dependency. Recording their exact source hashes and purpose
+made the inventory checker pass without changing its immutable baseline or
+claiming native Page support. The sharing extraction separately accounts for a
+new type-only edge.
+
+Enter inside a list item with several paragraphs exposed another browser behavior
+we should not copy blindly. Splitting the first paragraph moved the trailing
+paragraph before the new text fragment and duplicated element IDs. The shared
+split keeps document order and unique IDs, then positions the insertion caret
+inside the new item. Tests cover both the first and last paragraph; the browser
+projection journey types after the split and undoes back to the authored source.
+
+List indentation now moves the original item nodes beneath a preceding sibling.
+Temporary paragraph normalization is useful for resolving selection, but must
+not leak into the saved document. The move retains formatting and IDs, reuses a
+compatible trailing list, and remaps selection through changed ancestry. Selecting
+both an item and its nested contents moves that subtree once rather than applying
+indentation at every level. Browser verification follows the move with replacement
+typing and exact-source undo.
+
+Outdent needs more than moving an LI beside its parent. Content after the selected
+item must remain after its text, so trailing nested items and paragraphs follow
+the lifted item rather than jumping ahead of it. Numbered fragments also need
+their original starting ordinals. Indent and outdent now share selection targeting
+and relocation, while conversion shares the numbering helper. Browser checks
+exercise the structural move, typing and undo; mixed top-level/nested selections
+remain an explicit atomic rejection until combined conversion is implemented.
+
+Mixed-depth outdent now combines nested lifting and top-level marker removal in
+one published transaction. The intermediate tree is private: one undo restores
+the original source, and a failure during later admission exposes no partial edit.
+An ordered-list regression caught a subtle interaction between the two steps:
+lifting temporarily inserts an outer sibling, which must not become the basis
+for numbering a surviving fragment. Mapping original ordinals through the move
+keeps that private preparation out of the document's final numbering.
+
+A list command now accepts a mixture of existing items and ordinary paragraphs.
+Conversion, paragraph grouping and compatible joining prepare one final tree,
+then publish one revision. Joining is deliberately sensitive to container
+metadata: authored numbering/styles and distinct IDs retain their boundaries.
+Fault injection after the first preparation step confirms that the owner cannot
+expose a partly converted document when a later admission fails.
+
+Link editing has joined the shared owner. The interesting boundary is a caret at
+the trailing edge of an anchor: its numeric offset also belongs to the following
+text, so the command must retain structural affinity to edit the right link.
+Retargeting now preserves formatted descendants, and unlinking retains them too,
+rather than replacing the anchor with plain text. URL rejection happens before
+publication; browser verification checks the confirmed worker context, caret and
+exact source after undo. The production dialog migration still needs to use this
+revision-bound command.
+
+Font family and size now flow through the shared owner for ranges and future
+input. Reusing the composition path matters: a chosen font must apply equally
+to typed text and a committed IME candidate, without adding formatting-only undo
+entries at an empty caret. Comparison also needs actual cascade semantics. A
+browser experiment showed legacy FONT hints survive `revert-layer` but not
+`revert`; those are now separate cases rather than one guessed fallback. Existing
+matching formatting remains byte-preserving, while names are serialized as literal
+font names instead of being interpolated as arbitrary CSS.
+
+Text color now remains semantic through editing: an accent is still an accent in
+the saved document, and a light/dark pair still changes when appearance changes.
+The shared owner validates and freezes accepted caret colors before typing or IME
+composition can use them. The browser probe changes both a theme variable and the
+appearance after formatting, checking actual repaint without rewriting the HTML.
+Font and color ranges reuse the same structural formatter. Clearing inherited
+color needs a different operation from inserting `color: inherit`, so that reset
+remains explicit unsupported work rather than a cosmetic success.
+
+The architecture gates caught two tempting shortcuts here: shared code duplicating
+theme CSS variables, then shared code importing the DOM serializer. The document
+now stores validated semantic color metadata; DOM rendering alone translates it
+to CSS. Standalone HTML export resolves the current color and removes that metadata,
+while preserving the live document. The failed approaches needed a better boundary,
+not a gate exception.
+
+Page also needed an explicit load receipt. Its old startup path assumed that
+setting HTML had finished before recording the save baseline. Worker admission
+cannot promise that synchronously. Page now awaits confirmed content and checks
+that its owner is still alive. Injecting a delayed receipt into the actual open
+journey verified the wait; a rejected receipt preserved both the original failure
+and file bytes and retired the failed window.
+
+Caret decorations revealed why typing styles need structural editing too. Adding
+`text-decoration: none` inside an underlined ancestor does not remove its line.
+For semantic HTML marks, the shared insertion path instead splits the inherited
+wrapper around the new text. Subscript/superscript use the same approach to keep
+both scripts from accumulating. Composition previews still start from the
+original document, so committing adds one undo step and cancellation adds none.
+Author CSS and toolbar toggle queries still need their own effective-style work.
+
+The next decoration check included authored CSS: removing underline must not
+remove a red, wavy strike-through that shares the same shorthand. The shared
+formatter now splits inline CSS carriers and overrides only their line list,
+respecting declaration priority. Browser computed styles verify the remaining
+paint. Unresolved variables reject before mutation; partial block-level decoration
+removal remains explicit work rather than a pretend success.
+
+Paragraph decorations need a different removal strategy from inline wrappers.
+Splitting the paragraph would change layout, so the formatter keeps the block,
+removes its propagated line and restores that line only around unselected inline
+segments. The wrappers sit directly under the original paragraph: a red underline
+must stay red even when the words inside it are blue. The browser probe checks
+that distinction together with unchanged paragraph geometry and exact undo.
+
+Toolbar state is part of editing ownership too. Underline and strike now have
+worker-confirmed state and one shared caret/range toggle command. Mixed selections
+use the first selected character, even when selected backward; an actual Chromium
+comparison confirmed all four formatted/plain directional cases. Unknown CSS
+stays unknown, so a toggle cannot silently guess and overwrite the wrong state.
+
+Subscript and superscript now follow the same ownership rule: the worker confirms
+state, and the shared command chooses caret or range editing. Switching scripts
+removes the opposite mark in the same undo entry. Six Chromium comparisons cover
+mixed selection starts, direction and replacing subscript with superscript.
+Unknown authored positioning stays explicit rather than being inferred from tags.
+
+The existing toolbar vocabulary now has one shared translation into editing
+commands. Concurrent formatting requests run in order and return confirmed
+worker state; clipboard and colors keep their dedicated typed paths. One browser
+check initially mistook uppercase heading presentation for changed selection:
+the document still contained `abc` and the backward range still covered it, while
+Selection.toString returned the painted `ABC`. The probe now checks structural
+selection separately from presentation.
+
+The rich worker now has a home in the mounted widget lifetime. A host attaches a
+projection, but the shared kernel owns the controller, editability and retirement.
+An old port cannot edit a remounted widget, and close waits for an already accepted
+presentation preparation to retire. The import gate caught the first type contract
+reaching parser implementations; separating plain editing data from implementation
+fixed that without moving vendors or weakening the boundary. Existing Page
+load/save/close journeys still pass while its input adapter awaits the cutover.
+
+The existing rich surface can now serve as the shared owner's projection. The
+handoff disables browser mutation before asynchronous loading starts, and the
+prepared tree does not touch the mounted document until commit. Legacy mutation
+methods reject once authority transfers. That prevents an accidental half-migration
+where browser commands and a worker each believe they own the same document.
+The mounted browser probe exercises structural selection and edits through the
+shared port; the production input adapter is still the next integration step.
+
+The same mounted boundary now carries clipboard operations. The controller already
+knew how to capture a revision, publish before cutting, and await outstanding host
+work during retirement. Exposing that behavior through the widget-owned port keeps
+a browser or native adapter from supplying its own answer to whether editing is
+allowed. A test pauses publication, makes the widget read-only, then finishes the
+write: the selected bytes remain in the document. Another pauses a paste read and
+unmounts the widget; retirement aborts the operation and waits for its callback.
+
+Typing now has a browser route into that owner, using a textarea solely as an OS
+input receiver outside the rich document. Composition previews and commits travel
+through the same worker queue as ordinary input. A browser-generated keyboard
+journey caught a detail that synthetic events missed: an empty textarea does not
+necessarily emit a deletion event for Backspace. Plain deletion therefore enters
+through keydown, with the browser default cancelled. The repeated journey then
+preserved bold text across typing, deletion and a paragraph split. Candidate-window
+geometry and caret painting remain view integration work; this receiver is not yet
+the production Page editor.
+
+Navigation adds another ordering constraint: visual movement must see the layout
+produced by the previous edit, and the next keystroke must see the resulting caret.
+The mounted owner now queues a host selection resolver between those two edits.
+Browser layout resolves visual left/right movement; the worker validates and owns
+the resulting structural selection. That keeps emoji and bidirectional behavior in
+layout instead of pretending a right arrow always increments a text offset.
+
+Select All then exposed a deeper typing bug. Our generic Range replacement collapsed
+a deleted selection at an ancestor boundary, so typing could lose the first run's
+formatting. Keyboard replacement and composition now keep their starting context;
+programmatic Range insertion retains its existing semantics. A Chromium comparison
+confirmed that the first selected bold run should survive. Whole-document typing
+and composition now preserve it and undo back to the exact original source.
+
+The browser receiver can now show its native blinking caret at the shared document's
+measured boundary. It also gives the OS a text-input position without putting a
+second editable document into the rich view. The coordinate mapping uses the same
+projective helper as Text, and geometry comparisons cover rotation as well as scale.
+
+Mouse testing caught a fixture problem before it became a production workaround:
+a bare DOM surface outside the retained window tree was being treated as desktop
+background, which captured the drag. Tracing the pointer targets showed exactly
+where selection stopped. Isolating the fixture's pointer events made the actual
+surface drag/type journey work; production window routing still requires its own
+acceptance. Pointer receipts also carry their original presentation revision, so
+an intervening edit produces an explicit stale-gesture failure instead of selecting
+unrelated text. Empty line boxes and scrolling remain the next geometry gaps.
+
+Blank documents exposed why a flat offset cannot be the complete selection model.
+Offset zero meant the fragment root for an empty paragraph, so first typing landed
+outside the paragraph. It could also skip an empty first paragraph and edit the
+next one. Opening now retains the first editable tree boundary whenever the flat
+mapping loses that distinction. Empty bold wrappers keep their typing context, and
+undo still returns the original source byte-for-byte. Browser measurements then
+separated the remaining visual problem: the empty nodes have no measured line box.
+Correct ownership is now verified; drawing that empty line remains view work.
+
+An empty paragraph has no glyph rectangle to hand to the input receiver. The view
+now measures a zero-width glyph in that exact formatting context and removes it
+synchronously in a finally block. It never becomes an editing transaction or a
+saved placeholder. Browser checks verify that the same DOM children and selection
+remain afterward, and an injected measurement failure proves cleanup also happens
+on the throwing path. The empty paragraph now has a visible native caret using
+measured font metrics rather than a guessed line height.
+
+A caret also needs to respect its viewport. The first long-document experiment
+painted the receiver hundreds of pixels below an 80-pixel editor. It now lives in
+a clipped layer outside the admitted document, and typing/navigation reveal it by
+scrolling that viewport. Manual scrolling only updates its visibility; remote
+updates do not pull the viewport back to the caret. A tall-font check also matters:
+a glyph larger than the viewport must settle at one edge rather than alternating
+between two impossible visibility requirements. Browser-generated typing on the
+last line now reveals that line with the scrollbar and surrounding layout intact.
+
+Clipboard events revealed another useful distinction. Their bytes are available
+synchronously, while an OS clipboard service may need an asynchronous read. I first
+sent browser paste through the asynchronous transfer path; an immediate next
+keystroke overtook it and correctly triggered a stale-revision error. Captured event
+bytes now enter the ordinary worker input queue, preserving paste-then-type order.
+The asynchronous read path keeps its revision guard. Tests mutate the event payload
+after dispatch, then check rich HTML admission, plain-text line breaks and undo,
+without touching the OS clipboard. Copy/cut publication is still separate work.
+
+The transient input exposed another ordinary-looking trap: modified arrows and
+Home/End were navigating an empty textarea instead of the document. Those keys
+now use the same queued selection resolver as character movement. Chromium still
+supplies visual word and line boundaries, while the worker owns the resulting
+selection and subsequent edit. A browser-driven word selection followed by typing
+replaced exactly the selected word; reference comparisons also cover emoji and
+bidirectional runs. Vertical navigation remains a separate unfinished part.
+
+Reviewing the production paste path exposed a missing connection: Page already
+supplies paste decisions, but the new input receiver wasn't consulting them. The
+shared path now captures clipboard bytes, asks the existing callback, and admits
+its decision through the worker sanitizer. Cancellation leaves the revision alone;
+a thrown policy error remains the same error at the callback and awaited flush.
+That preserves the application policy seam while document editing stays shared.
+
+The application also needs to hear about edits. The worker receiver now reports
+acknowledged input through the existing surface subscription after presentation
+succeeds. Provisional composition stays out of persistence notifications; commit
+produces one event, while cancellation and rejected input produce none. The browser
+probe checks the visible text inside the callback, so a green result requires the
+notification to arrive after the projected edit rather than merely after dispatch.
+
+A save now has a concrete route to the shared owner's committed source. The
+checkpoint captures its queue boundary when requested, so later typing belongs to
+a later save. The browser probe deliberately displays an IME preedit while taking
+a checkpoint: the provisional text is visible, but the saved bytes remain committed
+content. Undo also returns the original authored spelling of the markup rather
+than a browser-normalized serialization. Page's existing close/reopen checks still
+pass through the retained command.
+
+Structured export needed the same boundary as saving. It now builds a detached
+projection from the captured committed tree instead of walking whichever document
+the live view happens to show. Because that projection can yield, its serializer
+belongs to the session lifetime: closing aborts it and waits for it to settle.
+The held-serializer test lets typing continue, then unmounts the editor, proving
+both snapshot isolation and the awaited teardown obligation.
+
+Standalone HTML adds one host responsibility to a committed snapshot: resolve the
+colors that depend on the desktop theme. The export copy temporarily inherits the
+editor's theme context, resolves those colors, and disappears in a `finally` block.
+A forced color-resolution failure verifies cleanup and preserves the same error.
+Neither the saved source nor the live document is rewritten to manufacture the
+portable HTML; later typing and provisional composition remain outside its capture.
+
+Loading and receiving remote markup looked similar until exact source identity
+made their difference visible. Remote synchronization ignores equivalent markup to
+preserve local history. An explicit load must adopt the supplied bytes even when
+its rendered HTML is equivalent. A separate shared load command now establishes
+that baseline, clears old history, and orders following typing behind presentation.
+The browser checks also reject replacement during composition without losing the
+previous document.
+
+Read APIs can quietly retain browser ownership even after typing has moved into a
+worker. Shared toolbar state and directional selection now come from the last
+presented worker snapshot, so focusing another contenteditable cannot change the
+answer. Synchronous reads deliberately describe presented state; a save still waits
+for its captured checkpoint. The test also distinguishes committed source from
+visible preedit, which must never become persisted HTML by accident.
+
+Toolbar methods now enter the shared owner too: selection retains its originating
+revision, formatting and typing share command order, and undo uses shared history.
+The browser journey selects a word, makes it bold and colors it, then checks undo,
+redo and read-only rejection. A caret-style check initially assumed an I tag; the
+actual result correctly used a styled span, so the assertion now checks the visible
+italic style and resulting text instead of one incidental HTML spelling.
+
+Find/Replace exposed a synchronous assumption: Replace All loops over separate
+mutations and immediately searches again. The shared owner now has one batch
+operation for those captured ranges. It validates them together, works backward
+without publishing intermediate states, and records one undo step. The browser
+journey replaces three differently formatted matches with longer text, then restores
+the original authored bytes with one undo. The panel's awaited API remains the next
+integration step.
+
+Page's actual Find panel now waits for a replacement receipt before refreshing its
+matches or saving. Holding that receipt in the browser showed the two Replace
+buttons disabled and the document unchanged; releasing it produced the expected
+saved bytes. A rejected receipt restored the controls without changing content.
+The complete window matches the known-good reference after replacement, including
+the formatting toolbar, Find panel and status bar. The shared batch is ready behind
+the same retained API while the remaining editor cutover work continues.
+
+Find highlights were another hidden editor: wrapping matches in spans split the
+very text nodes used for shared selection paths. Shared mode now paints browser
+Highlight ranges without touching document children. Selection can rebuild the
+projection and keep the paint, while changed text invalidates it. Registry entries
+and their stylesheet retire with the surface. The probe checks node identity and
+source bytes, not just whether something yellow or blue appears on screen.
+
+Link editing now follows the same awaited rule as replacement: only a successful
+receipt schedules a save. The dialog also remembers its document source, refusing
+to reuse a stale range when content changes while it is open. The browser journey
+holds a link operation before mutation, verifies persistence after release, and
+changes the document under an open dialog to prove the newer content survives.
+Inspection also showed key/focus callbacks already route through the widget host,
+so there was no reason to add a second shortcut binding path.
+
+Context-menu paste held a range across an asynchronous clipboard read without
+checking whether the document had changed. It now captures source with the menu,
+checks it after reading, and awaits insertion before marking the document dirty.
+An isolated clipboard provider let the browser test delay a read without touching
+the OS clipboard: replacing the document first preserved the new content. The
+successful multiline case produced the expected persisted BR markup.
+
+Copy introduced another distinction between intent and position. Pressing Copy
+immediately after selecting text should observe the queued selection, even if its
+painting has not finished. A delayed operation with an explicit document revision
+must retain that revision instead. Both now use the same publication and lifetime
+machinery. Cut still waits for successful publication, and refuses to delete if the
+document changes during the write. Tests exercise both queued capture and that
+intervening typing case; browser clipboard transport is the next connection.
+
+The browser connection now starts its clipboard request while the gesture is
+active, with promised HTML and text supplied after worker capture. This keeps the
+browser's activation requirement compatible with asynchronous editing. Copy uses a
+temporary rendering of the captured fragment to resolve theme colors and rendered
+text; it never serializes the live editing surface. The isolated browser probe
+confirmed formatting, cut/undo, and exact publication failures without replacing
+the user's OS clipboard. Production ownership cutover is still ahead.
+
+Remote Page updates had another synchronous assumption: the Yjs observer called a
+writer and immediately considered the update applied. It now orders and awaits
+editor receipts, and closing a share waits for them too. A rejected update remains
+a failure rather than becoming the baseline for later writes. The editor's receive
+operation also distinguishes equivalent remote content from an explicit file load,
+retaining exact source bytes for the former. This removes an ownership-cutover
+obstacle; it does not turn Page's whole-document sharing into a fine-grained CRDT.
+
+Page's History panel needs identities as well as labels: two Typing steps are not
+the same row. The shared worker now retains each transaction's identity through
+undo and redo and allocates a new identity when editing branches. Page can present
+that stack directly instead of taking a second set of document snapshots. Its
+shared history actions await presentation before notifying the save funnel. The
+legacy browser path remains intact until ownership cutover; both that path and the
+new adapter were exercised, including undo back to exact original source bytes.
+
+Formatting painted correctly in the staged adapter but missed the application's
+input notification. That would leave a bold or color change out of the ordinary
+save funnel. Retained commands now notify after their worker receipt and host
+presentation succeed; read-only rejection produces no save signal. Page refreshes
+its toolbar from that receipt too, so it reads the accepted formatting rather than
+the state from before the asynchronous command.
+
+Inline objects now pass through a shared transaction too. Sanitization happens
+before adding the caret boundaries, so a rejected object cannot leave invisible
+characters behind or delete the selected text. Page awaits the insertion receipt
+before saving and guards ranges captured by a picker. The actual FancyText test
+also exposed a pre-existing picker overflow in the known-good revision: Enter
+works, but the OK button is offscreen. That remains a visible acceptance gap while
+the transaction, continuation, and exact-source undo checks pass.
+
+Deleting an embedded object now follows the same awaited transaction path. The
+view's object ID is resolved only while its node is still mounted, and the worker
+checks the corresponding revision before replacing its span. Undo recreates the
+object with a new view identity, so an old dialog or queued action cannot silently
+target that replacement. Page schedules persistence only after removal succeeds.
+
+The deletion probe revealed why comparing bytes while an object was selected had
+failed: the browser surface serialized its selection class. It now remembers the
+original class attribute and removes only its own added decoration from semantic
+clones. Deselecting also restores the exact original attribute. A blanket removal
+of every `selected` class would erase authored content, so the browser checks
+include that class already present and deliberately unusual class whitespace.
+
+Object replacement now names an exact atomic span and replaces one admitted tree
+child. Empty sanitized input cannot accidentally delete it, and a non-object cannot
+masquerade as an embed. The view gets its new object ID only after presentation;
+Page then selects it and saves. A held-receipt dialog probe confirmed that ordering.
+A new worker test initially hung at Bun's rejection matcher; instrumenting each step
+isolated that point, and the existing catch-and-assert convention passed under the
+unchanged timeout. No worker or application fallback was added to hide the failure.
+
+Wrap controls now edit the same shared document instead of setting two live DOM
+properties. One transaction owns float and margin, keeps unrelated declarations,
+and restores exact source on undo. Projection gives the object a fresh view ID,
+which the popover adopts before moving its controls and saving. A held-receipt
+check on the real Float left button confirmed that the app waits for completion.
+
+The production Page attachment now uses that shared owner. Startup caught a
+dependency the isolated fixture had missed: a newly opening window can have no
+browser selection endpoint yet. The caret belongs to the admitted document, so
+its range now comes directly from the projected worker boundary. Keyboard typing,
+exact-source undo, save and a full quit/relaunch passed through the real Page
+flow. Closing and reopening a cached window was insufficient evidence of editor
+retirement; the repeatable probe checks a genuinely fresh owner and empty history.
+The screenshot comparison caught one more browser assumption: disabling native
+`contenteditable` also painted the document as read-only. Styling now follows the
+actual editing permission, restoring the original background and text cursor.
+
+Input rejection also needs to cross the ownership boundary. The host now sends
+the original failure through a typed widget event so Page can notify the user;
+console output alone was insufficient. A rejected browser input intention leaves
+the document and its history untouched, while the actual Page notification makes
+the failure visible.
+
+Native rich layout starts with a mismatch that a plain code editor does not have:
+three authored spaces can occupy one painted space. Keeping those source bytes
+means caret geometry needs a source/display relation, including a choice of edge
+at hidden leading and trailing whitespace. The new paragraph primitive shapes
+through the existing Skia service and translates geometry back through that
+relation. Both CanvasKit and actual native FFI checks pass, including cancellation
+without leaking a paragraph. This is groundwork for native Page, not admission of
+a partially rendered document as a working editor.
+
+Stacking those paragraphs introduces another identity problem: two empty blocks
+can share a flat text offset but still need separate caret locations. Native
+document geometry therefore retains paragraph-local positions. Cross-paragraph
+selection includes the empty block's caret, and pointer hits choose a real shaped
+block across the gaps. Preparation is detached; if paragraph two fails, paragraph
+one is released and the caller receives the original failure. The native FFI test
+checks that cleanup instead of assuming disposal will happen later.
+
+The tree-to-layout seam exposed why a newline is not enough information. An
+authored newline can collapse to a space, an explicit BR forces a line, and a
+terminal BR can be a placeholder that adds no visible line. Browser measurements
+made that distinction concrete. Native plans now carry explicit break positions,
+and their source relation returns worker tree boundaries. The final painted caret
+maps before the placeholder: choosing its other side would make the next typed
+character jump to a new line despite the pointer appearing beside existing text.
+
+Mixed content needs the same care. Text before and after a paragraph belongs to
+anonymous formatting runs, but its positions still belong to the original parent.
+Source slices now preserve those parent offsets without moving a node. Structural
+flow also retains quote, list and table ancestry so the next layout stage has the
+information it needs; flattening those wrappers into ordinary text would lose the
+very semantics the native renderer must reproduce.
+
+Font metrics have their own inheritance trap. A line height of `1.5` follows a
+child's font size, while `150%` becomes a length that the child inherits unchanged.
+The resolver keeps that distinction, expands font shorthands through the existing
+CSS parser, and receives explicit host keyword sizes and origin defaults. A
+browser comparison covers 36 computed-style checks; native shaping agrees with
+an independently specified pixel-size reference. Named font selection is still a
+separate host capability, so passing a point-size test does not claim that Page's
+Times New Roman and Arial choices are already realized natively.
+
+The native font provider can now explicitly admit an installed family under a
+private alias. Missing families report absence, existing asset aliases stay owned
+by their original registration, and admission retains all styles rather than
+quietly making every run regular. Native tests compare all four Times New Roman
+weight/slant combinations with direct CoreText shaping and check that an already
+prepared paragraph keeps its prior font registry. The remaining step is to feed
+resolved document stacks into rich layout; this provider capability alone does
+not make native Page ready.
+
+Those aliases now reach the same paragraph shaper used for text measurement,
+painting and editing geometry. Base paragraphs and individual runs can have
+different resolved stacks without expanding toolkit font roles into arbitrary
+CSS. A native serif paragraph with a bold Arial run matches independent caret
+geometry after whitespace collapse. Layout captures the alias arrays when work
+is submitted, so a caller cannot change a queued paragraph's fonts by mutating
+its input. The document style compiler still needs to resolve authored family
+lists into these inputs.
+
+Authored family lists now retain a subtle but important distinction: quoted
+`"serif"` asks for an installed font with that name, while unquoted `serif` asks
+for the host's generic serif policy. Missing named fonts remain observable while
+the ordered stack continues to its fallbacks. Comparing twelve cascade cases
+with Chromium also caught an assumption in the probe: this browser's initial
+family is the concrete name Times. Initial values belong to explicit host context,
+not a convenient guess shared by every backend.
+
+The font pieces now compose into inherited element typography. Headings, semantic
+emphasis, preformatted text and legacy font attributes resolve against distinct
+parent, profile and user-agent defaults. That distinction matters for a heading
+whose inline style says `revert`: it returns to the browser heading size, while
+`revert-layer` retains Page's profile size. A probe using Page's real stylesheet
+passes 150 comparisons, and native shaping of a compiled heading matches an
+independent size/weight reference. This is the font portion of the document
+compiler; block boxes, paint and embedded objects still need their own lowering.
+
+Typography now follows the admitted document tree into paragraph runs. Each run
+keeps its original source path and offset span, so a smaller nested word is shaped
+at its inherited size without changing the editing model's coordinates. Breaks
+and artwork remain separate run kinds, and list/table ancestry survives for the
+layout stage. The native heading test now starts from HTML and includes a SMALL
+child, checking the compiled result against independent mixed-size geometry.
+
+Paint exposed another misleading fallback: the native color parser returned
+black for anything it did not understand. Document colors now use validated
+hex/RGB/HSL parsing and Skia's named-color lookup, with explicit errors for values
+that still need context. Forty channel comparisons agree with Chromium within
+its serialization precision. A native test caught a separate rounding loss when
+fractional RGB channels passed through the byte-color helper; parsed colors now
+keep floating-point channels. Theme inheritance and wider color spaces still
+need their resolution steps.
+
+Foreground inheritance now keeps Page's theme references intact through nested
+formatting. Comparing against the actual semantic-color setter caught an ordering
+detail: replacing a color in a style attribute can leave it before a later `all`
+reset. A cssText-assignment approximation behaved differently, so the probe now
+uses the same attribute path as Page. It also supplies the element's effective
+color scheme when resolving the initial foreground. Fourteen browser comparisons
+cover the resulting cascade; native document paint still needs to consume it.
+
+The separate font and foreground resolvers now meet in one computed style flow.
+A source run carries its font context and semantic foreground together, avoiding
+another document tree just for painting. The native heading fixture now includes
+a smaller, translucent colored word; the compiled result matches a separately
+specified paragraph's whole pixel buffer and caret positions. This verifies the
+path through native shaping and offscreen paint, while window integration and
+the remaining box/decorative layout are still ahead.
+
+Inline line height travels with each run, preserving a fixed inherited length
+when its font size changes. That exposed three defects in the pinned paragraph
+backend: explicit zero lost its identity during shaping, fractional line heights
+rounded up, and adjacent natural/explicit runs could merge differently depending
+on their order. Fixing the source let us remove the special zero-height rejection
+and use a CSS minimum strut for mixed inline metrics, including under natural
+parent heights. Uniform explicit-height rows retain their fixed strut so system
+fallback glyphs cannot change the code editor's row height.
+
+The rebuilt native and CanvasKit backends now agree with Chromium on sixteen
+same-font cases. Zero-height children keep the parent box, 80.5 pixels stays
+80.5, and reversing adjacent styles leaves the line height unchanged. The shared
+paragraph, styled-text and fallback suites pass 30 tests and 21,360 assertions. The native paragraph suite
+also covers queued ownership and exact retirement; these are shaping and raster
+checks, not physical keyboard or IME acceptance.
+
+The rebuild itself needed verification. Preserved source timestamps initially
+let Ninja reuse stale objects, and the artifact probe caught the old behavior.
+After recompiling, reviewing synthetic runs exposed a null paragraph owner in
+the ellipsis path. A separate native process reproduced the crash. Carrying the
+owner and height policy into those runs fixed truncation, with three additional
+native/WASM regression cases. Neither defective candidate became a vendored
+artifact.
+
+The full suite caught one more edge: placeholder dimensions had entered the
+font-rounding path, turning a 20-pixel icon into 21 pixels. Placeholder geometry
+now bypasses font rounding; integer and fractional boxes have native and WASM
+regression coverage. The existing icon-paint assertion remains unchanged.
+
+Both hosts now use the same readable source patch and refreshed output pins.
+The repository verifier validates all 21 native archives in an isolated cache;
+the user's original cache is untouched. The four standard gates pass (7,215 tests, 58 conditional skips), as do the
+browser save/reopen journey and seven native editor GPU layout checks. One
+Metal presentation-timestamp check still fails on both the new and known-good
+libraries, so that acceptance remains open. Native Page's document layout and
+mounted editing surface remain unfinished.
+
+
+Base direction was another hidden assumption: native could shape mixed Hebrew
+and Latin runs, but every paragraph still started with an LTR base. The paragraph
+contract now carries resolved direction through both hosts and queued shaping.
+Punctuation makes the difference visible even in a short Latin fixture: an RTL
+base moves the final exclamation mark to the opposite edge. Native and CanvasKit
+agree on the resulting carets, and Chromium agrees within its layout grid once
+the fixture stops inheriting the desktop's letter spacing. The computed-style flow now carries saved and inherited paragraph direction
+and logical alignment into native heading fixtures; LTR and RTL versions match
+independent full-pixel references. All four gates pass on that integration
+(7,217 tests, 61 conditional skips). An earlier run missed two unchanged worker
+boot budgets; those failures remain in the validation record. Automatic
+direction and inline isolation still belong to the document-layout work ahead.
+
+
+Empty paragraphs exposed why the layout cannot become another document model.
+Two empty blocks may share a flat text offset, yet clicking each must put the
+caret in a different place in the saved tree. The native geometry now indexes
+the existing paragraph sources and returns original tree paths. Selection can
+cross the empty block without losing its identity, and pointer hits can travel
+back to the shared editing owner. The CanvasKit and native cases exercise that
+round trip, including retirement; mounting the native Page surface remains the
+next larger integration step.
+
+
+The geometry integration passes its native and CanvasKit checks. Its full suite
+still recorded three failures in unchanged Wren timing checks, although those
+files passed alone. That distinction stays in the validation record: isolated
+success does not erase a failed full gate, and none of the budgets changed.
+
+
+The next connection removed hand-built font ranges from the native heading
+fixture. The real tree compiler now resolves both the heading and its smaller
+Arial oblique child, then shapes them through the document layout. Its pixels
+and tree-addressed carets match an independently specified reference in both
+paragraph directions. Block ancestry also reaches placement intact, so a table
+cannot quietly turn into a stack of ordinary paragraphs while its layout is
+still missing.
+
+
+That compiler checkpoint passes all 22 native paragraph tests, lint, formatting
+and typechecking. The full suite passes 7,224 tests but still fails the semantic
+timing comparison by about 0.6 ms; the earlier worker-boot failures pass in this
+run. The full gate remains failed, with its original assertions intact.
+
+
+The recurring language timing failure deserved measurement too. Phase logging
+showed that resolving identifiers dominated the edit, but the declaration scan
+I suspected wasn't called at all. A CPU profile pointed to two other operations:
+every name lookup filtered and sorted local declarations again, and return-type
+inference flattened every class's members to find one method. An analysis-owned
+scope index and the existing bounded member search remove those repeated scans.
+Tests compare local resolution at every position through shadowed and unfinished
+scopes. Alternating old/new runs reduced semantic edit times, while inlay timings
+were mixed; the evidence supports the targeted improvement, not a blanket claim
+that every language feature got faster.
+
+
+The next full run passes all four gates: 7,227 tests passed, 62 conditional skips,
+and zero failures. The original timing assertions remain intact, and the earlier
+failed runs stay in the validation record. Native Page's block layout and mounted
+surface are still ahead.
+
+
+## Rejoining the desktop after Text shipped
+
+Merging Text first gave the rich editor a concrete shared foundation, but it
+also exposed how much the desktop had changed while the document model was
+being built. The newer toolkit uses live Menu objects, hides widget state
+behind its internal access boundary, and generates Wren bindings from the
+public TypeScript API. Keeping the rich branch's old surface signatures would
+have discarded those changes. The integration instead retains awaited editing
+receipts and adapts them to the current public API, including named history
+records and failure notifications that can rethrow their original rejection.
+
+The rendering dependency needed the same care. Main had reduced CanvasKit's
+initial memory and added shared-module instantiation while the rich branch
+had corrected inline CSS line height. Choosing either generated binary would
+lose the other change. Both recorded patches now build together using the
+pinned toolchain. The CPU smoke render and actual native paragraph suite pass;
+that says the typography survived integration, not that Page is ready to use
+on native. Its mounted input surface and complete document journeys are still
+the next work. The first repository-wide run also retains its two worker
+boot timing failures and local-server sandbox failure; no budget was changed.
+
+
+## A caret test found the wrong selection owner
+
+The production Page journey typed, saved, undid and reopened correctly. A
+vertical-arrow check then found something the transaction tests had missed:
+the browser's shadow-scoped Selection was empty over the noneditable document
+projection. The hidden textarea was correctly carrying input, but navigation
+and selected-text reads still expected a browser-owned editor selection.
+
+The correction keeps the split explicit. Keyboard navigation asks the browser
+for selection geometry in one synchronous operation, then restores the inert
+projection and input focus. Pointer selection captures tree hit positions
+with their revision. The shared worker still decides which selection is
+accepted. Selected text and its highlight now come from the accepted range;
+neither requires inserting markup into the document.
+
+![Page keyboard selection across two paragraphs, painted from the shared range](assets/2026-10-05-one-editor-two-hosts/rich-keyboard-selection.png)
+
+The native counterpart is a presentation owner over the existing Skia document
+layout. A late shape cannot publish after its owner retires, and disposal waits
+for that shape even when shutdown reenters from a shaping callback. Those
+resource checks and actual native paragraph geometry pass. The mounted native
+Page surface is still unfinished; the screenshot above verifies browser
+behavior while that work continues.
+
+Native vertical navigation adds another wrinkle: a single text offset can sit
+on either side of a soft wrap. If the layout returns only the offset at a short
+line's end, the next Down press can start from the following line and skip it.
+The geometry result now retains that side of the boundary, along with the
+desired horizontal position. Empty paragraphs keep their tree paths instead of
+collapsing into neighboring text. A real Bun worker/native Skia test moves into
+one, types, undoes to the original HTML bytes, redoes and retires every shape.
+That connects the editing and geometry owners in a test; it does not yet make
+the native Page surface available.
+
+Resizing exposed a different distinction: the document can stay exactly the
+same while all its geometry changes. The controller deliberately skipped
+presenting an unchanged revision, so using a selection edit to force reflow
+would have made layout depend on a fake document operation. It now has an
+explicit presentation refresh in the same queue as typing. That refresh owns
+new shapes and retires the old ones without changing source, selection or undo.
+
+The native viewport adapter uses this boundary for clipping, scrolling and
+selection painting. A pointer sample captures its viewport generation as well
+as its document revision; resizing between capture and acceptance rejects it
+instead of moving the caret somewhere unintended. Raster and mounted-owner
+tests cover this path. The adapter still needs the complete document compiler
+and desktop input connection before native Page can be enabled.
+
+The viewport test now reads real document formatting instead of receiving
+hand-written paragraph plans. Times New Roman, a bold run, an italic run and a
+larger blue span pass through the document compiler and the same native font
+provider that paints them:
+
+![Native Skia paragraph-profile test with serif text, bold and italic runs, and a larger blue span](assets/2026-10-05-one-editor-two-hosts/native-rich-paragraph-profile.png)
+
+This is still an isolated native surface, not the Page application window.
+Unsupported document features reject explicitly while their renderers are
+unfinished. Measuring the browser also caught a less visible difference:
+an authored empty paragraph occupies zero height, whereas a paragraph with a
+line break occupies a line. Native layout now preserves that distinction
+without removing the empty paragraph's editable tree position. Inserting text
+there grows the layout; undo restores both the original bytes and its height.
+
+Narrow widths caught another mismatch: the native editing paragraph splits
+long words, while Page's CSS allows them to overflow. The profile now rejects
+that unsupported overflow case explicitly. Normal overflow layout remains
+work to do; hiding it behind a plausible wrapped screenshot would make the
+caret and selection disagree with the browser document.
+
+Keyboard ordering matters at a soft wrap, where the same text offset belongs
+to the end of one row or the start of the next. End followed immediately by
+Down must see the first key's row affinity. Installing it in a promise
+completion was too late for queued input. The native presentation now installs
+that affinity with the shared selection revision, before the next operation
+can read it; a later refresh cannot be overwritten by an old completion.
+
+*Continued in [The bold that was never drawn](2026-10-07-the-bold-that-was-never-drawn.md): normal word wrapping, faux bold and headings in the native compiler.*

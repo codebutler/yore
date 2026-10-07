@@ -11,6 +11,66 @@ import { singleFaceFontAssets } from "../../font-assets.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+nativeTest(
+  "native normal wrapping matches CanvasKit and browser-measured Unicode word breaks",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    // Chromium, loaded Monaspace Krypton at 20px, normal white-space/word-break,
+    // 100px content width. NBSP stays inside a word; a hyphen permits a break.
+    const cases = [
+      ["a supercalifragilistic b c", ["a", "supercalifragilistic", "b c"]],
+      ["one two three four", ["one two", "three", "four"]],
+      ["alpha\u00a0beta gamma", ["alpha\u00a0beta", "gamma"]],
+      ["ab-cdefghijkl mn", ["ab-", "cdefghijkl", "mn"]],
+      ["abcdefghijk", ["abcdefghijk"]],
+    ] as const;
+    const inspect = (kit: SkiaApi, source: string) => {
+      const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+      const text = new SkiaParagraphText(kit, fonts);
+      const shape = text.editingLayout(
+        source,
+        { family: "ui", size: 20, lineHeight: 1.4, wordBreak: "normal" },
+        100,
+      );
+      try {
+        return {
+          // Ordinary (non-editing) text wraps the same way: CSS normal.
+          measured: text.measure(source, { family: "ui", size: 20, lineHeight: 1.4 }, 100),
+          rows: shape
+            .getLineMetrics()
+            .map((line) => source.slice(line.startIndex, line.endExcludingWhitespaces)),
+          carets: Array.from({ length: source.length + 1 }, (_, offset) => shape.caret(offset, 1)),
+          height: shape.height,
+          width: shape.width,
+        };
+      } finally {
+        shape.dispose();
+        text.dispose();
+        fonts.dispose();
+      }
+    };
+    try {
+      for (const [source, rows] of cases) {
+        const reference = inspect(web, source);
+        expect(reference.rows).toEqual([...rows]);
+        expect(reference.measured.lines).toBe(rows.length);
+        expect(reference.height).toBeCloseTo(rows.length * 28, 4);
+        expect(inspect(owner.kit, source)).toEqual(reference);
+      }
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
 const info = (kit: SkiaApi, width: number, height: number) => ({
   width,
   height,
@@ -385,5 +445,148 @@ nativeTest(
       expect(owner.resources).toBe(0);
       owner.dispose();
     }
+  },
+);
+
+nativeTest(
+  "named system families require opt-in and preserve styles under isolated aliases",
+  () => {
+    const strict = createNativeSkia(library!);
+    const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const denied = strict.kit.TypefaceFontProvider.Make();
+    const fonts = desktop.kit.TypefaceFontProvider.Make();
+    const kit = desktop.kit;
+    const measure = (family: string, bold: boolean, italic: boolean) => {
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({
+          textStyle: {
+            fontFamilies: [family],
+            fontSize: 24,
+            fontStyle: {
+              weight: bold ? kit.FontWeight.Bold : kit.FontWeight.Normal,
+              slant: italic ? kit.FontSlant.Italic : kit.FontSlant.Upright,
+            },
+          },
+        }),
+        fonts,
+      );
+      try {
+        builder.addText("Argument hints, serif paragraphs, and AV kerning.");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(2000);
+          expect(paragraph.unresolvedCodepoints()).toEqual([]);
+          return paragraph.getLongestLine();
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+      }
+    };
+    try {
+      expect(() => denied.registerSystemFamily!("Times New Roman", "serif")).toThrow(
+        "requires opt-in",
+      );
+      expect(denied.countFamilies()).toBe(0);
+      expect(fonts.registerSystemFamily!("Yore Missing Font 73c34fa6", "missing")).toBe(false);
+      expect(fonts.countFamilies()).toBe(0);
+      expect(() => fonts.registerSystemFamily!("Times New Roman", "bad\0alias")).toThrow("Invalid");
+      expect(fonts.registerSystemFamily!("Times New Roman", "document-serif")).toBe(true);
+      expect(fonts.countFamilies()).toBe(1);
+      expect(() => fonts.registerSystemFamily!("Arial", "document-serif")).toThrow(
+        "already registered",
+      );
+      expect(fonts.countFamilies()).toBe(1);
+      const widths: number[] = [];
+      for (const [bold, italic] of [
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true],
+      ]) {
+        const width = measure("document-serif", bold!, italic!);
+        expect(width).toBe(measure("Times New Roman", bold!, italic!));
+        widths.push(width);
+      }
+      expect(new Set(widths).size).toBe(4);
+    } finally {
+      fonts.delete();
+      denied.delete();
+      desktop.dispose();
+      strict.dispose();
+    }
+    expect(desktop.resources).toBe(0);
+    expect(strict.resources).toBe(0);
+  },
+);
+
+nativeTest("native CSS colors resolve concrete values and reject unknown expressions", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    for (const [value, channels] of [
+      ["aliceblue", [240, 248, 255, 255]],
+      ["rebeccapurple", [102, 51, 153, 255]],
+      ["rgb(100% 0% 50% / 25%)", [255, 0, 127.5, 63.75]],
+      ["hsl(120deg 100% 25% / .5)", [0, 127.5, 0, 127.5]],
+      ["#1234", [17, 34, 51, 68]],
+    ] as const) {
+      const actual = owner.kit.parseColorString(value);
+      for (let i = 0; i < 4; i++) expect(actual[i]).toBeCloseTo(channels[i] / 255, 6);
+    }
+    for (const value of ["not-a-color", "currentColor", "var(--color)", "color(display-p3 1 0 0)"])
+      expect(() => owner.kit.parseColorString(value)).toThrow();
+  } finally {
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "native paragraph base direction matches CanvasKit punctuation ordering and carets",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    const inspect = (kit: SkiaApi, direction: "ltr" | "rtl") => {
+      const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+      const text = new SkiaParagraphText(kit, fonts);
+      const source = "abc 123!";
+      const shape = text.editingLayout(
+        source,
+        { family: "ui", size: 20, lineHeight: 1.4, direction },
+        400,
+      );
+      try {
+        return {
+          carets: Array.from({ length: source.length + 1 }, (_, index) => shape.caret(index, 1)),
+          punctuation: shape
+            .ranges(7, 8)
+            .map(({ dir, ...rect }) => ({ ...rect, direction: dir.value })),
+        };
+      } finally {
+        shape.dispose();
+        text.dispose();
+        fonts.dispose();
+      }
+    };
+    try {
+      for (const direction of ["ltr", "rtl"] as const) {
+        const reference = inspect(web, direction);
+        expect(inspect(owner.kit, direction)).toEqual(reference);
+        expect(reference.punctuation[0]!.direction).toBe(direction === "rtl" ? 0 : 1);
+        if (direction === "rtl")
+          expect(reference.punctuation[0]!.left).toBeLessThan(reference.carets[0]!.left);
+        else expect(reference.punctuation[0]!.left).toBeGreaterThan(reference.carets[0]!.left);
+      }
+    } finally {
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
   },
 );

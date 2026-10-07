@@ -382,8 +382,21 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
     props: { ...base.props },
     methods: {
       ...base.methods,
+      checkpointHtml: async (_a, _c) => await o.checkpointHtml(),
+      checkpointStandaloneHtml: async (_a, _c) => await o.checkpointStandaloneHtml(),
+      checkpointNodes: async (_a, _c) => {
+        const r = await o.checkpointNodes();
+        return r.map((x) => x);
+      },
       getHtml: (_a, _c) => o.getHtml(),
       getStandaloneHtml: (_a, _c) => o.getStandaloneHtml(),
+      loadHtml: async (a, _c) => await o.loadHtml(a.html),
+      receiveHtml: async (a, _c) => await o.receiveHtml(a.html),
+      historyAction: async (a, _c) => await o.historyAction(a.action),
+      history: (_a, _c) => {
+        const r = o.history();
+        return nul(r);
+      },
       setHtml: (a, _c) => {
         o.setHtml(a.html);
       },
@@ -415,16 +428,12 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         o.textColor(variant<U_ThemeColor>(compact(a.color)));
       },
       formatState: (a, _c) => o.formatState([...a.commands]),
-      insertInline: (a, _c) => {
-        o.insertInline(a.html, compact(a.at));
-      },
+      insertInline: async (a, _c) => await o.insertInline(a.html, compact(a.at)),
       linkAt: (a, _c) => {
         const r = o.linkAt(a.at);
         return nul(r);
       },
-      setLink: (a, _c) => {
-        o.setLink(compact(a.range), nul(a.href), opt(a.text));
-      },
+      setLink: async (a, _c) => await o.setLink(compact(a.range), nul(a.href), opt(a.text)),
       setHighlights: (a, _c) => {
         o.setHighlights([...a.ranges], a.activeIndex);
       },
@@ -434,12 +443,11 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       revealHighlight: (a, _c) => {
         o.revealHighlight(a.index);
       },
+      replaceRanges: async (a, _c) => await o.replaceRanges([...a.ranges], a.text),
       replaceRange: (a, _c) => {
         o.replaceRange(compact(a.range), a.text);
       },
-      pasteText: (a, _c) => {
-        o.pasteText(compact(a.range), a.text);
-      },
+      pasteText: async (a, _c) => await o.pasteText(compact(a.range), a.text),
       selectedEmbed: (_a, _c) => {
         const r = o.selectedEmbed();
         return nul(r);
@@ -453,19 +461,15 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         const r = o.embedAttr(a.embedId, a.name);
         return nul(r);
       },
-      replaceEmbed: (a, _c) => {
-        const r = o.replaceEmbed(a.embedId, a.html);
+      replaceEmbed: async (a, _c) => {
+        const r = await o.replaceEmbed(a.embedId, a.html);
         return nul(r);
       },
-      removeEmbed: (a, _c) => {
-        o.removeEmbed(a.embedId);
-      },
+      removeEmbed: async (a, _c) => await o.removeEmbed(a.embedId),
       setEmbedSelected: (a, _c) => {
         o.setEmbedSelected(nul(a.embedId));
       },
-      setEmbedLayout: (a, _c) => {
-        o.setEmbedLayout(a.embedId, a.layout);
-      },
+      setEmbedLayout: async (a, _c) => await o.setEmbedLayout(a.embedId, a.layout),
       setEditable: (a, _c) => {
         o.setEditable(a.editable);
       },
@@ -477,6 +481,11 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       Input: (fire) => {
         o.onInput((p0) => {
           fire({ e: { inputType: p0.inputType, data: nul(p0.data), composing: p0.composing } });
+        });
+      },
+      Error: (fire) => {
+        o.onError((p0) => {
+          fire({ e: { error: wrapRichTextFailure.wrap(p0) } });
         });
       },
       SelectionChange: (fire) => {
@@ -923,6 +932,24 @@ export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
   };
 };
 export const wrapSlide = handleClass(D.Slide, M.Slide, membersSlide);
+export const membersRichTextFailure = (
+  o: M.RichTextFailure,
+): ClassImpl<typeof D.RichTextFailure> => {
+  return {
+    props: { message: { get: () => o.message } },
+    methods: {
+      raise: (_a, _c) => {
+        o.raise();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapRichTextFailure = handleClass(
+  D.RichTextFailure,
+  M.RichTextFailure,
+  membersRichTextFailure,
+);
 function in_Block(v: unknown): unknown {
   const r = v as Record<string, never>;
   return variant<U_Block>(

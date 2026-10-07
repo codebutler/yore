@@ -219,7 +219,13 @@ const analyses = new Map<string, UnitScopes>();
 function analyze(source: string): UnitScopes {
   let a = analyses.get(source);
   if (!a) {
+    const started = performance.now();
     a = analyzeUnit(source);
+    langDebug("analyze", {
+      bytes: source.length,
+      tokens: a.tokens.length,
+      ms: performance.now() - started,
+    });
     analyses.set(source, a);
     // A small cache: the files open in an editor, a few edits deep.
     if (analyses.size > 64) analyses.delete(analyses.keys().next().value!);
@@ -2434,6 +2440,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // What the program declares and every place it is used, resolved by the
   // same rules as the rest of this file.
   const index: SymbolIndex = createSymbolIndex({
+    trace: (phase, details) => langDebug(phase, details),
     provider,
     library: opts.library,
     units: () => provider.units(),

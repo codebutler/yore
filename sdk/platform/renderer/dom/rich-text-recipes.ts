@@ -1,9 +1,10 @@
-// Renderer-private realization of closed rich-text profiles. Programs select
-// a semantic profile and answer custom-link policy queries; native selectors,
-// CSS, sanitizer mechanics, and persisted embed recognition stop here.
+// DOM presentation of closed rich-text profiles. Content CSS and embed
+// selectors stay here; HTML import policy is shared with the rich document
+// model so a host cannot independently admit different links or artwork.
 
-import type { HtmlPolicy, RichTextOpts } from "./rich-text.ts";
+import type { RichTextOpts } from "./rich-text.ts";
 import type { RichTextProfile } from "../rich-text-contract.ts";
+import { wordProcessorPolicy } from "../rich-text-policy.ts";
 
 const WORD_PROCESSOR_CSS = `
 .write-editor {
@@ -16,13 +17,14 @@ const WORD_PROCESSOR_CSS = `
   background: var(--bg-input);
   color: rgb(var(--c-fg));
   outline: 0;
+  cursor: var(--cursor-text);
 }
 .write-editor:empty::before {
   content: 'Start typing…';
   color: rgb(var(--c-fg) / 0.45);
   pointer-events: none;
 }
-.write-editor[contenteditable="false"] {
+.write-editor[aria-readonly="true"] {
   background: rgb(var(--c-accent) / 0.04);
   cursor: var(--cursor-default);
 }
@@ -69,31 +71,6 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
   .write-editor.yore-print-target a,
   .yore-print-target .write-editor a { color: #000 !important; text-decoration: underline !important; }
 }`;
-
-function allowedClipartSource(src: string | null): boolean {
-  if (!src) return false;
-  if (src.startsWith("img/clipart/") || src.startsWith("/img/clipart/")) return true;
-  return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
-}
-
-function wordProcessorPolicy(allowCustomLink: (href: string) => boolean): HtmlPolicy {
-  return {
-    dropTags: ["script", "iframe", "object", "embed", "link", "meta", "style"],
-    dropAttrPrefixes: ["on"],
-    urlAttrs: ["href", "src"],
-    allowUrl(attr, raw) {
-      if (/^\s*javascript:/i.test(raw)) return false;
-      if (attr !== "href") return true;
-      const href = raw.trim();
-      if (/^(#|\/|\.{0,2}\/)/.test(href)) return true;
-      if (/^(https?|mailto|tel):/i.test(href)) return true;
-      return allowCustomLink(href);
-    },
-    dropElement(tagName, attr) {
-      return tagName === "IMG" && !allowedClipartSource(attr("src"));
-    },
-  };
-}
 
 export function richTextOptions(
   profile: RichTextProfile,

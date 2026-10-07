@@ -1,11 +1,74 @@
+/** One accepted edit in the rich-text history. */
+export interface RichTextHistoryStep {
+  /** Stable edit identifier. */
+  readonly id: number;
+  /** Human-readable operation label. */
+  readonly label: string;
+}
+
+/** Accepted edit history, ordered for undo and redo. */
+export interface RichTextHistory {
+  /** Accepted undo steps, oldest first. */
+  readonly undo: readonly RichTextHistoryStep[];
+  /** Next redo first. */
+  readonly redo: readonly RichTextHistoryStep[];
+}
+
 // Renderer-neutral contract for the retained rich-text capability. The
 // vocabulary is deliberately document-shaped: HTML is Page's persisted codec,
 // while native nodes, ranges, selectors, classes, CSS, and events remain
 // renderer-private.
 
+import type { OffsetNode } from "../text-offsets.ts";
 import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
 
+/** Admitted document tree shared by editing workers and host projections.
+ * HTML source is parsed/sanitized at ingress; a host realizes these nodes
+ * directly rather than re-importing their serialized markup. */
+export interface RichTextTreeNode extends OffsetNode {
+  readonly namespace: string | null;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly childNodes: readonly RichTextTreeNode[];
+  readonly attributeNamespaces?: Readonly<Record<string, string>>;
+  readonly templateContent?: RichTextTreeNode;
+}
+
+/** Structural boundary in the admitted tree. Paths index childNodes, and an
+ * offset indexes UTF-16 text or a container's children. */
+export interface RichTextTreePoint {
+  readonly path: readonly number[];
+  readonly offset: number;
+}
+export interface RichTextTreeSelection {
+  readonly anchor: RichTextTreePoint;
+  readonly focus: RichTextTreePoint;
+}
+
+/** One worker-confirmed presentation. Hosts retain this revision with geometry
+ * and selection observations; they do not infer it from displayed text. */
+export interface RichTextTreePresentation {
+  readonly root: RichTextTreeNode;
+  readonly selection: RichTextTreeSelection;
+  readonly revision: number;
+}
+
 export type RichTextProfile = "word-processor";
+
+/** Required policy for document, clipboard and remote HTML ingress. */
+export interface RichTextHtmlPolicy {
+  /** Elements removed outright, by HTML tag name (script, iframe, …). */
+  readonly dropTags: readonly string[];
+  /** Attribute-name prefixes stripped from every element (`["on"]`). */
+  readonly dropAttrPrefixes: readonly string[];
+  /** Attributes whose value is a URL and must pass `allowUrl`. */
+  readonly urlAttrs: readonly string[];
+  /** False → the ATTRIBUTE is removed; the element survives. */
+  allowUrl(attr: string, url: string): boolean;
+  /** True → the whole ELEMENT is removed. `attr` reads the candidate's own
+   *  attributes. Runs after `dropTags` and before the attribute scrub, which
+   *  is the order Page's sanitizer has always used. */
+  dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
+}
 
 /** A range of the text: character positions, `from` up to `to`. */
 export interface RichTextRange {
@@ -175,14 +238,22 @@ export type RichTextBlock =
 
 export type RichTextAction =
   | { readonly type: "read-html" }
+  /** Await edits accepted before this request and return their HTML snapshot. */
+  | { readonly type: "checkpoint-html"; readonly standalone?: boolean }
+  | { readonly type: "checkpoint-nodes" }
   | { readonly type: "read-document" }
   | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
   /** The markup with every theme colour written as the colour it paints now —
    *  for a file that leaves the desktop. */
   | { readonly type: "read-standalone-html" }
   | { readonly type: "set-html"; readonly html: string }
+  /** Admit and present a document, returning its confirmed persisted HTML. */
+  | { readonly type: "load-html"; readonly html: string }
+  | { readonly type: "receive-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
+  | { readonly type: "history-action"; readonly action: "undo" | "redo" }
+  | { readonly type: "read-history" }
   | { readonly type: "read-length" }
   | { readonly type: "read-nodes" }
   | { readonly type: "read-selection" }
@@ -218,6 +289,11 @@ export type RichTextAction =
     }
   | { readonly type: "clear-highlights" }
   | { readonly type: "reveal-highlight"; readonly index: number }
+  | {
+      readonly type: "replace-ranges";
+      readonly ranges: readonly RichTextRange[];
+      readonly text: string;
+    }
   | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
   | { readonly type: "paste-text"; readonly range: RichTextRange; readonly text: string }
   | { readonly type: "read-selected-embed" }
@@ -246,6 +322,10 @@ export type RichTextAction =
   | { readonly type: "export-pdf" };
 
 export type RichTextResult =
+  | { readonly type: "nullable-string-task"; readonly value: Promise<string | null> }
+  | { readonly type: "history"; readonly value: RichTextHistory | null }
+  | { readonly type: "nodes-task"; readonly value: Promise<readonly RichTextHtmlNode[]> }
+  | { readonly type: "string-task"; readonly value: Promise<string> }
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }

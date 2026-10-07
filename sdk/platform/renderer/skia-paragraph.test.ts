@@ -355,28 +355,6 @@ test("paragraph failures release transient native handles", () => {
   const { fonts, text } = makeText();
   try {
     expect(() => text.measure("🙂", { family: "ui", size: 20 })).toThrow("Missing glyph");
-    const typography = { size: 20 };
-    let failure: unknown;
-    try {
-      text.measure("alpha beta", typography, 10);
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toContain("min-content");
-    expect((failure as Error).message).toContain('"text":"alpha beta"');
-    expect((failure as Error).message).toContain('"width":10');
-    expect((failure as Error).cause).toEqual({
-      text: "alpha beta",
-      content: "alpha beta",
-      style: typography,
-      width: 10,
-      inlineWidth: 10,
-      minContentWidth: 40,
-      maxContentWidth: 80,
-      styled: null,
-      canvasText: false,
-    });
     expect(text.resourceCount).toBe(0);
     expect(() => text.measure("text", { family: "display", size: 20 })).toThrow("not registered");
     expect(() => text.measure("text", { size: 20 }, -1)).toThrow("width");
@@ -386,6 +364,28 @@ test("paragraph failures release transient native handles", () => {
     fonts.dispose();
   }
   expect(text.resourceCount).toBe(0);
+});
+
+test("CSS normal wrapping overflows a word wider than the line instead of splitting it", () => {
+  const { fonts, text } = makeText();
+  try {
+    // "alpha" is 40px and "alpha beta" 80px at this size.
+    const normal = text.measure("alpha beta", { size: 20 }, 10);
+    expect(normal.lines).toBe(2);
+    expect(normal.width).toBeCloseTo(40, 4);
+    expect(normal.minContentWidth).toBeCloseTo(40, 4);
+    const unbroken = text.measure("supercalifragilistic", { size: 20 }, 10);
+    expect(unbroken.lines).toBe(1);
+    expect(unbroken.width).toBeGreaterThan(10);
+    // break-word keeps SkParagraph's emergency breaks inside the line.
+    const emergency = text.measure("alpha beta", { size: 20, wordBreak: "break-word" }, 10);
+    expect(emergency.lines).toBeGreaterThan(2);
+    expect(emergency.width).toBeLessThanOrEqual(10.001);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
 });
 
 test("provider setup failure releases its native handle", () => {

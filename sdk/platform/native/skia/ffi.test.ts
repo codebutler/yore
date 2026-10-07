@@ -42,6 +42,8 @@ nativeTest(
       );
       try {
         return {
+          // Ordinary (non-editing) text wraps the same way: CSS normal.
+          measured: text.measure(source, { family: "ui", size: 20, lineHeight: 1.4 }, 100),
           rows: shape
             .getLineMetrics()
             .map((line) => source.slice(line.startIndex, line.endExcludingWhitespaces)),
@@ -59,6 +61,7 @@ nativeTest(
       for (const [source, rows] of cases) {
         const reference = inspect(web, source);
         expect(reference.rows).toEqual([...rows]);
+        expect(reference.measured.lines).toBe(rows.length);
         expect(reference.height).toBeCloseTo(rows.length * 28, 4);
         expect(inspect(owner.kit, source)).toEqual(reference);
       }

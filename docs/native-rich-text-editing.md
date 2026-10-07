@@ -3501,3 +3501,15 @@ families replaced it (Page's Times New Roman, which has a real bold cut).
 `SkiaParagraphText` now applies faux bold only when the run's face comes from
 its role, matching the DOM, where Page's `<b>` uses the face's own bold. The
 native skia suite passes 37 tests (13 conditional skips).
+
+### Normal wrapping for ordinary Skia text
+
+The non-editing paragraph path (labels, measured text) used to throw
+"Paragraph overflow below min-content requires explicit line-break lowering"
+whenever CSS-normal text was narrower than its longest word. With
+`allowEmergencyWrap` that lowering exists, so the rejection is gone: ordinary
+text passes `allowEmergencyWrap: false` unless it asks for `break-word`, and a
+word wider than the line overflows as in the DOM. Single-line ellipsis keeps
+emergency breaking, because truncation cuts inside a word. A CanvasKit test
+(runs without the native library) covers normal, unbreakable and break-word
+widths, and the native wrap test compares measured line counts with CanvasKit.

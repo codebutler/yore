@@ -325,7 +325,12 @@ export class SkiaParagraphText {
       new this.kit.ParagraphStyle({
         disableHinting: true,
         applyRoundingHack: false,
-        allowEmergencyWrap: style.wordBreak !== "normal",
+        // CSS normal wrapping keeps a word wider than the line whole (it
+        // overflows). Editors default to breaking it; rich documents and
+        // ordinary text ask for normal, break-word text for emergency breaks.
+        // An ellipsis truncates inside a word, which needs the emergency cut.
+        allowEmergencyWrap:
+          paintEllipsis || (editing ? style.wordBreak !== "normal" : emergencyWrap),
         maxLines: paintEllipsis ? 1 : undefined,
         ellipsis: paintEllipsis ? "…" : undefined,
         textAlign:
@@ -420,35 +425,6 @@ export class SkiaParagraphText {
           ? paragraph.getLongestLine()
           : paragraph.getMinIntrinsicWidth();
       const unbreakable = Math.abs(minContentWidth - maxContentWidth) < 0.001;
-      // SkParagraph emergency-breaks long words. CSS normal wrapping must
-      // overflow them instead; reject this case until its line-break lowering
-      // is implemented rather than silently changing authored word boundaries.
-      if (
-        !editing &&
-        !emergencyWrap &&
-        !singleLine &&
-        !unbreakable &&
-        inlineWidth !== undefined &&
-        inlineWidth + 0.001 < minContentWidth
-      ) {
-        const diagnostic = {
-          text: value,
-          content,
-          style,
-          width,
-          inlineWidth,
-          minContentWidth,
-          maxContentWidth,
-          styled: styled?.state ?? null,
-          canvasText,
-        };
-        // Native error printers may omit an object's cause. Keep the exact
-        // rejected layout inputs in the message as well as structured data.
-        throw new Error(
-          `Paragraph overflow below min-content requires explicit line-break lowering: ${JSON.stringify(diagnostic)}`,
-          { cause: diagnostic },
-        );
-      }
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)

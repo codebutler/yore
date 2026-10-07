@@ -813,6 +813,7 @@ export function createNativeSkia(
       ...floats(value.color ?? black, 4),
       ...floats(value.decorationColor ?? black, 4),
       ...floats(value.backgroundColor ?? black, 4),
+      value.baselineShift ?? 0,
       ...(value.shadows?.length
         ? [
             value.shadows.length,
@@ -1067,12 +1068,13 @@ export function createNativeSkia(
       Justify: enumeration(3),
     },
     TextDirection: { RTL: enumeration(0), LTR: enumeration(1) },
-    RectHeightStyle: { Max: enumeration(1) },
+    RectHeightStyle: { Max: enumeration(1), Tight: enumeration(0) },
     RectWidthStyle: { Tight: enumeration(0) },
     DecorationStyle: { Dotted: enumeration(2) },
     PlaceholderAlignment: { Baseline: enumeration(0) },
     TextBaseline: { Alphabetic: enumeration(0) },
     UnderlineDecoration: 1,
+    textBaselineShift: true,
     LineThroughDecoration: 4,
     get TRANSPARENT() {
       return Float32Array.of(0, 0, 0, 0);

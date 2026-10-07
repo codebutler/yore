@@ -84,8 +84,9 @@ export function splitRichInlineLines(
     const canSplit =
       node.nodeType === 11 ||
       (node.namespace === "http://www.w3.org/1999/xhtml" &&
-        (["LI", "TD", "TH", "BLOCKQUOTE"].includes(node.tagName ?? "") ||
-          (node.tagName === "DIV" && node.childNodes.some(block))));
+        (["LI", "TD", "TH"].includes(node.tagName ?? "") ||
+          // A DIV or BLOCKQUOTE of inline content is itself a paragraph.
+          (["DIV", "BLOCKQUOTE"].includes(node.tagName ?? "") && node.childNodes.some(block))));
     const output: RichHtmlNode[] = [],
       boundaries = [0];
     for (const child of node.childNodes) {
@@ -94,7 +95,9 @@ export function splitRichInlineLines(
         targetTag &&
         child.tagName !== targetTag &&
         child.namespace === "http://www.w3.org/1999/xhtml" &&
-        ["P", "DIV", "PRE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(child.tagName ?? "") &&
+        ["P", "DIV", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6"].includes(
+          child.tagName ?? "",
+        ) &&
         !child.childNodes.some(block) &&
         hasBreak(child) &&
         touches(child)

@@ -15,7 +15,17 @@ import type {
 // Pure editing data contract: renderer import graphs must not reach parsers or
 // document mutation implementations merely to name inputs and worker receipts.
 export type RichFontChoice = { readonly family: string } | { readonly size: number };
-export type RichParagraphTag = "P" | "DIV" | "PRE" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6";
+export type RichParagraphTag =
+  | "P"
+  | "DIV"
+  | "PRE"
+  | "BLOCKQUOTE"
+  | "H1"
+  | "H2"
+  | "H3"
+  | "H4"
+  | "H5"
+  | "H6";
 type ReplaceCommand = {
   readonly baseRevision: number;
   readonly label: string;

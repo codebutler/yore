@@ -26,6 +26,12 @@ export type ParagraphTypography = TypographyState & {
 export type ParagraphRangeFormat = TextRangeFormat & {
   readonly fontFamilies?: readonly string[];
   readonly lineHeight?: TypographyState["lineHeight"];
+  /** A document run's resolved baseline offset in pixels (positive lowers it):
+   *  real text that stays editable, unlike `baseline`'s inline placeholder. */
+  readonly baselineShift?: number;
+  /** The colour of the box that drew the underline or line-through, when it
+   *  is not the run's own text colour (CSS propagates decorations). */
+  readonly decorationColor?: ThemeColor;
 };
 export type ParagraphRangeState = Omit<TextRangeState, "format"> & {
   readonly format: ParagraphRangeFormat;
@@ -988,9 +994,14 @@ export class SkiaParagraphText {
       if (!retained) throw new Error("Editing layout is disposed");
       return retained;
     };
-    const ranges = (start: number, end: number) =>
+    const ranges = (start: number, end: number, tight = false) =>
       current()
-        .getRectsForRange(start, end, this.kit.RectHeightStyle.Max, this.kit.RectWidthStyle.Tight)
+        .getRectsForRange(
+          start,
+          end,
+          tight ? this.kit.RectHeightStyle.Tight : this.kit.RectHeightStyle.Max,
+          this.kit.RectWidthStyle.Tight,
+        )
         .map(({ rect, dir }) => ({
           left: rect[0],
           top: rect[1],
@@ -1293,13 +1304,21 @@ export class SkiaParagraphText {
       shadows: this.#fauxBold(role, weight, color).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
-      decorationColor: color,
+      decorationColor: range.decorationColor && paint ? paint.color(range.decorationColor) : color,
       decorationThickness: 1,
       ...(range.underlineStyle === "dotted"
         ? { decorationStyle: this.kit.DecorationStyle.Dotted }
         : {}),
       ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
+      ...(range.baselineShift ? { baselineShift: this.#baselineShift(range.baselineShift) } : {}),
     };
+  }
+
+  #baselineShift(value: number): number {
+    if (!this.kit.textBaselineShift)
+      throw new Error("This Skia host does not draw shifted baselines (sub/superscript)");
+    if (!Number.isFinite(value)) throw new Error("Invalid paragraph baseline shift");
+    return value;
   }
 
   /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no

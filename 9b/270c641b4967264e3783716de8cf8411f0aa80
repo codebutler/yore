@@ -1,0 +1,78 @@
+sdk/platform/renderer/rich-rendered-text.test.ts
+  s_a0a50e54287eb5::t_7658c1451bfee3 48-57
+sdk/platform/renderer/rich-rendered-text.ts
+  s_a0a50e54287eb5::t_f68c2e99d2db97 35
+  s_a0a50e54287eb5::t_7658c1451bfee3 30,33-34,36-44
+  s_a0a50e54287eb5::t_6f2924f04efcd7 16-22,27-29,31-32,45,47-48,54,57-69,72-84
+  s_a0a50e54287eb5::t_ca444f28d6df3b 49-53
+sdk/platform/renderer/skia-rich-document.ts
+  s_a0a50e54287eb5::t_ca444f28d6df3b 435-441
+  s_a0a50e54287eb5::t_14ef02865e97bd 409,411-434,442-443,506-508
+  s_a0a50e54287eb5::t_19f5c675343685 91-92,101-111,291,303,330-331,352-360,385-402,405-408,448
+  s_a0a50e54287eb5::t_7a6555c6d77138 403-404
+  s_a0a50e54287eb5::t_00f23c94171266 410
+sdk/platform/renderer/rich-tab-target.ts
+  s_a0a50e54287eb5::t_2cdaf2dd79a91b 15
+  s_a0a50e54287eb5::t_f5da27316f1bd9 1-14,16-81
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_a0a50e54287eb5::t_f9b9ba66a2bfa9 132-137,149-151,155,158-159,162
+  s_a0a50e54287eb5::t_aa240b31e22519 138-148,152-154,156-157,160-161,163-167
+  s_a0a50e54287eb5::t_b95367b3f6d5c1 168-172
+docs/repros/page-blocks-fixture.ts
+  s_a0a50e54287eb5::t_8955961586b60b 36-60
+docs/repros/page-blocks.mjs
+  s_a0a50e54287eb5::t_9b2cac5822b44c 9-14,29,31,38
+  s_a0a50e54287eb5::t_986dd55ac7dd13 26-28,30
+sdk/platform/renderer/rich-text-contract.ts
+  s_a0a50e54287eb5::t_2cdaf2dd79a91b 320-323,336
+sdk/platform/renderer/skia-rich-text.ts
+  s_a0a50e54287eb5::t_184e3117d32bb1 34,916-917,1042-1061
+  s_a0a50e54287eb5::t_581bf66ff9e31f 1062-1063
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_a0a50e54287eb5::t_caf9b0803e6e0f 83-87,89-96
+sdk/platform/native/skia/rich-text-editor-mount.test.ts
+  s_a0a50e54287eb5::t_0db8a393602eca 214-215,221
+sdk/platform/renderer/skia-rich-profile.test.ts
+  s_a0a50e54287eb5::t_ca444f28d6df3b 25
+sdk/platform/renderer/dom/rich-text.ts
+  s_a0a50e54287eb5::t_184e3117d32bb1 11,1166-1185
+  s_a0a50e54287eb5::t_4fbc4702546bff 1186-1187
+sdk/platform/renderer/skia-paragraph.ts
+  s_a0a50e54287eb5::t_b95367b3f6d5c1 1015-1020
+sdk/platform/renderer/rich-tab-target.test.ts
+  s_a0a50e54287eb5::t_ca444f28d6df3b 1-54
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_a0a50e54287eb5::t_184e3117d32bb1 3813
+  s_a0a50e54287eb5::t_ca444f28d6df3b 3814-3817
+scripts/native/page-blocks-gpu.test.ts
+  s_a0a50e54287eb5::t_061591c778d75a 2-7,113-171
+  s_a0a50e54287eb5::t_4b28bd1cac839f 172-177
+sdk/platform/native/skia/rich-profile-blocks.test.ts
+  s_a0a50e54287eb5::t_ca444f28d6df3b 241-243
+  s_a0a50e54287eb5::t_6d5bee292839ef 184-240,244-251
+  s_a0a50e54287eb5::t_0db8a393602eca 90-91
+sdk/platform/renderer/rich-style-flow.ts
+  s_a0a50e54287eb5::t_9ffc3cdcc36fc6 58-65
+sdk/platform/renderer/skia-rich-profile.ts
+  s_a0a50e54287eb5::t_dba8100354a5a7 45-51,153,155-168,394,396-397,400-425,430-436,444,466-471,488,535-562,570-580,585-599,601-613,627-640,642-643,650-658
+  s_a0a50e54287eb5::t_ca444f28d6df3b 426-429,563-569,644-649
+  s_a0a50e54287eb5::t_b755608fa12ee7 398-399,581-584,641,689,695-731,736-760
+  s_a0a50e54287eb5::t_aa240b31e22519 614-626
+  s_a0a50e54287eb5::t_58f226751ae178 668-669,732-735,883
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b270c641b4967264e3783716de8cf8411f0aa80",
+  "prompts": {},
+  "sessions": {
+    "s_a0a50e54287eb5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d75a36a0-a38f-4763-a88b-66ad39f0db3f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

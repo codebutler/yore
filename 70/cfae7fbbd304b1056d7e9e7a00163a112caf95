@@ -1,0 +1,19 @@
+blog/2026-10-07-making-skia-say-no.md
+  s_ab19cae79f3b41::t_bf9d9bf504a68d 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70cfae7fbbd304b1056d7e9e7a00163a112caf95",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

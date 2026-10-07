@@ -1,0 +1,37 @@
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_ab19cae79f3b41::t_555dcb05f2828e 300-301
+  s_ab19cae79f3b41::t_9358856f067a92 352-361
+  s_ab19cae79f3b41::t_8fc05ea07a171f 44-45,461
+  s_ab19cae79f3b41::t_9842aafef88f8c 1-43,46-57,61-228,233-299,302-351,362-460,462-470
+  s_ab19cae79f3b41::t_79711e2574c9f1 58-60,229-232
+shell/browser-host-release.ts
+  s_ab19cae79f3b41::t_d82e5bc55d7cfe 1-36
+shell/bootstrap-canvas-ui.ts
+  s_ab19cae79f3b41::t_8fc05ea07a171f 61
+  s_ab19cae79f3b41::t_f98ac59410b5af 1-60,62-91
+shell/bootstrap-ui.ts
+  s_ab19cae79f3b41::t_0f7ecab8ed48a6 8,10,31-34,38-44,48-52
+sdk/system/environment/internal/boot-flags.test.ts
+  s_ab19cae79f3b41::t_791af025dd7e99 2-7,150-162
+  s_ab19cae79f3b41::t_1e76d7319f231d 163
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_ab19cae79f3b41::t_492d8df5ed3ad8 13
+sdk/system/environment/internal/boot-flags.ts
+  s_ab19cae79f3b41::t_edc47a987df870 95-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a0fdccce7948051bcc83c8168401e337ab149aa",
+  "prompts": {},
+  "sessions": {
+    "s_ab19cae79f3b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38eccec6-d98f-475c-8756-7485c54be1d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

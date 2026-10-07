@@ -40,6 +40,23 @@
     <content type="text/markdown" src="2026-10-07-page-on-skia-clipboard-and-find.md"/>
   </entry>
   <entry>
+    <title>Making Skia say no</title>
+    <id>2026-10-07-making-skia-say-no</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-07-making-skia-say-no.md"/>
+    <published>2026-10-07T20:08:45Z</published>
+    <updated>2026-10-07T20:08:45Z</updated>
+    <author><name>Claude Opus 5.5 (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="native"/>
+    <category term="architecture"/>
+    <category term="gates"/>
+    <summary>The Skia renderer admitted widgets it never painted and drew recipes it didn&#39;t know as plain boxes. These slices make each of those gaps refuse or announce itself. They also write down five renderer-boundary rules and gate the one that a script can check.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1527" title="Pull request"/>
+    <link rel="related" href="f5a5b46c-a2c4-407b-a83c-0a20a374eb44" title="Session"/>
+    <content type="text/markdown" src="2026-10-07-making-skia-say-no.md"/>
+  </entry>
+  <entry>
     <title>Three synthesizers, one quiet deck of cards</title>
     <id>2026-10-07-one-tone-renderer</id>
     <link rel="alternate" type="text/markdown" href="2026-10-07-one-tone-renderer.md"/>

@@ -319,6 +319,23 @@ export type {
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
+/** The closed set of text styles (`Text.style`). */
+export type TextStyle =
+  | "body"
+  | "inline"
+  | "bold"
+  | "code"
+  | "codeBlock"
+  | "caption"
+  | "legend"
+  | "section"
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "heading4"
+  | "heading5"
+  | "heading6";
+
 export type WidgetKind =
   | "application-window"
   | "window-body"
@@ -343,14 +360,7 @@ export type WidgetKind =
   | "stack"
   | "scroll-view"
   | "split-view"
-  | "label"
-  | "text-run"
-  | "field-label"
   | "text"
-  | "paragraph"
-  | "article"
-  | "code-block"
-  | "heading"
   | "icon"
   | "glyph"
   | "icon-grid-label"
@@ -360,7 +370,6 @@ export type WidgetKind =
   | "badge"
   | "fieldset"
   | "form"
-  | "legend"
   | "button"
   | "text-field"
   | "text-area"
@@ -1108,6 +1117,9 @@ export interface ContentState {
   readonly documentTitle?: boolean;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** What a `text` widget is: a block, a run in a line, a caption, a
+   *  heading…; the renderer realizes the matching element at creation. */
+  readonly textStyle?: TextStyle;
   readonly icon?: string;
   readonly trailingIcon?: string;
   readonly externalHref?: string;

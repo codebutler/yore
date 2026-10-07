@@ -4,7 +4,7 @@
 // obstacle reads over its retained trees, the retained boot curtain, the
 // shared desktop runtime with no DOM window root, and the shared input
 // router. Storage, identity and files are the browser's own bootstraps.
-import { createBrowserSkiaDesktop } from "../sdk/platform/renderer/browser-skia-desktop.ts";
+import { bootstrapCanvasDesktop } from "../sdk/platform/renderer/canvas-bootstrap.ts";
 import {
   readSkiaDesktopObstacles,
   skiaControlBounds,
@@ -29,7 +29,7 @@ export async function bootstrapCanvasUi() {
       first,
     );
   try {
-    const desktop = await createBrowserSkiaDesktop(document);
+    const desktop = await bootstrapCanvasDesktop();
     cleanups.push(() => desktop.dispose());
     const { host } = desktop;
     cleanups.push(

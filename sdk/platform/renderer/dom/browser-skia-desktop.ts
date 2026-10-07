@@ -1,24 +1,24 @@
-import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
-import { loadCoreFontAssets, requireNativeFontRoles } from "../font-assets.ts";
-import { createBrowserUiServices } from "./dom/browser-ui-services.ts";
-import { requestCanvasPointerStreamCapture } from "./dom/canvas-ui-environment.ts";
-import { cssCursor } from "./dom/css-cursor.ts";
-import { SkiaText } from "./skia-text.ts";
+import { createBrowserCanvasKitLoader, createCanvasPresentation } from "../canvas-presentation.ts";
+import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
+import { createBrowserUiServices } from "./browser-ui-services.ts";
+import { requestCanvasPointerStreamCapture } from "./canvas-ui-environment.ts";
+import { cssCursor } from "./css-cursor.ts";
+import { SkiaText } from "../skia-text.ts";
 import {
   createSkiaDesktopEnvironment,
   type SkiaDesktopEnvironment,
   type SkiaDesktopGeometry,
-} from "./skia-desktop-environment.ts";
-import type { SkiaKeyDelivery } from "./skia-desktop-queries.ts";
-import { UiKeyboard } from "../ui-keyboard.ts";
-import { isApplePlatform } from "../system-info.ts";
+} from "../skia-desktop-environment.ts";
+import type { SkiaKeyDelivery } from "../skia-desktop-queries.ts";
+import { UiKeyboard } from "../../ui-keyboard.ts";
+import { isApplePlatform } from "../../system-info.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
   DesktopWheelSample,
-} from "../desktop-input-routing.ts";
-import type { KeyDispatchResult } from "../keyboard.ts";
-import type { EventModifiers } from "./types.ts";
+} from "../../desktop-input-routing.ts";
+import type { KeyDispatchResult } from "../../keyboard.ts";
+import type { EventModifiers } from "../types.ts";
 
 // The browser host for the Skia desktop: the whole desktop drawn into one
 // full-page CanvasKit canvas — the realization the native host draws into its
@@ -63,7 +63,9 @@ function pointerType(event: PointerEvent): DesktopPointerSample["pointerType"] {
 }
 
 /** Build the canvas, CanvasKit, fonts and the Skia desktop environment. */
-export async function createBrowserSkiaDesktop(document: Document): Promise<BrowserSkiaDesktop> {
+export async function createBrowserSkiaDesktop(
+  document: Document = globalThis.document,
+): Promise<BrowserSkiaDesktop> {
   const view = document.defaultView;
   if (!view) throw new Error("Canvas desktop requires a browser Window");
   const cleanups: Array<() => void | Promise<void>> = [];

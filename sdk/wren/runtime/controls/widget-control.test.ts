@@ -89,9 +89,9 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 
   test("a Label's Format Markdown formats its text; Text reads back as written", () => {
-    const kind = BUILTIN_CONTROLS.type("Label");
+    const kind = BUILTIN_CONTROLS.type("Text");
     const label = kind.build("run", {
-      ...kind.defaultProps("label1"),
+      ...kind.defaultProps("text1"),
       text: "Saved **report.txt** & `3` warnings",
       format: "markdown",
     });

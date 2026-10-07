@@ -16,7 +16,7 @@
 
 import { computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { Label, TextArea, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { TextArea, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface StickyBodyHandle {
@@ -34,7 +34,7 @@ export interface StickyBodyOpts {
 }
 
 function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle, "dispose"> {
-  const banner = new Label()
+  const banner = new Text()
     .text("Read only")
     .flexNone()
     .padX(10)

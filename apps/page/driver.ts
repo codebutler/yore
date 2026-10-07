@@ -31,12 +31,12 @@ import {
   Box,
   Button,
   type Color,
-  FieldLabel,
   Input,
   type RichTextContextMenuRequest,
   type RichTextEditor,
   type RichTextFormatCommand,
   type RichTextRange,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
@@ -363,7 +363,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     const wrap = new Box();
     const field = (labelText: string, type: "text" | "url", value: string, ph: string) => {
       const row = new Box().mB(8);
-      row.child(new FieldLabel(labelText).flexCol().mB(2));
+      row.child(new Text(labelText).style("caption").flexCol().mB(2));
       const input = new Input({ bare: true }).wFull().type(type);
       input.value(value);
       input.placeholder(ph);

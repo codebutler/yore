@@ -6,9 +6,9 @@
 import { computed, effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { Style } from "../style.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { INHERIT_PAINT, ch, foregroundColor, inputColor } from "./widget.ts";
@@ -53,7 +53,7 @@ export interface DocumentTabRowOptions {
  *  the label and icon grips too). */
 export interface DocumentTabRowParts {
   readonly row: Box;
-  readonly label: Label;
+  readonly label: Text;
   readonly icon: Icon | null;
   readonly dirty: Dot;
 }
@@ -97,7 +97,7 @@ export function documentTabRow(
       ? new Icon(iconSource).size(13).opacity(0.7)
       : new Icon(untrack(() => iconSource.get())).bindName(iconSource).size(13).opacity(0.7);
   if (icon) row.child(icon);
-  const label = new Label().bindText(title).size(15).maxW(ch(16)).ellipsis();
+  const label = new Text().bindText(title).size(15).maxW(ch(16)).ellipsis();
   // The active tab of a group without the focus keeps its face, a step
   // quieter, so the focused group reads at a glance.
   label.bindOpacity(computed(() => (options.active.get() && !strong.get() ? 0.8 : 1)));
@@ -136,9 +136,11 @@ export function documentTabRow(
   return { row, label, icon, dirty: dot };
 }
 
-function closeButton(close: () => void): GhostButton {
+function closeButton(close: () => void): Button {
   return (
-    widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
+    widgetKernel(
+      new Button().look("ghost").w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"),
+    )
       .paint({ foreground: INHERIT_PAINT })
       .opacity(0.55)
       .hover(new Style().opacity(1).background(foregroundColor(0.15)))

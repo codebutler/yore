@@ -6,12 +6,10 @@
 
 import {
   Box,
-  Label,
   Button,
   Input,
   TextArea,
   Toolbar,
-  ToolButton,
   Icon,
   SelectList,
   SplitView,
@@ -30,6 +28,7 @@ import {
   type SelectListItem,
   type Window,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -146,7 +145,8 @@ function cardsView(cx: ViewCx): {
     .gap(6)
     .p(6)
     .child(
-      new ToolButton()
+      new Button()
+        .look("tool")
         .tooltip("Previous card")
         .child(new Icon("chevron-left"))
         .onClick(() => {
@@ -154,7 +154,8 @@ function cardsView(cx: ViewCx): {
         }),
     )
     .child(
-      new ToolButton()
+      new Button()
+        .look("tool")
         .tooltip("Next card")
         .child(new Icon("chevron-right"))
         .onClick(() => {
@@ -164,12 +165,12 @@ function cardsView(cx: ViewCx): {
     .child(jumpInput)
     .child(new Box().grow())
     .child(
-      new ToolButton("Add Card").onClick(() => {
+      new Button("Add Card").look("tool").onClick(() => {
         cx.dispatch("add-card");
       }),
     )
     .child(
-      new ToolButton("Delete Card").onClick(() => {
+      new Button("Delete Card").look("tool").onClick(() => {
         cx.dispatch("delete-card");
       }),
     );
@@ -290,7 +291,7 @@ function cardsView(cx: ViewCx): {
       .gap(8)
       .marginY(2)
       .padX(4)
-      .child(new Label().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
+      .child(new Text().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
       .child(input);
     return { row, input };
   }

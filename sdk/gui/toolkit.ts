@@ -21,19 +21,19 @@
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Button, Label
+ * import "gui/toolkit" for Button, Text
  * var ok = Button.new("OK")
  * System.print(ok.text) //> OK
  * ```
  *
  * @example
  * ```ts
- * import { Button, Column, Label, computed, signal } from "../../sdk/gui/toolkit.ts";
+ * import { Button, Box, Text, computed, signal } from "../../sdk/gui/toolkit.ts";
  * const clicks = signal(0);
  * window.child(
- *   new Column().gap(8).children([
+ *   new Box().flow("column").gap(8).children([
  *     new Button("Click me").onClick(() => clicks.set(clicks.get() + 1)),
- *     new Label().bindText(computed(() => `${clicks.get()} clicks`)),
+ *     new Text().bindText(computed(() => `${clicks.get()} clicks`)),
  *   ]),
  * );
  * ```
@@ -58,23 +58,16 @@ export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
-export { Grid } from "./internal/widgets/grid.ts";
-export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
-export { Legend } from "./internal/widgets/legend.ts";
-export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
-export { InlineCode } from "./internal/widgets/inline-code.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./internal/widgets/overlay.ts";
-export { Box } from "./internal/widgets/box.ts";
-export { Column } from "./internal/widgets/column.ts";
-export { Row } from "./internal/widgets/row.ts";
-export { Button } from "./internal/widgets/button.ts";
+export { Box, type BoxFlow } from "./internal/widgets/box.ts";
+export { Button, type ButtonLook } from "./internal/widgets/button.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {
@@ -82,9 +75,7 @@ export {
   type TextControlKeySample,
   type TextRange,
 } from "./internal/widgets/text-control.ts";
-export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
-export { FieldLabel } from "./internal/widgets/field-label.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export { GroupBox } from "./internal/widgets/group-box.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
@@ -105,9 +96,7 @@ export {
   parsePropertyFont,
   type PropertyFont,
 } from "./property-font.ts";
-export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
 export { SearchField, type SearchFieldOptions } from "./internal/widgets/search-field.ts";
-export { SectionHeader } from "./internal/widgets/section-header.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";
 export { TabbedPane } from "./internal/widgets/tabbed-pane.ts";
@@ -136,7 +125,7 @@ export type {
   DropSample,
 } from "./internal/drag-drop.ts";
 export type { DropFilter, DragState } from "./internal/drag-rules.ts";
-export { Label } from "./internal/widgets/label.ts";
+export { Text, type TextStyle } from "./internal/widgets/text.ts";
 export {
   Run,
   run,
@@ -156,8 +145,6 @@ export {
   type BlockSpacing,
   type StyledDocument,
 } from "./styled-document.ts";
-export { Span } from "./internal/widgets/span.ts";
-export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";
 export {
   Listbox,
@@ -182,13 +169,11 @@ export {
   type Viewport,
   type ZBand,
 } from "./internal/floating-layer.ts";
-export { IconButton } from "./internal/widgets/icon-button.ts";
 export {
   SplitView,
   type SplitViewOptions,
   type SplitViewOpts,
 } from "./internal/widgets/split-view.ts";
-export { Bold } from "./internal/widgets/bold.ts";
 export {
   calculatedLength,
   environmentLength,

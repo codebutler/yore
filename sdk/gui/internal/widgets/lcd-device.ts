@@ -4,7 +4,7 @@
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Canvas } from "./canvas.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One of an LcdDevice's three buttons. */
@@ -42,7 +42,7 @@ export class LcdDevice extends Box {
       new Box("lcd-device-shell")
         .child(bezel)
         .child(controls)
-        .child(widgetKernel(new Label("tama-cb")).paint({ recipe: "lcd-brand" })),
+        .child(widgetKernel(new Text("tama-cb")).paint({ recipe: "lcd-brand" })),
     );
   }
 

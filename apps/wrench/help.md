@@ -64,7 +64,7 @@ A **Row** lays the controls inside it out from left to right, a **Column**
 from top to bottom — you do not place them, the box does. Rows and columns
 can hold other rows, columns and containers.
 
-- Draw a control into a Row or Column, or drag one in: a line shows where
+- Draw a control into a Row or Box, or drag one in: a line shows where
   it will go among the others. Drag within the box to change the order;
   drag out to place it on the form again.
 - The box's **Spacing** is the gap between its controls, **Padding** the
@@ -83,7 +83,7 @@ a number with the mode beside it:
 
 - **Fixed** — the number you give it.
 - **Hug** — the size of its content: a Label or Button as big as its
-  caption (VB's AutoSize), a Row or Column as big as the controls in it,
+  caption (VB's AutoSize), a Row or Box as big as the controls in it,
   a GroupBox or PictureBox as big as what is placed in it (plus the margin
   its first control keeps). The number shows the laid-out size, dimmed.
 - **Fill** — its container's space. In a Row, a control that fills its
@@ -98,7 +98,7 @@ On the canvas:
   axis, a corner both).
 - **Double-clicking** a resize handle makes that axis **Hug** its content.
 - A selected control shows its size under it — a number when Fixed, *Hug*
-  or *Fill* otherwise — and a selected Row or Column shows the modes of the
+  or *Fill* otherwise — and a selected Row or Box shows the modes of the
   controls inside it.
 
 Every change is one step in History (*Width → Fill*, *Resize input1*,
@@ -206,7 +206,7 @@ selected control — or on the form itself when nothing is selected.
   GroupBox/PictureBox it sits in).
 - A Button's **Default** is pressed by Enter anywhere on the form, and its
   **Cancel** by Escape; one Button on a form has each.
-- An `&` in a Button's, Checkbox's, Radio's or Label's text marks its
+- An `&` in a Button's, Checkbox's, Radio's or Text's text marks its
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
   Label's access key focuses the control after it in the Tab order; turn
   its **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
@@ -735,7 +735,7 @@ class Form1 is Form {
 ```
 
 - `this.add(b)` puts it on the form at its left/top; `this.add(b, box)`
-  puts it in a GroupBox, PictureBox, Row or Column. `this.remove(b)` takes
+  puts it in a GroupBox, PictureBox, Row or Box. `this.remove(b)` takes
   it off again (it keeps its properties and blocks, and can be added back).
 - `b.onClick {|e| … }` handles an event with a block that gets the event's
   value; every event has one (`onKeyDown`, `onMouseMove` …), the form too
@@ -801,16 +801,16 @@ values in bold.
 A project needs no forms at all. **New Project ▸ Code Only** makes one, and
 removing the last form leaves one: its modules, and `Main.run()` as the
 startup object. `Main.run()` builds its windows in code from the toolkit's
-widgets — `Window.new()`, `Column.new()`, `Button.new("OK")` — and shows
+widgets — `Window.new()`, `Box.new().flow("column")`, `Button.new("OK")` — and shows
 them:
 
 ```wren
-import "gui/toolkit" for Window, Column, Label
+import "gui/toolkit" for Window, Box, Text
 
 class Main {
   static run() {
     Window.new().title("Program").setBodySize(320, 120).children([
-      Column.new().p(16).children([Label.new("Hello from code.")])
+      Box.new().flow("column").p(16).children([Text.new("Hello from code.")])
     ]).show()
   }
 }

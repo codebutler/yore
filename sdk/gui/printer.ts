@@ -24,7 +24,7 @@
 
 import { Font } from "../std/font.ts";
 import { Box } from "./internal/widgets/box.ts";
-import { Label } from "./internal/widgets/label.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { foregroundColor } from "./internal/widgets/widget.ts";
 import type { Window } from "./internal/widgets/window.ts";
 
@@ -144,7 +144,7 @@ function printedPages(doc: PrintDocument): Box | null {
       const page = new Box();
       if (index) page.pageBreakBefore();
       for (const line of lines)
-        page.child(new Label(line.text === "" ? " " : line.text).preWrap().font(line.font));
+        page.child(new Text(line.text === "" ? " " : line.text).preWrap().font(line.font));
       return page;
     }),
   );

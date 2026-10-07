@@ -9,8 +9,6 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
-  Span,
   Button,
   Checkbox,
   Select,
@@ -20,6 +18,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
@@ -123,7 +122,7 @@ function screensaverView(
             .flexNone()
             .child(new Icon((glyphForApp(id) || "px-image").replace(/^px-/, "")).w(16).h(16)),
         )
-        .child(new Label().grow().text(APP_LABELS[id].label))
+        .child(new Text().grow().text(APP_LABELS[id].label))
     );
   }
 
@@ -140,10 +139,10 @@ function screensaverView(
   const poolSection = new Box()
     .flexCol()
     .gap(6)
-    .child(new Label().uppercase().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
+    .child(new Text().uppercase().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
     .child(pool)
     .child(
-      new Label()
+      new Text()
         .foreground(accent(0.9))
         .opacity(0.85)
         .size(16)
@@ -165,7 +164,7 @@ function screensaverView(
     .flexRow()
     .justify("between")
     .gap(8)
-    .child(new Span().text("Start after"))
+    .child(new Text().style("inline").text("Start after"))
     .child(
       new Select(
         TIMEOUT_OPTIONS.map(([val, label]) => ({

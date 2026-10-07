@@ -10,7 +10,6 @@ import {
   Button,
   Icon,
   Img,
-  Span,
   SplitView,
   computed,
   each,
@@ -23,6 +22,7 @@ import {
   type Signal,
   type Window,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -120,22 +120,23 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   }
 
   // ── message log ──────────────────────────────────────────────────────────
-  function bodyRun(text: string, selfName: string): Span {
-    const span = new Span();
+  function bodyRun(text: string, selfName: string): Text {
+    const span = new Text().style("inline");
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
         // lineAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
         // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
         span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
       } else if (tok.kind === "mention") {
-        const m = new Span()
+        const m = new Text()
+          .style("inline")
           .weight(600)
           .foreground(accent(0.95))
           .text("@" + tok.name);
         if (tok.self) m.background(accent(0.18)).foreground(fg(1)).padX(3).rounded(2);
         span.child(m);
       } else {
-        span.child(new Span().text(tok.text));
+        span.child(new Text().style("inline").text(tok.text));
       }
     }
     return span;
@@ -150,9 +151,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .size(12)
         .italic()
         .foreground(fg(0.5))
-        .child(new Span().foreground(accent(0.4)).text(" — "))
-        .child(new Span().text(m.system))
-        .child(new Span().foreground(accent(0.4)).text(" — "));
+        .child(new Text().style("inline").foreground(accent(0.4)).text(" — "))
+        .child(new Text().style("inline").text(m.system))
+        .child(new Text().style("inline").foreground(accent(0.4)).text(" — "));
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
@@ -168,14 +169,16 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     }
     if (m.body.action) {
       row.child(
-        new Span()
+        new Text()
+          .style("inline")
           .italic()
           .foreground(fg(0.8))
           .mR(6)
           .child(bodyRun(`* ${m.screenName || "someone"} ${m.body.text || ""}`, mySelf)),
       );
     } else {
-      const who = new Span()
+      const who = new Text()
+        .style("inline")
         .letterSpacing(0.03)
         .mR(6)
         .foreground(m.fromSelf ? accent(1) : fg(0.85))
@@ -194,7 +197,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       row.child(who);
       row.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
     }
-    row.child(new Span().size(11).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)));
+    row.child(new Text().style("inline").size(11).foreground(fg(0.4)).mL(6).text(clockLabel(m.ts)));
     return row;
   }
 
@@ -321,7 +324,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
       .child(
-        new Span()
+        new Text()
+          .style("inline")
           .grow()
           .minW(0)
           .ellipsis()
@@ -365,7 +369,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .letterSpacing(0.08)
         .foreground(fg(0.7))
         .borderBottom(accent(0.2))
-        .child(new Span().text("In Room")),
+        .child(new Text().style("inline").text("In Room")),
     )
     .child(
       // grow() so the roster fills the pane's full height — without it the
@@ -416,7 +420,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .borderBottom(accent(0.3))
     .background(accent(0.04))
     .child(
-      new Span()
+      new Text()
+        .style("inline")
         .grow()
         .minW(0)
         .ellipsis()

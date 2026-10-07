@@ -1,7 +1,7 @@
 // Retained StatusToggle widget (#950).
 
 import { Style } from "../style.ts";
-import { GhostButton } from "./ghost-button.ts";
+import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
 
@@ -44,7 +44,7 @@ export interface StatusToggleLook {
  * @wren-control icon=square-dashed-cursor size=22x18 min=16x14 omit=text event=Toggle
  * @wren-category Bars
  */
-export class StatusToggle extends GhostButton {
+export class StatusToggle extends Button {
   #look: StatusToggleLook;
   #icon: Icon;
   #handlers: ((on: boolean) => void)[] = [];
@@ -52,6 +52,7 @@ export class StatusToggle extends GhostButton {
   /** Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given). */
   constructor(look: StatusToggleLook = { icon: "sidebar", tipOn: "Hide", tipOff: "Show" }) {
     super();
+    this.look("ghost");
     this.#look = look;
     this.#icon = new Icon(look.offIcon ?? look.icon).w(15).h(15);
     this.inlineFlex()

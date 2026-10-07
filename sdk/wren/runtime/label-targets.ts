@@ -5,7 +5,7 @@
 // Whether the control can take the focus when the key is pressed (visible,
 // enabled) is the toolkit's call at that moment.
 
-import { Label } from "../../gui/toolkit.ts";
+import { Text } from "../../gui/toolkit.ts";
 import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import type { ControlSpec } from "./form-model.ts";
 
@@ -23,7 +23,7 @@ export function pointLabels(
     types.type(c.spec.type).events.some((e) => e.name === "Focus");
   order.forEach((c, i) => {
     const widget = c.instance.widget;
-    if (!(widget instanceof Label)) return;
+    if (!(widget instanceof Text)) return;
     for (let k = 1; k < order.length; k++) {
       const next = order[(i + k) % order.length]!;
       if (!focusable(next)) continue;

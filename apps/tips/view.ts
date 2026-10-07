@@ -15,12 +15,12 @@ import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Label,
   Button,
   Checkbox,
   Icon,
   accentColor as accent,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -94,9 +94,9 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .gap(8)
     .padY(14)
     .padX(16)
-    .child(new Label().size(22).weight("bold").text("Did You Know…"))
+    .child(new Text().size(22).weight("bold").text("Did You Know…"))
     .child(
-      new Label()
+      new Text()
         .size(15)
         .lineHeight(1.4)
         .foreground(fg(0.8))

@@ -1,6 +1,6 @@
 // Retained EmptyState widget (#950).
 
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { insets, foregroundColor } from "./widget.ts";
 
 /** Where an empty-state note sits: in the flow ("inline"), or over its
@@ -27,7 +27,7 @@ export interface EmptyStateOptions {
  * @wren-control icon=note size=200x40 min=40x16 event=Click
  * @wren-category Status
  */
-export class EmptyState extends Label {
+export class EmptyState extends Text {
   /** Makes a note with its text; with no text it centres itself over its parent. */
   constructor(text?: string, opts: EmptyStateOptions = {}) {
     super(...(text === undefined ? [] : [text]));

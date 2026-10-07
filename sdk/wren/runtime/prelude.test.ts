@@ -33,7 +33,7 @@ const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ..
 const CONTROLS = [
   { id: "c_btn", name: "button1", type: "Button" },
   { id: "c_txt", name: "input1", type: "Input" },
-  { id: "c_lbl", name: "label1", type: "Label" },
+  { id: "c_lbl", name: "text1", type: "Text" },
   { id: "c_lst", name: "listBox1", type: "ListBox" },
 ];
 const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
@@ -43,7 +43,7 @@ function boot1(userConstructor = false, handlers: BootHandler[] = []): string {
   return bootSource([{ id: "f_1", name: "Form1", userConstructor, handlers, objects: CONTROLS }]);
 }
 
-/** Form1 with button1, input1, label1 and listBox1, running `code` — booted
+/** Form1 with button1, input1, text1 and listBox1, running `code` — booted
  *  the way runtime.ts boots it, over test-run's host (the real controls). */
 function project(code: string): ProjectDoc {
   let p = blankProject();
@@ -70,7 +70,7 @@ describe("prelude source", () => {
     for (const [name, id] of [
       ["button1", "c_btn"],
       ["input1", "c_txt"],
-      ["label1", "c_lbl"],
+      ["text1", "c_lbl"],
       ["listBox1", "c_lst"],
     ])
       expect(src).toContain(`  ${name} { WrenchForms_.own_(this, "${id}") }`);
@@ -203,7 +203,7 @@ describe("prelude executed on the real VM", () => {
       project(`import "gui/form" for Form
 class Form1 is Form {
   button1_Click() {
-    label1.text = "Hello, " + input1.value
+    text1.text = "Hello, " + input1.value
     System.print([this.toString, toString])
     _clicks = (_clicks || 0) + 1
     System.print(_clicks)
@@ -214,7 +214,7 @@ class Form1 is Form {
     run.type("input1", "value", "World");
     for (let i = 0; i < 2; i++) expect(await run.fire("button1", "Click")).toBe(0);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.get("label1", "text")).toBe("Hello, World");
+    expect(run.get("text1", "text")).toBe("Hello, World");
     // Form fields persist on the one form instance across events.
     expect(run.vm.output()).toBe("[Form1, Form1]\n1\n[Form1, Form1]\n2\n");
     run.vm.dispose();
@@ -302,22 +302,22 @@ class Form1 is Form {}`),
     expect(await run.vm.interpret(`Forms.Form1.input1.visible = "yes"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("visible");
     run.vm.reset();
-    expect(await run.vm.interpret(`Forms.Form1.label1.textAlign = "middle"`)).toBe(2);
+    expect(await run.vm.interpret(`Forms.Form1.text1.textAlign = "middle"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("textAlign");
     run.vm.reset();
     // A colour is a Color value, never a string.
-    expect(await run.vm.interpret(`Forms.Form1.label1.foreground = "red"`)).toBe(2);
+    expect(await run.vm.interpret(`Forms.Form1.text1.foreground = "red"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("foreground");
     run.vm.reset();
     expect(
       await run.vm.interpret(`import "std/color" for Color
-var label1 = Forms.Form1.label1
-label1.foreground = Color.hex("#AABBCC")
-label1.background = null
-System.print([label1.foreground, label1.background])
-label1.foreground = Color.accent
-label1.background = Color.adaptive("#336699", "#88AADD")
-System.print([label1.foreground, label1.background, label1.foreground.isTheme])`),
+var text1 = Forms.Form1.text1
+text1.foreground = Color.hex("#AABBCC")
+text1.background = null
+System.print([text1.foreground, text1.background])
+text1.foreground = Color.accent
+text1.background = Color.adaptive("#336699", "#88AADD")
+System.print([text1.foreground, text1.background, text1.foreground.isTheme])`),
     ).toBe(0);
     // A theme colour stays its name and a pair its halves: both are painted
     // live, following the desktop's accent and light/dark mode.
@@ -333,12 +333,12 @@ describe("events and library classes (real VM)", () => {
 import "gui/toolkit" for KeySample
 class Form1 is Form {
   input1_KeyDown(e) { System.print([e.kind, e.key, e.ctrl, e is KeySample]) }
-  label1_Click() { System.print("label") }
+  text1_Click() { System.print("label") }
 }
 `),
     );
     expect(await run.fire("input1", "KeyDown", { key: "Enter", ctrl: true })).toBe(0);
-    expect(await run.fire("label1", "Click")).toBe(0);
+    expect(await run.fire("text1", "Click")).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("[down, Enter, true, true]\nlabel\n");
     // A `%` or a quote in a key reaches Wren as written.

@@ -53,10 +53,10 @@ export interface ListboxOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Listbox, Label
- * var field = Label.new("Type here")
+ * import "gui/toolkit" for Listbox, Text
+ * var field = Text.new("Type here")
  * var list = Listbox.new({"anchor": field})
- * list.rows([Label.new("apple"), Label.new("apricot")]).highlight(0)
+ * list.rows([Text.new("apple"), Text.new("apricot")]).highlight(0)
  * list.onActivate {|e| System.print(e.index) }
  * ```
  */
@@ -239,11 +239,11 @@ export class Listbox extends Widget {
  *
  * @example
  * ```ts
- * import { Label, openListbox } from "../../sdk/gui/toolkit.ts";
+ * import { Text, openListbox } from "../../sdk/gui/toolkit.ts";
  * import { environmentOf } from "../../sdk/gui/environment.ts";
- * const field = new Label("Type here");
+ * const field = new Text("Type here");
  * const list = openListbox({ anchor: field }, environmentOf(field));
- * list.rows([new Label("apple")]).onActivate(({ index }) => console.log(index));
+ * list.rows([new Text("apple")]).onActivate(({ index }) => console.log(index));
  * ```
  */
 export function openListbox(options: ListboxOptions, environment: UiEnvironment): Listbox {

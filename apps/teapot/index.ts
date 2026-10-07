@@ -71,6 +71,7 @@ export function create(context: AppFactoryContext) {
           inst.view.canvas,
           Math.round(width * dpr),
           Math.round(height * dpr),
+          { context: "webgl" },
         );
         worker = new Worker(WORKER_URL, { type: "module" });
         worker.onmessage = (

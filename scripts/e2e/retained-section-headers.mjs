@@ -1,4 +1,4 @@
-// Public API, typography, and mixed-control alignment proof for SectionHeader (#950).
+// Public API, typography, and mixed-control alignment proof for Text's section style (#950).
 
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -121,7 +121,7 @@ try {
   await burst.screenshot({ path: `${out}/pc-950-retained-section-header-burst.png` });
 
   assert.deepEqual(errors, []);
-  console.log("PASS retained SectionHeader API, Calendar typography, and Burst alignment");
+  console.log("PASS retained Text section style, Calendar typography, and Burst alignment");
   console.log(`SHOT ${out}/pc-950-retained-section-header-calendar.png`);
   console.log(`SHOT ${out}/pc-950-retained-section-header-burst.png`);
 } finally {

@@ -7,11 +7,8 @@
 
 import {
   Box,
-  Span,
   Icon,
   Button,
-  GhostButton,
-  Label,
   Select,
   SearchField,
   Toolbar,
@@ -21,6 +18,7 @@ import {
   windowColor as bgWindow,
   each,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -87,14 +85,15 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .bindValue(query)
     .onInput((value) => query.set(value))
     .grow();
-  const countLabel = new Label().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
+  const countLabel = new Text().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
   const head = new Toolbar();
   head.children([searchField, countLabel]);
 
   const grid = each<GalleryEntry>(filtered, (entry) => {
     const isSelected = computed(() => selected.get() === entry);
-    const tile = new GhostButton()
+    const tile = new Button()
+      .look("ghost")
       .flexCol()
       .items("center")
       .gap(5)
@@ -116,7 +115,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
     // One line, the OS name — no engine subtitle (that's the footer dropdown's
     // job now). lineHeight(18) keeps the name row a fixed height.
-    tile.child(new Span(entry.profile.name).weight(700).lineHeight(18));
+    tile.child(new Text(entry.profile.name).style("inline").weight(700).lineHeight(18));
     return tile;
   });
   grid.grow().minH(0).scroll().gridAutoColumns(132).gap(8).p(10).alignContent("start");
@@ -125,7 +124,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   // and filters the grid to what that engine can boot. Automatic = every OS on
   // its default engine.
   const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => engine.set(v));
-  const engineLabel = new Label().text("Engine").opacity(0.6).size(13).flexNone().nowrap();
+  const engineLabel = new Text().text("Engine").opacity(0.6).size(13).flexNone().nowrap();
   const engineGroup = new Box()
     .flexRow()
     .items("center")

@@ -145,7 +145,12 @@ const categories = [
   {
     name: "raw style access in GUI",
     files: guiFiles,
-    hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
+    // `el.style.color` / `el.style =` — never a call: `Text.style("inline")`
+    // is the widget's own setter, and a DOM `style` is a property, not a method.
+    hit: (node) =>
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === "style" &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node),
     ceilings: {
       "sdk/gui/menu.ts": 0,
     },

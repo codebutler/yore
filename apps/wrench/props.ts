@@ -245,7 +245,7 @@ function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
 }
 
 // ── Placement rows (F8) ─────────────────────────────────────────────────
-// A control in a Row or Column is laid out by it: Left/Top are read-only.
+// A control in a Row or Box is laid out by it: Left/Top are read-only.
 // Width and Height are each a number with its sizing mode beside it (the
 // grid's size row: Fixed / Hug / Fill). Every other control gets Anchor —
 // the one edge per axis a Fixed or Hug control follows; Fill follows both.
@@ -316,7 +316,7 @@ function placementSpecs(
 ): readonly PropSpec[] {
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
   if (flowed.length === controls.length) {
-    const byRow = "The Row or Column it is in places it.";
+    const byRow = "The Row or Box it is in places it.";
     return specs.map((spec) =>
       spec.key === "left" || spec.key === "top" ? readOnly(spec, byRow) : spec,
     );

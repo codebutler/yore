@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Icon, Spacer, Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Icon, Spacer, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,9 +19,9 @@ const APP_ID = "mines-app";
 interface MinesWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  mine: Span;
-  timer: Span;
-  state: Span;
+  mine: Text;
+  timer: Text;
+  state: Text;
 }
 
 export function create(context: AppFactoryContext) {
@@ -43,14 +43,14 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as MinesWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
       toolbar.child(restart);
 
       const mine = stat("bomb");
       value.mine = mine.val;
       const timer = stat("clock");
       value.timer = timer.val;
-      value.state = new Span();
+      value.state = new Text().style("inline");
       statusbar.child(mine.widget).child(timer.widget).child(new Spacer()).child(value.state);
       window.child(wrapper);
       value.host = makeWindowedHost({
@@ -88,9 +88,13 @@ export function create(context: AppFactoryContext) {
 }
 
 // A labelled statusbar stat: `<span class="mines-stat"><icon> <val></span>`.
-function stat(icon: string): { widget: Span; val: Span } {
-  const val = new Span("000");
-  const widget = new Span().child(new Icon(icon)).child(new Span(" ")).child(val);
+function stat(icon: string): { widget: Text; val: Text } {
+  const val = new Text("000").style("inline");
+  const widget = new Text()
+    .style("inline")
+    .child(new Icon(icon))
+    .child(new Text(" ").style("inline"))
+    .child(val);
   // Keep the value's owning stat widget private to this module. The helper is
   // used only while constructing one semantic window below.
   return { widget, val };

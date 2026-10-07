@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
-import { addControl, blankForm } from "./form-model.ts";
+import { addControl, blankForm, setProp } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
 import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
 
@@ -27,16 +27,17 @@ class LayoutRenderer extends RecordingRenderer {
 
 function flowForm() {
   let doc = blankForm();
-  doc = addControl(doc, "Row", {
+  doc = addControl(doc, "Box", {
     rect: { x: 10, y: 10, width: 200, height: 40 },
     id: "c_row",
   }).doc;
+  doc = setProp(doc, "c_row", "flow", "row");
   doc = addControl(doc, "Button", {
     rect: { x: 0, y: 0, width: 40, height: 24 },
     id: "c_btn",
     parent: "c_row",
   }).doc;
-  doc = addControl(doc, "Label", {
+  doc = addControl(doc, "Text", {
     rect: { x: 8, y: 80, width: 60, height: 16 },
     id: "c_lbl",
   }).doc;
@@ -149,7 +150,7 @@ describe("run view slots and own flow", () => {
       id: "c_a",
       parent: "c_split",
     }).doc;
-    doc = addControl(doc, "Label", {
+    doc = addControl(doc, "Text", {
       rect: { x: 8, y: 8, width: 60, height: 16 },
       id: "c_b",
       parent: "c_split",
@@ -159,7 +160,7 @@ describe("run view slots and own flow", () => {
       rect: { x: 0, y: 200, width: 300, height: 30 },
       id: "c_bar",
     }).doc;
-    doc = addControl(doc, "ToolButton", {
+    doc = addControl(doc, "Button", {
       rect: { x: 0, y: 0, width: 24, height: 22 },
       id: "c_tool",
       parent: "c_bar",

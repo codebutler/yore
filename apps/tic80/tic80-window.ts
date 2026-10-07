@@ -32,7 +32,7 @@ import {
   EngineBusyError,
   isBootCancelled,
 } from "../../sdk/lib/emscripten.ts";
-import { Box, Canvas, Icon, Span, hexColor as hex } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Icon, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
@@ -81,9 +81,10 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .foreground(hex("#94b0c2"))
     .children([
       new Icon("tic80").w(44).h(44).opacity(0.85),
-      new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
+      new Text("Booting TIC-80…").style("inline").m(0).size(18).letterSpacing(0.04),
     ]);
-  const errorMsg = new Span("TIC-80 failed to start.")
+  const errorMsg = new Text("TIC-80 failed to start.")
+    .style("inline")
     .m(0)
     .size(18)
     .letterSpacing(0.04)

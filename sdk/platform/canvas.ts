@@ -7,8 +7,12 @@ import type {
   CanvasPixels,
   CanvasWorkerTransfer,
 } from "./renderer/canvas-values-contract.ts";
+import {
+  isNativeWorkerSurface,
+  type NativeWorkerSurface,
+} from "./renderer/worker-surface-contract.ts";
 
-const workerTransfers = new WeakMap<object, OffscreenCanvas>();
+const workerTransfers = new WeakMap<object, OffscreenCanvas | NativeWorkerSurface>();
 
 export interface CanvasWorkerTarget {
   postMessage(message: object, transfer?: Transferable[]): void;
@@ -19,6 +23,15 @@ export function registerCanvasWorkerTransfer(
   canvas: OffscreenCanvas,
 ): void {
   workerTransfers.set(transfer, canvas);
+}
+
+/** A native renderer's worker surface: the worker receives the descriptor
+ *  (structured-cloned, nothing transferred) in place of an OffscreenCanvas. */
+export function registerNativeWorkerSurface(
+  transfer: CanvasWorkerTransfer,
+  surface: NativeWorkerSurface,
+): void {
+  workerTransfers.set(transfer, surface);
 }
 
 /** Allocate a detached worker canvas without exposing the native object. */
@@ -60,13 +73,14 @@ export function postCanvasBindingsToWorker<T extends object>(
   extraTransfer: Transferable[] = [],
 ): void {
   const attached = { ...payload } as T;
-  const nativeFields = attached as unknown as Record<string, OffscreenCanvas>;
+  const nativeFields = attached as unknown as Record<string, OffscreenCanvas | NativeWorkerSurface>;
   const transferables = [...extraTransfer];
   for (const [key, token] of Object.entries(bindings)) {
     const canvas = workerTransfers.get(token);
     if (!canvas) throw new Error(`Canvas worker transfer is no longer available: ${key}`);
     nativeFields[key] = canvas;
-    transferables.push(canvas);
+    // A native surface descriptor is plain data: cloned, never transferred.
+    if (!isNativeWorkerSurface(canvas)) transferables.push(canvas);
   }
   worker.postMessage(attached, transferables);
 }

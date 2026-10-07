@@ -3,7 +3,7 @@
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Button } from "./button.ts";
+import { Button, setButtonRecipe } from "./button.ts";
 
 /** How a segmented control is drawn. */
 export interface SegmentedOptions {
@@ -64,7 +64,7 @@ export class Segmented<T extends string = string> extends Box {
     this.#options = options;
     this.#buttons = options.map((option) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
-      return new Button(this.#pill ? "segmented-pill-item" : "segmented-item")
+      return setButtonRecipe(new Button(), this.#pill ? "segmented-pill-item" : "segmented-item")
         .text(option.label)
         .bindPressed(selected)
         .onClick(() => {

@@ -1,7 +1,7 @@
 import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
 import { Checkbox } from "/sdk/gui/internal/widgets/checkbox.ts";
 import { Button } from "/sdk/gui/internal/widgets/button.ts";
-import { Column } from "/sdk/gui/internal/widgets/column.ts";
+import { Box } from "/sdk/gui/internal/widgets/box.ts";
 import { Radio } from "/sdk/gui/internal/widgets/radio.ts";
 import { createSemanticGroupScope } from "/sdk/gui/internal/semantic-group-scope.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom/dom-renderer.ts";
@@ -91,8 +91,8 @@ export function mountDomCheckTransactionFixture() {
   const environment = createDomUiEnvironment(host);
   const defaultA = new Radio(true).group("same-name").controlId("default-radio-a");
   const defaultB = new Radio(true).group("same-name").controlId("default-radio-b");
-  const defaultMountA = environment.mount(new Column().child(defaultA));
-  const defaultMountB = environment.mount(new Column().child(defaultB));
+  const defaultMountA = environment.mount(new Box().flow("column").child(defaultA));
+  const defaultMountB = environment.mount(new Box().flow("column").child(defaultB));
   const defaultNames = [
     host.querySelector("#default-radio-a").name,
     host.querySelector("#default-radio-b").name,
@@ -101,10 +101,10 @@ export function mountDomCheckTransactionFixture() {
   defaultMountB.dispose();
   defaultMountA.dispose();
   const semanticGroupScope = createSemanticGroupScope();
-  const firstRoot = new Column();
-  const secondRoot = new Column();
-  const failureRootA = new Column();
-  const failureRootB = new Column();
+  const firstRoot = new Box().flow("column");
+  const secondRoot = new Box().flow("column");
+  const failureRootA = new Box().flow("column");
+  const failureRootB = new Box().flow("column");
   const first = new Radio(true).group("shared").controlId("transaction-radio-a");
   const authoredPeer = new Radio().group("shared").controlId("transaction-radio-c");
   const second = new Radio().group("shared").controlId("transaction-radio-b");
@@ -332,7 +332,7 @@ export function mountDomCheckTransactionFixture() {
       };
       let error = null;
       try {
-        environment.mount(new Column().child(new Radio(true).group("shared")), {
+        environment.mount(new Box().flow("column").child(new Radio(true).group("shared")), {
           semanticGroupScope,
         });
       } catch (cause) {
@@ -369,8 +369,8 @@ export function mountShadowCheckScopeFixture() {
   const buttonA = new Button("Between A").controlId("shadow-button-a");
   const buttonB = new Button("Between B").controlId("shadow-button-b");
   const radioB = new Radio().group("shadow-shared").controlId("shadow-radio-b");
-  const rootA = new Column().children([radioA, buttonA]);
-  const rootB = new Column().children([buttonB, radioB]);
+  const rootA = new Box().flow("column").children([radioA, buttonA]);
+  const rootB = new Box().flow("column").children([buttonB, radioB]);
   const rendererA = new DomWidgetRenderer(shadowA, "direct");
   const rendererB = new DomWidgetRenderer(shadowB, "direct");
   const mountA = rootA.mount(rendererA, shadowA, environment, { semanticGroupScope });
@@ -438,7 +438,7 @@ export function mountCheckboxFormContract() {
   document.body.append(form);
   const environment = createDomUiEnvironment(form);
   const checkbox = new Checkbox("Form checkbox").controlId("form-checkbox");
-  environment.mount(new Column().child(checkbox));
+  environment.mount(new Box().flow("column").child(checkbox));
   let submits = 0;
   let presses = 0;
   form.addEventListener("submit", (event) => {

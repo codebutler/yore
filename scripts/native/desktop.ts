@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import type { NativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
@@ -481,6 +482,8 @@ export async function createNativeRenderer(options: {
     | UiEnvironmentServices["preferences"]
     | ((window: NativeSkiaWindow) => UiEnvironmentServices["preferences"]);
   links: UiEnvironmentServices["links"];
+  /** Verified ANGLE libraries; enables worker WebGL canvases. */
+  angleDirectory?: string;
 }) {
   const [binding, desktop, textModule, clockModule, keyboardModule, fontModule] = await Promise.all(
     [
@@ -566,9 +569,22 @@ export async function createNativeRenderer(options: {
       await text.layoutsSettled();
       text.dispose();
     });
+    let workerSurfaces: NativeWorkerSurfaces | undefined;
+    if (options.angleDirectory) {
+      const { createNativeWorkerSurfaces } =
+        await import("../../sdk/platform/native/webgl/worker-surfaces.ts");
+      const surfaces = createNativeWorkerSurfaces({
+        library: options.library,
+        angleDirectory: options.angleDirectory,
+        window,
+      });
+      workerSurfaces = surfaces;
+      cleanups.push(() => surfaces.dispose());
+    }
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
+      workerSurfaces,
       editingHost: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
@@ -664,6 +680,7 @@ export async function createNativeRenderer(options: {
       accessibility,
       host,
       window,
+      workerSurfaces,
       scheduler,
       keyboard,
       native,
@@ -784,9 +801,18 @@ export async function startNativeDesktop(options: {
     const vfs = applicationVfs(files);
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createNativePreferences>;
+    const libraryManifest = JSON.parse(
+      await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
+    ) as { angle?: { cache?: string } };
+    let angleDirectory: string | undefined;
+    if (libraryManifest.angle?.cache) {
+      const { verifyAngleArtifacts } = await import("../../sdk/platform/native/webgl/artifacts.ts");
+      angleDirectory = await verifyAngleArtifacts(libraryManifest.angle.cache);
+    }
     const renderer = await createNativeRenderer({
       trace: options.trace,
       library: options.library,
+      angleDirectory,
       repository,
       width: options.width,
       height: options.height,

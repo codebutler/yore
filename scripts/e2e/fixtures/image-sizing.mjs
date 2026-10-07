@@ -1,5 +1,5 @@
 import { imageSizingCases } from "/sdk/gui/internal/fixtures/image-sizing.ts";
-import { Column } from "/sdk/gui/internal/widgets/column.ts";
+import { Box } from "/sdk/gui/internal/widgets/box.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
 
 export async function runImageSizingContract() {
@@ -20,7 +20,7 @@ export async function runImageSizingContract() {
         }),
     );
     for (const { image } of cases)
-      environment.mount(new Column().w(8).h(8).items("start").child(image));
+      environment.mount(new Box().flow("column").w(8).h(8).items("start").child(image));
     await Promise.all(ready);
     return cases.map(({ name, image, width, height }) => {
       const actual = image.rect();

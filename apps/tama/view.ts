@@ -9,14 +9,13 @@ import {
   Button,
   Canvas,
   EmptyState,
-  GhostButton,
-  Label,
   Spacer,
   StatusBar,
   StatusToggle,
   accentColor as accent,
   rgbColor as rgb,
   type DragSample,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -238,10 +237,11 @@ function tamaView(cx: ViewCx): TamaView {
     .child(
       new StatusBar()
         .gap(6)
-        .child(new Label().bindText(statusText))
+        .child(new Text().bindText(statusText))
         .child(new Spacer())
         .child(
-          new GhostButton()
+          new Button()
+            .look("ghost")
             .text("Reset")
             .size(12)
             .bindVisible(running)

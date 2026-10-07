@@ -24,9 +24,9 @@ function counterForm() {
   let doc: FormDoc = p.forms[0]!.doc;
   const place = (type: string, id: string, x: number, y: number) =>
     (doc = addControl(doc, type, { rect: { x, y, width: 80, height: 24 }, id }).doc);
-  place("Label", "c_count", 20, 20);
+  place("Text", "c_count", 20, 20);
   place("Button", "c_plus", 110, 20);
-  place("Label", "c_other", 20, 80);
+  place("Text", "c_other", 20, 80);
   doc = setHandler(BUILTIN_CONTROLS, doc, ["c_plus"], "Click", "plusClick");
   doc = setFormHandler(doc, "Load", "onLoad");
   doc = setCode(
@@ -36,12 +36,12 @@ import "gui/toolkit" for PressSample, Button
 
 class Form1 is Form {
   onLoad(e) {
-    label1.text = "5"
-    label2.text = "kept"
+    text1.text = "5"
+    text2.text = "kept"
   }
 
   plusClick(e as PressSample(of Button)) {
-    label1.text = (Num.fromString(label1.text) + 1).toString
+    text1.text = (Num.fromString(text1.text) + 1).toString
   }
 }
 `,
@@ -61,39 +61,39 @@ describe("Make UserControl (F15.4)", () => {
     );
     if (!result.ok) throw new Error(result.reasons.join("; "));
     const { plan } = result;
-    expect(plan.controls).toEqual(["label1", "button1"]);
+    expect(plan.controls).toEqual(["text1", "button1"]);
     expect(plan.handlers).toEqual(["plusClick"]);
     expect(plan.forwarded).toEqual([
-      { key: "c_count.text", name: "label1Text", target: "label1.text" },
+      { key: "c_count.text", name: "text1Text", target: "text1.text" },
     ]);
     const form = plan.project.forms[0]!.doc;
     expect(form.controls.map((c) => [c.type, c.name])).toEqual([
       ["Counter", "counter1"],
-      ["Label", "label2"],
+      ["Text", "text2"],
     ]);
     expect(form.controls[0]).toMatchObject({ x: 20, y: 20, width: 170, height: 24 });
-    expect(form.code).toContain('counter1.label1Text = "5"');
-    expect(form.code).toContain('label2.text = "kept"');
+    expect(form.code).toContain('counter1.text1Text = "5"');
+    expect(form.code).toContain('text2.text = "kept"');
     expect(form.code).not.toContain("plusClick");
     const unit = plan.project.userControls[0]!.doc;
     expect(unit.controls.map((c) => [c.name, c.x, c.y])).toEqual([
-      ["label1", 0, 0],
+      ["text1", 0, 0],
       ["button1", 90, 0],
     ]);
     expect(unit.code).toContain("class Counter is UserControl {");
     expect(unit.code).toContain('import "gui/toolkit" for PressSample, Button');
     expect(unit.code).toContain("plusClick(e as PressSample(of Button)) {");
-    expect(unit.form.exposed).toEqual([{ name: "label1Text", control: "c_count", prop: "text" }]);
+    expect(unit.form.exposed).toEqual([{ name: "text1Text", control: "c_count", prop: "text" }]);
 
     // It still works: the file round-trips, and the run does what the form did.
     const reread = parseProject(serializeProject(plan.project));
     const run = await startTestRun(reread);
     expect(run.vm.errors()).toEqual([]);
     const part = `${plan.unitId}~${plan.instanceId}`;
-    expect(run.controlOf(part, "label1")).toBe("5");
+    expect(run.controlOf(part, "text1")).toBe("5");
     expect(await run.fire(`c_plus~${plan.instanceId}`, "Click")).toBe(0);
-    expect(run.controlOf(part, "label1")).toBe("6");
-    expect(run.get("label2", "text")).toBe("kept");
+    expect(run.controlOf(part, "text1")).toBe("6");
+    expect(run.get("text2", "text")).toBe("kept");
     run.vm.dispose();
   });
 
@@ -107,7 +107,7 @@ describe("Make UserControl (F15.4)", () => {
           ...p.forms[0]!,
           doc: setCode(
             doc,
-            doc.code.replace("label1.text = (Num", 'label2.text = "!"\n    label1.text = (Num'),
+            doc.code.replace("text1.text = (Num", 'text2.text = "!"\n    text1.text = (Num'),
           ),
         },
       ],
@@ -122,7 +122,7 @@ describe("Make UserControl (F15.4)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok)
       expect(result.reasons).toEqual([
-        "plusClick uses label2, which stays on Form1: it cannot move with the controls.",
+        "plusClick uses text2, which stays on Form1: it cannot move with the controls.",
       ]);
   });
 
@@ -134,7 +134,7 @@ describe("Make UserControl (F15.4)", () => {
       forms: [
         {
           ...p.forms[0]!,
-          doc: setCode(doc, doc.code.replace('label1.text = "5"', "label1.focus()")),
+          doc: setCode(doc, doc.code.replace('text1.text = "5"', "text1.focus()")),
         },
       ],
     };
@@ -145,7 +145,7 @@ describe("Make UserControl (F15.4)", () => {
       ["c_count", "c_plus"],
       "Counter",
     );
-    expect(!r.ok && r.reasons[0]).toContain("calls label1.focus()");
+    expect(!r.ok && r.reasons[0]).toContain("calls text1.focus()");
     expect(planMakeUserControl(projectControls(p), p, p.forms[0]!.id, ["c_plus"], "lower").ok).toBe(
       false,
     );
@@ -176,12 +176,12 @@ describe("Make UserControl (F15.4)", () => {
             form.doc,
             form.doc.code
               .replace(
-                "label1.text = (Num.fromString(label1.text) + 1).toString",
-                "label1.text = next_.toString",
+                "text1.text = (Num.fromString(text1.text) + 1).toString",
+                "text1.text = next_.toString",
               )
               .replace(
                 "\n}\n",
-                `\n  next_ { step_(Num.fromString(label1.text)) }\n  step_(n) { n + 1 }\n${extra}}\n`,
+                `\n  next_ { step_(Num.fromString(text1.text)) }\n  step_(n) { n + 1 }\n${extra}}\n`,
               ),
           ),
         },
@@ -229,35 +229,35 @@ describe("Make UserControl (F15.4)", () => {
     const renamed = make("count");
     if (!renamed.ok) throw new Error(renamed.reasons.join("; "));
     expect(renamed.plan.forwarded).toEqual([
-      { key: "c_count.text", name: "count", target: "label1.text" },
+      { key: "c_count.text", name: "count", target: "text1.text" },
     ]);
     expect(renamed.plan.project.forms[0]!.doc.code).toContain('counter1.count = "5"');
     const unit = renamed.plan.project.userControls[0]!.doc;
     expect(unit.form.exposed).toEqual([{ name: "count", control: "c_count", prop: "text" }]);
     const run = await startTestRun(renamed.plan.project);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.controlOf(`${renamed.plan.unitId}~${renamed.plan.instanceId}`, "label1")).toBe("5");
+    expect(run.controlOf(`${renamed.plan.unitId}~${renamed.plan.instanceId}`, "text1")).toBe("5");
     run.vm.dispose();
     // An empty field keeps the generated name.
     const blank = make("  ");
-    expect(blank.ok && blank.plan.forwarded[0]!.name).toBe("label1Text");
+    expect(blank.ok && blank.plan.forwarded[0]!.name).toBe("text1Text");
     const refused = (count: string) => {
       const r = make(count);
       return r.ok ? null : r.reasons;
     };
     expect(refused("Count")).toEqual([
-      "Count (for label1.text) is not a property name: start it with a lowercase letter, then letters, digits or _.",
+      "Count (for text1.text) is not a property name: start it with a lowercase letter, then letters, digits or _.",
     ]);
     expect(refused("count_")).toEqual([
-      "count_ (for label1.text) ends in _, which makes it private: a form could not use it.",
+      "count_ (for text1.text) ends in _, which makes it private: a form could not use it.",
     ]);
-    expect(refused("while")).toEqual(["while (for label1.text) is a Wren keyword."]);
+    expect(refused("while")).toEqual(["while (for text1.text) is a Wren keyword."]);
     expect(refused("visible")).toEqual([
-      "visible (for label1.text) is a member every UserControl has.",
+      "visible (for text1.text) is a member every UserControl has.",
     ]);
-    expect(refused("button1")).toEqual(["button1 (for label1.text) is one of Counter's controls."]);
+    expect(refused("button1")).toEqual(["button1 (for text1.text) is one of Counter's controls."]);
     expect(refused("plusClick")).toEqual([
-      "plusClick (for label1.text) is a member that moves to Counter.",
+      "plusClick (for text1.text) is a member that moves to Counter.",
     ]);
   });
 });

@@ -8,9 +8,7 @@
 
 import {
   Box,
-  Span,
   Toolbar,
-  ToolButton,
   Icon,
   SearchField,
   StatusBar,
@@ -23,6 +21,8 @@ import {
   type Window,
   type ReadSignal,
   Style,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -41,8 +41,9 @@ function modeButton(
   tip: string,
   current: ReadSignal<AtlasMode>,
   engine: { setMode(m: AtlasMode): void },
-): ToolButton {
-  return new ToolButton()
+): Button {
+  return new Button()
+    .look("tool")
     .child(new Icon(icon))
     .tooltip(tip)
     .bindPressed(computed(() => current.get() === mode))
@@ -60,19 +61,23 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     modeButton("pan", "globe", "Pan & zoom", state.mode, engine),
     modeButton("pin", "flag", "Drop pushpin", state.mode, engine),
     modeButton("route", "target", "Plan route", state.mode, engine),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("plus"))
       .tooltip("Zoom in")
       .onClick(() => engine.zoomAt("in")),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("minus"))
       .tooltip("Zoom out")
       .onClick(() => engine.zoomAt("out")),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("trash"))
       .tooltip("Clear pins & route")
       .onClick(() => engine.clearAll()),
-    new ToolButton()
+    new Button()
+      .look("tool")
       .child(new Icon("database"))
       .tooltip("Map layers")
       .bindPressed(state.editionActive)
@@ -90,7 +95,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
         state.query.set(c.name);
         engine.goToCity(c);
       })
-      .child(new Span().text(c.state ? `${c.name}, ${c.state}` : c.name));
+      .child(new Text().style("inline").text(c.state ? `${c.name}, ${c.state}` : c.name));
 
   const suggestList = each(state.suggestions, suggestRow)
     .absolute()
@@ -127,8 +132,8 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   toolbar.child(new Box().grow()); // pushes the search field to the toolbar's end
   toolbar.child(searchWrap);
 
-  const coords = new Span().opacity(0.8);
-  const msg = new Span().opacity(0.9).ellipsis();
+  const coords = new Text().style("inline").opacity(0.8);
+  const msg = new Text().style("inline").opacity(0.9).ellipsis();
   coords.bindText(state.coords);
   msg.bindText(state.message);
   const status = new StatusBar().flexRow().justify("between").gap(12);

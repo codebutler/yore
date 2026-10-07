@@ -22,11 +22,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import {
   Menu,
   Box,
-  Label,
-  Span,
-  Heading,
   Button,
-  ToolButton,
   WebView,
   EmptyState,
   Icon,
@@ -51,6 +47,7 @@ import {
   em,
   percent,
   transparentColor as transparent,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -501,7 +498,8 @@ function beaconView(
   // children pick up (base.css joins both selectors) — so this paints
   // identically to the classic app without any inline overrides.
   const tbBtn = (icon: string, tip: string, action: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .tooltip(tip)
       .child(new Icon(icon))
       .onClick(() => {
@@ -567,7 +565,7 @@ function beaconView(
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {
     return {
       id: value,
-      label: new Span(label).clip().ellipsis().nowrap(),
+      label: new Text(label).style("inline").clip().ellipsis().nowrap(),
       trailing:
         count > 0
           ? new Badge()
@@ -581,7 +579,7 @@ function beaconView(
     };
   }
   function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
-    const name = new Span().clip().ellipsis().nowrap();
+    const name = new Text().style("inline").clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
         new Dot(6)
@@ -592,7 +590,7 @@ function beaconView(
           .tooltip("online now"),
       );
     }
-    name.child(new Span(nameForAuthor(f.pubkey)));
+    name.child(new Text(nameForAuthor(f.pubkey)).style("inline"));
     return {
       id: "discover:" + f.pubkey,
       label: name,
@@ -692,7 +690,7 @@ function beaconView(
     const dot = new Dot(7).mT(6);
     dot.own(effect(() => void dot.background(isUnread.get() ? accent(1) : transparent())));
 
-    const title = new Label()
+    const title = new Text()
       .clip()
       .ellipsis()
       .nowrap()
@@ -704,7 +702,7 @@ function beaconView(
       }),
     );
 
-    const meta = new Label().opacity(0.55).size(em(0.9)).clip().ellipsis().nowrap();
+    const meta = new Text().opacity(0.55).size(em(0.9)).clip().ellipsis().nowrap();
     meta.own(
       effect(() => {
         dataTick.get(); // roster/subs changes can update the author's display name
@@ -757,14 +755,14 @@ function beaconView(
   function articlePane(ev: BeaconEvent): Widget {
     const metaRow = new Box().marginX(14).mB(8).opacity(0.6).borderBottom(fg(0.15)).padB(8);
     metaRow.child(
-      new Span(
+      new Text(
         `${nameForAuthor(ev.author)} · ${ev.format === "html" ? timeLabel(ev) : fullTime(ev.ts)}`,
-      ),
+      ).style("inline"),
     );
     // Offer a one-click subscribe when reading an unfollowed author (e.g.
     // from the Public Feeds firehose).
     if (ev.author !== myPubkey() && !subSet.has(ev.author) && isPeerFeedId(ev.author)) {
-      metaRow.child(new Span(" "));
+      metaRow.child(new Text(" ").style("inline"));
       metaRow.child(
         new Button()
           .text("Subscribe")
@@ -797,7 +795,9 @@ function beaconView(
       new Box()
         .flexCol()
         .h(percent(100))
-        .child(new Heading(1, ev.title || "(untitled)").mT(12).marginX(14).mB(4).size(20))
+        .child(
+          new Text(ev.title || "(untitled)").style("heading1").mT(12).marginX(14).mB(4).size(20),
+        )
         .child(metaRow)
         // items("stretch") undoes flexRow's align-items:center — the classic
         // .bc-article-body stretched the iframe to the full remaining height.
@@ -1027,7 +1027,7 @@ function beaconView(
   root
     .child(toolbar.flexNone())
     .child(mainSplit)
-    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Text().bindText(statusText)));
 
   let cleaned = false;
   function cleanup(): void {

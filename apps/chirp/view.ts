@@ -10,16 +10,12 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import {
   Menu,
-  Bold,
   Box,
   Button,
   EmptyState,
   Icon,
   Img,
   Input,
-  Label,
-  Para,
-  Span,
   StatusBar,
   Tabs,
   TextArea,
@@ -35,6 +31,7 @@ import {
   percent,
   type MediaPlayer,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -267,10 +264,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         const sigil = m[2];
         const word = m[3];
         const start = m.index + pre.length;
-        if (start > last) box.child(new Span(str.slice(last, start)));
+        if (start > last) box.child(new Text(str.slice(last, start)).style("inline"));
         if (sigil === "@") {
           const pk = resolveMention(word) || "";
-          const span = new Span("@" + word).foreground(accent(1));
+          const span = new Text("@" + word).style("inline").foreground(accent(1));
           if (pk) {
             span
               .cursor("pointer")
@@ -281,7 +278,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         } else {
           const tag = word.toLowerCase();
           box.child(
-            new Span("#" + word)
+            new Text("#" + word)
+              .style("inline")
               .foreground(accent(1))
               .cursor("pointer")
               .hover(new Style().underline())
@@ -290,7 +288,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         }
         last = m.index + m[0].length;
       }
-      if (last < str.length) box.child(new Span(str.slice(last)));
+      if (last < str.length) box.child(new Text(str.slice(last)).style("inline"));
     }
     return box;
   }
@@ -333,7 +331,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function quoteCard(target: ChirpEvent | undefined): Box {
     const card = new Box().border(fg(0.2)).rounded(4).p(6).mT(4);
-    if (!target) return card.opacity(0.5).child(new Span("post unavailable"));
+    if (!target) return card.opacity(0.5).child(new Text("post unavailable").style("inline"));
     const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
     return card
       .child(
@@ -341,9 +339,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .flexRow()
           .gap(6)
           .child(avatar(target.author, 24))
-          .child(new Bold(name))
-          .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
-          .child(new Span(relTime(target.ts, now())).opacity(0.55).mL(autoLength())),
+          .child(new Text(name).style("bold"))
+          .child(new Text("@" + shortPubkey(target.author)).style("inline").opacity(0.55))
+          .child(
+            new Text(relTime(target.ts, now())).style("inline").opacity(0.55).mL(autoLength()),
+          ),
       )
       .child(linkify(target.text || "").mT(2));
   }
@@ -363,7 +363,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .foreground(fg(0.6))
       .hover(new Style().foreground(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
-      .child(new Span().tabularNums().bindText(count));
+      .child(new Text().style("inline").tabularNums().bindText(count));
     if (active) btn.bindForeground(active);
     return btn;
   }
@@ -380,9 +380,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .opacity(0.6)
           .size(em(0.9))
           .child(new Icon("repeat").w(14).h(14))
-          .child(new Span(" " + displayName + " reposted")),
+          .child(new Text(" " + displayName + " reposted").style("inline")),
       );
-      if (ev.comment) card.child(new Box().preWrap().child(new Span(ev.comment)));
+      if (ev.comment) card.child(new Box().preWrap().child(new Text(ev.comment).style("inline")));
       card.child(quoteCard(store.knownEvents.get(ev.target || "")));
     } else {
       card.child(
@@ -391,12 +391,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .gap(6)
           .child(avatar(ev.author, 36, () => openProfile(ev.author, displayName)))
           .child(
-            new Bold(displayName)
+            new Text(displayName)
+              .style("bold")
               .cursor("pointer")
               .onClick(() => openProfile(ev.author, displayName)),
           )
-          .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
-          .child(new Span(relTime(ev.ts, now())).opacity(0.55).mL(autoLength())),
+          .child(new Text("@" + shortPubkey(ev.author)).style("inline").opacity(0.55))
+          .child(new Text(relTime(ev.ts, now())).style("inline").opacity(0.55).mL(autoLength())),
       );
       card.child(linkify(ev.text || "").mT(2));
       if (ev.media) card.child(mediaWidget(ev));
@@ -674,7 +675,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           ),
       )
       .child(
-        new Span()
+        new Text()
+          .style("inline")
           .opacity(0.6)
           .tabularNums()
           .bindText(computed(() => String(MAX_CHARS - composeText.get().length))),
@@ -805,16 +807,18 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     const body = new Box().grow().minW(0);
     const line = new Box()
       .wordBreak("break-word")
-      .child(new Bold(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)))
-      .child(new Span(" " + (NOTIF_VERB[n.kind] || "")))
-      .child(new Span(relTime(n.event.ts, now())).opacity(0.55).mL(6));
+      .child(
+        new Text(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)).style("bold"),
+      )
+      .child(new Text(" " + (NOTIF_VERB[n.kind] || "")).style("inline"))
+      .child(new Text(relTime(n.event.ts, now())).style("inline").opacity(0.55).mL(6));
     body.child(line);
     if (n.event.text)
       body.child(
         new Box()
           .opacity(0.7)
           .preWrap()
-          .child(new Span(snippet(n.event.text))),
+          .child(new Text(snippet(n.event.text)).style("inline")),
       );
     row.child(body);
     return row;
@@ -851,8 +855,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           new Box()
             .flexCol()
             .minW(0)
-            .child(new Bold(name).size(em(1.2)))
-            .child(new Span("@" + shortPubkey(pk)).opacity(0.55))
+            .child(new Text(name).style("bold").size(em(1.2)))
+            .child(new Text("@" + shortPubkey(pk)).style("inline").opacity(0.55))
             .child(
               (() => {
                 const nip05 = prof?.nip05;
@@ -862,13 +866,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                   if (st === "verified") badge.set("✓ " + nip05);
                   else if (st === "failed") badge.set("✗ " + nip05);
                 });
-                return new Span().opacity(0.7).size(12).bindText(badge).mT(2);
+                return new Text().style("inline").opacity(0.7).size(12).bindText(badge).mT(2);
               })(),
             ),
         ),
     );
     if (prof && prof.bio)
-      box.child(new Box().mT(8).preWrap().wordBreak("break-word").child(new Span(prof.bio)));
+      box.child(
+        new Box().mT(8).preWrap().wordBreak("break-word").child(new Text(prof.bio).style("inline")),
+      );
     if (prof && Array.isArray(prof.links) && prof.links.length) {
       const links = new Box().flexCol().items("start").gap(2).mT(8);
       for (const url of prof.links) {
@@ -882,7 +888,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .foreground(accent(1))
             .hover(new Style().underline())
             .child(new Icon("link").w(14).h(14))
-            .child(new Span(linkLabel(url)).ellipsis())
+            .child(new Text(linkLabel(url)).style("inline").ellipsis())
             .onClick(() => openExternal(url)),
         );
       }
@@ -1032,7 +1038,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .padT(4)
         .padB(6)
         .borderBottom(fg(0.2), 2)
-        .child(new Span().bindText(computed(() => "#" + (hashtagTag.get() || "")))),
+        .child(new Text().style("inline").bindText(computed(() => "#" + (hashtagTag.get() || "")))),
     )
     .child(
       feedWithEmpty(
@@ -1113,7 +1119,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .opacity(0.6)
         .borderBottom(fg(0.1))
         .bindVisible(searchStatusShown)
-        .child(new Span().bindText(searchStatus)),
+        .child(new Text().style("inline").bindText(searchStatus)),
     )
     .child(
       feedWithEmpty(
@@ -1189,9 +1195,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .borderBottom(fg(0.1))
       .cursor("pointer")
       .hover(new Style().background(fg(0.06)))
-      .child(new Bold(list.name))
+      .child(new Text(list.name).style("bold"))
       .child(
-        new Span(`${n} ${n === 1 ? "member" : "members"}`)
+        new Text(`${n} ${n === 1 ? "member" : "members"}`)
+          .style("inline")
           .opacity(0.55)
           .mL(autoLength())
           .tabularNums(),
@@ -1222,7 +1229,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (!list) return box;
     if (!list.members.length) {
       return box.child(
-        new Span("No members yet — add people from their profile.").opacity(0.55).italic(),
+        new Text("No members yet — add people from their profile.")
+          .style("inline")
+          .opacity(0.55)
+          .italic(),
       );
     }
     for (const mm of list.members) {
@@ -1244,7 +1254,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .cursor("pointer")
             .child(avatar(mm.pubkey, 20))
             .child(
-              new Span(store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey)),
+              new Text(
+                store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey),
+              ).style("inline"),
             )
             .onClick(() => openProfile(mm.pubkey, mm.screenName || "")),
         )
@@ -1278,7 +1290,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .padT(2)
         .padB(6)
         .borderBottom(fg(0.2), 2)
-        .child(new Bold().size(em(1.1)).bindText(computed(() => listMeta.get()?.name || "")))
+        .child(
+          new Text()
+            .style("bold")
+            .size(em(1.1))
+            .bindText(computed(() => listMeta.get()?.name || "")),
+        )
         .child(
           new Box()
             .mL("auto")
@@ -1343,9 +1360,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .p(14)
       .flexCol()
       .gap(10)
-      .child(new Bold().text("Messages").size(16))
+      .child(new Text().style("bold").text("Messages").size(16))
       .child(
-        new Para(
+        new Text(
           "Nostr DMs (NIP-17) — async private notes to an npub. For live typing/presence chat, use Buzz instead.",
         )
           .opacity(0.7)
@@ -1391,14 +1408,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                   .padY(4)
                   .borderBottom(fg(0.1))
                   .child(
-                    new Span()
+                    new Text()
+                      .style("inline")
                       .size(11)
                       .opacity(0.6)
                       .text(
                         `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now())}`,
                       ),
                   )
-                  .child(new Span().text(m.text)),
+                  .child(new Text().style("inline").text(m.text)),
               new Box().flexCol(),
             ),
           ),
@@ -1434,7 +1452,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .cursor("pointer")
       .hover(new Style().background(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
-      .child(new Span("Back"))
+      .child(new Text("Back").style("inline"))
       .onClick(() => onClick());
   }
 
@@ -1522,7 +1540,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   root
     .child(new Tabs(TABS).bindValue(tabSel).onChange((value) => tabSel.set(value)))
     .child(body)
-    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Text().bindText(statusText)));
 
   // Tray attention: badge while unread accumulates AND the window isn't the
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).

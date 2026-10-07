@@ -45,7 +45,7 @@ import { Button } from "./button.ts";
 import { Checkbox } from "./checkbox.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
-import { SectionHeader } from "./section-header.ts";
+import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -546,8 +546,8 @@ export class ColorPickerPanel extends Box {
       : Color.adaptive(hex, this.#hexIn(color, "dark"));
   }
 
-  #caption(text: string): SectionHeader {
-    return new SectionHeader(text).size(10).letterSpacing(0.04).opacity(0.65);
+  #caption(text: string): Text {
+    return new Text(text).style("section").size(10).letterSpacing(0.04).opacity(0.65);
   }
 
   #select(index: number): void {
@@ -615,7 +615,8 @@ export class ColorPickerPanel extends Box {
 
   #halfButton(half: ColorMode, label: string): Button {
     const button = widgetKernel(
-      new Button("ghost-button")
+      new Button()
+        .look("ghost")
         .w(HALF_WIDTH)
         .h(20)
         .minW(0)
@@ -669,7 +670,8 @@ export class ColorPickerPanel extends Box {
       focusable: false,
     });
     const button = widgetKernel(
-      new Button("ghost-button")
+      new Button()
+        .look("ghost")
         .h(SWATCH_HEIGHT)
         .minW(0)
         .padX(0)

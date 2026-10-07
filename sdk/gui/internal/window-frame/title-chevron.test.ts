@@ -6,7 +6,7 @@ import { WindowTitleChevron } from "./title-chevron.ts";
 
 test("document title chevron is a semantic text-run", () => {
   expect(new WindowTitleChevron().snapshot()).toMatchObject({
-    kind: "text-run",
+    kind: "text",
     state: { content: { text: "▾" } },
   });
 });

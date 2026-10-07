@@ -3,7 +3,7 @@
 
 import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
-import { Box, Button, Input, Span, VectorCanvas } from "../gui/toolkit.ts";
+import { Box, Button, Input, VectorCanvas, Text } from "../gui/toolkit.ts";
 import {
   FANCY_TEXT_STYLES,
   renderFancyText,
@@ -32,7 +32,7 @@ export async function openFancyTextPicker(
   parent: DialogParent = null,
 ): Promise<{ text: string; styleId: number } | null> {
   const wrap = new Box().controlId("ft-picker").block().w(406);
-  const label = new Span("Your Text").controlId("ft-label");
+  const label = new Text("Your Text").style("inline").controlId("ft-label");
   const input = new Input()
     .controlId("ft-text")
     .value(initialText || "")

@@ -240,8 +240,8 @@ describe("a widget property and its same-named fluent setter", () => {
   // reading `input.value` is a String, calling `label.text("Hi")` gives the
   // Label back. The chain walk knows which one a step was.
   const SOURCE = [
-    'import "gui/toolkit" for Input, Label',
-    'var label = Label.new("x")',
+    'import "gui/toolkit" for Input, Text',
+    'var label = Text.new("x")',
     "var input = Input.new()",
     "var trimmed = input.value.trim()",
     'label.text("Hi").tooltip("Greets")',
@@ -264,7 +264,7 @@ describe("a widget property and its same-named fluent setter", () => {
       "(variable) trimmed as String",
     );
     // A called setter gives the Label back — not the String `text` reads.
-    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same as Label");
+    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same as Text");
     expect(s.diagnostics("main")).toEqual([]);
   });
 
@@ -385,11 +385,11 @@ describe("what a constructor makes", () => {
     const s = svc();
     expect(s.signatureHelp("main", { line: 7, col: 20 })?.signatures.map((x) => x.label)).toEqual([
       "Button.new() as Button",
-      "Button.new(labelOrRecipe as String) as Button",
+      "Button.new(label as String) as Button",
     ]);
     expect(s.signatureHelp("main", { line: 8, col: 22 })?.signatures.map((x) => x.label)).toEqual([
       "MyButton.new() as MyButton",
-      "MyButton.new(labelOrRecipe as String) as MyButton",
+      "MyButton.new(label as String) as MyButton",
     ]);
     expect(s.signatureHelp("main", { line: 9, col: 18 })?.signatures.map((x) => x.label)).toEqual([
       "Book.new(title as String) as Book",
@@ -415,7 +415,7 @@ describe("what a constructor makes", () => {
     const s = svc();
     const source = s.declaration("Button")!.source;
     // No `as` on a `construct`: the fork's compiler rejects one.
-    expect(source).toContain("  construct new(labelOrRecipe as String)");
+    expect(source).toContain("  construct new(label as String)");
     expect(source).not.toMatch(/construct [^\n]*\) as /);
     expect(
       await checkWren("class Foo {\n  construct new(a as Num) as Foo { _a = a }\n}\n"),

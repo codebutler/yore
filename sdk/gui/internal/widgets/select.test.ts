@@ -11,7 +11,7 @@ test("Select binds a non-first value into its custom trigger and visible label",
 
   expect(select.getValue()).toBe("second");
   expect(select.snapshot().children).toMatchObject([
-    { kind: "text-run", state: { content: { text: "Second" } } },
+    { kind: "text", state: { content: { text: "Second", textStyle: "inline" } } },
     {
       kind: "icon",
       state: { content: { icon: "chevron-down-2" } },

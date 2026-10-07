@@ -11,7 +11,7 @@ forms:
       height: 196
     controls:
       - id: c_projlabel
-        type: Label
+        type: Text
         name: projectLabel
         x: 10
         y: 12
@@ -43,7 +43,7 @@ forms:
         props:
           text: "&Browse…"
       - id: c_authlabel
-        type: Label
+        type: Text
         name: authorLabel
         x: 10
         y: 46
@@ -86,7 +86,7 @@ forms:
           text: "&Sign"
           default: true
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 156
@@ -128,7 +128,7 @@ forms:
           var d = Date.now()
           var line = "Made by %(authorText.value) on %(d.year)-%(pad_(d.month))-%(pad_(d.day))"
           Wrench.open({"path": path})
-          var label = Wrench.addControl({"type": "Label"})
+          var label = Wrench.addControl({"type": "Text"})
           Wrench.setProperty({"object": label, "property": "text", "value": line})
           Wrench.setProperty({"object": label, "property": "width", "value": 300})
           Wrench.insertCode({"code": "// %(line).", "line": 1})

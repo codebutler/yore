@@ -24,13 +24,12 @@ import {
   Box,
   Button,
   EngineSurface,
-  InlineCode,
-  Span,
   hexColor as hex,
   rgbColor as rgb,
   transparentColor as transparent,
   Style,
   type DoomBootPolicy,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
@@ -100,8 +99,9 @@ export function createDoomDriver(container: Box): DoomDriver {
       ])
       .foreground(hex("#eee"))
       .font("'VT323', monospace");
-  const title = (): Span =>
-    new Span("DOOM")
+  const title = (): Text =>
+    new Text("DOOM")
+      .style("inline")
       .workbenchFont()
       .size(42)
       .letterSpacing(0.18)
@@ -142,9 +142,10 @@ export function createDoomDriver(container: Box): DoomDriver {
     .gap(4)
     .size(14)
     .opacity(0.6)
-    .child(new Span("See"));
+    .child(new Text("See").style("inline"));
   readmeHint.child(
-    new InlineCode("vendor/doom/README.md")
+    new Text("vendor/doom/README.md")
+      .style("code")
       .size(12)
       .padY(1)
       .padX(4)
@@ -153,7 +154,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   );
   const placeholderEmpty = placeholder().children([
     title(),
-    new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
+    new Text("Engine artifacts not vendored.").style("inline").size(16).opacity(0.85),
     readmeHint,
   ]);
 
@@ -184,7 +185,8 @@ export function createDoomDriver(container: Box): DoomDriver {
     ]);
 
   // Join mode buttons
-  const status = new Span("Connecting…")
+  const status = new Text("Connecting…")
+    .style("inline")
     .codeFont()
     .size(11)
     .letterSpacing(0.1)

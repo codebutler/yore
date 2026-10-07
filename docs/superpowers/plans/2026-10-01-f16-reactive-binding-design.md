@@ -282,7 +282,7 @@ class is the one the Records editor would generate (§ 3.2), written out so
 the sample stays a code-only project:
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Label, Spacer
+import "gui/toolkit" for Window, Box, Input, Button, Checkbox, Text, Spacer
 import "std/signal" for Signal
 import "lib/store" for Store
 
@@ -318,23 +318,23 @@ class Main {
       entry.value = ""
     }
 
-    var list = Column.new().gap(4).each(todos.items) {|todo|
+    var list = Box.new().flow("column").gap(4).each(todos.items) {|todo|
       var box = Checkbox.new().linkChecked(todo.done)      // two-way: the cell
       box.text = todo.text                                 // a cell binds (§ 2.1)
       var remove = Button.new("Remove")
       remove.onClick {|e| todos.remove(todo) }
-      return Row.new().gap(8).children([box, Spacer.new(), remove])
+      return Box.new().flow("row").gap(8).children([box, Spacer.new(), remove])
     }
 
-    var status = Label.new()
+    var status = Text.new()
     status.text = Signal.computed { left.value == 1 ? "1 thing left" : "%(left.value) things left" }
     var clear = Button.new("Clear Done")
     clear.enabled = Signal.computed { left.value < todos.count }
     clear.onClick {|e| todos.transact("Clear done") { todos.removeWhere {|t| t.done.value } } }
 
     Window.new().title("Todo").setBodySize(380, 300).children([
-      Column.new().p(12).gap(8).fill().children([
-        entry, list.grow().scrollY(), Row.new().gap(8).children([status, Spacer.new(), clear])
+      Box.new().flow("column").p(12).gap(8).fill().children([
+        entry, list.grow().scrollY(), Box.new().flow("row").gap(8).children([status, Spacer.new(), clear])
       ])
     ]).show()
   }

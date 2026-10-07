@@ -14,10 +14,10 @@ import {
   Button,
   Checkbox,
   foregroundColor as fg,
-  Span,
   transparentColor as transparent,
   type Widget,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
@@ -65,7 +65,7 @@ export interface ButlerDriver {
 }
 
 interface RenderSegment {
-  node: Span;
+  node: Text;
   start: number;
   end: number;
   full: string;
@@ -128,7 +128,7 @@ export function createButlerDriver(
   function showTipBalloon(opts: TipBalloonOpts): void {
     stopSpeaking();
     const root = new Box().flexCol().gap(8).size(13).lineHeight(1.35);
-    root.child(new Span(opts.prompt).foreground(fg(0.9)));
+    root.child(new Text(opts.prompt).style("inline").foreground(fg(0.9)));
 
     // Built BEFORE the choice list so each button's handler closes over an
     // already-initialized binding — the previous shape declared it after the
@@ -164,7 +164,7 @@ export function createButlerDriver(
           .p(0)
           .align("left")
           .hover(new Style().foreground(accent(0.85)))
-          .children([bullet, new Span(c.label)])
+          .children([bullet, new Text(c.label).style("inline")])
           .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
       );
     }
@@ -176,7 +176,7 @@ export function createButlerDriver(
   function renderSegments(text: string): RenderSegment[] {
     const out: RenderSegment[] = [];
     for (const s of splitStageDirections(text)) {
-      const seg = new Span(s.text);
+      const seg = new Text(s.text).style("inline");
       if (s.em) seg.italic().foreground(fg(0.65));
       out.push({ node: seg, start: s.start, end: s.end, full: s.text, last: s.text });
     }
@@ -217,7 +217,7 @@ export function createButlerDriver(
     scrollReplyToBottom();
   }
   function setError(msg: string): void {
-    replaceReply(new Span(msg));
+    replaceReply(new Text(msg).style("inline"));
   }
 
   function stopSpeaking(): void {

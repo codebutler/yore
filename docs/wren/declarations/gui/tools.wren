@@ -789,14 +789,14 @@ class DockLayout is Box {
   // follow the dock. Every dock app puts it LAST in its status bar, at the
   // trailing edge — never in a toolbar. `shortcut` is the hint its tooltip
   // names, when the app binds a key to show the menu.
-  panelsButton() as ToolButton
+  panelsButton() as Button
 
   // The standard Panels▾ button: an icon menu button (the renderer draws its
   // caret) whose menu is `viewMenu()`, filled as it opens so the checks
   // follow the dock. Every dock app puts it LAST in its status bar, at the
   // trailing edge — never in a toolbar. `shortcut` is the hint its tooltip
   // names, when the app binds a key to show the menu.
-  panelsButton(shortcut as String) as ToolButton
+  panelsButton(shortcut as String) as Button
 
   // The arrangement changed: a panel moved, opened, closed, floated, was
   // pinned or resized.

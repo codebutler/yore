@@ -11,7 +11,6 @@ import {
   Checkbox,
   FormRow,
   Input,
-  Label,
   ToolPalette,
   computed,
   dangerColor,
@@ -19,6 +18,7 @@ import {
   signal,
   type ReadSignal,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 /** Icons a made app can wear: app-like glyphs from the system icon set. The
@@ -108,7 +108,7 @@ export function makeAppBody(
       new Checkbox("Start menu", startMenu).m(0).onChange((on) => (startMenu = on)),
       new Checkbox("Desktop shortcut", desktop).m(0).onChange((on) => (desktop = on)),
     ]);
-  const note = new Label(
+  const note = new Text(
     opts.updating
       ? "Updates the app you made from this project. It runs with no IDE; open it in Wrench to change it."
       : "Makes the project a launchable app. It runs with no IDE; open it in Wrench to change it.",
@@ -117,7 +117,7 @@ export function makeAppBody(
     .foreground(fg(0.6))
     .maxW(440)
     .preWrap();
-  const error = new Label("")
+  const error = new Text("")
     .size(12)
     .foreground(dangerColor())
     .bindText(computed(() => problem.get() ?? ""))

@@ -11,7 +11,7 @@ function rating(code?: string) {
   const { project, id } = addUserControl(blankProject());
   let doc: FormDoc = project.userControls[0]!.doc;
   doc = setFormProp(doc, "name", "Rating");
-  doc = addControl(doc, "Label", {
+  doc = addControl(doc, "Text", {
     rect: { x: 0, y: 0, width: 60, height: 20 },
     id: "c_score",
   }).doc;
@@ -47,7 +47,7 @@ describe("a UserControl's rows (F15.3)", () => {
     // Forwarded: the Label's Text row under its exposed name; a dangling one
     // is left out.
     const caption = kind.props.find((p) => p.key === "caption")!;
-    expect(caption.kind).toBe(types.type("Label").props.find((p) => p.key === "text")!.kind);
+    expect(caption.kind).toBe(types.type("Text").props.find((p) => p.key === "text")!.kind);
     expect(keys).not.toContain("gone");
     // Code: typed from the setter's annotation; an unannotated pair and a
     // private one get no row.
@@ -69,7 +69,7 @@ describe("a UserControl's rows (F15.3)", () => {
 
   test("a forwarded property starts as its control has it, and previews on the image", () => {
     const kind = projectControls(rating()).type("Rating");
-    expect(kind.defaultProps("rating1").caption).toBe("label1");
+    expect(kind.defaultProps("rating1").caption).toBe("text1");
     const instance = kind.build("design", { caption: "Stars" });
     expect(instance.get("caption")).toBe("Stars");
     instance.set("caption", "Score");
@@ -133,7 +133,7 @@ describe("a UserControl with slots (F15.6)", () => {
       rect: { x: 0, y: 0, width: 100, height: 60 },
       id: "c_box",
     }).doc;
-    doc = addControl(doc, "Label", {
+    doc = addControl(doc, "Text", {
       rect: { x: 0, y: 70, width: 100, height: 20 },
       id: "c_lbl",
     }).doc;

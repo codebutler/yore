@@ -1,13 +1,13 @@
 // Per-tab Find UI. The terminal capability owns buffer access and highlighting.
 import {
   Box,
-  GhostButton,
   Icon,
   Input,
-  Label,
   foregroundColor,
   windowColor,
   type TerminalSurface,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 
@@ -21,13 +21,14 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
     .spellcheck(false)
     .minW(40)
     .grow();
-  const count = new Label("").size(12).minW(66).statusRegion();
+  const count = new Text("").size(12).minW(66).statusRegion();
   const step = (direction: -1 | 1) => {
     terminal.search(input.getValue(), direction);
     input.focus();
   };
   const button = (icon: string, label: string, action: () => void) =>
-    new GhostButton()
+    new Button()
+      .look("ghost")
       .w(24)
       .h(26)
       .minW(0)

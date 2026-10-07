@@ -49,47 +49,10 @@ record ViewToggleOption {
   label as String
 }
 
-// A toolbar button with its icon over its label — Archiver's Open/Extract
-// strip, Machines' manager toolbar.
-class LabeledToolButton is GhostButton {
-  // Makes a button showing the glyph `icon` over `label`.
-  construct new()
-
-  // Makes a button showing the glyph `icon` over `label`.
-  construct new(icon as String)
-
-  // Makes a button showing the glyph `icon` over `label`.
-  construct new(icon as String, label as String)
-
-  // The glyph over the label.
-  iconName as String
-
-  // The glyph over the label.
-  iconName=(value as String)
-
-  // The label under the glyph (also its tooltip and accessible name).
-  label as String
-
-  // The label under the glyph (also its tooltip and accessible name).
-  label=(value as String)
-
-  // The glyph over the label.
-  iconName(name as String) as LabeledToolButton
-
-  // The glyph over the label.
-  getIconName() as String
-
-  // The label under the glyph (also its tooltip and accessible name).
-  label(text as String) as LabeledToolButton
-
-  // The label under the glyph.
-  getLabel() as String
-}
-
 // A small icon toggle for a status bar — show or hide a sidebar, mute. A
 // click flips it and reports the new state through `onToggle`; `pressed` (or
 // `bindPressed`) sets it from the app's own state.
-class StatusToggle is GhostButton {
+class StatusToggle is Button {
   // Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none
   // are given).
   construct new()
@@ -113,13 +76,13 @@ class NavGroup is Box {
   construct new(opts as NavGroupOptions)
 
   // The Back button.
-  backBtn as ToolButton // read-only
+  backBtn as Button // read-only
 
   // The Forward button.
-  forwardBtn as ToolButton // read-only
+  forwardBtn as Button // read-only
 
   // The Home button, or null.
-  homeBtn as ToolButton or Null // read-only
+  homeBtn as Button or Null // read-only
 
   // Enables or greys out Back.
   backEnabled as Bool
@@ -315,76 +278,6 @@ class Tabs is Box {
   onChange(fn as Fn(TabsChangeEvent))
 }
 
-// A toolbar button. `icon(name)` makes it the borderless icon face; a menu
-// makes pressing it open an anchored menu, and the renderer draws the menu
-// caret on it. `shortcut(hint)` adds the key to the tooltip.
-class ToolButton is Button {
-  // Makes a toolbar button, with a text label if one is given.
-  construct new()
-
-  // Makes a toolbar button, with a text label if one is given.
-  construct new(label as String)
-
-  // The glyph it shows, on the borderless icon face ("" for none). Unlike
-  // `icon`, it leaves the button's size alone.
-  iconName as String
-
-  // The glyph it shows, on the borderless icon face ("" for none). Unlike
-  // `icon`, it leaves the button's size alone.
-  iconName=(value as String)
-
-  // Pressing the button (click, Enter, Space or Down) opens this menu's
-  // items, anchored under it; pressing it again closes it. The menu is live:
-  // bind its items' state, or fill it from its `onOpen`, and the open menu
-  // shows the change.
-  menu as Menu
-
-  // Pressing the button (click, Enter, Space or Down) opens this menu's
-  // items, anchored under it; pressing it again closes it. The menu is live:
-  // bind its items' state, or fill it from its `onOpen`, and the open menu
-  // shows the change.
-  menu=(value as Menu)
-
-  // The glyph it shows, on the borderless icon face ("" for none). Unlike
-  // `icon`, it leaves the button's size alone.
-  iconName(name as String) as ToolButton
-
-  // The glyph it shows ("" for none).
-  getIconName() as String
-
-  // The keyboard shortcut that runs the same command, as display text ("F5",
-  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
-  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
-  // bare label. A hint only: the key is bound by the keymap.
-  shortcut() as ToolButton
-
-  // The keyboard shortcut that runs the same command, as display text ("F5",
-  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
-  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
-  // bare label. A hint only: the key is bound by the keymap.
-  shortcut(hint as String) as ToolButton
-
-  // Pressing the button (click, Enter, Space or Down) opens this menu's
-  // items, anchored under it; pressing it again closes it. The menu is live:
-  // bind its items' state, or fill it from its `onOpen`, and the open menu
-  // shows the change.
-  menu(menu as Menu) as ToolButton
-
-  // The menu the button opens, or null.
-  getMenu() as Menu or Null
-
-  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
-  // the renderer draws a caret after the label, in right padding this
-  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
-  // (its corner caret is automatic), and a menubar item (`MenuButton`: File,
-  // Help) stays without one.
-  dropdown() as ToolButton
-
-  // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner
-  // caret.
-  noMenuCaret() as ToolButton
-}
-
 // The bordered pair (or row) of icon buttons that switches a list between
 // views — list and icons. Its `value` is the selected view's; a click changes
 // it and reports the new one through `onChange`.
@@ -426,15 +319,6 @@ class ViewToggle is Box {
 class Toolbar is Box {
   // Makes an empty toolbar.
   construct new()
-}
-
-// A labeled menubar item (File, Emulation, Help) that owns an anchored popup
-// menu — `ToolButton.menu()` with a text label. Like a Win32 menubar item it
-// draws no arrow: the label is the affordance, `hasPopup: "menu"` announces
-// it, and the button stays held down while its menu is open. An icon-only
-// menu button is a `ToolButton().icon(…).menu(…)`, whose caret the renderer
-// draws because an icon alone does not say "menu".
-class MenuButton is ToolButton {
 }
 
 // The strip along the bottom of a window: status text, counts, small toggles.

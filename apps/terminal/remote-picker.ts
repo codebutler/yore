@@ -22,14 +22,13 @@ import { on as busOn } from "../../sdk/system/bus.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import {
   Box,
-  Label,
   Input,
   Notice,
-  Span,
   SelectList,
   foregroundColor as fg,
   inputColor as input,
   type SelectListItem,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 
 /** 64 lowercase hex — the one shape openRemoteSession accepts. */
@@ -130,18 +129,18 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .padY(6)
     .size(14)
     .child(
-      new Span(
+      new Text(
         "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
           "and someone there has to approve the connection.",
-      ),
+      ).style("inline"),
     );
   const body = new Box()
     .flexCol()
     .gap(8)
     .w(400)
-    .child(new Label().text("Open a shell on:"))
+    .child(new Text().text("Open a shell on:"))
     .child(list)
-    .child(new Label().text("Or connect by pubkey:").foreground(fg(0.6)))
+    .child(new Text().text("Or connect by pubkey:").foreground(fg(0.6)))
     .child(manual)
     .child(notice);
 

@@ -79,9 +79,9 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-panel-frame.ts";
 import { Icon } from "./icon.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
-import { ToolButton } from "./tool-button.ts";
+import { Button } from "./button.ts";
 import { Window } from "./window.ts";
 import {
   type MotionFrame,
@@ -339,11 +339,11 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Box, Label
+ * import "gui/toolkit" for Box, Text
  * import "gui/tools" for DockLayout, Tools
  * var start = Tools.dockLayout(Tools.dockSplit("x", [Tools.dockTabs(["notes"]), Tools.dockCenter()], [160, 1]))
  * var dock = DockLayout.new({"defaultLayout": start})
- * dock.panel({"id": "notes", "title": "Notes", "content": Label.new("Hello")})
+ * dock.panel({"id": "notes", "title": "Notes", "content": Text.new("Hello")})
  * dock.center(Box.new())
  * System.print(dock.isPanelVisible("notes")) //> true
  * dock.close("notes")
@@ -352,12 +352,12 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *
  * @example
  * ```ts
- * import { Box, DockLayout, Label, dockCenter, dockLayout, dockSplit, dockTabs } from "../../sdk/gui/toolkit.ts";
+ * import { Box, DockLayout, Text, dockCenter, dockLayout, dockSplit, dockTabs } from "../../sdk/gui/toolkit.ts";
  * const dock = new DockLayout({
  *   persistKey: "notes.dock",
  *   defaultLayout: dockLayout(dockSplit("x", [dockTabs(["notes"]), dockCenter()], [160, 1])),
  * })
- *   .panel({ id: "notes", title: "Notes", content: new Label("Hello") })
+ *   .panel({ id: "notes", title: "Notes", content: new Text("Hello") })
  *   .center(new Box());
  * ```
  *
@@ -756,8 +756,9 @@ export class DockLayout extends Box {
    *  checks follow the dock. Every dock app puts it LAST in its status bar,
    *  at the trailing edge — never in a toolbar. `shortcut` is the hint its
    *  tooltip names, when the app binds a key to show the menu. */
-  panelsButton(shortcut: string | null = null): ToolButton {
-    return new ToolButton()
+  panelsButton(shortcut: string | null = null): Button {
+    return new Button()
+      .look("tool")
       .icon("sidebar")
       .tooltip("Panels")
       .ariaLabel("Panels")
@@ -1144,7 +1145,7 @@ export class DockLayout extends Box {
     const spec = this.#panels.get(panel)?.spec;
     const title = spec?.title ?? panel;
     const vertical = side === "left" || side === "right";
-    const label = new Span(title).size(12).nowrap();
+    const label = new Text(title).style("inline").size(12).nowrap();
     if (vertical) label.verticalText();
     const tab = widgetKernel(
       widgetKernel(

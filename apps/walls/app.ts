@@ -9,7 +9,7 @@ import type {
   ToyGameState,
   ToyHost,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
-import { Spacer, Span, ToolButton } from "../../sdk/gui/toolkit.ts";
+import { Spacer, Text, Button } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
@@ -19,10 +19,10 @@ const APP_ID = "walls-app";
 interface WallsWindow {
   host: ToyHost;
   game: ToyGameHandle | null;
-  level: Span;
-  coverage: Span;
-  lives: Span;
-  direction: ToolButton;
+  level: Text;
+  coverage: Text;
+  lives: Text;
+  direction: Button;
 }
 
 export function create(context: AppFactoryContext) {
@@ -44,15 +44,16 @@ export function create(context: AppFactoryContext) {
       const { wrapper, toolbar, area, statusbar } = buildToyShell();
       const value = {} as WallsWindow;
 
-      const restart = new ToolButton("New Game").onClick(() => value.game?.restart());
-      value.direction = new ToolButton("DIR ↕")
+      const restart = new Button("New Game").look("tool").onClick(() => value.game?.restart());
+      value.direction = new Button("DIR ↕")
+        .look("tool")
         .tooltip("Toggle wall direction (Space)")
         .onClick(() => value.game?.toggleDirection?.());
       toolbar.child(restart).child(value.direction);
 
-      value.level = new Span("LV 1");
-      value.coverage = new Span("0% / 75%");
-      value.lives = new Span("LIVES 3");
+      value.level = new Text("LV 1").style("inline");
+      value.coverage = new Text("0% / 75%").style("inline");
+      value.lives = new Text("LIVES 3").style("inline");
       statusbar.child(value.level).child(value.coverage).child(new Spacer()).child(value.lives);
       window.child(wrapper);
       value.host = makeWindowedHost({

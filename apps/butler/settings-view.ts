@@ -4,13 +4,13 @@
 
 import {
   Box,
-  Label,
   Select,
   Checkbox,
   Button,
   Spacer,
   windowColor as bgWindow,
   type SelectEntry,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -49,14 +49,14 @@ function settingsView(
   opts: ButlerSettingsOpts,
 ): Omit<ButlerSettingsHandle, "dispose"> {
   const modelSel = new Select(opts.modelOptions).onChange((value) => opts.onModel(value));
-  const modelRow = new Box().flexCol().gap(2).child(new Label("Model")).child(modelSel);
+  const modelRow = new Box().flexCol().gap(2).child(new Text("Model")).child(modelSel);
 
   const toolsBox = new Checkbox("Enable tool calling (recommended only on 3B+ models)").onChange(
     (value) => opts.onTools(value),
   );
 
   const engineSel = new Select(opts.engineOptions).onChange((value) => opts.onEngine(value));
-  const engineRow = new Box().flexCol().gap(2).child(new Label("Voice")).child(engineSel);
+  const engineRow = new Box().flexCol().gap(2).child(new Text("Voice")).child(engineSel);
 
   const voiceBox = new Checkbox("Enable voice").onChange((value) => opts.onVoice(value));
 
@@ -66,7 +66,7 @@ function settingsView(
   const proactiveRow = new Box()
     .flexCol()
     .gap(2)
-    .child(new Label("Proactive tips"))
+    .child(new Text("Proactive tips"))
     .child(proactiveSel);
   const proactiveVoiceBox = new Checkbox("Speak proactive tips").onChange((value) =>
     opts.onProactiveVoice(value),

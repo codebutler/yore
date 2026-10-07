@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { progressFixture } from "../../gui/internal/fixtures/progress.ts";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Progress } from "../../gui/internal/widgets/progress.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -41,7 +41,7 @@ test("indeterminate progress uses the admitted clock and exact accepted attachme
   const renderer = new SkiaWidgetRenderer();
   const bar = new Progress().w(160).h(18).chunky();
   const sibling = new Progress(50).w(1).h(1);
-  const root = new Column().w(160).h(18).children([bar, sibling]);
+  const root = new Box().flow("column").w(160).h(18).children([bar, sibling]);
   const target = {
     kit,
     surface,
@@ -171,7 +171,7 @@ test("indeterminate progress uses the admitted clock and exact accepted attachme
     ]);
     expect(tree.progressStarts.get(bar.id)).toBe(900);
 
-    const nested = new Column().child(bar);
+    const nested = new Box().flow("column").child(bar);
     root.replaceChildren([nested]).flush();
     bar.value(50).flush();
     const nestedSnapshot = sceneSnapshot(tree, nested.id);

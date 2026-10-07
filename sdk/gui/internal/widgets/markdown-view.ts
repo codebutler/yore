@@ -34,12 +34,9 @@ import {
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
-import { CodeBlock } from "./code-block.ts";
-import { Heading } from "./heading.ts";
+import { Text } from "./text.ts";
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Image } from "./image.ts";
-import { Label } from "./label.ts";
-import { Paragraph } from "./paragraph.ts";
 import { Table } from "./table.ts";
 import { TableBody } from "./table-body.ts";
 import { TableCell } from "./table-cell.ts";
@@ -171,7 +168,7 @@ export class MarkdownView extends Box {
   /** The embed keys the current document places. */
   #embedKeys = new Set<string>();
   /** Rebuilt images, by resource key, so a resource change patches in place. */
-  #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
+  #images = new Map<string, { image: Image; frame: Box; missing: Text | null }[]>();
 
   #markdown = "";
 
@@ -301,7 +298,7 @@ export class MarkdownView extends Box {
     const last = before.at(-1);
     const above = (last && widgetKernel(last).state.layout.margin?.bottom) ?? 0;
     const flow = new Box()
-      .flow()
+      .textFlow()
       .minW(0)
       .children(this.#blocks(blocks.slice(first), "body", false, above));
     return [...before, flow];
@@ -374,7 +371,8 @@ export class MarkdownView extends Box {
     // finds the word under it).
     widget.text(text).minW(0).wordBreak("break-word").selectable();
     // The measure is body text's; headings run the document's width.
-    if (this.#look.measure !== null && widget.kind === "paragraph") widget.maxW(this.#look.measure);
+    if (this.#look.measure !== null && widget instanceof Text && widget.getStyle() === "body")
+      widget.maxW(this.#look.measure);
     return widget;
   }
 
@@ -382,7 +380,7 @@ export class MarkdownView extends Box {
     const look = this.#look;
     switch (block.kind) {
       case "paragraph": {
-        const paragraph = this.#text(new Paragraph(), block.text);
+        const paragraph = this.#text(new Text(), block.text);
         // A tight list item's text is the item's, at the item's line height.
         if (look.textLineHeight !== null && context !== "tight")
           paragraph.lineHeight(look.textLineHeight);
@@ -393,7 +391,7 @@ export class MarkdownView extends Box {
       }
       case "heading": {
         const index = block.level - 1;
-        const heading = this.#text(new Heading(block.level), block.text)
+        const heading = this.#text(new Text().style(`heading${block.level}`), block.text)
           .size(look.headingSizes[index])
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
@@ -412,7 +410,7 @@ export class MarkdownView extends Box {
       }
       case "code":
         return {
-          widget: typeface(new CodeBlock(block.code), "code")
+          widget: typeface(new Text(block.code).style("codeBlock"), "code")
             .selectable()
             .pre()
             .size((look.size ?? 16) * 0.88)
@@ -510,7 +508,7 @@ export class MarkdownView extends Box {
       if (item.checked !== undefined) {
         marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
-        marker.child(new Label(`${(block.start ?? 1) + index}.`).flexNone());
+        marker.child(new Text(`${(block.start ?? 1) + index}.`).flexNone());
       } else {
         const shape = new Box()
           .flexNone()
@@ -577,7 +575,7 @@ export class MarkdownView extends Box {
     frame.child(image);
     if (block.caption)
       frame.child(
-        new Label(block.caption)
+        new Text(block.caption)
           .selectable()
           .mT(4)
           .size(13)
@@ -585,7 +583,7 @@ export class MarkdownView extends Box {
           .foreground(foregroundColor(0.7))
           .textAlign("center"),
       );
-    const missing = new Label(run("Figure not available on this disc."))
+    const missing = new Text(run("Figure not available on this disc."))
       .mT(4)
       .size(12)
       .italic()
@@ -605,7 +603,7 @@ export class MarkdownView extends Box {
     return frame;
   }
 
-  #showImage(key: string, placed: { image: Image; frame: Box; missing: Label | null }): void {
+  #showImage(key: string, placed: { image: Image; frame: Box; missing: Text | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
     const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;

@@ -39,7 +39,7 @@ forms:
         props:
           widthSizing: fill
       - id: c_pencil
-        type: ToolButton
+        type: Button
         name: pencilButton
         width: 24
         height: 22
@@ -53,7 +53,7 @@ forms:
           group: tool
           tooltip: Pencil
       - id: c_fill
-        type: ToolButton
+        type: Button
         name: fillButton
         width: 24
         height: 22
@@ -116,7 +116,7 @@ forms:
           heightSizing: fill
           widthSizing: fill
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 8
         y: 398
@@ -128,8 +128,7 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/bars" for ToolButton
-      import "gui/toolkit" for PressSample, MouseSample
+      import "gui/toolkit" for PressSample, MouseSample, Button
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "gui/tools" for Artboard, ArtboardResize
       import "gui/values" for ColorPicker, ColorChange
@@ -161,7 +160,7 @@ forms:
         }
 
         // The two tool buttons share this handler: each one's tag is its tool.
-        toolClick(e as PressSample(of ToolButton)) {
+        toolClick(e as PressSample(of Button)) {
           _tool = e.source.tag
           showTool_()
         }

@@ -168,7 +168,7 @@ export const WidgetNode = defineClass("WidgetNode", {
       "Print this widget and everything under it (roadmap I15).",
       {
         fluent: true,
-        docs: 'The renderer masks the rest of the desktop and paginates this subtree\nwhere it already stands, so what prints is what the widget shows —\nincluding a field\'s current value and a list that scrolled past its\nwindow. The live UI is untouched: the masking rules exist only inside\n`@media print`. What `options` leaves out comes from the widget\'s\nwindow: its page setup, and its title for the page header.\n\n```wren\nimport "gui/toolkit" for Label\nvar sheet = Label.new("Invoice")\nif (false) sheet.print({"orientation": "landscape", "margin": "narrow"})\n```',
+        docs: 'The renderer masks the rest of the desktop and paginates this subtree\nwhere it already stands, so what prints is what the widget shows —\nincluding a field\'s current value and a list that scrolled past its\nwindow. The live UI is untouched: the masking rules exist only inside\n`@media print`. What `options` leaves out comes from the widget\'s\nwindow: its page setup, and its title for the page header.\n\n```wren\nimport "gui/toolkit" for Text\nvar sheet = Text.new("Invoice")\nif (false) sheet.print({"orientation": "landscape", "margin": "narrow"})\n```',
       },
     ),
     dispose: method(

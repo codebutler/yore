@@ -211,7 +211,7 @@ whole toolkit.
 [2026-09-25-wrench-g1.md](./2026-09-25-wrench-g1.md) § 0): by the end of G1
 **every** toolkit widget is a generated Wren class exposing its whole
 public TypeScript API — layout and paint included, so Wren builds UI with
-the same fluent chains TypeScript does (`Column.new().gap(6).children([…])`,
+the same fluent chains TypeScript does (`Box.new().flow("column").gap(6).children([…])`,
 `Window.new()…show()`). This absorbs G2's widget annotation pass. What is
 not generated yet sits in a temporary deferral list the final slice
 deletes (not tags). Signals are a VM-side Wren module mirroring
@@ -246,15 +246,15 @@ class Main is Form {
 — and a window built in code after G1.2:
 
 ```wren
-import "gui/toolkit" for Window, Column, Row, Label, Button, Input
+import "gui/toolkit" for Window, Box, Text, Button, Input
 import "std/signal" for Signal
 
 var todos = Signal.new([])
 var left = Signal.computed { todos.value.count { |t| !t["done"] } }
 Window.new().title("Todo").children([
-  Column.new().gap(6).padding(8)
-    .each(todos) { |todo| Row.new().children([Label.new(todo["text"])]) },
-  Label.new().bindText(Signal.computed { "%(left.value) left" })
+  Box.new().flow("column").gap(6).padding(8)
+    .each(todos) { |todo| Box.new().flow("row").children([Text.new(todo["text"])]) },
+  Text.new().bindText(Signal.computed { "%(left.value) left" })
 ]).show()
 ```
 

@@ -3,11 +3,9 @@
 
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { ArtboardDesign } from "./Artboard.ts";
-import { ArticleDesign } from "./Article.ts";
 import { AssistantCharacterDesign } from "./AssistantCharacter.ts";
 import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
-import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
 import { CameraSourceDesign } from "./CameraSource.ts";
@@ -16,11 +14,9 @@ import { CardTableDesign } from "./CardTable.ts";
 import { CardTableBarDesign } from "./CardTableBar.ts";
 import { CardTableButtonDesign } from "./CardTableButton.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
-import { CodeBlockDesign } from "./CodeBlock.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColorPickerDesign } from "./ColorPicker.ts";
 import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
-import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
@@ -32,30 +28,21 @@ import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
-import { FieldLabelDesign } from "./FieldLabel.ts";
 import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FileTileDesign } from "./FileTile.ts";
 import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
-import { GhostButtonDesign } from "./GhostButton.ts";
 import { GlyphDesign } from "./Glyph.ts";
-import { GridDesign } from "./Grid.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
-import { HeadingDesign } from "./Heading.ts";
 import { IconDesign } from "./Icon.ts";
-import { IconButtonDesign } from "./IconButton.ts";
 import { IconGridDesign } from "./IconGrid.ts";
 import { IconGridLabelDesign } from "./IconGridLabel.ts";
 import { ImageDesign } from "./Image.ts";
 import { ImgDesign } from "./Img.ts";
-import { InlineCodeDesign } from "./InlineCode.ts";
 import { InputDesign } from "./Input.ts";
-import { LabelDesign } from "./Label.ts";
-import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
 import { LcdDeviceDesign } from "./LcdDevice.ts";
-import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
 import { LinkDesign } from "./Link.ts";
 import { ListBoxDesign } from "./ListBox.ts";
@@ -65,7 +52,6 @@ import { MarkdownViewDesign } from "./MarkdownView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
-import { ParagraphDesign } from "./Paragraph.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
 import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
@@ -75,9 +61,7 @@ import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RepeaterDesign } from "./Repeater.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
-import { RowDesign } from "./Row.ts";
 import { SearchFieldDesign } from "./SearchField.ts";
-import { SectionHeaderDesign } from "./SectionHeader.ts";
 import { SegmentedDesign } from "./Segmented.ts";
 import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
@@ -88,7 +72,6 @@ import { SidebarDesign } from "./Sidebar.ts";
 import { SlideDesign } from "./Slide.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
-import { SpanDesign } from "./Span.ts";
 import { SplitViewDesign } from "./SplitView.ts";
 import { StatTileDesign } from "./StatTile.ts";
 import { StatusBarDesign } from "./StatusBar.ts";
@@ -102,12 +85,12 @@ import { TableHeaderCellDesign } from "./TableHeaderCell.ts";
 import { TableRowDesign } from "./TableRow.ts";
 import { TabsDesign } from "./Tabs.ts";
 import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
+import { TextDesign } from "./Text.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
 import { TimerDesign } from "./Timer.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
-import { ToolButtonDesign } from "./ToolButton.ts";
 import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VectorCanvasDesign } from "./VectorCanvas.ts";
@@ -121,11 +104,9 @@ import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ArtboardDesign,
-  ArticleDesign,
   AssistantCharacterDesign,
   AudioPlayerDesign,
   BadgeDesign,
-  BoldDesign,
   BoxDesign,
   ButtonDesign,
   CameraSourceDesign,
@@ -134,11 +115,9 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CardTableBarDesign,
   CardTableButtonDesign,
   CheckboxDesign,
-  CodeBlockDesign,
   CodeEditorDesign,
   ColorPickerDesign,
   ColorPickerPanelDesign,
-  ColumnDesign,
   ComboBoxDesign,
   ConsoleDesign,
   DataTableDesign,
@@ -150,30 +129,21 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   EmptyStateDesign,
   EngineSurfaceDesign,
   FieldGroupDesign,
-  FieldLabelDesign,
   FieldsetDesign,
   FileListDesign,
   FileTileDesign,
   FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
-  GhostButtonDesign,
   GlyphDesign,
-  GridDesign,
   GroupBoxDesign,
-  HeadingDesign,
   IconDesign,
-  IconButtonDesign,
   IconGridDesign,
   IconGridLabelDesign,
   ImageDesign,
   ImgDesign,
-  InlineCodeDesign,
   InputDesign,
-  LabelDesign,
-  LabeledToolButtonDesign,
   LcdDeviceDesign,
-  LegendDesign,
   LineDesign,
   LinkDesign,
   ListBoxDesign,
@@ -183,7 +153,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NavGroupDesign,
   NoticeDesign,
   PanelDesign,
-  ParagraphDesign,
   PdfPagesDesign,
   PdfThumbnailsDesign,
   PictureBoxDesign,
@@ -193,9 +162,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   RadioDesign,
   RepeaterDesign,
   RichTextEditorDesign,
-  RowDesign,
   SearchFieldDesign,
-  SectionHeaderDesign,
   SegmentedDesign,
   SelectDesign,
   SelectListDesign,
@@ -206,7 +173,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SlideDesign,
   SliderDesign,
   SpacerDesign,
-  SpanDesign,
   SplitViewDesign,
   StatTileDesign,
   StatusBarDesign,
@@ -220,12 +186,12 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TableRowDesign,
   TabsDesign,
   TerminalSurfaceDesign,
+  TextDesign,
   TextAreaDesign,
   ThrobberDesign,
   TimerDesign,
   ToolbarDesign,
   ToolbarSeparatorDesign,
-  ToolButtonDesign,
   ToolPaletteDesign,
   TreeDesign,
   VectorCanvasDesign,

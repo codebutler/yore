@@ -16,7 +16,7 @@ forms:
         Load: formLoad
     controls:
       - id: c_accentlabel
-        type: Label
+        type: Text
         name: accentLabel
         x: 10
         y: 14
@@ -86,7 +86,7 @@ forms:
         props:
           text: "&Snap windows to the grid"
       - id: c_waitlabel
-        type: Label
+        type: Text
         name: waitLabel
         x: 10
         y: 166
@@ -144,7 +144,7 @@ forms:
         props:
           text: "&Try an Alert"
       - id: c_status
-        type: Label
+        type: Text
         name: status
         x: 10
         y: 312

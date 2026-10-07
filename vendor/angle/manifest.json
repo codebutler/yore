@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "repository": "https://chromium.googlesource.com/angle/angle",
+  "commit": "6dab7c7e742b528fd52233d3cc926e61b1e7d70d",
+  "argsSha256": "18331cceaadbdb731cb52f10cf5eb59b5587440e1eced3a7cbc993f700290f6d",
+  "dependencies": {
+    "third_party/spirv-tools/src": "https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Tools@7db050bf022d203df651f8daa3e4542fdc2a8aea",
+    "third_party/spirv-headers/src": "https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Headers@daa093dd29aab8cbb6562b808370562f56e399fb",
+    "third_party/jsoncpp": "https://chromium.googlesource.com/chromium/src/third_party/jsoncpp@f62d44704b4da6014aa231cfc116e7fd29617d2a",
+    "third_party/jsoncpp/source": "https://chromium.googlesource.com/external/github.com/open-source-parsers/jsoncpp@42e892d96e47b1f6e29844cc705e148ec4856448",
+    "build": "https://chromium.googlesource.com/chromium/src/build.git@6bb98d0865c859a763b390c583fe7670516ce08d",
+    "buildtools": "https://chromium.googlesource.com/chromium/src/buildtools.git@0d39be5a3f129cf1f35e7812108a2184e2193315",
+    "testing": "https://chromium.googlesource.com/chromium/src/testing@224bb2459418e9a19aeb193a0df8935d2b685076",
+    "tools/clang": "https://chromium.googlesource.com/chromium/src/tools/clang.git@87b5008339057d77c0323472183178030bb4df41",
+    "third_party/zlib": "https://chromium.googlesource.com/chromium/src/third_party/zlib@8b3aa8a1cd7585c0c4c67351481227b046a662a0",
+    "third_party/abseil-cpp": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp@d8e483edd8b44da1845874ee84b42489589bb90f"
+  },
+  "gn": {
+    "url": "https://chrome-infra-packages.appspot.com/dl/gn/gn/mac-arm64/+/git_revision:e331ddb6e93389abfc75c611690bb82f5274029e",
+    "sha256": "790504cc8153dc1ffdeca83aae6cecf39b509f9c0b36b16dca7d7386ab476193",
+    "executableSha256": "3b5c56ca447afbd00719dbd5ecdfb71c7d0336cb643ab1615e6badfad173f98e"
+  },
+  "clang": {
+    "version": "llvmorg-23-init-19482-g53d18800-1",
+    "url": "https://commondatastorage.googleapis.com/chromium-browser-clang/Mac_arm64/clang-llvmorg-23-init-19482-g53d18800-1.tar.xz",
+    "sha256": "e96c5e31ddc2a6e841bcb0f7278ae82b3a581799904276e6f7673213c9748c27",
+    "objdump": {
+      "url": "https://commondatastorage.googleapis.com/chromium-browser-clang/Mac_arm64/llvmobjdump-llvmorg-23-init-19482-g53d18800-1.tar.xz",
+      "sha256": "b6c6c0b1b4147ba4d51603713d3ed21f88ee2f506ff07fb432b3444f1d323295"
+    }
+  },
+  "targets": [
+    "libEGL",
+    "libGLESv2"
+  ]
+}

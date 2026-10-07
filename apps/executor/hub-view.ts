@@ -22,15 +22,14 @@ import {
   FormRow,
   Icon,
   Img,
-  Label,
   ListRow,
   Panel,
-  Paragraph as Para,
   Select,
   StatusBar,
   TabbedPane,
   each,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
@@ -157,7 +156,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
     .child(
-      new Para("Switching window mode restarts any running Mac.")
+      new Text("Switching window mode restarts any running Mac.")
         .m(0)
         .size(12)
         .foreground(fg(0.55)),
@@ -187,7 +186,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .child(new Panel().section("monitor", "Desktop").child(desktopBody))
     .child(new Panel().section("cpu", "Engine").child(engineBody))
     .child(
-      new Para(
+      new Text(
         "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",
       )
         .m(0)
@@ -216,10 +215,10 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     (app) =>
       new ListRow({ leading: appGlyph(app.icon), borderBottom: true })
         .onClick(() => opts.onLaunch(app))
-        .children([new Label().grow().minW(0).text(app.name)]),
+        .children([new Text().grow().minW(0).text(app.name)]),
     list,
   );
-  const hint = new Para(
+  const hint = new Text(
     "Double-click a classic Mac application in your files, or pick one here — each runs on its own.",
   )
     .m(0)
@@ -238,7 +237,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
   const footer = new StatusBar().child(
-    new Label().text("Settings apply on next Mac launch").size(12).foreground(fg(0.55)),
+    new Text().text("Settings apply on next Mac launch").size(12).foreground(fg(0.55)),
   );
 
   const root = window;

@@ -87,6 +87,48 @@ export const ColorPickerDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "iconName",
+      label: "Icon",
+      description:
+        'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "",
+    },
+    {
+      key: "look",
+      label: "Look",
+      description:
+        'Sets the button\'s look: "standard", "ghost", "tool", "icon" or "iconLabel". A look\'s own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.',
+      kind: "enum",
+      options: [
+        {
+          value: "standard",
+          label: "Standard",
+        },
+        {
+          value: "ghost",
+          label: "Ghost",
+        },
+        {
+          value: "tool",
+          label: "Tool",
+        },
+        {
+          value: "icon",
+          label: "Icon",
+        },
+        {
+          value: "iconLabel",
+          label: "Icon Label",
+        },
+      ],
+      setter: "look",
+      reader: "getLook",
+      default: "standard",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

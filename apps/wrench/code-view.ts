@@ -20,13 +20,11 @@ import {
   CodeEditor,
   FormRow,
   Input,
-  Label,
   Segmented,
   Select,
   Spacer,
   Menu,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   computed,
   effect,
@@ -37,6 +35,8 @@ import {
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -302,7 +302,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // ── Fold buttons + Add Procedure ────────────────────────────────────────
   const readOnly = computed(() => store.running.get() || store.readOnly.get());
   const editorButton = (icon: string, tip: string, run: () => void) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -310,7 +311,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         run();
         editor.focus();
       });
-  const insertFile = new ToolButton()
+  const insertFile = new Button()
+    .look("tool")
     .icon("file-text")
     .tooltip("Insert File…")
     .ariaLabel("Insert File")
@@ -323,7 +325,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.focus();
     editor.insertAtCursor(text);
   }
-  const addProcedure = new ToolButton()
+  const addProcedure = new Button()
+    .look("tool")
     .icon("plus")
     .tooltip("Add Procedure…")
     .ariaLabel("Add Procedure")
@@ -331,7 +334,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // The IDE's commands that act on this file: View Object and the
   // debugger's, run through the IDE's own actions.
   const ideButton = (icon: string, tip: string, command: string) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(icon)
       .tooltip(tip)
       .ariaLabel(tip)
@@ -371,7 +375,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
-      new ToolButton()
+      new Button()
+        .look("tool")
         .icon("bookmark")
         .tooltip("Bookmarks")
         .ariaLabel("Bookmarks")
@@ -535,7 +540,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
             .onChange((value) => kind.set(value)),
           { labelWidth: 60 },
         ),
-        new Label("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
+        new Text("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
       ]);
     const ok = await customDialog({
       title: "Add Procedure",
@@ -552,7 +557,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || control) {
       await customDialog({
         title: "Add Procedure",
-        body: new Label(
+        body: new Text(
           control
             ? `"${text}" is a control on this form; name the procedure something else.`
             : `"${text}" is not a procedure name: start it with a lowercase letter.`,

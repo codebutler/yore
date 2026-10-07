@@ -14,7 +14,7 @@ modules:
       // given a formula (a Computed) follows it, and a Checkbox linked to a
       // Todo's done cell writes it back when ticked. Todo is the project's
       // Record (the Explorer's Records folder): its text and done are cells.
-      import "gui/toolkit" for Window, Column, Row, Input, Button, Checkbox, Label, Spacer
+      import "gui/toolkit" for Window, Box, Input, Button, Checkbox, Text, Spacer
       import "std/signal" for Signal
 
       class Main {
@@ -36,17 +36,17 @@ modules:
 
           // One row per Todo. A Todo kept in the list keeps its row (and its
           // tick); a new one gets a row of its own.
-          var list = Column.new().gap(4).each(todos) {|todo|
+          var list = Box.new().flow("column").gap(4).each(todos) {|todo|
             // The caption follows the text cell; the tick is linked both ways:
             // the cell drives it, and a tick writes the cell.
             var box = Checkbox.new().bindText(todo.text).linkChecked(todo.done)
             var remove = Button.new("Remove")
             remove.onClick {|e| todos.set(todos.value.where {|t| t != todo }.toList) }
-            return Row.new().gap(8).children([box, Spacer.new(), remove])
+            return Box.new().flow("row").gap(8).children([box, Spacer.new(), remove])
           }
 
           // A property given a formula follows it.
-          var left = Label.new()
+          var left = Text.new()
           left.text = Signal.computed {
             var n = todos.value.count {|t| !t.done.value }
             return n == 1 ? "1 thing left" : "%(n) things left"
@@ -56,10 +56,10 @@ modules:
           clear.onClick {|e| todos.set(todos.value.where {|t| !t.done.value }.toList) }
 
           Window.new().title("Todo").setBodySize(380, 300).children([
-            Column.new().p(12).gap(8).fill().children([
+            Box.new().flow("column").p(12).gap(8).fill().children([
               entry,
               list.grow().scrollY(),
-              Row.new().gap(8).children([left, Spacer.new(), clear])
+              Box.new().flow("row").gap(8).children([left, Spacer.new(), clear])
             ])
           ]).show()
         }

@@ -6,23 +6,7 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
-## LabeledToolButton (class is GhostButton, import "gui/bars")
-
-A toolbar button with its icon over its label — Archiver's Open/Extract strip, Machines' manager toolbar.
-
-- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon` over `label`.
-- `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon` over `label`.
-- `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon` over `label`.
-- `iconName` (Wren) — `iconName as String`. The glyph over the label.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph over the label.
-- `label` (Wren) — `label as String`. The label under the glyph (also its tooltip and accessible name).
-- `label=(_)` (Wren) — `label=(value as String)`. The label under the glyph (also its tooltip and accessible name).
-- `iconName(_)` → `gui/bars.LabeledToolButton.iconName` — `iconName(name as String)`. The glyph over the label.
-- `getIconName()` → `gui/bars.LabeledToolButton.getIconName` — `getIconName() as String`. The glyph over the label.
-- `label(_)` → `gui/bars.LabeledToolButton.label` — `label(text as String)`. The label under the glyph (also its tooltip and accessible name).
-- `getLabel()` → `gui/bars.LabeledToolButton.getLabel` — `getLabel() as String`. The label under the glyph.
-
-## StatusToggle (class is GhostButton, import "gui/bars")
+## StatusToggle (class is Button, import "gui/bars")
 
 A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.
 
@@ -36,9 +20,9 @@ The back/forward (and home) cluster of a browsing toolbar. Its buttons report `o
 
 - `static new()` (Wren) — `new()`. Makes the cluster.
 - `static new(_)` (Wren) — `new(opts as NavGroupOptions)`. Makes the cluster.
-- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as ToolButton (read-only)`. The Back button.
-- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as ToolButton (read-only)`. The Forward button.
-- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as ToolButton or Null (read-only)`. The Home button, or null.
+- `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn as Button (read-only)`. The Back button.
+- `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn as Button (read-only)`. The Forward button.
+- `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn as Button or Null (read-only)`. The Home button, or null.
 - `backEnabled` (Wren) — `backEnabled as Bool`. Enables or greys out Back.
 - `backEnabled=(_)` (Wren) — `backEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Enables or greys out Back.
 - `forwardEnabled` (Wren) — `forwardEnabled as Bool`. Enables or greys out Forward.
@@ -109,25 +93,6 @@ A bare tab strip over a body the caller owns. Its `value` is the selected tab's 
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/bars.Tabs.onChange` — `onChange(fn as Fn(TabsChangeEvent))`. Runs when the user selects another tab, with its value.
 
-## ToolButton (class is Button, import "gui/bars")
-
-A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes pressing it open an anchored menu, and the renderer draws the menu caret on it. `shortcut(hint)` adds the key to the tooltip.
-
-- `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
-- `static new(_)` (Wren) — `new(label as String)`. Makes a toolbar button, with a text label if one is given.
-- `iconName` (Wren) — `iconName as String`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `iconName(_)` → `gui/bars.ToolButton.iconName` — `iconName(name as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
-- `getIconName()` → `gui/bars.ToolButton.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
-- `shortcut()` → `gui/bars.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
-- `shortcut(_)` → `gui/bars.ToolButton.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
-- `menu(_)` → `gui/bars.ToolButton.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
-- `getMenu()` → `gui/bars.ToolButton.getMenu` — `getMenu() as Menu or Null`. The menu the button opens, or null.
-- `dropdown()` → `gui/bars.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
-- `noMenuCaret()` → `gui/bars.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
-
 ## ViewToggle (class is Box, import "gui/bars")
 
 The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
@@ -147,11 +112,6 @@ The bordered pair (or row) of icon buttons that switches a list between views �
 A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.
 
 - `static new()` (Wren) — `new()`. Makes an empty toolbar.
-
-## MenuButton (class is ToolButton, import "gui/bars")
-
-A labeled menubar item (File, Emulation, Help) that owns an anchored popup menu — `ToolButton.menu()` with a text label. Like a Win32 menubar item it draws no arrow: the label is the affordance, `hasPopup: "menu"` announces it, and the button stays held down while its menu is open. An icon-only menu button is a `ToolButton().icon(…).menu(…)`, whose caret the renderer draws because an icon alone does not say "menu".
-
 
 ## StatusBar (class is Box, import "gui/bars")
 
@@ -1150,7 +1110,8 @@ Geometry is in the frame of the item's parent (the surface when it has none). A 
 
 A flow container's layout — the toolkit's row/column box, closed.
 
-- `direction` — `direction as "row" or "column"`. Children side by side (`row`) or stacked (`column`).
+- `direction` — `direction as "row" or "column" or "grid"`. Children side by side (`row`), stacked (`column`) or in `columns` equal columns (`grid`).
+- `columns` — `columns as Num or Null`. A grid's column count.
 - `gap` — `gap as Num`. The space between children, in pixels.
 - `padding` — `padding as Num`. The space inside the container's edge, in pixels.
 - `justify` — `justify as "start" or "center" or "end" or "between" or "around"`. Where the children sit along the flow.
@@ -1772,7 +1733,7 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 - `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))`. Runs when the table's empty area is right-clicked.
 - `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
 
-## FileTile (class is Span, import "gui/lists")
+## FileTile (class is Text, import "gui/lists")
 
 A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
 
@@ -2022,17 +1983,17 @@ A selectable list row: leading and trailing slots around its content, the hover 
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
-- `direction` (Wren) — `direction as "row" or "column"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
-- `direction=(_)` (Wren) — `direction=(value as "row" or "column" or Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction` (Wren) — `direction as "column" or "row"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `direction=(_)` (Wren) — `direction=(value as "column" or "row" or Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
 - `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "row" or "column")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
-- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "row" or "column"`. Which way the rows stack.
-- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "row" or "column") or Computed(of "row" or "column") or (Fn() as "row" or "column"))`. Follows a signal with the direction.
+- `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "column" or "row")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
+- `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "column" or "row"`. Which way the rows stack.
+- `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Follows a signal with the direction.
 - `empty(_)` → `gui/lists.Repeater.empty` — `empty(text as String)`. Sets the note shown while there are no rows.
 - `getEmpty()` → `gui/lists.Repeater.getEmpty` — `getEmpty() as String`. The note shown while there are no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the note shown while there are no rows.
@@ -2745,7 +2706,7 @@ A cell was edited.
 
 A column or row was dragged to a new size.
 
-- `axis` — `axis as "row" or "column"`. "column" or "row".
+- `axis` — `axis as "column" or "row"`. "column" or "row".
 - `index` — `index as Num`. Its number, from 1.
 - `size` — `size as Num`. Its new size, in pixels.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
@@ -2828,7 +2789,7 @@ A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB
 - `static new()` (Wren) — `new()`. Makes a tile with its caption and figure.
 - `static new(_)` (Wren) — `new(label as String)`. Makes a tile with its caption and figure.
 - `static new(_,_)` (Wren) — `new(label as String, value as String)`. Makes a tile with its caption and figure.
-- `valueWidget` → `gui/status.StatTile.valueWidget` — `valueWidget as Label (read-only)`. The figure's label, for styling it.
+- `valueWidget` → `gui/status.StatTile.valueWidget` — `valueWidget as Text (read-only)`. The figure's label, for styling it.
 - `value` (Wren) — `value as String`. Shows `text` as the figure.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows `text` as the figure.
 - `value(_)` → `gui/status.StatTile.value` — `value(text as String)`. Shows `text` as the figure.
@@ -2871,7 +2832,7 @@ The YoreLink chip: while a document is shared, who hosts it and how many are her
 - `show(_)` → `gui/status.ShareStatus.show` — `show(info as ShareStatusInfo)`. Shows the chip for a session as `info` describes it.
 - `clear()` → `gui/status.ShareStatus.clear` — `clear()`. Hides the chip (nothing is shared).
 
-## EmptyState (class is Label, import "gui/status")
+## EmptyState (class is Text, import "gui/status")
 
 The dim, italic note an empty list or pane shows ("No tasks yet").
 
@@ -3025,43 +2986,11 @@ Fields that submit together: Enter in one of them raises onSubmit.
 - `static new()` (Wren) — `new()`. Makes an empty group.
 - `onSubmit(_)` → `gui/toolkit.FieldGroup.onSubmit` — `onSubmit(fn as Fn(FieldGroupSubmitEvent))`. The user submitted the group (Enter in one of its fields).
 
-## Grid (class is Widget, import "gui/toolkit")
-
-A grid of `columns` equal columns; its children fill it row by row.
-
-- `static new()` (Wren) — `new()`. Makes a grid of `columns` columns.
-- `static new(_)` (Wren) — `new(columns as Num)`. Makes a grid of `columns` columns.
-
-## Heading (class is Widget, import "gui/toolkit")
-
-A heading, level 1 (largest) to 6. Its level sets its size and weight from the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size` or `weight` set afterwards win.
-
-- `static new()` (Wren) — `new()`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_)` (Wren) — `new(level as 1 or 2 or 3 or 4 or 5 or 6)`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_,_)` (Wren) — `new(level as 1 or 2 or 3 or 4 or 5 or 6, text as String)`. Makes a heading of a level (1 to 6), with its text.
-- `level` (Wren) — `level as 1 or 2 or 3 or 4 or 5 or 6`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `level=(_)` (Wren) — `level=(value as 1 or 2 or 3 or 4 or 5 or 6)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `level(_)` → `gui/toolkit.Heading.level` — `level(value as 1 or 2 or 3 or 4 or 5 or 6)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
-- `getLevel()` → `gui/toolkit.Heading.getLevel` — `getLevel() as Int`. The heading's level, 1 to 6.
-
 ## Fieldset (class is Widget, import "gui/toolkit")
 
 A bordered group of related controls, with a Legend as its caption.
 
 - `static new()` (Wren) — `new()`. Makes an empty group.
-
-## Legend (class is Widget, import "gui/toolkit")
-
-The caption of a Fieldset.
-
-- `static new()` (Wren) — `new()`. Makes a caption.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption.
-
-## Article (class is Widget, import "gui/toolkit")
-
-A self-contained piece of reading — a post, a help page — as one column of text blocks.
-
-- `static new()` (Wren) — `new()`. Makes an empty article.
 
 ## Radio (class is CheckControl, import "gui/toolkit")
 
@@ -3070,14 +2999,6 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked as Bool)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value as String)`. Sets the name of the set this radio belongs to.
-
-## InlineCode (class is Widget, import "gui/toolkit")
-
-A run of code inside text, in the monospace face; `chip()` gives it a tinted box.
-
-- `static new()` (Wren) — `new()`. Makes inline code from its text (or runs).
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes inline code from its text (or runs).
-- `chip()` → `gui/toolkit.InlineCode.chip` — `chip()`. Draws it in a small tinted, bordered box.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -3166,11 +3087,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
 - `block()` → `gui/toolkit.Widget.block` — `block()`. Lays the children out top to bottom as blocks (no flex).
 - `inlineBlock()` → `gui/toolkit.Widget.inlineBlock` — `inlineBlock()`. Like `block`, but the widget flows inline like text.
-- `flow()` → `gui/toolkit.Widget.flow` — `flow()`. Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).
-- `floatSide()` → `gui/toolkit.Widget.floatSide` — `floatSide()`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
-- `floatSide(_)` → `gui/toolkit.Widget.floatSide` — `floatSide(side as "left" or "right")`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
-- `clearFloats()` → `gui/toolkit.Widget.clearFloats` — `clearFloats()`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
-- `clearFloats(_)` → `gui/toolkit.Widget.clearFloats` — `clearFloats(side as "left" or "right" or "both")`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
+- `textFlow()` → `gui/toolkit.Widget.textFlow` — `textFlow()`. Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).
+- `floatSide()` → `gui/toolkit.Widget.floatSide` — `floatSide()`. In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `floatSide(_)` → `gui/toolkit.Widget.floatSide` — `floatSide(side as "left" or "right")`. In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `clearFloats()` → `gui/toolkit.Widget.clearFloats` — `clearFloats()`. In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
+- `clearFloats(_)` → `gui/toolkit.Widget.clearFloats` — `clearFloats(side as "left" or "right" or "both")`. In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `getItems()` → `gui/toolkit.Widget.getItems` — `getItems() as "start" or "center" or "end" or "stretch" or "baseline"`. How the children line up across the row or column ("stretch" where none was set).
 - `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value as "auto" or "start" or "center" or "end" or "stretch" or "baseline")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
@@ -3520,45 +3441,53 @@ A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dim
 
 ## Box (class is Widget, import "gui/toolkit")
 
-A plain container for other widgets.
+A container for other widgets. Its `flow` lays them out: `free` (the default — they sit where they are placed, as blocks), `row` (left to right), `column` (top to bottom) or `grid` (`gridColumns` equal columns, filled row by row).
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
 - `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")`. Makes an empty box.
-
-## Column (class is Widget, import "gui/toolkit")
-
-A container that lays its children out top to bottom.
-
-- `static new()` (Wren) — `new()`. Makes an empty column.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the column (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the column (or, given false, none).
-- `bordered()` → `gui/toolkit.Column.bordered` — `bordered()`. Draws a thin border around the column (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Column.bordered` — `bordered(value as Bool)`. Draws a thin border around the column (or, given false, none).
-- `isBordered()` → `gui/toolkit.Column.isBordered` — `isBordered() as Bool`. Whether the column has a border.
-
-## Row (class is Widget, import "gui/toolkit")
-
-A container that lays its children out left to right.
-
-- `static new()` (Wren) — `new()`. Makes an empty row.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the row (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the row (or, given false, none).
-- `bordered()` → `gui/toolkit.Row.bordered` — `bordered()`. Draws a thin border around the row (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Row.bordered` — `bordered(value as Bool)`. Draws a thin border around the row (or, given false, none).
-- `isBordered()` → `gui/toolkit.Row.isBordered` — `isBordered() as Bool`. Whether the row has a border.
+- `flow` (Wren) — `flow as "free" or "row" or "column" or "grid"`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).
+- `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
+- `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
+- `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
+- `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
+- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
+- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
 
 ## Button (class is Widget, import "gui/toolkit")
 
 A push button: the user clicks it (or presses Enter or Space on it) to act.
 
-- `static new()` (Wren) — `new()`. Makes a button with a label.
-- `static new(_)` (Wren) — `new(labelOrRecipe as String)`. Makes a button with a label.
+- `static new()` (Wren) — `new()`. Makes a button with a caption.
+- `static new(_)` (Wren) — `new(label as String)`. Makes a button with a caption.
+- `look` (Wren) — `look as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `look=(_)` (Wren) — `look=(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `iconName` (Wren) — `iconName as String`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `look(_)` → `gui/toolkit.Button.look` — `look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
+- `getLook()` → `gui/toolkit.Button.getLook` — `getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. The button's look.
+- `iconName(_)` → `gui/toolkit.Button.iconName` — `iconName(name as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
+- `getIconName()` → `gui/toolkit.Button.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
+- `iconSize(_)` → `gui/toolkit.Button.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (the look's own size by default).
+- `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.
+- `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name as String, label as String)`. Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.
+- `shortcut()` → `gui/toolkit.Button.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `shortcut(_)` → `gui/toolkit.Button.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `menu(_)` → `gui/toolkit.Button.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
+- `getMenu()` → `gui/toolkit.Button.getMenu` — `getMenu() as Menu or Null`. The menu the button opens, or null.
+- `dropdown()` → `gui/toolkit.Button.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one.
+- `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
-- `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts an icon (and a label, if given) on the button.
-- `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name as String, label as String)`. Puts an icon (and a label, if given) on the button.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -3625,13 +3554,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## CodeBlock (class is Widget, import "gui/toolkit")
-
-A preformatted block of code or fixed-width text, in the monospace face.
-
-- `static new()` (Wren) — `new()`. Makes a block, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a block, with its text if one is given.
-
 ## PrintHost (class is Box, import "gui/toolkit")
 
 An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
@@ -3641,13 +3563,6 @@ An invisible place to build what is only for paper (a report, a listing): `print
 - `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
 - `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
 
-## FieldLabel (class is Widget, import "gui/toolkit")
-
-The caption of a form field.
-
-- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption, with its text if one is given.
-
 ## FormRow (class is Box, import "gui/toolkit")
 
 A form row: a fixed-width, right-aligned label beside one or more controls.
@@ -3656,7 +3571,7 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_)` (Wren) — `new(labelText as String)`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode))`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
-- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Label (read-only)`. The row's label, for styling it.
+- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Text (read-only)`. The row's label, for styling it.
 
 ## GroupBox (class is Widget, import "gui/toolkit")
 
@@ -3695,7 +3610,7 @@ A titled, bordered box that groups related content. `section(icon, title)` makes
 
 - `static new()` (Wren) — `new()`. Makes a panel, with a small caption title if one is given.
 - `static new(_)` (Wren) — `new(title as String)`. Makes a panel, with a small caption title if one is given.
-- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget as Label or Null (read-only)`. The title label, when the panel was made with a title.
+- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget as Text or Null (read-only)`. The title label, when the panel was made with a title.
 - `borderless()` → `gui/toolkit.Panel.borderless` — `borderless()`. Drops the border, tint and padding: the panel only groups.
 - `headerBand(_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
 - `headerBand(_,_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
@@ -3729,13 +3644,6 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
-## Paragraph (class is Widget, import "gui/toolkit")
-
-A paragraph of text.
-
-- `static new()` (Wren) — `new()`. Makes a paragraph with its text.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a paragraph with its text.
-
 ## SearchField (class is Box, import "gui/toolkit")
 
 A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.
@@ -3754,15 +3662,6 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `onEnter(_)` → `gui/toolkit.SearchField.onEnter` — `onEnter(fn as Fn(SearchFieldEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.SearchField.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.
-
-## SectionHeader (class is Label, import "gui/toolkit")
-
-The small uppercase caption over a group, a list or a panel section.
-
-- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
-- `static new(_)` (Wren) — `new(text as String)`. Makes a caption, with its text if one is given.
-- `divider()` → `gui/toolkit.SectionHeader.divider` — `divider()`. Adds a hairline under the caption.
-- `divider(_)` → `gui/toolkit.SectionHeader.divider` — `divider(color as Color)`. Adds a hairline under the caption.
 
 ## Spacer (class is Box, import "gui/toolkit")
 
@@ -4014,27 +3913,20 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn as Fn(MenuOpenEvent))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
 - `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn as Fn(MenuClickEvent))`. The item was picked, or its shortcut pressed.
 
-## Label (class is Widget, import "gui/toolkit")
+## Text (class is Widget, import "gui/toolkit")
 
-Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
+Text, in one of the toolkit's styles: a string, or runs composed like widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
 
-- `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes a label from its text: strings and runs, in order.
-- `labelFor(_)` → `gui/toolkit.Label.labelFor` — `labelFor(control as WidgetNode)`. Makes the label name a control: its access key (`&Name:`) moves the focus to that control.
-
-## Span (class is Widget, import "gui/toolkit")
-
-A run of text inside a line.
-
-- `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes a run of text from strings and runs, in order.
-
-## GhostButton (class is Button, import "gui/toolkit")
-
-A button with no chrome of its own: a row's inline action, a close glyph. Pair it with `reveal()` inside a `group()` row to show it on hover.
-
-- `static new()` (Wren) — `new()`. Makes a chromeless button, with a text label if one is given.
-- `static new(_)` (Wren) — `new(label as String)`. Makes a chromeless button, with a text label if one is given.
+- `static new()` (Wren) — `new()`. Makes text from its parts: strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
+- `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
+- `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
+- `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
+- `chip()` → `gui/toolkit.Text.chip` — `chip()`. Draws the text in a small tinted, bordered box (inline code as a chip).
+- `divider()` → `gui/toolkit.Text.divider` — `divider()`. Adds a hairline under the text (a section caption's rule).
+- `divider(_)` → `gui/toolkit.Text.divider` — `divider(color as Color)`. Adds a hairline under the text (a section caption's rule).
 
 ## Input (class is TextControl, import "gui/toolkit")
 
@@ -4081,19 +3973,6 @@ A floating panel hung from a rectangle — a picker, a note, a small form. It cl
 - `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
 - `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
-## IconButton (class is GhostButton, import "gui/toolkit")
-
-A standalone icon-only button, outside a toolbar.
-
-- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
-- `iconName` (Wren) — `iconName as String`. Swap the glyph — a toggle whose face shows its state.
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. Swap the glyph — a toggle whose face shows its state.
-- `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name as String)`. Swap the glyph — a toggle whose face shows its state.
-- `getIconName()` → `gui/toolkit.IconButton.getIconName` — `getIconName() as String`. The glyph it shows.
-- `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (16 by default).
-
 ## SplitView (class is Box, import "gui/toolkit")
 
 A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.
@@ -4123,13 +4002,6 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `getPosition()` → `gui/toolkit.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
 - `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 - `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
-
-## Bold (class is Widget, import "gui/toolkit")
-
-Bold text inside a line of text.
-
-- `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
-- `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes bold text from its text (or runs).
 
 ## Length (value, import "gui/toolkit")
 
@@ -4930,8 +4802,8 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() as String or Null`. The auto-hidden panel currently slid out, or null.
 - `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: one checkable item per registered panel (checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
 - `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() as Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
-- `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
-- `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `onLayoutChange(_)` → `gui/tools.DockLayout.onLayoutChange` — `onLayoutChange(fn as Fn(DockLayoutValue))`. The arrangement changed: a panel moved, opened, closed, floated, was pinned or resized.
 - `onPanelNeeded(_)` → `gui/tools.DockLayout.onPanelNeeded` — `onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
 

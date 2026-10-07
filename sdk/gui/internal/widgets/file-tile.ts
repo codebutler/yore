@@ -6,7 +6,7 @@
 
 import { Glyph, type GlyphSpec } from "./glyph.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { foregroundColor } from "./widget.ts";
 
 /** The badges a file tile shows on its glyph. */
@@ -48,7 +48,7 @@ const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
  * @wren-control icon=file size=80x64 min=40x40
  * @wren-category Lists
  */
-export class FileTile extends Span {
+export class FileTile extends Text {
   static {
     commitRename = (tile, commit) => commitIconGridLabelRename(tile.#label, commit);
   }
@@ -58,6 +58,7 @@ export class FileTile extends Span {
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
   constructor(title = "", spec: GlyphSpec | null = null, badges: FileTileBadges = {}) {
     super();
+    this.style("inline");
     this.#glyph = new Glyph(spec ?? "px-file", {
       box: 28,
       icon: 24,

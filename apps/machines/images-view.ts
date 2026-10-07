@@ -7,13 +7,13 @@
 
 import {
   Box,
-  Span,
   Icon,
   Button,
   EmptyState,
   foregroundColor as fg,
   successColor as success,
   each,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -37,8 +37,9 @@ function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle
 
   const list = each<InstalledImageRow>(rows, (row) => {
     const state = row.complete
-      ? new Span("Downloaded").foreground(success()).size(13)
-      : new Span(`Partial — ${fmtMem(row.bytesPresent)} of ${fmtMem(row.size)}`)
+      ? new Text("Downloaded").style("inline").foreground(success()).size(13)
+      : new Text(`Partial — ${fmtMem(row.bytesPresent)} of ${fmtMem(row.size)}`)
+          .style("inline")
           .opacity(0.7)
           .size(13);
     return new Box()
@@ -55,10 +56,10 @@ function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle
           .gap(2)
           .minW(0)
           .grow()
-          .child(new Span(row.name).weight(700).ellipsis())
+          .child(new Text(row.name).style("inline").weight(700).ellipsis())
           .child(state),
       )
-      .child(new Span(fmtMem(row.size)).flexNone().opacity(0.8).nowrap())
+      .child(new Text(fmtMem(row.size)).style("inline").flexNone().opacity(0.8).nowrap())
       .child(
         new Button()
           .text("Remove")

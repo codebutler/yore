@@ -22,11 +22,11 @@
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
-  Label,
   EngineSurface,
   type Widget,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   computed,
@@ -137,8 +137,8 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     canForward.set(history.canForward());
   }
 
-  const messageHeading = new Label().size(22).weight(600);
-  const messageBody = new Label().size(16);
+  const messageHeading = new Text().size(22).weight(600);
+  const messageBody = new Text().size(16);
   const messageView = new Box()
     .absolute()
     .inset(0)

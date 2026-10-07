@@ -12,11 +12,11 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 import {
   Canvas,
-  Span,
   Surface,
   foregroundColor,
   rgbColor,
   windowColor,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
@@ -73,7 +73,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   let previewWindow: Window | null = null;
   let popover: PreviewSurface | null = null;
-  let title: Span | null = null;
+  let title: Text | null = null;
   let thumbnail: Canvas | null = null;
   let stopPlacement: (() => void) | undefined;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,7 +96,8 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   const ensurePopover = () => {
     if (popover) return;
-    const titleWidget = new Span()
+    const titleWidget = new Text()
+      .style("inline")
       .size(13)
       .lineHeight(1.1)
       .foreground(foregroundColor(0.85))

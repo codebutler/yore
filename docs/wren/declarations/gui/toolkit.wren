@@ -354,66 +354,9 @@ class FieldGroup is Widget {
   onSubmit(fn as Fn(FieldGroupSubmitEvent))
 }
 
-// A grid of `columns` equal columns; its children fill it row by row.
-class Grid is Widget {
-  // Makes a grid of `columns` columns.
-  construct new()
-
-  // Makes a grid of `columns` columns.
-  construct new(columns as Num)
-}
-
-// A heading, level 1 (largest) to 6. Its level sets its size and weight from
-// the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size`
-// or `weight` set afterwards win.
-class Heading is Widget {
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new()
-
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new(level as 1 or 2 or 3 or 4 or 5 or 6)
-
-  // Makes a heading of a level (1 to 6), with its text.
-  construct new(level as 1 or 2 or 3 or 4 or 5 or 6, text as String)
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level as 1 or 2 or 3 or 4 or 5 or 6
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level=(value as 1 or 2 or 3 or 4 or 5 or 6)
-
-  // Sets the heading's level, 1 (largest) to 6, and with it the type scale's
-  // size and weight — unless `size` or `weight` has been set to something
-  // else.
-  level(value as 1 or 2 or 3 or 4 or 5 or 6) as Heading
-
-  // The heading's level, 1 to 6.
-  getLevel() as Int
-}
-
 // A bordered group of related controls, with a Legend as its caption.
 class Fieldset is Widget {
   // Makes an empty group.
-  construct new()
-}
-
-// The caption of a Fieldset.
-class Legend is Widget {
-  // Makes a caption.
-  construct new()
-
-  // Makes a caption.
-  construct new(text as String)
-}
-
-// A self-contained piece of reading — a post, a help page — as one column of
-// text blocks.
-class Article is Widget {
-  // Makes an empty article.
   construct new()
 }
 
@@ -428,19 +371,6 @@ class Radio is CheckControl {
 
   // Sets the name of the set this radio belongs to.
   group(value as String) as Radio
-}
-
-// A run of code inside text, in the monospace face; `chip()` gives it a
-// tinted box.
-class InlineCode is Widget {
-  // Makes inline code from its text (or runs).
-  construct new()
-
-  // Makes inline code from its text (or runs).
-  construct new(parts as String or Run or List(of String or Run))
-
-  // Draws it in a small tinted, bordered box.
-  chip() as InlineCode
 }
 
 // The base of every widget: its text, children, layout, colours and input
@@ -762,24 +692,24 @@ class Widget is WidgetNode {
   // beside it is narrowed to the room left. The box's height includes its
   // floats. Give each gap between children one margin (a renderer may not
   // collapse two).
-  flow() as Widget
+  textFlow() as Widget
 
-  // In a `flow()` container: sit against this side, out of the flow, with the
-  // text after it wrapping beside it; null puts it back in the flow.
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
   floatSide() as Widget
 
-  // In a `flow()` container: sit against this side, out of the flow, with the
-  // text after it wrapping beside it; null puts it back in the flow.
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
   floatSide(side as "left" or "right") as Widget
 
-  // In a `flow()` container: start below the earlier floats on these sides;
-  // null clears nothing. A float that clears its own side stacks under the
-  // float before it instead of beside it.
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
   clearFloats() as Widget
 
-  // In a `flow()` container: start below the earlier floats on these sides;
-  // null clears nothing. A float that clears its own side stacks under the
-  // float before it instead of beside it.
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
   clearFloats(side as "left" or "right" or "both") as Widget
 
   // Sets how the children line up across the row or column: "start",
@@ -1987,64 +1917,161 @@ class Overlay is Surface {
   onDismiss(fn as Fn(OverlayDismissEvent))
 }
 
-// A plain container for other widgets.
+// A container for other widgets. Its `flow` lays them out: `free` (the
+// default — they sit where they are placed, as blocks), `row` (left to
+// right), `column` (top to bottom) or `grid` (`gridColumns` equal columns,
+// filled row by row).
 class Box is Widget {
   // Makes an empty box.
   construct new()
 
   // Makes an empty box.
   construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
-}
 
-// A container that lays its children out top to bottom.
-class Column is Widget {
-  // Makes an empty column.
-  construct new()
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow as "free" or "row" or "column" or "grid"
 
-  // Draws a thin border around the column (or, given false, none).
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow=(value as "free" or "row" or "column" or "grid")
+
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns as Num
+
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns=(value as Num)
+
+  // Draws a thin border around the box (or, given false, none).
   bordered as Bool
 
-  // Draws a thin border around the column (or, given false, none).
+  // Draws a thin border around the box (or, given false, none).
   bordered=(value as Bool)
 
-  // Draws a thin border around the column (or, given false, none).
-  bordered() as Column
+  // Sets how the children are laid out: "free", "row", "column" or "grid".
+  flow(value as "free" or "row" or "column" or "grid") as Box
 
-  // Draws a thin border around the column (or, given false, none).
-  bordered(value as Bool) as Column
+  // How the children are laid out.
+  getFlow() as "free" or "row" or "column" or "grid"
 
-  // Whether the column has a border.
-  isBordered() as Bool
-}
+  // The number of equal columns a grid box has (1 by default).
+  gridColumns(value as Num) as Box
 
-// A container that lays its children out left to right.
-class Row is Widget {
-  // Makes an empty row.
-  construct new()
+  // The number of columns a grid box has.
+  getGridColumns() as Num
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered as Bool
+  // Draws a thin border around the box (or, given false, none).
+  bordered() as Box
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered=(value as Bool)
+  // Draws a thin border around the box (or, given false, none).
+  bordered(value as Bool) as Box
 
-  // Draws a thin border around the row (or, given false, none).
-  bordered() as Row
-
-  // Draws a thin border around the row (or, given false, none).
-  bordered(value as Bool) as Row
-
-  // Whether the row has a border.
+  // Whether the box has a border.
   isBordered() as Bool
 }
 
 // A push button: the user clicks it (or presses Enter or Space on it) to act.
 class Button is Widget {
-  // Makes a button with a label.
+  // Makes a button with a caption.
   construct new()
 
-  // Makes a button with a label.
-  construct new(labelOrRecipe as String)
+  // Makes a button with a caption.
+  construct new(label as String)
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look as "standard" or "ghost" or "tool" or "icon" or "iconLabel"
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look=(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName as String
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName=(value as String)
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu as Menu
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu=(value as Menu)
+
+  // Sets the button's look: "standard", "ghost", "tool", "icon" or
+  // "iconLabel". A look's own face (padding, border, hover) applies unless
+  // the caller has set that property; set the look before the caption and the
+  // glyph.
+  look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel") as Button
+
+  // The button's look.
+  getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"
+
+  // The glyph the button shows ("" for none). In the `tool` look it is the
+  // borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a
+  // `standard` button shows it before its caption.
+  iconName(name as String) as Button
+
+  // The glyph it shows ("" for none).
+  getIconName() as String
+
+  // Sets the glyph's size in pixels (the look's own size by default).
+  iconSize(px as Num) as Button
+
+  // Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a
+  // `standard` one becomes a tinted row of the glyph and `label`.
+  icon(name as String) as Button
+
+  // Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a
+  // `standard` one becomes a tinted row of the glyph and `label`.
+  icon(name as String, label as String) as Button
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut() as Button
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut(hint as String) as Button
+
+  // Pressing the button (click, Enter, Space or Down) opens this menu's
+  // items, anchored under it; pressing it again closes it. The menu is live:
+  // bind its items' state, or fill it from its `onOpen`, and the open menu
+  // shows the change. An icon-only tool button gets the renderer's corner
+  // caret; a labeled one (a menubar's File, Help) draws no arrow.
+  menu(menu as Menu) as Button
+
+  // The menu the button opens, or null.
+  getMenu() as Menu or Null
+
+  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
+  // the renderer draws a caret after the label, in right padding this
+  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
+  // (its corner caret is automatic), and a menubar item (File, Help) stays
+  // without one.
+  dropdown() as Button
+
+  // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner
+  // caret.
+  noMenuCaret() as Button
 
   // Sets what the button does in a form: "button" (nothing more), "submit" or
   // "reset".
@@ -2060,12 +2087,6 @@ class Button is Widget {
   // Gives the button a dialog's button face; `primary` marks the one Enter
   // presses.
   dialog(opts as DialogButtonOptions) as Button
-
-  // Puts an icon (and a label, if given) on the button.
-  icon(name as String) as Button
-
-  // Puts an icon (and a label, if given) on the button.
-  icon(name as String, label as String) as Button
 }
 
 // A box the user ticks and unticks, with a caption.
@@ -2235,15 +2256,6 @@ class TextControl is Widget {
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
 }
 
-// A preformatted block of code or fixed-width text, in the monospace face.
-class CodeBlock is Widget {
-  // Makes a block, with its text if one is given.
-  construct new()
-
-  // Makes a block, with its text if one is given.
-  construct new(text as String)
-}
-
 // An invisible place to build what is only for paper (a report, a listing):
 // `printContent` puts content in it and prints it without ever showing it.
 class PrintHost is Box {
@@ -2263,15 +2275,6 @@ class PrintHost is Box {
   clearContent() as PrintHost
 }
 
-// The caption of a form field.
-class FieldLabel is Widget {
-  // Makes a caption, with its text if one is given.
-  construct new()
-
-  // Makes a caption, with its text if one is given.
-  construct new(text as String)
-}
-
 // A form row: a fixed-width, right-aligned label beside one or more controls.
 class FormRow is Box {
   // Makes a row of `labelText` beside the control (or controls).
@@ -2287,7 +2290,7 @@ class FormRow is Box {
   construct new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)
 
   // The row's label, for styling it.
-  labelWidget as Label // read-only
+  labelWidget as Text // read-only
 }
 
 // A titled frame around related widgets. What it holds flows inside the
@@ -2361,7 +2364,7 @@ class Panel is Box {
   construct new(title as String)
 
   // The title label, when the panel was made with a title.
-  titleWidget as Label or Null // read-only
+  titleWidget as Text or Null // read-only
 
   // Drops the border, tint and padding: the panel only groups.
   borderless() as Panel
@@ -2462,15 +2465,6 @@ class Style {
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Style
 }
 
-// A paragraph of text.
-class Paragraph is Widget {
-  // Makes a paragraph with its text.
-  construct new()
-
-  // Makes a paragraph with its text.
-  construct new(text as String)
-}
-
 // A search box: a magnifier, a bare text field and a clear button. It keeps
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
@@ -2519,21 +2513,6 @@ class SearchField is Box {
   // A key went down or up in the box; the sample's `preventDefault` stops
   // what it would do, `consume` stops it reaching the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
-}
-
-// The small uppercase caption over a group, a list or a panel section.
-class SectionHeader is Label {
-  // Makes a caption, with its text if one is given.
-  construct new()
-
-  // Makes a caption, with its text if one is given.
-  construct new(text as String)
-
-  // Adds a hairline under the caption.
-  divider() as SectionHeader
-
-  // Adds a hairline under the caption.
-  divider(color as Color) as SectionHeader
 }
 
 // Empty space that grows to push its neighbours apart in a row or column.
@@ -3294,38 +3273,52 @@ class Menu {
   onClick(fn as Fn(MenuClickEvent))
 }
 
-// Text in a block: a string, or runs composed like widgets — `new
-// Label("Saved ", run("report.txt").bold(), " — ", run("3
+// Text, in one of the toolkit's styles: a string, or runs composed like
+// widgets — `new Text("Saved ", run("report.txt").bold(), " — ", run("3
 // warnings").color(Color.warning))`.
-class Label is Widget {
-  // Makes a label from its text: strings and runs, in order.
+class Text is Widget {
+  // Makes text from its parts: strings and runs, in order.
   construct new()
 
-  // Makes a label from its text: strings and runs, in order.
+  // Makes text from its parts: strings and runs, in order.
   construct new(parts as String or Run or List(of String or Run))
 
-  // Makes the label name a control: its access key (`&Name:`) moves the focus
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")
+
+  // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
+  // "caption", "legend", "section" or "heading1" to "heading6". The style's
+  // own typography applies unless the caller has set that property; set the
+  // style before the widget is shown, since a block/inline style decides how
+  // it is placed in its line.
+  style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6") as Text
+
+  // The text's style.
+  getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "legend" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"
+
+  // Makes the text name a control: its access key (`&Name:`) moves the focus
   // to that control.
-  labelFor(control as WidgetNode) as Label
-}
+  labelFor(control as WidgetNode) as Text
 
-// A run of text inside a line.
-class Span is Widget {
-  // Makes a run of text from strings and runs, in order.
-  construct new()
+  // Draws the text in a small tinted, bordered box (inline code as a chip).
+  chip() as Text
 
-  // Makes a run of text from strings and runs, in order.
-  construct new(parts as String or Run or List(of String or Run))
-}
+  // Adds a hairline under the text (a section caption's rule).
+  divider() as Text
 
-// A button with no chrome of its own: a row's inline action, a close glyph.
-// Pair it with `reveal()` inside a `group()` row to show it on hover.
-class GhostButton is Button {
-  // Makes a chromeless button, with a text label if one is given.
-  construct new()
-
-  // Makes a chromeless button, with a text label if one is given.
-  construct new(label as String)
+  // Adds a hairline under the text (a section caption's rule).
+  divider(color as Color) as Text
 }
 
 // A one-line text field.
@@ -3431,36 +3424,6 @@ class Popover is Widget {
   onDismiss(fn as Fn(PopoverDismissEvent))
 }
 
-// A standalone icon-only button, outside a toolbar.
-class IconButton is GhostButton {
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new()
-
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new(icon as String)
-
-  // Makes a button showing the glyph `icon`; `label` is its tooltip and
-  // accessible name.
-  construct new(icon as String, label as String)
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName as String
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName=(value as String)
-
-  // Swap the glyph — a toggle whose face shows its state.
-  iconName(name as String) as IconButton
-
-  // The glyph it shows.
-  getIconName() as String
-
-  // Sets the glyph's size in pixels (16 by default).
-  iconSize(px as Num) as IconButton
-}
-
 // A renderer-neutral, keyboard-accessible two-pane split. The divider is the
 // shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit
 // target. Pixel widths keep the legacy `yore-splitter.*` persistence
@@ -3550,15 +3513,6 @@ class SplitView is Box {
   // `legacyKey` is an older storage key to read once when the split's own is
   // empty (same "1"/"0" text).
   storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null
-}
-
-// Bold text inside a line of text.
-class Bold is Widget {
-  // Makes bold text from its text (or runs).
-  construct new()
-
-  // Makes bold text from its text (or runs).
-  construct new(parts as String or Run or List(of String or Run))
 }
 
 // A length: pixels, ems, characters, a percentage of the parent, a share of

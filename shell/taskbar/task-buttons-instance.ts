@@ -11,7 +11,6 @@ import {
   Button,
   Glyph,
   Icon,
-  Span,
   Box,
   computed,
   effect,
@@ -28,6 +27,7 @@ import {
   signal,
   Menu,
   Style,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
@@ -210,7 +210,13 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   }
 
   function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
-    const title = new Span().bindText(model.title).ellipsis().grow().minW(0).uppercase();
+    const title = new Text()
+      .style("inline")
+      .bindText(model.title)
+      .ellipsis()
+      .grow()
+      .minW(0)
+      .uppercase();
     const glyph = new Glyph(model.glyph.get(), {
       box: 14,
       icon: 14,
@@ -489,7 +495,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         if (switcherActiveModel) closeWindow(switcherActiveModel.win);
       });
     switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
-    const switcherTitle = new Span()
+    const switcherTitle = new Text()
+      .style("inline")
       .growAuto()
       .uppercase()
       .bindText(switcherLabel)
@@ -558,7 +565,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .cursor("pointer")
         .hover(new Style().background(accentColor(0.12)))
         .child(new Icon("grid-2x2").w(18).h(18).flexNone())
-        .child(new Span("Show desktop"))
+        .child(new Text("Show desktop").style("inline"))
         .onClick(() => {
           toggleShowDesktop();
           closeDrawer();
@@ -596,7 +603,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
             .foreground(accentColor(0.95))
             .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
           icon.own(effect(() => icon.spec(model.glyph.get())));
-          const label = new Span()
+          const label = new Text()
+            .style("inline")
             .bindText(model.title)
             .ellipsis()
             .grow()

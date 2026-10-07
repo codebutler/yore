@@ -9,7 +9,7 @@ import {
   type ConflictRow,
 } from "../../sdk/system/sync/internal/status.ts";
 import { openApp } from "../../sdk/system/apps.ts";
-import { Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
@@ -33,14 +33,14 @@ function renderBody(
   root.replaceChildren([]);
   root.flexCol().gap(10).padY(10).padX(12).font("VT323, monospace").size(14).minW(300);
 
-  const h = (text: string) => new Label().text(text).opacity(0.7).size(16);
+  const h = (text: string) => new Text().text(text).opacity(0.7).size(16);
 
   root.child(h("Transfers"));
   const active = transfers.filter(
     (t) => t.status === "active" || t.status === "done" || t.status === "error",
   );
   if (!active.length) {
-    root.child(new Label().text("No transfers right now.").opacity(0.75));
+    root.child(new Text().text("No transfers right now.").opacity(0.75));
   } else {
     for (const t of active.slice(0, 12)) {
       const arrow = t.direction === "upload" ? "↑" : "↓";
@@ -51,7 +51,7 @@ function renderBody(
             ? 100
             : 0;
       root.child(
-        new Label()
+        new Text()
           .text(
             `${arrow} ${t.path} — ${fmtBytes(t.bytesDone)}/${fmtBytes(t.bytesTotal)} (${pct}%) · ${t.peerName}`,
           )
@@ -62,15 +62,15 @@ function renderBody(
 
   root.child(h("Folders"));
   if (!shares.length) {
-    root.child(new Label().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
+    root.child(new Text().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
   } else {
     for (const s of shares) {
       const block = new Box()
         .borderTop(fg(0.15))
         .padT(6)
-        .child(new Label().text(`${s.name} → ${s.localRoot}`))
+        .child(new Text().text(`${s.name} → ${s.localRoot}`))
         .child(
-          new Label()
+          new Text()
             .opacity(0.75)
             .text(
               s.peers.length
@@ -80,7 +80,7 @@ function renderBody(
         );
       if (s.lastSyncAt) {
         block.child(
-          new Label().opacity(0.65).text(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`),
+          new Text().opacity(0.65).text(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`),
         );
       }
       root.child(block);
@@ -90,7 +90,7 @@ function renderBody(
   if (conflicts.length) {
     root.child(h("Conflicts"));
     for (const c of conflicts.slice(0, 8)) {
-      root.child(new Label().text(`${c.path} (from ${c.peerHostname})`));
+      root.child(new Text().text(`${c.path} (from ${c.peerHostname})`));
     }
   }
 

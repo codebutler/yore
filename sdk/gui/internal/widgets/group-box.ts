@@ -6,7 +6,7 @@
 
 import { Box } from "./box.ts";
 import { Fieldset } from "./fieldset.ts";
-import { Legend } from "./legend.ts";
+import { Text } from "./text.ts";
 import { Framed } from "./framed.ts";
 import { foregroundColor } from "./widget.ts";
 
@@ -28,13 +28,13 @@ import { foregroundColor } from "./widget.ts";
  * @wren-container
  */
 export class GroupBox extends Framed {
-  #legend: Legend;
+  #legend: Text;
   #face: Fieldset;
   #title = "";
 
   /** Makes a group box with a title. */
   constructor(title = "") {
-    const legend = new Legend().padX(4);
+    const legend = new Text().style("legend").padX(4);
     const face = new Fieldset()
       .absolute()
       .inset(0)

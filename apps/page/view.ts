@@ -14,9 +14,7 @@ import {
   Box,
   Color,
   ColorPicker,
-  Label,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   Spacer,
   Select,
@@ -30,6 +28,8 @@ import {
   type ShareStatusInfo,
   type Widget,
   Style,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -144,7 +144,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   // mousedown→preventDefault keeps the editor's selection alive when the button
   // is clicked (otherwise the click collapses it before execCommand runs).
   const cmdButton = ([cmd, glyph, tip]: [RichTextFormatCommand, string, string]) =>
-    new ToolButton()
+    new Button()
+      .look("tool")
       .icon(glyph)
       .tooltip(tip)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
@@ -153,7 +154,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       .onClick(() => opts.onCmd(cmd));
 
   const plainButton = (glyph: string, tip: string, fn: () => void) =>
-    new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
+    new Button().look("tool").icon(glyph).tooltip(tip).onClick(fn);
 
   const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => opts.onBlockStyle(v));
   const fontSel = new Select(FONT_OPTS)
@@ -200,7 +201,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(new Spacer())
     .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()));
 
-  const banner = new Label()
+  const banner = new Text()
     .statusRegion()
     .text("Read only — this file lives on another machine.")
     .padX(10)
@@ -223,10 +224,10 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(editor)
     .child(floatLayer);
 
-  const statusWords = new Label().text("0 words").foreground(fg(0.85));
-  const statusChars = new Label().text("0 chars").foreground(fg(0.85));
-  const statusRead = new Label().text("0 min").foreground(fg(0.85));
-  const statusPath = new Label().text("").foreground(fg(0.55)).clip();
+  const statusWords = new Text().text("0 words").foreground(fg(0.85));
+  const statusChars = new Text().text("0 chars").foreground(fg(0.85));
+  const statusRead = new Text().text("0 min").foreground(fg(0.85));
+  const statusPath = new Text().text("").foreground(fg(0.55)).clip();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const counts = new Box().flexRow().gap(12).children([statusWords, statusChars, statusRead]);
   // Classic layout: counts left, path pushed to the right (space-between).

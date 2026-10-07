@@ -21,7 +21,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
   wire: "gui/tools.DocumentLayout",
   description:
     "Document tabs in a grid of groups that split side by side or stacked, as in an editor: the app owns the tab list (`tabs`) and every close (a request), the layout owns where each tab sits (`value`). A tab dragged to a group's edge, or split from its menu, starts a new group; each tab's pane is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving with its tab, while it is hidden.",
-  docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/tools" for DocumentLayout\nvar layout = DocumentLayout.new()\nlayout.onPaneNeeded {|e| layout.paneContent(e.id, Label.new("Page %(e.id)")) }\nlayout.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two"}])\nlayout.splitTab("b", "right")\nSystem.print(layout.groups().count) //> 2\n```',
+  docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/tools" for DocumentLayout\nvar layout = DocumentLayout.new()\nlayout.onPaneNeeded {|e| layout.paneContent(e.id, Text.new("Page %(e.id)")) }\nlayout.tabs([{"id": "a", "title": "One"}, {"id": "b", "title": "Two"}])\nlayout.splitTab("b", "right")\nSystem.print(layout.groups().count) //> 2\n```',
   extends: Box,
   constructors: {
     new: ctor(

@@ -107,6 +107,74 @@ export const FileTileDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "style",
+      label: "Style",
+      description:
+        'Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "legend", "section" or "heading1" to "heading6". The style\'s own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.',
+      kind: "enum",
+      options: [
+        {
+          value: "body",
+          label: "Body",
+        },
+        {
+          value: "inline",
+          label: "Inline",
+        },
+        {
+          value: "bold",
+          label: "Bold",
+        },
+        {
+          value: "code",
+          label: "Code",
+        },
+        {
+          value: "codeBlock",
+          label: "Code Block",
+        },
+        {
+          value: "caption",
+          label: "Caption",
+        },
+        {
+          value: "legend",
+          label: "Legend",
+        },
+        {
+          value: "section",
+          label: "Section",
+        },
+        {
+          value: "heading1",
+          label: "Heading1",
+        },
+        {
+          value: "heading2",
+          label: "Heading2",
+        },
+        {
+          value: "heading3",
+          label: "Heading3",
+        },
+        {
+          value: "heading4",
+          label: "Heading4",
+        },
+        {
+          value: "heading5",
+          label: "Heading5",
+        },
+        {
+          value: "heading6",
+          label: "Heading6",
+        },
+      ],
+      setter: "style",
+      reader: "getStyle",
+      default: "body",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -122,6 +190,18 @@ export const FileTileDesign: DesignerControl = {
       kind: "text",
       setter: "title",
       reader: "getTitle",
+      default: {
+        name: true,
+      },
+    },
+    {
+      key: "text",
+      label: "Text",
+      description:
+        "Sets the text: a string, or runs. Text that labels a control (`labelFor`) reads an `&` before a letter or digit as its access key: `&Name:` underlines the N, and Alt+N moves the focus to the control. `&&` is an ampersand; any other text shows its `&` as written.",
+      kind: "text",
+      setter: "text",
+      reader: "getText",
       default: {
         name: true,
       },

@@ -9,7 +9,6 @@
 
 import {
   Box,
-  Span,
   Button,
   Input,
   Select,
@@ -17,6 +16,7 @@ import {
   FormRow,
   Panel,
   foregroundColor as fg,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -125,9 +125,11 @@ function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsView
       .padX(10)
       .padY(8)
       .child(
-        new Span(
+        new Text(
           "Guest disk writes are kept in a per-machine overlay. Reset discards that overlay and the saved state, restoring the pristine base image.",
-        ).opacity(0.85),
+        )
+          .style("inline")
+          .opacity(0.85),
       )
       .child(
         new Button()

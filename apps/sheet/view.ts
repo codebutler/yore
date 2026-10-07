@@ -7,11 +7,9 @@
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
-  Label,
   Input,
   Sheet,
   Toolbar,
-  ToolButton,
   ToolbarSeparator,
   Spacer,
   StatusBar,
@@ -26,6 +24,8 @@ import {
   type Window,
   Box,
   Style,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
@@ -80,11 +80,12 @@ export interface SheetViewHandle {
 export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
-  const buttons: ToolButton[] = [];
+  const buttons: Button[] = [];
 
   // A toolbar toggle whose pressed state tracks the active cell's style/format.
   const toggleButton = (id: string, glyph: string, tip: string, fire: () => void) => {
-    const b = new ToolButton()
+    const b = new Button()
+      .look("tool")
       .icon(glyph)
       .tooltip(tip)
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
@@ -95,14 +96,14 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     return b;
   };
   const plainButton = (glyph: string, tip: string, fire: () => void) => {
-    const b = new ToolButton().icon(glyph).tooltip(tip).onClick(fire);
+    const b = new Button().look("tool").icon(glyph).tooltip(tip).onClick(fire);
     buttons.push(b);
     return b;
   };
 
   // Cell-ref readout — the classic `.sheet-cellref` face. Flex centers the
   // line box; a fixed height alone leaves the glyphs sitting on the top edge.
-  const cellRef = new Label()
+  const cellRef = new Text()
     .text("A1")
     .minW(48)
     .padX(6)
@@ -139,7 +140,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
 
   // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.
-  const fxLabel = new Label()
+  const fxLabel = new Text()
     .text("fx")
     .w(36)
     .flexRow()
@@ -170,7 +171,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .borderBottom(accentColor(0.3))
     .children([fxLabel, formula]);
 
-  const banner = new Label()
+  const banner = new Text()
     .text("Read only — this file lives on another machine.")
     .padX(10)
     .padY(4)
@@ -182,8 +183,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   // The Sheet widget owns the grid and its interaction surface.
   const sheet = new Sheet().grow().minW(0).minH(0);
 
-  const statusSummary = new Label().text("").foreground(foregroundColor(0.85));
-  const statusPath = new Label().text("").foreground(foregroundColor(0.55)).ellipsis();
+  const statusSummary = new Text().text("").foreground(foregroundColor(0.85));
+  const statusPath = new Text().text("").foreground(foregroundColor(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);

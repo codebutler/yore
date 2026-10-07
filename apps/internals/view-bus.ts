@@ -6,7 +6,6 @@
 
 import {
   Box,
-  Label,
   StatusBar,
   EmptyState,
   Tabs,
@@ -22,6 +21,7 @@ import {
   type ReadSignal,
   type Signal,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onAny, snapshotProperties, debug as busDebug } from "../../sdk/system/bus.ts";
 import {
@@ -173,9 +173,9 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
     .padY(2)
     .items("baseline")
     .nowrap()
-    .child(new Label().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Text().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
-      new Label()
+      new Text()
         .size(12)
         .uppercase()
         .letterSpacing(0.06)
@@ -183,8 +183,8 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
         .foreground(evt.kind === "property" ? accent(0.85) : fg(0.55))
         .text(evt.kind === "property" ? "prop" : "sig"),
     )
-    .child(new Label().foreground(fg(0.95)).weight(600).text(evt.topic))
-    .child(new Label().foreground(fg(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
+    .child(new Text().foreground(fg(0.95)).weight(600).text(evt.topic))
+    .child(new Text().foreground(fg(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
 }
 
 function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
@@ -244,9 +244,9 @@ function buildPropRow(
     () => selectedTopic.set(topic),
   )
     .padY(4)
-    .child(new Label().foreground(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
+    .child(new Text().foreground(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
     .child(
-      new Label()
+      new Text()
         .foreground(fg(0.7))
         .size(13)
         .clip()

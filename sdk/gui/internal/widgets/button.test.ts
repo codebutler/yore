@@ -9,7 +9,7 @@ const modifiers = { shift: true, alt: false, ctrl: true, meta: false };
 
 test("Button keeps semantic labels distinct from paint recipes", () => {
   const labeled = new Button("Save");
-  const ghost = new Button("ghost-button");
+  const ghost = new Button().look("ghost");
 
   expect(labeled.state.content.text).toBe("Save");
   expect(labeled.state.paint.recipe).toBe("button");
@@ -103,4 +103,42 @@ test("Widget hideScrollbar uses the typed hidden scrollbar paint state", () => {
   const button = new Button("Scroll").hideScrollbar();
 
   expect(button.state.paint.scrollbar).toBe("none");
+});
+
+test("a look sets the face and takes it back; the caller's own settings stay", () => {
+  const tool = new Button("Start").look("tool").icon("play").shortcut("F5").tooltip("Start");
+  expect(tool.getLook()).toBe("tool");
+  expect(tool.state.paint.recipe).toBe("tool-button");
+  expect(tool.getIconName()).toBe("play");
+  expect(tool.state.content.tooltip).toBe("Start (F5)");
+  expect(tool.childNodes).toHaveLength(1);
+
+  const icon = new Button("Refresh").look("icon").iconName("reload");
+  expect(icon.state.content.text).toBe("");
+  expect(icon.state.content.tooltip).toBe("Refresh");
+  expect(icon.state.semantics.label).toBe("Refresh");
+  expect(icon.state.layout.minWidth).toEqual({ unit: "px", value: 28 });
+
+  const labeled = new Button("Open").look("iconLabel").iconName("folder");
+  expect(labeled.childNodes.map((c) => c.state.content.text)).toEqual([undefined, "Open"]);
+  expect(labeled.state.layout.mode).toBe("column");
+
+  const back = new Button("x").look("icon").look("standard");
+  expect(back.state.paint.recipe).toBe("button");
+  expect(back.state.layout.minWidth).toBeUndefined();
+  expect(back.state.content.text).toBe("x");
+
+  const kept = new Button("x").minW(40).look("icon").look("ghost");
+  expect(kept.state.layout.minWidth).toEqual({ unit: "px", value: 40 });
+  expect(kept.state.paint.recipe).toBe("ghost-button");
+});
+
+test("a glyph given after the tool look is taken back with it", () => {
+  const late = new Button("x").look("tool").iconName("play").look("standard");
+  expect(late.state.paint.recipe).toBe("button");
+  expect(late.state.layout.padding).toBeUndefined();
+  expect(late.state.paint.border).toBeUndefined();
+  expect(late.state.paint.background).toBeUndefined();
+  expect(late.state.paint.states?.hover).toBeUndefined();
+  expect(late.getIconName()).toBe("play");
 });

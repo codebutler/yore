@@ -10,9 +10,7 @@
 import {
   Box,
   FormRow,
-  GhostButton,
   Input,
-  Label,
   Select,
   TabbedPane,
   TextArea,
@@ -25,6 +23,7 @@ import {
   signal,
   type ReadSignal,
   type Widget,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
   APP_KINDS,
@@ -92,7 +91,7 @@ export function projectPropertiesBody(
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 110, labelAlign: "left", gap: 8, align: "center" });
   const note = (text: string) =>
-    new Label(text).size(12).foreground(fg(0.6)).maxW(NOTE_WIDTH).preWrap();
+    new Text(text).size(12).foreground(fg(0.6)).maxW(NOTE_WIDTH).preWrap();
 
   // ── General ──────────────────────────────────────────────────────────
   const name = new Input()
@@ -267,7 +266,8 @@ export function projectPropertiesBody(
         field(r, "label", 120, "New menu label", "Sticky Note"),
         field(r, "type", 80, "File type", "note"),
         field(r, "defaultName", 120, "New file name", "Untitled note"),
-        new GhostButton()
+        new Button()
+          .look("ghost")
           .icon("close")
           .tooltip("Remove this row")
           .ariaLabel("Remove this row")
@@ -342,7 +342,8 @@ export function projectPropertiesBody(
     return input;
   };
   const removeRow = (list: typeof verbRows, r: ScriptRow) =>
-    new GhostButton()
+    new Button()
+      .look("ghost")
       .icon("close")
       .tooltip("Remove this row")
       .ariaLabel("Remove this row")
@@ -399,14 +400,14 @@ export function projectPropertiesBody(
     new FormRow(label, content, { labelWidth: 70, labelAlign: "left", gap: 8, align: "start" });
 
   const problem = computed(() => paramsProblem.get() ?? appSpecProblem(app.get()));
-  const error = new Label("")
+  const error = new Text("")
     .size(12)
     .foreground(dangerColor())
     .maxW(NOTE_WIDTH)
     .preWrap()
     .bindText(computed(() => problem.get() ?? ""))
     .bindVisible(computed(() => problem.get() !== null));
-  const scriptingError = new Label("")
+  const scriptingError = new Text("")
     .size(12)
     .foreground(dangerColor())
     .maxW(NOTE_WIDTH)
@@ -601,7 +602,7 @@ export function projectPropertiesBody(
       note(
         "A shared document's invite opens with the app's URL scheme (App ▸ Scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",
       ),
-      new Label("")
+      new Text("")
         .size(12)
         .foreground(dangerColor())
         .maxW(NOTE_WIDTH)

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { canvasSkiaSurface, claimCanvasSkia } from "../../gui/canvas-surface.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -19,7 +19,7 @@ const kit = await init({
 function fixture() {
   const canvas = new Canvas().backing(4, 3).w(4).h(3).pixelated();
   claimCanvasSkia(canvas);
-  const root = new Column().w(4).h(3).child(canvas);
+  const root = new Box().flow("column").w(4).h(3).child(canvas);
   const surface = kit.MakeSurface(4, 3)!;
   const text = new SkiaText(kit, {
     ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
@@ -160,5 +160,38 @@ test("unsupported commands fail without claiming a Skia Canvas surface", () => {
     }),
   ).toThrow("does not support request-pointer-lock");
   expect(current.tree.canvasSurfaces.size).toBe(owned);
+  current.dispose();
+});
+
+test("host image ingress paints directly and consumes images on replacement and retirement", async () => {
+  const current = fixture();
+  const source = kit.MakeSurface(8, 6)!;
+  source.getCanvas().clear(kit.parseColorString("#cc2244"));
+  const image = source.makeImageSnapshot();
+  source.dispose();
+  const canvas = current.tree.canvasSurface(current.canvas.id);
+  canvas.presentImage(image);
+  expect(current.invalidations()).toBe(1);
+  const frame = current.frame();
+  for (let offset = 0; offset < frame.length; offset += 4)
+    expect(frame.slice(offset, offset + 4)).toEqual([204, 34, 68, 255]);
+  let releases = 0;
+  const owned = image.delete.bind(image);
+  image.delete = () => {
+    releases++;
+    owned();
+  };
+  current.root.remove(current.canvas);
+  await Promise.resolve();
+  expect(releases).toBe(1);
+  let rejectedReleases = 0;
+  expect(() =>
+    canvas.presentImage({
+      delete() {
+        rejectedReleases++;
+      },
+    } as never),
+  ).toThrow("stale");
+  expect(rejectedReleases).toBe(1);
   current.dispose();
 });

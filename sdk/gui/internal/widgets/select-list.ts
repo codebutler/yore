@@ -16,7 +16,7 @@ import {
 } from "../../../std/signal.ts";
 import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
-import { Span } from "./span.ts";
+import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
 /** One row of a SelectList: its id, its label, and what else it shows. */
@@ -54,10 +54,10 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
 
 class SelectListRow<T extends string | number> extends Box {
   readonly #item: ReturnType<typeof signal<SelectListItem<T>>>;
-  readonly #label = new Span().ellipsis().minW(0);
+  readonly #label = new Text().style("inline").ellipsis().minW(0);
   #leading: WidgetNode | null = null;
-  #detail: Span | null = null;
-  #shortcut: Span | null = null;
+  #detail: Text | null = null;
+  #shortcut: Text | null = null;
   #runs = false;
   #muted = false;
 
@@ -102,8 +102,8 @@ class SelectListRow<T extends string | number> extends Box {
           this.#label.replaceChildren(
             labelRuns(next.label, next.marks).map((run) =>
               run.marked
-                ? new Span(run.text).weight("bold").foreground(accentColor())
-                : new Span(run.text),
+                ? new Text(run.text).style("inline").weight("bold").foreground(accentColor())
+                : new Text(run.text).style("inline"),
             ),
           );
         } else {
@@ -132,7 +132,12 @@ class SelectListRow<T extends string | number> extends Box {
       return;
     }
     if (!this.#detail) {
-      this.#detail = new Span().size(12).foreground(foregroundColor(0.5)).flexNone().nowrap();
+      this.#detail = new Text()
+        .style("inline")
+        .size(12)
+        .foreground(foregroundColor(0.5))
+        .flexNone()
+        .nowrap();
       // The label takes the room between; the detail sits at the right,
       // before a key hint.
       this.#label.grow();
@@ -150,7 +155,8 @@ class SelectListRow<T extends string | number> extends Box {
       return;
     }
     if (!this.#shortcut) {
-      this.#shortcut = new Span()
+      this.#shortcut = new Text()
+        .style("inline")
         .size(12)
         .foreground(foregroundColor(0.55))
         .flexNone()

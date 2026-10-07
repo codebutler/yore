@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolveSizing, Sizing, type SizingContext } from "./sizing.ts";
 import { Box } from "./internal/widgets/box.ts";
-import { Label } from "./internal/widgets/label.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../platform/renderer/scene-layout.ts";
@@ -115,7 +115,7 @@ const environment: SceneLayoutEnvironment = {
   }),
 };
 
-function laidOut(root: Box, widgets: readonly Box[] | readonly Label[]) {
+function laidOut(root: Box, widgets: readonly Box[] | readonly Text[]) {
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
@@ -131,7 +131,7 @@ function laidOut(root: Box, widgets: readonly Box[] | readonly Label[]) {
 
 test("layout: Fill siblings share a row's free space; Hug takes its text; Fixed its size", () => {
   const fixed = new Box().widthSizing(Sizing.fixed(100)).heightSizing(Sizing.fixed(20));
-  const hug = new Label("abcd").widthSizing("hug").heightSizing("hug");
+  const hug = new Text("abcd").widthSizing("hug").heightSizing("hug");
   const a = new Box().widthSizing("fill").heightSizing("fill");
   const b = new Box().widthSizing(Sizing.fill({ share: 2 })).heightSizing(Sizing.fixed(10));
   const root = new Box().flexRow().items("start").gap(10).w(500).h(60);
@@ -155,8 +155,8 @@ test("layout: min and max clamp Fill", () => {
 });
 
 test("layout: a Hug container sizes to its children; nested Fill fills a Fill column", () => {
-  const button1 = new Label("one").widthSizing("hug").heightSizing("hug");
-  const button2 = new Label("three").widthSizing("hug").heightSizing("hug");
+  const button1 = new Text("one").widthSizing("hug").heightSizing("hug");
+  const button2 = new Text("three").widthSizing("hug").heightSizing("hug");
   const buttons = new Box().flexRow().gap(4).p(2).widthSizing("hug").heightSizing("hug");
   buttons.children([button1, button2]);
   const field = new Box().widthSizing("fill").heightSizing(Sizing.fixed(24));
@@ -174,7 +174,7 @@ test("layout: a Hug container sizes to its children; nested Fill fills a Fill co
 });
 
 test("layout: a Fill child of a Hug row Hugs instead of collapsing", () => {
-  const text = new Label("hello").widthSizing("fill").heightSizing("hug");
+  const text = new Text("hello").widthSizing("fill").heightSizing("hug");
   const hugRow = new Box().flexRow().widthSizing("hug").heightSizing("hug");
   hugRow.child(text);
   const root = new Box().flexRow().items("start").w(300).h(100);

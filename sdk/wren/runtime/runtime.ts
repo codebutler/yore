@@ -104,7 +104,7 @@ import {
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
 import { onWindowBlur } from "../../platform/input.ts";
-import { Box, Label } from "../../gui/toolkit.ts";
+import { Box, Text } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
@@ -2586,7 +2586,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
     const choice = await customDialog({
       title: `${titleFor()} — Run-time error`,
-      body: new Label(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`)
+      body: new Text(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`)
         .preWrap()
         .maxW(420),
       okLabel: "End",
@@ -3442,7 +3442,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         : `In ${whereStopped(next)}${loc}.`;
       const choice = await customDialog({
         title: `${titleFor()} — Run-time error`,
-        body: new Label(`${next.message ?? "Error"}\n\n${where}`).preWrap().maxW(420),
+        body: new Text(`${next.message ?? "Error"}\n\n${where}`).preWrap().maxW(420),
         okLabel: "End",
         cancel: false,
         extraButtons: [

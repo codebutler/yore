@@ -8,7 +8,6 @@ import {
   Button,
   CodeEditor,
   EmptyState,
-  Label,
   SelectList,
   Tree,
   computed,
@@ -20,6 +19,7 @@ import {
   type Signal,
   type TreeNode,
   type Window,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import { root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
@@ -193,7 +193,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: CodeEditor } 
     result.set(await opts.evaluate(expression));
     stamp.set(stamp.get() + 1);
   }
-  const value = new Label()
+  const value = new Text()
     .bindText(
       computed(() => {
         const r = result.get();
@@ -239,7 +239,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: CodeEditor } 
         .children([input, new Button("Evaluate").onClick(() => void run())]),
       value,
       tree,
-      new Label("Evaluating runs the code: a method or property the expression calls really runs.")
+      new Text("Evaluating runs the code: a method or property the expression calls really runs.")
         .size(12)
         .foreground(fg(0.55)),
     ]);

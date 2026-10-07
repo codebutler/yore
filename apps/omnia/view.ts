@@ -15,10 +15,7 @@
 
 import {
   Box,
-  Label,
-  Span,
   StatusBar,
-  GhostButton,
   ListRow,
   Input,
   NavGroup,
@@ -35,6 +32,8 @@ import {
   transparentColor as transparent,
   windowColor as bgWindow,
   Style,
+  Text,
+  Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -197,7 +196,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .borderBottom(fg(0.15));
   for (const L of LETTERS) {
     letters.child(
-      new GhostButton()
+      new Button()
+        .look("ghost")
         .text(L)
         .growAuto()
         .minW(18)
@@ -250,7 +250,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
           .boxBorder()
           .lineHeight(px(17))
           .ellipsis()
-          .child(new Span(entry.label).ellipsis()),
+          .child(new Text(entry.label).style("inline").ellipsis()),
       );
     })
     .grow();
@@ -332,7 +332,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     });
   }
 
-  const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
+  const statusbar = new StatusBar().flexNone().child(new Text().bindText(status));
 
   const root = cx.window;
   root.fill().background(bgWindow()).child(toolbar).child(main).child(statusbar);

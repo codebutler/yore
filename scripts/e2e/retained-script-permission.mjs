@@ -27,11 +27,11 @@ try {
     await page.evaluate(async () => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
       return {
-        constructorName: toolkit.Bold.name,
-        oldAliasPresent: "RBold" in toolkit,
+        constructorName: new toolkit.Text().style("bold").getStyle(),
+        oldAliasPresent: "Bold" in toolkit,
       };
     }),
-    { constructorName: "Bold", oldAliasPresent: false },
+    { constructorName: "bold", oldAliasPresent: false },
   );
 
   const onceId = `permission-once-${Date.now().toString(36)}`;

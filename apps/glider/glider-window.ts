@@ -20,7 +20,7 @@
 
 import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
-import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, hexColor as hex, rgbColor as rgb, Text } from "../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
@@ -106,9 +106,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
       return;
     }
     overlay
-      .child(new Label().text(title).size(42).letterSpacing(0.04))
+      .child(new Text().text(title).size(42).letterSpacing(0.04))
       .child(
-        new Label()
+        new Text()
           .text(sub ?? "")
           .size(18)
           .foreground(rgb(255, 255, 255, 0.8)),

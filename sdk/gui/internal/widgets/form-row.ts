@@ -2,7 +2,7 @@
 
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
-import { Label } from "./label.ts";
+import { Text } from "./text.ts";
 import { autoLength } from "./widget.ts";
 
 /** How a form row lays out its label and controls. */
@@ -34,7 +34,7 @@ export interface FormRowOptions {
  */
 export class FormRow extends Box {
   /** The row's label, for styling it. */
-  readonly labelWidget: Label;
+  readonly labelWidget: Text;
 
   /** Makes a row of `labelText` beside the control (or controls). */
   constructor(
@@ -46,7 +46,7 @@ export class FormRow extends Box {
     this.flexRow().gap(opts.gap ?? 8);
     if (opts.align) this.items(opts.align);
     if (opts.justify) this.justify(opts.justify);
-    this.labelWidget = new Label(labelText)
+    this.labelWidget = new Text(labelText)
       .flexNone()
       .textAlign(opts.labelAlign ?? "right")
       .w(opts.labelWidth === "auto" ? autoLength() : (opts.labelWidth ?? 64));

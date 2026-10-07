@@ -104,8 +104,26 @@ async function rememberSdl(cache, sdl) {
 test("plain launch discovers a completed verified default SDL install without an FFI manifest", async () => {
   const { home, launch, sdl } = await setup();
   await installSdl(sdl);
-  expect(await resolveNativeDesktopSetup(launch, home)).toEqual({ sdl, skiaManifest: {} });
+  const resolved = await resolveNativeDesktopSetup(launch, home);
+  expect(resolved).toMatchObject({ sdl, skiaManifest: {}, angleCache: null });
+  // ANGLE is optional: an unbuilt default is a note, never a failure.
+  expect(resolved.angleNote).toContain("ANGLE is not built");
   expect(await readdir(launch.cache)).toEqual(["verified-manifest.json"]);
+});
+
+test("an explicit ANGLE cache must be complete; --no-angle skips it silently", async () => {
+  const { home, sdl } = await setup();
+  await installSdl(sdl);
+  const missing = join(home, "missing-angle");
+  const explicit = parseNativeDesktopManualArguments(["--angle-cache", missing], home);
+  const error = await resolveNativeDesktopSetup(explicit, home).catch((error) => error);
+  expect(error.message).toContain("ANGLE setup is not complete");
+  expect(error.message).toContain("No build was started");
+  const off = parseNativeDesktopManualArguments(["--no-angle"], home);
+  expect(await resolveNativeDesktopSetup(off, home)).toMatchObject({
+    angleCache: null,
+    angleNote: null,
+  });
 });
 
 test("partial Skia and SDL builds are both reported without mutation or inferred completion", async () => {

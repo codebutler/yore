@@ -21,11 +21,11 @@ import {
   Box,
   VectorCanvas,
   Icon,
-  Span,
   accentColor as accent,
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
+  Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { VectorCanvasNode, VectorCanvasPoint } from "../../sdk/gui/toolkit.ts";
 
@@ -122,7 +122,7 @@ function activeTracks(midi: SequencerMidi): SequencerTrack[] {
 interface SeqState {
   midi: SequencerMidi;
   tracks: SequencerTrack[];
-  rows: Array<{ row: Box; dot: Span; cat: Icon }>;
+  rows: Array<{ row: Box; dot: Text; cat: Icon }>;
   muted: Set<number>;
   catChannels: Set<number>;
   onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
@@ -185,7 +185,8 @@ export function mountSequencer(host: Box): SequencerHandle {
     state.rows = tracks.map((t, i) => {
       const colorValue = colorValueFor(i);
       const row = new Box().flexRow().items("center").gap(6).padX(6).boxBorder().h(ROW_HEIGHT);
-      const dot = new Span()
+      const dot = new Text()
+        .style("inline")
         .flexNone()
         .w(10)
         .h(10)
@@ -210,7 +211,7 @@ export function mountSequencer(host: Box): SequencerHandle {
       row.foreground(fg(muted ? 0.45 : 0.85));
       dot.background(muted ? transparent() : colorValue).border(muted ? colorValue : transparent());
 
-      const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
+      const name = new Text(trackName(t, i)).style("inline").growAuto().minW(0).ellipsis();
 
       // Cat-mode indicator: shown when this track's channel is currently
       // being re-routed through the cat synth. Hidden by default; the

@@ -1,5 +1,6 @@
 // Renderer-private xterm.js/Ghostty capability for the TerminalSurface widget.
 
+import { readLocalStorage } from "../../storage.ts";
 import { createRawXtermTerminal, createXtermRenderer } from "../../vendors/xterm-terminal.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../font-assets.ts";
 import type { KeySample } from "./dom.ts";
@@ -86,25 +87,27 @@ export class TerminalSurface {
     this.#resizeObserver = new ResizeObserver(() => this.#fitCurrent());
 
     const faceReady = monoFaceReady();
-    if ("renderer" in state && state.renderer === "ghostty") {
+    if ("fontSize" in state) {
+      void faceReady.then(() => this.#openConsole(state));
+      return;
+    }
+    // A private adapter preference, never a widget/app option. Existing
+    // surfaces retain their backend when this setting changes.
+    if (readLocalStorage("yore.terminal.backend") !== "xterm") {
       void Promise.all([import("../../vendors/ghostty-terminal.ts"), faceReady])
         .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
         .then((terminal) => this.#openInteractive(terminal))
         .catch((error) => this.#fail(error));
       return;
     }
-    if ("renderer" in state && state.renderer === "xterm") {
-      void faceReady.then(() => {
-        if (this.#disposed) return;
-        try {
-          this.#openInteractive(createXtermRenderer());
-        } catch (error) {
-          this.#fail(error);
-        }
-      });
-      return;
-    }
-    if (!("renderer" in state)) void faceReady.then(() => this.#openConsole(state));
+    void faceReady.then(() => {
+      if (this.#disposed) return;
+      try {
+        this.#openInteractive(createXtermRenderer());
+      } catch (error) {
+        this.#fail(error);
+      }
+    });
   }
 
   #openConsole(state: TerminalConsoleState): void {

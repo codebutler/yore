@@ -1427,8 +1427,8 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 
 A terminal: bytes in, bytes out. `write` shows a program's output (escape sequences and all); what the user types arrives as `onData`. Connect the two to a shell, a serial line or a guest machine's console.
 
-- `static new()` (Wren) — `new()`. A terminal; an interactive xterm one if no options are given.
-- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive xterm one if no options are given.
+- `static new()` (Wren) — `new()`. A terminal; an interactive one if no options are given.
+- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive one if no options are given.
 - `write(_)` → `gui/engines.TerminalSurface.write` — `write(bytes as Bytes)`. Shows a program's output: text and escape sequences.
 - `fit()` → `gui/engines.TerminalSurface.fit` — `fit() as TerminalSurfaceSize`. Fits the rows and columns to the surface's size and returns them.
 - `focusTerminal()` → `gui/engines.TerminalSurface.focusTerminal` — `focusTerminal()`. Puts the keyboard focus in the terminal.

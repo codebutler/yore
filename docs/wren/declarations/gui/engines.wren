@@ -32,7 +32,7 @@ record TerminalSurfaceOptions {
   cursorBlink as Bool or Null
   convertEol as Bool or Null
   scrollback as Num or Null
-  renderer as "xterm" or "ghostty" or Null
+  mode as "interactive" or Null
 }
 
 // A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
@@ -120,10 +120,10 @@ class EngineSurface is Widget {
 // sequences and all); what the user types arrives as `onData`. Connect the
 // two to a shell, a serial line or a guest machine's console.
 class TerminalSurface is Widget {
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new()
 
-  // A terminal; an interactive xterm one if no options are given.
+  // A terminal; an interactive one if no options are given.
   construct new(options as TerminalSurfaceOptions)
 
   // Shows a program's output: text and escape sequences.

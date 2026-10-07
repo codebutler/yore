@@ -112,6 +112,13 @@ export class SkiaRichSurface {
     this.invalidate();
   }
 
+  /** Whether the viewport changed width and its layout is still being made:
+   * until it lands there is no geometry to answer from. */
+  get resizePending(): boolean {
+    const view = this.#presentation.view;
+    return !!view && this.#widths.get(view.layout) !== this.#viewport.width;
+  }
+
   #current() {
     this.#check();
     const view = this.#presentation.view;
@@ -216,6 +223,14 @@ export class SkiaRichSurface {
   rangeRects(selection: RichTextTreeSelection): readonly Rect[] {
     const view = this.#presentation.view;
     return view ? view.layout.treeRanges(selection) : [];
+  }
+
+  /** A viewport position in document coordinates (`rangeRects`'). */
+  documentPoint(x: number, y: number): { readonly x: number; readonly y: number } {
+    return {
+      x: x - this.#viewport.left + this.#scroll.x,
+      y: y - this.#viewport.top + this.#scroll.y,
+    };
   }
 
   /** Keep a viewport position in view while dragging past an edge. */
@@ -341,6 +356,8 @@ export class SkiaRichSurface {
         this.kit.ClipOp.Intersect,
         false,
       );
+      const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
+      view.layout.drawBackground(this.kit, canvas, x, y, visible);
       for (const { rect, color } of highlights) {
         paint.setColor(color);
         canvas.drawRect(
@@ -356,8 +373,7 @@ export class SkiaRichSurface {
           this.kit.LTRBRect(x + rect.left, y + rect.top, x + rect.right, y + rect.bottom),
           paint,
         );
-      const visible = { top: this.#scroll.y, bottom: this.#scroll.y + box.height };
-      view.layout.draw(canvas, x, y, visible);
+      view.layout.draw(canvas, x, y, visible, this.kit);
       for (const { rect, text } of highlights) {
         if (!text) continue;
         // Draw the document again inside the mark through a filter that keeps
@@ -373,7 +389,7 @@ export class SkiaRichSurface {
           );
           layer.setColorFilter(filter);
           canvas.saveLayer(layer);
-          view.layout.draw(canvas, x, y, visible);
+          view.layout.draw(canvas, x, y, visible, this.kit);
           canvas.restore();
         } finally {
           canvas.restore();

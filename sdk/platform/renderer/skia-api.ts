@@ -46,6 +46,11 @@ export interface SkiaTextStyle {
   heightMultiplier?: number;
   halfLeading?: boolean;
   letterSpacing?: number;
+  /** Moves the run's glyphs and line metrics down (negative: up), as CSS
+   *  `vertical-align: sub|super` does. The native binding draws it; CanvasKit's
+   *  JavaScript TextStyle has no such field, so `textBaselineShift` says
+   *  whether the host realizes it. */
+  baselineShift?: number;
   /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
    *  cut). CanvasKit and the native binding both draw them. */
   shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
@@ -132,7 +137,7 @@ export interface SkiaApi {
   FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
   TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
   TextDirection: { LTR: SkiaEnum; RTL: SkiaEnum };
-  RectHeightStyle: { Max: SkiaEnum };
+  RectHeightStyle: { Max: SkiaEnum; Tight: SkiaEnum };
   RectWidthStyle: { Tight: SkiaEnum };
   DecorationStyle: { Dotted: SkiaEnum };
   PlaceholderAlignment: { Baseline: SkiaEnum };
@@ -151,6 +156,8 @@ export interface SkiaApi {
   ParagraphBuilder: SkiaParagraphBuilderFactory;
   TypefaceFontProvider: SkiaTypefaceFontProviderFactory;
   UnderlineDecoration: number;
+  /** Whether TextStyle `baselineShift` is realized (the native binding). */
+  readonly textBaselineShift?: boolean;
   LineThroughDecoration: number;
   TRANSPARENT: Float32Array;
   BLACK: Float32Array;

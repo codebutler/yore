@@ -367,9 +367,10 @@ class FieldGroup is Widget {
 
 // A box with a border and a title that groups related widgets. Its `look`
 // says how: a titled group box (the default), a tinted panel, a settings
-// page's section, or plain. What it holds flows inside; a child placed at x,
-// y measures from the frame's top-left. A disabled frame dims its title, and
-// nothing inside it takes clicks, keys or focus.
+// page's section, or plain. What it holds flows inside, below the title; a
+// child placed at x, y measures from the frame's top-left. A disabled frame
+// dims its border and title, and nothing inside it takes clicks, keys or
+// focus.
 class Frame is Widget {
   // Makes a frame (a titled group box), with a title if one is given.
   construct new()
@@ -383,10 +384,12 @@ class Frame is Widget {
   // Sets how the frame is drawn: "group", "panel", "section" or "plain".
   look=(value as "group" or "panel" or "section" or "plain")
 
-  // Sets the title (in a section, the band's text).
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
   title as String
 
-  // Sets the title (in a section, the band's text).
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
   title=(value as String)
 
   // Sets a section's glyph, before its title ("" for none).
@@ -395,8 +398,8 @@ class Frame is Widget {
   // Sets a section's glyph, before its title ("" for none).
   icon=(value as String)
 
-  // The title's text widget: the group box's legend, the panel's caption
-  // (null in a section, whose band carries the title, or without a title).
+  // The title's text widget in a group box or panel (null in a section, or
+  // with no title), for styling it.
   titleWidget as Text or Null // read-only
 
   // Sets how the frame is drawn: "group", "panel", "section" or "plain".
@@ -405,7 +408,8 @@ class Frame is Widget {
   // How the frame is drawn.
   getLook() as "group" or "panel" or "section" or "plain"
 
-  // Sets the title (in a section, the band's text).
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
   title(value as String) as Frame
 
   // The title.
@@ -416,6 +420,9 @@ class Frame is Widget {
 
   // A section's glyph.
   getIcon() as String
+
+  // Sets the colour of a group box's border.
+  frameColor(color as Color) as Frame
 
   // Makes the frame a settings or details page's section: a thin rounded
   // border on the window's colour and a band across the top with a glyph and

@@ -236,15 +236,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   /** XP-style group box (fieldset + legend). */
   function groupBox(caption: string): Widget {
-    return new Frame()
-      .border(fg(0.4))
-      .padT(6)
-      .padX(10)
-      .padB(8)
-      .m(0)
-      .flexCol()
-      .gap(4)
-      .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text(caption));
+    // A little tighter than the standard group box: 10px in, 8px under.
+    return new Frame(caption).frameColor(fg(0.4)).padX(11).padB(9).gap(4);
   }
 
   /** Checkbox row used for router features (DHCP server, RA). */

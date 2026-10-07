@@ -11,42 +11,46 @@ import type { Text } from "./text.ts";
 
 const textOf = (node: unknown) => (node as Text).getText();
 
-test("a Frame's title leads its children, and a new title keeps them", () => {
+test("a Frame's children follow its face, and replacing them keeps the face", () => {
   const ok = new Button("OK");
   const frame = new Frame("Options").child(ok);
-  expect(frame.kind).toBe("fieldset");
-  expect(frame.childNodes).toHaveLength(2);
-  expect(textOf(frame.childNodes[0])).toBe("Options");
-  expect(frame.titleWidget?.getStyle()).toBe("legend");
+  const [face] = frame.childNodes;
+  expect(frame.childNodes).toEqual([face!, ok]);
+  expect(face!.kind).toBe("fieldset");
+  expect(textOf(face!.childNodes[0])).toBe("Options");
+  frame.replaceChildren([new Button("A"), new Button("B")]);
+  expect(frame.childNodes[0]).toBe(face!);
+  expect(frame.childNodes).toHaveLength(3);
+  frame.clearChildren();
+  expect(frame.childNodes).toEqual([face!]);
   frame.title("Settings");
-  expect(frame.childNodes.map((c) => (c === ok ? "ok" : textOf(c)))).toEqual(["Settings", "ok"]);
   expect(frame.getTitle()).toBe("Settings");
   expect(frame.state.semantics.label).toBe("Settings");
-  frame.title("");
-  expect(frame.childNodes).toEqual([ok]);
+  expect(frame.titleWidget?.getText()).toBe("Settings");
 });
 
-test("a Frame's look makes its title: a legend, a caption, a section band, none", () => {
-  const frame = new Frame("Network");
+test("a Frame's look draws its title: a legend, a caption, a section band", () => {
+  const frame = new Frame("Network").child(new Button("OK"));
   expect(frame.getLook()).toBe("group");
   frame.look("panel");
   expect(frame.titleWidget?.getStyle()).toBe("body");
+  expect(frame.childNodes[0]!.isHidden()).toBe(true);
   frame.section("globe", "Storage");
   expect(frame.getLook()).toBe("section");
   expect(frame.titleWidget).toBeNull();
-  expect(frame.childNodes).toHaveLength(1);
+  expect(frame.childNodes).toHaveLength(3);
   expect(frame.getTitle()).toBe("Storage");
   frame.borderless();
   expect(frame.getLook()).toBe("plain");
-  expect(frame.childNodes).toHaveLength(0);
+  expect(frame.childNodes).toHaveLength(2);
 });
 
-test("a disabled Frame dims its title and is disabled itself", () => {
+test("a disabled Frame dims its border and title and is disabled itself", () => {
   const frame = new Frame("x").enabled(false);
   expect(frame.isEnabled()).toBe(false);
-  expect(frame.titleWidget!.state.paint.opacity).toBe(0.5);
+  expect(frame.childNodes[0]!.state.paint.opacity).toBe(0.5);
   frame.enabled(true);
-  expect(frame.titleWidget!.state.paint.opacity).toBe(1);
+  expect(frame.childNodes[0]!.state.paint.opacity).toBe(1);
 });
 
 test("a Shape answers what was set, a line figure included", () => {

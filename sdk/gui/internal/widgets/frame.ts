@@ -1,11 +1,14 @@
 // Frame — the one box with a border and a title (toolkit consolidation PR 5:
-// it replaced GroupBox, Fieldset and Panel). It is a fieldset: the "group"
-// look's title is its legend, sitting in the top border. The other looks
-// keep the same element and draw their own border and title.
+// it replaced GroupBox, Fieldset and Panel). The group box's border and
+// legend are a face drawn behind the frame's children (a fieldset of its
+// own), so a child placed at x, y measures from the frame's top-left — a
+// fieldset holding the children would measure placed ones from below its
+// legend. The other looks style the frame itself.
 
 import type { Color } from "../../../std/color.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { FrameFace } from "./frame-face.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor, transparentColor, windowColor } from "./widget.ts";
@@ -19,9 +22,10 @@ export type FrameLook = "group" | "panel" | "section" | "plain";
 /**
  * A box with a border and a title that groups related widgets. Its `look`
  * says how: a titled group box (the default), a tinted panel, a settings
- * page's section, or plain. What it holds flows inside; a child placed at
- * x, y measures from the frame's top-left. A disabled frame dims its title,
- * and nothing inside it takes clicks, keys or focus.
+ * page's section, or plain. What it holds flows inside, below the title; a
+ * child placed at x, y measures from the frame's top-left. A disabled frame
+ * dims its border and title, and nothing inside it takes clicks, keys or
+ * focus.
  *
  * @example
  * ```wren
@@ -32,43 +36,73 @@ export type FrameLook = "group" | "panel" | "section" | "plain";
  * System.print(network.look) //> section
  * ```
  *
+ * @example
+ * ```ts
+ * import { Checkbox, Frame } from "../../sdk/gui/toolkit.ts";
+ * const options = new Frame("Options").gap(4).child(new Checkbox("Wrap lines"));
+ * const storage = new Frame().look("panel").title("Storage");
+ * ```
+ *
  * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
  * @wren-container
  */
 export class Frame extends Widget {
-  #titleText: Text | null = null;
+  /** The group box's border and legend, behind the children. */
+  readonly #face: FrameFace;
+  readonly #legend: Text;
+  #caption: Text | null = null;
+  #band: Box | null = null;
   #look: FrameLook = "group";
   #title = "";
   #icon = "";
-  #band: Box | null = null;
 
   /** Makes a frame (a titled group box), with a title if one is given. */
   constructor(title = "") {
-    super("fieldset");
+    super("box");
+    this.#legend = new Text()
+      .style("legend")
+      .size(14)
+      .foreground(foregroundColor(0.7))
+      .padY(0)
+      .padX(4);
+    this.#face = new FrameFace()
+      .absolute()
+      .inset(0)
+      .m(0)
+      .padY(0)
+      .boxBorder()
+      .border(foregroundColor(0.35))
+      .noPointer()
+      .ariaHidden()
+      .child(this.#legend);
+    this.relative().minW(0).flexCol();
+    super.insert(this.#face, 0);
     this.#title = title;
-    this.minW(0)
-      .flexCol()
-      .look("group")
-      .semantics({ role: "group", label: title || undefined });
+    this.look("group").semantics({ role: "group", label: title || undefined });
   }
 
-  /** The title's text widget: the group box's legend, the panel's caption
-   *  (null in a section, whose band carries the title, or without a title). */
-  get titleWidget(): Text | null {
-    return this.#titleText;
+  /** The face, caption and band: what the frame draws, kept before the
+   *  children whatever a caller does with them. */
+  #chrome(): WidgetNode[] {
+    return [this.#face, this.#caption, this.#band].filter((n): n is Widget => n !== null);
   }
 
-  /** The title's text, made for the look: a legend in the group box's top
-   *  border, a small caption in a panel, none in a section (its band) or
-   *  plain frame. A text's element is chosen when it is made, so a new look
-   *  makes a new one. */
+  /** The caption (a panel's) or band (a section's), made for the look. */
   #placeTitle(): void {
-    this.#titleText?.dispose();
-    this.#titleText = null;
+    this.#legend.text(this.#title).hidden(this.#title === "");
+    this.#caption?.dispose();
+    this.#caption = null;
     this.#band?.dispose();
     this.#band = null;
-    if (this.#look === "section") {
+    if (this.#look === "panel" && this.#title !== "") {
+      this.#caption = new Text(this.#title)
+        .size(12)
+        .uppercase()
+        .letterSpacing(0.06)
+        .foreground(foregroundColor(0.6));
+      super.insert(this.#caption, 1);
+    } else if (this.#look === "section") {
       this.#band = new Box()
         .flexRow()
         .gap(6)
@@ -80,24 +114,8 @@ export class Frame extends Widget {
         .borderBottom(foregroundColor(0.12));
       if (this.#icon) this.#band.child(new Icon(this.#icon).w(16).h(16));
       this.#band.child(new Text(this.#title).style("inline"));
-      this.insert(this.#band, 0);
-      return;
+      super.insert(this.#band, 1);
     }
-    if (this.#title === "") return;
-    if (this.#look === "group")
-      this.#titleText = new Text(this.#title)
-        .style("legend")
-        .size(14)
-        .foreground(foregroundColor(0.7))
-        .padY(0)
-        .padX(4);
-    else if (this.#look === "panel")
-      this.#titleText = new Text(this.#title)
-        .size(12)
-        .uppercase()
-        .letterSpacing(0.06)
-        .foreground(foregroundColor(0.6));
-    if (this.#titleText) this.insert(this.#titleText, 0);
   }
 
   /**
@@ -108,15 +126,18 @@ export class Frame extends Widget {
    */
   look(value: FrameLook): this {
     this.#look = value;
+    this.#face.hidden(value !== "group");
     switch (value) {
       case "group":
+        // The native group box: its legend 14px tall on the top border, the
+        // first child 6px below it, 12px in from the 1px border.
         this.m(0)
-          .padT(6)
-          .padX(12)
-          .padB(10)
+          .padT(20)
+          .padX(13)
+          .padB(11)
           .gap(6)
           .rounded(0)
-          .border(foregroundColor(0.35))
+          .noBorder()
           .paintBackground(transparentColor());
         break;
       case "panel":
@@ -152,7 +173,8 @@ export class Frame extends Widget {
   }
 
   /**
-   * Sets the title (in a section, the band's text).
+   * Sets the title (a group box's legend, a panel's caption, a section's
+   * band).
    *
    * @wren-design
    * @wren-default NAME
@@ -169,6 +191,13 @@ export class Frame extends Widget {
     return this.#title;
   }
 
+  /** The title's text widget in a group box or panel (null in a section, or
+   *  with no title), for styling it. */
+  get titleWidget(): Text | null {
+    if (this.#title === "") return null;
+    return this.#look === "group" ? this.#legend : this.#caption;
+  }
+
   /** Sets a section's glyph, before its title ("" for none). */
   icon(name: string): this {
     this.#icon = name;
@@ -179,6 +208,12 @@ export class Frame extends Widget {
   /** A section's glyph. */
   getIcon(): string {
     return this.#icon;
+  }
+
+  /** Sets the colour of a group box's border. */
+  frameColor(color: Color): this {
+    this.#face.border(color);
+    return this;
   }
 
   /** Makes the frame a settings or details page's section: a thin rounded
@@ -209,14 +244,39 @@ export class Frame extends Widget {
       .background(color)
       .borderBottom(foregroundColor(0.12));
     band.addChildren(Array.isArray(children) ? children : [children]);
-    this.insert(band, 0);
-    return this;
+    return this.insert(band, 0);
   }
 
   /** Lets the user use what the frame holds (or, given false, dims its
-   *  title and stops everything inside it). */
+   *  border and title and stops everything inside it). */
   override enabled(value = true): this {
-    this.#titleText?.opacity(value ? 1 : 0.5);
+    this.#face.opacity(value ? 1 : 0.5);
+    this.#caption?.opacity(value ? 1 : 0.5);
     return super.enabled(value);
+  }
+
+  /** Sets the left and right padding; a group box's legend keeps to it, as
+   *  a fieldset's does (inside the 1px border). */
+  override padX(value: number): this {
+    this.#face?.padX(Math.max(0, value - 1));
+    return super.padX(value);
+  }
+
+  /** Puts a widget inside at an index among what the frame holds (0: first). */
+  override insert(child: WidgetNode, index: number): this {
+    return super.insert(child, Math.min(index + this.#chrome().length, this.childNodes.length));
+  }
+
+  /** Makes a list of widgets what the frame holds; its border and title stay. */
+  override replaceChildren(children: readonly WidgetNode[]): this {
+    const chrome = this.#chrome();
+    return super.replaceChildren([...chrome, ...children.filter((c) => !chrome.includes(c))]);
+  }
+
+  /** Takes out every widget the frame holds; its border and title stay. */
+  override clearChildren(): this {
+    const chrome = this.#chrome();
+    for (const child of this.childNodes.slice()) if (!chrome.includes(child)) this.remove(child);
+    return this;
   }
 }

@@ -145,7 +145,7 @@ export const FrameDesign: DesignerControl = {
     {
       key: "title",
       label: "Title",
-      description: "Sets the title (in a section, the band's text).",
+      description: "Sets the title (a group box's legend, a panel's caption, a section's band).",
       kind: "text",
       setter: "title",
       reader: "getTitle",

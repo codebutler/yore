@@ -191,45 +191,21 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     labelAlign: "left",
   });
 
-  const theme = new Frame()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
-    .gap(4)
-    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Theme"))
-    .child(
-      (() => {
-        const colorRow = new FormRow("Color", accentPicker(accent), {
-          labelWidth: 44,
-          gap: 6,
-          align: "start",
-          labelAlign: "left",
-        });
-        colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
-        return colorRow;
-      })(),
-    );
+  const theme = new Frame("Theme").gap(4).child(
+    (() => {
+      const colorRow = new FormRow("Color", accentPicker(accent), {
+        labelWidth: 44,
+        gap: 6,
+        align: "start",
+        labelAlign: "left",
+      });
+      colorRow.labelWidget.size(14).foreground(fg(0.85)).mT(8);
+      return colorRow;
+    })(),
+  );
 
-  const effects = new Frame()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
+  const effects = new Frame("Window effects")
     .gap(8)
-    .child(
-      new Text()
-        .style("legend")
-        .size(14)
-        .foreground(fg(0.7))
-        .padY(0)
-        .padX(4)
-        .text("Window effects"),
-    )
     .children(canFx ? [] : [unsupportedNote])
     .children(fxBoxes)
     .child(closeRow);
@@ -250,40 +226,15 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       setFxEnabled("cyberSounds", on);
       cyberSnd.set(on);
     });
-  const cyberSet = new Frame()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
-    .gap(8)
-    .child(new Text().style("legend").size(14).foreground(fg(0.7)).padY(0).padX(4).text("Cyber FX"))
-    .child(cyberBox)
-    .child(cyberSoundBox);
+  const cyberSet = new Frame("Cyber FX").gap(8).child(cyberBox).child(cyberSoundBox);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
     snap.set(on);
   });
 
-  const placement = new Frame()
-    .border(fg(0.35))
-    .padT(6)
-    .padX(12)
-    .padB(10)
-    .m(0)
-    .flexCol()
+  const placement = new Frame("Window placement")
     .gap(8)
-    .child(
-      new Text()
-        .style("legend")
-        .size(14)
-        .foreground(fg(0.7))
-        .padY(0)
-        .padX(4)
-        .text("Window placement"),
-    )
     .child(snapBox)
     .child(
       new Text()

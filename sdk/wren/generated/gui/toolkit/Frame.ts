@@ -12,7 +12,7 @@ export const Frame = defineClass("Frame", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Frame",
   description:
-    "A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside; a child placed at x, y measures from the frame's top-left. A disabled frame dims its title, and nothing inside it takes clicks, keys or focus.",
+    "A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.",
   docs: '```wren\nimport "gui/toolkit" for Frame, Checkbox\nvar options = Frame.new("Options").children([Checkbox.new("Wrap lines")])\nSystem.print(options.title) //> Options\nvar network = Frame.new().section("globe", "Network")\nSystem.print(network.look) //> section\n```',
   extends: Widget,
   constructors: {
@@ -28,15 +28,17 @@ export const Frame = defineClass("Frame", {
       'Sets how the frame is drawn: "group", "panel", "section" or "plain".',
       { wren: { get: "return this.getLook()", set: "this.look(value)" } },
     ),
-    title: prop(t.string, "Sets the title (in a section, the band's text).", {
-      wren: { get: "return this.getTitle()", set: "this.title(value)" },
-    }),
+    title: prop(
+      t.string,
+      "Sets the title (a group box's legend, a panel's caption, a section's band).",
+      { wren: { get: "return this.getTitle()", set: "this.title(value)" } },
+    ),
     icon: prop(t.string, 'Sets a section\'s glyph, before its title ("" for none).', {
       wren: { get: "return this.getIcon()", set: "this.icon(value)" },
     }),
     titleWidget: prop(
       t.optional(t.handle(Text)),
-      "The title's text widget: the group box's legend, the panel's caption (null in a section, whose band carries the title, or without a title).",
+      "The title's text widget in a group box or panel (null in a section, or with no title), for styling it.",
       { readOnly: true },
     ),
   },
@@ -48,10 +50,12 @@ export const Frame = defineClass("Frame", {
       { fluent: true, nowait: true },
     ),
     getLook: method({}, t.enum(["group", "panel", "section", "plain"]), "How the frame is drawn."),
-    title: method({ value: t.string }, t.void, "Sets the title (in a section, the band's text).", {
-      fluent: true,
-      nowait: true,
-    }),
+    title: method(
+      { value: t.string },
+      t.void,
+      "Sets the title (a group box's legend, a panel's caption, a section's band).",
+      { fluent: true, nowait: true },
+    ),
     getTitle: method({}, t.string, "The title."),
     icon: method(
       { name: t.string },
@@ -60,6 +64,12 @@ export const Frame = defineClass("Frame", {
       { fluent: true, nowait: true },
     ),
     getIcon: method({}, t.string, "A section's glyph."),
+    frameColor: method(
+      { color: t.value(Color) },
+      t.void,
+      "Sets the colour of a group box's border.",
+      { fluent: true },
+    ),
     section: method(
       { icon: t.string, title: t.string },
       t.void,

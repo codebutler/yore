@@ -64,6 +64,9 @@ export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
         o.icon(a.name);
       },
       getIcon: (_a, _c) => o.getIcon(),
+      frameColor: (a, _c) => {
+        o.frameColor(revive(T_Color, a.color));
+      },
       section: (a, _c) => {
         o.section(a.icon, a.title);
       },

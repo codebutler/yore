@@ -1,0 +1,21 @@
+blog/2026-10-07-tab-stops-from-the-kernel.md
+  s_92da276709a1fb::t_3dab1d5605921b 1-7,10,12-35,42-63,70-117,122-132,134-137
+  s_92da276709a1fb::t_84c2111c269bf9 8-9,36-39,118-121
+  s_92da276709a1fb::t_4e639d9bd25553 11,40-41,64-69,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "152eb1243d00cf914d0f55253be351da8622f9cc",
+  "prompts": {},
+  "sessions": {
+    "s_92da276709a1fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e22e9aa5-4a5c-4278-98e2-12545fec0237",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

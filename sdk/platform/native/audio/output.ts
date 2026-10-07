@@ -1,6 +1,6 @@
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
 import type { AudioHost } from "../../audio-host.ts";
-import type { SystemToneOptions } from "../../audio.ts";
+import type { PcmSource } from "../../audio-host.ts";
 
 export interface AudioDriver {
   ensure(): void;
@@ -20,7 +20,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   let disposed = false;
   let started = false;
   let gain = 1;
-  const epoch = performance.now();
+  const epoch = now();
   const players = new Set<{
     close(): void;
     handle: number;
@@ -133,81 +133,32 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       },
     };
   }
-  function tone(options: SystemToneOptions) {
+  function playPcm(source: PcmSource) {
     alive();
-    const { frequency, duration, volume, waveform, decay } = options;
-    const delay = options.delay ?? 0;
-    const end = options.endFrequency ?? frequency;
-    if (
-      ![frequency, end, duration, volume, decay, delay].every(Number.isFinite) ||
-      frequency <= 0 ||
-      end <= 0 ||
-      frequency >= 24000 ||
-      end >= 24000 ||
-      duration < 0 ||
-      decay < 0 ||
-      delay < 0 ||
-      volume < 0 ||
-      volume > 1 ||
-      !["sine", "square", "sawtooth", "triangle"].includes(waveform)
-    )
-      throw new RangeError("Invalid system tone");
-    const length = decay > 0 ? 0.004 + decay + 0.02 : duration;
-    if (length + delay > 30) throw new RangeError("System tone exceeds thirty seconds");
-    if (!length) return;
+    if (source.done) return;
     ensure();
     const player = createPlayer();
-    // Open through the same PCM path, then own a bounded producer until drained.
-    let index = 0,
-      phase = 0,
-      drainedAt: number | null = null;
-    const count = Math.ceil((delay + length) * 48000);
+    let drainedAt: number | null = null;
     const owner = player.owner;
     const tick = () => {
       try {
         const queued = owner.handle ? driver.queued(owner.handle) : 0;
-        if (index >= count) {
+        if (source.done) {
           if (queued) {
             drainedAt = null;
             return;
           }
-          drainedAt ??= performance.now();
+          drainedAt ??= now();
           // Allow the final device quantum to play before destroying its logical device.
-          if (performance.now() - drainedAt >= 100) {
+          if (now() - drainedAt >= 0.1) {
             tones.delete(tick);
             player.close();
           }
           return;
         }
-        if (queued >= 4800 * 4) return;
-        const data = new Float32Array(Math.min(2048, count - index));
-        for (let f = 0; f < data.length; f++, index++) {
-          const t = index / 48000 - delay;
-          if (t < 0) continue;
-          const hz = frequency * Math.pow(end / frequency, Math.min(t / length, 1));
-          const p = phase % 1;
-          const wave =
-            waveform === "sine"
-              ? Math.sin(2 * Math.PI * p)
-              : waveform === "square"
-                ? p < 0.5
-                  ? 1
-                  : -1
-                : waveform === "triangle"
-                  ? 1 - 4 * Math.abs(p - 0.5)
-                  : 2 * p - 1;
-          let amplitude = volume;
-          if (decay > 0)
-            amplitude =
-              t < 0.004
-                ? 0.0001 * Math.pow(Math.max(volume, 0.0001) / 0.0001, t / 0.004)
-                : Math.max(volume, 0.0001) *
-                  Math.pow(0.0001 / Math.max(volume, 0.0001), Math.min((t - 0.004) / decay, 1));
-          data[f] = volume === 0 ? 0 : wave * amplitude;
-          phase += hz / 48000;
-        }
-        player.play(48000, [data]);
-        if (index >= count) driver.flush(owner.handle);
+        if (queued >= source.sampleRate * 0.1 * 4) return;
+        player.play(source.sampleRate, [source.read(2048)]);
+        if (source.done) driver.flush(owner.handle);
       } catch (error) {
         tones.delete(tick);
         failAfterCleanup(error, player.close);
@@ -234,7 +185,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         consumers.delete(callback);
       };
     },
-    tone,
+    playPcm,
     createPlayer,
     setGain(value) {
       alive();
@@ -261,7 +212,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       return disposed ? "closed" : started ? "running" : null;
     },
     get time() {
-      return started ? (performance.now() - epoch) / 1000 : 0;
+      return started ? now() - epoch : 0;
     },
     get sampleRate() {
       return started ? 48000 : 0;

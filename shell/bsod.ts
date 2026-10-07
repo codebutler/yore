@@ -12,7 +12,6 @@ import {
   reloadPage,
 } from "../sdk/platform/lifecycle.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
-import { SkiaCapabilityAdmissionError } from "../sdk/platform/renderer/skia-capability-admission.ts";
 
 let shown = false;
 let activeSurface: Surface | null = null;
@@ -91,18 +90,31 @@ function showBlueScreen({
 }
 
 /** A renderer that cannot draw a widget refused one window; the desktop is
- * fine. Say which widget and what it needs instead of shutting down. */
+ * fine. Say which widget and what it needs instead of shutting down. Matched
+ * by the rejection's stable code and issue, not its class, and one dialog per
+ * missing capability is up at a time (a double launch refuses twice). */
+const capabilityNotices = new Set<string>();
 function reportCapabilityGap(error: unknown): boolean {
-  if (!(error instanceof SkiaCapabilityAdmissionError)) return false;
-  const { widget, required } = error.issue;
-  console.warn("[renderer] a window was refused:", error.message);
-  void import("../sdk/system/dialog.ts").then(({ alertDialog }) =>
-    alertDialog(
-      `This program uses a ${widget.kind} widget, which the Skia renderer cannot draw ` +
-        `yet (it needs ${required}). Its window was not shown.`,
-      { title: "Can't show this window", parent: null },
-    ),
-  );
+  const refusal = error as {
+    code?: unknown;
+    message?: unknown;
+    issue?: { widget?: { kind?: unknown }; required?: unknown };
+  } | null;
+  if (refusal?.code !== "ERR_SKIA_CAPABILITY_UNSUPPORTED") return false;
+  const kind = String(refusal.issue?.widget?.kind ?? "widget");
+  const required = String(refusal.issue?.required ?? "an unsupported capability");
+  console.warn("[renderer] a window was refused:", refusal.message);
+  if (capabilityNotices.has(required)) return true;
+  capabilityNotices.add(required);
+  void import("../sdk/system/dialog.ts")
+    .then(({ alertDialog }) =>
+      alertDialog(
+        `This program uses a ${kind} widget, which the Skia renderer cannot draw ` +
+          `yet (it needs ${required}). Its window was not shown.`,
+        { title: "Can't show this window", parent: null },
+      ),
+    )
+    .finally(() => capabilityNotices.delete(required));
   return true;
 }
 
